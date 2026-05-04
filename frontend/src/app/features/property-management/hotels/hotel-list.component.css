@@ -1,0 +1,97 @@
+.hotel-panel-toolbar {
+  grid-template-columns: minmax(320px, 50%) minmax(160px, 220px) auto;
+}
+
+.hotel-panel-toolbar select {
+  width: 100%;
+  height: 38px;
+  padding: 0 34px 0 10px;
+  border: 1px solid #a9a9a9;
+  border-radius: 0;
+  background: #fff;
+  color: #111827;
+  font-family: Raleway, Arial, sans-serif;
+  font-size: 13px;
+  outline: 0;
+}
+
+.hotel-panel-toolbar a.amenity-primary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.hotel-table-scroll {
+  overflow-x: auto;
+}
+
+.hotel-property-grid {
+  min-width: 1260px;
+}
+
+.hotel-property-grid .col-code {
+  width: 7%;
+}
+
+.hotel-property-grid .col-name {
+  width: 10%;
+}
+
+.hotel-property-grid .col-type,
+.hotel-property-grid .col-phone,
+.hotel-property-grid .col-email {
+  width: 9%;
+}
+
+.hotel-property-grid .col-star,
+.hotel-property-grid .col-currency,
+.hotel-property-grid .col-status,
+.hotel-property-grid .col-default {
+  width: 7%;
+}
+
+.hotel-property-grid .col-city,
+.hotel-property-grid .col-created {
+  width: 8%;
+}
+
+.hotel-property-grid .col-actions {
+  width: 16%;
+}
+
+.hotel-property-grid .amenity-actions {
+  display: flex;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.hotel-property-grid .amenity-row-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.legacy-empty-state,
+.legacy-error-state {
+  margin: 0;
+  padding: 42px;
+  border: 1px solid var(--amenity-line);
+  background: #fff;
+  color: #374151;
+  font-family: Raleway, Arial, sans-serif;
+  font-size: 13px;
+  text-align: center;
+}
+
+.legacy-error-state {
+  color: #b00020;
+  font-weight: 700;
+}
+
+@media (max-width: 900px) {
+  .hotel-panel-toolbar {
+    grid-template-columns: 1fr;
+  }
+}

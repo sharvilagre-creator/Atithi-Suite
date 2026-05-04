@@ -1,0 +1,323 @@
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
+import { Subject, forkJoin, switchMap, takeUntil } from 'rxjs';
+import { AmenityMasterService } from '../../../core/services/amenity-master.service';
+import type { AmenityCategoryRow, AmenityForm, AmenityLevel, AmenityRow, ListQuery } from '../../../core/models/amenity.model';
+import { AmenityEmptyStateComponent } from '../shared/amenity-empty-state.component';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../shared/amenity-pager.component';
+import { AmenityToastComponent, type AmenityToastType } from '../shared/amenity-toast.component';
+import { parseListQuery, sortExpression, toQueryParams } from '../amenity-list-query';
+import { apiErrorMessage } from '../amenity-form-errors';
+import { AmenityDialogComponent } from './amenity-dialog.component';
+
+type SortDirection = 'asc' | 'desc';
+
+@Component({
+  selector: 'app-amenity-list',
+  standalone: true,
+  imports: [AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent, AmenityDialogComponent],
+  template: `
+    <section class="amenity-panel">
+      <header class="amenity-panel-toolbar">
+        <label class="amenity-toolbar-field">
+          <input class="amenity-input" #searchBox placeholder="Search amenities" [value]="query().search" (keyup.enter)="applySearch(searchBox.value)" />
+        </label>
+        <label class="amenity-toolbar-field">
+          <span>Level</span>
+          <select class="amenity-select" [value]="levelFilter()" (change)="changeLevel($event)">
+            <option value="">All</option>
+            <option value="Hotel">Hotel</option>
+            <option value="RoomType">Room Type</option>
+            <option value="Both">Both</option>
+          </select>
+        </label>
+        <section class="toolbar-actions">
+          <button class="amenity-primary-button" type="button" (click)="applySearch(searchBox.value)">Search</button>
+          <button class="amenity-primary-button" type="button" (click)="openDialog()">Add Amenity</button>
+        </section>
+      </header>
+
+      @if (toast(); as currentToast) {
+        <app-amenity-toast [message]="currentToast.message" [type]="currentToast.type" (close)="dismissToast()" />
+      }
+
+      @if (loading()) {
+        <section class="amenity-loading"><span class="amenity-spinner" aria-label="Loading amenities"></span></section>
+      } @else if (error()) {
+        <app-amenity-empty-state title="Unable to load amenities" [message]="error()!" />
+      } @else if (rows().length === 0) {
+        <app-amenity-empty-state title="No amenities found" message="Add an amenity or adjust the filters." />
+      } @else {
+        <section class="amenity-table-wrap">
+          <section class="amenity-table-scroll">
+            <table class="amenity-grid amenity-master-grid">
+              <thead>
+                <tr>
+                  <th scope="col" class="col-code" [attr.aria-sort]="ariaSort('amenityCode')">
+                    <button
+                      class="amenity-sort-button"
+                      [class.asc]="sortState('amenityCode') === 'asc'"
+                      [class.desc]="sortState('amenityCode') === 'desc'"
+                      type="button"
+                      (click)="changeSort('amenityCode')"
+                    >
+                      Code
+                    </button>
+                  </th>
+                  <th scope="col" class="col-name" [attr.aria-sort]="ariaSort('name')">
+                    <button
+                      class="amenity-sort-button"
+                      [class.asc]="sortState('name') === 'asc'"
+                      [class.desc]="sortState('name') === 'desc'"
+                      type="button"
+                      (click)="changeSort('name')"
+                    >
+                      Name
+                    </button>
+                  </th>
+                  <th scope="col" class="col-category" [attr.aria-sort]="ariaSort('category')">
+                    <button
+                      class="amenity-sort-button"
+                      [class.asc]="sortState('category') === 'asc'"
+                      [class.desc]="sortState('category') === 'desc'"
+                      type="button"
+                      (click)="changeSort('category')"
+                    >
+                      Category
+                    </button>
+                  </th>
+                  <th scope="col" class="col-level" [attr.aria-sort]="ariaSort('amenityLevel')">
+                    <button
+                      class="amenity-sort-button"
+                      [class.asc]="sortState('amenityLevel') === 'asc'"
+                      [class.desc]="sortState('amenityLevel') === 'desc'"
+                      type="button"
+                      (click)="changeSort('amenityLevel')"
+                    >
+                      Level
+                    </button>
+                  </th>
+                  <th scope="col" class="col-charge">Charge</th>
+                  <th scope="col" class="col-order" [attr.aria-sort]="ariaSort('displayOrder')">
+                    <button
+                      class="amenity-sort-button"
+                      [class.asc]="sortState('displayOrder') === 'asc'"
+                      [class.desc]="sortState('displayOrder') === 'desc'"
+                      type="button"
+                      (click)="changeSort('displayOrder')"
+                    >
+                      Order
+                    </button>
+                  </th>
+                  <th scope="col" class="col-status" [attr.aria-sort]="ariaSort('status')">
+                    <button
+                      class="amenity-sort-button"
+                      [class.asc]="sortState('status') === 'asc'"
+                      [class.desc]="sortState('status') === 'desc'"
+                      type="button"
+                      (click)="changeSort('status')"
+                    >
+                      Status
+                    </button>
+                  </th>
+                  <th scope="col" class="col-actions">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of rows(); track row.amenityId) {
+                  <tr>
+                    <td>{{ row.amenityCode }}</td>
+                    <td>{{ row.name }}</td>
+                    <td>{{ row.amenityCategoryName || '-' }}</td>
+                    <td>{{ row.amenityLevel }}</td>
+                    <td>{{ row.isChargeable ? (row.defaultChargeAmount ?? 0) : 'Free' }}</td>
+                    <td>{{ row.displayOrder }}</td>
+                    <td>{{ row.status }}</td>
+                    <td class="amenity-actions">
+                      <button class="amenity-row-action" type="button" (click)="openDialog(row)">Edit</button>
+                      <button class="amenity-row-action warn" type="button" (click)="deleteAmenity(row)">Delete</button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </section>
+          <app-amenity-pager
+            [length]="totalCount()"
+            [pageIndex]="query().page - 1"
+            [pageSize]="query().size"
+            [pageSizeOptions]="[8, 20, 50, 100]"
+            (page)="changePage($event)"
+          />
+        </section>
+      }
+
+      @if (dialogOpen()) {
+        <app-amenity-dialog [amenity]="editingAmenity()" [categories]="categories()" (saved)="saveAmenity($event)" (cancel)="closeDialog()" />
+      }
+    </section>
+  `,
+})
+export class AmenityListComponent implements OnInit, OnDestroy {
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly service = inject(AmenityMasterService);
+  private readonly destroy$ = new Subject<void>();
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
+
+  readonly rows = signal<AmenityRow[]>([]);
+  readonly categories = signal<AmenityCategoryRow[]>([]);
+  readonly totalCount = signal(0);
+  readonly query = signal<ListQuery>({ page: 1, size: 8, sort: 'displayOrder:asc', search: '' });
+  readonly levelFilter = signal<AmenityLevel | ''>('');
+  readonly loading = signal(false);
+  readonly error = signal<string | null>(null);
+  readonly dialogOpen = signal(false);
+  readonly editingAmenity = signal<AmenityRow | null>(null);
+  readonly toast = signal<{ message: string; type: AmenityToastType } | null>(null);
+
+  ngOnInit() {
+    this.route.queryParamMap
+      .pipe(
+        takeUntil(this.destroy$),
+        switchMap(params => {
+          const query = parseListQuery(params, { sort: 'displayOrder:asc' });
+          const level = (params.get('level') ?? '') as AmenityLevel | '';
+          this.query.set(query);
+          this.levelFilter.set(level);
+          this.loading.set(true);
+          this.error.set(null);
+          return forkJoin({
+            amenities: this.service.listAmenities({ ...query, level }),
+            categories: this.service.listCategories({ page: 1, size: 100, sort: 'categoryName:asc' }),
+          });
+        })
+      )
+      .subscribe({
+        next: result => {
+          this.rows.set(result.amenities.items);
+          this.totalCount.set(result.amenities.totalCount);
+          this.categories.set(result.categories.items);
+          this.loading.set(false);
+        },
+        error: err => {
+          this.error.set(apiErrorMessage(err, 'Amenities could not be loaded.'));
+          this.loading.set(false);
+        },
+      });
+  }
+
+  ngOnDestroy() {
+    this.destroy$.next();
+    this.destroy$.complete();
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+  }
+
+  applySearch(search: string) {
+    this.navigate({ ...this.query(), page: 1, search }, { level: this.levelFilter() || null });
+  }
+
+  applyLevel(level: AmenityLevel | '') {
+    this.navigate({ ...this.query(), page: 1 }, { level: level || null });
+  }
+
+  changeLevel(event: Event) {
+    this.applyLevel((event.target as HTMLSelectElement).value as AmenityLevel | '');
+  }
+
+  changePage(event: AmenityPageEvent) {
+    this.navigate({ ...this.query(), page: event.pageIndex + 1, size: event.pageSize }, { level: this.levelFilter() || null });
+  }
+
+  changeSort(column: string) {
+    const currentDirection = this.sortState(column);
+    const nextDirection = currentDirection === 'asc' ? 'desc' : currentDirection === 'desc' ? '' : 'asc';
+    this.navigate(
+      { ...this.query(), page: 1, sort: sortExpression(column, nextDirection) ?? 'displayOrder:asc' },
+      { level: this.levelFilter() || null }
+    );
+  }
+
+  sortState(column: string): SortDirection | '' {
+    const [active, direction] = (this.query().sort ?? '').split(':');
+    return active === column && (direction === 'asc' || direction === 'desc') ? direction : '';
+  }
+
+  ariaSort(column: string) {
+    const direction = this.sortState(column);
+    if (direction === 'asc') return 'ascending';
+    if (direction === 'desc') return 'descending';
+    return 'none';
+  }
+
+  openDialog(amenity?: AmenityRow) {
+    this.editingAmenity.set(amenity ?? null);
+    this.dialogOpen.set(true);
+  }
+
+  closeDialog() {
+    this.dialogOpen.set(false);
+    this.editingAmenity.set(null);
+  }
+
+  saveAmenity(value: AmenityForm) {
+    const amenity = this.editingAmenity();
+    if (amenity) {
+      this.service.updateAmenity(amenity.amenityId, value).subscribe({
+        next: () => {
+          this.closeDialog();
+          this.afterSave();
+        },
+        error: (err: unknown) => this.showToast(apiErrorMessage(err, 'Amenity could not be saved.'), 'error', 4200),
+      });
+      return;
+    }
+
+    this.service.createAmenity(value).subscribe({
+      next: () => {
+        this.closeDialog();
+        this.afterSave();
+      },
+      error: (err: unknown) => this.showToast(apiErrorMessage(err, 'Amenity could not be saved.'), 'error', 4200),
+    });
+  }
+
+  private afterSave() {
+    this.showToast('Amenity saved.');
+    this.reload();
+  }
+
+  deleteAmenity(amenity: AmenityRow) {
+    if (!window.confirm(`Delete ${amenity.name}?`)) return;
+    this.service.deleteAmenity(amenity.amenityId).subscribe({
+      next: () => {
+        this.showToast('Amenity deleted.');
+        this.reload();
+      },
+      error: err => this.showToast(apiErrorMessage(err, 'Amenity could not be deleted.'), 'error', 4200),
+    });
+  }
+
+  dismissToast() {
+    this.toast.set(null);
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = null;
+  }
+
+  private showToast(message: string, type: AmenityToastType = 'success', duration = 2400) {
+    this.toast.set({ message, type });
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => this.toast.set(null), duration);
+  }
+
+  private reload() {
+    this.navigate(this.query(), { level: this.levelFilter() || null });
+  }
+
+  private navigate(query: ListQuery, extra: Record<string, string | null> = {}) {
+    this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: toQueryParams(query, extra),
+    });
+  }
+}

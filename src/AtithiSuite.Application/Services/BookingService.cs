@@ -1,0 +1,198 @@
+using AtithiSuite.Application.DTOs.Booking;
+using AtithiSuite.Core.Entities;
+using AtithiSuite.Core.Interfaces;
+
+namespace AtithiSuite.Application.Services;
+
+public interface IBookingService
+{
+    Task<BookingDto?> CreateAsync(CreateBookingRequest request, Guid customerId);
+    Task<BookingDto?> ConfirmAsync(Guid bookingId, string transactionId, string provider);
+    Task<(bool Success, string? Error)> CancelAsync(Guid bookingId, Guid requesterId);
+    Task<int> ExpirePendingAsync(int olderThanMinutes = 30);
+    Task<List<BookingSummaryDto>> GetMyBookingsAsync(Guid customerId);
+    Task<BookingDto?> GetByIdAsync(Guid bookingId, Guid requesterId);
+    Task<List<BookingDto>> GetByHotelAsync(Guid hotelId, Guid ownerId);
+    Task<OwnerDashboardDto> GetOwnerDashboardAsync(Guid ownerId);
+    Task<AdminStatsDto> GetAdminStatsAsync();
+}
+
+public class BookingService : IBookingService
+{
+    private const int DefaultPendingHoldMinutes = 30;
+
+    private readonly IBookingRepository _bookingRepo;
+    private readonly IHotelRepository _hotelRepo;
+    private readonly IRoomRepository _roomRepo;
+
+    public BookingService(
+        IBookingRepository bookingRepo,
+        IHotelRepository hotelRepo,
+        IRoomRepository roomRepo)
+    {
+        _bookingRepo = bookingRepo;
+        _hotelRepo   = hotelRepo;
+        _roomRepo    = roomRepo;
+    }
+
+    public async Task<BookingDto?> CreateAsync(CreateBookingRequest req, Guid customerId)
+    {
+        await ExpirePendingAsync(DefaultPendingHoldMinutes);
+
+        var roomType = await _roomRepo.GetRoomTypeByIdAsync(req.RoomTypeId);
+        if (roomType is null || !roomType.IsActive || roomType.HotelId != req.HotelId) return null;
+        if (req.Adults > roomType.MaxAdults) return null;
+
+        var nights     = req.CheckOutDate.DayNumber - req.CheckInDate.DayNumber;
+        if (nights <= 0) return null;
+
+        var baseAmount = roomType.BasePrice * nights;
+        var (gst, total) = CalculateGst(baseAmount);
+
+        var booking = new Booking
+        {
+            BookingId    = Guid.NewGuid(),
+            HotelId      = req.HotelId,
+            UserId       = customerId,
+            CheckInDate  = req.CheckInDate,
+            CheckOutDate = req.CheckOutDate,
+            Status       = "Pending",
+            BaseAmount   = baseAmount,
+            GstAmount    = gst,
+            TotalAmount  = total,
+            CreatedAt    = DateTime.UtcNow
+        };
+
+        var bookingId = await _bookingRepo.CreateAsync(booking, req.RoomTypeId);
+        if (bookingId == Guid.Empty) return null;
+
+        var result = await _bookingRepo.GetByIdAsync(booking.BookingId);
+        return result is null ? null : MapToDto(result);
+    }
+
+    public async Task<BookingDto?> ConfirmAsync(Guid bookingId, string transactionId, string provider)
+    {
+        var booking = await _bookingRepo.GetByIdAsync(bookingId);
+        if (booking is null) return null;
+
+        await _bookingRepo.UpdateStatusAsync(bookingId, "Confirmed");
+
+        // Payment record is created by PaymentsController
+        var updated = await _bookingRepo.GetByIdAsync(bookingId);
+        return updated is null ? null : MapToDto(updated);
+    }
+
+    public async Task<(bool Success, string? Error)> CancelAsync(Guid bookingId, Guid requesterId)
+    {
+        var booking = await _bookingRepo.GetByIdAsync(bookingId);
+        if (booking is null) return (false, "Booking not found.");
+        if (booking.UserId != requesterId) return (false, "Access denied.");
+        if (booking.Status is not ("Pending" or "Confirmed"))
+            return (false, "Only pending or confirmed bookings can be cancelled.");
+
+        if (booking.Status == "Pending")
+        {
+            await _bookingRepo.UpdateStatusAndReleaseInventoryAsync(bookingId, "Cancelled");
+            return (true, null);
+        }
+
+        var hoursUntilCheckIn = (booking.CheckInDate.ToDateTime(TimeOnly.MinValue) - DateTime.UtcNow).TotalHours;
+        if (hoursUntilCheckIn < 24)
+            return (false, "Cancellation is not allowed within 24 hours of check-in.");
+
+        await _bookingRepo.UpdateStatusAndReleaseInventoryAsync(bookingId, "Cancelled");
+        return (true, null);
+    }
+
+    public async Task<int> ExpirePendingAsync(int olderThanMinutes = DefaultPendingHoldMinutes)
+    {
+        if (olderThanMinutes <= 0) olderThanMinutes = DefaultPendingHoldMinutes;
+
+        var cutoffUtc = DateTime.UtcNow.AddMinutes(-olderThanMinutes);
+        return await _bookingRepo.ExpirePendingBookingsAsync(cutoffUtc);
+    }
+
+    public async Task<List<BookingSummaryDto>> GetMyBookingsAsync(Guid customerId)
+    {
+        var bookings = await _bookingRepo.GetByCustomerAsync(customerId);
+        return bookings.Select(b => new BookingSummaryDto
+        {
+            BookingId    = b.BookingId,
+            HotelName    = b.Hotel.Name,
+            CheckInDate  = b.CheckInDate,
+            CheckOutDate = b.CheckOutDate,
+            Status       = b.Status,
+            TotalAmount  = b.TotalAmount
+        }).ToList();
+    }
+
+    public async Task<BookingDto?> GetByIdAsync(Guid bookingId, Guid requesterId)
+    {
+        var booking = await _bookingRepo.GetByIdAsync(bookingId);
+        if (booking is null) return null;
+        if (booking.UserId != requesterId) return null;
+        return MapToDto(booking);
+    }
+
+    public async Task<List<BookingDto>> GetByHotelAsync(Guid hotelId, Guid ownerId)
+    {
+        var hotel = await _hotelRepo.GetByIdAsync(hotelId);
+        if (hotel is null || hotel.OwnerId != ownerId) return new List<BookingDto>();
+
+        var bookings = await _bookingRepo.GetByHotelAsync(hotelId);
+        return bookings.Select(MapToDto).ToList();
+    }
+
+    public async Task<OwnerDashboardDto> GetOwnerDashboardAsync(Guid ownerId)
+    {
+        // Delegated to BookingRepository Dapper query
+        return new OwnerDashboardDto();
+    }
+
+    public async Task<AdminStatsDto> GetAdminStatsAsync()
+    {
+        // Delegated to BookingRepository Dapper query
+        return new AdminStatsDto();
+    }
+
+    private static (decimal gst, decimal total) CalculateGst(decimal baseAmount)
+    {
+        var rate = baseAmount < 7500m ? 0.12m : 0.18m;
+        var gst  = Math.Round(baseAmount * rate, 2);
+        return (gst, baseAmount + gst);
+    }
+
+    private static BookingDto MapToDto(Booking b) => new()
+    {
+        BookingId    = b.BookingId,
+        HotelId      = b.HotelId,
+        HotelName    = b.Hotel?.Name ?? string.Empty,
+        City         = b.Hotel?.PrimaryAddress?.City,
+        UserId       = b.UserId,
+        GuestName    = b.User is null ? string.Empty : $"{b.User.FirstName} {b.User.LastName}".Trim(),
+        CheckInDate  = b.CheckInDate,
+        CheckOutDate = b.CheckOutDate,
+        Nights       = b.CheckOutDate.DayNumber - b.CheckInDate.DayNumber,
+        Status       = b.Status,
+        BaseAmount   = b.BaseAmount,
+        GstAmount    = b.GstAmount,
+        TotalAmount  = b.TotalAmount,
+        CreatedAt    = b.CreatedAt,
+        Rooms        = b.BookingRooms.Select(br => new BookingRoomDto
+        {
+            RoomId        = br.RoomId,
+            RoomNumber    = br.Room?.RoomNumber ?? string.Empty,
+            RoomTypeName  = br.Room?.RoomType?.Name ?? string.Empty,
+            PricePerNight = br.PricePerNight
+        }).ToList(),
+        Payment = b.Payment is null ? null : new PaymentDto
+        {
+            PaymentId     = b.Payment.PaymentId,
+            Provider      = b.Payment.Provider,
+            TransactionId = b.Payment.TransactionId,
+            Amount        = b.Payment.Amount,
+            Status        = b.Payment.Status,
+            PaidAt        = b.Payment.PaidAt
+        }
+    };
+}

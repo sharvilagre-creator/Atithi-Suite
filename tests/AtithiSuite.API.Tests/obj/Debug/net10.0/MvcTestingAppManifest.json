@@ -1,0 +1,6 @@
+{
+  "AtithiSuite.API, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Data\\AtithiSuiteRepo\\Atithi-Suite\\src\\AtithiSuite.API",
+  "AtithiSuite.Application, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Data\\AtithiSuiteRepo\\Atithi-Suite\\src\\AtithiSuite.Application",
+  "AtithiSuite.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Data\\AtithiSuiteRepo\\Atithi-Suite\\src\\AtithiSuite.Core",
+  "AtithiSuite.Infrastructure, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Data\\AtithiSuiteRepo\\Atithi-Suite\\src\\AtithiSuite.Infrastructure"
+}

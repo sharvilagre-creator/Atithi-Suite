@@ -1,0 +1,56 @@
+using AtithiSuite.Application.Services;
+using AtithiSuite.Core.Interfaces;
+using AtithiSuite.Infrastructure.Auth;
+using AtithiSuite.Infrastructure.Data;
+using AtithiSuite.Infrastructure.Persistence;
+using AtithiSuite.Infrastructure.Repositories;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Polly;
+using Serilog;
+
+namespace AtithiSuite.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddInfrastructure(
+        this IServiceCollection services,
+        IConfiguration config)
+    {
+        // EF Core – standard CRUD
+        services.AddDbContext<AppDbContext>(opt =>
+            opt.UseSqlServer(config.GetConnectionString("Default")));
+
+        // Dapper – complex queries & stored procedures
+        services.AddSingleton<IDbConnectionFactory, SqlConnectionFactory>();
+
+        // Polly retry for transient SQL errors (Dapper path)
+        var retryPolicy = Policy
+            .Handle<SqlException>(ex => ex.Number is 1205 or 1222 or -2 or 4060 or 40197 or 40501 or 40613)
+            .Or<TimeoutException>()
+            .WaitAndRetryAsync(
+                retryCount: 3,
+                sleepDurationProvider: attempt => TimeSpan.FromMilliseconds(200 * attempt),
+                onRetry: (ex, delay, attempt, _) =>
+                    Log.Warning(ex, "SQL transient error. Retry {Attempt} after {Delay}ms", attempt, delay.TotalMilliseconds));
+
+        services.AddSingleton<IAsyncPolicy>(retryPolicy);
+
+        // Auth
+        services.AddScoped<IJwtService, JwtService>();
+
+        // Repositories
+        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IHotelRepository, HotelRepository>();
+        services.AddScoped<IHotelPropertyManagementRepository, HotelPropertyManagementRepository>();
+        services.AddScoped<IRoomRepository, RoomRepository>();
+        services.AddScoped<IRoomSetupRepository, RoomSetupRepository>();
+        services.AddScoped<IBookingRepository, BookingRepository>();
+        services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+        services.AddScoped<IReviewRepository, ReviewRepository>();
+
+        return services;
+    }
+}

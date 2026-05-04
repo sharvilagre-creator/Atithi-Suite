@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AtithiSuite.API/AtithiSuite.API.csproj" />
+    <Project Path="src/AtithiSuite.Application/AtithiSuite.Application.csproj" />
+    <Project Path="src/AtithiSuite.Core/AtithiSuite.Core.csproj" />
+    <Project Path="src/AtithiSuite.Infrastructure/AtithiSuite.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AtithiSuite.API.Tests/AtithiSuite.API.Tests.csproj" />
+  </Folder>
+</Solution>

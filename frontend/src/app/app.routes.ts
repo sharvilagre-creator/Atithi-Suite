@@ -1,0 +1,215 @@
+import { Routes } from '@angular/router';
+import { authGuard } from './core/guards/auth.guard';
+import { roleGuard } from './core/guards/role.guard';
+import { guestGuard } from './core/guards/guest.guard';
+import { ADMIN_FEATURES } from './features/admin/admin-feature.config';
+
+export const routes: Routes = [
+  // Public pages — wrapped in PublicLayoutComponent (nav bar + footer)
+  {
+    path: '',
+    loadComponent: () =>
+      import('./shared/layouts/public-layout/public-layout.component').then(
+        m => m.PublicLayoutComponent
+      ),
+    children: [
+      {
+        path: '',
+        loadComponent: () =>
+          import('./features/home/home.component').then(m => m.HomeComponent),
+      },
+      {
+        path: 'hotels',
+        children: [
+          {
+            path: 'search',
+            loadComponent: () =>
+              import('./features/hotel-search/hotel-search.component').then(
+                m => m.HotelSearchComponent
+              ),
+          },
+          {
+            path: ':id',
+            loadComponent: () =>
+              import('./features/hotel-details/hotel-details.component').then(
+                m => m.HotelDetailsComponent
+              ),
+          },
+        ],
+      },
+      {
+        path: 'bookings',
+        canActivate: [authGuard],
+        children: [
+          {
+            path: 'new',
+            loadComponent: () =>
+              import('./features/booking/booking.component').then(
+                m => m.BookingComponent
+              ),
+          },
+          {
+            path: 'my',
+            loadComponent: () =>
+              import('./features/booking/my-bookings.component').then(
+                m => m.MyBookingsComponent
+              ),
+          },
+        ],
+      },
+    ],
+  },
+  // Auth pages — wrapped in AuthLayoutComponent (centred card)
+  {
+    path: 'auth',
+    loadComponent: () =>
+      import('./shared/layouts/auth-layout/auth-layout.component').then(
+        m => m.AuthLayoutComponent
+      ),
+    children: [
+      {
+        path: 'login',
+        canActivate: [guestGuard],
+        loadComponent: () =>
+          import('./features/auth/login.component').then(m => m.LoginComponent),
+      },
+      {
+        path: 'register',
+        canActivate: [guestGuard],
+        loadComponent: () =>
+          import('./features/auth/register.component').then(
+            m => m.RegisterComponent
+          ),
+      },
+    ],
+  },
+  // Owner pages — wrapped in OwnerLayoutComponent (sidebar)
+  {
+    path: 'owner',
+    canActivate: [authGuard, roleGuard('Owner')],
+    loadComponent: () =>
+      import('./shared/layouts/owner-layout/owner-layout.component').then(
+        m => m.OwnerLayoutComponent
+    ),
+    children: [
+      {
+        path: 'hotels/hoteldetail',
+        pathMatch: 'full',
+        redirectTo: 'property/hotels',
+      },
+      {
+        path: 'dashboard',
+        loadComponent: () =>
+          import('./features/owner/dashboard.component').then(
+            m => m.OwnerDashboardComponent
+          ),
+      },
+      {
+        path: 'hotels',
+        loadComponent: () =>
+          import('./features/owner/hotels.component').then(
+            m => m.OwnerHotelsComponent
+          ),
+      },
+      {
+        path: 'rooms',
+        loadComponent: () =>
+          import('./features/owner/rooms.component').then(
+            m => m.OwnerRoomsComponent
+          ),
+      },
+      {
+        path: 'amenities-master',
+        loadChildren: () =>
+          import('./features/amenities-master/amenities-master.routes').then(
+            m => m.AMENITIES_MASTER_ROUTES
+          ),
+      },
+      {
+        path: 'property/hotels',
+        loadChildren: () =>
+          import('./features/property-management/property-management.routes').then(
+            m => m.PROPERTY_MANAGEMENT_ROUTES
+          ),
+      },
+      {
+        path: 'property/rooms',
+        loadChildren: () =>
+          import('./features/room-setup/room-setup.routes').then(
+            m => m.ROOM_SETUP_ROUTES
+          ),
+      },
+      {
+        path: 'bookings',
+        loadComponent: () =>
+          import('./features/owner/bookings.component').then(
+            m => m.OwnerBookingsComponent
+          ),
+      },
+    ],
+  },
+  // Admin pages — wrapped in AdminLayoutComponent (sidebar)
+  {
+    path: 'admin',
+    canActivate: [authGuard, roleGuard('Admin')],
+    loadComponent: () =>
+      import('./shared/layouts/admin-layout/admin-layout.component').then(
+        m => m.AdminLayoutComponent
+    ),
+    children: [
+      {
+        path: '',
+        pathMatch: 'full',
+        redirectTo: 'overview',
+      },
+      {
+        path: 'hotels/hoteldetail',
+        pathMatch: 'full',
+        redirectTo: 'property/hotels',
+      },
+      {
+        path: 'overview',
+        loadComponent: () =>
+          import('./features/admin/platform-overview.component').then(
+            m => m.PlatformOverviewComponent
+          ),
+      },
+      {
+        path: 'amenities-master',
+        loadChildren: () =>
+          import('./features/amenities-master/amenities-master.routes').then(
+            m => m.AMENITIES_MASTER_ROUTES
+          ),
+      },
+      {
+        path: 'property/hotels',
+        loadChildren: () =>
+          import('./features/property-management/property-management.routes').then(
+            m => m.PROPERTY_MANAGEMENT_ROUTES
+          ),
+      },
+      {
+        path: 'property/rooms',
+        loadChildren: () =>
+          import('./features/room-setup/room-setup.routes').then(
+            m => m.ROOM_SETUP_ROUTES
+          ),
+      },
+      ...ADMIN_FEATURES.map(feature => ({
+        path: feature.path,
+        data: { featurePath: feature.path },
+        loadComponent: () =>
+          import('./features/admin/admin-feature.component').then(
+            m => m.AdminFeatureComponent
+          ),
+      })),
+    ],
+  },
+  {
+    path: '**',
+    loadComponent: () =>
+      import('./shared/components/not-found/not-found.component').then(
+        m => m.NotFoundComponent
+      ),
+  },
+];

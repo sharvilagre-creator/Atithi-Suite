@@ -1,0 +1,39 @@
+
+> atithi-suite-frontend@0.0.0 start
+> ng serve --host 127.0.0.1 --port 4200
+
+[33m>[39m Building...
+[32m√[39m Building...
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m                      [2m | [22m[1mRaw size[22m
+[32mstyles.css[39m         [2m | [22m[2mstyles[22m                     [2m | [22m[36m43.64 kB[39m[2m | [22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m                       [2m | [22m[36m10.27 kB[39m[2m | [22m
+[32mchunk-X55KDTGV.js[39m  [2m | [22m[2m-[22m                          [2m | [22m [36m4.35 kB[39m[2m | [22m
+[32mchunk-HILCCX7R.js[39m  [2m | [22m[2m-[22m                          [2m | [22m [36m3.27 kB[39m[2m | [22m
+[32mchunk-GOMI4DH3.js[39m  [2m | [22m[2m-[22m                          [2m | [22m [36m1.37 kB[39m[2m | [22m
+[32mpolyfills.js[39m       [2m | [22m[2mpolyfills[22m                  [2m | [22m[36m95 bytes[39m[2m | [22m
+
+[1m [22m                  [2m | [22m[1mInitial total[22m              [2m | [22m[1m63.01 kB[22m
+
+[1mLazy chunk files[22m   [2m | [22m[1mNames[22m                      [2m | [22m[1mRaw size[22m
+[32mchunk-ZPY3SLTD.js[39m  [2m | [22m[2mhotel-details-component[22m    [2m | [22m[36m23.14 kB[39m[2m | [22m
+[32mchunk-5LVIHLUU.js[39m  [2m | [22m[2mhotel-detail-form-component[22m[2m | [22m[36m21.44 kB[39m[2m | [22m
+[32mchunk-Z6FDDOLP.js[39m  [2m | [22m[2mbooking-component[22m          [2m | [22m[36m20.91 kB[39m[2m | [22m
+[32mchunk-KY3X2EMS.js[39m  [2m | [22m[2mrooms-component[22m            [2m | [22m[36m14.91 kB[39m[2m | [22m
+[32mchunk-QSIC4T7U.js[39m  [2m | [22m[2mhotels-component[22m           [2m | [22m[36m14.17 kB[39m[2m | [22m
+[32mchunk-3TCPGQLO.js[39m  [2m | [22m[2mregister-component[22m         [2m | [22m[36m12.48 kB[39m[2m | [22m
+[32mchunk-G5QF3AHA.js[39m  [2m | [22m[2mhome-component[22m             [2m | [22m[36m12.00 kB[39m[2m | [22m
+[32mchunk-RQVVDBND.js[39m  [2m | [22m[2mbookings-component[22m         [2m | [22m[36m10.36 kB[39m[2m | [22m
+[32mchunk-P4BEVH2C.js[39m  [2m | [22m[2mhotel-search-component[22m     [2m | [22m [36m9.68 kB[39m[2m | [22m
+[32mchunk-Z36B7FYN.js[39m  [2m | [22m[2madmin-feature-component[22m    [2m | [22m [36m9.49 kB[39m[2m | [22m
+[32mchunk-XMYC3JMF.js[39m  [2m | [22m[2mmy-bookings-component[22m      [2m | [22m [36m9.40 kB[39m[2m | [22m
+[32mchunk-LWZ5KCJC.js[39m  [2m | [22m[2madmin-layout-component[22m     [2m | [22m [36m8.38 kB[39m[2m | [22m
+[32mchunk-EMF4REBE.js[39m  [2m | [22m[2mowner-layout-component[22m     [2m | [22m [36m8.25 kB[39m[2m | [22m
+[32mchunk-FPLE343P.js[39m  [2m | [22m[2mpublic-layout-component[22m    [2m | [22m [36m8.05 kB[39m[2m | [22m
+[32mchunk-INRXVMTP.js[39m  [2m | [22m[2mlogin-component[22m            [2m | [22m [36m8.04 kB[39m[2m | [22m
+[2m...and 11 more lazy chunks files. Use "--verbose" to show all the files.[22m
+
+Application bundle generation complete. [9.726 seconds] - 2026-05-01T18:37:01.062Z
+
+Watch mode enabled. Watching for file changes...
+NOTE: Raw file sizes do not reflect development server per-request transformations.
+  [32m➜[39m  [1mLocal[22m:   [36mhttp://127.0.0.1:[1m4200[22m/[39m

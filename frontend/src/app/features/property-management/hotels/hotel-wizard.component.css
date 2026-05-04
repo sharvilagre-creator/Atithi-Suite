@@ -1,0 +1,162 @@
+.hotel-form-panel {
+  gap: 12px;
+}
+
+.hotel-form-title {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+
+.hotel-form-title h3 {
+  color: #111827;
+  font-size: 18px;
+  margin: 0;
+}
+
+.hotel-form-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  border-top: 3px solid var(--amenity-gold-dark);
+  border-bottom: 1px solid #c7c7c7;
+  background: #f3f3f3;
+}
+
+.hotel-form-tabs button {
+  min-height: 42px;
+  padding: 0 14px;
+  border: 0;
+  border-right: 1px solid #d1d1d1;
+  background: transparent;
+  color: #4f4f4f;
+  cursor: pointer;
+  font-family: Raleway, Arial, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.hotel-form-tabs button.active,
+.hotel-form-tabs button:hover {
+  background: #fff;
+  color: var(--amenity-navy);
+}
+
+.hotel-section {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--amenity-line);
+  background: #eeeeee;
+}
+
+.hotel-section h4 {
+  margin: 4px 0 0;
+  color: var(--amenity-navy);
+  font-size: 15px;
+}
+
+.hotel-field-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(220px, 1fr));
+  gap: 12px 16px;
+}
+
+.amenity-field b {
+  color: #b00020;
+}
+
+.wide {
+  width: 100%;
+}
+
+.hotel-check {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  min-height: 38px;
+  margin: 0;
+  color: #111827;
+  font-family: Raleway, Arial, sans-serif;
+  font-size: 13px;
+}
+
+.hotel-check input {
+  width: 16px;
+  height: 16px;
+}
+
+.hotel-form-actions {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto auto;
+  gap: 8px;
+  align-items: center;
+  padding: 12px 0 0;
+}
+
+.hotel-message {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 4px solid var(--amenity-navy);
+  background: #fff;
+  color: #111827;
+  font-size: 13px;
+}
+
+.hotel-message.error {
+  border-left-color: #b00020;
+  color: #b00020;
+}
+
+.tax-actions {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.tax-card {
+  padding: 12px;
+  border: 1px solid #d7d7d7;
+  background: #eeeeee;
+}
+
+.compact {
+  height: 32px;
+}
+
+.hotel-sequence-grid td {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.amenity-groups {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(180px, 1fr));
+  gap: 14px;
+}
+
+.amenity-groups section {
+  padding: 12px;
+  border: 1px solid #d7d7d7;
+  background: #eeeeee;
+}
+
+.amenity-groups h5 {
+  margin: 0 0 8px;
+  color: var(--amenity-navy);
+  font-size: 13px;
+}
+
+@media (max-width: 1100px) {
+  .hotel-field-grid,
+  .amenity-groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .hotel-field-grid,
+  .amenity-groups,
+  .hotel-form-actions {
+    grid-template-columns: 1fr;
+  }
+}
