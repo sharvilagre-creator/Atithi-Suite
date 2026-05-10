@@ -9,6 +9,8 @@ public sealed class RoomTypeMasterDto
     public string? Description { get; set; }
     public int BaseOccupancy { get; set; }
     public int MaxOccupancy { get; set; }
+    public int MaxAdults { get; set; }
+    public int MaxChildren { get; set; }
     public decimal? BaseRate { get; set; }
     public int DisplayOrder { get; set; }
     public string Status { get; set; } = "Active";
@@ -21,6 +23,8 @@ public sealed class UpsertRoomTypeMasterRequest
     public string? Description { get; set; }
     public int BaseOccupancy { get; set; } = 1;
     public int MaxOccupancy { get; set; } = 1;
+    public int MaxAdults { get; set; } = 1;
+    public int MaxChildren { get; set; }
     public decimal? BaseRate { get; set; }
     public int DisplayOrder { get; set; }
     public string? Status { get; set; }

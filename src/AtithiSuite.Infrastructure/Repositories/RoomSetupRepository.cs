@@ -16,6 +16,7 @@ public class RoomSetupRepository : IRoomSetupRepository
     public IQueryable<Floor> Floors => _context.Floors;
     public IQueryable<RoomType> RoomTypes => _context.RoomTypes;
     public IQueryable<Room> Rooms => _context.Rooms;
+    public IQueryable<BookingRoom> BookingRooms => _context.BookingRooms;
 
     public void AddBedType(BedType bedType) => _context.BedTypes.Add(bedType);
 
@@ -24,6 +25,8 @@ public class RoomSetupRepository : IRoomSetupRepository
     public void AddFloor(Floor floor) => _context.Floors.Add(floor);
 
     public void AddRoomType(RoomType roomType) => _context.RoomTypes.Add(roomType);
+
+    public void AddRoom(Room room) => _context.Rooms.Add(room);
 
     public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
         _context.SaveChangesAsync(cancellationToken);

@@ -282,7 +282,10 @@ public class PaymentMethod
     public string PaymentMethodName { get; set; } = string.Empty;
     public bool RequiresReferenceNumber { get; set; }
     public bool IsOnline { get; set; }
+    public int DisplayOrder { get; set; }
     public string Status { get; set; } = "Active";
+    public DateTime CreatedOnUtc { get; set; }
+    public bool IsDeleted { get; set; }
 }
 
 public class TaxProfile
@@ -294,6 +297,8 @@ public class TaxProfile
     public string TaxType { get; set; } = string.Empty;
     public DateOnly EffectiveFrom { get; set; }
     public DateOnly? EffectiveTo { get; set; }
+    public string? ApplicableOn { get; set; } = "RoomAmount";
+    public int? DisplayOrder { get; set; }
     public string Status { get; set; } = "Active";
 }
 
@@ -302,6 +307,7 @@ public class CancellationPolicy
     public int Id { get; set; }
     public string PolicyCode { get; set; } = string.Empty;
     public string PolicyName { get; set; } = string.Empty;
+    public string? PolicyType { get; set; } = "Both";
     public string? Description { get; set; }
     public int FreeCancellationBeforeHours { get; set; }
     public string CancellationChargeType { get; set; } = "None";
@@ -309,5 +315,6 @@ public class CancellationPolicy
     public string NoShowChargeType { get; set; } = "None";
     public decimal NoShowChargeValue { get; set; }
     public bool RefundAllowed { get; set; } = true;
+    public int? DisplayOrder { get; set; }
     public string Status { get; set; } = "Active";
 }

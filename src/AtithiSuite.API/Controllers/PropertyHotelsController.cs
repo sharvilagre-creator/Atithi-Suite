@@ -12,8 +12,18 @@ namespace AtithiSuite.API.Controllers;
 public sealed class PropertyHotelsController : ControllerBase
 {
     private readonly IHotelPropertyManagementService _hotels;
+    private readonly IHotelOperationalSettingsService _operationalSettings;
+    private readonly IHotelBookingPolicySettingsService _bookingPolicySettings;
 
-    public PropertyHotelsController(IHotelPropertyManagementService hotels) => _hotels = hotels;
+    public PropertyHotelsController(
+        IHotelPropertyManagementService hotels,
+        IHotelOperationalSettingsService operationalSettings,
+        IHotelBookingPolicySettingsService bookingPolicySettings)
+    {
+        _hotels = hotels;
+        _operationalSettings = operationalSettings;
+        _bookingPolicySettings = bookingPolicySettings;
+    }
 
     [HttpGet("hotels")]
     public async Task<IActionResult> GetHotels([FromQuery] HotelPropertyListQuery query, CancellationToken cancellationToken)
@@ -85,6 +95,104 @@ public sealed class PropertyHotelsController : ControllerBase
         return updated ? NoContent() : NotFound();
     }
 
+    [HttpGet("hotel-operational-settings")]
+    public async Task<IActionResult> GetOperationalSettings([FromQuery] HotelOperationalSettingsListQuery query, CancellationToken cancellationToken)
+    {
+        var result = await _operationalSettings.GetSettingsAsync(query, CurrentUserId, CanManageAll, cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpGet("hotel-operational-settings/{id:guid}")]
+    public async Task<IActionResult> GetOperationalSetting(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await _operationalSettings.GetSettingAsync(id, CurrentUserId, CanManageAll, cancellationToken);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpPost("hotel-operational-settings")]
+    public async Task<IActionResult> CreateOperationalSetting([FromBody] UpsertHotelOperationalSettingsRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var created = await _operationalSettings.CreateSettingAsync(request, CurrentUserId, CanManageAll, cancellationToken);
+            return created is null ? NotFound() : CreatedAtAction(nameof(GetOperationalSetting), new { id = created.Id }, created);
+        }
+        catch (HotelPropertyConflictException ex)
+        {
+            return Conflict(ToError(ex));
+        }
+    }
+
+    [HttpPut("hotel-operational-settings/{id:guid}")]
+    public async Task<IActionResult> UpdateOperationalSetting(Guid id, [FromBody] UpsertHotelOperationalSettingsRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var updated = await _operationalSettings.UpdateSettingAsync(id, request, CurrentUserId, CanManageAll, cancellationToken);
+            return updated is null ? NotFound() : Ok(updated);
+        }
+        catch (HotelPropertyConflictException ex)
+        {
+            return Conflict(ToError(ex));
+        }
+    }
+
+    [HttpDelete("hotel-operational-settings/{id:guid}")]
+    public async Task<IActionResult> DeleteOperationalSetting(Guid id, CancellationToken cancellationToken)
+    {
+        var deleted = await _operationalSettings.DeleteSettingAsync(id, CurrentUserId, CanManageAll, cancellationToken);
+        return deleted ? NoContent() : NotFound();
+    }
+
+    [HttpGet("hotel-booking-policy-settings")]
+    public async Task<IActionResult> GetBookingPolicySettings([FromQuery] HotelBookingPolicySettingsListQuery query, CancellationToken cancellationToken)
+    {
+        var result = await _bookingPolicySettings.GetSettingsAsync(query, CurrentUserId, CanManageAll, cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpGet("hotel-booking-policy-settings/{id:guid}")]
+    public async Task<IActionResult> GetBookingPolicySetting(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await _bookingPolicySettings.GetSettingAsync(id, CurrentUserId, CanManageAll, cancellationToken);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpPost("hotel-booking-policy-settings")]
+    public async Task<IActionResult> CreateBookingPolicySetting([FromBody] UpsertHotelBookingPolicySettingsRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var created = await _bookingPolicySettings.CreateSettingAsync(request, CurrentUserId, CanManageAll, cancellationToken);
+            return created is null ? NotFound() : CreatedAtAction(nameof(GetBookingPolicySetting), new { id = created.Id }, created);
+        }
+        catch (HotelPropertyConflictException ex)
+        {
+            return Conflict(ToError(ex));
+        }
+    }
+
+    [HttpPut("hotel-booking-policy-settings/{id:guid}")]
+    public async Task<IActionResult> UpdateBookingPolicySetting(Guid id, [FromBody] UpsertHotelBookingPolicySettingsRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var updated = await _bookingPolicySettings.UpdateSettingAsync(id, request, CurrentUserId, CanManageAll, cancellationToken);
+            return updated is null ? NotFound() : Ok(updated);
+        }
+        catch (HotelPropertyConflictException ex)
+        {
+            return Conflict(ToError(ex));
+        }
+    }
+
+    [HttpDelete("hotel-booking-policy-settings/{id:guid}")]
+    public async Task<IActionResult> DeleteBookingPolicySetting(Guid id, CancellationToken cancellationToken)
+    {
+        var deleted = await _bookingPolicySettings.DeleteSettingAsync(id, CurrentUserId, CanManageAll, cancellationToken);
+        return deleted ? NoContent() : NotFound();
+    }
+
     [HttpGet("lookups/property-types")]
     public async Task<IActionResult> GetPropertyTypes(CancellationToken cancellationToken) =>
         Ok(await _hotels.GetPropertyTypesAsync(cancellationToken));
@@ -104,6 +212,10 @@ public sealed class PropertyHotelsController : ControllerBase
     [HttpGet("lookups/tax-profiles")]
     public async Task<IActionResult> GetTaxProfiles(CancellationToken cancellationToken) =>
         Ok(await _hotels.GetTaxProfilesAsync(cancellationToken));
+
+    [HttpGet("lookups/cancellation-policies")]
+    public async Task<IActionResult> GetCancellationPolicies(CancellationToken cancellationToken) =>
+        Ok(await _hotels.GetCancellationPoliciesAsync(cancellationToken));
 
     private Guid CurrentUserId =>
         Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : Guid.Empty;

@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json.Serialization;
 using AtithiSuite.API.Filters;
 using AtithiSuite.API.Middleware;
 using AtithiSuite.Application.Services;
@@ -7,6 +8,7 @@ using AtithiSuite.Infrastructure;
 using FluentValidation;
 using FluentValidation.AspNetCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using Serilog;
@@ -36,6 +38,14 @@ try
     builder.Services.AddScoped<IAuthService, AuthService>();
     builder.Services.AddScoped<IHotelService, HotelService>();
     builder.Services.AddScoped<IHotelPropertyManagementService, HotelPropertyManagementService>();
+    builder.Services.AddScoped<IHotelOperationalSettingsService, HotelOperationalSettingsService>();
+    builder.Services.AddScoped<IHotelBookingPolicySettingsService, HotelBookingPolicySettingsService>();
+    builder.Services.AddScoped<IGuestCustomerService, GuestCustomerService>();
+    builder.Services.AddScoped<ISourceChannelService, SourceChannelService>();
+    builder.Services.AddScoped<ICommunicationService, CommunicationService>();
+    builder.Services.AddScoped<IThemeMasterService, ThemeMasterService>();
+    builder.Services.AddScoped<IRateInventoryService, RateInventoryService>();
+    builder.Services.AddScoped<IBillingPromotionsService, BillingPromotionsService>();
     builder.Services.AddScoped<IRoomService, RoomService>();
     builder.Services.AddScoped<IRoomSetupService, RoomSetupService>();
     builder.Services.AddScoped<IBookingService, BookingService>();
@@ -46,7 +56,9 @@ try
     builder.Services.AddValidatorsFromAssemblyContaining<LoginRequestValidator>();
 
     // ── Controllers + ValidationFilter ────────────────────────────────────────
-    builder.Services.AddControllers(opts => opts.Filters.Add<ValidationFilter>());
+    builder.Services
+        .AddControllers(opts => opts.Filters.Add<ValidationFilter>())
+        .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
     // ── JWT Authentication ────────────────────────────────────────────────────
     var jwtKey = builder.Configuration["Jwt:Key"]
@@ -158,6 +170,16 @@ try
     {
         app.UseHttpsRedirection();
     }
+    var themeAssetRoot = app.Configuration["ThemeAssets:RootPath"];
+    themeAssetRoot = string.IsNullOrWhiteSpace(themeAssetRoot)
+        ? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "theme-assets")
+        : (Path.IsPathRooted(themeAssetRoot) ? themeAssetRoot : Path.GetFullPath(themeAssetRoot));
+    Directory.CreateDirectory(themeAssetRoot);
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new PhysicalFileProvider(themeAssetRoot),
+        RequestPath = app.Configuration["ThemeAssets:RequestPath"] ?? "/theme-assets"
+    });
     app.UseCors("VueDev");
     app.UseRateLimiter();
     app.UseAuthentication();

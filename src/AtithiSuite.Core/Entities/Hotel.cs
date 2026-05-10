@@ -47,6 +47,7 @@ public class Hotel
     public HotelBillingSettings? BillingSettings { get; set; }
     public HotelNotificationSettings? NotificationSettings { get; set; }
     public ICollection<HotelNumberSequence> NumberSequences { get; set; } = new List<HotelNumberSequence>();
+    public ICollection<Building> Buildings { get; set; } = new List<Building>();
     public ICollection<HotelMediaAsset> MediaAssets { get; set; } = new List<HotelMediaAsset>();
     public ICollection<HotelIntegrationSettings> IntegrationSettings { get; set; } = new List<HotelIntegrationSettings>();
     public ICollection<HotelDepartment> Departments { get; set; } = new List<HotelDepartment>();

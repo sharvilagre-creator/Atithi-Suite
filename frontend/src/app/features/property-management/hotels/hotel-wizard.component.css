@@ -88,7 +88,7 @@
 
 .hotel-form-actions {
   display: grid;
-  grid-template-columns: auto auto 1fr auto auto;
+  grid-template-columns: auto auto 1fr auto auto auto;
   gap: 8px;
   align-items: center;
   padding: 12px 0 0;
@@ -126,6 +126,21 @@
 .hotel-sequence-grid td {
   padding-top: 6px;
   padding-bottom: 6px;
+}
+
+.building-form-grid {
+  align-items: end;
+}
+
+.building-form-grid .wide {
+  grid-column: 1 / -1;
+}
+
+.building-form-actions {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  min-height: 38px;
 }
 
 .amenity-groups {

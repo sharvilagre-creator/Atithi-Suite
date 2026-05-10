@@ -104,7 +104,25 @@ public sealed class CreateHotelWizardRequestValidator : AbstractValidator<Create
             sequence.RuleFor(x => x.NumberLength).InclusiveBetween(3, 10);
             sequence.RuleFor(x => x.ResetFrequency).Must(v => ResetFrequencies.Contains(v)).WithMessage("Invalid reset frequency.");
         });
+
+        RuleFor(x => x.Buildings)
+            .Must(rows => rows.Select(r => NormalizeCode(r.BuildingCode)).Distinct(StringComparer.OrdinalIgnoreCase).Count() == rows.Count)
+            .WithMessage("Building Code must be unique per hotel.");
+        RuleForEach(x => x.Buildings).ChildRules(building =>
+        {
+            building.RuleFor(x => x.BuildingCode)
+                .NotEmpty()
+                .MaximumLength(30)
+                .Matches("^[A-Z0-9_-]+$")
+                .WithMessage("Building Code may contain uppercase letters, numbers, hyphen, and underscore only.");
+            building.RuleFor(x => x.BuildingName).NotEmpty().MaximumLength(150);
+            building.RuleFor(x => x.Description).MaximumLength(500);
+            building.RuleFor(x => x.DisplayOrder).GreaterThanOrEqualTo(0);
+            building.RuleFor(x => x.Status).Must(v => SettingsStatuses.Contains(v)).WithMessage("Invalid building status.");
+        });
     }
+
+    private static string NormalizeCode(string? value) => value?.Trim().ToUpperInvariant() ?? string.Empty;
 
     private static bool BeUrl(string? value) =>
         Uri.TryCreate(value, UriKind.Absolute, out var uri) &&

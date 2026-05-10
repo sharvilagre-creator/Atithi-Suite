@@ -1,0 +1,561 @@
+import { CommonModule } from '@angular/common';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { type Observable, forkJoin } from 'rxjs';
+import type {
+  CorporateCustomer,
+  CustomerType,
+  DocumentType,
+  GuestCategory,
+  GuestCustomerLookup,
+  GuestCustomerPagedResult,
+  GuestType,
+  UpsertCorporateCustomerRequest,
+  UpsertCustomerTypeRequest,
+  UpsertDocumentTypeRequest,
+  UpsertGuestCategoryRequest,
+  UpsertGuestTypeRequest,
+} from '../../core/models/guest-customer.model';
+import { GuestCustomerService } from '../../core/services/guest-customer.service';
+import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
+
+export type GuestCustomerPageKind =
+  | 'customer-types'
+  | 'guest-types'
+  | 'guest-categories'
+  | 'document-types'
+  | 'corporate-customers';
+
+type GuestCustomerRow = CustomerType | GuestType | GuestCategory | DocumentType | CorporateCustomer;
+
+@Component({
+  selector: 'app-guest-customer-page',
+  standalone: true,
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent],
+  template: `
+    <section class="amenity-panel">
+      <header class="amenity-panel-toolbar guest-toolbar">
+        <label class="amenity-toolbar-field">
+          <input class="amenity-input" type="search" [(ngModel)]="search" [placeholder]="searchPlaceholder()" (keyup.enter)="applySearch()" />
+        </label>
+
+        @if (kind === 'corporate-customers') {
+          <label class="amenity-toolbar-field">
+            <span>Company Name</span>
+            <input class="amenity-input" [(ngModel)]="companyName" />
+          </label>
+          <label class="amenity-toolbar-field">
+            <span>Corporate Code</span>
+            <input class="amenity-input" [(ngModel)]="corporateCode" />
+          </label>
+          <label class="amenity-toolbar-field">
+            <span>Contract Rate Plan</span>
+            <select [(ngModel)]="contractRatePlanId">
+              <option value="">All Rate Plans</option>
+              @for (ratePlan of filteredRatePlans(hotelId); track ratePlan.id) {
+                <option [value]="ratePlan.id">{{ ratePlan.name }}</option>
+              }
+            </select>
+          </label>
+          <label class="amenity-toolbar-field">
+            <span>Hotel</span>
+            <select [(ngModel)]="hotelId" (ngModelChange)="contractRatePlanId = ''">
+              <option value="">All Hotels</option>
+              @for (hotel of hotels; track hotel.id) {
+                <option [value]="hotel.id">{{ hotel.name }}</option>
+              }
+            </select>
+          </label>
+        }
+
+        <label class="amenity-toolbar-field">
+          <span>Status</span>
+          <select [(ngModel)]="status">
+            <option value="">All Status</option>
+            <option value="Active">Active</option>
+            <option value="Inactive">Inactive</option>
+            @if (kind === 'corporate-customers') {
+              <option value="Blocked">Blocked</option>
+            }
+          </select>
+        </label>
+
+        <section class="toolbar-actions">
+          <button class="amenity-primary-button" type="button" (click)="load()">Search</button>
+          <button class="amenity-primary-button" type="button" (click)="openDialog()">Add {{ addLabel() }}</button>
+        </section>
+      </header>
+
+      @if (loading) {
+        <section class="amenity-loading"><span class="amenity-spinner" aria-label="Loading"></span></section>
+      } @else if (error) {
+        <app-amenity-empty-state title="Unable to load records" [message]="error" />
+      } @else if (rows.length === 0) {
+        <app-amenity-empty-state [title]="'No ' + addLabel().toLowerCase() + ' records found'" message="Add a record or adjust the filters." />
+      } @else {
+        <section class="amenity-table-wrap">
+          <section class="amenity-table-scroll guest-table-scroll">
+            <table class="amenity-grid room-setup-grid guest-grid">
+              <thead>
+                @switch (kind) {
+                  @case ('customer-types') {
+                    <tr><th>Customer Type Code</th><th>Customer Type Name</th><th>Description</th><th>Display Order</th><th>Status</th><th>Actions</th></tr>
+                  }
+                  @case ('guest-types') {
+                    <tr><th>Guest Type Code</th><th>Guest Type Name</th><th>Display Order</th><th>Status</th><th>Actions</th></tr>
+                  }
+                  @case ('guest-categories') {
+                    <tr><th>Guest Category Code</th><th>Guest Category Name</th><th>Display Order</th><th>Status</th><th>Actions</th></tr>
+                  }
+                  @case ('document-types') {
+                    <tr><th>Document Type Code</th><th>Document Type Name</th><th>Country</th><th>Mandatory</th><th>Status</th><th>Actions</th></tr>
+                  }
+                  @case ('corporate-customers') {
+                    <tr><th>Corporate Code</th><th>Company Name</th><th>Contact Person</th><th>Contact Phone</th><th>Contact Email</th><th>Credit Limit</th><th>Payment Terms Days</th><th>Contract Rate Plan</th><th>Status</th><th>Actions</th></tr>
+                  }
+                }
+              </thead>
+              <tbody>
+                @for (row of rows; track rowId(row)) {
+                  @switch (kind) {
+                    @case ('customer-types') {
+                      <tr><td>{{ asCustomerType(row).customerTypeCode }}</td><td>{{ asCustomerType(row).customerTypeName }}</td><td>{{ asCustomerType(row).description || '-' }}</td><td>{{ asCustomerType(row).displayOrder }}</td><td>{{ asCustomerType(row).status }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">Edit</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">Delete</button></td></tr>
+                    }
+                    @case ('guest-types') {
+                      <tr><td>{{ asGuestType(row).guestTypeCode }}</td><td>{{ asGuestType(row).guestTypeName }}</td><td>{{ asGuestType(row).displayOrder }}</td><td>{{ asGuestType(row).status }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">Edit</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">Delete</button></td></tr>
+                    }
+                    @case ('guest-categories') {
+                      <tr><td>{{ asGuestCategory(row).guestCategoryCode }}</td><td>{{ asGuestCategory(row).guestCategoryName }}</td><td>{{ asGuestCategory(row).displayOrder }}</td><td>{{ asGuestCategory(row).status }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">Edit</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">Delete</button></td></tr>
+                    }
+                    @case ('document-types') {
+                      <tr><td>{{ asDocumentType(row).documentTypeCode }}</td><td>{{ asDocumentType(row).documentTypeName }}</td><td>{{ asDocumentType(row).country || '-' }}</td><td>{{ yesNo(asDocumentType(row).isMandatory) }}</td><td>{{ asDocumentType(row).status }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">Edit</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">Delete</button></td></tr>
+                    }
+                    @case ('corporate-customers') {
+                      <tr><td>{{ asCorporate(row).corporateCode }}</td><td>{{ asCorporate(row).companyName }}</td><td>{{ asCorporate(row).contactPersonName || '-' }}</td><td>{{ asCorporate(row).contactPhone || '-' }}</td><td>{{ asCorporate(row).contactEmail || '-' }}</td><td>{{ money(asCorporate(row).creditLimit) }}</td><td>{{ asCorporate(row).paymentTermsDays ?? '-' }}</td><td>{{ asCorporate(row).contractRatePlanName || '-' }}</td><td>{{ asCorporate(row).status }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">Edit</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">Delete</button></td></tr>
+                    }
+                  }
+                }
+              </tbody>
+            </table>
+          </section>
+          <app-amenity-pager [length]="totalCount" [pageIndex]="page - 1" [pageSize]="size" [pageSizeOptions]="[20, 50, 100]" (page)="changePage($event)" />
+        </section>
+      }
+
+      @if (dialogOpen) {
+        <section class="amenity-modal-backdrop" role="presentation" (click)="closeDialog(true)">
+          <section class="amenity-modal guest-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+            <h3 class="amenity-modal-title">{{ editingRow ? 'Edit ' : 'Add ' }}{{ addLabel() }}</h3>
+            <form class="amenity-dialog-form" #formRef="ngForm" (ngSubmit)="save()">
+              <section class="amenity-modal-body guest-form-grid">
+                @switch (kind) {
+                  @case ('customer-types') {
+                    <label class="amenity-field"><span>Customer Type Code <b>*</b></span><input class="amenity-input" required name="customerTypeCode" [(ngModel)]="draft.customerTypeCode" /></label>
+                    <label class="amenity-field"><span>Customer Type Name <b>*</b></span><input class="amenity-input" required name="customerTypeName" [(ngModel)]="draft.customerTypeName" /></label>
+                    <ng-container *ngTemplateOutlet="descriptionField"></ng-container>
+                    <ng-container *ngTemplateOutlet="displayOrderField"></ng-container>
+                    <ng-container *ngTemplateOutlet="statusField"></ng-container>
+                  }
+                  @case ('guest-types') {
+                    <label class="amenity-field"><span>Guest Type Code <b>*</b></span><input class="amenity-input" required name="guestTypeCode" [(ngModel)]="draft.guestTypeCode" /></label>
+                    <label class="amenity-field"><span>Guest Type Name <b>*</b></span><input class="amenity-input" required name="guestTypeName" [(ngModel)]="draft.guestTypeName" /></label>
+                    <ng-container *ngTemplateOutlet="descriptionField"></ng-container>
+                    <ng-container *ngTemplateOutlet="displayOrderField"></ng-container>
+                    <ng-container *ngTemplateOutlet="statusField"></ng-container>
+                  }
+                  @case ('guest-categories') {
+                    <label class="amenity-field"><span>Guest Category Code <b>*</b></span><input class="amenity-input" required name="guestCategoryCode" [(ngModel)]="draft.guestCategoryCode" /></label>
+                    <label class="amenity-field"><span>Guest Category Name <b>*</b></span><input class="amenity-input" required name="guestCategoryName" [(ngModel)]="draft.guestCategoryName" /></label>
+                    <ng-container *ngTemplateOutlet="descriptionField"></ng-container>
+                    <ng-container *ngTemplateOutlet="displayOrderField"></ng-container>
+                    <ng-container *ngTemplateOutlet="statusField"></ng-container>
+                  }
+                  @case ('document-types') {
+                    <label class="amenity-field"><span>Document Type Code <b>*</b></span><input class="amenity-input" required name="documentTypeCode" [(ngModel)]="draft.documentTypeCode" /></label>
+                    <label class="amenity-field"><span>Document Type Name <b>*</b></span><input class="amenity-input" required name="documentTypeName" [(ngModel)]="draft.documentTypeName" /></label>
+                    <label class="amenity-field"><span>Country</span><input class="amenity-input" name="country" [(ngModel)]="draft.country" /></label>
+                    <label class="amenity-field checkbox-field"><span>Is Mandatory</span><input type="checkbox" name="isMandatory" [(ngModel)]="draft.isMandatory" /></label>
+                    <ng-container *ngTemplateOutlet="displayOrderField"></ng-container>
+                    <ng-container *ngTemplateOutlet="statusField"></ng-container>
+                  }
+                  @case ('corporate-customers') {
+                    <label class="amenity-field"><span>Hotel <b>*</b></span><select class="amenity-select" required name="hotelId" [(ngModel)]="draft.hotelId" (ngModelChange)="draft.contractRatePlanId = ''"><option value="">Select Hotel</option><option *ngFor="let hotel of hotels" [value]="hotel.id">{{ hotel.name }}</option></select></label>
+                    <label class="amenity-field"><span>Corporate Code <b>*</b></span><input class="amenity-input" required name="corporateCode" [(ngModel)]="draft.corporateCode" /></label>
+                    <label class="amenity-field"><span>Company Name <b>*</b></span><input class="amenity-input" required name="companyName" [(ngModel)]="draft.companyName" /></label>
+                    <label class="amenity-field"><span>Contact Person Name <b>*</b></span><input class="amenity-input" required name="contactPersonName" [(ngModel)]="draft.contactPersonName" /></label>
+                    <label class="amenity-field"><span>Contact Email <b>*</b></span><input class="amenity-input" required type="email" name="contactEmail" [(ngModel)]="draft.contactEmail" /></label>
+                    <label class="amenity-field"><span>Contact Phone <b>*</b></span><input class="amenity-input" required name="contactPhone" [(ngModel)]="draft.contactPhone" /></label>
+                    <label class="amenity-field span-2"><span>Billing Address</span><textarea class="amenity-input" name="billingAddress" [(ngModel)]="draft.billingAddress"></textarea></label>
+                    <label class="amenity-field"><span>Tax Registration Number</span><input class="amenity-input" name="taxRegistrationNumber" [(ngModel)]="draft.taxRegistrationNumber" /></label>
+                    <label class="amenity-field"><span>Credit Limit</span><input class="amenity-input" type="number" min="0" step="0.01" name="creditLimit" [(ngModel)]="draft.creditLimit" /></label>
+                    <label class="amenity-field"><span>Payment Terms Days</span><input class="amenity-input" type="number" min="0" name="paymentTermsDays" [(ngModel)]="draft.paymentTermsDays" /></label>
+                    <label class="amenity-field"><span>Contract Rate Plan</span><select class="amenity-select" name="contractRatePlanId" [(ngModel)]="draft.contractRatePlanId"><option value="">Select Rate Plan</option><option *ngFor="let ratePlan of filteredRatePlans(draft.hotelId)" [value]="ratePlan.id">{{ ratePlan.name }}</option></select></label>
+                    <label class="amenity-field"><span>Status <b>*</b></span><select class="amenity-select" required name="corporateStatus" [(ngModel)]="draft.status"><option>Active</option><option>Inactive</option><option>Blocked</option></select></label>
+                    <label class="amenity-field span-2"><span>Remarks</span><textarea class="amenity-input" name="remarks" [(ngModel)]="draft.remarks"></textarea></label>
+                  }
+                }
+              </section>
+              <footer class="amenity-modal-actions">
+                <button class="amenity-cancel-button" type="button" (click)="closeDialog(!!formRef.dirty)">Cancel</button>
+                <button class="amenity-primary-button" type="submit">Save</button>
+              </footer>
+            </form>
+          </section>
+        </section>
+      }
+
+      <ng-template #descriptionField>
+        <label class="amenity-field span-2"><span>Description</span><textarea class="amenity-input" name="description" [(ngModel)]="draft.description"></textarea></label>
+      </ng-template>
+      <ng-template #displayOrderField>
+        <label class="amenity-field"><span>Display Order</span><input class="amenity-input" type="number" min="0" name="displayOrder" [(ngModel)]="draft.displayOrder" /></label>
+      </ng-template>
+      <ng-template #statusField>
+        <label class="amenity-field"><span>Status <b>*</b></span><select class="amenity-select" required name="status" [(ngModel)]="draft.status"><option>Active</option><option>Inactive</option></select></label>
+      </ng-template>
+    </section>
+  `,
+  styles: [
+    `
+      .guest-toolbar {
+        align-items: end;
+        gap: 10px;
+      }
+      .guest-table-scroll {
+        overflow: auto;
+      }
+      .guest-grid {
+        min-width: 900px;
+      }
+      .guest-modal {
+        width: min(920px, calc(100vw - 28px));
+      }
+      .guest-form-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .guest-form-grid .span-2 {
+        grid-column: span 2;
+      }
+      .checkbox-field input[type='checkbox'] {
+        width: 18px;
+        height: 18px;
+      }
+      @media (max-width: 900px) {
+        .guest-form-grid {
+          grid-template-columns: 1fr;
+        }
+        .guest-form-grid .span-2 {
+          grid-column: auto;
+        }
+      }
+    `,
+  ],
+})
+export class GuestCustomerPageComponent implements OnInit {
+  private readonly api = inject(GuestCustomerService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
+
+  kind: GuestCustomerPageKind = 'customer-types';
+  rows: GuestCustomerRow[] = [];
+  hotels: GuestCustomerLookup[] = [];
+  ratePlans: GuestCustomerLookup[] = [];
+  search = '';
+  status = '';
+  hotelId = '';
+  companyName = '';
+  corporateCode = '';
+  contractRatePlanId = '';
+  page = 1;
+  size = 20;
+  totalCount = 0;
+  loading = false;
+  error: string | null = null;
+  dialogOpen = false;
+  editingRow: GuestCustomerRow | null = null;
+  draft: any = {};
+
+  ngOnInit() {
+    this.route.data.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(data => {
+      this.kind = (data['kind'] as GuestCustomerPageKind | undefined) ?? 'customer-types';
+      this.resetFilters();
+      this.loadLookups();
+      this.load();
+    });
+  }
+
+  load() {
+    this.loading = true;
+    this.error = null;
+    this.listRequest().subscribe({
+      next: result => {
+        this.rows = result.items;
+        this.totalCount = result.totalCount;
+        this.loading = false;
+      },
+      error: () => {
+        this.error = 'Could not load guest and customer records.';
+        this.loading = false;
+      },
+    });
+  }
+
+  loadLookups() {
+    if (this.kind !== 'corporate-customers') return;
+    forkJoin({
+      hotels: this.api.listHotels(),
+      ratePlans: this.api.listRatePlans(),
+    }).subscribe(result => {
+      this.hotels = result.hotels;
+      this.ratePlans = result.ratePlans;
+    });
+  }
+
+  applySearch() {
+    this.page = 1;
+    this.load();
+  }
+
+  changePage(event: AmenityPageEvent) {
+    this.page = event.pageIndex + 1;
+    this.size = event.pageSize;
+    this.load();
+  }
+
+  openDialog() {
+    this.editingRow = null;
+    this.draft = this.emptyDraft();
+    this.dialogOpen = true;
+  }
+
+  edit(row: GuestCustomerRow) {
+    this.editingRow = row;
+    this.draft = { ...row };
+    this.dialogOpen = true;
+  }
+
+  closeDialog(dirty = false) {
+    if (dirty && !window.confirm('Discard unsaved changes?')) return;
+    this.dialogOpen = false;
+    this.editingRow = null;
+    this.draft = {};
+  }
+
+  save() {
+    const request = this.normalizedDraft();
+    this.saveRequest(request).subscribe({
+      next: () => {
+        this.closeDialog(false);
+        this.load();
+      },
+      error: (error: { error?: { message?: string } }) => window.alert(error.error?.message ?? 'Save failed. Please verify required fields.'),
+    });
+  }
+
+  remove(row: GuestCustomerRow) {
+    if (!window.confirm(`Delete ${this.rowName(row)}?`)) return;
+    this.deleteRequest(row).subscribe({
+      next: () => this.load(),
+      error: (error: { error?: { message?: string } }) => window.alert(error.error?.message ?? 'Delete failed.'),
+    });
+  }
+
+  filteredRatePlans(hotelId?: string) {
+    return hotelId ? this.ratePlans.filter(ratePlan => ratePlan.parentId === hotelId) : this.ratePlans;
+  }
+
+  searchPlaceholder() {
+    return this.kind === 'corporate-customers' ? 'Search corporate customers' : `Search ${this.addLabel().toLowerCase()}`;
+  }
+
+  addLabel() {
+    switch (this.kind) {
+      case 'customer-types':
+        return 'Customer Type';
+      case 'guest-types':
+        return 'Guest Type';
+      case 'guest-categories':
+        return 'Guest Category';
+      case 'document-types':
+        return 'Document Type';
+      case 'corporate-customers':
+        return 'Corporate Customer';
+    }
+  }
+
+  rowId(row: GuestCustomerRow) {
+    return String((row as { id: string | number }).id);
+  }
+
+  rowName(row: GuestCustomerRow) {
+    switch (this.kind) {
+      case 'customer-types':
+        return this.asCustomerType(row).customerTypeName;
+      case 'guest-types':
+        return this.asGuestType(row).guestTypeName;
+      case 'guest-categories':
+        return this.asGuestCategory(row).guestCategoryName;
+      case 'document-types':
+        return this.asDocumentType(row).documentTypeName;
+      case 'corporate-customers':
+        return this.asCorporate(row).companyName;
+    }
+  }
+
+  yesNo(value: boolean) {
+    return value ? 'Yes' : 'No';
+  }
+
+  money(value?: number | null) {
+    if (value === null || value === undefined) return '-';
+    return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(value);
+  }
+
+  asCustomerType(row: GuestCustomerRow) {
+    return row as CustomerType;
+  }
+
+  asGuestType(row: GuestCustomerRow) {
+    return row as GuestType;
+  }
+
+  asGuestCategory(row: GuestCustomerRow) {
+    return row as GuestCategory;
+  }
+
+  asDocumentType(row: GuestCustomerRow) {
+    return row as DocumentType;
+  }
+
+  asCorporate(row: GuestCustomerRow) {
+    return row as CorporateCustomer;
+  }
+
+  private listRequest(): Observable<GuestCustomerPagedResult<any>> {
+    const query = {
+      page: this.page,
+      size: this.size,
+      search: this.search,
+      status: this.status,
+      hotelId: this.hotelId,
+      companyName: this.companyName,
+      corporateCode: this.corporateCode,
+      contractRatePlanId: this.contractRatePlanId,
+    };
+
+    switch (this.kind) {
+      case 'customer-types':
+        return this.api.listCustomerTypes(query);
+      case 'guest-types':
+        return this.api.listGuestTypes(query);
+      case 'guest-categories':
+        return this.api.listGuestCategories(query);
+      case 'document-types':
+        return this.api.listDocumentTypes(query);
+      case 'corporate-customers':
+        return this.api.listCorporateCustomers(query);
+    }
+  }
+
+  private saveRequest(request: any): Observable<unknown> {
+    const id = this.editingRow ? this.rowId(this.editingRow) : null;
+    switch (this.kind) {
+      case 'customer-types':
+        return id ? this.api.updateCustomerType(Number(id), request as UpsertCustomerTypeRequest) : this.api.createCustomerType(request as UpsertCustomerTypeRequest);
+      case 'guest-types':
+        return id ? this.api.updateGuestType(Number(id), request as UpsertGuestTypeRequest) : this.api.createGuestType(request as UpsertGuestTypeRequest);
+      case 'guest-categories':
+        return id ? this.api.updateGuestCategory(Number(id), request as UpsertGuestCategoryRequest) : this.api.createGuestCategory(request as UpsertGuestCategoryRequest);
+      case 'document-types':
+        return id ? this.api.updateDocumentType(Number(id), request as UpsertDocumentTypeRequest) : this.api.createDocumentType(request as UpsertDocumentTypeRequest);
+      case 'corporate-customers':
+        return id ? this.api.updateCorporateCustomer(id, request as UpsertCorporateCustomerRequest) : this.api.createCorporateCustomer(request as UpsertCorporateCustomerRequest);
+    }
+  }
+
+  private deleteRequest(row: GuestCustomerRow): Observable<void> {
+    const id = this.rowId(row);
+    switch (this.kind) {
+      case 'customer-types':
+        return this.api.deleteCustomerType(Number(id));
+      case 'guest-types':
+        return this.api.deleteGuestType(Number(id));
+      case 'guest-categories':
+        return this.api.deleteGuestCategory(Number(id));
+      case 'document-types':
+        return this.api.deleteDocumentType(Number(id));
+      case 'corporate-customers':
+        return this.api.deleteCorporateCustomer(id);
+    }
+  }
+
+  private emptyDraft() {
+    const hotelId = this.hotelId || this.hotels[0]?.id || '';
+    switch (this.kind) {
+      case 'customer-types':
+        return { customerTypeCode: '', customerTypeName: '', description: '', displayOrder: 0, status: 'Active' };
+      case 'guest-types':
+        return { guestTypeCode: '', guestTypeName: '', description: '', displayOrder: 0, status: 'Active' };
+      case 'guest-categories':
+        return { guestCategoryCode: '', guestCategoryName: '', description: '', displayOrder: 0, status: 'Active' };
+      case 'document-types':
+        return { documentTypeCode: '', documentTypeName: '', country: '', isMandatory: false, displayOrder: 0, status: 'Active' };
+      case 'corporate-customers':
+        return {
+          hotelId,
+          corporateCode: '',
+          companyName: '',
+          contactPersonName: '',
+          contactEmail: '',
+          contactPhone: '',
+          billingAddress: '',
+          taxRegistrationNumber: '',
+          creditLimit: null,
+          paymentTermsDays: null,
+          contractRatePlanId: '',
+          status: 'Active',
+          remarks: '',
+        };
+    }
+  }
+
+  private normalizedDraft() {
+    const emptyToNull = (value: unknown) => value === '' || value === undefined ? null : value;
+    const numberOrNull = (value: unknown) => value === '' || value === null || value === undefined ? null : Number(value);
+    const draft = { ...this.draft };
+
+    for (const key of ['customerTypeCode', 'guestTypeCode', 'guestCategoryCode', 'documentTypeCode', 'corporateCode']) {
+      if (key in draft) draft[key] = String(draft[key] ?? '').trim().toUpperCase();
+    }
+    for (const key of ['customerTypeName', 'guestTypeName', 'guestCategoryName', 'documentTypeName', 'companyName', 'contactPersonName', 'contactEmail', 'contactPhone']) {
+      if (key in draft) draft[key] = String(draft[key] ?? '').trim();
+    }
+    for (const key of ['description', 'country', 'billingAddress', 'taxRegistrationNumber', 'contractRatePlanId', 'remarks']) {
+      if (key in draft) draft[key] = emptyToNull(draft[key]);
+    }
+    if ('displayOrder' in draft) draft.displayOrder = Number(draft.displayOrder ?? 0);
+    if ('creditLimit' in draft) draft.creditLimit = numberOrNull(draft.creditLimit);
+    if ('paymentTermsDays' in draft) draft.paymentTermsDays = numberOrNull(draft.paymentTermsDays);
+
+    return draft;
+  }
+
+  private resetFilters() {
+    this.search = '';
+    this.status = '';
+    this.hotelId = '';
+    this.companyName = '';
+    this.corporateCode = '';
+    this.contractRatePlanId = '';
+    this.page = 1;
+    this.totalCount = 0;
+    this.rows = [];
+    this.hotels = [];
+    this.ratePlans = [];
+  }
+}

@@ -105,6 +105,13 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'hotel-dashboard',
+        loadComponent: () =>
+          import('./shared/components/hotel-dashboard/hotel-dashboard.component').then(
+            m => m.HotelDashboardComponent
+          ),
+      },
+      {
         path: 'hotels',
         loadComponent: () =>
           import('./features/owner/hotels.component').then(
@@ -140,6 +147,48 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'property/rate-inventory',
+        loadChildren: () =>
+          import('./features/rate-inventory/rate-inventory.routes').then(
+            m => m.RATE_INVENTORY_ROUTES
+          ),
+      },
+      {
+        path: 'property/guest-customer',
+        loadChildren: () =>
+          import('./features/guest-customer/guest-customer.routes').then(
+            m => m.GUEST_CUSTOMER_ROUTES
+          ),
+      },
+      {
+        path: 'property/source-channels',
+        loadChildren: () =>
+          import('./features/source-channels/source-channels.routes').then(
+            m => m.SOURCE_CHANNEL_ROUTES
+          ),
+      },
+      {
+        path: 'property/billing-promotions',
+        loadChildren: () =>
+          import('./features/billing-promotions/billing-promotions.routes').then(
+            m => m.BILLING_PROMOTIONS_ROUTES
+          ),
+      },
+      {
+        path: 'property/communication',
+        loadChildren: () =>
+          import('./features/communication/communication.routes').then(
+            m => m.COMMUNICATION_ROUTES
+          ),
+      },
+      {
+        path: 'property/theme-master',
+        loadChildren: () =>
+          import('./features/theme-master/theme-master.routes').then(
+            m => m.THEME_MASTER_ROUTES
+          ),
+      },
+      {
         path: 'bookings',
         loadComponent: () =>
           import('./features/owner/bookings.component').then(
@@ -168,6 +217,13 @@ export const routes: Routes = [
         redirectTo: 'property/hotels',
       },
       {
+        path: 'dashboard',
+        loadComponent: () =>
+          import('./shared/components/hotel-dashboard/hotel-dashboard.component').then(
+            m => m.HotelDashboardComponent
+          ),
+      },
+      {
         path: 'overview',
         loadComponent: () =>
           import('./features/admin/platform-overview.component').then(
@@ -193,6 +249,48 @@ export const routes: Routes = [
         loadChildren: () =>
           import('./features/room-setup/room-setup.routes').then(
             m => m.ROOM_SETUP_ROUTES
+          ),
+      },
+      {
+        path: 'property/rate-inventory',
+        loadChildren: () =>
+          import('./features/rate-inventory/rate-inventory.routes').then(
+            m => m.RATE_INVENTORY_ROUTES
+          ),
+      },
+      {
+        path: 'property/guest-customer',
+        loadChildren: () =>
+          import('./features/guest-customer/guest-customer.routes').then(
+            m => m.GUEST_CUSTOMER_ROUTES
+          ),
+      },
+      {
+        path: 'property/source-channels',
+        loadChildren: () =>
+          import('./features/source-channels/source-channels.routes').then(
+            m => m.SOURCE_CHANNEL_ROUTES
+          ),
+      },
+      {
+        path: 'property/billing-promotions',
+        loadChildren: () =>
+          import('./features/billing-promotions/billing-promotions.routes').then(
+            m => m.BILLING_PROMOTIONS_ROUTES
+          ),
+      },
+      {
+        path: 'property/communication',
+        loadChildren: () =>
+          import('./features/communication/communication.routes').then(
+            m => m.COMMUNICATION_ROUTES
+          ),
+      },
+      {
+        path: 'property/theme-master',
+        loadChildren: () =>
+          import('./features/theme-master/theme-master.routes').then(
+            m => m.THEME_MASTER_ROUTES
           ),
       },
       ...ADMIN_FEATURES.map(feature => ({

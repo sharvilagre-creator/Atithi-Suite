@@ -22,7 +22,9 @@ public class RoomTypeMasterEndpointsTests : IClassFixture<AtithiSuiteApiFactory>
 
         response.EnsureSuccessStatusCode();
         var payload = await response.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Contains(payload.GetProperty("items").EnumerateArray(), x => x.GetProperty("roomTypeCode").GetString() == "DLX");
+        var deluxe = payload.GetProperty("items").EnumerateArray().Single(x => x.GetProperty("roomTypeCode").GetString() == "DLX");
+        Assert.Equal(2, deluxe.GetProperty("maxAdults").GetInt32());
+        Assert.Equal(1, deluxe.GetProperty("maxChildren").GetInt32());
     }
 
     [Fact]
@@ -54,12 +56,16 @@ public class RoomTypeMasterEndpointsTests : IClassFixture<AtithiSuiteApiFactory>
             roomTypeName = "Suite",
             baseOccupancy = 2,
             maxOccupancy = 4,
+            maxAdults = 3,
+            maxChildren = 2,
             baseRate = 4500,
             displayOrder = 5,
             status = "Active"
         });
         var created = await create.Content.ReadFromJsonAsync<JsonElement>();
         var id = created.GetProperty("roomTypeId").GetGuid();
+        Assert.Equal(3, created.GetProperty("maxAdults").GetInt32());
+        Assert.Equal(2, created.GetProperty("maxChildren").GetInt32());
 
         var update = await client.PutAsJsonAsync($"/api/v1/hotels/{RoomSetupTestData.HotelId}/room-types/{id}", new
         {
@@ -67,6 +73,8 @@ public class RoomTypeMasterEndpointsTests : IClassFixture<AtithiSuiteApiFactory>
             roomTypeName = "Suite Plus",
             baseOccupancy = 2,
             maxOccupancy = 5,
+            maxAdults = 4,
+            maxChildren = 2,
             baseRate = 5000,
             displayOrder = 6,
             status = "Inactive"

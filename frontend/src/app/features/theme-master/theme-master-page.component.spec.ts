@@ -1,0 +1,142 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import { of } from 'rxjs';
+import { ThemeMasterService } from '../../core/services/theme-master.service';
+import { ThemeMasterPageComponent } from './theme-master-page.component';
+
+describe('ThemeMasterPageComponent', () => {
+  let fixture: ComponentFixture<ThemeMasterPageComponent>;
+  let service: Record<string, ReturnType<typeof vi.fn>>;
+
+  beforeEach(async () => {
+    service = themeMasterService();
+    await TestBed.configureTestingModule({
+      imports: [ThemeMasterPageComponent],
+      providers: [
+        { provide: ThemeMasterService, useValue: service },
+        { provide: ActivatedRoute, useValue: routeStub() },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+      ],
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(ThemeMasterPageComponent);
+    fixture.detectChanges();
+  });
+
+  it('renders Theme Master grid columns and row actions', () => {
+    const headers = Array.from(fixture.nativeElement.querySelectorAll('th') as NodeListOf<HTMLElement>).map(item =>
+      item.textContent.trim()
+    );
+    const text = fixture.nativeElement.textContent as string;
+
+    expect(headers).toEqual(['Code', 'Name', 'Status', 'Current', 'Manage']);
+    expect(text).toContain('Ocean Blue');
+    expect(text).toContain('Preview');
+    expect(text).toContain('Edit');
+    expect(text).toContain('Set Current');
+    expect(text).toContain('Delete');
+  });
+
+  it('opens the Theme Master dialog for new themes', () => {
+    fixture.componentInstance.openCreate();
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('Theme Name');
+    expect(text).toContain('Site background color');
+  });
+
+  it('selects the current theme and refreshes the applied theme', () => {
+    fixture.componentInstance.selectCurrent(fixture.componentInstance.rows[0]);
+
+    expect(service['selectCurrentTheme']).toHaveBeenCalledWith('theme-1');
+    expect(service['getCurrentTheme']).toHaveBeenCalled();
+    expect(service['listThemes']).toHaveBeenCalledTimes(2);
+  });
+
+  it('clears filters and reloads the list', () => {
+    const component = fixture.componentInstance;
+    component.search = 'ocean';
+    component.status = 'Active';
+    component.sort = 'status';
+    component.page = 3;
+
+    component.clearFilters();
+
+    expect(component.search).toBe('');
+    expect(component.status).toBe('');
+    expect(component.sort).toBe('name');
+    expect(component.page).toBe(1);
+    expect(service['listThemes']).toHaveBeenCalledTimes(2);
+  });
+
+  it('loads preview without applying the live current theme', () => {
+    fixture.componentInstance.preview(fixture.componentInstance.rows[0]);
+
+    expect(service['getThemePreview']).toHaveBeenCalledWith('theme-1');
+    expect(service['getCurrentTheme']).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.previewOpen).toBe(true);
+  });
+});
+
+function routeStub(params: Record<string, string> = {}) {
+  return { snapshot: { queryParamMap: convertToParamMap(params) } };
+}
+
+function themeMasterService() {
+  return {
+    getLookups: vi.fn(() =>
+      of({
+        statuses: ['Active', 'Inactive'],
+        fontFamilies: ['Raleway'],
+        fontWeights: ['400'],
+        fontSizes: ['14'],
+        settingGuidance: [
+          {
+            number: 1,
+            key: 'site.background.color',
+            label: 'Site background color',
+            group: 'Header',
+            type: 'Color',
+            defaultValue: '#e0e0e0',
+          },
+        ],
+      })
+    ),
+    listThemes: vi.fn(() =>
+      of({
+        items: [
+          {
+            id: 'theme-1',
+            themeName: 'Ocean Blue',
+            status: 'Active',
+            isCurrent: false,
+            modifiedOnUtc: null,
+          },
+        ],
+        totalCount: 1,
+        page: 1,
+        size: 20,
+        pageSize: 20,
+      })
+    ),
+    getTheme: vi.fn(() => of({})),
+    createTheme: vi.fn(() => of({})),
+    updateTheme: vi.fn(() => of(null)),
+    deleteTheme: vi.fn(() => of(null)),
+    changeThemeStatus: vi.fn(() => of(null)),
+    selectCurrentTheme: vi.fn(() => of(null)),
+    getCurrentTheme: vi.fn(() => of({})),
+    getThemePreview: vi.fn(() =>
+      of({
+        id: 'theme-1',
+        themeName: 'Ocean Blue',
+        titleText: 'Ocean Console',
+        cssVariables: {},
+        assets: {},
+        tileBackgrounds: {},
+      })
+    ),
+    uploadThemeAsset: vi.fn(() => of({})),
+  };
+}

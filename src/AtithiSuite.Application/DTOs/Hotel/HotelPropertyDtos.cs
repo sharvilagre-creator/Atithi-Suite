@@ -50,6 +50,7 @@ public sealed class CreateHotelWizardRequest
     public HotelBillingSettingsRequest BillingSettings { get; set; } = new();
     public List<HotelTaxRegistrationRequest> TaxRegistrations { get; set; } = new();
     public List<HotelNumberSequenceRequest> NumberSequences { get; set; } = new();
+    public List<HotelBuildingRequest> Buildings { get; set; } = new();
     public List<int> AmenityIds { get; set; } = new();
 }
 
@@ -181,6 +182,16 @@ public sealed class HotelNumberSequenceRequest
     public int NumberLength { get; set; } = 6;
     public string ResetFrequency { get; set; } = "Yearly";
     public DateOnly? LastResetDate { get; set; }
+    public string Status { get; set; } = "Active";
+}
+
+public sealed class HotelBuildingRequest
+{
+    public long Id { get; set; }
+    public string BuildingCode { get; set; } = string.Empty;
+    public string BuildingName { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public int DisplayOrder { get; set; }
     public string Status { get; set; } = "Active";
 }
 

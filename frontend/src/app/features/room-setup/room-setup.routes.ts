@@ -6,7 +6,11 @@ export const ROOM_SETUP_ROUTES: Routes = [
     path: '',
     component: RoomSetupShellComponent,
     children: [
-      { path: '', pathMatch: 'full', redirectTo: 'bed-types' },
+      { path: '', pathMatch: 'full', redirectTo: 'room-types' },
+      {
+        path: 'room-types',
+        loadComponent: () => import('./room-types/room-type-list.component').then(m => m.RoomTypeListComponent),
+      },
       {
         path: 'bed-types',
         loadComponent: () =>
@@ -16,14 +20,6 @@ export const ROOM_SETUP_ROUTES: Routes = [
         path: 'room-view-types',
         loadComponent: () =>
           import('./room-view-types/room-view-type-list.component').then(m => m.RoomViewTypeListComponent),
-      },
-      {
-        path: 'floors',
-        loadComponent: () => import('./floors/floor-list.component').then(m => m.FloorListComponent),
-      },
-      {
-        path: 'room-types',
-        loadComponent: () => import('./room-types/room-type-list.component').then(m => m.RoomTypeListComponent),
       },
       {
         path: 'rooms',

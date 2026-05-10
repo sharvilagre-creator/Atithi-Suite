@@ -40,6 +40,7 @@ public interface IHotelPropertyManagementService
     Task<IReadOnlyList<HotelPropertyLookupDto>> GetTimeZonesAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<HotelPropertyLookupDto>> GetPaymentMethodsAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<HotelPropertyLookupDto>> GetTaxProfilesAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<HotelPropertyLookupDto>> GetCancellationPoliciesAsync(CancellationToken cancellationToken = default);
 }
 
 public sealed class HotelPropertyConflictException : Exception
@@ -181,6 +182,7 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
             Contacts = BuildContacts(request.Contacts, hotelId, currentUserId, now),
             TaxRegistrations = BuildTaxRegistrations(request.TaxRegistrations, hotelId, currentUserId, now),
             NumberSequences = BuildNumberSequences(request.NumberSequences, hotelId, currentUserId, now),
+            Buildings = BuildBuildings(request.Buildings, hotelId, currentUserId, now),
             HotelAmenities = request.AmenityIds.Distinct().Select((amenityId, index) => new HotelAmenity
             {
                 Id = Guid.NewGuid(),
@@ -273,6 +275,7 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
         ReplaceContacts(hotel, request.Contacts, currentUserId, now);
         ReplaceTaxRegistrations(hotel, request.TaxRegistrations, currentUserId, now);
         UpsertNumberSequences(hotel, request.NumberSequences, currentUserId, now);
+        UpsertBuildings(hotel, request.Buildings, currentUserId, now);
 
         if (hotel.IsDefaultHotel)
         {
@@ -356,6 +359,13 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
             .Select(x => new HotelPropertyLookupDto { Id = x.Id.ToString(), Code = x.TaxProfileCode, Name = $"{x.TaxProfileName} ({x.TaxPercentage:0.##}%)", Status = x.Status })
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<HotelPropertyLookupDto>> GetCancellationPoliciesAsync(CancellationToken cancellationToken = default) =>
+        await _repo.CancellationPolicies.AsNoTracking()
+            .Where(x => x.Status == "Active")
+            .OrderBy(x => x.PolicyName)
+            .Select(x => new HotelPropertyLookupDto { Id = x.Id.ToString(), Code = x.PolicyCode, Name = x.PolicyName, Status = x.Status })
+            .ToListAsync(cancellationToken);
+
     private async Task<bool> SetStatusAsync(Guid hotelId, Guid currentUserId, bool canManageAll, string status, bool isActive, bool isDeleted, CancellationToken cancellationToken)
     {
         var hotel = await FindManageableHotelAsync(hotelId, currentUserId, canManageAll, cancellationToken);
@@ -421,6 +431,7 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
             .Include(h => h.BillingSettings)
             .Include(h => h.TaxRegistrations)
             .Include(h => h.NumberSequences)
+            .Include(h => h.Buildings)
             .Where(h => !h.IsDeleted);
 
     private async Task<CreateHotelWizardRequest> ToWizardRequestAsync(Hotel hotel, CancellationToken cancellationToken)
@@ -554,6 +565,20 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
                     LastResetDate = x.LastResetDate,
                     Status = x.Status
                 })
+                .ToList(),
+            Buildings = hotel.Buildings
+                .Where(x => !x.IsDeleted)
+                .OrderBy(x => x.DisplayOrder)
+                .ThenBy(x => x.BuildingName)
+                .Select(x => new HotelBuildingRequest
+                {
+                    Id = x.Id,
+                    BuildingCode = x.BuildingCode,
+                    BuildingName = x.BuildingName,
+                    Description = x.Description,
+                    DisplayOrder = x.DisplayOrder,
+                    Status = x.Status
+                })
                 .ToList()
         };
     }
@@ -600,16 +625,41 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
 
     private static void ReplaceContacts(Hotel hotel, HotelSimplifiedContactsRequest request, Guid currentUserId, DateTime now)
     {
-        foreach (var contact in hotel.Contacts.Where(c => !c.IsDeleted))
+        var desiredContacts = BuildContacts(request, hotel.HotelId, currentUserId, now);
+        var desiredTypes = desiredContacts.Select(c => c.ContactType).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var contact in hotel.Contacts.Where(c => !c.IsDeleted && !desiredTypes.Contains(c.ContactType)))
         {
             contact.IsDeleted = true;
             contact.ModifiedBy = currentUserId;
             contact.ModifiedOnUtc = now;
         }
 
-        foreach (var contact in BuildContacts(request, hotel.HotelId, currentUserId, now))
+        foreach (var desired in desiredContacts)
         {
-            hotel.Contacts.Add(contact);
+            var contact = hotel.Contacts.FirstOrDefault(c => !c.IsDeleted && c.ContactType == desired.ContactType);
+            if (contact is null)
+            {
+                hotel.Contacts.Add(desired);
+                continue;
+            }
+
+            if (contact.ContactValue == desired.ContactValue &&
+                contact.ContactPersonName == desired.ContactPersonName &&
+                contact.IsPrimary == desired.IsPrimary &&
+                contact.DisplayOrder == desired.DisplayOrder &&
+                contact.Status == desired.Status)
+            {
+                continue;
+            }
+
+            contact.ContactValue = desired.ContactValue;
+            contact.ContactPersonName = desired.ContactPersonName;
+            contact.IsPrimary = desired.IsPrimary;
+            contact.DisplayOrder = desired.DisplayOrder;
+            contact.Status = desired.Status;
+            contact.ModifiedBy = currentUserId;
+            contact.ModifiedOnUtc = now;
         }
     }
 
@@ -724,6 +774,45 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
             sequence.Status = row.Status;
             sequence.ModifiedBy = currentUserId;
             sequence.ModifiedOnUtc = now;
+        }
+    }
+
+    private static void UpsertBuildings(Hotel hotel, IEnumerable<HotelBuildingRequest> rows, Guid currentUserId, DateTime now)
+    {
+        var incoming = rows.ToList();
+        var incomingIds = incoming.Where(x => x.Id > 0).Select(x => x.Id).ToHashSet();
+
+        foreach (var building in hotel.Buildings.Where(x => !x.IsDeleted && !incomingIds.Contains(x.Id)))
+        {
+            building.IsDeleted = true;
+            building.Status = "Inactive";
+            building.DeletedBy = currentUserId;
+            building.DeletedOnUtc = now;
+        }
+
+        foreach (var row in incoming)
+        {
+            var code = NormalizeMasterCode(row.BuildingCode);
+            var building = row.Id > 0
+                ? hotel.Buildings.FirstOrDefault(x => x.Id == row.Id)
+                : hotel.Buildings.FirstOrDefault(x => !x.IsDeleted && x.BuildingCode == code);
+
+            if (building is null)
+            {
+                hotel.Buildings.Add(BuildBuilding(row, hotel.HotelId, currentUserId, now));
+                continue;
+            }
+
+            building.BuildingCode = code;
+            building.BuildingName = row.BuildingName.Trim();
+            building.Description = TrimToNull(row.Description);
+            building.DisplayOrder = NormalizeDisplayOrder(row.DisplayOrder);
+            building.Status = NormalizeSettingsStatus(row.Status);
+            building.IsDeleted = false;
+            building.DeletedBy = null;
+            building.DeletedOnUtc = null;
+            building.ModifiedBy = currentUserId;
+            building.ModifiedOnUtc = now;
         }
     }
 
@@ -874,6 +963,31 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
             CreatedBy = currentUserId,
             CreatedOnUtc = now
         }).ToList();
+
+    private static List<Building> BuildBuildings(IEnumerable<HotelBuildingRequest> rows, Guid hotelId, Guid currentUserId, DateTime now) =>
+        rows.Select(row => BuildBuilding(row, hotelId, currentUserId, now)).ToList();
+
+    private static Building BuildBuilding(HotelBuildingRequest row, Guid hotelId, Guid currentUserId, DateTime now) => new()
+    {
+        HotelId = hotelId,
+        BuildingCode = NormalizeMasterCode(row.BuildingCode),
+        BuildingName = row.BuildingName.Trim(),
+        Description = TrimToNull(row.Description),
+        DisplayOrder = NormalizeDisplayOrder(row.DisplayOrder),
+        Status = NormalizeSettingsStatus(row.Status),
+        CreatedBy = currentUserId,
+        CreatedOnUtc = now
+    };
+
+    private static string NormalizeMasterCode(string value) => value.Trim().ToUpperInvariant();
+
+    private static string NormalizeSettingsStatus(string? value) =>
+        string.Equals(value?.Trim(), "Inactive", StringComparison.OrdinalIgnoreCase) ? "Inactive" : "Active";
+
+    private static int NormalizeDisplayOrder(int value) => Math.Max(0, value);
+
+    private static string? TrimToNull(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static string BuildSequencePreview(HotelNumberSequenceRequest request, DateTime now)
     {

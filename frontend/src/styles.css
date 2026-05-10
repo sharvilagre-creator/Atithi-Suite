@@ -12,6 +12,37 @@
   --color-accent-dark: #b8903e;
 }
 
+:root {
+  --atithi-navy: #062c55;
+  --atithi-navy-light: #0b3c70;
+  --atithi-blue: #0f5f94;
+  --atithi-gold: #d9a441;
+  --atithi-gold-dark: #b98422;
+  --atithi-site-background-color: #e0e0e0;
+  --atithi-site-background-image: url("/assets/hotelerp/images/whitebackground.jpg");
+  --atithi-header-background-color: var(--atithi-navy);
+  --atithi-menu-background-color: #e0e0e0;
+  --atithi-submenu-background-color: #f3f3f3;
+  --atithi-header-font-family: Raleway, Arial, sans-serif;
+  --atithi-header-font-size: 18px;
+  --atithi-header-font-weight: 400;
+  --atithi-header-font-color: #fff;
+  --atithi-menu-font-family: Raleway, Arial, sans-serif;
+  --atithi-menu-font-size: 14px;
+  --atithi-menu-font-weight: 400;
+  --atithi-menu-font-color: #606060;
+  --atithi-submenu-font-family: Raleway, Arial, sans-serif;
+  --atithi-submenu-font-size: 13px;
+  --atithi-submenu-font-weight: 400;
+  --atithi-submenu-font-color: #606060;
+  --atithi-form-control-background-color: #fff;
+  --atithi-form-control-border-color: #a9a9a9;
+  --atithi-grid-header-background-color: var(--atithi-navy);
+  --atithi-grid-footer-background-color: var(--atithi-navy);
+  --atithi-grid-row-background-color: #eeeeee;
+  --atithi-grid-row-alt-background-color: #e0e0e0;
+}
+
 .amenities-master-surface {
   --amenity-navy: #062c55;
   --amenity-navy-light: #0b3c70;
@@ -45,7 +76,7 @@
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
-  background: var(--amenity-row-gray);
+  background: var(--atithi-grid-row-background-color, var(--amenity-row-gray));
   color: #111827;
   font-family: Raleway, Arial, sans-serif;
 }
@@ -58,7 +89,7 @@
   padding: 0 13px;
   border-right: 1px solid var(--amenity-line);
   border-bottom: 3px solid var(--amenity-gold-dark);
-  background: linear-gradient(180deg, var(--amenity-navy-light) 0%, var(--amenity-navy) 100%);
+  background: linear-gradient(180deg, var(--atithi-grid-header-background-color, var(--amenity-navy-light)) 0%, var(--atithi-grid-header-background-color, var(--amenity-navy)) 100%);
   color: #fff;
   font-size: 13px;
   font-weight: 700;
@@ -67,11 +98,11 @@
 }
 
 .amenity-grid tbody tr {
-  background: var(--amenity-row-gray);
+  background: var(--atithi-grid-row-background-color, var(--amenity-row-gray));
 }
 
 .amenity-grid tbody tr:nth-child(even) {
-  background: var(--amenity-row-gray-alt);
+  background: var(--atithi-grid-row-alt-background-color, var(--amenity-row-gray-alt));
 }
 
 .amenity-grid tbody td {
@@ -157,12 +188,13 @@
 .amenity-select {
   width: 100%;
   height: 38px;
-  border: 1px solid #a9a9a9;
+  border: 1px solid var(--atithi-form-control-border-color, #a9a9a9);
   border-radius: 0;
-  background: #fff;
-  color: #111827;
-  font-family: Raleway, Arial, sans-serif;
-  font-size: 13px;
+  background: var(--atithi-form-control-background-color, #fff);
+  color: var(--atithi-form-control-font-color, #111827);
+  font-family: var(--atithi-form-control-font-family, Raleway, Arial, sans-serif);
+  font-size: var(--atithi-form-control-font-size, 13px);
+  font-weight: var(--atithi-form-control-font-weight, 400);
   outline: 0;
 }
 
@@ -541,7 +573,7 @@ textarea.amenity-input {
   min-height: 50px;
   padding: 8px 14px;
   border-top: 3px solid var(--amenity-gold-dark);
-  background: linear-gradient(180deg, var(--amenity-navy-light) 0%, var(--amenity-navy) 100%);
+  background: linear-gradient(180deg, var(--atithi-grid-footer-background-color, var(--amenity-navy-light)) 0%, var(--atithi-grid-footer-background-color, var(--amenity-navy)) 100%);
   color: #fff;
   font-family: Raleway, Arial, sans-serif;
   font-size: 12px;
@@ -667,16 +699,16 @@ textarea.amenity-input {
 }
 
 .hotel-erp-page {
-  --atithi-navy: #062c55;
-  --atithi-navy-light: #0b3c70;
-  --atithi-blue: #0f5f94;
-  --atithi-gold: #d9a441;
-  --atithi-gold-dark: #b98422;
+  --legacy-sidebar-width: 320px;
+  --legacy-sidebar-width-compact: 280px;
   height: 100vh;
   overflow: hidden;
   padding-top: 0;
   padding-bottom: 0;
-  background: #e0e0e0 url("/assets/hotelerp/images/whitebackground.jpg") no-repeat top center;
+  background-color: var(--atithi-site-background-color);
+  background-image: var(--atithi-site-background-image);
+  background-repeat: no-repeat;
+  background-position: top center;
   background-size: cover;
   background-attachment: fixed;
   color: #fff;
@@ -734,9 +766,9 @@ textarea.amenity-input {
   width: 100%;
   margin: 0 auto;
   min-height: 0;
-  height: calc(100vh - 98px);
+  height: 100vh;
   border-radius: 0;
-  background: #e0e0e0;
+  background: var(--atithi-site-background-color);
   box-shadow: 0 0 60px 0 rgba(0, 0, 0, 1);
 }
 
@@ -748,7 +780,7 @@ textarea.amenity-input {
   padding: 0 20px;
   position: relative;
  border-radius: 20px 20px 0 0;
-  background: linear-gradient(180deg, var(--atithi-navy-light) 0%, var(--atithi-navy) 100%);
+  background: linear-gradient(180deg, var(--atithi-header-background-color) 0%, var(--atithi-header-background-color) 100%);
   border-bottom: 3px solid var(--atithi-gold-dark);
   box-shadow: 0 4px 8px rgba(6, 44, 85, 0.22);
 }
@@ -758,10 +790,10 @@ textarea.amenity-input {
   float: left;
   margin: 0;
   padding-top: 20px;
-  color: #fff;
-  font-family: Raleway, Arial, sans-serif;
-  font-size: 18px;
-  font-weight: 400;
+  color: var(--atithi-header-font-color);
+  font-family: var(--atithi-header-font-family);
+  font-size: var(--atithi-header-font-size);
+  font-weight: var(--atithi-header-font-weight);
 }
 
 .hotel-erp-page .blueHeading-bg .logout-btn {
@@ -795,8 +827,12 @@ textarea.amenity-input {
   display: table;
   width: 100%;
   min-height: 0;
-  height: calc(100vh - 158px);
+  height: calc(100vh - 60px);
   table-layout: fixed;
+}
+
+.hotel-erp-page .mainTable-container > router-outlet {
+  display: none;
 }
 
 .hotel-erp-page .mainTable-left,
@@ -807,26 +843,27 @@ textarea.amenity-input {
 }
 
 .hotel-erp-page .mainTable-left {
-  width: 250px;
+  width: var(--legacy-sidebar-width);
   overflow: hidden;
 }
 
 .hotel-erp-page .mainTable-right {
   width: auto;
-  height: calc(100vh - 158px);
+  height: calc(100vh - 60px);
   min-height: 0;
   padding: 20px 20px 75px;
-  background: #e0e0e0;
+  background: var(--atithi-site-background-color);
   overflow-y: auto;
 }
 
 .hotel-erp-page .leftPanel-wrapper {
   display: block;
-  width: 250px;
-  height: auto !important;
+  width: var(--legacy-sidebar-width);
+  height: calc(100vh - 60px) !important;
   position: relative !important;
   z-index: 6;
-  background: #e0e0e0;
+  background: var(--atithi-menu-background-color);
+  overflow: hidden;
 }
 
 .hotel-erp-page .legacy-menu-toggle {
@@ -837,7 +874,11 @@ textarea.amenity-input {
   display: block;
   float: left;
   width: 100%;
+  height: 100%;
   padding-left: 20px;
+  padding-bottom: 20px;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .hotel-erp-page .navigation li {
@@ -853,17 +894,29 @@ textarea.amenity-input {
 .hotel-erp-page .navigation li a {
   display: block;
   padding: 16px 25px 16px 35px;
-  color: #606060;
+  color: var(--atithi-menu-font-color);
   cursor: pointer;
-  font-family: Raleway, Arial, sans-serif;
-  font-size: 14px;
-  font-weight: 400;
+  font-family: var(--atithi-menu-font-family);
+  font-size: var(--atithi-menu-font-size);
+  font-weight: var(--atithi-menu-font-weight);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  word-break: break-word;
   transition: color 0.2s ease;
 }
 
 .hotel-erp-page .navigation li a:hover,
 .hotel-erp-page .navigation li a.active {
   color: #60bfbf;
+}
+
+.hotel-erp-page .navigation li.active-branch > a.submenu-label {
+  color: #60bfbf;
+}
+
+.hotel-erp-page .navigation li.active-branch > a.clients {
+  background: url("/assets/hotelerp/images/clients-hover-icon.png") no-repeat 0 center;
 }
 
 .hotel-erp-page .navigation ul > li.has-sub > a::after,
@@ -982,6 +1035,15 @@ textarea.amenity-input {
   background: url("/assets/hotelerp/images/admin-hover-icon.png") no-repeat 0 center;
 }
 
+.hotel-erp-page .navigation li a.settings {
+  background: url("/assets/hotelerp/images/tools-icon.png") no-repeat 0 center;
+}
+
+.hotel-erp-page .navigation li a.settings:hover,
+.hotel-erp-page .navigation li a.settings.active {
+  background: url("/assets/hotelerp/images/tools-hover-icon.png") no-repeat 0 center;
+}
+
 .hotel-erp-page .navigation li a.help {
   background: url("/assets/hotelerp/images/help.png") no-repeat 0 center;
 }
@@ -1008,10 +1070,70 @@ textarea.amenity-input {
   padding: 8px 25px 8px 35px;
   color: #606060;
   font-size: 13px;
+  line-height: 1.25;
 }
 
-.hotel-erp-page .navigation .legacy-submenu li a:hover {
+.hotel-erp-page .navigation .legacy-submenu li a:hover,
+.hotel-erp-page .navigation .legacy-submenu li a.active {
   color: #60bfbf;
+}
+
+.hotel-erp-page .navigation .legacy-submenu li.active-branch > a.submenu-label,
+.hotel-erp-page .navigation .legacy-submenu li a.active {
+  background-color: #fff;
+}
+
+.hotel-erp-page .navigation .legacy-submenu .legacy-nested-sub {
+  text-transform: capitalize;
+}
+
+.hotel-erp-page .navigation .legacy-submenu .legacy-nested-sub > a {
+  padding-right: 45px;
+}
+
+.hotel-erp-page .navigation .legacy-submenu .legacy-nested-toggle {
+  height: 34px;
+}
+
+.hotel-erp-page .navigation .legacy-submenu .legacy-nested-toggle::before,
+.hotel-erp-page .navigation .legacy-submenu .legacy-nested-toggle::after {
+  background: #606060;
+}
+
+.hotel-erp-page .navigation .legacy-submenu .legacy-nested-toggle::before {
+  top: 16px;
+}
+
+.hotel-erp-page .navigation .legacy-submenu .legacy-nested-toggle::after {
+  top: 12px;
+}
+
+.hotel-erp-page .navigation .legacy-nested-submenu {
+  background: #e8e8e8;
+}
+
+.hotel-erp-page .navigation .legacy-nested-submenu li a {
+  padding-left: 52px;
+  padding-right: 20px;
+  font-size: 12px;
+}
+
+.hotel-erp-page .navigation .legacy-disabled-link {
+  display: block;
+  min-height: 28px;
+  padding: 8px 25px 8px 52px;
+  color: #8b8b8b;
+  cursor: default;
+  font-family: Raleway, Arial, sans-serif;
+  font-size: 12px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.hotel-erp-page .navigation .legacy-unavailable-item {
+  background: rgba(255, 255, 255, 0.35);
 }
 
 .hotel-erp-page .dashCol-small {
@@ -1921,7 +2043,7 @@ textarea.amenity-input {
 @media (max-width: 1199px) {
   .hotel-erp-page .mainTable-left,
   .hotel-erp-page .leftPanel-wrapper {
-    width: 220px;
+    width: var(--legacy-sidebar-width-compact);
   }
 
   .hotel-erp-page .navigation {
@@ -2006,7 +2128,9 @@ textarea.amenity-input {
   }
 
   .hotel-erp-page .leftPanel-wrapper {
+    height: auto !important;
     width: 100%;
+    overflow: visible;
   }
 
   .hotel-erp-page .legacy-menu-toggle {
@@ -2034,7 +2158,10 @@ textarea.amenity-input {
   .hotel-erp-page .navigation {
     display: none;
     float: none;
+    max-height: min(72vh, 620px);
     padding: 0 12px 10px;
+    overflow-x: hidden;
+    overflow-y: auto;
   }
 
   .hotel-erp-page .leftPanel-wrapper.nav-open .navigation {
@@ -2057,6 +2184,12 @@ textarea.amenity-input {
 
   .hotel-erp-page .navigation .legacy-submenu {
     grid-column: 1 / -1;
+  }
+
+  .hotel-erp-page .navigation .legacy-nested-submenu li a,
+  .hotel-erp-page .navigation .legacy-disabled-link {
+    padding-left: 38px;
+    padding-right: 16px;
   }
 
   .hotel-erp-page .mainTable-right,
