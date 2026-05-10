@@ -6,6 +6,7 @@ import { forkJoin } from 'rxjs';
 import {
   HOTEL_PROPERTY_VALIDATION,
   type CreateHotelWizardRequest,
+  type HotelBuildingRequest,
   type HotelPropertyLookup,
   type HotelSaveMode,
   createDefaultHotelWizardRequest,
@@ -207,10 +208,36 @@ import { HotelPropertyService } from '../../../core/services/hotel-property.serv
           </section>
         }
 
+        @if (activeTab() === 'buildings') {
+          <section class="hotel-section">
+            <h4>Building Master</h4>
+            <section class="hotel-field-grid building-form-grid">
+              <label class="amenity-field"><span>Hotel <b>*</b></span><input class="amenity-input" name="buildingHotel" [value]="currentHotelLabel()" disabled /></label>
+              <label class="amenity-field"><span>Building Code <b>*</b></span><input class="amenity-input" name="buildingCode" maxlength="30" [(ngModel)]="buildingDraft.buildingCode" /></label>
+              <label class="amenity-field"><span>Building / Wing Name <b>*</b></span><input class="amenity-input" name="buildingName" maxlength="150" [(ngModel)]="buildingDraft.buildingName" /></label>
+              <label class="amenity-field wide"><span>Description</span><textarea class="amenity-input" name="buildingDescription" rows="3" [(ngModel)]="buildingDraft.description"></textarea></label>
+              <label class="amenity-field"><span>Display Order</span><input class="amenity-input" type="number" min="0" name="buildingDisplayOrder" [(ngModel)]="buildingDraft.displayOrder" /></label>
+              <label class="amenity-field"><span>Status <b>*</b></span><select class="amenity-select" name="buildingStatus" [(ngModel)]="buildingDraft.status"><option>Active</option><option>Inactive</option></select></label>
+              <section class="building-form-actions">
+                <button class="amenity-primary-button" type="button" (click)="saveBuilding()">{{ editingBuildingIndex === null ? 'Add Building' : 'Update Building' }}</button>
+                @if (editingBuildingIndex !== null) {
+                  <button class="amenity-secondary-button" type="button" (click)="cancelBuildingEdit()">Cancel</button>
+                }
+              </section>
+            </section>
+
+            @if (buildingMessage()) {
+              <p class="hotel-message error">{{ buildingMessage() }}</p>
+            }
+
+          </section>
+        }
+
         <footer class="hotel-form-actions">
           <button class="amenity-secondary-button" type="button" (click)="previousTab()">Previous</button>
           <button class="amenity-secondary-button" type="button" (click)="nextTab()">Next</button>
           <span></span>
+          <button class="amenity-secondary-button" type="button" (click)="cancel()">Cancel</button>
           <button class="amenity-primary-button" type="submit" [disabled]="saving()">Save as Draft</button>
           <button class="amenity-primary-button" type="button" [disabled]="saving()" (click)="save('Activate')">Save & Activate</button>
         </footer>
@@ -231,6 +258,7 @@ export class HotelWizardComponent implements OnInit {
     { key: 'billing', label: 'Billing & Tax' },
     { key: 'sequences', label: 'Number Sequences' },
     { key: 'amenities', label: 'Amenities & Media' },
+    { key: 'buildings', label: 'Buildings' },
   ];
   readonly activeTab = signal('basic');
   readonly saving = signal(false);
@@ -248,6 +276,8 @@ export class HotelWizardComponent implements OnInit {
   readonly currentYear = new Date().getFullYear();
 
   draft: CreateHotelWizardRequest = createDefaultHotelWizardRequest();
+  buildingDraft: HotelBuildingRequest = this.emptyBuilding();
+  editingBuildingIndex: number | null = null;
   hotelId: string | null = null;
 
   isEditMode() {
@@ -304,6 +334,10 @@ export class HotelWizardComponent implements OnInit {
     });
   }
 
+  cancel() {
+    this.router.navigate([this.hotelId ? '../../' : '../'], { relativeTo: this.route });
+  }
+
   addTaxRegistration() {
     this.draft.taxRegistrations.push({
       taxRegistrationType: 'GST',
@@ -314,6 +348,54 @@ export class HotelWizardComponent implements OnInit {
 
   removeTaxRegistration(index: number) {
     this.draft.taxRegistrations.splice(index, 1);
+  }
+
+  currentHotelLabel() {
+    return this.draft.hotel.hotelName?.trim() || this.draft.hotel.hotelCode?.trim() || 'Current hotel';
+  }
+
+  saveBuilding() {
+    this.buildingMessage.set(null);
+    const building = this.normalizedBuilding(this.buildingDraft);
+    if (!building.buildingCode || !building.buildingName) {
+      this.buildingMessage.set('Building code and building name are required.');
+      return;
+    }
+    if (!HOTEL_PROPERTY_VALIDATION.hotelCodePattern.test(building.buildingCode)) {
+      this.buildingMessage.set('Building code may contain uppercase letters, numbers, hyphen, and underscore only.');
+      return;
+    }
+    const duplicate = this.draft.buildings.some((row, index) => index !== this.editingBuildingIndex && row.buildingCode.toUpperCase() === building.buildingCode);
+    if (duplicate) {
+      this.buildingMessage.set('Building code must be unique for this hotel.');
+      return;
+    }
+
+    if (this.editingBuildingIndex === null) {
+      this.draft.buildings.push(building);
+    } else {
+      this.draft.buildings[this.editingBuildingIndex] = { ...this.draft.buildings[this.editingBuildingIndex], ...building };
+    }
+    this.cancelBuildingEdit();
+  }
+
+  editBuilding(index: number) {
+    this.editingBuildingIndex = index;
+    this.buildingDraft = { ...this.draft.buildings[index] };
+    this.buildingMessage.set(null);
+  }
+
+  removeBuilding(index: number) {
+    const building = this.draft.buildings[index];
+    if (!window.confirm(`Delete ${building.buildingName}?`)) return;
+    this.draft.buildings.splice(index, 1);
+    if (this.editingBuildingIndex === index) this.cancelBuildingEdit();
+  }
+
+  cancelBuildingEdit() {
+    this.editingBuildingIndex = null;
+    this.buildingDraft = this.emptyBuilding();
+    this.buildingMessage.set(null);
   }
 
   nextTab() {
@@ -343,6 +425,7 @@ export class HotelWizardComponent implements OnInit {
     if (!request.billingSettings.taxApplicable) request.billingSettings.defaultTaxProfileId = undefined;
     if (!request.billingSettings.advancePaymentRequired) request.billingSettings.defaultAdvancePercentage = undefined;
     request.taxRegistrations = request.taxRegistrations.filter(row => !!row.taxRegistrationNumber?.trim());
+    request.buildings = request.buildings.map(row => this.normalizedBuilding(row));
     return request;
   }
 
@@ -359,6 +442,7 @@ export class HotelWizardComponent implements OnInit {
       billingSettings: { ...defaults.billingSettings, ...value.billingSettings },
       taxRegistrations: value.taxRegistrations?.length ? value.taxRegistrations : defaults.taxRegistrations,
       numberSequences: value.numberSequences?.length ? value.numberSequences : defaults.numberSequences,
+      buildings: (value.buildings ?? []).map(row => this.normalizedBuilding(row)),
       amenityIds: value.amenityIds ?? [],
     };
   }
@@ -384,5 +468,28 @@ export class HotelWizardComponent implements OnInit {
   private showMessage(message: string, type: 'info' | 'error') {
     this.message.set(message);
     this.messageType.set(type);
+  }
+
+  readonly buildingMessage = signal<string | null>(null);
+
+  private emptyBuilding(): HotelBuildingRequest {
+    return {
+      buildingCode: '',
+      buildingName: '',
+      description: '',
+      displayOrder: this.draft?.buildings?.length ?? 0,
+      status: 'Active',
+    };
+  }
+
+  private normalizedBuilding(building: HotelBuildingRequest): HotelBuildingRequest {
+    return {
+      ...building,
+      buildingCode: building.buildingCode.trim().toUpperCase(),
+      buildingName: building.buildingName.trim(),
+      description: building.description?.trim() || undefined,
+      displayOrder: Math.max(0, Number(building.displayOrder ?? 0)),
+      status: building.status === 'Inactive' ? 'Inactive' : 'Active',
+    };
   }
 }

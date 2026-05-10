@@ -23,7 +23,7 @@ export const ADMIN_FEATURES: AdminFeature[] = [
   {
     spec: '008-hotel-property-management',
     path: 'property/hotels',
-    title: 'Hotels / Properties',
+    title: 'Hotel Master',
     shortTitle: 'Hotels',
     priority: 'Must have',
     purpose: 'Hotel/property setup, operational defaults, contacts, billing, amenities, media, and staff access.',

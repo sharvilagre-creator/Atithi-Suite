@@ -54,4 +54,28 @@ describe('RoomApiService', () => {
     expect(req.request.method).toBe('DELETE');
     req.flush(null);
   });
+
+  it('uses hotel scoped room endpoints with status filters', () => {
+    service.listRooms('hotel-1', { page: 1, size: 20, occupancyStatus: 'Vacant', isAvailableForBooking: true }).subscribe(result => {
+      expect(result.items[0].roomNumber).toBe('101');
+    });
+
+    const req = http.expectOne('/api/v1/hotels/hotel-1/rooms?page=1&size=20&occupancyStatus=Vacant&isAvailableForBooking=true');
+    expect(req.request.method).toBe('GET');
+    req.flush({
+      items: [{ roomId: 'room-1', hotelId: 'hotel-1', hotelName: 'Test Hotel', buildingId: 1, buildingName: 'Main', floorId: 1, floorName: 'First', roomTypeId: 'type-1', roomTypeName: 'Deluxe', roomNumber: '101', smokingAllowed: false, extraBedAllowed: false, maxExtraBeds: 0, occupancyStatus: 'Vacant', housekeepingStatus: 'Clean', maintenanceStatus: 'None', operationalStatus: 'Active', isAvailableForBooking: true, isFeatured: false, displayOrder: 1 }],
+      totalCount: 1,
+      page: 1,
+      size: 20,
+      pageSize: 20,
+    });
+  });
+
+  it('gets a room by id from the primary room endpoint', () => {
+    service.getRoom('room-1').subscribe(result => expect(result.roomNumber).toBe('101'));
+
+    const req = http.expectOne('/api/v1/rooms/room-1');
+    expect(req.request.method).toBe('GET');
+    req.flush({ roomId: 'room-1', hotelId: 'hotel-1', hotelName: 'Test Hotel', buildingId: 1, buildingName: 'Main', floorId: 1, floorName: 'First', roomTypeId: 'type-1', roomTypeName: 'Deluxe', roomNumber: '101', smokingAllowed: false, extraBedAllowed: false, maxExtraBeds: 0, occupancyStatus: 'Vacant', housekeepingStatus: 'Clean', maintenanceStatus: 'None', operationalStatus: 'Active', isAvailableForBooking: true, isFeatured: false, displayOrder: 1 });
+  });
 });

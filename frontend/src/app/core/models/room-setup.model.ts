@@ -6,6 +6,17 @@ export interface RoomSetupListQuery {
   status?: string;
 }
 
+export interface RoomMasterListQuery extends RoomSetupListQuery {
+  buildingId?: number;
+  floorId?: number;
+  roomTypeId?: string;
+  occupancyStatus?: string;
+  housekeepingStatus?: string;
+  maintenanceStatus?: string;
+  operationalStatus?: string;
+  isAvailableForBooking?: boolean;
+}
+
 export interface PagedResult<T> {
   items: T[];
   totalCount: number;
@@ -103,6 +114,8 @@ export interface RoomTypeMaster {
   description?: string | null;
   baseOccupancy: number;
   maxOccupancy: number;
+  maxAdults: number;
+  maxChildren: number;
   baseRate?: number | null;
   displayOrder: number;
   status: string;
@@ -114,7 +127,72 @@ export interface UpsertRoomTypeMasterRequest {
   description?: string | null;
   baseOccupancy: number;
   maxOccupancy: number;
+  maxAdults: number;
+  maxChildren: number;
   baseRate?: number | null;
   displayOrder: number;
   status?: string | null;
+}
+
+export interface RoomMaster {
+  roomId: string;
+  hotelId: string;
+  hotelName: string;
+  buildingId: number;
+  buildingName: string;
+  floorId: number;
+  floorName: string;
+  roomTypeId: string;
+  roomTypeName: string;
+  roomNumber: string;
+  roomName?: string | null;
+  roomDisplayName?: string | null;
+  roomDescription?: string | null;
+  bedTypeId?: number | null;
+  bedTypeName?: string | null;
+  roomViewTypeId?: number | null;
+  roomViewTypeName?: string | null;
+  phoneExtension?: string | null;
+  keyCardNumber?: string | null;
+  areaSqFt?: number | null;
+  areaSqMtr?: number | null;
+  smokingAllowed: boolean;
+  extraBedAllowed: boolean;
+  maxExtraBeds: number;
+  occupancyStatus: string;
+  housekeepingStatus: string;
+  maintenanceStatus: string;
+  operationalStatus: string;
+  isAvailableForBooking: boolean;
+  isFeatured: boolean;
+  displayOrder: number;
+  remarks?: string | null;
+}
+
+export interface UpsertRoomMasterRequest {
+  hotelId?: string | null;
+  buildingId: number;
+  floorId: number;
+  roomTypeId: string;
+  roomNumber: string;
+  roomName?: string | null;
+  roomDisplayName?: string | null;
+  roomDescription?: string | null;
+  bedTypeId?: number | null;
+  roomViewTypeId?: number | null;
+  phoneExtension?: string | null;
+  keyCardNumber?: string | null;
+  areaSqFt?: number | null;
+  areaSqMtr?: number | null;
+  smokingAllowed: boolean;
+  extraBedAllowed: boolean;
+  maxExtraBeds: number;
+  occupancyStatus: string;
+  housekeepingStatus: string;
+  maintenanceStatus: string;
+  operationalStatus: string;
+  isAvailableForBooking: boolean;
+  isFeatured: boolean;
+  displayOrder: number;
+  remarks?: string | null;
 }

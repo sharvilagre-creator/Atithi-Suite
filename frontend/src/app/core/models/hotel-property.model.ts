@@ -51,6 +51,7 @@ export interface CreateHotelWizardRequest {
   billingSettings: HotelBillingSettingsRequest;
   taxRegistrations: HotelTaxRegistrationRequest[];
   numberSequences: HotelNumberSequenceRequest[];
+  buildings: HotelBuildingRequest[];
   amenityIds: number[];
 }
 
@@ -169,6 +170,15 @@ export interface HotelNumberSequenceRequest {
   status: string;
 }
 
+export interface HotelBuildingRequest {
+  id?: number;
+  buildingCode: string;
+  buildingName: string;
+  description?: string;
+  displayOrder: number;
+  status: string;
+}
+
 export interface CreateHotelWizardResponse {
   hotelId: string;
   hotelCode: string;
@@ -279,6 +289,7 @@ export function createDefaultHotelWizardRequest(): CreateHotelWizardRequest {
         status: 'Active',
       },
     ],
+    buildings: [],
     amenityIds: [],
   };
 }

@@ -45,6 +45,12 @@ public static class DependencyInjection
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IHotelRepository, HotelRepository>();
         services.AddScoped<IHotelPropertyManagementRepository, HotelPropertyManagementRepository>();
+        services.AddScoped<IGuestCustomerRepository, GuestCustomerRepository>();
+        services.AddScoped<ISourceChannelRepository, SourceChannelRepository>();
+        services.AddScoped<ICommunicationRepository, CommunicationRepository>();
+        services.AddScoped<IThemeMasterRepository, ThemeMasterRepository>();
+        services.AddScoped<IRateInventoryRepository, RateInventoryRepository>();
+        services.AddScoped<IBillingPromotionsRepository, BillingPromotionsRepository>();
         services.AddScoped<IRoomRepository, RoomRepository>();
         services.AddScoped<IRoomSetupRepository, RoomSetupRepository>();
         services.AddScoped<IBookingRepository, BookingRepository>();

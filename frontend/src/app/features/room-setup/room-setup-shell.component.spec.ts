@@ -1,12 +1,26 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { provideRouter } from '@angular/router';
 import { RoomSetupShellComponent } from './room-setup-shell.component';
+
+@Component({
+  standalone: true,
+  template: '',
+})
+class BlankRouteComponent {}
 
 describe('RoomSetupShellComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [RoomSetupShellComponent],
-      providers: [provideRouter([])],
+      providers: [
+        provideRouter([
+          { path: 'admin/property/rooms/bed-types', component: BlankRouteComponent },
+          { path: 'admin/property/rooms/room-types', component: BlankRouteComponent },
+          { path: 'admin/property/rooms/bulk-create', component: BlankRouteComponent },
+        ]),
+      ],
     }).compileComponents();
   });
 
@@ -19,14 +33,44 @@ describe('RoomSetupShellComponent', () => {
     );
 
     expect(labels).toEqual([
-      '1. Bed Type Master',
-      '2. Room View Type Master',
-      '3. Floor Master',
-      '4. Room Type Master',
-      '5. Room Master',
-      '6. Bulk Room Creation',
-      '7. Room Status Update',
-      '8. Room Photo Upload',
+      '1. Room Type Master',
+      '2. Bed Type Master',
+      '3. Room View Type Master',
+      '4. Room Master',
+      '5. Bulk Room Creation',
+      '6. Room Status Update',
+      '7. Room Photo Upload',
     ]);
+  });
+
+  it('does not render Floor Master because Floors live under Property Setup', () => {
+    const fixture = TestBed.createComponent(RoomSetupShellComponent);
+    fixture.detectChanges();
+
+    const labels = Array.from(fixture.nativeElement.querySelectorAll('.room-setup-tabs a')).map(
+      item => (item as HTMLElement).textContent?.trim()
+    );
+
+    expect(labels).not.toContain('3. Floor Master');
+  });
+
+  it('uses the active Room Setup menu item as the page title', async () => {
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(RoomSetupShellComponent);
+
+    await fixture.ngZone?.run(() => router.navigateByUrl('/admin/property/rooms/room-types'));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.room-setup-title-row h3').textContent.trim()).toBe('Room Types');
+  });
+
+  it('falls back to the active tab name for room setup forms without left-menu entries', async () => {
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(RoomSetupShellComponent);
+
+    await fixture.ngZone?.run(() => router.navigateByUrl('/admin/property/rooms/bulk-create'));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.room-setup-title-row h3').textContent.trim()).toBe('Bulk Room Creation');
   });
 });

@@ -214,6 +214,125 @@ public class RoomSetupController : ControllerBase
         return deleted ? NoContent() : NotFound();
     }
 
+    [HttpGet("hotels/{hotelId:guid}/rooms")]
+    public async Task<IActionResult> GetRooms(Guid hotelId, [FromQuery] RoomMasterListQuery query, CancellationToken cancellationToken) =>
+        Ok(await _roomSetupService.GetRoomsAsync(hotelId, query, cancellationToken));
+
+    [HttpGet("rooms/{roomId:guid}")]
+    public async Task<IActionResult> GetRoom(Guid roomId, CancellationToken cancellationToken)
+    {
+        var room = await _roomSetupService.GetRoomAsync(roomId, cancellationToken);
+        return room is null ? NotFound() : Ok(room);
+    }
+
+    [HttpPost("rooms")]
+    public async Task<IActionResult> CreateRoom([FromBody] UpsertRoomMasterRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var created = await _roomSetupService.CreateRoomAsync(request, cancellationToken);
+            return CreatedAtAction(nameof(GetRoom), new { roomId = created.RoomId }, created);
+        }
+        catch (RoomSetupConflictException ex)
+        {
+            return Conflict(ToError(ex));
+        }
+        catch (RoomSetupValidationException ex)
+        {
+            return BadRequest(ToError(ex));
+        }
+    }
+
+    [HttpPost("hotels/{hotelId:guid}/rooms")]
+    public async Task<IActionResult> CreateHotelRoom(Guid hotelId, [FromBody] UpsertRoomMasterRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var created = await _roomSetupService.CreateRoomAsync(hotelId, request, cancellationToken);
+            return CreatedAtAction(nameof(GetRoom), new { roomId = created.RoomId }, created);
+        }
+        catch (RoomSetupConflictException ex)
+        {
+            return Conflict(ToError(ex));
+        }
+        catch (RoomSetupValidationException ex)
+        {
+            return BadRequest(ToError(ex));
+        }
+    }
+
+    [HttpPut("rooms/{roomId:guid}")]
+    public async Task<IActionResult> UpdateRoom(Guid roomId, [FromBody] UpsertRoomMasterRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var updated = await _roomSetupService.UpdateRoomAsync(roomId, request, cancellationToken);
+            return updated ? NoContent() : NotFound();
+        }
+        catch (RoomSetupConflictException ex)
+        {
+            return Conflict(ToError(ex));
+        }
+        catch (RoomSetupValidationException ex)
+        {
+            return BadRequest(ToError(ex));
+        }
+    }
+
+    [HttpPut("hotels/{hotelId:guid}/rooms/{roomId:guid}")]
+    public async Task<IActionResult> UpdateHotelRoom(Guid hotelId, Guid roomId, [FromBody] UpsertRoomMasterRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var updated = await _roomSetupService.UpdateRoomAsync(hotelId, roomId, request, cancellationToken);
+            return updated ? NoContent() : NotFound();
+        }
+        catch (RoomSetupConflictException ex)
+        {
+            return Conflict(ToError(ex));
+        }
+        catch (RoomSetupValidationException ex)
+        {
+            return BadRequest(ToError(ex));
+        }
+    }
+
+    [HttpDelete("rooms/{roomId:guid}")]
+    public async Task<IActionResult> DeleteRoom(Guid roomId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var deleted = await _roomSetupService.SoftDeleteRoomAsync(roomId, cancellationToken);
+            return deleted ? NoContent() : NotFound();
+        }
+        catch (RoomSetupConflictException ex)
+        {
+            return Conflict(ToError(ex));
+        }
+        catch (RoomSetupValidationException ex)
+        {
+            return BadRequest(ToError(ex));
+        }
+    }
+
+    [HttpDelete("hotels/{hotelId:guid}/rooms/{roomId:guid}")]
+    public async Task<IActionResult> DeleteHotelRoom(Guid hotelId, Guid roomId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var deleted = await _roomSetupService.SoftDeleteRoomAsync(hotelId, roomId, cancellationToken);
+            return deleted ? NoContent() : NotFound();
+        }
+        catch (RoomSetupConflictException ex)
+        {
+            return Conflict(ToError(ex));
+        }
+        catch (RoomSetupValidationException ex)
+        {
+            return BadRequest(ToError(ex));
+        }
+    }
+
     private static RoomSetupErrorResponse ToError(RoomSetupValidationException exception) => new()
     {
         Message = exception.Message,

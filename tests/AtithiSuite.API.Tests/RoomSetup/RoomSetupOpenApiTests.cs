@@ -22,5 +22,8 @@ public class RoomSetupOpenApiTests : IClassFixture<TestSupport.AtithiSuiteApiFac
         Assert.Contains("/api/v1/hotels/{hotelId}/buildings", swagger);
         Assert.Contains("/api/v1/hotels/{hotelId}/floors", swagger);
         Assert.Contains("/api/v1/hotels/{hotelId}/room-types", swagger);
+        Assert.Contains("/api/v1/hotels/{hotelId}/rooms", swagger);
+        Assert.Contains("/api/v1/rooms", swagger);
+        Assert.Contains("/api/v1/rooms/{roomId}", swagger);
     }
 }

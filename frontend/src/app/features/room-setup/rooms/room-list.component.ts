@@ -1,8 +1,804 @@
-import { Component } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { Component, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { forkJoin, type Observable } from 'rxjs';
+import type { HotelPropertyListItem } from '../../../core/models/hotel-property.model';
+import type {
+  BedType,
+  BuildingSelector,
+  FloorMaster,
+  RoomMaster,
+  RoomTypeMaster,
+  RoomViewType,
+  UpsertRoomMasterRequest,
+} from '../../../core/models/room-setup.model';
+import { HotelPropertyService } from '../../../core/services/hotel-property.service';
+import { RoomApiService } from '../../../core/services/room-api.service';
+import { AmenityEmptyStateComponent } from '../../amenities-master/shared/amenity-empty-state.component';
+import { AmenityToastComponent, type AmenityToastType } from '../../amenities-master/shared/amenity-toast.component';
+
+interface RoomListRow extends RoomMaster {
+  hotelCode: string;
+  rowKey: string;
+}
+
+interface RoomDraft extends UpsertRoomMasterRequest {
+  hotelId: string;
+}
+
+const OCCUPANCY_STATUSES = ['Vacant', 'Occupied', 'Reserved', 'DueIn', 'DueOut', 'CheckedOut'];
+const HOUSEKEEPING_STATUSES = ['Clean', 'Dirty', 'InCleaning', 'Inspected', 'Blocked'];
+const MAINTENANCE_STATUSES = ['None', 'UnderMaintenance', 'OutOfService', 'OutOfOrder'];
+const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
 
 @Component({
   selector: 'app-room-list',
   standalone: true,
-  template: `<section class="room-setup-section"><h4>Room Master</h4></section>`,
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityToastComponent],
+  styleUrl: './room-list.component.css',
+  template: `
+    <section class="amenity-panel room-list-panel">
+      <header class="amenity-panel-toolbar room-toolbar">
+        <label class="amenity-toolbar-field">
+          <input
+            class="amenity-input"
+            type="search"
+            [ngModel]="search()"
+            placeholder="Search by Hotel / Room"
+            (ngModelChange)="search.set($event)"
+          />
+        </label>
+        <label class="amenity-toolbar-field">
+          <span>Hotel</span>
+          <select [ngModel]="hotelFilter()" (ngModelChange)="changeHotelFilter($event)">
+            <option value="">All Hotels</option>
+            @for (hotel of hotels(); track hotel.hotelId) {
+              <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
+            }
+          </select>
+        </label>
+        <label class="amenity-toolbar-field">
+          <span>Building</span>
+          <select [ngModel]="buildingFilter()" (ngModelChange)="changeBuildingFilter($event)">
+            <option [ngValue]="0">All Buildings</option>
+            @for (building of filterBuildings(); track building.id) {
+              <option [ngValue]="building.id">{{ building.buildingName }}</option>
+            }
+          </select>
+        </label>
+        <label class="amenity-toolbar-field">
+          <span>Floor</span>
+          <select [ngModel]="floorFilter()" (ngModelChange)="floorFilter.set($event)">
+            <option [ngValue]="0">All Floors</option>
+            @for (floor of filterFloors(); track floor.id) {
+              <option [ngValue]="floor.id">{{ floor.floorName }}</option>
+            }
+          </select>
+        </label>
+        <section class="toolbar-actions">
+          <button class="amenity-primary-button" type="button" (click)="load()">Search</button>
+          <button class="amenity-primary-button" type="button" [disabled]="loading()" (click)="openDialog()">Add Room</button>
+        </section>
+      </header>
+
+      <section class="room-secondary-filters">
+        <label class="amenity-toolbar-field">
+          <span>Room Type</span>
+          <select [ngModel]="roomTypeFilter()" (ngModelChange)="roomTypeFilter.set($event)">
+            <option value="">All Room Types</option>
+            @for (roomType of filterRoomTypes(); track roomType.roomTypeId) {
+              <option [value]="roomType.roomTypeId">{{ roomType.roomTypeName }}</option>
+            }
+          </select>
+        </label>
+        <label class="amenity-toolbar-field">
+          <span>Occupancy</span>
+          <select [ngModel]="occupancyFilter()" (ngModelChange)="occupancyFilter.set($event)">
+            <option value="">All Occupancy</option>
+            @for (status of occupancyStatuses; track status) {
+              <option [value]="status">{{ status }}</option>
+            }
+          </select>
+        </label>
+        <label class="amenity-toolbar-field">
+          <span>Housekeeping</span>
+          <select [ngModel]="housekeepingFilter()" (ngModelChange)="housekeepingFilter.set($event)">
+            <option value="">All Housekeeping</option>
+            @for (status of housekeepingStatuses; track status) {
+              <option [value]="status">{{ status }}</option>
+            }
+          </select>
+        </label>
+        <label class="amenity-toolbar-field">
+          <span>Maintenance</span>
+          <select [ngModel]="maintenanceFilter()" (ngModelChange)="maintenanceFilter.set($event)">
+            <option value="">All Maintenance</option>
+            @for (status of maintenanceStatuses; track status) {
+              <option [value]="status">{{ status }}</option>
+            }
+          </select>
+        </label>
+        <label class="amenity-toolbar-field">
+          <span>Operational</span>
+          <select [ngModel]="operationalFilter()" (ngModelChange)="operationalFilter.set($event)">
+            <option value="">All Operational</option>
+            @for (status of operationalStatuses; track status) {
+              <option [value]="status">{{ status }}</option>
+            }
+          </select>
+        </label>
+        <label class="amenity-toolbar-field">
+          <span>Booking</span>
+          <select [ngModel]="availableFilter()" (ngModelChange)="availableFilter.set($event)">
+            <option value="">All Booking</option>
+            <option value="yes">Available</option>
+            <option value="no">Not Available</option>
+          </select>
+        </label>
+      </section>
+
+      @if (toast(); as currentToast) {
+        <app-amenity-toast [message]="currentToast.message" [type]="currentToast.type" (close)="dismissToast()" />
+      }
+
+      @if (loading()) {
+        <section class="amenity-loading"><span class="amenity-spinner" aria-label="Loading rooms"></span></section>
+      } @else if (error()) {
+        <app-amenity-empty-state title="Unable to load rooms" [message]="error()!" />
+      } @else if (filteredRows().length === 0) {
+        <app-amenity-empty-state title="No rooms found" message="Add a physical room or adjust the filters." />
+      } @else {
+        <section class="amenity-table-wrap">
+          <section class="amenity-table-scroll room-table-scroll">
+            <table class="amenity-grid room-property-grid">
+              <thead>
+                <tr>
+                  <th>Hotel Name</th>
+                  <th>Building</th>
+                  <th>Floor</th>
+                  <th>Room Number</th>
+                  <th>Room Type</th>
+                  <th>Bed Type</th>
+                  <th>View Type</th>
+                  <th>Occupancy Status</th>
+                  <th>Housekeeping Status</th>
+                  <th>Maintenance Status</th>
+                  <th>Operational Status</th>
+                  <th>Available For Booking</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (room of filteredRows(); track room.rowKey) {
+                  <tr>
+                    <td>{{ room.hotelName }}</td>
+                    <td>{{ room.buildingName }}</td>
+                    <td>{{ room.floorName }}</td>
+                    <td>
+                      <strong>{{ room.roomNumber }}</strong>
+                      @if (room.roomName) {
+                        <span class="room-subtext">{{ room.roomName }}</span>
+                      }
+                    </td>
+                    <td>{{ room.roomTypeName }}</td>
+                    <td>{{ room.bedTypeName || '-' }}</td>
+                    <td>{{ room.roomViewTypeName || '-' }}</td>
+                    <td>{{ room.occupancyStatus }}</td>
+                    <td>{{ room.housekeepingStatus }}</td>
+                    <td>{{ room.maintenanceStatus }}</td>
+                    <td>{{ room.operationalStatus }}</td>
+                    <td>{{ room.isAvailableForBooking ? 'Yes' : 'No' }}</td>
+                    <td class="amenity-actions">
+                      <button class="amenity-row-action" type="button" (click)="openDialog(room)">Edit</button>
+                      <button class="amenity-row-action warn" type="button" (click)="removeRoom(room)">Delete</button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </section>
+        </section>
+      }
+
+      @if (dialogOpen()) {
+        <section class="amenity-modal-backdrop" role="presentation" (click)="closeDialog(true)">
+          <section
+            class="amenity-modal room-modal"
+            role="dialog"
+            aria-modal="true"
+            [attr.aria-label]="editingRoom ? 'Edit Room' : 'Add Room'"
+            (click)="$event.stopPropagation()"
+          >
+            <h2 class="amenity-modal-title">{{ editingRoom ? 'Edit Room' : 'Add Room' }}</h2>
+            <form class="amenity-dialog-form" #roomForm="ngForm" (ngSubmit)="saveRoom()">
+              <section class="amenity-modal-body">
+                <section class="room-dialog-grid">
+                  <label class="amenity-field">
+                    <span>Hotel <b>*</b></span>
+                    <select
+                      class="amenity-select"
+                      name="roomHotelId"
+                      required
+                      [disabled]="!!editingRoom"
+                      [(ngModel)]="roomDraft.hotelId"
+                      (ngModelChange)="changeDraftHotel($event)"
+                    >
+                      <option value="">Select Hotel</option>
+                      @for (hotel of hotels(); track hotel.hotelId) {
+                        <option [value]="hotel.hotelId">{{ hotel.hotelName }} ({{ hotel.hotelCode }})</option>
+                      }
+                    </select>
+                  </label>
+                  <label class="amenity-field">
+                    <span>Building / Wing <b>*</b></span>
+                    <select
+                      class="amenity-select"
+                      name="buildingId"
+                      required
+                      [(ngModel)]="roomDraft.buildingId"
+                      (ngModelChange)="changeDraftBuilding($event)"
+                    >
+                      <option [ngValue]="0">Select Building / Wing</option>
+                      @for (building of draftBuildings(); track building.id) {
+                        <option [ngValue]="building.id">{{ building.buildingName }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label class="amenity-field">
+                    <span>Floor <b>*</b></span>
+                    <select class="amenity-select" name="floorId" required [(ngModel)]="roomDraft.floorId">
+                      <option [ngValue]="0">Select Floor</option>
+                      @for (floor of draftFloors(); track floor.id) {
+                        <option [ngValue]="floor.id">{{ floor.floorName }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label class="amenity-field">
+                    <span>Room Type <b>*</b></span>
+                    <select class="amenity-select" name="roomTypeId" required [(ngModel)]="roomDraft.roomTypeId">
+                      <option value="">Select Room Type</option>
+                      @for (roomType of draftRoomTypes(); track roomType.roomTypeId) {
+                        <option [value]="roomType.roomTypeId">{{ roomType.roomTypeName }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label class="amenity-field">
+                    <span>Room Number <b>*</b></span>
+                    <input class="amenity-input" name="roomNumber" required maxlength="50" [(ngModel)]="roomDraft.roomNumber" />
+                  </label>
+                  <label class="amenity-field">
+                    <span>Room Name</span>
+                    <input class="amenity-input" name="roomName" maxlength="100" [(ngModel)]="roomDraft.roomName" />
+                  </label>
+                  <label class="amenity-field">
+                    <span>Room Display Name</span>
+                    <input class="amenity-input" name="roomDisplayName" maxlength="150" [(ngModel)]="roomDraft.roomDisplayName" />
+                  </label>
+                  <label class="amenity-field span-3">
+                    <span>Room Description</span>
+                    <textarea class="amenity-input" name="roomDescription" rows="3" [(ngModel)]="roomDraft.roomDescription"></textarea>
+                  </label>
+                  <label class="amenity-field">
+                    <span>Bed Type</span>
+                    <select class="amenity-select" name="bedTypeId" [(ngModel)]="roomDraft.bedTypeId">
+                      <option [ngValue]="null">Select Bed Type</option>
+                      @for (bedType of bedTypes(); track bedType.id) {
+                        <option [ngValue]="bedType.id">{{ bedType.bedTypeName }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label class="amenity-field">
+                    <span>Room View Type</span>
+                    <select class="amenity-select" name="roomViewTypeId" [(ngModel)]="roomDraft.roomViewTypeId">
+                      <option [ngValue]="null">Select View Type</option>
+                      @for (viewType of roomViewTypes(); track viewType.id) {
+                        <option [ngValue]="viewType.id">{{ viewType.viewTypeName }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label class="amenity-field">
+                    <span>Phone Extension</span>
+                    <input class="amenity-input" name="phoneExtension" maxlength="20" [(ngModel)]="roomDraft.phoneExtension" />
+                  </label>
+                  <label class="amenity-field">
+                    <span>Key Card Number</span>
+                    <input class="amenity-input" name="keyCardNumber" maxlength="100" [(ngModel)]="roomDraft.keyCardNumber" />
+                  </label>
+                  <label class="amenity-field">
+                    <span>Area Sq Ft</span>
+                    <input class="amenity-input" type="number" min="0" step="0.01" name="areaSqFt" [(ngModel)]="roomDraft.areaSqFt" />
+                  </label>
+                  <label class="amenity-field">
+                    <span>Area Sq Mtr</span>
+                    <input class="amenity-input" type="number" min="0" step="0.01" name="areaSqMtr" [(ngModel)]="roomDraft.areaSqMtr" />
+                  </label>
+                  <label class="amenity-field">
+                    <span>Max Extra Beds</span>
+                    <input class="amenity-input" type="number" min="0" name="maxExtraBeds" [(ngModel)]="roomDraft.maxExtraBeds" />
+                  </label>
+                  <label class="amenity-field">
+                    <span>Occupancy Status <b>*</b></span>
+                    <select class="amenity-select" name="occupancyStatus" required [(ngModel)]="roomDraft.occupancyStatus">
+                      @for (status of occupancyStatuses; track status) {
+                        <option [value]="status">{{ status }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label class="amenity-field">
+                    <span>Housekeeping Status <b>*</b></span>
+                    <select class="amenity-select" name="housekeepingStatus" required [(ngModel)]="roomDraft.housekeepingStatus">
+                      @for (status of housekeepingStatuses; track status) {
+                        <option [value]="status">{{ status }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label class="amenity-field">
+                    <span>Maintenance Status <b>*</b></span>
+                    <select class="amenity-select" name="maintenanceStatus" required [(ngModel)]="roomDraft.maintenanceStatus">
+                      @for (status of maintenanceStatuses; track status) {
+                        <option [value]="status">{{ status }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label class="amenity-field">
+                    <span>Operational Status <b>*</b></span>
+                    <select class="amenity-select" name="operationalStatus" required [(ngModel)]="roomDraft.operationalStatus">
+                      @for (status of operationalStatuses; track status) {
+                        <option [value]="status">{{ status }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label class="amenity-field">
+                    <span>Display Order</span>
+                    <input class="amenity-input" type="number" min="0" name="displayOrder" [(ngModel)]="roomDraft.displayOrder" />
+                  </label>
+                  <section class="room-check-grid span-3">
+                    <label><input type="checkbox" name="smokingAllowed" [(ngModel)]="roomDraft.smokingAllowed" /> Smoking Allowed</label>
+                    <label><input type="checkbox" name="extraBedAllowed" [(ngModel)]="roomDraft.extraBedAllowed" /> Extra Bed Allowed</label>
+                    <label><input type="checkbox" name="isAvailableForBooking" [(ngModel)]="roomDraft.isAvailableForBooking" /> Available For Booking</label>
+                    <label><input type="checkbox" name="isFeatured" [(ngModel)]="roomDraft.isFeatured" /> Featured</label>
+                  </section>
+                  <label class="amenity-field span-3">
+                    <span>Remarks</span>
+                    <textarea class="amenity-input" name="remarks" rows="2" [(ngModel)]="roomDraft.remarks"></textarea>
+                  </label>
+                </section>
+              </section>
+              <footer class="amenity-modal-actions">
+                <button class="amenity-cancel-button" type="button" [disabled]="saving()" (click)="closeDialog(!!roomForm.dirty)">Cancel</button>
+                <button class="amenity-primary-button" type="submit" [disabled]="saving()">Save</button>
+              </footer>
+            </form>
+          </section>
+        </section>
+      }
+    </section>
+  `,
 })
-export class RoomListComponent {}
+export class RoomListComponent {
+  private readonly hotelsApi = inject(HotelPropertyService);
+  private readonly roomApi = inject(RoomApiService);
+
+  readonly occupancyStatuses = OCCUPANCY_STATUSES;
+  readonly housekeepingStatuses = HOUSEKEEPING_STATUSES;
+  readonly maintenanceStatuses = MAINTENANCE_STATUSES;
+  readonly operationalStatuses = OPERATIONAL_STATUSES;
+  readonly hotels = signal<HotelPropertyListItem[]>([]);
+  readonly rows = signal<RoomListRow[]>([]);
+  readonly bedTypes = signal<BedType[]>([]);
+  readonly roomViewTypes = signal<RoomViewType[]>([]);
+  readonly buildingsByHotel = signal(new Map<string, BuildingSelector[]>());
+  readonly floorsByHotel = signal(new Map<string, FloorMaster[]>());
+  readonly roomTypesByHotel = signal(new Map<string, RoomTypeMaster[]>());
+  readonly loading = signal(false);
+  readonly saving = signal(false);
+  readonly error = signal<string | null>(null);
+  readonly toast = signal<{ message: string; type: AmenityToastType } | null>(null);
+  readonly dialogOpen = signal(false);
+  readonly search = signal('');
+  readonly hotelFilter = signal('');
+  readonly buildingFilter = signal(0);
+  readonly floorFilter = signal(0);
+  readonly roomTypeFilter = signal('');
+  readonly occupancyFilter = signal('');
+  readonly housekeepingFilter = signal('');
+  readonly maintenanceFilter = signal('');
+  readonly operationalFilter = signal('');
+  readonly availableFilter = signal('');
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
+
+  roomDraft: RoomDraft = this.emptyRoom();
+  editingRoom: RoomListRow | null = null;
+
+  readonly filterBuildings = computed(() => this.availableBuildings(this.hotelFilter()));
+  readonly filterFloors = computed(() => {
+    const hotelId = this.hotelFilter();
+    const buildingId = this.buildingFilter();
+    return this.availableFloors(hotelId, buildingId);
+  });
+  readonly filterRoomTypes = computed(() => this.availableRoomTypes(this.hotelFilter()));
+
+  readonly filteredRows = computed(() => {
+    const search = this.search().trim().toUpperCase();
+    const hotelId = this.hotelFilter();
+    const buildingId = this.buildingFilter();
+    const floorId = this.floorFilter();
+    const roomTypeId = this.roomTypeFilter();
+    const occupancy = this.occupancyFilter();
+    const housekeeping = this.housekeepingFilter();
+    const maintenance = this.maintenanceFilter();
+    const operational = this.operationalFilter();
+    const available = this.availableFilter();
+
+    return this.rows().filter(row => {
+      const searchable = `${row.hotelName} ${row.hotelCode} ${row.buildingName} ${row.floorName} ${row.roomNumber} ${row.roomName ?? ''} ${row.roomTypeName}`.toUpperCase();
+      return (!hotelId || row.hotelId === hotelId) &&
+        (!buildingId || row.buildingId === buildingId) &&
+        (!floorId || row.floorId === floorId) &&
+        (!roomTypeId || row.roomTypeId === roomTypeId) &&
+        (!occupancy || row.occupancyStatus === occupancy) &&
+        (!housekeeping || row.housekeepingStatus === housekeeping) &&
+        (!maintenance || row.maintenanceStatus === maintenance) &&
+        (!operational || row.operationalStatus === operational) &&
+        (!available || row.isAvailableForBooking === (available === 'yes')) &&
+        (!search || searchable.includes(search));
+    });
+  });
+
+  constructor() {
+    this.load();
+  }
+
+  load() {
+    this.loading.set(true);
+    this.error.set(null);
+
+    forkJoin({
+      hotels: this.hotelsApi.listHotels({ page: 1, size: 100 }),
+      bedTypes: this.roomApi.listBedTypes({ page: 1, size: 500, sort: 'displayOrder:asc', status: 'Active' }),
+      viewTypes: this.roomApi.listRoomViewTypes({ page: 1, size: 500, sort: 'displayOrder:asc', status: 'Active' }),
+    }).subscribe({
+      next: result => {
+        this.hotels.set(result.hotels.items);
+        this.bedTypes.set(result.bedTypes.items);
+        this.roomViewTypes.set(result.viewTypes.items);
+        if (result.hotels.items.length === 0) {
+          this.resetHotelScopedData();
+          this.loading.set(false);
+          return;
+        }
+
+        const detailRequests = result.hotels.items.map(hotel => this.loadHotelDetails(hotel.hotelId));
+        forkJoin(detailRequests).subscribe({
+          next: details => {
+            const buildings = new Map<string, BuildingSelector[]>();
+            const floors = new Map<string, FloorMaster[]>();
+            const roomTypes = new Map<string, RoomTypeMaster[]>();
+            const rows: RoomListRow[] = [];
+
+            result.hotels.items.forEach((hotel, index) => {
+              const detail = details[index];
+              buildings.set(hotel.hotelId, detail.buildings);
+              floors.set(hotel.hotelId, detail.floors.items);
+              roomTypes.set(hotel.hotelId, detail.roomTypes.items);
+              rows.push(
+                ...detail.rooms.items.map(room => ({
+                  ...room,
+                  hotelCode: hotel.hotelCode,
+                  rowKey: `${hotel.hotelId}:${room.roomId}`,
+                }))
+              );
+            });
+
+            this.buildingsByHotel.set(buildings);
+            this.floorsByHotel.set(floors);
+            this.roomTypesByHotel.set(roomTypes);
+            this.rows.set(this.sortRows(rows));
+            this.ensureDraftHotel();
+            this.loading.set(false);
+          },
+          error: () => {
+            this.error.set('Could not load room details.');
+            this.loading.set(false);
+          },
+        });
+      },
+      error: () => {
+        this.error.set('Could not load room setup data.');
+        this.loading.set(false);
+      },
+    });
+  }
+
+  changeHotelFilter(hotelId: string) {
+    this.hotelFilter.set(hotelId);
+    this.buildingFilter.set(0);
+    this.floorFilter.set(0);
+    this.roomTypeFilter.set('');
+  }
+
+  changeBuildingFilter(buildingId: number) {
+    this.buildingFilter.set(Number(buildingId) || 0);
+    this.floorFilter.set(0);
+  }
+
+  changeDraftHotel(hotelId: string) {
+    if (this.editingRoom) return;
+    this.roomDraft = this.emptyRoom(hotelId);
+  }
+
+  changeDraftBuilding(buildingId: number) {
+    this.roomDraft.buildingId = Number(buildingId) || 0;
+    this.roomDraft.floorId = this.firstFloorId(this.roomDraft.hotelId, this.roomDraft.buildingId);
+  }
+
+  draftBuildings() {
+    return this.availableBuildings(this.roomDraft.hotelId);
+  }
+
+  draftFloors() {
+    return this.availableFloors(this.roomDraft.hotelId, this.roomDraft.buildingId);
+  }
+
+  draftRoomTypes() {
+    return this.availableRoomTypes(this.roomDraft.hotelId);
+  }
+
+  openDialog(room: RoomListRow | null = null) {
+    if (room) {
+      this.editingRoom = room;
+      this.roomDraft = {
+        hotelId: room.hotelId,
+        buildingId: room.buildingId,
+        floorId: room.floorId,
+        roomTypeId: room.roomTypeId,
+        roomNumber: room.roomNumber,
+        roomName: room.roomName ?? '',
+        roomDisplayName: room.roomDisplayName ?? '',
+        roomDescription: room.roomDescription ?? '',
+        bedTypeId: room.bedTypeId ?? null,
+        roomViewTypeId: room.roomViewTypeId ?? null,
+        phoneExtension: room.phoneExtension ?? '',
+        keyCardNumber: room.keyCardNumber ?? '',
+        areaSqFt: room.areaSqFt ?? null,
+        areaSqMtr: room.areaSqMtr ?? null,
+        smokingAllowed: room.smokingAllowed,
+        extraBedAllowed: room.extraBedAllowed,
+        maxExtraBeds: room.maxExtraBeds,
+        occupancyStatus: room.occupancyStatus,
+        housekeepingStatus: room.housekeepingStatus,
+        maintenanceStatus: room.maintenanceStatus,
+        operationalStatus: room.operationalStatus,
+        isAvailableForBooking: room.isAvailableForBooking,
+        isFeatured: room.isFeatured,
+        displayOrder: room.displayOrder,
+        remarks: room.remarks ?? '',
+      };
+    } else {
+      this.editingRoom = null;
+      const hotelId = this.hotelFilter() || this.hotels()[0]?.hotelId || '';
+      this.roomDraft = this.emptyRoom(hotelId);
+    }
+
+    this.dialogOpen.set(true);
+  }
+
+  closeDialog(dirty = false) {
+    if (dirty && !window.confirm('Discard unsaved room changes?')) return;
+    this.dialogOpen.set(false);
+    this.cancelRoomEdit();
+  }
+
+  saveRoom() {
+    const hotelId = this.roomDraft.hotelId;
+    const request = this.normalizedRoom(this.roomDraft);
+    const validationMessage = this.validateRoom(hotelId, request);
+    if (validationMessage) {
+      this.showToast(validationMessage, 'error', 4200);
+      return;
+    }
+
+    this.saving.set(true);
+    const successMessage = this.editingRoom ? 'Room updated.' : 'Room added.';
+    const request$: Observable<unknown> = this.editingRoom
+      ? this.roomApi.updateRoom(hotelId, this.editingRoom.roomId, request)
+      : this.roomApi.createRoom(hotelId, request);
+
+    request$.subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.dialogOpen.set(false);
+        this.cancelRoomEdit();
+        this.showToast(successMessage);
+        this.load();
+      },
+      error: (error: { error?: { message?: string } }) => {
+        this.saving.set(false);
+        this.showToast(error?.error?.message ?? 'Room save failed. Please verify required fields.', 'error', 4200);
+      },
+    });
+  }
+
+  removeRoom(room: RoomListRow) {
+    if (!window.confirm(`Delete room ${room.roomNumber}?`)) return;
+
+    this.saving.set(true);
+    this.roomApi.deleteRoom(room.hotelId, room.roomId).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.showToast('Room deleted.');
+        this.load();
+      },
+      error: error => {
+        this.saving.set(false);
+        this.showToast(error?.error?.message ?? 'Room delete failed.', 'error', 4200);
+      },
+    });
+  }
+
+  cancelRoomEdit() {
+    const hotelId = this.hotelFilter() || this.roomDraft.hotelId || this.hotels()[0]?.hotelId || '';
+    this.editingRoom = null;
+    this.roomDraft = this.emptyRoom(hotelId);
+  }
+
+  dismissToast() {
+    this.toast.set(null);
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = null;
+  }
+
+  private loadHotelDetails(hotelId: string) {
+    return forkJoin({
+      buildings: this.roomApi.listBuildings(hotelId),
+      floors: this.roomApi.listFloors(hotelId, { page: 1, size: 500, sort: 'displayOrder:asc' }),
+      roomTypes: this.roomApi.listRoomTypes(hotelId, { page: 1, size: 500, sort: 'displayOrder:asc', status: 'Active' }),
+      rooms: this.roomApi.listRooms(hotelId, { page: 1, size: 500, sort: 'displayOrder:asc' }),
+    });
+  }
+
+  private resetHotelScopedData() {
+    this.rows.set([]);
+    this.buildingsByHotel.set(new Map());
+    this.floorsByHotel.set(new Map());
+    this.roomTypesByHotel.set(new Map());
+    this.roomDraft = this.emptyRoom();
+  }
+
+  private ensureDraftHotel() {
+    if (!this.roomDraft.hotelId && this.hotels()[0]) {
+      this.roomDraft = this.emptyRoom(this.hotels()[0].hotelId);
+    }
+  }
+
+  private emptyRoom(hotelId = ''): RoomDraft {
+    const buildingId = this.firstBuildingId(hotelId);
+    return {
+      hotelId,
+      buildingId,
+      floorId: this.firstFloorId(hotelId, buildingId),
+      roomTypeId: this.firstRoomTypeId(hotelId),
+      roomNumber: '',
+      roomName: '',
+      roomDisplayName: '',
+      roomDescription: '',
+      bedTypeId: null,
+      roomViewTypeId: null,
+      phoneExtension: '',
+      keyCardNumber: '',
+      areaSqFt: null,
+      areaSqMtr: null,
+      smokingAllowed: false,
+      extraBedAllowed: false,
+      maxExtraBeds: 0,
+      occupancyStatus: 'Vacant',
+      housekeepingStatus: 'Clean',
+      maintenanceStatus: 'None',
+      operationalStatus: 'Active',
+      isAvailableForBooking: true,
+      isFeatured: false,
+      displayOrder: this.nextDisplayOrder(hotelId),
+      remarks: '',
+    };
+  }
+
+  private normalizedRoom(room: RoomDraft): UpsertRoomMasterRequest {
+    return {
+      hotelId: room.hotelId,
+      buildingId: Number(room.buildingId) || 0,
+      floorId: Number(room.floorId) || 0,
+      roomTypeId: room.roomTypeId,
+      roomNumber: room.roomNumber.trim(),
+      roomName: room.roomName?.trim() || undefined,
+      roomDisplayName: room.roomDisplayName?.trim() || undefined,
+      roomDescription: room.roomDescription?.trim() || undefined,
+      bedTypeId: room.bedTypeId ? Number(room.bedTypeId) : null,
+      roomViewTypeId: room.roomViewTypeId ? Number(room.roomViewTypeId) : null,
+      phoneExtension: room.phoneExtension?.trim() || undefined,
+      keyCardNumber: room.keyCardNumber?.trim() || undefined,
+      areaSqFt: nullableNumber(room.areaSqFt),
+      areaSqMtr: nullableNumber(room.areaSqMtr),
+      smokingAllowed: Boolean(room.smokingAllowed),
+      extraBedAllowed: Boolean(room.extraBedAllowed),
+      maxExtraBeds: Math.max(0, Number(room.maxExtraBeds ?? 0)),
+      occupancyStatus: this.validStatus(room.occupancyStatus, OCCUPANCY_STATUSES),
+      housekeepingStatus: this.validStatus(room.housekeepingStatus, HOUSEKEEPING_STATUSES),
+      maintenanceStatus: this.validStatus(room.maintenanceStatus, MAINTENANCE_STATUSES),
+      operationalStatus: this.validStatus(room.operationalStatus, OPERATIONAL_STATUSES),
+      isAvailableForBooking: Boolean(room.isAvailableForBooking),
+      isFeatured: Boolean(room.isFeatured),
+      displayOrder: Math.max(0, Number(room.displayOrder ?? 0)),
+      remarks: room.remarks?.trim() || undefined,
+    };
+  }
+
+  private validateRoom(hotelId: string, request: UpsertRoomMasterRequest) {
+    if (!hotelId) return 'Hotel is required.';
+    if (!request.buildingId) return 'Building / Wing is required.';
+    if (!request.floorId) return 'Floor is required.';
+    if (!request.roomTypeId) return 'Room type is required.';
+    if (!request.roomNumber) return 'Room number is required.';
+    if (request.areaSqFt !== null && request.areaSqFt !== undefined && request.areaSqFt <= 0) return 'Area sq ft must be greater than zero.';
+    if (request.areaSqMtr !== null && request.areaSqMtr !== undefined && request.areaSqMtr <= 0) return 'Area sq mtr must be greater than zero.';
+    return null;
+  }
+
+  private availableBuildings(hotelId: string) {
+    const hotels = hotelId ? [hotelId] : this.hotels().map(hotel => hotel.hotelId);
+    return hotels.flatMap(id => this.buildingsByHotel().get(id) ?? []);
+  }
+
+  private availableFloors(hotelId: string, buildingId = 0) {
+    const hotels = hotelId ? [hotelId] : this.hotels().map(hotel => hotel.hotelId);
+    return hotels
+      .flatMap(id => this.floorsByHotel().get(id) ?? [])
+      .filter(floor => !buildingId || floor.buildingId === buildingId);
+  }
+
+  private availableRoomTypes(hotelId: string) {
+    const hotels = hotelId ? [hotelId] : this.hotels().map(hotel => hotel.hotelId);
+    return hotels.flatMap(id => this.roomTypesByHotel().get(id) ?? []);
+  }
+
+  private firstBuildingId(hotelId: string) {
+    return this.availableBuildings(hotelId)[0]?.id ?? 0;
+  }
+
+  private firstFloorId(hotelId: string, buildingId: number) {
+    return this.availableFloors(hotelId, buildingId)[0]?.id ?? 0;
+  }
+
+  private firstRoomTypeId(hotelId: string) {
+    return this.availableRoomTypes(hotelId)[0]?.roomTypeId ?? '';
+  }
+
+  private nextDisplayOrder(hotelId: string) {
+    const rooms = this.rows().filter(row => row.hotelId === hotelId);
+    return rooms.length ? Math.max(...rooms.map(row => Number(row.displayOrder ?? 0))) + 1 : 0;
+  }
+
+  private validStatus(value: string, allowed: string[]) {
+    return allowed.find(status => status === value) ?? allowed[0];
+  }
+
+  private sortRows(rows: RoomListRow[]) {
+    return rows.sort((left, right) =>
+      left.hotelName.localeCompare(right.hotelName) ||
+      left.buildingName.localeCompare(right.buildingName) ||
+      left.floorName.localeCompare(right.floorName) ||
+      left.displayOrder - right.displayOrder ||
+      left.roomNumber.localeCompare(right.roomNumber)
+    );
+  }
+
+  private showToast(message: string, type: AmenityToastType = 'success', duration = 2400) {
+    this.toast.set({ message, type });
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => this.toast.set(null), duration);
+  }
+}
+
+function nullableNumber(value: number | string | null | undefined) {
+  if (value === null || value === undefined || String(value) === '') return null;
+  return Number(value);
+}

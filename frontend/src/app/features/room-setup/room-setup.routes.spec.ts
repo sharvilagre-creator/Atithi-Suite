@@ -15,14 +15,19 @@ describe('Room setup routes', () => {
 
     expect(children.map(route => route.path)).toEqual([
       '',
+      'room-types',
       'bed-types',
       'room-view-types',
-      'floors',
-      'room-types',
       'rooms',
       'bulk-create',
       'status-update',
       'photo-upload',
     ]);
+  });
+
+  it('does not register the legacy room setup floors route', () => {
+    const children = ROOM_SETUP_ROUTES[0].children ?? [];
+
+    expect(children.some(route => route.path === 'floors')).toBe(false);
   });
 });

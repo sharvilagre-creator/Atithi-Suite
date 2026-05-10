@@ -3,6 +3,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import type {
   CreateHotelWizardRequest,
   CreateHotelWizardResponse,
+  HotelPropertyLookup,
   HotelPropertyListQuery,
   HotelPropertyPagedResult,
 } from '../models/hotel-property.model';
@@ -53,5 +54,9 @@ export class HotelPropertyService {
 
   deleteHotel(hotelId: string) {
     return this.http.delete<void>(`${this.baseUrl}/${hotelId}`);
+  }
+
+  listCancellationPolicies() {
+    return this.http.get<HotelPropertyLookup[]>('/api/v1/property/lookups/cancellation-policies');
   }
 }

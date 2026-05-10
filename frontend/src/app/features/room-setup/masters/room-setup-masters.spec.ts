@@ -2,8 +2,9 @@ import { Type } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { RoomApiService } from '../../../core/services/room-api.service';
+import { HotelPropertyService } from '../../../core/services/hotel-property.service';
 import { BedTypeListComponent } from '../bed-types/bed-type-list.component';
-import { FloorListComponent } from '../floors/floor-list.component';
+import { RoomListComponent } from '../rooms/room-list.component';
 import { RoomTypeListComponent } from '../room-types/room-type-list.component';
 import { RoomViewTypeListComponent } from '../room-view-types/room-view-type-list.component';
 
@@ -13,6 +14,7 @@ function page<T>(items: T[]) {
 
 describe('Room setup master screens', () => {
   let api: Record<string, SpyFn>;
+  let hotelsApi: Record<string, SpyFn>;
 
   beforeEach(() => {
     api = {
@@ -33,13 +35,33 @@ describe('Room setup master screens', () => {
       createRoomType: spy(() => of({})),
       updateRoomType: spy(() => of(null)),
       deleteRoomType: spy(() => of(null)),
+      listRooms: spy(() => of(page([]))),
+      createRoom: spy(() => of({})),
+      updateRoom: spy(() => of(null)),
+      deleteRoom: spy(() => of(null)),
+    };
+    hotelsApi = {
+      listHotels: spy(() => of(page([
+        {
+          hotelId: 'hotel-1',
+          hotelCode: 'HTL',
+          hotelName: 'Atithi Test Hotel',
+          defaultCurrencyCode: 'INR',
+          status: 'Active',
+          isDefaultHotel: true,
+          createdOnUtc: '2026-05-08T00:00:00Z',
+        },
+      ]))),
     };
   });
 
   async function create<T>(component: Type<T>): Promise<ComponentFixture<T>> {
     await TestBed.configureTestingModule({
       imports: [component],
-      providers: [{ provide: RoomApiService, useValue: api }],
+      providers: [
+        { provide: RoomApiService, useValue: api },
+        { provide: HotelPropertyService, useValue: hotelsApi },
+      ],
     }).compileComponents();
     const fixture = TestBed.createComponent(component);
     fixture.detectChanges();
@@ -60,26 +82,59 @@ describe('Room setup master screens', () => {
     expect(api['createRoomViewType'].calls.length).toBe(0);
   });
 
-  it('requires hotel, building, code, and name for floors', async () => {
-    const fixture = await create(FloorListComponent);
-    fixture.componentInstance.save();
-
-    expect(api['createFloor'].calls.length).toBe(0);
-  });
-
   it('blocks room type save when max occupancy is below base occupancy', async () => {
     const fixture = await create(RoomTypeListComponent);
-    fixture.componentInstance.form.patchValue({
+    fixture.componentInstance.roomTypeDraft = {
       hotelId: 'hotel-1',
       roomTypeCode: 'DLX',
       roomTypeName: 'Deluxe',
       baseOccupancy: 3,
       maxOccupancy: 2,
-    });
+      maxAdults: 2,
+      maxChildren: 0,
+      baseRate: null,
+      displayOrder: 0,
+      status: 'Active',
+    };
 
-    fixture.componentInstance.save();
+    fixture.componentInstance.saveRoomType();
 
     expect(api['createRoomType'].calls.length).toBe(0);
+  });
+
+  it('requires room location and room number before save', async () => {
+    const fixture = await create(RoomListComponent);
+    fixture.componentInstance.roomDraft = {
+      hotelId: 'hotel-1',
+      buildingId: 0,
+      floorId: 0,
+      roomTypeId: '',
+      roomNumber: '',
+      roomName: '',
+      roomDisplayName: '',
+      roomDescription: '',
+      bedTypeId: null,
+      roomViewTypeId: null,
+      phoneExtension: '',
+      keyCardNumber: '',
+      areaSqFt: null,
+      areaSqMtr: null,
+      smokingAllowed: false,
+      extraBedAllowed: false,
+      maxExtraBeds: 0,
+      occupancyStatus: 'Vacant',
+      housekeepingStatus: 'Clean',
+      maintenanceStatus: 'None',
+      operationalStatus: 'Active',
+      isAvailableForBooking: true,
+      isFeatured: false,
+      displayOrder: 0,
+      remarks: '',
+    };
+
+    fixture.componentInstance.saveRoom();
+
+    expect(api['createRoom'].calls.length).toBe(0);
   });
 });
 

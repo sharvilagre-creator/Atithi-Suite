@@ -17,10 +17,19 @@ public sealed class HotelPropertyManagementRepository : IHotelPropertyManagement
     public IQueryable<HotelTimeZone> TimeZones => _context.TimeZones;
     public IQueryable<PaymentMethod> PaymentMethods => _context.PaymentMethods;
     public IQueryable<TaxProfile> TaxProfiles => _context.TaxProfiles;
+    public IQueryable<CancellationPolicy> CancellationPolicies => _context.CancellationPolicies;
     public IQueryable<Amenity> Amenities => _context.Amenities;
+    public IQueryable<HotelOperationalSettings> HotelOperationalSettings => _context.HotelOperationalSettings;
+    public IQueryable<HotelBookingPolicySettings> HotelBookingPolicySettings => _context.HotelBookingPolicySettings;
 
     public async Task AddHotelAsync(Hotel hotel, CancellationToken cancellationToken = default) =>
         await _context.Hotels.AddAsync(hotel, cancellationToken);
+
+    public async Task AddOperationalSettingsAsync(HotelOperationalSettings settings, CancellationToken cancellationToken = default) =>
+        await _context.HotelOperationalSettings.AddAsync(settings, cancellationToken);
+
+    public async Task AddBookingPolicySettingsAsync(HotelBookingPolicySettings settings, CancellationToken cancellationToken = default) =>
+        await _context.HotelBookingPolicySettings.AddAsync(settings, cancellationToken);
 
     public async Task<bool> HotelCodeExistsAsync(string hotelCode, Guid? excludingHotelId = null, CancellationToken cancellationToken = default)
     {

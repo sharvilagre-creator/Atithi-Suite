@@ -1,15 +1,76 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { of } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
+import { ThemeMasterService } from '../../../core/services/theme-master.service';
 import { OwnerLayoutComponent } from './owner-layout.component';
 
+const REVISED_GROUP_LABELS = [
+  'Property Setup',
+  'Room Setup',
+  'Rate & Inventory',
+  'Guest & Customer',
+  'Source & Channels',
+  'Billing & Promotions',
+  'Communication',
+  'Menu Settings',
+];
+
+const REVISED_ITEM_LABELS = [
+  'Hotels / Properties',
+  'Hotel Settings',
+  'Buildings / Wings',
+  'Floors',
+  'Room Types',
+  'Bed Types',
+  'Room View Types',
+  'Rooms',
+  'Meal Plans',
+  'Cancellation / No-show Policies',
+  'Rate Plans',
+  'Tax Profiles',
+  'Room Rate Calendar',
+  'Room Inventory Calendar',
+  'Customer Types',
+  'Guest Types',
+  'Guest Categories',
+  'Document Types',
+  'Corporate Customers',
+  'Booking Sources',
+  'Travel Agents / OTA',
+  'Payment Methods',
+  'Promo Codes / Discounts',
+  'Notification Templates',
+  'Theme Master',
+];
+
+@Component({
+  standalone: true,
+  template: '',
+})
+class TestRouteComponent {}
+
 describe('OwnerLayoutComponent', () => {
+  let themeMasterService: { getCurrentTheme: ReturnType<typeof vi.fn> };
+
   beforeEach(async () => {
+    themeMasterService = { getCurrentTheme: vi.fn(() => of({})) };
     await TestBed.configureTestingModule({
       imports: [OwnerLayoutComponent],
       providers: [
-        provideRouter([]),
+        provideRouter([
+          { path: 'owner/property/hotels', component: TestRouteComponent },
+          { path: 'owner/property/hotels/operational-settings', component: TestRouteComponent },
+          { path: 'owner/property/hotels/booking-policy-settings', component: TestRouteComponent },
+          { path: 'owner/property/rooms/room-types', component: TestRouteComponent },
+          { path: 'owner/property/rate-inventory/meal-plans', component: TestRouteComponent },
+          { path: 'owner/property/source-channels/booking-sources', component: TestRouteComponent },
+          { path: 'owner/property/source-channels/travel-agents-ota', component: TestRouteComponent },
+          { path: 'owner/property/billing-promotions/payment-methods', component: TestRouteComponent },
+          { path: 'owner/property/billing-promotions/promo-codes-discounts', component: TestRouteComponent },
+          { path: 'owner/property/communication/notification-templates', component: TestRouteComponent },
+        ]),
         {
           provide: AuthService,
           useValue: {
@@ -17,18 +78,222 @@ describe('OwnerLayoutComponent', () => {
             logout: () => of(null),
           },
         },
+        { provide: ThemeMasterService, useValue: themeMasterService },
       ],
     }).compileComponents();
   });
 
-  it('shows Room Setup under Property Setup', () => {
+  it('does not render the top logo header', () => {
     const fixture = TestBed.createComponent(OwnerLayoutComponent);
     fixture.detectChanges();
 
-    const link = Array.from(fixture.nativeElement.querySelectorAll('a')).find(
-      item => (item as HTMLAnchorElement).textContent?.trim() === 'Room Setup'
-    ) as HTMLAnchorElement | undefined;
+    expect(fixture.nativeElement.querySelector('.mainHeader')).toBeNull();
+  });
 
-    expect(link?.getAttribute('href')).toBe('/owner/property/rooms');
+  it('renders Masters / Setup and the revised submenu groups', () => {
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent as string;
+
+    expect(text).toContain('Masters / Setup');
+    for (const label of REVISED_GROUP_LABELS) {
+      expect(text).toContain(label);
+    }
+  });
+
+  it('renders all 25 revised master form items', () => {
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent as string;
+    const itemNodes = fixture.nativeElement.querySelectorAll('[data-access-scope*="menu.masters-setup."]');
+
+    expect(itemNodes.length).toBe(25);
+    for (const label of REVISED_ITEM_LABELS) {
+      expect(text).toContain(label);
+    }
+  });
+
+  it('links available Owner master items to existing routes', () => {
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+
+    const hotel = fixture.nativeElement.querySelector('[data-menu-id="hotels-properties"]') as HTMLAnchorElement;
+    const settings = fixture.nativeElement.querySelector('[data-menu-id="hotel-settings"]') as HTMLAnchorElement;
+    const building = fixture.nativeElement.querySelector('[data-menu-id="buildings-wings"]') as HTMLAnchorElement;
+    const floor = fixture.nativeElement.querySelector('[data-menu-id="floors"]') as HTMLAnchorElement;
+    const roomType = fixture.nativeElement.querySelector('[data-menu-id="room-types"]') as HTMLAnchorElement;
+
+    expect(hotel.getAttribute('href')).toBe('/owner/property/hotels');
+    expect(settings.getAttribute('href')).toBe('/owner/property/hotels/operational-settings');
+    expect(building.getAttribute('href')).toBe('/owner/property/hotels/view-buildings');
+    expect(floor.getAttribute('href')).toBe('/owner/property/hotels/floors');
+    expect(roomType.getAttribute('href')).toBe('/owner/property/rooms/room-types');
+  });
+
+  it('renders the top-level Settings menu after Admin', () => {
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+
+    const settings = fixture.nativeElement.querySelector('[data-menu-id="settings"]') as HTMLAnchorElement;
+    const dashboard = fixture.nativeElement.querySelector('[data-menu-id="dashboard"]') as HTMLAnchorElement;
+    const menuText = Array.from(fixture.nativeElement.querySelectorAll('.navigation > ul > li > a'))
+      .map(item => (item as HTMLElement).textContent?.trim());
+
+    expect(settings.getAttribute('href')).toBe('/owner/property/hotels/operational-settings');
+    expect(dashboard.getAttribute('href')).toBe('/owner/hotel-dashboard');
+    expect(menuText).toEqual([
+      'Home',
+      'Dashboard',
+      'Masters / Setup',
+      'Customer',
+      'Booking',
+      'Reports',
+      'Admin',
+      'Settings',
+      'Vendors',
+      'Help',
+    ]);
+  });
+
+  it('links implemented Rate & Inventory items to available Owner routes', () => {
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+
+    const mealPlans = fixture.nativeElement.querySelector('[data-menu-id="meal-plans"]') as HTMLAnchorElement;
+    const rateCalendar = fixture.nativeElement.querySelector('[data-menu-id="room-rate-calendar"]') as HTMLAnchorElement;
+
+    expect(mealPlans.getAttribute('href')).toBe('/owner/property/rate-inventory/meal-plans');
+    expect(rateCalendar.getAttribute('href')).toBe('/owner/property/rate-inventory/room-rate-calendar');
+  });
+
+  it('links implemented Billing & Promotions items to available Owner routes', () => {
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+
+    const paymentMethods = fixture.nativeElement.querySelector('[data-menu-id="payment-methods"]') as HTMLAnchorElement;
+    const promoCodes = fixture.nativeElement.querySelector('[data-menu-id="promo-codes-discounts"]') as HTMLAnchorElement;
+
+    expect(paymentMethods.getAttribute('href')).toBe('/owner/property/billing-promotions/payment-methods');
+    expect(promoCodes.getAttribute('href')).toBe('/owner/property/billing-promotions/promo-codes-discounts');
+  });
+
+  it('links implemented Guest & Customer items to available Owner routes', () => {
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+
+    const customerTypes = fixture.nativeElement.querySelector('[data-menu-id="customer-types"]') as HTMLAnchorElement;
+    const corporateCustomers = fixture.nativeElement.querySelector('[data-menu-id="corporate-customers"]') as HTMLAnchorElement;
+
+    expect(customerTypes.getAttribute('href')).toBe('/owner/property/guest-customer/customer-types');
+    expect(corporateCustomers.getAttribute('href')).toBe('/owner/property/guest-customer/corporate-customers');
+  });
+
+  it('links implemented Source & Channels items to available Owner routes', () => {
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+
+    const bookingSources = fixture.nativeElement.querySelector('[data-menu-id="booking-sources"]') as HTMLAnchorElement;
+    const travelAgents = fixture.nativeElement.querySelector('[data-menu-id="travel-agents-ota"]') as HTMLAnchorElement;
+
+    expect(bookingSources.getAttribute('href')).toBe('/owner/property/source-channels/booking-sources');
+    expect(travelAgents.getAttribute('href')).toBe('/owner/property/source-channels/travel-agents-ota');
+  });
+
+  it('links implemented Communication items to available Owner routes', () => {
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+
+    const notificationTemplates = fixture.nativeElement.querySelector('[data-menu-id="notification-templates"]') as HTMLAnchorElement;
+
+    expect(notificationTemplates.getAttribute('href')).toBe('/owner/property/communication/notification-templates');
+  });
+
+  it('links implemented Menu Settings items to available Owner routes', () => {
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+
+    const themeMaster = fixture.nativeElement.querySelector('[data-menu-id="theme-master"]') as HTMLAnchorElement;
+
+    expect(themeMaster.getAttribute('href')).toBe('/owner/property/theme-master/themes');
+  });
+
+  it('loads the current theme when the Owner shell initializes', () => {
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+
+    expect(themeMasterService.getCurrentTheme).toHaveBeenCalled();
+  });
+
+  it('toggles Masters / Setup and nested groups open and closed', () => {
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+
+    component.toggleNode('masters-setup');
+    expect(component.isNodeOpen('masters-setup')).toBe(true);
+    component.toggleNode('masters-setup');
+    expect(component.isNodeOpen('masters-setup')).toBe(false);
+
+    component.toggleNode('room-setup');
+    expect(component.isNodeOpen('room-setup')).toBe(true);
+    component.toggleNode('room-setup');
+    expect(component.isNodeOpen('room-setup')).toBe(false);
+  });
+
+  it('toggles and closes the responsive navigation drawer', () => {
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+
+    component.toggleNav();
+    expect(component.navOpen()).toBe(true);
+    component.closeNav();
+    expect(component.navOpen()).toBe(false);
+  });
+
+  it('closes the responsive navigation drawer when an available item is selected', () => {
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    const roomType = fixture.nativeElement.querySelector('[data-menu-id="room-types"]') as HTMLAnchorElement;
+
+    component.navOpen.set(true);
+    roomType.click();
+
+    expect(component.navOpen()).toBe(false);
+  });
+
+  it('highlights direct route visits in the matching revised menu branch', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/owner/property/rooms/room-types');
+
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    const roomType = component.mastersMenu.children
+      ?.find(group => group.id === 'room-setup')
+      ?.children?.find(item => item.id === 'room-types');
+
+    expect(component.isNodeOpen('masters-setup')).toBe(true);
+    expect(component.isNodeOpen('room-setup')).toBe(true);
+    expect(component.isItemActive(roomType!)).toBe(true);
+  });
+
+  it('highlights Hotel Settings for direct settings route visits', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/owner/property/hotels/booking-policy-settings');
+
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    const hotelSettings = component.mastersMenu.children
+      ?.find(group => group.id === 'property-setup')
+      ?.children?.find(item => item.id === 'hotel-settings');
+
+    expect(component.isNodeOpen('masters-setup')).toBe(true);
+    expect(component.isNodeOpen('property-setup')).toBe(true);
+    expect(component.isItemActive(hotelSettings!)).toBe(true);
   });
 });

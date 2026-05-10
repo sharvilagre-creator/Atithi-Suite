@@ -5,11 +5,14 @@ import type {
   BuildingSelector,
   FloorMaster,
   PagedResult,
+  RoomMaster,
+  RoomMasterListQuery,
   RoomSetupListQuery,
   RoomTypeMaster,
   RoomViewType,
   UpsertBedTypeRequest,
   UpsertFloorRequest,
+  UpsertRoomMasterRequest,
   UpsertRoomTypeMasterRequest,
   UpsertRoomViewTypeRequest,
 } from '../models/room-setup.model';
@@ -93,6 +96,28 @@ export class RoomApiService {
   deleteRoomType(hotelId: string, roomTypeId: string) {
     return this.http.delete<void>(`/api/v1/hotels/${hotelId}/room-types/${roomTypeId}`);
   }
+
+  listRooms(hotelId: string, query: Partial<RoomMasterListQuery> = {}) {
+    return this.http.get<PagedResult<RoomMaster>>(`/api/v1/hotels/${hotelId}/rooms`, {
+      params: toRoomListParams(query),
+    });
+  }
+
+  getRoom(roomId: string) {
+    return this.http.get<RoomMaster>(`/api/v1/rooms/${roomId}`);
+  }
+
+  createRoom(hotelId: string, request: UpsertRoomMasterRequest) {
+    return this.http.post<RoomMaster>(`/api/v1/hotels/${hotelId}/rooms`, request);
+  }
+
+  updateRoom(hotelId: string, roomId: string, request: UpsertRoomMasterRequest) {
+    return this.http.put<void>(`/api/v1/hotels/${hotelId}/rooms/${roomId}`, request);
+  }
+
+  deleteRoom(hotelId: string, roomId: string) {
+    return this.http.delete<void>(`/api/v1/hotels/${hotelId}/rooms/${roomId}`);
+  }
 }
 
 function toListParams(query: Partial<RoomSetupListQuery>) {
@@ -103,5 +128,20 @@ function toListParams(query: Partial<RoomSetupListQuery>) {
   if (query.sort) params = params.set('sort', query.sort);
   if (query.search) params = params.set('search', query.search.trim());
   if (query.status) params = params.set('status', query.status);
+  return params;
+}
+
+function toRoomListParams(query: Partial<RoomMasterListQuery>) {
+  let params = toListParams(query);
+  if (query.buildingId) params = params.set('buildingId', query.buildingId);
+  if (query.floorId) params = params.set('floorId', query.floorId);
+  if (query.roomTypeId) params = params.set('roomTypeId', query.roomTypeId);
+  if (query.occupancyStatus) params = params.set('occupancyStatus', query.occupancyStatus);
+  if (query.housekeepingStatus) params = params.set('housekeepingStatus', query.housekeepingStatus);
+  if (query.maintenanceStatus) params = params.set('maintenanceStatus', query.maintenanceStatus);
+  if (query.operationalStatus) params = params.set('operationalStatus', query.operationalStatus);
+  if (query.isAvailableForBooking !== undefined) {
+    params = params.set('isAvailableForBooking', query.isAvailableForBooking);
+  }
   return params;
 }

@@ -33,7 +33,9 @@ public sealed class AtithiSuiteApiFactory : WebApplicationFactory<Program>
                 ["Jwt:Key"] = JwtKey,
                 ["Jwt:Issuer"] = JwtIssuer,
                 ["Jwt:Audience"] = JwtAudience,
-                ["AllowedOrigins:0"] = "http://localhost:5173"
+                ["AllowedOrigins:0"] = "http://localhost:5173",
+                ["ThemeAssets:RootPath"] = Path.Combine(Path.GetTempPath(), _databaseName, "theme-assets"),
+                ["ThemeAssets:RequestPath"] = "/theme-assets"
             });
         });
 

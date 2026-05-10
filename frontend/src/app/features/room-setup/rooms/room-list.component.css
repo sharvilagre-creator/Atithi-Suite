@@ -1,0 +1,111 @@
+.room-list-panel {
+  gap: 14px;
+}
+
+.room-toolbar {
+  grid-template-columns: minmax(260px, 30%) minmax(180px, 230px) minmax(170px, 220px) minmax(150px, 190px) auto;
+}
+
+.room-secondary-filters {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(140px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.room-toolbar select,
+.room-secondary-filters select {
+  width: 100%;
+  height: 38px;
+  padding: 0 34px 0 10px;
+  border: 1px solid #a9a9a9;
+  border-radius: 0;
+  background: #fff;
+  color: #111827;
+  font-family: Raleway, Arial, sans-serif;
+  font-size: 13px;
+  outline: 0;
+}
+
+.room-dialog-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(220px, 1fr));
+  gap: 14px 18px;
+}
+
+.room-modal {
+  width: min(1120px, calc(100vw - 48px));
+}
+
+.room-table-scroll {
+  overflow-x: auto;
+}
+
+.room-property-grid {
+  min-width: 1600px;
+}
+
+.room-property-grid strong {
+  display: block;
+  font-weight: 700;
+}
+
+.room-subtext {
+  display: block;
+  margin-top: 2px;
+  color: #5f6571;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.room-property-grid .amenity-actions {
+  display: flex;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.span-3 {
+  grid-column: 1 / -1;
+}
+
+.room-check-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(160px, 1fr));
+  gap: 10px 18px;
+  padding: 8px 0;
+}
+
+.room-check-grid label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #111827;
+  font-size: 13px;
+}
+
+.amenity-field b {
+  color: #b00020;
+}
+
+@media (max-width: 1280px) {
+  .room-toolbar,
+  .room-secondary-filters {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1100px) {
+  .room-dialog-grid,
+  .room-check-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .room-toolbar,
+  .room-secondary-filters,
+  .room-dialog-grid,
+  .room-check-grid {
+    grid-template-columns: 1fr;
+  }
+}
