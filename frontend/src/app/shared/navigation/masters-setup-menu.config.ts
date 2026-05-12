@@ -38,6 +38,14 @@ interface MenuGroupDefinition {
   readonly items: readonly MasterItemDefinition[];
 }
 
+interface AdminMenuDefinition {
+  readonly id: string;
+  readonly label: string;
+  readonly sequence: number;
+  readonly iconClass: string;
+  readonly items: readonly MasterItemDefinition[];
+}
+
 const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
   {
     id: 'property-setup',
@@ -300,6 +308,273 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
 
 const prefixedRoute = (prefix: MenuRoutePrefix, path: string) => `/${prefix}/${path}`;
 
+const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
+  {
+    id: 'front-office',
+    label: 'Front Office',
+    sequence: 2,
+    iconClass: 'accounts',
+    items: [
+      {
+        id: 'front-office-availability-search',
+        label: 'Availability Search',
+        sequence: 1,
+        purpose: 'Search room availability by stay dates, guests, and room needs',
+        routePath: 'availability-search',
+        availability: 'available',
+      },
+      {
+        id: 'front-office-booking-quote-price-calculation',
+        label: 'Booking Quote / Price Calculation',
+        sequence: 2,
+        purpose: 'Calculate booking quote and price before creating a reservation',
+        routePath: 'front-office-booking-quote-price-calculation',
+        availability: 'available',
+      },
+      {
+        id: 'front-office-new-reservation',
+        label: 'New Reservation',
+        sequence: 3,
+        purpose: 'Create a new guest reservation',
+        routePath: 'front-office-new-reservation',
+        availability: 'available',
+      },
+      {
+        id: 'front-office-booking-list',
+        label: 'Booking List',
+        sequence: 4,
+        purpose: 'View and manage existing bookings',
+        routePath: 'front-office-booking-list',
+        availability: 'available',
+      },
+      {
+        id: 'front-office-cancel-booking',
+        label: 'Cancel Booking',
+        sequence: 5,
+        purpose: 'Cancel bookings with status tracking',
+        routePath: 'front-office-cancel-booking',
+        availability: 'available',
+      },
+      {
+        id: 'front-office-no-show',
+        label: 'No-show',
+        sequence: 6,
+        purpose: 'Mark or review no-show reservations',
+        routePath: 'front-office-no-show',
+        availability: 'available',
+      },
+      {
+        id: 'front-office-check-in',
+        label: 'Check-in',
+        sequence: 7,
+        purpose: 'Check arriving guests into the property',
+        routePath: 'front-office-check-in',
+        availability: 'available',
+      },
+      {
+        id: 'front-office-room-assignment',
+        label: 'Room Assignment',
+        sequence: 8,
+        purpose: 'Assign rooms to reservations and arrivals',
+        routePath: 'front-office-room-assignment',
+        availability: 'available',
+      },
+      {
+        id: 'front-office-checkout',
+        label: 'Checkout',
+        sequence: 9,
+        purpose: 'Complete guest checkout and departure',
+        routePath: 'front-office-checkout',
+        availability: 'available',
+      },
+    ],
+  },
+  {
+    id: 'billing-payments',
+    label: 'Billing & Payments',
+    sequence: 3,
+    iconClass: 'plans',
+    items: [
+      {
+        id: 'billing-payment-collection',
+        label: 'Payment Collection',
+        sequence: 1,
+        purpose: 'Collect and review guest payments',
+        routePath: 'billing-payment-collection',
+        availability: 'available',
+      },
+      {
+        id: 'billing-guest-folio',
+        label: 'Guest Folio',
+        sequence: 2,
+        purpose: 'Review guest folio balances and transactions',
+        routePath: 'billing-guest-folio',
+        availability: 'available',
+      },
+      {
+        id: 'billing-post-extra-charges',
+        label: 'Post Extra Charges',
+        sequence: 3,
+        purpose: 'Post additional guest charges to folios',
+        routePath: 'billing-post-extra-charges',
+        availability: 'available',
+      },
+    ],
+  },
+  {
+    id: 'housekeeping',
+    label: 'Housekeeping',
+    sequence: 4,
+    iconClass: 'settings',
+    items: [
+      {
+        id: 'housekeeping-dashboard',
+        label: 'Housekeeping Dashboard',
+        sequence: 1,
+        purpose: 'Monitor housekeeping workload and room readiness',
+        routePath: 'housekeeping-dashboard',
+        availability: 'available',
+      },
+      {
+        id: 'housekeeping-room-cleaning-status',
+        label: 'Room Cleaning Status',
+        sequence: 2,
+        purpose: 'Track and update room cleaning status',
+        routePath: 'housekeeping-room-cleaning-status',
+        availability: 'available',
+      },
+      {
+        id: 'housekeeping-maintenance-request',
+        label: 'Maintenance Request',
+        sequence: 3,
+        purpose: 'Create and review maintenance requests',
+        routePath: 'housekeeping-maintenance-request',
+        availability: 'available',
+      },
+      {
+        id: 'housekeeping-out-of-service-room',
+        label: 'Out of Service Room',
+        sequence: 4,
+        purpose: 'Manage rooms temporarily out of service',
+        routePath: 'housekeeping-out-of-service-room',
+        availability: 'available',
+      },
+      {
+        id: 'housekeeping-out-of-order-room',
+        label: 'Out of Order Room',
+        sequence: 5,
+        purpose: 'Manage rooms blocked as out of order',
+        routePath: 'housekeeping-out-of-order-room',
+        availability: 'available',
+      },
+    ],
+  },
+  {
+    id: 'reports',
+    label: 'Reports',
+    sequence: 5,
+    iconClass: 'plans',
+    items: [
+      {
+        id: 'reports-reservation-report',
+        label: 'Reservation Report',
+        sequence: 1,
+        purpose: 'Review reservation activity',
+        routePath: 'reports-reservation-report',
+        availability: 'available',
+      },
+      {
+        id: 'reports-arrival-report',
+        label: 'Arrival Report',
+        sequence: 2,
+        purpose: 'Review expected arrivals',
+        routePath: 'reports-arrival-report',
+        availability: 'available',
+      },
+      {
+        id: 'reports-departure-report',
+        label: 'Departure Report',
+        sequence: 3,
+        purpose: 'Review expected departures',
+        routePath: 'reports-departure-report',
+        availability: 'available',
+      },
+      {
+        id: 'reports-cancellation-report',
+        label: 'Cancellation Report',
+        sequence: 4,
+        purpose: 'Review cancelled bookings',
+        routePath: 'reports-cancellation-report',
+        availability: 'available',
+      },
+      {
+        id: 'reports-no-show-report',
+        label: 'No-show Report',
+        sequence: 5,
+        purpose: 'Review no-show reservations',
+        routePath: 'reports-no-show-report',
+        availability: 'available',
+      },
+      {
+        id: 'reports-occupancy-report',
+        label: 'Occupancy Report',
+        sequence: 6,
+        purpose: 'Review occupancy performance',
+        routePath: 'reports-occupancy-report',
+        availability: 'available',
+      },
+      {
+        id: 'reports-revenue-report',
+        label: 'Revenue Report',
+        sequence: 7,
+        purpose: 'Review room and booking revenue',
+        routePath: 'reports-revenue-report',
+        availability: 'available',
+      },
+      {
+        id: 'reports-payment-report',
+        label: 'Payment Report',
+        sequence: 8,
+        purpose: 'Review payment collections and balances',
+        routePath: 'reports-payment-report',
+        availability: 'available',
+      },
+      {
+        id: 'reports-tax-report',
+        label: 'Tax Report',
+        sequence: 9,
+        purpose: 'Review tax collections and summaries',
+        routePath: 'reports-tax-report',
+        availability: 'available',
+      },
+      {
+        id: 'reports-guest-report',
+        label: 'Guest Report',
+        sequence: 10,
+        purpose: 'Review guest records and stay activity',
+        routePath: 'reports-guest-report',
+        availability: 'available',
+      },
+      {
+        id: 'reports-room-status-report',
+        label: 'Room Status Report',
+        sequence: 11,
+        purpose: 'Review room status by property and date',
+        routePath: 'reports-room-status-report',
+        availability: 'available',
+      },
+      {
+        id: 'reports-audit-report',
+        label: 'Audit Report',
+        sequence: 12,
+        purpose: 'Review audit activity and sensitive changes',
+        routePath: 'reports-audit-report',
+        availability: 'available',
+      },
+    ],
+  },
+];
+
 export function buildMastersSetupMenu(prefix: MenuRoutePrefix): MenuNode {
   return {
     id: 'masters-setup',
@@ -331,8 +606,31 @@ export function buildMastersSetupMenu(prefix: MenuRoutePrefix): MenuNode {
   };
 }
 
+export function buildAdminOperationMenus(): readonly MenuNode[] {
+  return ADMIN_OPERATION_MENUS.map(menu => ({
+    id: menu.id,
+    label: menu.label,
+    sequence: menu.sequence,
+    level: 'menu',
+    iconClass: menu.iconClass,
+    availability: 'available',
+    accessScope: `menu.${menu.id}`,
+    children: menu.items.map(item => ({
+      id: item.id,
+      label: item.label,
+      sequence: item.sequence,
+      level: 'item',
+      purpose: item.purpose,
+      route: item.routePath ? prefixedRoute('admin', item.routePath) : undefined,
+      activeMatchRoutes: item.activeMatchPaths?.map(path => prefixedRoute('admin', path)),
+      availability: item.availability,
+      accessScope: `menu.${menu.id}.${item.id}`,
+    })),
+  }));
+}
+
 export function flattenMenuItems(menu: MenuNode): readonly MenuNode[] {
-  return (menu.children ?? []).flatMap(group => group.children ?? []);
+  return (menu.children ?? []).flatMap(child => (child.level === 'item' ? [child] : flattenMenuItems(child)));
 }
 
 export function isMenuItemActive(item: MenuNode, url: string): boolean {

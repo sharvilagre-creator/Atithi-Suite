@@ -919,6 +919,18 @@ textarea.amenity-input {
   background: url("/assets/hotelerp/images/clients-hover-icon.png") no-repeat 0 center;
 }
 
+.hotel-erp-page .navigation li.active-branch > a.accounts {
+  background: url("/assets/hotelerp/images/account-hover-icon.png") no-repeat 0 center;
+}
+
+.hotel-erp-page .navigation li.active-branch > a.plans {
+  background: url("/assets/hotelerp/images/privillage-hover-icon.png") no-repeat 0 center;
+}
+
+.hotel-erp-page .navigation li.active-branch > a.settings {
+  background: url("/assets/hotelerp/images/tools-hover-icon.png") no-repeat 0 center;
+}
+
 .hotel-erp-page .navigation ul > li.has-sub > a::after,
 .hotel-erp-page .navigation ul > li.has-sub > a::before {
   content: "";

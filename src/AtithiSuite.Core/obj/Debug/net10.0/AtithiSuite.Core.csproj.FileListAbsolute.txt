@@ -86,3 +86,12 @@ C:\Data\GitRepos\Atithi-Suite\src\AtithiSuite.Core\obj\Debug\net10.0\ref\AtithiS
 C:\Users\sharv\AppData\Local\Temp\atithi-suite-implement-theme\AtithiSuite.Core.deps.json
 C:\Users\sharv\AppData\Local\Temp\atithi-suite-implement-theme\AtithiSuite.Core.dll
 C:\Users\sharv\AppData\Local\Temp\atithi-suite-implement-theme\AtithiSuite.Core.pdb
+C:\Data\GitRepos\Atithi-Suite\src\AtithiSuite.Core\.test-out\backend\Debug\net10.0\AtithiSuite.Core.deps.json
+C:\Data\GitRepos\Atithi-Suite\src\AtithiSuite.Core\.test-out\backend\Debug\net10.0\AtithiSuite.Core.dll
+C:\Data\GitRepos\Atithi-Suite\src\AtithiSuite.Core\.test-out\backend\Debug\net10.0\AtithiSuite.Core.pdb
+C:\Data\GitRepos\Atithi-Suite\artifacts\build-check\api\AtithiSuite.Core.deps.json
+C:\Data\GitRepos\Atithi-Suite\artifacts\build-check\api\AtithiSuite.Core.dll
+C:\Data\GitRepos\Atithi-Suite\artifacts\build-check\api\AtithiSuite.Core.pdb
+C:\Data\GitRepos\Atithi-Suite\src\AtithiSuite.Core\artifacts\test-output\Debug\net10.0\AtithiSuite.Core.deps.json
+C:\Data\GitRepos\Atithi-Suite\src\AtithiSuite.Core\artifacts\test-output\Debug\net10.0\AtithiSuite.Core.dll
+C:\Data\GitRepos\Atithi-Suite\src\AtithiSuite.Core\artifacts\test-output\Debug\net10.0\AtithiSuite.Core.pdb
