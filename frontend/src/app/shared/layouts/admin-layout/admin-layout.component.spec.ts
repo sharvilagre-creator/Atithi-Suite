@@ -45,6 +45,40 @@ const REVISED_ITEM_LABELS = [
   'Theme Master',
 ];
 
+const OPERATION_MENU_LABELS = ['Front Office', 'Billing & Payments', 'Housekeeping', 'Reports'];
+
+const OPERATION_ITEM_LABELS = [
+  'Availability Search',
+  'Booking Quote / Price Calculation',
+  'New Reservation',
+  'Booking List',
+  'Cancel Booking',
+  'No-show',
+  'Check-in',
+  'Room Assignment',
+  'Checkout',
+  'Payment Collection',
+  'Guest Folio',
+  'Post Extra Charges',
+  'Housekeeping Dashboard',
+  'Room Cleaning Status',
+  'Maintenance Request',
+  'Out of Service Room',
+  'Out of Order Room',
+  'Reservation Report',
+  'Arrival Report',
+  'Departure Report',
+  'Cancellation Report',
+  'No-show Report',
+  'Occupancy Report',
+  'Revenue Report',
+  'Payment Report',
+  'Tax Report',
+  'Guest Report',
+  'Room Status Report',
+  'Audit Report',
+];
+
 @Component({
   standalone: true,
   template: '',
@@ -70,6 +104,11 @@ describe('AdminLayoutComponent', () => {
           { path: 'admin/property/billing-promotions/payment-methods', component: TestRouteComponent },
           { path: 'admin/property/billing-promotions/promo-codes-discounts', component: TestRouteComponent },
           { path: 'admin/property/communication/notification-templates', component: TestRouteComponent },
+          { path: 'admin/front-office-booking-quote-price-calculation', component: TestRouteComponent },
+          { path: 'admin/front-office-new-reservation', component: TestRouteComponent },
+          { path: 'admin/billing-guest-folio', component: TestRouteComponent },
+          { path: 'admin/housekeeping-out-of-order-room', component: TestRouteComponent },
+          { path: 'admin/reports-tax-report', component: TestRouteComponent },
         ]),
         {
           provide: AuthService,
@@ -115,6 +154,44 @@ describe('AdminLayoutComponent', () => {
     }
   });
 
+  it('renders the requested Admin operation menus and submenus', () => {
+    const fixture = TestBed.createComponent(AdminLayoutComponent);
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent as string;
+    const itemNodes = fixture.nativeElement.querySelectorAll(
+      '[data-access-scope^="menu.front-office."], [data-access-scope^="menu.billing-payments."], [data-access-scope^="menu.housekeeping."], [data-access-scope^="menu.reports."]'
+    );
+
+    expect(itemNodes.length).toBe(29);
+    for (const label of [...OPERATION_MENU_LABELS, ...OPERATION_ITEM_LABELS]) {
+      expect(text).toContain(label);
+    }
+  });
+
+  it('links requested Admin operation submenu items to distinct routes', () => {
+    const fixture = TestBed.createComponent(AdminLayoutComponent);
+    fixture.detectChanges();
+
+    const newReservation = fixture.nativeElement.querySelector(
+      '[data-menu-id="front-office-new-reservation"]'
+    ) as HTMLAnchorElement;
+    const bookingQuote = fixture.nativeElement.querySelector(
+      '[data-menu-id="front-office-booking-quote-price-calculation"]'
+    ) as HTMLAnchorElement;
+    const guestFolio = fixture.nativeElement.querySelector('[data-menu-id="billing-guest-folio"]') as HTMLAnchorElement;
+    const outOfOrder = fixture.nativeElement.querySelector(
+      '[data-menu-id="housekeeping-out-of-order-room"]'
+    ) as HTMLAnchorElement;
+    const taxReport = fixture.nativeElement.querySelector('[data-menu-id="reports-tax-report"]') as HTMLAnchorElement;
+
+    expect(newReservation.getAttribute('href')).toBe('/admin/front-office-new-reservation');
+    expect(bookingQuote.getAttribute('href')).toBe('/admin/front-office-booking-quote-price-calculation');
+    expect(guestFolio.getAttribute('href')).toBe('/admin/billing-guest-folio');
+    expect(outOfOrder.getAttribute('href')).toBe('/admin/housekeeping-out-of-order-room');
+    expect(taxReport.getAttribute('href')).toBe('/admin/reports-tax-report');
+  });
+
   it('links available Admin master items to existing routes', () => {
     const fixture = TestBed.createComponent(AdminLayoutComponent);
     fixture.detectChanges();
@@ -147,9 +224,12 @@ describe('AdminLayoutComponent', () => {
       'Home',
       'Dashboard',
       'Masters / Setup',
+      'Front Office',
+      'Billing & Payments',
+      'Housekeeping',
+      'Reports',
       'Customer',
       'Booking',
-      'Reports',
       'Admin',
       'Settings',
       'Vendors',
@@ -240,6 +320,11 @@ describe('AdminLayoutComponent', () => {
     expect(component.isNodeOpen('room-setup')).toBe(true);
     component.toggleNode('room-setup');
     expect(component.isNodeOpen('room-setup')).toBe(false);
+
+    component.toggleNode('front-office');
+    expect(component.isNodeOpen('front-office')).toBe(true);
+    component.toggleNode('front-office');
+    expect(component.isNodeOpen('front-office')).toBe(false);
   });
 
   it('toggles and closes the responsive navigation drawer', () => {
@@ -295,5 +380,20 @@ describe('AdminLayoutComponent', () => {
     expect(component.isNodeOpen('masters-setup')).toBe(true);
     expect(component.isNodeOpen('property-setup')).toBe(true);
     expect(component.isItemActive(hotelSettings!)).toBe(true);
+  });
+
+  it('highlights direct route visits in the matching Admin operation menu', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/admin/reports-tax-report');
+
+    const fixture = TestBed.createComponent(AdminLayoutComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    const taxReport = component.operationMenus
+      .find(menu => menu.id === 'reports')
+      ?.children?.find(item => item.id === 'reports-tax-report');
+
+    expect(component.isNodeOpen('reports')).toBe(true);
+    expect(component.isItemActive(taxReport!)).toBe(true);
   });
 });

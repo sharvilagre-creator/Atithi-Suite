@@ -3,6 +3,7 @@ import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/rou
 import { AuthService } from '../../../core/auth/auth.service';
 import { ThemeMasterService } from '../../../core/services/theme-master.service';
 import {
+  buildAdminOperationMenus,
   buildMastersSetupMenu,
   filterMenuByAccess,
   findActiveMenuGroup,
@@ -121,9 +122,62 @@ import type { MenuNode } from '../../navigation/masters-setup-menu.config';
                         }
                       </ul>
                     </li>
+                    @for (menu of operationMenus; track menu.id) {
+                      <li
+                        class="has-sub"
+                        [class.open]="isNodeOpen(menu.id)"
+                        [class.active-branch]="isNodeActive(menu.id)"
+                      >
+                        <a
+                          href="javascript:void(0)"
+                          class="submenu-label"
+                          [class]="menu.iconClass + ' submenu-label'"
+                          [attr.data-menu-id]="menu.id"
+                          (click)="toggleNode(menu.id)"
+                        >
+                          {{ menu.label }}
+                        </a>
+                        <button
+                          type="button"
+                          class="legacy-sub-toggle"
+                          [class.is-open]="isNodeOpen(menu.id)"
+                          (click)="toggleNode(menu.id)"
+                          [attr.aria-expanded]="isNodeOpen(menu.id)"
+                          [attr.aria-label]="'Toggle ' + menu.label + ' menu'"
+                        ></button>
+                        <ul class="children legacy-submenu">
+                          @for (item of menu.children; track item.id) {
+                            <li [class.legacy-unavailable-item]="item.availability === 'future'">
+                              @if (item.route) {
+                                <a
+                                  [routerLink]="item.route"
+                                  [class.active]="isItemActive(item)"
+                                  [attr.data-menu-id]="item.id"
+                                  [attr.data-access-scope]="item.accessScope"
+                                  (click)="closeNav()"
+                                >
+                                  {{ item.label }}
+                                </a>
+                              } @else {
+                                <span
+                                  class="legacy-disabled-link"
+                                  role="link"
+                                  aria-disabled="true"
+                                  tabindex="-1"
+                                  [attr.data-menu-id]="item.id"
+                                  [attr.data-access-scope]="item.accessScope"
+                                  [attr.title]="item.purpose"
+                                >
+                                  {{ item.label }}
+                                </span>
+                              }
+                            </li>
+                          }
+                        </ul>
+                      </li>
+                    }
                     <li class="has-sub"><a routerLink="/admin/identity-access" class="clients" (click)="closeNav()">Customer</a></li>
                     <li class="has-sub"><a routerLink="/admin/booking-lifecycle" class="accounts" (click)="closeNav()">Booking</a></li>
-                    <li class="has-sub"><a routerLink="/admin/reporting-audit" class="plans" (click)="closeNav()">Reports</a></li>
                     <li class="has-sub"><a routerLink="/admin/identity-access" class="admin" (click)="closeNav()">Admin</a></li>
                     <li class="has-sub"><a routerLink="/admin/property/hotels/operational-settings" routerLinkActive="active" class="settings" data-menu-id="settings" (click)="closeNav()">Settings</a></li>
                     <li class="has-sub"><a routerLink="/admin/payment-invoice-refund" class="plans" (click)="closeNav()">Vendors</a></li>
@@ -146,6 +200,8 @@ export class AdminLayoutComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly themeMaster = inject(ThemeMasterService);
   readonly mastersMenu = filterMenuByAccess(buildMastersSetupMenu('admin'))!;
+  readonly operationMenus = buildAdminOperationMenus();
+  readonly navigationMenus = [this.mastersMenu, ...this.operationMenus];
   readonly openedNodes = signal<readonly string[]>([]);
   readonly closedNodes = signal<readonly string[]>([]);
   readonly navOpen = signal(false);
@@ -159,11 +215,18 @@ export class AdminLayoutComponent implements OnInit {
   }
 
   isNodeActive(nodeId: string) {
-    if (this.mastersMenu.id === nodeId) {
-      return Boolean(findActiveMenuItem(this.mastersMenu, this.router.url));
-    }
+    return this.navigationMenus.some(menu => {
+      if (menu.id === nodeId) {
+        return Boolean(findActiveMenuItem(menu, this.router.url));
+      }
 
-    return findActiveMenuGroup(this.mastersMenu, this.router.url)?.id === nodeId;
+      const child = menu.children?.find(item => item.id === nodeId);
+      if (child?.level === 'item') {
+        return isMenuItemActive(child, this.router.url);
+      }
+
+      return findActiveMenuGroup(menu, this.router.url)?.id === nodeId;
+    });
   }
 
   isItemActive(item: MenuNode) {

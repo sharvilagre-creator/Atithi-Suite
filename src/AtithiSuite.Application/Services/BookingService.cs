@@ -1,4 +1,5 @@
 using AtithiSuite.Application.DTOs.Booking;
+using AtithiSuite.Application.DTOs.Availability;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
 
@@ -24,15 +25,21 @@ public class BookingService : IBookingService
     private readonly IBookingRepository _bookingRepo;
     private readonly IHotelRepository _hotelRepo;
     private readonly IRoomRepository _roomRepo;
+    private readonly IAvailabilitySearchService _availabilitySearchService;
+    private readonly IBookingQuoteService _bookingQuoteService;
 
     public BookingService(
         IBookingRepository bookingRepo,
         IHotelRepository hotelRepo,
-        IRoomRepository roomRepo)
+        IRoomRepository roomRepo,
+        IAvailabilitySearchService availabilitySearchService,
+        IBookingQuoteService bookingQuoteService)
     {
         _bookingRepo = bookingRepo;
         _hotelRepo   = hotelRepo;
         _roomRepo    = roomRepo;
+        _availabilitySearchService = availabilitySearchService;
+        _bookingQuoteService = bookingQuoteService;
     }
 
     public async Task<BookingDto?> CreateAsync(CreateBookingRequest req, Guid customerId)
@@ -46,8 +53,62 @@ public class BookingService : IBookingService
         var nights     = req.CheckOutDate.DayNumber - req.CheckInDate.DayNumber;
         if (nights <= 0) return null;
 
-        var baseAmount = roomType.BasePrice * nights;
-        var (gst, total) = CalculateGst(baseAmount);
+        decimal baseAmount;
+        decimal gst;
+        decimal total;
+
+        if (req.RatePlanId.HasValue && req.RatePlanId.Value != Guid.Empty)
+        {
+            BookingQuoteResponse quote;
+            try
+            {
+                quote = await _bookingQuoteService.QuoteAsync(new BookingQuoteRequest
+                {
+                    HotelId = req.HotelId,
+                    RoomTypeId = req.RoomTypeId,
+                    RatePlanId = req.RatePlanId.Value,
+                    CheckInDate = req.CheckInDate,
+                    CheckoutDate = req.CheckOutDate,
+                    Adults = req.Adults <= 0 ? 1 : req.Adults,
+                    Children = Math.Max(0, req.Children),
+                    Rooms = req.Rooms <= 0 ? 1 : req.Rooms,
+                    ExtraBeds = Math.Max(0, req.ExtraBeds),
+                    PromoCode = req.PromoCode,
+                    AvailabilityOptionId = req.AvailabilityOptionId
+                });
+            }
+            catch (BookingQuoteValidationException)
+            {
+                return null;
+            }
+            catch (BookingQuoteNotFoundException)
+            {
+                return null;
+            }
+
+            baseAmount = quote.RoomCharges + quote.ExtraAdultAmount + quote.ExtraChildAmount + quote.ExtraBedAmount - quote.DiscountAmount;
+            gst = quote.TaxAmount;
+            total = quote.GrandTotalAmount;
+        }
+        else
+        {
+            var availability = await _availabilitySearchService.SearchAsync(new AvailabilitySearchRequest
+            {
+                HotelId = req.HotelId,
+                CheckInDate = req.CheckInDate,
+                CheckoutDate = req.CheckOutDate,
+                Adults = req.Adults <= 0 ? 1 : req.Adults,
+                Children = Math.Max(0, req.Children),
+                Rooms = req.Rooms <= 0 ? 1 : req.Rooms,
+                RoomTypeId = req.RoomTypeId
+            });
+            var selectedOption = availability.Items.FirstOrDefault();
+            if (selectedOption is null) return null;
+
+            baseAmount = selectedOption.BaseRate;
+            gst = selectedOption.Tax;
+            total = selectedOption.TotalAmount;
+        }
 
         var booking = new Booking
         {

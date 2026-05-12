@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("AtithiSuite.Core")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+2de37dfd2e01229bbdefab76fcf673371cab3fb1")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+f6a734888ac0aa3004acbba659f5c3f0d4d60ce9")]
 [assembly: System.Reflection.AssemblyProductAttribute("AtithiSuite.Core")]
 [assembly: System.Reflection.AssemblyTitleAttribute("AtithiSuite.Core")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

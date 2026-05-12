@@ -4,9 +4,16 @@ public class CreateBookingRequest
 {
     public Guid HotelId { get; set; }
     public Guid RoomTypeId { get; set; }
+    public Guid? RatePlanId { get; set; }
     public DateOnly CheckInDate { get; set; }
     public DateOnly CheckOutDate { get; set; }
     public int Adults { get; set; }
+    public int Children { get; set; }
+    public int Rooms { get; set; } = 1;
+    public int ExtraBeds { get; set; }
+    public string? PromoCode { get; set; }
+    public string? AvailabilityOptionId { get; set; }
+    public string? QuoteId { get; set; }
 }
 
 public class BookingDto

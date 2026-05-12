@@ -21,6 +21,7 @@ import type { BookingSummary } from '../../core/models/booking.model';
         <div class="bg-green-50 border border-green-200 rounded-2xl p-8 text-center">
           <div class="text-green-500 text-5xl mb-4">✓</div>
           <h1 class="text-2xl font-bold text-gray-800 mb-2">Booking Confirmed!</h1>
+          <p class="text-gray-700 font-medium mb-2">{{ confirmedHotelName() }}</p>
           <p class="text-gray-500 mb-4">Your booking reference:</p>
           <p class="text-2xl font-mono font-bold text-primary mb-6">{{ confirmed()!.bookingReference }}</p>
           <a routerLink="/bookings/my" class="px-6 py-2 bg-primary text-white rounded-lg hover:bg-primary-dark transition-colors">
@@ -28,7 +29,10 @@ import type { BookingSummary } from '../../core/models/booking.model';
           </a>
         </div>
       } @else {
-        <h1 class="text-2xl font-bold text-gray-800 mb-6">Complete Your Booking</h1>
+        <header class="mb-6">
+          <h1 class="text-2xl font-bold text-gray-800">Complete Your Booking</h1>
+          <p class="mt-1 text-sm font-medium text-gray-600">{{ draft()!.hotelName }}</p>
+        </header>
 
         <app-booking-summary [draft]="draft()!" class="mb-6 block" />
 
@@ -62,6 +66,7 @@ export class BookingComponent {
 
   readonly draft = this.bookingDraftService.draft;
   readonly confirmed = signal<BookingSummary | null>(null);
+  readonly confirmedHotelName = signal('');
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
 
@@ -75,12 +80,25 @@ export class BookingComponent {
     this.loading.set(true);
     this.error.set(null);
     this.bookingService.create({
+      hotelId: d.hotelId,
       roomTypeId: d.roomTypeId,
-      checkIn: d.checkIn,
-      checkOut: d.checkOut,
-      guestCount: this.form.value.guestCount ?? 1,
+      ratePlanId: d.ratePlanId ?? null,
+      checkInDate: d.checkIn,
+      checkOutDate: d.checkOut,
+      adults: this.form.value.guestCount ?? 1,
+      children: d.children ?? 0,
+      rooms: d.rooms ?? 1,
+      extraBeds: d.extraBeds ?? 0,
+      promoCode: d.promoCode ?? null,
+      availabilityOptionId: d.availabilityOptionId ?? null,
+      quoteId: d.quoteId ?? null,
     }).subscribe({
-      next: res => { this.confirmed.set(res); this.bookingDraftService.clear(); this.loading.set(false); },
+      next: res => {
+        this.confirmed.set(res);
+        this.confirmedHotelName.set(res.hotelName || d.hotelName);
+        this.bookingDraftService.clear();
+        this.loading.set(false);
+      },
       error: err => {
         this.error.set(err?.error?.message ?? 'Booking failed. Please try again.');
         this.loading.set(false);

@@ -1,10 +1,18 @@
 export type BookingStatus = 'Pending' | 'Confirmed' | 'Cancelled' | 'Refunded';
 
 export interface CreateBookingRequest {
+  hotelId: string;
   roomTypeId: string;
-  checkIn: string;
-  checkOut: string;
-  guestCount: number;
+  ratePlanId?: string | null;
+  checkInDate: string;
+  checkOutDate: string;
+  adults: number;
+  children?: number;
+  rooms?: number;
+  extraBeds?: number;
+  promoCode?: string | null;
+  availabilityOptionId?: string | null;
+  quoteId?: string | null;
 }
 
 export interface BookingDraft {
@@ -12,10 +20,31 @@ export interface BookingDraft {
   hotelName: string;
   roomTypeId: string;
   roomTypeName: string;
+  ratePlanId?: string;
+  ratePlanName?: string;
   checkIn: string;
   checkOut: string;
   guestCount: number;
   basePricePerNight: number;
+  rooms?: number;
+  children?: number;
+  baseRate?: number;
+  tax?: number;
+  discount?: number;
+  totalAmount?: number;
+  currencyCode?: string;
+  promoCode?: string | null;
+  availabilityOptionId?: string;
+  quoteId?: string;
+  extraBeds?: number;
+  extraAdultAmount?: number;
+  extraChildAmount?: number;
+  extraBedAmount?: number;
+  roomCharges?: number;
+  advanceRequiredAmount?: number;
+  balanceAmount?: number;
+  cancellationPolicySummary?: string;
+  noShowPolicySummary?: string;
 }
 
 export interface BookingSummary {

@@ -1,4 +1,5 @@
 import {
+  buildAdminOperationMenus,
   buildMastersSetupMenu,
   filterMenuByAccess,
   findActiveMenuGroup,
@@ -73,6 +74,40 @@ const EXPECTED_ITEM_IDS = [
   'promo-codes-discounts',
   'notification-templates',
   'theme-master',
+];
+
+const EXPECTED_OPERATION_MENU_LABELS = ['Front Office', 'Billing & Payments', 'Housekeeping', 'Reports'];
+
+const EXPECTED_OPERATION_ITEM_LABELS = [
+  'Availability Search',
+  'Booking Quote / Price Calculation',
+  'New Reservation',
+  'Booking List',
+  'Cancel Booking',
+  'No-show',
+  'Check-in',
+  'Room Assignment',
+  'Checkout',
+  'Payment Collection',
+  'Guest Folio',
+  'Post Extra Charges',
+  'Housekeeping Dashboard',
+  'Room Cleaning Status',
+  'Maintenance Request',
+  'Out of Service Room',
+  'Out of Order Room',
+  'Reservation Report',
+  'Arrival Report',
+  'Departure Report',
+  'Cancellation Report',
+  'No-show Report',
+  'Occupancy Report',
+  'Revenue Report',
+  'Payment Report',
+  'Tax Report',
+  'Guest Report',
+  'Room Status Report',
+  'Audit Report',
 ];
 
 function collectNodes(node: MenuNode): MenuNode[] {
@@ -256,5 +291,40 @@ describe('masters setup menu catalog', () => {
 
     expect(items.some(item => item.id === 'hotels-properties')).toBe(false);
     expect(items.some(item => item.id === 'buildings-wings')).toBe(true);
+  });
+
+  it('builds the Admin operation menus with requested submenu labels', () => {
+    const menus = buildAdminOperationMenus();
+    const items = menus.flatMap(menu => flattenMenuItems(menu));
+
+    expect(menus.map(menu => menu.label)).toEqual(EXPECTED_OPERATION_MENU_LABELS);
+    expect(items).toHaveLength(29);
+    expect(items.map(item => item.label)).toEqual(EXPECTED_OPERATION_ITEM_LABELS);
+  });
+
+  it('maps Admin operation submenu items to distinct Admin routes', () => {
+    const items = buildAdminOperationMenus().flatMap(menu => flattenMenuItems(menu));
+
+    expect(items.find(item => item.id === 'front-office-new-reservation')?.route).toBe(
+      '/admin/front-office-new-reservation'
+    );
+    expect(items.find(item => item.id === 'front-office-availability-search')?.route).toBe(
+      '/admin/availability-search'
+    );
+    expect(items.find(item => item.id === 'front-office-booking-quote-price-calculation')?.route).toBe(
+      '/admin/front-office-booking-quote-price-calculation'
+    );
+    expect(items.find(item => item.id === 'billing-guest-folio')?.route).toBe('/admin/billing-guest-folio');
+    expect(items.find(item => item.id === 'housekeeping-out-of-order-room')?.route).toBe(
+      '/admin/housekeeping-out-of-order-room'
+    );
+    expect(items.find(item => item.id === 'reports-tax-report')?.route).toBe('/admin/reports-tax-report');
+  });
+
+  it('finds active items from single-level Admin operation menus', () => {
+    const reportsMenu = buildAdminOperationMenus().find(menu => menu.id === 'reports')!;
+
+    expect(findActiveMenuItem(reportsMenu, '/admin/reports-tax-report')?.id).toBe('reports-tax-report');
+    expect(findActiveMenuGroup(reportsMenu, '/admin/reports-tax-report')).toBeUndefined();
   });
 });

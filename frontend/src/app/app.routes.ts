@@ -293,6 +293,27 @@ export const routes: Routes = [
             m => m.THEME_MASTER_ROUTES
           ),
       },
+      {
+        path: 'availability-search',
+        loadComponent: () =>
+          import('./features/availability-search/availability-search-page.component').then(
+            m => m.AvailabilitySearchPageComponent
+          ),
+      },
+      {
+        path: 'front-office-booking-quote-price-calculation',
+        loadComponent: () =>
+          import('./features/booking-quote/booking-quote-page.component').then(
+            m => m.BookingQuotePageComponent
+          ),
+      },
+      {
+        path: 'front-office-new-reservation',
+        loadComponent: () =>
+          import('./features/new-reservation/new-reservation-page.component').then(
+            m => m.NewReservationPageComponent
+          ),
+      },
       ...ADMIN_FEATURES.map(feature => ({
         path: feature.path,
         data: { featurePath: feature.path },
