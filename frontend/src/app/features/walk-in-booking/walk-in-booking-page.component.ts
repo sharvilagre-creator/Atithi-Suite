@@ -1,0 +1,927 @@
+import { CommonModule } from '@angular/common';
+import { Component, OnInit, inject } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
+import { catchError, forkJoin, of } from 'rxjs';
+
+import type { PaymentMethodMaster } from '../../core/models/billing-promotions.model';
+import type { CustomerType, DocumentType, GuestType } from '../../core/models/guest-customer.model';
+import type { RateInventoryLookup } from '../../core/models/rate-inventory.model';
+import type { BookingSource } from '../../core/models/source-channel.model';
+import type {
+  WalkInAssignableRoom,
+  WalkInBookingAction,
+  WalkInBookingRequest,
+  WalkInBookingResponse,
+  WalkInGuestSearchResult,
+  WalkInPaymentMode,
+  WalkInPaymentOption,
+  WalkInQuoteResponse,
+} from '../../core/models/walk-in-booking.model';
+import { BillingPromotionsService } from '../../core/services/billing-promotions.service';
+import { GuestCustomerService } from '../../core/services/guest-customer.service';
+import { RateInventoryService } from '../../core/services/rate-inventory.service';
+import { SourceChannelService } from '../../core/services/source-channel.service';
+import { WalkInBookingService } from '../../core/services/walk-in-booking.service';
+
+function todayIso(): string {
+  return localDateIso(new Date());
+}
+
+function tomorrowIso(): string {
+  const date = new Date();
+  date.setDate(date.getDate() + 1);
+  return localDateIso(date);
+}
+
+function timeNow(): string {
+  return new Date().toTimeString().slice(0, 5);
+}
+
+function localDateIso(date: Date): string {
+  const year = date.getFullYear();
+  const month = `${date.getMonth() + 1}`.padStart(2, '0');
+  const day = `${date.getDate()}`.padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+@Component({
+  selector: 'app-walk-in-booking-page',
+  standalone: true,
+  imports: [CommonModule, FormsModule],
+  template: `
+    <section class="walk-in-page">
+      <header class="page-header">
+        <div>
+          <h1>Walk-in Booking</h1>
+          <p>Front desk check-in</p>
+        </div>
+        <div class="status-strip">
+          <span>Status: <strong>{{ result?.bookingStatus || 'New' }}</strong></span>
+          <span>Booking: <strong>{{ result?.bookingNumber || '--' }}</strong></span>
+        </div>
+      </header>
+
+      @if (errors.length) {
+        <div class="alert error">
+          @for (error of errors; track error) {
+            <div>{{ error }}</div>
+          }
+        </div>
+      }
+
+      @if (result) {
+        <div class="success-dialog">
+          <div>
+            <h2>Walk-in Check-in Completed</h2>
+            <dl>
+              <div><dt>Booking Number</dt><dd>{{ result.bookingNumber }}</dd></div>
+              <div><dt>Guest</dt><dd>{{ result.guestName }}</dd></div>
+              <div><dt>Room</dt><dd>{{ result.roomNumber || selectedRoomLabel() || '--' }}</dd></div>
+              <div><dt>Check-in</dt><dd>{{ result.checkInDate }}</dd></div>
+              <div><dt>Checkout</dt><dd>{{ result.checkoutDate }}</dd></div>
+              <div><dt>Payment Status</dt><dd>{{ result.paymentStatus }}</dd></div>
+              <div><dt>Booking Status</dt><dd>{{ result.bookingStatus }}</dd></div>
+            </dl>
+          </div>
+          <div class="dialog-actions">
+            <button type="button" class="primary-btn" (click)="viewBooking()">View Booking</button>
+            <button type="button" class="secondary-btn" (click)="printRegistrationCard()">Print Registration Card</button>
+            <button type="button" class="secondary-btn" (click)="printReceipt()">Print Receipt</button>
+            <button type="button" class="secondary-btn" (click)="createAnother()">Create Another Walk-in</button>
+          </div>
+        </div>
+      }
+
+      <div class="hotel-row">
+        <label>
+          <span>Hotel <span class="required-mark">*</span></span>
+          <select name="hotelId" [(ngModel)]="request.hotelId" (ngModelChange)="clearFieldError('hotelId'); hotelChanged()" [class.control-invalid]="hasInvalidField('hotelId')">
+            <option value="">Select hotel</option>
+            @for (hotel of hotels; track hotel.id) {
+              <option [ngValue]="hotel.id">{{ hotel.name }}</option>
+            }
+          </select>
+        </label>
+      </div>
+
+      <div class="workspace">
+        <main class="form-surface">
+          <section class="section-block">
+            <div class="section-heading">
+              <h2>Guest Search</h2>
+              <button type="button" class="secondary-btn" (click)="searchGuest()" [disabled]="isLoading">Search Existing Guest</button>
+            </div>
+            <div class="form-grid two">
+              <label>
+                <span>Mobile Number</span>
+                <input name="guestSearchMobile" [(ngModel)]="guestSearch.mobileNumber" placeholder="+91 9876543210" />
+              </label>
+              <label>
+                <span>Document Number</span>
+                <input name="guestSearchDocument" [(ngModel)]="guestSearch.documentNumber" />
+              </label>
+            </div>
+            @if (guestMatches.length) {
+              <div class="match-list">
+                @for (guest of guestMatches; track guest.guestId) {
+                  <button type="button" (click)="selectGuest(guest)">
+                    <strong>{{ guest.firstName }} {{ guest.lastName || '' }}</strong>
+                    <span>{{ guest.mobileNumber || 'No mobile' }}</span>
+                    @if (guest.isBlacklisted) {
+                      <em>Blacklisted</em>
+                    }
+                  </button>
+                }
+              </div>
+            }
+          </section>
+
+          <section class="section-block">
+            <div class="section-heading">
+              <h2>Stay & Room</h2>
+              <div class="button-row">
+                <button type="button" class="secondary-btn" (click)="checkAvailability()" [disabled]="isLoading">Check Availability</button>
+                <button type="button" class="secondary-btn" (click)="refreshRooms()" [disabled]="isLoading">Refresh Rooms</button>
+              </div>
+            </div>
+            <div class="form-grid four">
+              <label>
+                <span>Check-in Date <span class="required-mark">*</span></span>
+                <input name="checkInDate" type="date" [(ngModel)]="request.checkInDate" (ngModelChange)="clearFieldError('checkInDate')" [class.control-invalid]="hasInvalidField('checkInDate')" />
+              </label>
+              <label>
+                <span>Check-in Time</span>
+                <input name="checkInTime" type="time" [(ngModel)]="request.checkInTime" />
+              </label>
+              <label>
+                <span>Checkout Date <span class="required-mark">*</span></span>
+                <input name="checkoutDate" type="date" [(ngModel)]="request.checkoutDate" (ngModelChange)="clearFieldError('checkoutDate')" [class.control-invalid]="hasInvalidField('checkoutDate')" />
+              </label>
+              <label>
+                <span>Nights</span>
+                <input [value]="nights()" readonly />
+              </label>
+              <label>
+                <span>Adults <span class="required-mark">*</span></span>
+                <input name="adults" type="number" min="1" [(ngModel)]="request.adults" (ngModelChange)="clearFieldError('adults')" [class.control-invalid]="hasInvalidField('adults')" />
+              </label>
+              <label>
+                <span>Children</span>
+                <input name="children" type="number" min="0" [(ngModel)]="request.children" (ngModelChange)="clearFieldError('children')" [class.control-invalid]="hasInvalidField('children')" />
+              </label>
+              <label>
+                <span>Infants</span>
+                <input name="infants" type="number" min="0" [(ngModel)]="request.infants" (ngModelChange)="clearFieldError('infants')" [class.control-invalid]="hasInvalidField('infants')" />
+              </label>
+              <label>
+                <span>Extra Bed Count</span>
+                <input name="extraBedCount" type="number" min="0" [(ngModel)]="request.extraBedCount" (ngModelChange)="clearFieldError('extraBedCount')" [class.control-invalid]="hasInvalidField('extraBedCount')" />
+              </label>
+              <label>
+                <span>Room Type <span class="required-mark">*</span></span>
+                <select name="roomTypeId" [(ngModel)]="request.roomTypeId" (ngModelChange)="clearFieldError('roomTypeId')" [class.control-invalid]="hasInvalidField('roomTypeId')">
+                  <option value="">Select room type</option>
+                  @for (roomType of roomTypes; track roomType.id) {
+                    <option [ngValue]="roomType.id">{{ roomType.name }}</option>
+                  }
+                </select>
+              </label>
+              <label>
+                <span>Rate Plan <span class="required-mark">*</span></span>
+                <select name="ratePlanId" [(ngModel)]="request.ratePlanId" (ngModelChange)="clearFieldError('ratePlanId')" [class.control-invalid]="hasInvalidField('ratePlanId')">
+                  <option value="">Select rate plan</option>
+                  @for (ratePlan of ratePlans; track ratePlan.id) {
+                    <option [ngValue]="ratePlan.id">{{ ratePlan.name }}</option>
+                  }
+                </select>
+              </label>
+              <label>
+                <span>Available Room <span class="required-mark">*</span></span>
+                <select name="roomId" [(ngModel)]="request.roomId" (ngModelChange)="clearFieldError('roomId')" [class.control-invalid]="hasInvalidField('roomId')">
+                  <option [ngValue]="null">Select room</option>
+                  @for (room of availableRooms; track room.roomId) {
+                    <option [ngValue]="room.roomId">{{ room.roomNumber }} - {{ room.roomTypeName }} - {{ room.housekeepingStatus }}</option>
+                  }
+                </select>
+              </label>
+              <label class="check-row">
+                <input name="extraBedRequired" type="checkbox" [(ngModel)]="request.extraBedRequired" />
+                <span>Extra Bed Required</span>
+              </label>
+            </div>
+            <label class="full-field">
+              <span>Special Request</span>
+              <textarea name="specialRequest" rows="2" [(ngModel)]="request.specialRequest"></textarea>
+            </label>
+          </section>
+
+          <section class="section-block">
+            <div class="section-heading">
+              <h2>Guest & ID Proof</h2>
+            </div>
+            <div class="form-grid three">
+              <label>
+                <span>First Name <span class="required-mark">*</span></span>
+                <input name="firstName" [(ngModel)]="request.guest.firstName" (ngModelChange)="clearFieldError('guest.firstName')" [class.control-invalid]="hasInvalidField('guest.firstName')" />
+              </label>
+              <label>
+                <span>Last Name</span>
+                <input name="lastName" [(ngModel)]="request.guest.lastName" />
+              </label>
+              <label>
+                <span>Mobile Number <span class="required-mark">*</span></span>
+                <input name="mobileNumber" [(ngModel)]="request.guest.mobileNumber" (ngModelChange)="clearFieldError('guest.mobileNumber')" [class.control-invalid]="hasInvalidField('guest.mobileNumber')" />
+              </label>
+              <label>
+                <span>Email</span>
+                <input name="email" type="email" [(ngModel)]="request.guest.email" />
+              </label>
+              <label>
+                <span>Gender</span>
+                <select name="gender" [(ngModel)]="request.guest.gender">
+                  <option [ngValue]="null">Select</option>
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                  <option value="PreferNotToSay">Prefer not to say</option>
+                </select>
+              </label>
+              <label>
+                <span>Date of Birth</span>
+                <input name="dateOfBirth" type="date" [(ngModel)]="request.guest.dateOfBirth" (ngModelChange)="clearFieldError('guest.dateOfBirth')" [class.control-invalid]="hasInvalidField('guest.dateOfBirth')" />
+              </label>
+              <label>
+                <span>Nationality</span>
+                <input name="nationality" [(ngModel)]="request.guest.nationality" />
+              </label>
+              <label>
+                <span>Document Type <span class="required-mark">*</span></span>
+                <select name="documentTypeId" [(ngModel)]="request.guest.documentTypeId" (ngModelChange)="clearFieldError('guest.documentTypeId')" [class.control-invalid]="hasInvalidField('guest.documentTypeId')">
+                  <option [ngValue]="null">Select document</option>
+                  @for (documentType of documentTypes; track documentType.id) {
+                    <option [ngValue]="documentType.id">{{ documentType.documentTypeName }}</option>
+                  }
+                </select>
+              </label>
+              <label>
+                <span>Document Number <span class="required-mark">*</span></span>
+                <input name="documentNumber" [(ngModel)]="request.guest.documentNumber" (ngModelChange)="clearFieldError('guest.documentNumber')" [class.control-invalid]="hasInvalidField('guest.documentNumber')" />
+              </label>
+              <label>
+                <span>Upload ID Proof</span>
+                <input name="documentFile" type="file" (change)="idProofSelected($event)" />
+              </label>
+              <label>
+                <span>Vehicle Number</span>
+                <input name="vehicleNumber" [(ngModel)]="request.vehicleNumber" />
+              </label>
+              <label>
+                <span>City</span>
+                <input name="city" [(ngModel)]="request.guest.city" />
+              </label>
+              <label>
+                <span>State</span>
+                <input name="state" [(ngModel)]="request.guest.state" />
+              </label>
+            </div>
+            <label class="full-field">
+              <span>Address</span>
+              <textarea name="addressLine" rows="2" [(ngModel)]="request.guest.addressLine"></textarea>
+            </label>
+          </section>
+
+          <section class="section-block">
+            <div class="section-heading">
+              <h2>Payment</h2>
+              <button type="button" class="secondary-btn" (click)="calculateQuote()" [disabled]="isLoading">Calculate Price</button>
+            </div>
+            <div class="price-strip">
+              <div><span>Room Charges</span><strong>{{ money(quote?.roomCharges) }}</strong></div>
+              <div><span>Extra Bed</span><strong>{{ money(quote?.extraBedCharge) }}</strong></div>
+              <div><span>Tax</span><strong>{{ money(quote?.tax) }}</strong></div>
+              <div><span>Grand Total</span><strong>{{ money(quote?.grandTotal) }}</strong></div>
+            </div>
+            <div class="form-grid four">
+              <label>
+                <span>Payment Option <span class="required-mark">*</span></span>
+                <select name="paymentOption" [(ngModel)]="request.payment.paymentOption" (ngModelChange)="clearFieldError('payment.paymentOption')" [class.control-invalid]="hasInvalidField('payment.paymentOption')">
+                  @for (option of paymentOptions; track option) {
+                    <option [ngValue]="option">{{ option }}</option>
+                  }
+                </select>
+              </label>
+              <label>
+                <span>Payment Method</span>
+                <select name="paymentMethodId" [(ngModel)]="request.payment.paymentMethodId" (ngModelChange)="clearFieldError('payment.paymentMethodId')" [class.control-invalid]="hasInvalidField('payment.paymentMethodId')">
+                  <option [ngValue]="null">Select method</option>
+                  @for (method of paymentMethods; track method.id) {
+                    <option [ngValue]="method.id">{{ method.paymentMethodName }}</option>
+                  }
+                </select>
+              </label>
+              <label>
+                <span>Payment Amount</span>
+                <input name="paymentAmount" type="number" min="0" [(ngModel)]="request.payment.paymentAmount" (ngModelChange)="clearFieldError('payment.paymentAmount')" [class.control-invalid]="hasInvalidField('payment.paymentAmount')" />
+              </label>
+              <label>
+                <span>Payment Mode</span>
+                <select name="paymentMode" [(ngModel)]="request.payment.paymentMode">
+                  @for (mode of paymentModes; track mode) {
+                    <option [ngValue]="mode">{{ mode }}</option>
+                  }
+                </select>
+              </label>
+              <label>
+                <span>Transaction Reference</span>
+                <input name="transactionReference" [(ngModel)]="request.payment.transactionReference" (ngModelChange)="clearFieldError('payment.transactionReference')" [class.control-invalid]="hasInvalidField('payment.transactionReference')" />
+              </label>
+              <label>
+                <span>Deposit Amount</span>
+                <input name="depositAmount" type="number" min="0" [(ngModel)]="request.payment.depositAmount" />
+              </label>
+              <label class="wide">
+                <span>Remarks</span>
+                <input name="paymentRemarks" [(ngModel)]="request.payment.remarks" />
+              </label>
+            </div>
+          </section>
+        </main>
+
+        <aside class="summary">
+          <h2>Booking Summary</h2>
+          <dl>
+            <div><dt>Hotel</dt><dd>{{ lookupName(hotels, request.hotelId) || '--' }}</dd></div>
+            <div><dt>Room</dt><dd>{{ selectedRoomLabel() || '--' }}</dd></div>
+            <div><dt>Guest</dt><dd>{{ request.guest.firstName || '--' }} {{ request.guest.lastName || '' }}</dd></div>
+            <div><dt>Check-in</dt><dd>{{ request.checkInDate }}</dd></div>
+            <div><dt>Checkout</dt><dd>{{ request.checkoutDate }}</dd></div>
+            <div><dt>Nights</dt><dd>{{ nights() }}</dd></div>
+            <div><dt>Total</dt><dd>{{ money(quote?.grandTotal) }}</dd></div>
+            <div><dt>Paid</dt><dd>{{ money(request.payment.paymentAmount) }}</dd></div>
+            <div><dt>Balance</dt><dd>{{ money(balance()) }}</dd></div>
+          </dl>
+        </aside>
+      </div>
+
+      <footer class="action-bar">
+        <button type="button" class="secondary-btn" (click)="checkAvailability()" [disabled]="isLoading">Check Availability</button>
+        <button type="button" class="secondary-btn" (click)="submit('SaveAsReservation')" [disabled]="isLoading">Save as Reservation</button>
+        <button type="button" class="secondary-btn" (click)="submit('ConfirmBooking')" [disabled]="isLoading">Confirm Booking</button>
+        <button type="button" class="primary-btn" (click)="submit('ConfirmAndCheckIn')" [disabled]="isLoading">Confirm & Check-in</button>
+        <button type="button" class="ghost-btn" (click)="cancel()">Cancel</button>
+      </footer>
+    </section>
+  `,
+  styles: [`
+    :host { display: table-cell; width: auto; height: calc(100vh - 60px); min-height: 0; vertical-align: top; }
+    .walk-in-page { display: flex; flex-direction: column; gap: 16px; height: calc(100vh - 60px); min-height: 0; padding: 20px; color: #17202a; background: #f6f7f9; overflow: hidden; }
+    .page-header, .hotel-row, .section-block, .summary, .action-bar, .success-dialog { background: #fff; border: 1px solid #d9dee7; border-radius: 8px; }
+    .page-header { display: flex; justify-content: space-between; align-items: center; padding: 16px 18px; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: 1.45rem; }
+    h2 { font-size: 1rem; }
+    .page-header p { color: #667085; margin-top: 3px; }
+    .status-strip { display: flex; gap: 16px; font-size: .9rem; }
+    .hotel-row { padding: 14px; }
+    .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; flex: 1 1 auto; min-height: 0; padding-right: 4px; overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; }
+    .form-surface { display: flex; flex-direction: column; gap: 14px; min-height: 0; padding-bottom: 8px; }
+    .section-block { padding: 16px; }
+    .section-heading { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 12px; }
+    .form-grid { display: grid; gap: 12px; }
+    .form-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .form-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .form-grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    label { display: flex; flex-direction: column; gap: 6px; font-size: .85rem; color: #4b5565; }
+    .required-mark { color: #d92d20; font-weight: 800; }
+    input, select, textarea { width: 100%; border: 1px solid #cfd6e2; border-radius: 6px; min-height: 38px; padding: 8px 10px; font: inherit; color: #17202a; background: #fff; box-sizing: border-box; }
+    input.control-invalid, select.control-invalid, textarea.control-invalid { border-color: #d92d20; background: #fff5f5; box-shadow: 0 0 0 2px rgba(217, 45, 32, 0.16); }
+    input.control-invalid:focus, select.control-invalid:focus, textarea.control-invalid:focus { outline: 2px solid rgba(217, 45, 32, 0.32); outline-offset: 1px; }
+    textarea { resize: vertical; }
+    .full-field { margin-top: 12px; }
+    .wide { grid-column: span 2; }
+    .check-row { flex-direction: row; align-items: center; gap: 8px; padding-top: 24px; }
+    .check-row input { width: auto; min-height: auto; }
+    .button-row, .dialog-actions, .action-bar { display: flex; gap: 10px; flex-wrap: wrap; }
+    button { border-radius: 6px; min-height: 38px; border: 1px solid transparent; padding: 0 13px; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: .55; cursor: wait; }
+    .primary-btn { background: #1f6f5b; color: white; }
+    .secondary-btn { background: #eef2f6; color: #1f2937; border-color: #d2d8e3; }
+    .ghost-btn { background: transparent; color: #475467; border-color: #d2d8e3; }
+    .summary { position: sticky; top: 0; padding: 16px; }
+    dl { display: flex; flex-direction: column; gap: 10px; margin: 12px 0 0; }
+    dl div { display: flex; justify-content: space-between; gap: 16px; border-bottom: 1px solid #edf0f4; padding-bottom: 8px; }
+    dt { color: #667085; }
+    dd { margin: 0; font-weight: 700; text-align: right; }
+    .price-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .price-strip div { border: 1px solid #d9dee7; border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 4px; }
+    .price-strip span { color: #667085; font-size: .8rem; }
+    .match-list { display: grid; gap: 8px; margin-top: 12px; }
+    .match-list button { display: flex; justify-content: space-between; align-items: center; text-align: left; background: #f8fafc; border-color: #d9dee7; color: #17202a; }
+    .match-list em { color: #b42318; font-style: normal; }
+    .alert { padding: 12px 14px; border-radius: 8px; }
+    .alert.error { background: #fff3f0; border: 1px solid #f3b8ad; color: #8a1f11; }
+    .success-dialog { padding: 16px; display: flex; justify-content: space-between; gap: 18px; align-items: flex-start; border-color: #9fd4c3; background: #f2fbf7; }
+    .success-dialog dl { min-width: 320px; }
+    .action-bar { flex: 0 0 auto; position: relative; z-index: 5; padding: 12px 16px; justify-content: flex-end; box-shadow: 0 -8px 18px rgba(15, 23, 42, 0.08); }
+    @media (max-width: 980px) {
+      :host { display: block; height: auto; }
+      .walk-in-page { height: auto; min-height: calc(100vh - 60px); overflow: visible; }
+      .workspace { grid-template-columns: 1fr; }
+      .workspace { overflow: visible; padding-right: 0; }
+      .summary { position: static; }
+      .action-bar { position: sticky; bottom: 0; }
+      .form-grid.three, .form-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      .walk-in-page { padding: 12px; }
+      .page-header, .success-dialog { flex-direction: column; align-items: stretch; }
+      .status-strip, .action-bar { justify-content: flex-start; }
+      .form-grid.two, .form-grid.three, .form-grid.four, .price-strip { grid-template-columns: 1fr; }
+      .wide { grid-column: auto; }
+    }
+  `],
+})
+export class WalkInBookingPageComponent implements OnInit {
+  private readonly walkInService = inject(WalkInBookingService);
+  private readonly rateInventory = inject(RateInventoryService);
+  private readonly sourceChannel = inject(SourceChannelService);
+  private readonly guestCustomer = inject(GuestCustomerService);
+  private readonly billingPromotions = inject(BillingPromotionsService);
+  private readonly router = inject(Router);
+
+  hotels: RateInventoryLookup[] = [];
+  roomTypes: RateInventoryLookup[] = [];
+  ratePlans: RateInventoryLookup[] = [];
+  bookingSources: BookingSource[] = [];
+  customerTypes: CustomerType[] = [];
+  guestTypes: GuestType[] = [];
+  documentTypes: DocumentType[] = [];
+  paymentMethods: PaymentMethodMaster[] = [];
+  availableRooms: WalkInAssignableRoom[] = [];
+  guestMatches: WalkInGuestSearchResult[] = [];
+  quote: WalkInQuoteResponse | null = null;
+  result: WalkInBookingResponse | null = null;
+  errors: string[] = [];
+  invalidFields = new Set<string>();
+  isLoading = false;
+
+  readonly paymentOptions: WalkInPaymentOption[] = ['PayNow', 'PayAtHotel', 'NoPayment'];
+  readonly paymentModes: WalkInPaymentMode[] = ['Cash', 'Card', 'UPI', 'BankTransfer', 'PaymentGateway', 'PayAtHotel'];
+
+  guestSearch = {
+    mobileNumber: '',
+    documentNumber: '',
+  };
+
+  request: WalkInBookingRequest = this.emptyRequest();
+
+  ngOnInit(): void {
+    this.loadLookups();
+  }
+
+  hotelChanged(): void {
+    this.availableRooms = [];
+    this.quote = null;
+    if (!this.request.hotelId) {
+      return;
+    }
+
+    forkJoin({
+      roomTypes: this.rateInventory.listRoomTypeLookups(this.request.hotelId).pipe(catchError(() => of([]))),
+      ratePlans: this.rateInventory.listRatePlanLookups(this.request.hotelId).pipe(catchError(() => of([]))),
+    }).subscribe(({ roomTypes, ratePlans }) => {
+      this.roomTypes = roomTypes;
+      this.ratePlans = ratePlans;
+    });
+  }
+
+  searchGuest(): void {
+    this.clearMessages();
+    this.isLoading = true;
+    this.walkInService.searchGuests({
+      hotelId: this.request.hotelId || null,
+      mobileNumber: this.guestSearch.mobileNumber,
+      documentNumber: this.guestSearch.documentNumber,
+    }).subscribe({
+      next: guests => {
+        this.guestMatches = guests;
+        if (!guests.length) {
+          this.errors = ['No existing guest found.'];
+        }
+      },
+      error: error => {
+        this.errors = this.apiErrors(error, 'Guest search failed.');
+      },
+      complete: () => {
+        this.isLoading = false;
+      },
+    });
+  }
+
+  selectGuest(guest: WalkInGuestSearchResult): void {
+    this.request.guest = {
+      ...this.request.guest,
+      customerId: guest.customerId || null,
+      guestId: guest.guestId,
+      firstName: guest.firstName,
+      lastName: guest.lastName || null,
+      mobileNumber: guest.mobileNumber || '',
+      email: guest.email || null,
+      gender: guest.gender || null,
+      dateOfBirth: guest.dateOfBirth || null,
+      nationality: guest.nationality || 'Indian',
+      addressLine: guest.addressLine || null,
+      city: guest.city || null,
+      state: guest.state || null,
+      country: guest.country || 'India',
+      postalCode: guest.postalCode || null,
+    };
+    if (guest.documents.length) {
+      this.request.guest.documentTypeId = guest.documents[0].documentTypeId;
+      this.request.guest.documentNumber = this.guestSearch.documentNumber || null;
+    }
+    if (guest.isBlacklisted) {
+      this.errors = [guest.blacklistReason || 'Guest is blacklisted.'];
+    }
+  }
+
+  checkAvailability(): void {
+    if (!this.validateStayRoom(false)) {
+      return;
+    }
+
+    this.clearMessages();
+    this.isLoading = true;
+    this.walkInService.checkAvailability({
+      hotelId: this.request.hotelId,
+      checkInDate: this.request.checkInDate,
+      checkoutDate: this.request.checkoutDate,
+      adults: Number(this.request.adults || 1),
+      children: Number(this.request.children || 0),
+      infants: Number(this.request.infants || 0),
+      roomTypeId: this.request.roomTypeId,
+      ratePlanId: this.request.ratePlanId,
+    }).subscribe({
+      next: response => {
+        this.availableRooms = response.availableRooms;
+        if (!this.request.roomId && response.availableRooms.length) {
+          this.request.roomId = response.availableRooms[0].roomId;
+        }
+      },
+      error: error => {
+        this.availableRooms = [];
+        this.errors = this.apiErrors(error, 'Availability check failed.');
+      },
+      complete: () => {
+        this.isLoading = false;
+      },
+    });
+  }
+
+  refreshRooms(): void {
+    this.request.roomId = null;
+    this.checkAvailability();
+  }
+
+  calculateQuote(): void {
+    if (!this.validateStayRoom(false)) {
+      return;
+    }
+
+    this.clearMessages();
+    this.isLoading = true;
+    this.walkInService.quote({
+      hotelId: this.request.hotelId,
+      checkInDate: this.request.checkInDate,
+      checkoutDate: this.request.checkoutDate,
+      adults: Number(this.request.adults || 1),
+      children: Number(this.request.children || 0),
+      infants: Number(this.request.infants || 0),
+      roomTypeId: this.request.roomTypeId,
+      ratePlanId: this.request.ratePlanId,
+      extraBedRequired: !!this.request.extraBedRequired,
+      extraBedCount: Number(this.request.extraBedCount || 0),
+      paymentOption: this.request.payment.paymentOption,
+    }).subscribe({
+      next: response => {
+        this.quote = response;
+        this.request.quoteId = response.quoteId;
+      },
+      error: error => {
+        this.errors = this.apiErrors(error, 'Price calculation failed.');
+      },
+      complete: () => {
+        this.isLoading = false;
+      },
+    });
+  }
+
+  submit(action: WalkInBookingAction): void {
+    this.request.action = action;
+    if (!this.validateAll(action)) {
+      return;
+    }
+
+    this.clearMessages();
+    this.isLoading = true;
+    this.walkInService.submit({ ...this.request, quoteId: this.quote?.quoteId || this.request.quoteId, action }).subscribe({
+      next: response => {
+        this.result = response;
+      },
+      error: error => {
+        this.errors = this.apiErrors(error, 'Walk-in booking failed.');
+      },
+      complete: () => {
+        this.isLoading = false;
+      },
+    });
+  }
+
+  idProofSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    this.request.guest.documentFileName = file?.name || null;
+    this.request.guest.documentFileUrl = null;
+  }
+
+  cancel(): void {
+    this.router.navigate(['/admin/front-office/bookings'], {
+      queryParams: this.request.hotelId ? { hotelId: this.request.hotelId } : undefined,
+    });
+  }
+
+  viewBooking(): void {
+    if (this.result?.viewUrl) {
+      this.router.navigateByUrl(this.result.viewUrl);
+    }
+  }
+
+  printRegistrationCard(): void {
+    if (this.result?.bookingId) {
+      window.print();
+    }
+  }
+
+  printReceipt(): void {
+    if (this.result?.bookingId) {
+      window.print();
+    }
+  }
+
+  createAnother(): void {
+    this.request = this.emptyRequest();
+    this.quote = null;
+    this.result = null;
+    this.availableRooms = [];
+    this.guestMatches = [];
+    this.clearMessages();
+    if (this.hotels.length) {
+      this.request.hotelId = this.hotels[0].id;
+      this.hotelChanged();
+    }
+  }
+
+  nights(): number {
+    if (!this.request.checkInDate || !this.request.checkoutDate) {
+      return 0;
+    }
+    const start = new Date(`${this.request.checkInDate}T00:00:00`);
+    const end = new Date(`${this.request.checkoutDate}T00:00:00`);
+    return Math.max(0, Math.round((end.getTime() - start.getTime()) / 86400000));
+  }
+
+  balance(): number {
+    return Math.max(0, Number(this.quote?.grandTotal || 0) - Number(this.request.payment.paymentAmount || 0));
+  }
+
+  selectedRoomLabel(): string {
+    const room = this.availableRooms.find(item => item.roomId === this.request.roomId);
+    return room ? `${room.roomNumber} - ${room.roomTypeName}` : '';
+  }
+
+  lookupName(items: RateInventoryLookup[], id: string): string {
+    return items.find(item => item.id === id)?.name || '';
+  }
+
+  money(value: number | null | undefined): string {
+    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: this.quote?.currencyCode || 'INR' }).format(Number(value || 0));
+  }
+
+  hasInvalidField(field: string): boolean {
+    return this.invalidFields.has(field);
+  }
+
+  clearFieldError(field: string): void {
+    if (!this.invalidFields.has(field) && !this.errors.length) {
+      return;
+    }
+
+    const nextInvalidFields = new Set(this.invalidFields);
+    nextInvalidFields.delete(field);
+    this.invalidFields = nextInvalidFields;
+
+    const fieldMessages = this.validationMessagesForField(field);
+    if (fieldMessages.length) {
+      this.errors = this.errors.filter(error => !fieldMessages.includes(error));
+    }
+  }
+
+  private loadLookups(): void {
+    this.isLoading = true;
+    forkJoin({
+      hotels: this.rateInventory.listHotels().pipe(catchError(() => of([]))),
+      bookingSources: this.sourceChannel.listBookingSources({ page: 1, size: 100, status: 'Active' }).pipe(catchError(() => of({ items: [] } as any))),
+      customerTypes: this.guestCustomer.listCustomerTypes({ page: 1, size: 100, status: 'Active' }).pipe(catchError(() => of({ items: [] } as any))),
+      guestTypes: this.guestCustomer.listGuestTypes({ page: 1, size: 100, status: 'Active' }).pipe(catchError(() => of({ items: [] } as any))),
+      documentTypes: this.guestCustomer.listDocumentTypes({ page: 1, size: 100, status: 'Active' }).pipe(catchError(() => of({ items: [] } as any))),
+      paymentMethods: this.billingPromotions.listPaymentMethods({ page: 1, size: 100, status: 'Active' }).pipe(catchError(() => of({ items: [] } as any))),
+    }).subscribe({
+      next: lookups => {
+        this.hotels = lookups.hotels;
+        this.bookingSources = lookups.bookingSources.items || [];
+        this.customerTypes = lookups.customerTypes.items || [];
+        this.guestTypes = lookups.guestTypes.items || [];
+        this.documentTypes = lookups.documentTypes.items || [];
+        this.paymentMethods = lookups.paymentMethods.items || [];
+        this.applyDefaults();
+      },
+      complete: () => {
+        this.isLoading = false;
+      },
+    });
+  }
+
+  private applyDefaults(): void {
+    if (!this.request.hotelId && this.hotels.length) {
+      this.request.hotelId = this.hotels[0].id;
+      this.hotelChanged();
+    }
+    const source = this.bookingSources.find(item => `${item.bookingSourceName} ${item.bookingSourceCode}`.toLowerCase().includes('walk'))
+      || this.bookingSources.find(item => `${item.bookingSourceName} ${item.bookingSourceCode}`.toLowerCase().includes('front'));
+    if (source) {
+      this.request.bookingSourceId = source.id;
+    }
+    const customerType = this.customerTypes.find(item => `${item.customerTypeName} ${item.customerTypeCode}`.toLowerCase().includes('walk'))
+      || this.customerTypes.find(item => `${item.customerTypeName} ${item.customerTypeCode}`.toLowerCase().includes('individual'));
+    if (customerType) {
+      this.request.guest.customerTypeId = customerType.id;
+    }
+    const guestType = this.guestTypes.find(item => `${item.guestTypeName} ${item.guestTypeCode}`.toLowerCase().includes('adult'));
+    if (guestType) {
+      this.request.guest.guestTypeId = guestType.id;
+    }
+  }
+
+  private validateStayRoom(requireRoom = true): boolean {
+    this.clearMessages();
+    const errors: string[] = [];
+    const invalidFields = new Set<string>();
+    const addError = (field: string, message: string) => {
+      invalidFields.add(field);
+      errors.push(message);
+    };
+
+    if (!this.request.hotelId) addError('hotelId', 'Hotel is required.');
+    if (!this.request.checkInDate) addError('checkInDate', 'Check-in date is required.');
+    if (!this.request.checkoutDate) addError('checkoutDate', 'Checkout date is required.');
+    if (this.nights() <= 0) addError('checkoutDate', 'Checkout date must be greater than check-in date.');
+    if (Number(this.request.adults || 0) < 1) addError('adults', 'Adults must be at least 1.');
+    if (Number(this.request.children || 0) < 0) addError('children', 'Children cannot be negative.');
+    if (Number(this.request.infants || 0) < 0) addError('infants', 'Infants cannot be negative.');
+    if (Number(this.request.extraBedCount || 0) < 0) addError('extraBedCount', 'Extra bed count cannot be negative.');
+    if (!this.request.roomTypeId) addError('roomTypeId', 'Room type is required.');
+    if (!this.request.ratePlanId) addError('ratePlanId', 'Rate plan is required.');
+    if (requireRoom && this.request.action === 'ConfirmAndCheckIn' && !this.request.roomId) addError('roomId', 'Room number is required for Confirm & Check-in.');
+    this.errors = errors;
+    this.invalidFields = invalidFields;
+    return !errors.length;
+  }
+
+  private validateAll(action: WalkInBookingAction): boolean {
+    this.request.action = action;
+    if (!this.validateStayRoom(action === 'ConfirmAndCheckIn')) {
+      return false;
+    }
+    const errors: string[] = [];
+    const invalidFields = new Set<string>();
+    const addError = (field: string, message: string) => {
+      invalidFields.add(field);
+      errors.push(message);
+    };
+
+    if (!this.request.guest.firstName.trim()) addError('guest.firstName', 'First name is required.');
+    if (!this.request.guest.mobileNumber.trim()) addError('guest.mobileNumber', 'Mobile number is required.');
+    if (action === 'ConfirmAndCheckIn' && !this.request.guest.documentTypeId) addError('guest.documentTypeId', 'Document type is required.');
+    if (action === 'ConfirmAndCheckIn' && !this.request.guest.documentNumber?.trim()) addError('guest.documentNumber', 'Document number is required.');
+    if (!this.request.payment.paymentOption) addError('payment.paymentOption', 'Payment option is required.');
+    if (Number(this.request.payment.paymentAmount || 0) < 0) addError('payment.paymentAmount', 'Payment amount cannot be negative.');
+    if (Number(this.request.payment.paymentAmount || 0) > 0 && !this.request.payment.paymentMethodId) addError('payment.paymentMethodId', 'Payment method is required when collecting payment.');
+    if (Number(this.request.payment.paymentAmount || 0) > Number(this.quote?.grandTotal || Number.MAX_SAFE_INTEGER)) addError('payment.paymentAmount', 'Payment amount cannot exceed grand total.');
+    const referenceModes = ['Card', 'UPI', 'BankTransfer', 'PaymentGateway'];
+    if (Number(this.request.payment.paymentAmount || 0) > 0 && referenceModes.includes(this.request.payment.paymentMode) && !this.request.payment.transactionReference?.trim()) {
+      addError('payment.transactionReference', 'Transaction reference is required for the selected payment mode.');
+    }
+    this.errors = errors;
+    this.invalidFields = invalidFields;
+    return !errors.length;
+  }
+
+  private apiErrors(error: unknown, fallback: string): string[] {
+    const response = error as { error?: { message?: string; title?: string; detail?: string; errors?: Record<string, string[] | string> } };
+    const body = response.error;
+    const messages: string[] = [];
+    if (body?.errors) {
+      Object.values(body.errors).forEach(value => Array.isArray(value) ? messages.push(...value) : value && messages.push(value));
+    }
+    if (body?.message) messages.push(body.message);
+    if (body?.detail) messages.push(body.detail);
+    if (body?.title && !messages.length) messages.push(body.title);
+    return messages.length ? messages : [fallback];
+  }
+
+  private clearMessages(): void {
+    this.errors = [];
+    this.invalidFields = new Set<string>();
+  }
+
+  private validationMessagesForField(field: string): string[] {
+    const messages: Record<string, string[]> = {
+      hotelId: ['Hotel is required.'],
+      checkInDate: ['Check-in date is required.'],
+      checkoutDate: ['Checkout date is required.', 'Checkout date must be greater than check-in date.'],
+      adults: ['Adults must be at least 1.'],
+      children: ['Children cannot be negative.'],
+      infants: ['Infants cannot be negative.'],
+      extraBedCount: ['Extra bed count cannot be negative.'],
+      roomTypeId: ['Room type is required.'],
+      ratePlanId: ['Rate plan is required.'],
+      roomId: ['Room number is required for Confirm & Check-in.'],
+      'guest.firstName': ['First name is required.'],
+      'guest.mobileNumber': ['Mobile number is required.'],
+      'guest.dateOfBirth': ['Date of birth cannot be a future date.'],
+      'guest.documentTypeId': ['Document type is required.'],
+      'guest.documentNumber': ['Document number is required.'],
+      'payment.paymentOption': ['Payment option is required.'],
+      'payment.paymentMethodId': ['Payment method is required when collecting payment.'],
+      'payment.paymentAmount': ['Payment amount cannot be negative.', 'Payment amount cannot exceed grand total.'],
+      'payment.transactionReference': ['Transaction reference is required for the selected payment mode.'],
+    };
+
+    return messages[field] || [];
+  }
+
+  private emptyRequest(): WalkInBookingRequest {
+    return {
+      hotelId: '',
+      quoteId: null,
+      bookingType: 'WalkIn',
+      bookingSourceId: 5,
+      checkInDate: todayIso(),
+      checkInTime: timeNow(),
+      checkoutDate: tomorrowIso(),
+      adults: 1,
+      children: 0,
+      infants: 0,
+      roomTypeId: '',
+      ratePlanId: '',
+      roomId: null,
+      extraBedRequired: false,
+      extraBedCount: 0,
+      guest: {
+        customerId: null,
+        guestId: null,
+        customerTypeId: 1,
+        guestTypeId: 1,
+        guestCategoryId: null,
+        firstName: '',
+        lastName: null,
+        mobileNumber: '',
+        email: null,
+        gender: null,
+        dateOfBirth: null,
+        nationality: 'Indian',
+        addressLine: null,
+        city: null,
+        state: null,
+        country: 'India',
+        postalCode: null,
+        documentTypeId: null,
+        documentNumber: null,
+        remarks: null,
+      },
+      payment: {
+        paymentOption: 'PayAtHotel',
+        paymentMethodId: null,
+        paymentMode: 'PayAtHotel',
+        paymentAmount: 0,
+        depositAmount: 0,
+        transactionReference: null,
+        remarks: null,
+      },
+      vehicleNumber: null,
+      specialRequest: null,
+      action: 'ConfirmAndCheckIn',
+    };
+  }
+}

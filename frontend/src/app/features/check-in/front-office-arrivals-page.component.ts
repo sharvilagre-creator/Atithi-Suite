@@ -1,0 +1,895 @@
+import { CommonModule } from '@angular/common';
+import { Component, OnInit, inject } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
+import { forkJoin } from 'rxjs';
+import type {
+  ArrivalBooking,
+  AssignableRoom,
+  BookingRoomLineAssignment,
+  RoomAssignmentOptions,
+} from '../../core/models/check-in.model';
+import type { RateInventoryLookup } from '../../core/models/rate-inventory.model';
+import { CheckInService } from '../../core/services/check-in.service';
+import { RateInventoryService } from '../../core/services/rate-inventory.service';
+import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
+
+type ArrivalMode = 'check-in' | 'assignment';
+
+@Component({
+  selector: 'app-front-office-arrivals-page',
+  standalone: true,
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent],
+  template: `
+    <section class="ops-page">
+      <header class="ops-header">
+        <div>
+          <h1>{{ pageTitle() }}</h1>
+          <p>{{ pageSubtitle() }}</p>
+        </div>
+        <div class="ops-counts">
+          <span>{{ arrivals.length }} bookings</span>
+          <strong>{{ readyCount() }} ready</strong>
+        </div>
+      </header>
+
+      <section class="ops-filters" aria-label="Arrival filters">
+        <label>
+          <span>Hotel</span>
+          <select [(ngModel)]="filters.hotelId" name="hotelId" (ngModelChange)="loadArrivals()">
+            <option value="">All hotels</option>
+            @for (hotel of hotels; track hotel.id) {
+              <option [value]="hotel.id">{{ hotel.name }}</option>
+            }
+          </select>
+        </label>
+
+        <label>
+          <span>{{ mode === 'assignment' ? 'Stay Date' : 'Arrival Date' }}</span>
+          <input type="date" [(ngModel)]="filters.date" name="date" (ngModelChange)="loadArrivals()" />
+        </label>
+
+        <label>
+          <span>Status</span>
+          <select [(ngModel)]="filters.status" name="status" (ngModelChange)="loadArrivals()">
+            <option value="">Operational statuses</option>
+            <option value="PendingPayment">Pending Payment</option>
+            <option value="Hold">Hold</option>
+            <option value="Confirmed">Confirmed</option>
+            <option value="CheckedIn">Checked In</option>
+          </select>
+        </label>
+
+        <label>
+          <span>Search</span>
+          <input
+            type="search"
+            [(ngModel)]="filters.search"
+            name="search"
+            placeholder="Booking, guest, mobile"
+            (keyup.enter)="loadArrivals()"
+          />
+        </label>
+
+        <div class="filter-actions">
+          <button type="button" class="secondary-btn" (click)="resetFilters()">Reset</button>
+          <button type="button" class="primary-btn" (click)="loadArrivals()" [disabled]="loading">Search</button>
+        </div>
+      </section>
+
+      @if (errorMessage) {
+        <section class="ops-alert error">{{ errorMessage }}</section>
+      }
+      @if (successMessage) {
+        <section class="ops-alert success">{{ successMessage }}</section>
+      }
+
+      <section class="ops-workspace">
+        <section class="arrival-list">
+          <div class="panel-title">
+            <h2>{{ mode === 'assignment' ? 'Bookings Needing Rooms' : 'Expected Arrivals' }}</h2>
+            <span>{{ filters.date }}</span>
+          </div>
+
+          @if (loading) {
+            <div class="loading-row"><span></span></div>
+          } @else if (!arrivals.length) {
+            <app-amenity-empty-state
+              title="No bookings found"
+              message="Try another hotel, date, status, or search value."
+            ></app-amenity-empty-state>
+          } @else {
+            <div class="arrival-table-wrap">
+              <table class="arrival-table">
+                <thead>
+                  <tr>
+                    <th>Booking</th>
+                    <th>Guest</th>
+                    <th>Stay</th>
+                    <th>Rooms</th>
+                    <th>Balance</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (booking of arrivals; track booking.bookingId) {
+                    <tr
+                      [class.selected]="selectedBooking?.bookingId === booking.bookingId"
+                      (click)="selectBooking(booking)"
+                    >
+                      <td>
+                        <strong>{{ booking.bookingNumber }}</strong>
+                        <span>{{ booking.hotelName }}</span>
+                      </td>
+                      <td>
+                        <strong>{{ booking.primaryGuestName || booking.customerName || '--' }}</strong>
+                        <span>{{ booking.primaryGuestMobile || booking.customerMobile || '--' }}</span>
+                      </td>
+                      <td>
+                        <strong>{{ booking.checkInDate }} to {{ booking.checkoutDate }}</strong>
+                        <span>{{ booking.nights }} night{{ booking.nights === 1 ? '' : 's' }}</span>
+                      </td>
+                      <td>
+                        <strong>{{ booking.assignedRooms }}/{{ booking.requiredRooms }}</strong>
+                        <span>{{ booking.assignedRoomNumbers || booking.roomTypeNames || '--' }}</span>
+                      </td>
+                      <td>{{ money(booking.balanceAmount) }}</td>
+                      <td><span class="status-pill" [class.ready]="isReady(booking)">{{ booking.bookingStatus }}</span></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </section>
+
+        <aside class="assignment-panel">
+          @if (!selectedBooking) {
+            <app-amenity-empty-state
+              title="Select a booking"
+              message="Choose an arrival to review room lines, eligible rooms, and check-in actions."
+            ></app-amenity-empty-state>
+          } @else {
+            <div class="booking-summary">
+              <div class="panel-title">
+                <h2>{{ selectedBooking.bookingNumber }}</h2>
+                <span>{{ selectedBooking.bookingStatus }}</span>
+              </div>
+
+              <dl>
+                <div><dt>Guest</dt><dd>{{ selectedBooking.primaryGuestName || selectedBooking.customerName }}</dd></div>
+                <div><dt>Stay</dt><dd>{{ selectedBooking.checkInDate }} to {{ selectedBooking.checkoutDate }}</dd></div>
+                <div><dt>Room Type</dt><dd>{{ selectedBooking.roomTypeNames }}</dd></div>
+                <div><dt>Assigned</dt><dd>{{ selectedBooking.assignedRooms }}/{{ selectedBooking.requiredRooms }}</dd></div>
+                <div><dt>Balance</dt><dd>{{ money(selectedBooking.balanceAmount) }}</dd></div>
+              </dl>
+            </div>
+
+            @if (optionsLoading) {
+              <div class="loading-row compact"><span></span></div>
+            } @else if (assignmentOptions) {
+              <section class="room-lines">
+                <h3>Booking Room Lines</h3>
+                @for (line of assignmentOptions.roomLines; track line.bookingRoomLineId) {
+                  <button
+                    type="button"
+                    class="line-button"
+                    [class.active]="selectedLineId === line.bookingRoomLineId"
+                    (click)="selectLine(line)"
+                  >
+                    <span>
+                      <strong>{{ line.roomTypeName }}</strong>
+                      {{ line.ratePlanName }}
+                    </span>
+                    <b>{{ line.assignedRooms }}/{{ line.numberOfRooms }}</b>
+                  </button>
+                }
+              </section>
+
+              <section class="assigned-rooms">
+                <h3>Assigned Rooms</h3>
+                @if (!selectedLine()?.assignments?.length) {
+                  <p class="muted-text">No physical room assigned for this line.</p>
+                } @else {
+                  <div class="assigned-list">
+                    @for (assignment of selectedLine()?.assignments || []; track assignment.assignmentId) {
+                      <span>{{ assignment.roomNumber }} <small>{{ assignment.floorName || '' }}</small></span>
+                    }
+                  </div>
+                }
+              </section>
+
+              <section class="room-picker">
+                <div class="section-row">
+                  <h3>Eligible Physical Rooms</h3>
+                  <label class="tiny-toggle">
+                    <input type="checkbox" [(ngModel)]="overrideHousekeeping" name="overrideHousekeeping" />
+                    Override housekeeping
+                  </label>
+                </div>
+
+                <div class="room-grid">
+                  @for (room of roomsForSelectedLine(); track room.roomId) {
+                    <button
+                      type="button"
+                      class="room-tile"
+                      [class.active]="selectedRoomId === room.roomId"
+                      [class.blocked]="!room.isEligible && !overrideHousekeeping"
+                      (click)="selectRoom(room)"
+                      [disabled]="!room.isEligible && !overrideHousekeeping"
+                      [title]="room.blockedReason || 'Eligible'"
+                    >
+                      <strong>{{ room.roomNumber }}</strong>
+                      <span>{{ room.floorName || room.buildingName || room.roomTypeName }}</span>
+                      <small>{{ room.occupancyStatus }} / {{ room.housekeepingStatus }}</small>
+                    </button>
+                  }
+                </div>
+
+                @if (!roomsForSelectedLine().length) {
+                  <p class="muted-text">No rooms found for this room type.</p>
+                }
+              </section>
+
+              <section class="ops-action-box">
+                <label>
+                  <span>Remarks</span>
+                  <textarea rows="3" [(ngModel)]="remarks" name="remarks" placeholder="Assignment or check-in notes"></textarea>
+                </label>
+
+                @if (mode === 'check-in') {
+                  <label class="checkbox-row">
+                    <input type="checkbox" [(ngModel)]="guestDocumentsVerified" name="guestDocumentsVerified" />
+                    Guest identity/document details verified
+                  </label>
+                }
+
+                <div class="action-row">
+                  <button type="button" class="secondary-btn" (click)="loadAssignmentOptions()" [disabled]="actionLoading">
+                    Refresh
+                  </button>
+                  <button type="button" class="primary-btn" (click)="assignRoom()" [disabled]="!canAssignRoom() || actionLoading">
+                    Assign Room
+                  </button>
+                  @if (mode === 'check-in') {
+                    <button type="button" class="confirm-btn" (click)="completeCheckIn()" [disabled]="!canCheckIn() || actionLoading">
+                      Complete Check-in
+                    </button>
+                  }
+                </div>
+              </section>
+            }
+          }
+        </aside>
+      </section>
+    </section>
+  `,
+  styles: [`
+    .ops-page {
+      display: grid;
+      gap: 16px;
+      min-height: calc(100vh - 116px);
+      padding: 22px 18px 82px;
+      background: #e9eaec;
+      color: #0f1f33;
+      font-family: Raleway, Arial, sans-serif;
+    }
+    .ops-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .ops-header h1 {
+      margin: 0;
+      color: #031c38;
+      font-size: 22px;
+      font-weight: 800;
+      line-height: 1.1;
+      text-transform: uppercase;
+    }
+    .ops-header p {
+      margin: 6px 0 0;
+      color: #5f6b7a;
+      font-size: 13px;
+    }
+    .ops-counts {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      font-size: 12px;
+      color: #4b5d73;
+    }
+    .ops-counts strong,
+    .ops-counts span {
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      padding: 7px 10px;
+    }
+    .ops-filters {
+      display: grid;
+      grid-template-columns: minmax(220px, 1.4fr) 160px 170px minmax(220px, 1fr) auto;
+      gap: 10px;
+      align-items: end;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      padding: 12px;
+    }
+    label {
+      display: grid;
+      gap: 5px;
+      font-size: 12px;
+      color: #475569;
+      font-weight: 600;
+    }
+    input,
+    select,
+    textarea {
+      width: 100%;
+      border: 1px solid #b7c2d0;
+      border-radius: 0;
+      background: #fff;
+      color: #0f172a;
+      font: inherit;
+      font-size: 13px;
+      padding: 9px 10px;
+    }
+    textarea { resize: vertical; }
+    .filter-actions,
+    .action-row,
+    .section-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      justify-content: flex-end;
+    }
+    button {
+      font: inherit;
+    }
+    .primary-btn,
+    .secondary-btn,
+    .confirm-btn {
+      min-height: 36px;
+      border: 0;
+      border-bottom: 3px solid #d9a441;
+      padding: 0 16px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .primary-btn {
+      background: #062c55;
+      color: #fff;
+    }
+    .secondary-btn {
+      background: #e8eef5;
+      color: #23364d;
+      border-bottom-color: #8fa1b5;
+    }
+    .confirm-btn {
+      background: #0f6b54;
+      color: #fff;
+    }
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.55;
+    }
+    .ops-alert {
+      border: 1px solid;
+      padding: 11px 13px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .ops-alert.error {
+      border-color: #fecaca;
+      background: #fef2f2;
+      color: #991b1b;
+    }
+    .ops-alert.success {
+      border-color: #86efac;
+      background: #f0fdf4;
+      color: #166534;
+    }
+    .ops-workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 420px;
+      gap: 14px;
+      align-items: start;
+    }
+    .arrival-list,
+    .assignment-panel,
+    .booking-summary,
+    .room-lines,
+    .assigned-rooms,
+    .room-picker,
+    .ops-action-box {
+      border: 1px solid #cbd5e1;
+      background: #fff;
+    }
+    .arrival-list,
+    .assignment-panel {
+      min-height: 420px;
+    }
+    .assignment-panel {
+      display: grid;
+      gap: 10px;
+      padding: 12px;
+      position: sticky;
+      top: 12px;
+      max-height: calc(100vh - 132px);
+      overflow-y: auto;
+    }
+    .panel-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid #e2e8f0;
+      padding: 12px 14px;
+    }
+    .panel-title h2,
+    h3 {
+      margin: 0;
+      color: #102a43;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .panel-title span {
+      color: #64748b;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .arrival-table-wrap {
+      overflow: auto;
+      max-height: calc(100vh - 292px);
+    }
+    .arrival-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    .arrival-table th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      background: #edf2f7;
+      color: #24364b;
+      padding: 10px 12px;
+      text-align: left;
+      white-space: nowrap;
+    }
+    .arrival-table td {
+      border-top: 1px solid #e2e8f0;
+      padding: 11px 12px;
+      vertical-align: top;
+    }
+    .arrival-table tr {
+      cursor: pointer;
+    }
+    .arrival-table tr:hover,
+    .arrival-table tr.selected {
+      background: #f1f7ff;
+    }
+    .arrival-table strong {
+      display: block;
+      color: #0f172a;
+      font-size: 13px;
+    }
+    .arrival-table span {
+      display: block;
+      margin-top: 3px;
+      color: #64748b;
+      font-size: 12px;
+    }
+    .status-pill {
+      display: inline-flex;
+      border: 1px solid #cbd5e1;
+      background: #eef2f7;
+      padding: 4px 7px;
+      color: #334155;
+      font-weight: 700;
+    }
+    .status-pill.ready {
+      border-color: #86efac;
+      background: #f0fdf4;
+      color: #166534;
+    }
+    .booking-summary {
+      padding-bottom: 8px;
+    }
+    .booking-summary dl {
+      display: grid;
+      gap: 0;
+      margin: 0;
+      padding: 0 14px;
+    }
+    .booking-summary div {
+      display: grid;
+      grid-template-columns: 112px 1fr;
+      gap: 10px;
+      border-bottom: 1px solid #edf2f7;
+      padding: 9px 0;
+    }
+    dt {
+      color: #64748b;
+      font-weight: 700;
+    }
+    dd {
+      margin: 0;
+      color: #0f172a;
+      font-weight: 700;
+    }
+    .room-lines,
+    .assigned-rooms,
+    .room-picker,
+    .ops-action-box {
+      display: grid;
+      gap: 10px;
+      padding: 12px;
+    }
+    .line-button {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      padding: 10px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .line-button.active {
+      border-color: #062c55;
+      background: #eff6ff;
+    }
+    .line-button span {
+      display: grid;
+      gap: 3px;
+      color: #64748b;
+      font-size: 12px;
+    }
+    .line-button strong {
+      color: #0f172a;
+      font-size: 13px;
+    }
+    .assigned-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+    .assigned-list span {
+      border: 1px solid #bfdbfe;
+      background: #eff6ff;
+      padding: 6px 8px;
+      color: #1e3a8a;
+      font-weight: 800;
+    }
+    .assigned-list small {
+      margin-left: 4px;
+      color: #64748b;
+      font-weight: 600;
+    }
+    .tiny-toggle,
+    .checkbox-row {
+      display: flex;
+      grid-template-columns: unset;
+      align-items: center;
+      gap: 7px;
+      white-space: nowrap;
+    }
+    .tiny-toggle input,
+    .checkbox-row input {
+      width: auto;
+    }
+    .room-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .room-tile {
+      display: grid;
+      gap: 3px;
+      min-height: 78px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      padding: 9px;
+      color: #0f172a;
+      text-align: left;
+      cursor: pointer;
+    }
+    .room-tile.active {
+      border-color: #0f6b54;
+      background: #ecfdf5;
+    }
+    .room-tile.blocked {
+      background: #f8f2f2;
+      color: #7f1d1d;
+    }
+    .room-tile strong {
+      font-size: 15px;
+      color: inherit;
+    }
+    .room-tile span,
+    .room-tile small {
+      color: #64748b;
+      font-size: 11px;
+    }
+    .muted-text {
+      margin: 0;
+      color: #64748b;
+      font-size: 12px;
+    }
+    .loading-row {
+      display: grid;
+      place-items: center;
+      min-height: 180px;
+    }
+    .loading-row.compact {
+      min-height: 80px;
+    }
+    .loading-row span {
+      width: 28px;
+      height: 28px;
+      border: 3px solid #cbd5e1;
+      border-top-color: #062c55;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (max-width: 1280px) {
+      .ops-workspace {
+        grid-template-columns: 1fr;
+      }
+      .assignment-panel {
+        position: static;
+        max-height: none;
+      }
+    }
+    @media (max-width: 900px) {
+      .ops-filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .filter-actions {
+        justify-content: flex-start;
+      }
+    }
+    @media (max-width: 640px) {
+      .ops-page {
+        padding: 18px 12px 76px;
+      }
+      .ops-header,
+      .ops-filters {
+        grid-template-columns: 1fr;
+        display: grid;
+      }
+      .room-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+  `],
+})
+export class FrontOfficeArrivalsPageComponent implements OnInit {
+  private readonly route = inject(ActivatedRoute);
+  private readonly checkInApi = inject(CheckInService);
+  private readonly rateInventoryApi = inject(RateInventoryService);
+
+  mode: ArrivalMode = 'check-in';
+  hotels: RateInventoryLookup[] = [];
+  arrivals: ArrivalBooking[] = [];
+  selectedBooking: ArrivalBooking | null = null;
+  assignmentOptions: RoomAssignmentOptions | null = null;
+  selectedLineId = '';
+  selectedRoomId = '';
+  overrideHousekeeping = false;
+  guestDocumentsVerified = false;
+  remarks = '';
+  filters = {
+    hotelId: '',
+    date: toDateInput(new Date()),
+    status: 'Confirmed',
+    search: '',
+  };
+  loading = false;
+  optionsLoading = false;
+  actionLoading = false;
+  errorMessage = '';
+  successMessage = '';
+
+  ngOnInit() {
+    this.route.data.subscribe(data => {
+      this.mode = data['mode'] === 'assignment' ? 'assignment' : 'check-in';
+      this.filters.status = this.mode === 'assignment' ? '' : 'Confirmed';
+      this.loadInitialData();
+    });
+  }
+
+  pageTitle() {
+    return this.mode === 'assignment' ? 'Room Assignment' : 'Check-in';
+  }
+
+  pageSubtitle() {
+    return this.mode === 'assignment'
+      ? 'Assign physical rooms to confirmed reservations before arrival.'
+      : 'Review arrivals, verify room readiness, and complete guest check-in.';
+  }
+
+  loadInitialData() {
+    this.loading = true;
+    forkJoin({
+      hotels: this.rateInventoryApi.listHotels(),
+      arrivals: this.checkInApi.arrivals({ ...this.filters, mode: this.mode }),
+    }).subscribe({
+      next: result => {
+        this.hotels = result.hotels;
+        this.arrivals = result.arrivals;
+        this.loading = false;
+      },
+      error: error => {
+        this.errorMessage = this.apiMessage(error, 'Unable to load arrivals.');
+        this.loading = false;
+      },
+    });
+  }
+
+  loadArrivals() {
+    this.clearMessages();
+    this.loading = true;
+    this.checkInApi.arrivals({ ...this.filters, mode: this.mode }).subscribe({
+      next: arrivals => {
+        this.arrivals = arrivals;
+        this.loading = false;
+        if (this.selectedBooking && !arrivals.some(item => item.bookingId === this.selectedBooking?.bookingId)) {
+          this.selectedBooking = null;
+          this.assignmentOptions = null;
+        }
+      },
+      error: error => {
+        this.errorMessage = this.apiMessage(error, 'Unable to load arrivals.');
+        this.loading = false;
+      },
+    });
+  }
+
+  resetFilters() {
+    this.filters = {
+      hotelId: '',
+      date: toDateInput(new Date()),
+      status: this.mode === 'assignment' ? '' : 'Confirmed',
+      search: '',
+    };
+    this.loadArrivals();
+  }
+
+  selectBooking(booking: ArrivalBooking) {
+    this.selectedBooking = booking;
+    this.loadAssignmentOptions();
+  }
+
+  loadAssignmentOptions() {
+    if (!this.selectedBooking) return;
+    this.clearMessages();
+    this.optionsLoading = true;
+    this.checkInApi.roomAssignmentOptions(this.selectedBooking.bookingId).subscribe({
+      next: options => {
+        this.assignmentOptions = options;
+        this.selectedBooking = options.booking;
+        this.selectedLineId = options.roomLines[0]?.bookingRoomLineId || '';
+        this.selectedRoomId = '';
+        this.optionsLoading = false;
+      },
+      error: error => {
+        this.errorMessage = this.apiMessage(error, 'Unable to load room assignment options.');
+        this.optionsLoading = false;
+      },
+    });
+  }
+
+  selectLine(line: BookingRoomLineAssignment) {
+    this.selectedLineId = line.bookingRoomLineId;
+    this.selectedRoomId = '';
+  }
+
+  selectRoom(room: AssignableRoom) {
+    if (!room.isEligible && !this.overrideHousekeeping) return;
+    this.selectedRoomId = room.roomId;
+  }
+
+  assignRoom() {
+    if (!this.selectedBooking || !this.selectedLineId || !this.selectedRoomId) return;
+    this.clearMessages();
+    this.actionLoading = true;
+    this.checkInApi.assignRoom(this.selectedBooking.bookingId, {
+      bookingRoomLineId: this.selectedLineId,
+      roomId: this.selectedRoomId,
+      replaceExistingAssignment: true,
+      overrideHousekeeping: this.overrideHousekeeping,
+      remarks: this.remarks,
+    }).subscribe({
+      next: response => {
+        this.successMessage = response.message || `Room ${response.roomNumber} assigned.`;
+        this.actionLoading = false;
+        this.loadAssignmentOptions();
+        this.loadArrivals();
+      },
+      error: error => {
+        this.errorMessage = this.apiMessage(error, 'Room could not be assigned.');
+        this.actionLoading = false;
+      },
+    });
+  }
+
+  completeCheckIn() {
+    if (!this.selectedBooking) return;
+    this.clearMessages();
+    this.actionLoading = true;
+    this.checkInApi.checkIn(this.selectedBooking.bookingId, {
+      bookingRoomLineId: this.selectedLineId || null,
+      roomId: this.selectedRoomId || null,
+      guestDocumentsVerified: this.guestDocumentsVerified,
+      overrideHousekeeping: this.overrideHousekeeping,
+      remarks: this.remarks,
+    }).subscribe({
+      next: response => {
+        this.successMessage = response.message || `Booking ${response.bookingNumber} checked in.`;
+        this.actionLoading = false;
+        this.loadAssignmentOptions();
+        this.loadArrivals();
+      },
+      error: error => {
+        this.errorMessage = this.apiMessage(error, 'Check-in could not be completed.');
+        this.actionLoading = false;
+      },
+    });
+  }
+
+  selectedLine() {
+    return this.assignmentOptions?.roomLines.find(line => line.bookingRoomLineId === this.selectedLineId) || null;
+  }
+
+  roomsForSelectedLine() {
+    const line = this.selectedLine();
+    if (!line || !this.assignmentOptions) return [];
+    return this.assignmentOptions.rooms.filter(room => room.roomTypeId === line.roomTypeId);
+  }
+
+  canAssignRoom() {
+    return Boolean(this.selectedBooking && this.selectedLineId && this.selectedRoomId);
+  }
+
+  canCheckIn() {
+    if (!this.selectedBooking || this.selectedBooking.bookingStatus !== 'Confirmed') return false;
+    const assigned = this.assignmentOptions?.booking.assignedRooms ?? this.selectedBooking.assignedRooms;
+    const required = this.assignmentOptions?.booking.requiredRooms ?? this.selectedBooking.requiredRooms;
+    return assigned >= required || Boolean(this.selectedRoomId);
+  }
+
+  readyCount() {
+    return this.arrivals.filter(booking => this.isReady(booking)).length;
+  }
+
+  isReady(booking: ArrivalBooking) {
+    return booking.bookingStatus === 'Confirmed' && booking.assignedRooms >= booking.requiredRooms;
+  }
+
+  money(value: number) {
+    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(value ?? 0);
+  }
+
+  private clearMessages() {
+    this.errorMessage = '';
+    this.successMessage = '';
+  }
+
+  private apiMessage(error: unknown, fallback: string) {
+    const response = error as { error?: { message?: string; detail?: string; title?: string; errors?: Record<string, string[] | string> } };
+    const body = response.error;
+    const errors = body?.errors
+      ? Object.values(body.errors).flat().filter(Boolean)
+      : [];
+    return errors[0]?.toString() || body?.message || body?.detail || body?.title || fallback;
+  }
+}
+
+function toDateInput(date: Date) {
+  return date.toISOString().slice(0, 10);
+}

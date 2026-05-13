@@ -1,0 +1,184 @@
+export type WalkInBookingAction = 'SaveAsReservation' | 'ConfirmBooking' | 'ConfirmAndCheckIn';
+export type WalkInPaymentOption = 'PayNow' | 'PayAtHotel' | 'NoPayment';
+export type WalkInPaymentMode = 'Cash' | 'Card' | 'UPI' | 'BankTransfer' | 'PaymentGateway' | 'PayAtHotel';
+
+export interface WalkInAvailabilityRequest {
+  hotelId: string;
+  checkInDate: string;
+  checkoutDate: string;
+  adults: number;
+  children: number;
+  infants: number;
+  roomTypeId: string;
+  ratePlanId: string;
+}
+
+export interface WalkInAvailabilityResponse {
+  hotelId: string;
+  checkInDate: string;
+  checkoutDate: string;
+  nights: number;
+  roomTypeId: string;
+  ratePlanId: string;
+  availableRooms: WalkInAssignableRoom[];
+  message: string;
+}
+
+export interface WalkInAssignableRoom {
+  roomId: string;
+  roomTypeId: string;
+  roomNumber: string;
+  roomDisplayName: string;
+  roomTypeName: string;
+  floorName?: string | null;
+  buildingName?: string | null;
+  occupancyStatus: string;
+  housekeepingStatus: string;
+  maintenanceStatus: string;
+  operationalStatus: string;
+  isAvailableForBooking: boolean;
+}
+
+export interface WalkInQuoteRequest {
+  hotelId: string;
+  checkInDate: string;
+  checkoutDate: string;
+  adults: number;
+  children: number;
+  infants: number;
+  roomTypeId: string;
+  ratePlanId: string;
+  extraBedRequired: boolean;
+  extraBedCount: number;
+  paymentOption: WalkInPaymentOption;
+}
+
+export interface WalkInQuoteResponse {
+  quoteId: string;
+  currencyCode: string;
+  roomCharges: number;
+  extraAdultCharge: number;
+  extraChildCharge: number;
+  extraBedCharge: number;
+  discount: number;
+  tax: number;
+  grandTotal: number;
+  advanceRequired: number;
+  paidAmount: number;
+  balanceAmount: number;
+  dailyRates: WalkInDailyRate[];
+}
+
+export interface WalkInDailyRate {
+  stayDate: string;
+  roomRate: number;
+  taxAmount: number;
+  totalAmount: number;
+}
+
+export interface WalkInBookingRequest {
+  hotelId: string;
+  quoteId?: string | null;
+  bookingType: 'WalkIn';
+  bookingSourceId: number;
+  checkInDate: string;
+  checkInTime?: string | null;
+  checkoutDate: string;
+  adults: number;
+  children: number;
+  infants: number;
+  roomTypeId: string;
+  ratePlanId: string;
+  roomId?: string | null;
+  extraBedRequired: boolean;
+  extraBedCount: number;
+  guest: WalkInGuestInput;
+  payment: WalkInPaymentInput;
+  vehicleNumber?: string | null;
+  specialRequest?: string | null;
+  action: WalkInBookingAction;
+}
+
+export interface WalkInGuestInput {
+  customerId?: string | null;
+  guestId?: string | null;
+  customerTypeId: number;
+  guestTypeId: number;
+  guestCategoryId?: number | null;
+  firstName: string;
+  lastName?: string | null;
+  mobileNumber: string;
+  email?: string | null;
+  gender?: string | null;
+  dateOfBirth?: string | null;
+  nationality?: string | null;
+  addressLine?: string | null;
+  city?: string | null;
+  state?: string | null;
+  country?: string | null;
+  postalCode?: string | null;
+  documentTypeId?: number | null;
+  documentNumber?: string | null;
+  documentFileName?: string | null;
+  documentFileUrl?: string | null;
+  remarks?: string | null;
+}
+
+export interface WalkInPaymentInput {
+  paymentOption: WalkInPaymentOption;
+  paymentMethodId?: number | null;
+  paymentMode: WalkInPaymentMode;
+  paymentAmount: number;
+  depositAmount: number;
+  transactionReference?: string | null;
+  remarks?: string | null;
+}
+
+export interface WalkInBookingResponse {
+  bookingId: string;
+  bookingNumber: string;
+  hotelId: string;
+  guestId: string;
+  customerId: string;
+  roomId?: string | null;
+  roomNumber?: string | null;
+  guestName: string;
+  checkInDate: string;
+  checkoutDate: string;
+  nights: number;
+  currencyCode: string;
+  grandTotal: number;
+  paidAmount: number;
+  balanceAmount: number;
+  paymentStatus: string;
+  bookingStatus: string;
+  viewUrl: string;
+  message: string;
+}
+
+export interface WalkInGuestSearchResult {
+  customerId?: string | null;
+  guestId: string;
+  firstName: string;
+  lastName?: string | null;
+  mobileNumber?: string | null;
+  email?: string | null;
+  gender?: string | null;
+  dateOfBirth?: string | null;
+  nationality?: string | null;
+  addressLine?: string | null;
+  city?: string | null;
+  state?: string | null;
+  country?: string | null;
+  postalCode?: string | null;
+  isBlacklisted: boolean;
+  blacklistReason?: string | null;
+  documents: WalkInGuestDocumentSummary[];
+}
+
+export interface WalkInGuestDocumentSummary {
+  id: string;
+  documentTypeId: number;
+  maskedDocumentNumber: string;
+  status: string;
+}

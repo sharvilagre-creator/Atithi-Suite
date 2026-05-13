@@ -418,6 +418,18 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_Hotel_Status' AND object_id = OBJECT_ID(N'dbo.Bookings'))
     CREATE INDEX IX_Bookings_Hotel_Status ON dbo.Bookings (HotelId, BookingStatus, PaymentStatus, IsDeleted);
 GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_Source' AND object_id = OBJECT_ID(N'dbo.Bookings'))
+   AND COL_LENGTH('dbo.Bookings', 'BookingSourceId') IS NOT NULL
+    CREATE INDEX IX_Bookings_Source ON dbo.Bookings (HotelId, BookingSourceId, BookingStatus);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_CustomerId' AND object_id = OBJECT_ID(N'dbo.Bookings'))
+   AND COL_LENGTH('dbo.Bookings', 'CustomerId') IS NOT NULL
+    CREATE INDEX IX_Bookings_CustomerId ON dbo.Bookings (CustomerId);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_PrimaryGuestId' AND object_id = OBJECT_ID(N'dbo.Bookings'))
+   AND COL_LENGTH('dbo.Bookings', 'PrimaryGuestId') IS NOT NULL
+    CREATE INDEX IX_Bookings_PrimaryGuestId ON dbo.Bookings (PrimaryGuestId);
+GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_PlannerOverlap' AND object_id = OBJECT_ID(N'dbo.Bookings'))
     CREATE INDEX IX_Bookings_PlannerOverlap ON dbo.Bookings (HotelId, CheckInDate, CheckOutDate, BookingStatus) WHERE IsDeleted = 0;
 GO
@@ -641,6 +653,9 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_BookingGuests_OnePrimaryGuest' AND object_id = OBJECT_ID(N'dbo.BookingGuests'))
     CREATE UNIQUE INDEX UX_BookingGuests_OnePrimaryGuest ON dbo.BookingGuests (BookingId) WHERE IsPrimaryGuest = 1 AND Status <> 'Cancelled';
 GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingGuests_BookingId' AND object_id = OBJECT_ID(N'dbo.BookingGuests'))
+    CREATE INDEX IX_BookingGuests_BookingId ON dbo.BookingGuests (BookingId, Status);
+GO
 
 IF OBJECT_ID(N'dbo.BookingPayments', N'U') IS NULL
 BEGIN
@@ -717,6 +732,9 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_BookingPayments_Hotel_ReceiptNumber' AND object_id = OBJECT_ID(N'dbo.BookingPayments'))
     CREATE UNIQUE INDEX UX_BookingPayments_Hotel_ReceiptNumber ON dbo.BookingPayments (HotelId, ReceiptNumber) WHERE ReceiptNumber IS NOT NULL;
 GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingPayments_BookingId' AND object_id = OBJECT_ID(N'dbo.BookingPayments'))
+    CREATE INDEX IX_BookingPayments_BookingId ON dbo.BookingPayments (BookingId, PaymentStatus);
+GO
 
 IF OBJECT_ID(N'dbo.BookingStatusHistories', N'U') IS NULL
 BEGIN
@@ -767,4 +785,3 @@ BEGIN
         CREATE INDEX IX_HotelNumberSequences_Hotel_Status ON dbo.HotelNumberSequences (HotelId, Status);
 END
 GO
-

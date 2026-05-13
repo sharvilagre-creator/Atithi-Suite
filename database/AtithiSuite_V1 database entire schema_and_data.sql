@@ -6692,6 +6692,32 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingStatusHistorie
     CREATE INDEX IX_BookingStatusHistories_BookingId ON dbo.BookingStatusHistories (BookingId, ChangedOnUtc);
 GO
 
+IF OBJECT_ID(N'dbo.Bookings', N'U') IS NOT NULL
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_Source' AND object_id = OBJECT_ID(N'dbo.Bookings'))
+       AND COL_LENGTH('dbo.Bookings', 'BookingSourceId') IS NOT NULL
+        CREATE INDEX IX_Bookings_Source ON dbo.Bookings (HotelId, BookingSourceId, BookingStatus);
+
+    IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_CustomerId' AND object_id = OBJECT_ID(N'dbo.Bookings'))
+       AND COL_LENGTH('dbo.Bookings', 'CustomerId') IS NOT NULL
+        CREATE INDEX IX_Bookings_CustomerId ON dbo.Bookings (CustomerId);
+
+    IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_PrimaryGuestId' AND object_id = OBJECT_ID(N'dbo.Bookings'))
+       AND COL_LENGTH('dbo.Bookings', 'PrimaryGuestId') IS NOT NULL
+        CREATE INDEX IX_Bookings_PrimaryGuestId ON dbo.Bookings (PrimaryGuestId);
+END
+GO
+
+IF OBJECT_ID(N'dbo.BookingGuests', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingGuests_BookingId' AND object_id = OBJECT_ID(N'dbo.BookingGuests'))
+    CREATE INDEX IX_BookingGuests_BookingId ON dbo.BookingGuests (BookingId, Status);
+GO
+
+IF OBJECT_ID(N'dbo.BookingPayments', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingPayments_BookingId' AND object_id = OBJECT_ID(N'dbo.BookingPayments'))
+    CREATE INDEX IX_BookingPayments_BookingId ON dbo.BookingPayments (BookingId, PaymentStatus);
+GO
+
 IF OBJECT_ID(N'dbo.RoomInventories', N'U') IS NOT NULL
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_RoomInventories_Hotel_RoomType_Date' AND object_id = OBJECT_ID(N'dbo.RoomInventories'))

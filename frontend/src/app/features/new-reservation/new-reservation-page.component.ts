@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
 import { catchError, forkJoin, map, Observable, of } from 'rxjs';
 
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
@@ -1041,24 +1042,6 @@ function tomorrowIso(): string {
                     <p>{{ quote?.noShowPolicy?.summary || 'Hotel default no-show policy will apply.' }}</p>
                   </div>
                 </div>
-
-                <div class="final-actions">
-                  <button type="button" class="secondary-btn" (click)="createReservationAction('SaveDraft')" [disabled]="isLoading">
-                    Save as Draft
-                  </button>
-                  <button type="button" class="secondary-btn" (click)="createReservationAction('HoldBooking')" [disabled]="isLoading">
-                    Hold Booking
-                  </button>
-                  <button type="button" class="primary-btn" (click)="createReservationAction('ConfirmBooking')" [disabled]="isLoading">
-                    Confirm Booking
-                  </button>
-                  <button type="button" class="primary-btn alt" (click)="prepareCheckInConfirm()" [disabled]="isLoading">
-                    Confirm & Check-in
-                  </button>
-                  <button type="button" class="danger-btn" (click)="cancelReservation()" [disabled]="isLoading">
-                    Cancel
-                  </button>
-                </div>
               </section>
             }
           }
@@ -1090,20 +1073,37 @@ function tomorrowIso(): string {
       </div>
 
       <footer class="wizard-footer">
-        <button type="button" class="secondary-btn" (click)="previousStep()" [disabled]="activeStep === 0 || isLoading">Back</button>
-        <div class="footer-actions">
-          <button type="button" class="secondary-btn" (click)="createReservationAction('SaveDraft')" [disabled]="isLoading">
-            Save Draft
-          </button>
-          @if (activeStep < steps.length - 1) {
-            <button type="button" class="primary-btn" (click)="nextStep()" [disabled]="isLoading">Next</button>
-          } @else {
-            <button type="button" class="primary-btn" (click)="createReservationAction('ConfirmBooking')" [disabled]="isLoading">
-              Confirm
+        @if (createdReservation) {
+          <div class="footer-actions">
+            <button type="button" class="secondary-btn" (click)="startNewReservation()" [disabled]="isLoading">
+              New Reservation
             </button>
-          }
-          <button type="button" class="danger-btn" (click)="cancelReservation()" [disabled]="isLoading">Cancel</button>
-        </div>
+            <button type="button" class="primary-btn" (click)="openBookingList()" [disabled]="isLoading">
+              Booking List
+            </button>
+          </div>
+        } @else {
+          <button type="button" class="secondary-btn" (click)="previousStep()" [disabled]="activeStep === 0 || isLoading">Back</button>
+          <div class="footer-actions">
+            <button type="button" class="secondary-btn" (click)="createReservationAction('SaveDraft')" [disabled]="isLoading">
+              Save Draft
+            </button>
+            @if (activeStep < steps.length - 1) {
+              <button type="button" class="primary-btn" (click)="nextStep()" [disabled]="isLoading">Next</button>
+            } @else {
+              <button type="button" class="secondary-btn" (click)="createReservationAction('HoldBooking')" [disabled]="isLoading">
+                Hold Booking
+              </button>
+              <button type="button" class="primary-btn" (click)="createReservationAction('ConfirmBooking')" [disabled]="isLoading">
+                Confirm Booking
+              </button>
+              <button type="button" class="primary-btn alt" (click)="prepareCheckInConfirm()" [disabled]="isLoading">
+                Confirm & Check-in
+              </button>
+            }
+            <button type="button" class="danger-btn" (click)="cancelReservation()" [disabled]="isLoading">Cancel</button>
+          </div>
+        }
       </footer>
     </section>
   `,
@@ -1409,12 +1409,16 @@ function tomorrowIso(): string {
 
       .button-row,
       .footer-actions,
-      .final-actions,
       .notification-row {
         display: flex;
         flex-wrap: wrap;
         gap: 8px;
         align-items: center;
+      }
+
+      .footer-actions {
+        justify-content: flex-end;
+        margin-left: auto;
       }
 
       button {
@@ -1762,10 +1766,10 @@ function tomorrowIso(): string {
 
         .button-row,
         .footer-actions,
-        .final-actions,
         .notification-row {
           align-items: stretch;
           flex-direction: column;
+          margin-left: 0;
         }
 
         button {
@@ -1785,6 +1789,8 @@ export class NewReservationPageComponent implements OnInit {
   private readonly guestCustomerApi = inject(GuestCustomerService);
   private readonly billingApi = inject(BillingPromotionsService);
   private readonly roomApi = inject(RoomApiService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   readonly steps: ReservationStep[] = [
     'Stay Details',
@@ -1886,6 +1892,10 @@ export class NewReservationPageComponent implements OnInit {
         ],
       };
       this.roomDraft = this.request.roomLines[0] ? { ...this.request.roomLines[0] } : this.emptyRoomLine();
+    }
+
+    if (!this.request.hotelId) {
+      this.request.hotelId = this.route.snapshot.queryParamMap.get('hotelId') || '';
     }
 
     this.loadLookups(this.request.hotelId || undefined);
@@ -2323,6 +2333,16 @@ export class NewReservationPageComponent implements OnInit {
     this.activeStep = 0;
     this.clearMessages();
     this.bookingTypeChanged();
+  }
+
+  startNewReservation(): void {
+    this.cancelReservation();
+  }
+
+  openBookingList(): void {
+    void this.router.navigate(['/admin/front-office/bookings'], {
+      queryParams: this.request.hotelId ? { hotelId: this.request.hotelId } : undefined,
+    });
   }
 
   visiblePaymentOptions(): PaymentOptionUi[] {

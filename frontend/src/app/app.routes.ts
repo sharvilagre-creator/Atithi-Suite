@@ -314,6 +314,60 @@ export const routes: Routes = [
             m => m.NewReservationPageComponent
           ),
       },
+      {
+        path: 'front-office/walk-in',
+        loadComponent: () =>
+          import('./features/walk-in-booking/walk-in-booking-page.component').then(
+            m => m.WalkInBookingPageComponent
+          ),
+      },
+      {
+        path: 'front-office-walk-in',
+        pathMatch: 'full',
+        redirectTo: 'front-office/walk-in',
+      },
+      {
+        path: 'front-office/bookings',
+        loadComponent: () =>
+          import('./features/booking-operations/booking-list-page.component').then(
+            m => m.BookingListPageComponent
+          ),
+      },
+      {
+        path: 'front-office-booking-list',
+        pathMatch: 'full',
+        redirectTo: 'front-office/bookings',
+      },
+      {
+        path: 'front-office/bookings/:bookingId/view',
+        loadComponent: () =>
+          import('./features/booking-operations/booking-detail-page.component').then(
+            m => m.BookingDetailPageComponent
+          ),
+      },
+      {
+        path: 'front-office/bookings/:bookingId/edit',
+        loadComponent: () =>
+          import('./features/booking-operations/booking-edit-page.component').then(
+            m => m.BookingEditPageComponent
+          ),
+      },
+      {
+        path: 'front-office-room-assignment',
+        data: { mode: 'assignment' },
+        loadComponent: () =>
+          import('./features/check-in/front-office-arrivals-page.component').then(
+            m => m.FrontOfficeArrivalsPageComponent
+          ),
+      },
+      {
+        path: 'front-office-check-in',
+        data: { mode: 'check-in' },
+        loadComponent: () =>
+          import('./features/check-in/front-office-arrivals-page.component').then(
+            m => m.FrontOfficeArrivalsPageComponent
+          ),
+      },
       ...ADMIN_FEATURES.map(feature => ({
         path: feature.path,
         data: { featurePath: feature.path },

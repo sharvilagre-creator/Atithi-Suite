@@ -19,6 +19,8 @@ public static class DependencyInjection
         this IServiceCollection services,
         IConfiguration config)
     {
+        DapperTypeHandlers.Register();
+
         // EF Core – standard CRUD
         services.AddDbContext<AppDbContext>(opt =>
             opt.UseSqlServer(config.GetConnectionString("Default")));
@@ -52,6 +54,7 @@ public static class DependencyInjection
         services.AddScoped<IRateInventoryRepository, RateInventoryRepository>();
         services.AddScoped<IAvailabilitySearchRepository, AvailabilitySearchRepository>();
         services.AddScoped<IBookingQuoteRepository, BookingQuoteRepository>();
+        services.AddScoped<IBookingOperationsRepository, BookingOperationsRepository>();
         services.AddScoped<INewReservationRepository, NewReservationRepository>();
         services.AddScoped<IWalkInBookingRepository, WalkInBookingRepository>();
         services.AddScoped<ICheckInRepository, CheckInRepository>();
