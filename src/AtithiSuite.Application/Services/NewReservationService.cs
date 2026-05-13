@@ -167,7 +167,6 @@ public sealed class NewReservationService : INewReservationService
             {
                 BookingId = result.BookingId,
                 BookingNumber = result.BookingNumber,
-                Status = result.Status,
                 BookingStatus = result.BookingStatus,
                 PaymentStatus = result.PaymentStatus,
                 AmountPaid = result.AmountPaid,
@@ -635,7 +634,6 @@ public sealed class NewReservationService : INewReservationService
             HotelId = result.HotelId,
             CustomerId = result.CustomerId,
             PrimaryGuestId = result.PrimaryGuestId,
-            Status = result.Status,
             BookingStatus = result.BookingStatus,
             PaymentStatus = result.PaymentStatus,
             CheckInDate = result.CheckInDate,

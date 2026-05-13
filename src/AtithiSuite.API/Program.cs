@@ -48,6 +48,8 @@ try
     builder.Services.AddScoped<IAvailabilitySearchService, AvailabilitySearchService>();
     builder.Services.AddScoped<IBookingQuoteService, BookingQuoteService>();
     builder.Services.AddScoped<INewReservationService, NewReservationService>();
+    builder.Services.AddScoped<IWalkInBookingService, WalkInBookingService>();
+    builder.Services.AddScoped<ICheckInService, CheckInService>();
     builder.Services.AddScoped<IBillingPromotionsService, BillingPromotionsService>();
     builder.Services.AddScoped<IRoomService, RoomService>();
     builder.Services.AddScoped<IRoomSetupService, RoomSetupService>();

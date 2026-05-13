@@ -79,7 +79,7 @@ public class BookingRepository : IBookingRepository
     {
         var booking = await _context.Bookings.FindAsync(bookingId);
         if (booking is null) return;
-        booking.Status = status;
+        booking.BookingStatus = status;
         await _context.SaveChangesAsync();
     }
 
@@ -93,7 +93,7 @@ public class BookingRepository : IBookingRepository
 
         if (booking is null) return;
 
-        booking.Status = status;
+        booking.BookingStatus = status;
 
         var roomIds = booking.BookingRooms.Select(br => br.RoomId).ToList();
         var rows = await _context.RoomAvailability
@@ -115,12 +115,12 @@ public class BookingRepository : IBookingRepository
 
         var bookings = await _context.Bookings
             .Include(b => b.BookingRooms)
-            .Where(b => b.Status == "Pending" && b.CreatedAt < olderThanUtc)
+            .Where(b => b.BookingStatus == "PendingPayment" && b.CreatedAt < olderThanUtc)
             .ToListAsync();
 
         foreach (var booking in bookings)
         {
-            booking.Status = "Cancelled";
+            booking.BookingStatus = "Cancelled";
 
             var roomIds = booking.BookingRooms.Select(br => br.RoomId).ToList();
             var rows = await _context.RoomAvailability

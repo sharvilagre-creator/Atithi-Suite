@@ -411,7 +411,7 @@ CREATE TABLE [dbo].[Bookings](
 	[UserId] [uniqueidentifier] NOT NULL,
 	[CheckInDate] [date] NOT NULL,
 	[CheckOutDate] [date] NOT NULL,
-	[Status] [nvarchar](20) NOT NULL,
+	[BookingStatus] [nvarchar](30) NOT NULL,
 	[BaseAmount] [decimal](18, 2) NOT NULL,
 	[GstAmount] [decimal](18, 2) NOT NULL,
 	[TotalAmount] [decimal](18, 2) NOT NULL,
@@ -2000,11 +2000,11 @@ INSERT [dbo].[BookingRoomLines] ([BookingRoomLineId], [BookingId], [HotelId], [R
 GO
 INSERT [dbo].[BookingRooms] ([BookingRoomId], [BookingId], [RoomId], [PricePerNight]) VALUES (N'd13299e3-9048-f111-805d-d46a6aaae202', N'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', N'aaaaaaaa-0000-0000-0000-000000001101', CAST(5500.00 AS Decimal(18, 2)))
 GO
-INSERT [dbo].[Bookings] ([BookingId], [HotelId], [UserId], [CheckInDate], [CheckOutDate], [Status], [BaseAmount], [GstAmount], [TotalAmount], [CreatedAt], [BookingNumber], [CustomerId], [CurrencyCode], [RoomCharges], [ExtraAdultAmount], [ExtraChildAmount], [ExtraBedAmount], [DiscountAmount], [TaxAmount], [GrandTotalAmount], [AdvanceRequiredAmount], [BalanceAmount], [AmountPaid], [ModifiedOnUtc]) VALUES (N'dc2efc72-0a37-44d1-9ab0-26143ac238dd', N'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', N'11111111-1111-1111-1111-111111111111', CAST(N'2026-05-10' AS Date), CAST(N'2026-05-11' AS Date), N'Confirmed', CAST(5500.00 AS Decimal(18, 2)), CAST(756.00 AS Decimal(18, 2)), CAST(7056.00 AS Decimal(18, 2)), CAST(N'2026-05-10T07:31:46.0838756' AS DateTime2), N'BK000101', N'2a833970-531a-4dd8-ac52-592e27fc5b74', N'INR', CAST(5500.00 AS Decimal(18, 2)), CAST(0.00 AS Decimal(18, 2)), CAST(800.00 AS Decimal(18, 2)), CAST(0.00 AS Decimal(18, 2)), CAST(0.00 AS Decimal(18, 2)), CAST(756.00 AS Decimal(18, 2)), CAST(7056.00 AS Decimal(18, 2)), CAST(1764.00 AS Decimal(18, 2)), CAST(6056.00 AS Decimal(18, 2)), CAST(1000.00 AS Decimal(18, 2)), CAST(N'2026-05-10T07:31:54.1773405' AS DateTime2))
+INSERT [dbo].[Bookings] ([BookingId], [HotelId], [UserId], [CheckInDate], [CheckOutDate], [BookingStatus], [BaseAmount], [GstAmount], [TotalAmount], [CreatedAt], [BookingNumber], [CustomerId], [CurrencyCode], [RoomCharges], [ExtraAdultAmount], [ExtraChildAmount], [ExtraBedAmount], [DiscountAmount], [TaxAmount], [GrandTotalAmount], [AdvanceRequiredAmount], [BalanceAmount], [AmountPaid], [ModifiedOnUtc]) VALUES (N'dc2efc72-0a37-44d1-9ab0-26143ac238dd', N'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', N'11111111-1111-1111-1111-111111111111', CAST(N'2026-05-10' AS Date), CAST(N'2026-05-11' AS Date), N'Confirmed', CAST(5500.00 AS Decimal(18, 2)), CAST(756.00 AS Decimal(18, 2)), CAST(7056.00 AS Decimal(18, 2)), CAST(N'2026-05-10T07:31:46.0838756' AS DateTime2), N'BK000101', N'2a833970-531a-4dd8-ac52-592e27fc5b74', N'INR', CAST(5500.00 AS Decimal(18, 2)), CAST(0.00 AS Decimal(18, 2)), CAST(800.00 AS Decimal(18, 2)), CAST(0.00 AS Decimal(18, 2)), CAST(0.00 AS Decimal(18, 2)), CAST(756.00 AS Decimal(18, 2)), CAST(7056.00 AS Decimal(18, 2)), CAST(1764.00 AS Decimal(18, 2)), CAST(6056.00 AS Decimal(18, 2)), CAST(1000.00 AS Decimal(18, 2)), CAST(N'2026-05-10T07:31:54.1773405' AS DateTime2))
 GO
-INSERT [dbo].[Bookings] ([BookingId], [HotelId], [UserId], [CheckInDate], [CheckOutDate], [Status], [BaseAmount], [GstAmount], [TotalAmount], [CreatedAt], [BookingNumber], [CustomerId], [CurrencyCode], [RoomCharges], [ExtraAdultAmount], [ExtraChildAmount], [ExtraBedAmount], [DiscountAmount], [TaxAmount], [GrandTotalAmount], [AdvanceRequiredAmount], [BalanceAmount], [AmountPaid], [ModifiedOnUtc]) VALUES (N'0e789079-c472-4866-852e-bb3468e3bf23', N'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', N'11111111-1111-1111-1111-111111111111', CAST(N'2026-05-10' AS Date), CAST(N'2026-05-12' AS Date), N'Confirmed', CAST(7000.00 AS Decimal(18, 2)), CAST(840.00 AS Decimal(18, 2)), CAST(7840.00 AS Decimal(18, 2)), CAST(N'2026-05-10T07:34:00.3379423' AS DateTime2), N'BK000102', N'2a833970-531a-4dd8-ac52-592e27fc5b74', N'INR', CAST(7000.00 AS Decimal(18, 2)), CAST(0.00 AS Decimal(18, 2)), CAST(0.00 AS Decimal(18, 2)), CAST(0.00 AS Decimal(18, 2)), CAST(0.00 AS Decimal(18, 2)), CAST(840.00 AS Decimal(18, 2)), CAST(7840.00 AS Decimal(18, 2)), CAST(1960.00 AS Decimal(18, 2)), CAST(7840.00 AS Decimal(18, 2)), CAST(0.00 AS Decimal(18, 2)), CAST(N'2026-05-10T07:34:02.3437367' AS DateTime2))
+INSERT [dbo].[Bookings] ([BookingId], [HotelId], [UserId], [CheckInDate], [CheckOutDate], [BookingStatus], [BaseAmount], [GstAmount], [TotalAmount], [CreatedAt], [BookingNumber], [CustomerId], [CurrencyCode], [RoomCharges], [ExtraAdultAmount], [ExtraChildAmount], [ExtraBedAmount], [DiscountAmount], [TaxAmount], [GrandTotalAmount], [AdvanceRequiredAmount], [BalanceAmount], [AmountPaid], [ModifiedOnUtc]) VALUES (N'0e789079-c472-4866-852e-bb3468e3bf23', N'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', N'11111111-1111-1111-1111-111111111111', CAST(N'2026-05-10' AS Date), CAST(N'2026-05-12' AS Date), N'Confirmed', CAST(7000.00 AS Decimal(18, 2)), CAST(840.00 AS Decimal(18, 2)), CAST(7840.00 AS Decimal(18, 2)), CAST(N'2026-05-10T07:34:00.3379423' AS DateTime2), N'BK000102', N'2a833970-531a-4dd8-ac52-592e27fc5b74', N'INR', CAST(7000.00 AS Decimal(18, 2)), CAST(0.00 AS Decimal(18, 2)), CAST(0.00 AS Decimal(18, 2)), CAST(0.00 AS Decimal(18, 2)), CAST(0.00 AS Decimal(18, 2)), CAST(840.00 AS Decimal(18, 2)), CAST(7840.00 AS Decimal(18, 2)), CAST(1960.00 AS Decimal(18, 2)), CAST(7840.00 AS Decimal(18, 2)), CAST(0.00 AS Decimal(18, 2)), CAST(N'2026-05-10T07:34:02.3437367' AS DateTime2))
 GO
-INSERT [dbo].[Bookings] ([BookingId], [HotelId], [UserId], [CheckInDate], [CheckOutDate], [Status], [BaseAmount], [GstAmount], [TotalAmount], [CreatedAt], [BookingNumber], [CustomerId], [CurrencyCode], [RoomCharges], [ExtraAdultAmount], [ExtraChildAmount], [ExtraBedAmount], [DiscountAmount], [TaxAmount], [GrandTotalAmount], [AdvanceRequiredAmount], [BalanceAmount], [AmountPaid], [ModifiedOnUtc]) VALUES (N'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', N'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', N'33333333-3333-3333-3333-333333333333', CAST(N'2026-04-25' AS Date), CAST(N'2026-04-27' AS Date), N'Completed', CAST(11000.00 AS Decimal(18, 2)), CAST(1320.00 AS Decimal(18, 2)), CAST(12320.00 AS Decimal(18, 2)), CAST(N'2026-05-05T14:44:16.9366922' AS DateTime2), NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, CAST(0.00 AS Decimal(18, 2)), NULL)
+INSERT [dbo].[Bookings] ([BookingId], [HotelId], [UserId], [CheckInDate], [CheckOutDate], [BookingStatus], [BaseAmount], [GstAmount], [TotalAmount], [CreatedAt], [BookingNumber], [CustomerId], [CurrencyCode], [RoomCharges], [ExtraAdultAmount], [ExtraChildAmount], [ExtraBedAmount], [DiscountAmount], [TaxAmount], [GrandTotalAmount], [AdvanceRequiredAmount], [BalanceAmount], [AmountPaid], [ModifiedOnUtc]) VALUES (N'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', N'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', N'33333333-3333-3333-3333-333333333333', CAST(N'2026-04-25' AS Date), CAST(N'2026-04-27' AS Date), N'CheckedOut', CAST(11000.00 AS Decimal(18, 2)), CAST(1320.00 AS Decimal(18, 2)), CAST(12320.00 AS Decimal(18, 2)), CAST(N'2026-05-05T14:44:16.9366922' AS DateTime2), NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, CAST(0.00 AS Decimal(18, 2)), NULL)
 GO
 SET IDENTITY_INSERT [dbo].[BookingSources] ON 
 GO
@@ -2030,13 +2030,13 @@ INSERT [dbo].[BookingSources] ([Id], [BookingSourceCode], [BookingSourceName], [
 GO
 SET IDENTITY_INSERT [dbo].[BookingSources] OFF
 GO
-INSERT [dbo].[BookingStatusHistories] ([BookingStatusHistoryId], [BookingId], [FromStatus], [ToStatus], [ChangedOnUtc], [ChangedBy], [Remarks]) VALUES (N'77ee970e-815c-40f3-993d-4a2f452b2c3a', N'0e789079-c472-4866-852e-bb3468e3bf23', N'Pending', N'Confirmed', CAST(N'2026-05-10T07:34:02.3457431' AS DateTime2), N'11111111-1111-1111-1111-111111111111', N'Confirmed from New Reservation')
+INSERT [dbo].[BookingStatusHistories] ([BookingStatusHistoryId], [BookingId], [FromStatus], [ToStatus], [ChangedOnUtc], [ChangedBy], [Remarks]) VALUES (N'77ee970e-815c-40f3-993d-4a2f452b2c3a', N'0e789079-c472-4866-852e-bb3468e3bf23', N'PendingPayment', N'Confirmed', CAST(N'2026-05-10T07:34:02.3457431' AS DateTime2), N'11111111-1111-1111-1111-111111111111', N'Confirmed from New Reservation')
 GO
-INSERT [dbo].[BookingStatusHistories] ([BookingStatusHistoryId], [BookingId], [FromStatus], [ToStatus], [ChangedOnUtc], [ChangedBy], [Remarks]) VALUES (N'857f20a2-d096-49ab-9c37-70df3db89988', N'dc2efc72-0a37-44d1-9ab0-26143ac238dd', NULL, N'Pending', CAST(N'2026-05-10T07:31:46.1255204' AS DateTime2), N'11111111-1111-1111-1111-111111111111', N'Reservation created')
+INSERT [dbo].[BookingStatusHistories] ([BookingStatusHistoryId], [BookingId], [FromStatus], [ToStatus], [ChangedOnUtc], [ChangedBy], [Remarks]) VALUES (N'857f20a2-d096-49ab-9c37-70df3db89988', N'dc2efc72-0a37-44d1-9ab0-26143ac238dd', NULL, N'PendingPayment', CAST(N'2026-05-10T07:31:46.1255204' AS DateTime2), N'11111111-1111-1111-1111-111111111111', N'Reservation created')
 GO
-INSERT [dbo].[BookingStatusHistories] ([BookingStatusHistoryId], [BookingId], [FromStatus], [ToStatus], [ChangedOnUtc], [ChangedBy], [Remarks]) VALUES (N'126acf53-401a-49ea-9dd4-da60e4c9c737', N'0e789079-c472-4866-852e-bb3468e3bf23', NULL, N'Pending', CAST(N'2026-05-10T07:34:00.3488733' AS DateTime2), N'11111111-1111-1111-1111-111111111111', N'Reservation created')
+INSERT [dbo].[BookingStatusHistories] ([BookingStatusHistoryId], [BookingId], [FromStatus], [ToStatus], [ChangedOnUtc], [ChangedBy], [Remarks]) VALUES (N'126acf53-401a-49ea-9dd4-da60e4c9c737', N'0e789079-c472-4866-852e-bb3468e3bf23', NULL, N'PendingPayment', CAST(N'2026-05-10T07:34:00.3488733' AS DateTime2), N'11111111-1111-1111-1111-111111111111', N'Reservation created')
 GO
-INSERT [dbo].[BookingStatusHistories] ([BookingStatusHistoryId], [BookingId], [FromStatus], [ToStatus], [ChangedOnUtc], [ChangedBy], [Remarks]) VALUES (N'fef77b7c-c977-4229-be0e-fd8a819ce7ea', N'dc2efc72-0a37-44d1-9ab0-26143ac238dd', N'Pending', N'Confirmed', CAST(N'2026-05-10T07:31:54.1840674' AS DateTime2), N'11111111-1111-1111-1111-111111111111', N'Confirmed from New Reservation')
+INSERT [dbo].[BookingStatusHistories] ([BookingStatusHistoryId], [BookingId], [FromStatus], [ToStatus], [ChangedOnUtc], [ChangedBy], [Remarks]) VALUES (N'fef77b7c-c977-4229-be0e-fd8a819ce7ea', N'dc2efc72-0a37-44d1-9ab0-26143ac238dd', N'PendingPayment', N'Confirmed', CAST(N'2026-05-10T07:31:54.1840674' AS DateTime2), N'11111111-1111-1111-1111-111111111111', N'Confirmed from New Reservation')
 GO
 SET IDENTITY_INSERT [dbo].[Buildings] ON 
 GO
@@ -3779,7 +3779,7 @@ GO
 CREATE NONCLUSTERED INDEX [IX_Bookings_HotelId] ON [dbo].[Bookings]
 (
 	[HotelId] ASC,
-	[Status] ASC,
+	[BookingStatus] ASC,
 	[CheckInDate] ASC
 )WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, SORT_IN_TEMPDB = OFF, DROP_EXISTING = OFF, ONLINE = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
 GO
@@ -4558,7 +4558,7 @@ ALTER TABLE [dbo].[BookingRooms] ADD  CONSTRAINT [DF_BookingRooms_BookingRoomId]
 GO
 ALTER TABLE [dbo].[Bookings] ADD  CONSTRAINT [DF_Bookings_BookingId]  DEFAULT (newsequentialid()) FOR [BookingId]
 GO
-ALTER TABLE [dbo].[Bookings] ADD  CONSTRAINT [DF_Bookings_Status]  DEFAULT ('Pending') FOR [Status]
+ALTER TABLE [dbo].[Bookings] ADD  CONSTRAINT [DF_Bookings_BookingStatus]  DEFAULT ('Draft') FOR [BookingStatus]
 GO
 ALTER TABLE [dbo].[Bookings] ADD  CONSTRAINT [DF_Bookings_CreatedAt]  DEFAULT (sysutcdatetime()) FOR [CreatedAt]
 GO
@@ -5590,9 +5590,9 @@ ALTER TABLE [dbo].[Bookings]  WITH CHECK ADD  CONSTRAINT [CK_Bookings_Dates] CHE
 GO
 ALTER TABLE [dbo].[Bookings] CHECK CONSTRAINT [CK_Bookings_Dates]
 GO
-ALTER TABLE [dbo].[Bookings]  WITH CHECK ADD  CONSTRAINT [CK_Bookings_Status] CHECK  (([Status]='Expired' OR [Status]='Failed' OR [Status]='NoShow' OR [Status]='CheckedOut' OR [Status]='CheckedIn' OR [Status]='Cancelled' OR [Status]='Confirmed' OR [Status]='Hold' OR [Status]='PendingPayment' OR [Status]='Draft' OR [Status]='Reserved' OR [Status]='Completed' OR [Status]='Pending'))
+ALTER TABLE [dbo].[Bookings]  WITH CHECK ADD  CONSTRAINT [CK_Bookings_BookingStatus] CHECK  (([BookingStatus]='Expired' OR [BookingStatus]='Failed' OR [BookingStatus]='NoShow' OR [BookingStatus]='CheckedOut' OR [BookingStatus]='CheckedIn' OR [BookingStatus]='Cancelled' OR [BookingStatus]='Confirmed' OR [BookingStatus]='Hold' OR [BookingStatus]='PendingPayment' OR [BookingStatus]='Draft'))
 GO
-ALTER TABLE [dbo].[Bookings] CHECK CONSTRAINT [CK_Bookings_Status]
+ALTER TABLE [dbo].[Bookings] CHECK CONSTRAINT [CK_Bookings_BookingStatus]
 GO
 ALTER TABLE [dbo].[BookingSources]  WITH CHECK ADD  CONSTRAINT [CK_BookingSources_SourceType] CHECK  (([SourceType]='Internal' OR [SourceType]='Corporate' OR [SourceType]='Agent' OR [SourceType]='OTA' OR [SourceType]='Direct'))
 GO
@@ -6279,8 +6279,27 @@ BEGIN
     IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_Bookings_Status' AND parent_object_id = OBJECT_ID(N'dbo.Bookings'))
         ALTER TABLE dbo.Bookings DROP CONSTRAINT CK_Bookings_Status;
 
-    ALTER TABLE dbo.Bookings WITH NOCHECK ADD CONSTRAINT CK_Bookings_Status CHECK (Status IN ('Pending','Reserved','Completed','Draft','PendingPayment','Hold','Confirmed','Cancelled','CheckedIn','CheckedOut','NoShow','Failed','Expired'));
+    IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_HotelId' AND object_id = OBJECT_ID(N'dbo.Bookings'))
+        DROP INDEX IX_Bookings_HotelId ON dbo.Bookings;
+
+    DECLARE @BookingsStatusDefaultConstraint sysname;
+    SELECT @BookingsStatusDefaultConstraint = dc.name
+    FROM sys.default_constraints dc
+    INNER JOIN sys.columns c ON c.default_object_id = dc.object_id
+    WHERE dc.parent_object_id = OBJECT_ID(N'dbo.Bookings')
+      AND c.name = N'Status';
+
+    IF @BookingsStatusDefaultConstraint IS NOT NULL
+        EXEC(N'ALTER TABLE dbo.Bookings DROP CONSTRAINT [' + @BookingsStatusDefaultConstraint + N']');
+
+    ALTER TABLE dbo.Bookings DROP COLUMN Status;
 END
+GO
+
+IF OBJECT_ID(N'dbo.Bookings', N'U') IS NOT NULL
+   AND COL_LENGTH('dbo.Bookings', 'BookingStatus') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_HotelId' AND object_id = OBJECT_ID(N'dbo.Bookings'))
+    CREATE INDEX IX_Bookings_HotelId ON dbo.Bookings (HotelId, BookingStatus, CheckInDate);
 GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_Bookings_Dates' AND parent_object_id = OBJECT_ID(N'dbo.Bookings'))
@@ -6410,6 +6429,72 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingRoomLines_Book
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingRoomLines_Hotel_RoomType' AND object_id = OBJECT_ID(N'dbo.BookingRoomLines'))
     CREATE INDEX IX_BookingRoomLines_Hotel_RoomType ON dbo.BookingRoomLines (HotelId, RoomTypeId, LineStatus);
+GO
+
+IF OBJECT_ID(N'dbo.BookingRoomAssignments', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.BookingRoomAssignments
+    (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_BookingRoomAssignments_Id DEFAULT NEWSEQUENTIALID(),
+        BookingId UNIQUEIDENTIFIER NOT NULL,
+        BookingRoomLineId UNIQUEIDENTIFIER NOT NULL,
+        HotelId UNIQUEIDENTIFIER NOT NULL,
+        RoomId UNIQUEIDENTIFIER NOT NULL,
+        GuestId UNIQUEIDENTIFIER NULL,
+        AssignedFromDate DATE NULL,
+        AssignedToDate DATE NULL,
+        AssignmentStatus NVARCHAR(20) NOT NULL CONSTRAINT DF_BookingRoomAssignments_Status DEFAULT 'Active',
+        AssignedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_BookingRoomAssignments_AssignedOnUtc DEFAULT SYSUTCDATETIME(),
+        AssignedBy UNIQUEIDENTIFIER NULL,
+        ReleasedOnUtc DATETIME2(7) NULL,
+        ReleasedBy UNIQUEIDENTIFIER NULL,
+        ReleaseReason NVARCHAR(250) NULL,
+        Remarks NVARCHAR(500) NULL,
+        CreatedBy UNIQUEIDENTIFIER NULL,
+        CreatedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_BookingRoomAssignments_CreatedOnUtc DEFAULT SYSUTCDATETIME(),
+        ModifiedBy UNIQUEIDENTIFIER NULL,
+        ModifiedOnUtc DATETIME2(7) NULL,
+        RowVersion ROWVERSION NOT NULL,
+        CONSTRAINT PK_BookingRoomAssignments PRIMARY KEY CLUSTERED (Id),
+        CONSTRAINT CK_BookingRoomAssignments_Status CHECK (AssignmentStatus IN ('Active','Assigned','CheckedIn','Changed','Released','CheckedOut','Cancelled'))
+    );
+END
+ELSE
+BEGIN
+    IF COL_LENGTH('dbo.BookingRoomAssignments', 'GuestId') IS NULL ALTER TABLE dbo.BookingRoomAssignments ADD GuestId UNIQUEIDENTIFIER NULL;
+    IF COL_LENGTH('dbo.BookingRoomAssignments', 'AssignedFromDate') IS NULL ALTER TABLE dbo.BookingRoomAssignments ADD AssignedFromDate DATE NULL;
+    IF COL_LENGTH('dbo.BookingRoomAssignments', 'AssignedToDate') IS NULL ALTER TABLE dbo.BookingRoomAssignments ADD AssignedToDate DATE NULL;
+    IF COL_LENGTH('dbo.BookingRoomAssignments', 'CreatedBy') IS NULL ALTER TABLE dbo.BookingRoomAssignments ADD CreatedBy UNIQUEIDENTIFIER NULL;
+    IF COL_LENGTH('dbo.BookingRoomAssignments', 'ModifiedBy') IS NULL ALTER TABLE dbo.BookingRoomAssignments ADD ModifiedBy UNIQUEIDENTIFIER NULL;
+    IF COL_LENGTH('dbo.BookingRoomAssignments', 'ModifiedOnUtc') IS NULL ALTER TABLE dbo.BookingRoomAssignments ADD ModifiedOnUtc DATETIME2(7) NULL;
+END
+GO
+DECLARE @BookingRoomAssignmentsStatusConstraint sysname;
+SELECT @BookingRoomAssignmentsStatusConstraint = cc.name
+FROM sys.check_constraints cc
+WHERE cc.parent_object_id = OBJECT_ID(N'dbo.BookingRoomAssignments')
+  AND cc.name = N'CK_BookingRoomAssignments_Status';
+
+IF @BookingRoomAssignmentsStatusConstraint IS NOT NULL
+    EXEC(N'ALTER TABLE dbo.BookingRoomAssignments DROP CONSTRAINT ' + QUOTENAME(@BookingRoomAssignmentsStatusConstraint));
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.check_constraints
+    WHERE parent_object_id = OBJECT_ID(N'dbo.BookingRoomAssignments')
+      AND name = N'CK_BookingRoomAssignments_Status'
+)
+    ALTER TABLE dbo.BookingRoomAssignments WITH NOCHECK
+    ADD CONSTRAINT CK_BookingRoomAssignments_Status CHECK (AssignmentStatus IN ('Active','Assigned','CheckedIn','Changed','Released','CheckedOut','Cancelled'));
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingRoomAssignments_Booking_Line' AND object_id = OBJECT_ID(N'dbo.BookingRoomAssignments'))
+    CREATE INDEX IX_BookingRoomAssignments_Booking_Line ON dbo.BookingRoomAssignments (BookingId, BookingRoomLineId, AssignmentStatus);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingRoomAssignments_Room_Active' AND object_id = OBJECT_ID(N'dbo.BookingRoomAssignments'))
+    CREATE INDEX IX_BookingRoomAssignments_Room_Active ON dbo.BookingRoomAssignments (RoomId, AssignmentStatus, BookingId);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingRoomAssignments_Room_Dates' AND object_id = OBJECT_ID(N'dbo.BookingRoomAssignments'))
+    CREATE INDEX IX_BookingRoomAssignments_Room_Dates ON dbo.BookingRoomAssignments (RoomId, AssignedFromDate, AssignedToDate, AssignmentStatus);
 GO
 
 IF OBJECT_ID(N'dbo.BookingDailyRates', N'U') IS NULL
@@ -6700,7 +6785,6 @@ CREATE OR ALTER PROCEDURE [dbo].[sp_CreateBooking]
     @CreatedBookingId UNIQUEIDENTIFIER OUTPUT,
     @BookingNumber NVARCHAR(50) OUTPUT,
     @CustomerIdOut UNIQUEIDENTIFIER OUTPUT,
-    @Status NVARCHAR(30) OUTPUT,
     @PrimaryGuestIdOut UNIQUEIDENTIFIER OUTPUT,
     @BookingStatusOut NVARCHAR(30) OUTPUT,
     @PaymentStatusOut NVARCHAR(30) OUTPUT,
@@ -6732,6 +6816,14 @@ BEGIN
     DECLARE @AllowPayAtHotel BIT = 1;
     DECLARE @AllowOnlinePayment BIT = 1;
     DECLARE @AllowPartialPayment BIT = 1;
+    DECLARE @AssignedRoomLineId UNIQUEIDENTIFIER = NULL;
+    DECLARE @AssignedGuestId UNIQUEIDENTIFIER = NULL;
+    DECLARE @AssignmentStatus NVARCHAR(20) = NULL;
+    DECLARE @PreviousOccupancyStatus NVARCHAR(30) = NULL;
+    DECLARE @PreviousHousekeepingStatus NVARCHAR(30) = NULL;
+    DECLARE @PreviousMaintenanceStatus NVARCHAR(30) = NULL;
+    DECLARE @PreviousOperationalStatus NVARCHAR(30) = NULL;
+    DECLARE @PreviousIsAvailableForBooking BIT = NULL;
 
     IF @Nights <= 0 THROW 51001, 'Check-out date must be after check-in date.', 1;
     IF @Adults <= 0 OR @Children < 0 OR @Infants < 0 OR @TotalRooms <= 0 THROW 51004, 'Invalid guest or room counts.', 1;
@@ -6903,6 +6995,60 @@ BEGIN
        )
         THROW 51029, 'A booking already exists for this source reference number.', 1;
 
+    IF @BookingStatus = 'CheckedIn' AND @AssignedRoomId IS NULL
+        THROW 51032, 'A physical room is required for walk-in check-in.', 1;
+
+    IF @AssignedRoomId IS NOT NULL AND OBJECT_ID(N'dbo.Rooms', N'U') IS NOT NULL
+    BEGIN
+        SELECT TOP (1)
+            @PreviousOccupancyStatus = r.OccupancyStatus,
+            @PreviousHousekeepingStatus = r.HousekeepingStatus,
+            @PreviousMaintenanceStatus = r.MaintenanceStatus,
+            @PreviousOperationalStatus = r.OperationalStatus,
+            @PreviousIsAvailableForBooking = r.IsAvailableForBooking
+        FROM dbo.Rooms r WITH (UPDLOCK, HOLDLOCK)
+        INNER JOIN @RoomLines rl ON rl.RoomTypeId = r.RoomTypeId
+        WHERE r.RoomId = @AssignedRoomId
+          AND r.HotelId = @HotelId
+          AND r.IsDeleted = 0;
+
+        IF @PreviousOperationalStatus IS NULL
+            THROW 51033, 'Selected room is not valid for this hotel and room type.', 1;
+
+        IF @PreviousOperationalStatus <> 'Active'
+           OR @PreviousOccupancyStatus <> 'Vacant'
+           OR @PreviousHousekeepingStatus NOT IN ('Clean', 'Inspected')
+           OR @PreviousMaintenanceStatus <> 'None'
+           OR COALESCE(@PreviousIsAvailableForBooking, 0) = 0
+            THROW 51033, 'Selected room is not physically assignable for walk-in check-in.', 1;
+
+        IF OBJECT_ID(N'dbo.BookingRoomAssignments', N'U') IS NOT NULL
+           AND EXISTS
+           (
+                SELECT 1
+                FROM dbo.BookingRoomAssignments bra WITH (UPDLOCK, HOLDLOCK)
+                WHERE bra.RoomId = @AssignedRoomId
+                  AND bra.AssignmentStatus IN ('Active', 'Assigned', 'CheckedIn')
+                  AND COALESCE(bra.AssignedFromDate, @CheckIn) < @CheckOut
+                  AND COALESCE(bra.AssignedToDate, @CheckOut) > @CheckIn
+           )
+            THROW 51034, 'Selected room is already assigned for the selected stay.', 1;
+
+        IF EXISTS
+           (
+                SELECT 1
+                FROM dbo.BookingRoomLines brl WITH (UPDLOCK, HOLDLOCK)
+                INNER JOIN dbo.Bookings b WITH (UPDLOCK, HOLDLOCK) ON b.BookingId = brl.BookingId
+                WHERE brl.RoomId = @AssignedRoomId
+                  AND brl.LineStatus = 'Active'
+                  AND b.BookingStatus IN ('Hold', 'Confirmed', 'CheckedIn')
+                  AND b.IsDeleted = 0
+                  AND b.CheckInDate < @CheckOut
+                  AND b.CheckOutDate > @CheckIn
+           )
+            THROW 51034, 'Selected room is already booked for the selected stay.', 1;
+    END
+
     IF @PromoCodeId IS NOT NULL
        AND OBJECT_ID(N'dbo.PromoCodes', N'U') IS NOT NULL
        AND NOT EXISTS
@@ -7023,7 +7169,7 @@ BEGIN
         INSERT INTO dbo.Bookings
             (BookingId, HotelId, UserId, CustomerId, PrimaryGuestId, BookingNumber,
              BookingType, BookingSourceId, CorporateCustomerId, TravelAgentId, SourceReferenceNumber,
-             CheckInDate, CheckOutDate, Status, BookingStatus, Adults, Children, Infants, TotalRooms,
+             CheckInDate, CheckOutDate, BookingStatus, Adults, Children, Infants, TotalRooms,
              BaseAmount, GstAmount, TotalAmount, CurrencyCode, RoomCharges, ExtraAdultAmount, ExtraChildAmount,
              ExtraBedAmount, DiscountAmount, TaxAmount, GrandTotalAmount, SubTotalAmount, AdvanceRequiredAmount,
              AmountPaid, PaidAmount, BalanceAmount, RefundDueAmount, PromoCodeId, PromoCode,
@@ -7033,7 +7179,7 @@ BEGIN
         VALUES
             (@BookingId, @HotelId, COALESCE(@ActorUserId, @CustomerId), @CustomerId, NULL, @BookingNumber,
              @BookingType, @BookingSourceId, @CorporateCustomerId, @TravelAgentId, @SourceReferenceNumber,
-             @CheckIn, @CheckOut, @BookingStatus, @BookingStatus, @Adults, @Children, @Infants, @TotalRooms,
+             @CheckIn, @CheckOut, @BookingStatus, @Adults, @Children, @Infants, @TotalRooms,
              @SubTotalAmount, @TaxAmount, @GrandTotalAmount, @CurrencyCode, @RoomCharges, @ExtraAdultAmount, @ExtraChildAmount,
              @ExtraBedAmount, @DiscountAmount, @TaxAmount, @GrandTotalAmount, @SubTotalAmount, @AdvanceRequiredAmount,
              @PaidAmount, @PaidAmount, @EffectiveBalanceAmount, 0, @PromoCodeId, @PromoCode,
@@ -7130,6 +7276,66 @@ BEGIN
         SET PrimaryGuestId = @PrimaryGuestId
         WHERE BookingId = @BookingId;
 
+        IF @AssignedRoomId IS NOT NULL AND @BookingStatus IN ('Confirmed', 'CheckedIn')
+        BEGIN
+            SELECT TOP (1) @AssignedRoomLineId = BookingRoomLineId
+            FROM @LineMap
+            ORDER BY LineNumber;
+
+            SET @AssignedGuestId = @PrimaryGuestId;
+            SET @AssignmentStatus = CASE WHEN @BookingStatus = 'CheckedIn' THEN 'CheckedIn' ELSE 'Assigned' END;
+
+            IF OBJECT_ID(N'dbo.BookingRoomAssignments', N'U') IS NOT NULL
+            BEGIN
+                INSERT INTO dbo.BookingRoomAssignments
+                    (Id, BookingId, BookingRoomLineId, HotelId, RoomId, GuestId,
+                     AssignedFromDate, AssignedToDate, AssignmentStatus, AssignedOnUtc, AssignedBy,
+                     Remarks, CreatedBy, CreatedOnUtc)
+                VALUES
+                    (NEWID(), @BookingId, @AssignedRoomLineId, @HotelId, @AssignedRoomId, @AssignedGuestId,
+                     @CheckIn, @CheckOut, @AssignmentStatus, @NowUtc, @ActorUserId,
+                     CASE WHEN @BookingStatus = 'CheckedIn' THEN 'Walk-in checked in' ELSE 'Walk-in room assigned' END,
+                     @ActorUserId, @NowUtc);
+            END
+
+            IF @BookingStatus = 'CheckedIn' AND OBJECT_ID(N'dbo.Rooms', N'U') IS NOT NULL
+            BEGIN
+                UPDATE dbo.Rooms WITH (UPDLOCK, HOLDLOCK)
+                SET OccupancyStatus = 'Occupied',
+                    ModifiedBy = @ActorUserId,
+                    ModifiedOnUtc = @NowUtc
+                WHERE RoomId = @AssignedRoomId
+                  AND HotelId = @HotelId
+                  AND OccupancyStatus = @PreviousOccupancyStatus
+                  AND HousekeepingStatus = @PreviousHousekeepingStatus
+                  AND MaintenanceStatus = @PreviousMaintenanceStatus
+                  AND OperationalStatus = @PreviousOperationalStatus
+                  AND IsAvailableForBooking = @PreviousIsAvailableForBooking
+                  AND IsDeleted = 0;
+
+                IF @@ROWCOUNT <> 1
+                    THROW 51034, 'Selected room status changed before check-in could be completed.', 1;
+
+                IF OBJECT_ID(N'dbo.RoomStatusHistory', N'U') IS NOT NULL
+                BEGIN
+                    INSERT INTO dbo.RoomStatusHistory
+                        (Id, RoomId, PreviousOccupancyStatus, NewOccupancyStatus,
+                         PreviousHousekeepingStatus, NewHousekeepingStatus,
+                         PreviousMaintenanceStatus, NewMaintenanceStatus,
+                         PreviousOperationalStatus, NewOperationalStatus,
+                         PreviousIsAvailableForBooking, NewIsAvailableForBooking,
+                         EffectiveFrom, EffectiveTo, Reason, OverrideAllowed, CreatedBy, CreatedOnUtc, CorrelationId)
+                    VALUES
+                        (NEWID(), @AssignedRoomId, @PreviousOccupancyStatus, 'Occupied',
+                         @PreviousHousekeepingStatus, @PreviousHousekeepingStatus,
+                         @PreviousMaintenanceStatus, @PreviousMaintenanceStatus,
+                         @PreviousOperationalStatus, @PreviousOperationalStatus,
+                         @PreviousIsAvailableForBooking, @PreviousIsAvailableForBooking,
+                         @CheckIn, @CheckOut, 'Walk-in check-in', 0, @ActorUserId, @NowUtc, CONVERT(NVARCHAR(50), @BookingId));
+                END
+            END
+        END
+
         INSERT INTO dbo.BookingPayments
             (BookingPaymentId, Id, BookingId, HotelId, PaymentMethodId, PaymentType, PaymentDirection,
              PaymentStatus, Amount, PaymentAmount, CurrencyCode, PaymentMode, ReceiptNumber,
@@ -7170,7 +7376,6 @@ BEGIN
 
         SET @CreatedBookingId = @BookingId;
         SET @CustomerIdOut = @CustomerId;
-        SET @Status = @BookingStatus;
         SET @PrimaryGuestIdOut = @PrimaryGuestId;
         SET @BookingStatusOut = @BookingStatus;
         SET @PaymentStatusOut = @PaymentStatus;

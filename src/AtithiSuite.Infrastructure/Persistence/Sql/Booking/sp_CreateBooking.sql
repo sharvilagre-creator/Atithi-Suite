@@ -1,4 +1,4 @@
-﻿USE [AtithiSuite]
+﻿USE [AtithiSuite_V1]
 GO
 SET ANSI_NULLS ON
 GO
@@ -342,7 +342,6 @@ CREATE OR ALTER PROCEDURE [dbo].[sp_CreateBooking]
     @CreatedBookingId UNIQUEIDENTIFIER OUTPUT,
     @BookingNumber NVARCHAR(50) OUTPUT,
     @CustomerIdOut UNIQUEIDENTIFIER OUTPUT,
-    @Status NVARCHAR(30) OUTPUT,
     @PrimaryGuestIdOut UNIQUEIDENTIFIER OUTPUT,
     @BookingStatusOut NVARCHAR(30) OUTPUT,
     @PaymentStatusOut NVARCHAR(30) OUTPUT,
@@ -374,6 +373,14 @@ BEGIN
     DECLARE @AllowPayAtHotel BIT = 1;
     DECLARE @AllowOnlinePayment BIT = 1;
     DECLARE @AllowPartialPayment BIT = 1;
+    DECLARE @AssignedRoomLineId UNIQUEIDENTIFIER = NULL;
+    DECLARE @AssignedGuestId UNIQUEIDENTIFIER = NULL;
+    DECLARE @AssignmentStatus NVARCHAR(20) = NULL;
+    DECLARE @PreviousOccupancyStatus NVARCHAR(30) = NULL;
+    DECLARE @PreviousHousekeepingStatus NVARCHAR(30) = NULL;
+    DECLARE @PreviousMaintenanceStatus NVARCHAR(30) = NULL;
+    DECLARE @PreviousOperationalStatus NVARCHAR(30) = NULL;
+    DECLARE @PreviousIsAvailableForBooking BIT = NULL;
 
     IF @Nights <= 0 THROW 51001, 'Check-out date must be after check-in date.', 1;
     IF @Adults <= 0 OR @Children < 0 OR @Infants < 0 OR @TotalRooms <= 0 THROW 51004, 'Invalid guest or room counts.', 1;
@@ -545,6 +552,60 @@ BEGIN
        )
         THROW 51029, 'A booking already exists for this source reference number.', 1;
 
+    IF @BookingStatus = 'CheckedIn' AND @AssignedRoomId IS NULL
+        THROW 51032, 'A physical room is required for walk-in check-in.', 1;
+
+    IF @AssignedRoomId IS NOT NULL AND OBJECT_ID(N'dbo.Rooms', N'U') IS NOT NULL
+    BEGIN
+        SELECT TOP (1)
+            @PreviousOccupancyStatus = r.OccupancyStatus,
+            @PreviousHousekeepingStatus = r.HousekeepingStatus,
+            @PreviousMaintenanceStatus = r.MaintenanceStatus,
+            @PreviousOperationalStatus = r.OperationalStatus,
+            @PreviousIsAvailableForBooking = r.IsAvailableForBooking
+        FROM dbo.Rooms r WITH (UPDLOCK, HOLDLOCK)
+        INNER JOIN @RoomLines rl ON rl.RoomTypeId = r.RoomTypeId
+        WHERE r.RoomId = @AssignedRoomId
+          AND r.HotelId = @HotelId
+          AND r.IsDeleted = 0;
+
+        IF @PreviousOperationalStatus IS NULL
+            THROW 51033, 'Selected room is not valid for this hotel and room type.', 1;
+
+        IF @PreviousOperationalStatus <> 'Active'
+           OR @PreviousOccupancyStatus <> 'Vacant'
+           OR @PreviousHousekeepingStatus NOT IN ('Clean', 'Inspected')
+           OR @PreviousMaintenanceStatus <> 'None'
+           OR COALESCE(@PreviousIsAvailableForBooking, 0) = 0
+            THROW 51033, 'Selected room is not physically assignable for walk-in check-in.', 1;
+
+        IF OBJECT_ID(N'dbo.BookingRoomAssignments', N'U') IS NOT NULL
+           AND EXISTS
+           (
+                SELECT 1
+                FROM dbo.BookingRoomAssignments bra WITH (UPDLOCK, HOLDLOCK)
+                WHERE bra.RoomId = @AssignedRoomId
+                  AND bra.AssignmentStatus IN ('Active', 'Assigned', 'CheckedIn')
+                  AND COALESCE(bra.AssignedFromDate, @CheckIn) < @CheckOut
+                  AND COALESCE(bra.AssignedToDate, @CheckOut) > @CheckIn
+           )
+            THROW 51034, 'Selected room is already assigned for the selected stay.', 1;
+
+        IF EXISTS
+           (
+                SELECT 1
+                FROM dbo.BookingRoomLines brl WITH (UPDLOCK, HOLDLOCK)
+                INNER JOIN dbo.Bookings b WITH (UPDLOCK, HOLDLOCK) ON b.BookingId = brl.BookingId
+                WHERE brl.RoomId = @AssignedRoomId
+                  AND brl.LineStatus = 'Active'
+                  AND b.BookingStatus IN ('Hold', 'Confirmed', 'CheckedIn')
+                  AND b.IsDeleted = 0
+                  AND b.CheckInDate < @CheckOut
+                  AND b.CheckOutDate > @CheckIn
+           )
+            THROW 51034, 'Selected room is already booked for the selected stay.', 1;
+    END
+
     IF @PromoCodeId IS NOT NULL
        AND OBJECT_ID(N'dbo.PromoCodes', N'U') IS NOT NULL
        AND NOT EXISTS
@@ -665,7 +726,7 @@ BEGIN
         INSERT INTO dbo.Bookings
             (BookingId, HotelId, UserId, CustomerId, PrimaryGuestId, BookingNumber,
              BookingType, BookingSourceId, CorporateCustomerId, TravelAgentId, SourceReferenceNumber,
-             CheckInDate, CheckOutDate, Status, BookingStatus, Adults, Children, Infants, TotalRooms,
+             CheckInDate, CheckOutDate, BookingStatus, Adults, Children, Infants, TotalRooms,
              BaseAmount, GstAmount, TotalAmount, CurrencyCode, RoomCharges, ExtraAdultAmount, ExtraChildAmount,
              ExtraBedAmount, DiscountAmount, TaxAmount, GrandTotalAmount, SubTotalAmount, AdvanceRequiredAmount,
              AmountPaid, PaidAmount, BalanceAmount, RefundDueAmount, PromoCodeId, PromoCode,
@@ -675,7 +736,7 @@ BEGIN
         VALUES
             (@BookingId, @HotelId, COALESCE(@ActorUserId, @CustomerId), @CustomerId, NULL, @BookingNumber,
              @BookingType, @BookingSourceId, @CorporateCustomerId, @TravelAgentId, @SourceReferenceNumber,
-             @CheckIn, @CheckOut, @BookingStatus, @BookingStatus, @Adults, @Children, @Infants, @TotalRooms,
+             @CheckIn, @CheckOut, @BookingStatus, @Adults, @Children, @Infants, @TotalRooms,
              @SubTotalAmount, @TaxAmount, @GrandTotalAmount, @CurrencyCode, @RoomCharges, @ExtraAdultAmount, @ExtraChildAmount,
              @ExtraBedAmount, @DiscountAmount, @TaxAmount, @GrandTotalAmount, @SubTotalAmount, @AdvanceRequiredAmount,
              @PaidAmount, @PaidAmount, @EffectiveBalanceAmount, 0, @PromoCodeId, @PromoCode,
@@ -772,6 +833,66 @@ BEGIN
         SET PrimaryGuestId = @PrimaryGuestId
         WHERE BookingId = @BookingId;
 
+        IF @AssignedRoomId IS NOT NULL AND @BookingStatus IN ('Confirmed', 'CheckedIn')
+        BEGIN
+            SELECT TOP (1) @AssignedRoomLineId = BookingRoomLineId
+            FROM @LineMap
+            ORDER BY LineNumber;
+
+            SET @AssignedGuestId = @PrimaryGuestId;
+            SET @AssignmentStatus = CASE WHEN @BookingStatus = 'CheckedIn' THEN 'CheckedIn' ELSE 'Assigned' END;
+
+            IF OBJECT_ID(N'dbo.BookingRoomAssignments', N'U') IS NOT NULL
+            BEGIN
+                INSERT INTO dbo.BookingRoomAssignments
+                    (Id, BookingId, BookingRoomLineId, HotelId, RoomId, GuestId,
+                     AssignedFromDate, AssignedToDate, AssignmentStatus, AssignedOnUtc, AssignedBy,
+                     Remarks, CreatedBy, CreatedOnUtc)
+                VALUES
+                    (NEWID(), @BookingId, @AssignedRoomLineId, @HotelId, @AssignedRoomId, @AssignedGuestId,
+                     @CheckIn, @CheckOut, @AssignmentStatus, @NowUtc, @ActorUserId,
+                     CASE WHEN @BookingStatus = 'CheckedIn' THEN 'Walk-in checked in' ELSE 'Walk-in room assigned' END,
+                     @ActorUserId, @NowUtc);
+            END
+
+            IF @BookingStatus = 'CheckedIn' AND OBJECT_ID(N'dbo.Rooms', N'U') IS NOT NULL
+            BEGIN
+                UPDATE dbo.Rooms WITH (UPDLOCK, HOLDLOCK)
+                SET OccupancyStatus = 'Occupied',
+                    ModifiedBy = @ActorUserId,
+                    ModifiedOnUtc = @NowUtc
+                WHERE RoomId = @AssignedRoomId
+                  AND HotelId = @HotelId
+                  AND OccupancyStatus = @PreviousOccupancyStatus
+                  AND HousekeepingStatus = @PreviousHousekeepingStatus
+                  AND MaintenanceStatus = @PreviousMaintenanceStatus
+                  AND OperationalStatus = @PreviousOperationalStatus
+                  AND IsAvailableForBooking = @PreviousIsAvailableForBooking
+                  AND IsDeleted = 0;
+
+                IF @@ROWCOUNT <> 1
+                    THROW 51034, 'Selected room status changed before check-in could be completed.', 1;
+
+                IF OBJECT_ID(N'dbo.RoomStatusHistory', N'U') IS NOT NULL
+                BEGIN
+                    INSERT INTO dbo.RoomStatusHistory
+                        (Id, RoomId, PreviousOccupancyStatus, NewOccupancyStatus,
+                         PreviousHousekeepingStatus, NewHousekeepingStatus,
+                         PreviousMaintenanceStatus, NewMaintenanceStatus,
+                         PreviousOperationalStatus, NewOperationalStatus,
+                         PreviousIsAvailableForBooking, NewIsAvailableForBooking,
+                         EffectiveFrom, EffectiveTo, Reason, OverrideAllowed, CreatedBy, CreatedOnUtc, CorrelationId)
+                    VALUES
+                        (NEWID(), @AssignedRoomId, @PreviousOccupancyStatus, 'Occupied',
+                         @PreviousHousekeepingStatus, @PreviousHousekeepingStatus,
+                         @PreviousMaintenanceStatus, @PreviousMaintenanceStatus,
+                         @PreviousOperationalStatus, @PreviousOperationalStatus,
+                         @PreviousIsAvailableForBooking, @PreviousIsAvailableForBooking,
+                         @CheckIn, @CheckOut, 'Walk-in check-in', 0, @ActorUserId, @NowUtc, CONVERT(NVARCHAR(50), @BookingId));
+                END
+            END
+        END
+
         INSERT INTO dbo.BookingPayments
             (BookingPaymentId, Id, BookingId, HotelId, PaymentMethodId, PaymentType, PaymentDirection,
              PaymentStatus, Amount, PaymentAmount, CurrencyCode, PaymentMode, ReceiptNumber,
@@ -812,7 +933,6 @@ BEGIN
 
         SET @CreatedBookingId = @BookingId;
         SET @CustomerIdOut = @CustomerId;
-        SET @Status = @BookingStatus;
         SET @PrimaryGuestIdOut = @PrimaryGuestId;
         SET @BookingStatusOut = @BookingStatus;
         SET @PaymentStatusOut = @PaymentStatus;

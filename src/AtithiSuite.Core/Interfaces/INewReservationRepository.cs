@@ -209,7 +209,6 @@ public sealed class NewReservationCreateResult
     public Guid HotelId { get; set; }
     public Guid CustomerId { get; set; }
     public Guid? PrimaryGuestId { get; set; }
-    public string Status { get; set; } = "Pending";
     public string BookingStatus { get; set; } = "Draft";
     public string PaymentStatus { get; set; } = "Unpaid";
     public DateOnly CheckInDate { get; set; }
@@ -292,7 +291,6 @@ public sealed class NewReservationConfirmResult
 {
     public Guid BookingId { get; set; }
     public string BookingNumber { get; set; } = string.Empty;
-    public string Status { get; set; } = "Confirmed";
     public string BookingStatus { get; set; } = "Confirmed";
     public string PaymentStatus { get; set; } = "Unpaid";
     public decimal AmountPaid { get; set; }

@@ -13,8 +13,13 @@ namespace AtithiSuite.API.Controllers;
 public sealed class BookingsV1Controller : ControllerBase
 {
     private readonly INewReservationService _service;
+    private readonly IWalkInBookingService _walkInService;
 
-    public BookingsV1Controller(INewReservationService service) => _service = service;
+    public BookingsV1Controller(INewReservationService service, IWalkInBookingService walkInService)
+    {
+        _service = service;
+        _walkInService = walkInService;
+    }
 
     [HttpPost]
     [EnableRateLimiting("BookingPolicy")]
@@ -97,6 +102,111 @@ public sealed class BookingsV1Controller : ControllerBase
         catch (NewReservationConflictException ex)
         {
             return Conflict(new NewReservationErrorResponse { Message = ex.Message, Errors = ex.Errors });
+        }
+    }
+
+    [HttpPost("walk-in/quote")]
+    [EnableRateLimiting("BookingPolicy")]
+    [ProducesResponseType(typeof(WalkInQuoteResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> QuoteWalkIn([FromBody] WalkInQuoteRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _walkInService.QuoteAsync(request, cancellationToken));
+        }
+        catch (WalkInBookingValidationException ex)
+        {
+            return BadRequest(new NewReservationErrorResponse { Message = ex.Message, Errors = ex.Errors });
+        }
+        catch (WalkInBookingNotFoundException ex)
+        {
+            return NotFound(new NewReservationErrorResponse { Message = ex.Message });
+        }
+    }
+
+    [HttpPost("walk-in/check-availability")]
+    [EnableRateLimiting("BookingPolicy")]
+    [ProducesResponseType(typeof(WalkInAvailabilityResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CheckWalkInAvailability([FromBody] WalkInAvailabilityRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _walkInService.CheckAvailabilityAsync(request, cancellationToken));
+        }
+        catch (WalkInBookingValidationException ex)
+        {
+            return BadRequest(new NewReservationErrorResponse { Message = ex.Message, Errors = ex.Errors });
+        }
+        catch (WalkInBookingConflictException ex)
+        {
+            return Conflict(new NewReservationErrorResponse { Message = ex.Message, Errors = ex.Errors });
+        }
+    }
+
+    [HttpPost("walk-in")]
+    [EnableRateLimiting("BookingPolicy")]
+    [ProducesResponseType(typeof(WalkInBookingResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CreateWalkIn([FromBody] WalkInBookingRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var response = await _walkInService.SubmitAsync(request, CurrentUserId(), cancellationToken);
+            return Created($"/api/v1/bookings/{response.BookingId}", response);
+        }
+        catch (WalkInBookingValidationException ex)
+        {
+            return BadRequest(new NewReservationErrorResponse { Message = ex.Message, Errors = ex.Errors });
+        }
+        catch (WalkInBookingNotFoundException ex)
+        {
+            return NotFound(new NewReservationErrorResponse { Message = ex.Message });
+        }
+        catch (WalkInBookingConflictException ex)
+        {
+            return Conflict(new NewReservationErrorResponse { Message = ex.Message, Errors = ex.Errors });
+        }
+        catch (NewReservationValidationException ex)
+        {
+            return BadRequest(new NewReservationErrorResponse { Message = ex.Message, Errors = ex.Errors });
+        }
+        catch (NewReservationNotFoundException ex)
+        {
+            return NotFound(new NewReservationErrorResponse { Message = ex.Message });
+        }
+        catch (NewReservationConflictException ex)
+        {
+            return Conflict(new NewReservationErrorResponse { Message = ex.Message, Errors = ex.Errors });
+        }
+    }
+
+    [HttpGet("/api/v1/guests/search")]
+    [EnableRateLimiting("SearchPolicy")]
+    [ProducesResponseType(typeof(IReadOnlyList<WalkInGuestSearchResult>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> SearchGuests([FromQuery] Guid? hotelId, [FromQuery] string? mobileNumber, [FromQuery] string? documentNumber, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _walkInService.SearchGuestsAsync(hotelId, mobileNumber, documentNumber, cancellationToken));
+        }
+        catch (WalkInBookingValidationException ex)
+        {
+            return BadRequest(new NewReservationErrorResponse { Message = ex.Message, Errors = ex.Errors });
         }
     }
 

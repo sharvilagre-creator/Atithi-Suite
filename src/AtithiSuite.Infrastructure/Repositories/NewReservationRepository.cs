@@ -46,9 +46,8 @@ public sealed class NewReservationRepository : INewReservationRepository
         var bookingId = parameters.Get<Guid?>("@CreatedBookingId") ?? command.BookingId;
         var bookingNumber = parameters.Get<string?>("@BookingNumber") ?? string.Empty;
         var customerId = parameters.Get<Guid?>("@CustomerIdOut") ?? command.Customer.CustomerId ?? Guid.Empty;
-        var status = parameters.Get<string?>("@Status") ?? "Pending";
         var primaryGuestId = parameters.Get<Guid?>("@PrimaryGuestIdOut");
-        var bookingStatus = parameters.Get<string?>("@BookingStatusOut") ?? status;
+        var bookingStatus = parameters.Get<string?>("@BookingStatusOut") ?? DeriveBookingStatus(command);
         var paidAmount = parameters.Get<decimal?>("@PaidAmountOut") ?? (command.Payment?.PaymentAmount == 0 ? command.Payment?.Amount ?? 0m : command.Payment?.PaymentAmount ?? 0m);
         var balanceAmount = parameters.Get<decimal?>("@BalanceAmountOut") ?? Math.Max(0m, command.Amounts.GrandTotalAmount - paidAmount);
         var paymentStatus = parameters.Get<string?>("@PaymentStatusOut") ?? DeriveBookingPaymentStatus(paidAmount, command.Amounts.GrandTotalAmount);
@@ -60,7 +59,6 @@ public sealed class NewReservationRepository : INewReservationRepository
             HotelId = command.HotelId,
             CustomerId = customerId,
             PrimaryGuestId = primaryGuestId,
-            Status = status,
             BookingStatus = bookingStatus,
             PaymentStatus = paymentStatus,
             CheckInDate = command.CheckInDate,
@@ -134,7 +132,7 @@ public sealed class NewReservationRepository : INewReservationRepository
                 SELECT
                     BookingId,
                     BookingNumber,
-                    Status,
+                    BookingStatus,
                     TotalAmount AS GrandTotalAmount,
                     ISNULL(AmountPaid, 0) AS AmountPaid
                 FROM dbo.Bookings WITH (UPDLOCK, HOLDLOCK)
@@ -150,8 +148,7 @@ public sealed class NewReservationRepository : INewReservationRepository
                 return null;
             }
 
-            if (!booking.Status.Equals("Pending", StringComparison.OrdinalIgnoreCase) &&
-                !booking.Status.Equals("Reserved", StringComparison.OrdinalIgnoreCase))
+            if (!IsConfirmableStatus(booking.BookingStatus))
             {
                 transaction.Rollback();
                 throw new NewReservationRepositoryException("Booking cannot be confirmed from the current status.", isConflict: true);
@@ -177,7 +174,7 @@ public sealed class NewReservationRepository : INewReservationRepository
             await connection.ExecuteAsync(new CommandDefinition(
                 """
                 UPDATE dbo.Bookings
-                SET Status = 'Confirmed',
+                SET BookingStatus = 'Confirmed',
                     AmountPaid = @AmountPaid,
                     BalanceAmount = @BalanceAmount,
                     ModifiedOnUtc = SYSUTCDATETIME()
@@ -202,7 +199,7 @@ public sealed class NewReservationRepository : INewReservationRepository
                 new
                 {
                     command.BookingId,
-                    FromStatus = booking.Status,
+                    FromStatus = booking.BookingStatus,
                     command.ActorUserId,
                     command.Remarks
                 },
@@ -214,8 +211,10 @@ public sealed class NewReservationRepository : INewReservationRepository
             {
                 BookingId = command.BookingId,
                 BookingNumber = booking.BookingNumber,
-                Status = "Confirmed",
+                BookingStatus = "Confirmed",
+                PaymentStatus = DeriveBookingPaymentStatus(newAmountPaid, booking.GrandTotalAmount),
                 AmountPaid = newAmountPaid,
+                PaidAmount = newAmountPaid,
                 BalanceAmount = balanceAmount
             };
         }
@@ -313,7 +312,6 @@ public sealed class NewReservationRepository : INewReservationRepository
         parameters.Add("@CreatedBookingId", dbType: DbType.Guid, direction: ParameterDirection.Output);
         parameters.Add("@BookingNumber", dbType: DbType.String, size: 50, direction: ParameterDirection.Output);
         parameters.Add("@CustomerIdOut", dbType: DbType.Guid, direction: ParameterDirection.Output);
-        parameters.Add("@Status", dbType: DbType.String, size: 30, direction: ParameterDirection.Output);
         parameters.Add("@PrimaryGuestIdOut", dbType: DbType.Guid, direction: ParameterDirection.Output);
         parameters.Add("@BookingStatusOut", dbType: DbType.String, size: 30, direction: ParameterDirection.Output);
         parameters.Add("@PaymentStatusOut", dbType: DbType.String, size: 30, direction: ParameterDirection.Output);
@@ -555,6 +553,21 @@ public sealed class NewReservationRepository : INewReservationRepository
                 ? "PartiallyPaid"
                 : "Paid";
 
+    private static string DeriveBookingStatus(NewReservationCreateCommand command) =>
+        command.BookingAction switch
+        {
+            var action when action.Equals("SaveDraft", StringComparison.OrdinalIgnoreCase) => "Draft",
+            var action when action.Equals("HoldBooking", StringComparison.OrdinalIgnoreCase) => "Hold",
+            var action when action.Equals("ConfirmAndCheckIn", StringComparison.OrdinalIgnoreCase) => "CheckedIn",
+            _ when !command.ConfirmBooking => "PendingPayment",
+            _ => "Confirmed"
+        };
+
+    private static bool IsConfirmableStatus(string bookingStatus) =>
+        bookingStatus.Equals("Draft", StringComparison.OrdinalIgnoreCase) ||
+        bookingStatus.Equals("PendingPayment", StringComparison.OrdinalIgnoreCase) ||
+        bookingStatus.Equals("Hold", StringComparison.OrdinalIgnoreCase);
+
     private static string MapBookingPaymentStatus(string paymentStatus) =>
         paymentStatus switch
         {
@@ -610,7 +623,7 @@ public sealed class NewReservationRepository : INewReservationRepository
     {
         public Guid BookingId { get; set; }
         public string BookingNumber { get; set; } = string.Empty;
-        public string Status { get; set; } = string.Empty;
+        public string BookingStatus { get; set; } = string.Empty;
         public decimal GrandTotalAmount { get; set; }
         public decimal AmountPaid { get; set; }
     }
