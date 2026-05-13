@@ -208,27 +208,33 @@ type QuickFilter =
               <tbody>
                 @for (booking of response.items; track booking.bookingId) {
                   <tr (click)="openQuickView(booking)" [class.selected]="quickView?.bookingId === booking.bookingId">
-                    <td><button type="button" class="link-btn" (click)="view(booking); $event.stopPropagation()">{{ booking.bookingNumber }}</button></td>
-                    <td>{{ booking.primaryGuestName || '--' }}</td>
-                    <td>{{ booking.mobileNumber || '--' }}</td>
-                    <td>{{ booking.hotelName }}</td>
-                    <td>{{ booking.checkInDate }}</td>
-                    <td>{{ booking.checkoutDate }}</td>
-                    <td>{{ booking.totalNights }}</td>
-                    <td>{{ booking.roomTypeSummary || booking.roomSummary }}</td>
-                    <td>{{ booking.rooms }}</td>
-                    <td>{{ booking.adults }}/{{ booking.children }}</td>
-                    <td>{{ money(booking.grandTotalAmount) }}</td>
-                    <td>{{ money(booking.paidAmount) }}</td>
-                    <td>{{ money(booking.balanceAmount) }}</td>
-                    <td>{{ booking.bookingSourceName || '--' }}</td>
-                    <td>{{ label(booking.bookingType) }}</td>
-                    <td><span class="badge booking">{{ label(booking.bookingStatus) }}</span></td>
-                    <td><span class="badge payment">{{ label(booking.paymentStatus) }}</span></td>
-                    <td>{{ booking.createdOnUtc | date: 'dd-MMM-yyyy HH:mm' }}</td>
-                    <td class="actions">
+                    <td data-label="Booking No"><button type="button" class="link-btn" (click)="view(booking); $event.stopPropagation()">{{ booking.bookingNumber }}</button></td>
+                    <td data-label="Guest">{{ booking.primaryGuestName || '--' }}</td>
+                    <td data-label="Mobile">{{ booking.mobileNumber || '--' }}</td>
+                    <td data-label="Hotel">{{ booking.hotelName }}</td>
+                    <td data-label="Check-in">{{ booking.checkInDate }}</td>
+                    <td data-label="Checkout">{{ booking.checkoutDate }}</td>
+                    <td data-label="Nights">{{ booking.totalNights }}</td>
+                    <td data-label="Room Type">{{ booking.roomTypeSummary || booking.roomSummary }}</td>
+                    <td data-label="Rooms">{{ booking.rooms }}</td>
+                    <td data-label="Adults / Children">{{ booking.adults }}/{{ booking.children }}</td>
+                    <td data-label="Grand Total">{{ money(booking.grandTotalAmount) }}</td>
+                    <td data-label="Paid">{{ money(booking.paidAmount) }}</td>
+                    <td data-label="Balance">{{ money(booking.balanceAmount) }}</td>
+                    <td data-label="Source">{{ booking.bookingSourceName || '--' }}</td>
+                    <td data-label="Type">{{ label(booking.bookingType) }}</td>
+                    <td data-label="Booking Status"><span class="badge booking">{{ label(booking.bookingStatus) }}</span></td>
+                    <td data-label="Payment Status"><span class="badge payment">{{ label(booking.paymentStatus) }}</span></td>
+                    <td data-label="Created">{{ booking.createdOnUtc | date: 'dd-MMM-yyyy HH:mm' }}</td>
+                    <td data-label="Actions" class="actions">
                       <button type="button" class="secondary-btn small" (click)="view(booking); $event.stopPropagation()">View</button>
                       <button type="button" class="secondary-btn small" (click)="edit(booking); $event.stopPropagation()">Edit</button>
+                      @if (canCancel(booking)) {
+                        <button type="button" class="secondary-btn small" (click)="view(booking); $event.stopPropagation()">Cancel</button>
+                      }
+                      @if (canMarkNoShow(booking)) {
+                        <button type="button" class="secondary-btn small" (click)="view(booking); $event.stopPropagation()">No-show</button>
+                      }
                     </td>
                   </tr>
                 }
@@ -278,31 +284,32 @@ type QuickFilter =
     </section>
   `,
   styles: [`
-    .ops-page { display: grid; gap: 14px; padding: 22px 18px 82px; background: #e9eaec; color: #0f1f33; }
+    .ops-page { display: grid; gap: 14px; padding: 22px 18px 82px; background: #e9eaec; color: #0f1f33; min-width: 0; }
     .ops-header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
     h1 { margin: 0; font-size: 22px; color: #031c38; text-transform: uppercase; }
     .ops-header p { margin: 6px 0 0; color: #5f6b7a; font-size: 13px; }
     .header-actions, .filter-actions, .quick-filters, .pager, .actions, .drawer-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    .filters { display: grid; grid-template-columns: repeat(6, minmax(150px, 1fr)); gap: 10px; border: 1px solid #cbd5e1; background: #f8fafc; padding: 12px; }
+    .filters { display: grid; grid-template-columns: repeat(6, minmax(150px, 1fr)); gap: 10px; border: 1px solid #cbd5e1; background: #f8fafc; padding: 12px; min-width: 0; }
     .search-field { grid-column: span 2; }
     label { display: grid; gap: 5px; color: #475569; font-size: 12px; font-weight: 700; }
-    input, select { width: 100%; border: 1px solid #b7c2d0; background: #fff; padding: 9px 10px; font: inherit; font-size: 13px; }
+    input, select { width: 100%; min-width: 0; border: 1px solid #b7c2d0; background: #fff; padding: 9px 10px; font: inherit; font-size: 13px; }
     button { font: inherit; }
-    .primary-btn, .secondary-btn, .quick-btn { min-height: 34px; border: 0; border-bottom: 3px solid #d9a441; padding: 0 12px; font-weight: 800; cursor: pointer; }
+    .primary-btn, .secondary-btn, .quick-btn { min-height: 34px; border: 0; border-bottom: 3px solid #d9a441; padding: 0 12px; font-weight: 800; cursor: pointer; white-space: nowrap; }
     .primary-btn { background: #062c55; color: #fff; }
     .secondary-btn, .quick-btn { background: #e8eef5; color: #23364d; border-bottom-color: #8fa1b5; }
     .small { min-height: 30px; padding: 0 9px; font-size: 12px; }
     button:disabled { cursor: not-allowed; opacity: .55; }
     .alert { border: 1px solid #fecaca; background: #fef2f2; color: #991b1b; padding: 11px 13px; font-weight: 800; }
-    .summary-grid { display: grid; grid-template-columns: repeat(10, minmax(110px, 1fr)); gap: 8px; }
+    .summary-grid { display: grid; grid-template-columns: repeat(10, minmax(110px, 1fr)); gap: 8px; min-width: 0; }
     .summary-grid div { border: 1px solid #cbd5e1; background: #fff; padding: 10px; }
     .summary-grid span { display: block; color: #64748b; font-size: 12px; font-weight: 700; }
     .summary-grid strong { display: block; margin-top: 4px; color: #0f172a; font-size: 16px; }
-    .grid-panel { border: 1px solid #cbd5e1; background: #fff; }
+    .grid-panel { border: 1px solid #cbd5e1; background: #fff; min-width: 0; }
     .table-wrap { overflow: auto; max-height: calc(100vh - 360px); }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th { position: sticky; top: 0; z-index: 1; background: #edf2f7; color: #24364b; text-align: left; white-space: nowrap; }
     th, td { border-top: 1px solid #e2e8f0; padding: 10px; vertical-align: top; }
+    td { overflow-wrap: anywhere; }
     th button, .link-btn { border: 0; background: transparent; color: #062c55; font-weight: 800; cursor: pointer; padding: 0; }
     tbody tr { cursor: pointer; }
     tbody tr:hover, tbody tr.selected { background: #f1f7ff; }
@@ -327,7 +334,41 @@ type QuickFilter =
     .drawer-actions { align-items: stretch; flex-direction: column; }
     @keyframes spin { to { transform: rotate(360deg); } }
     @media (max-width: 1100px) { .filters { grid-template-columns: repeat(3, minmax(0, 1fr)); } .summary-grid { grid-template-columns: repeat(5, 1fr); } }
-    @media (max-width: 720px) { .ops-header, .filters { display: grid; grid-template-columns: 1fr; } .search-field { grid-column: span 1; } .summary-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 820px) {
+      .ops-page { padding: 14px 10px 72px; }
+      .ops-header { display: grid; }
+      .header-actions, .filter-actions, .quick-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+      .header-actions button, .filter-actions button, .quick-filters button { width: 100%; white-space: normal; }
+      .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .search-field { grid-column: 1 / -1; }
+      .summary-grid { display: flex; overflow-x: auto; padding-bottom: 2px; }
+      .summary-grid div { flex: 0 0 132px; }
+      .table-wrap { max-height: none; overflow: visible; }
+      table, thead, tbody, tr, td { display: block; }
+      table { border-collapse: separate; border-spacing: 0; }
+      thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+      tbody { display: grid; gap: 10px; padding: 10px; background: #f8fafc; }
+      tbody tr { border: 1px solid #cbd5e1; background: #fff; padding: 8px 10px; }
+      tbody tr:hover, tbody tr.selected { background: #fff; }
+      td { display: grid; grid-template-columns: minmax(112px, 38%) minmax(0, 1fr); gap: 10px; border-top: 1px solid #edf2f7; padding: 8px 0; align-items: start; }
+      td:first-child { border-top: 0; }
+      td::before { content: attr(data-label); color: #64748b; font-size: 12px; font-weight: 800; }
+      td.actions { display: flex; align-items: stretch; }
+      td.actions::before { flex: 0 0 112px; padding-top: 7px; }
+      .actions .secondary-btn { flex: 1 1 88px; min-width: 0; white-space: normal; }
+      .pager { display: grid; justify-items: stretch; }
+      .pager div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .pager button { width: 100%; }
+    }
+    @media (max-width: 520px) {
+      h1 { font-size: 19px; }
+      .header-actions, .filter-actions, .quick-filters, .filters { grid-template-columns: 1fr; }
+      .summary-grid div { flex-basis: 122px; }
+      td { grid-template-columns: 1fr; gap: 4px; }
+      td.actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      td.actions::before { grid-column: 1 / -1; padding-top: 0; }
+      dl div { grid-template-columns: 1fr; gap: 4px; }
+    }
   `],
 })
 export class BookingListPageComponent implements OnInit {
@@ -371,6 +412,13 @@ export class BookingListPageComponent implements OnInit {
   ngOnInit() {
     const params = this.route.snapshot.queryParamMap;
     this.hotelId = params.get('hotelId') || '';
+    if (this.router.url.includes('/front-office/cancelled-bookings')) {
+      this.filters.dateType = 'Cancelled';
+      this.filters.bookingStatus = 'Cancelled';
+    } else if (this.router.url.includes('/front-office/no-show-bookings')) {
+      this.filters.dateType = 'NoShow';
+      this.filters.bookingStatus = 'NoShow';
+    }
     this.loadLookups();
   }
 
@@ -479,6 +527,14 @@ export class BookingListPageComponent implements OnInit {
 
   edit(booking: BookingOperationsListRow) {
     this.router.navigate(['/admin/front-office/bookings', booking.bookingId, 'edit']);
+  }
+
+  canCancel(booking: BookingOperationsListRow) {
+    return ['Draft', 'Hold', 'PendingPayment', 'Confirmed'].includes(booking.bookingStatus);
+  }
+
+  canMarkNoShow(booking: BookingOperationsListRow) {
+    return booking.bookingStatus === 'Confirmed' && booking.checkInDate <= todayInput();
   }
 
   goNewReservation() {

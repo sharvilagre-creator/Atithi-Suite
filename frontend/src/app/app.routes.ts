@@ -294,6 +294,28 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'billing',
+        loadChildren: () =>
+          import('./features/billing-payments/billing-payments.routes').then(
+            m => m.BILLING_PAYMENTS_ROUTES
+          ),
+      },
+      {
+        path: 'billing-payment-collection',
+        pathMatch: 'full',
+        redirectTo: 'billing/payments',
+      },
+      {
+        path: 'billing-payment-history',
+        pathMatch: 'full',
+        redirectTo: 'billing/history',
+      },
+      {
+        path: 'billing-refund-due',
+        pathMatch: 'full',
+        redirectTo: 'billing/refunds',
+      },
+      {
         path: 'availability-search',
         loadComponent: () =>
           import('./features/availability-search/availability-search-page.component').then(
@@ -334,9 +356,40 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'front-office/cancelled-bookings',
+        loadComponent: () =>
+          import('./features/booking-operations/booking-list-page.component').then(
+            m => m.BookingListPageComponent
+          ),
+      },
+      {
+        path: 'front-office/no-show-bookings',
+        loadComponent: () =>
+          import('./features/booking-operations/booking-list-page.component').then(
+            m => m.BookingListPageComponent
+          ),
+      },
+      {
+        path: 'front-office/no-show-pending',
+        loadComponent: () =>
+          import('./features/booking-lifecycle/no-show-pending-page.component').then(
+            m => m.NoShowPendingPageComponent
+          ),
+      },
+      {
         path: 'front-office-booking-list',
         pathMatch: 'full',
         redirectTo: 'front-office/bookings',
+      },
+      {
+        path: 'front-office-cancel-booking',
+        pathMatch: 'full',
+        redirectTo: 'front-office/cancelled-bookings',
+      },
+      {
+        path: 'front-office-no-show',
+        pathMatch: 'full',
+        redirectTo: 'front-office/no-show-pending',
       },
       {
         path: 'front-office/bookings/:bookingId/view',

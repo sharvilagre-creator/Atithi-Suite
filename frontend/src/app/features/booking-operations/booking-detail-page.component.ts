@@ -3,13 +3,15 @@ import { Component, OnInit, inject } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import type { BookingOperationsDetail } from '../../core/models/booking-operations.model';
 import { BookingOperationsService } from '../../core/services/booking-operations.service';
+import { CancelBookingDialogComponent } from '../booking-lifecycle/cancel-booking-dialog.component';
+import { MarkNoShowDialogComponent } from '../booking-lifecycle/mark-no-show-dialog.component';
 
 type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'payments' | 'documents' | 'notes' | 'history';
 
 @Component({
   selector: 'app-booking-detail-page',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, CancelBookingDialogComponent, MarkNoShowDialogComponent],
   template: `
     <section class="ops-page">
       @if (loading) {
@@ -27,11 +29,21 @@ type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'paymen
           </div>
           <div class="header-actions">
             <button type="button" class="primary-btn" (click)="edit()" [disabled]="!detail.permissions.canEdit">Edit</button>
+            <button type="button" class="secondary-btn" (click)="showCancelDialog = true" [disabled]="!canCancel()">Cancel Booking</button>
+            <button type="button" class="secondary-btn" (click)="showNoShowDialog = true" [disabled]="!canMarkNoShow()">Mark No-show</button>
             <button type="button" class="secondary-btn" disabled>Print Voucher</button>
             <button type="button" class="secondary-btn" disabled>Send Confirmation</button>
             <button type="button" class="secondary-btn" (click)="back()">Back to List</button>
           </div>
         </header>
+
+        @if (showCancelDialog) {
+          <app-cancel-booking-dialog [booking]="detail" (close)="showCancelDialog = false" (completed)="lifecycleCompleted()"></app-cancel-booking-dialog>
+        }
+
+        @if (showNoShowDialog) {
+          <app-mark-no-show-dialog [booking]="detail" (close)="showNoShowDialog = false" (completed)="lifecycleCompleted()"></app-mark-no-show-dialog>
+        }
 
         <section class="hero-grid">
           <div><span>Primary Guest</span><strong>{{ detail.booking.primaryGuestName || '--' }}</strong></div>
@@ -265,6 +277,8 @@ export class BookingDetailPageComponent implements OnInit {
   loading = true;
   errorMessage = '';
   activeTab: DetailTab = 'summary';
+  showCancelDialog = false;
+  showNoShowDialog = false;
   readonly tabs: { key: DetailTab; label: string }[] = [
     { key: 'summary', label: 'Summary' },
     { key: 'rooms', label: 'Stay & Rooms' },
@@ -284,6 +298,30 @@ export class BookingDetailPageComponent implements OnInit {
       this.loading = false;
       return;
     }
+    this.loadDetail(bookingId);
+  }
+
+  lifecycleCompleted() {
+    this.showCancelDialog = false;
+    this.showNoShowDialog = false;
+    if (this.detail) {
+      this.loadDetail(this.detail.booking.bookingId);
+      this.activeTab = 'history';
+    }
+  }
+
+  canCancel() {
+    const status = this.detail?.booking.bookingStatus;
+    return Boolean(status && ['Draft', 'Hold', 'PendingPayment', 'Confirmed'].includes(status));
+  }
+
+  canMarkNoShow() {
+    const booking = this.detail?.booking;
+    return Boolean(booking?.bookingStatus === 'Confirmed' && booking.checkInDate <= todayInput());
+  }
+
+  private loadDetail(bookingId: string) {
+    this.loading = true;
     this.bookingApi.detail(bookingId).subscribe({
       next: detail => {
         this.detail = detail;
@@ -323,4 +361,11 @@ function apiMessage(error: unknown, fallback: string) {
   const body = response.error;
   const errors = body?.errors ? Object.values(body.errors).flat().filter(Boolean) : [];
   return errors[0]?.toString() || body?.message || body?.detail || body?.title || fallback;
+}
+
+function todayInput() {
+  const now = new Date();
+  const month = `${now.getMonth() + 1}`.padStart(2, '0');
+  const day = `${now.getDate()}`.padStart(2, '0');
+  return `${now.getFullYear()}-${month}-${day}`;
 }

@@ -117,24 +117,24 @@ type ArrivalMode = 'check-in' | 'assignment';
                       [class.selected]="selectedBooking?.bookingId === booking.bookingId"
                       (click)="selectBooking(booking)"
                     >
-                      <td>
+                      <td data-label="Booking">
                         <strong>{{ booking.bookingNumber }}</strong>
                         <span>{{ booking.hotelName }}</span>
                       </td>
-                      <td>
+                      <td data-label="Guest">
                         <strong>{{ booking.primaryGuestName || booking.customerName || '--' }}</strong>
                         <span>{{ booking.primaryGuestMobile || booking.customerMobile || '--' }}</span>
                       </td>
-                      <td>
+                      <td data-label="Stay">
                         <strong>{{ booking.checkInDate }} to {{ booking.checkoutDate }}</strong>
                         <span>{{ booking.nights }} night{{ booking.nights === 1 ? '' : 's' }}</span>
                       </td>
-                      <td>
+                      <td data-label="Rooms">
                         <strong>{{ booking.assignedRooms }}/{{ booking.requiredRooms }}</strong>
                         <span>{{ booking.assignedRoomNumbers || booking.roomTypeNames || '--' }}</span>
                       </td>
-                      <td>{{ money(booking.balanceAmount) }}</td>
-                      <td><span class="status-pill" [class.ready]="isReady(booking)">{{ booking.bookingStatus }}</span></td>
+                      <td data-label="Balance">{{ money(booking.balanceAmount) }}</td>
+                      <td data-label="Status"><span class="status-pill" [class.ready]="isReady(booking)">{{ booking.bookingStatus }}</span></td>
                     </tr>
                   }
                 </tbody>
@@ -273,12 +273,14 @@ type ArrivalMode = 'check-in' | 'assignment';
       background: #e9eaec;
       color: #0f1f33;
       font-family: Raleway, Arial, sans-serif;
+      min-width: 0;
     }
     .ops-header {
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
       gap: 16px;
+      min-width: 0;
     }
     .ops-header h1 {
       margin: 0;
@@ -314,6 +316,7 @@ type ArrivalMode = 'check-in' | 'assignment';
       border: 1px solid #cbd5e1;
       background: #f8fafc;
       padding: 12px;
+      min-width: 0;
     }
     label {
       display: grid;
@@ -326,6 +329,7 @@ type ArrivalMode = 'check-in' | 'assignment';
     select,
     textarea {
       width: 100%;
+      min-width: 0;
       border: 1px solid #b7c2d0;
       border-radius: 0;
       background: #fff;
@@ -356,6 +360,7 @@ type ArrivalMode = 'check-in' | 'assignment';
       font-size: 13px;
       font-weight: 700;
       cursor: pointer;
+      white-space: nowrap;
     }
     .primary-btn {
       background: #062c55;
@@ -395,6 +400,7 @@ type ArrivalMode = 'check-in' | 'assignment';
       grid-template-columns: minmax(0, 1fr) 420px;
       gap: 14px;
       align-items: start;
+      min-width: 0;
     }
     .arrival-list,
     .assignment-panel,
@@ -409,6 +415,7 @@ type ArrivalMode = 'check-in' | 'assignment';
     .arrival-list,
     .assignment-panel {
       min-height: 420px;
+      min-width: 0;
     }
     .assignment-panel {
       display: grid;
@@ -416,8 +423,11 @@ type ArrivalMode = 'check-in' | 'assignment';
       padding: 12px;
       position: sticky;
       top: 12px;
-      max-height: calc(100vh - 132px);
+      max-height: calc(100vh - 260px);
       overflow-y: auto;
+      align-self: start;
+      padding-bottom: 18px;
+      scroll-padding-bottom: 150px;
     }
     .panel-title {
       display: flex;
@@ -426,6 +436,7 @@ type ArrivalMode = 'check-in' | 'assignment';
       gap: 10px;
       border-bottom: 1px solid #e2e8f0;
       padding: 12px 14px;
+      min-width: 0;
     }
     .panel-title h2,
     h3 {
@@ -462,6 +473,7 @@ type ArrivalMode = 'check-in' | 'assignment';
       border-top: 1px solid #e2e8f0;
       padding: 11px 12px;
       vertical-align: top;
+      overflow-wrap: anywhere;
     }
     .arrival-table tr {
       cursor: pointer;
@@ -527,6 +539,17 @@ type ArrivalMode = 'check-in' | 'assignment';
       gap: 10px;
       padding: 12px;
     }
+    .ops-action-box {
+      position: sticky;
+      bottom: 18px;
+      z-index: 2;
+      margin-bottom: 18px;
+      box-shadow: 0 -8px 18px rgba(15, 23, 42, 0.08);
+    }
+    .ops-action-box textarea {
+      min-height: 58px;
+      max-height: 72px;
+    }
     .line-button {
       display: flex;
       justify-content: space-between;
@@ -537,6 +560,7 @@ type ArrivalMode = 'check-in' | 'assignment';
       padding: 10px;
       text-align: left;
       cursor: pointer;
+      min-width: 0;
     }
     .line-button.active {
       border-color: #062c55;
@@ -585,6 +609,7 @@ type ArrivalMode = 'check-in' | 'assignment';
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 8px;
+      min-width: 0;
     }
     .room-tile {
       display: grid;
@@ -643,6 +668,11 @@ type ArrivalMode = 'check-in' | 'assignment';
       .assignment-panel {
         position: static;
         max-height: none;
+        padding-bottom: 12px;
+      }
+      .ops-action-box {
+        position: static;
+        box-shadow: none;
       }
     }
     @media (max-width: 900px) {
@@ -655,15 +685,126 @@ type ArrivalMode = 'check-in' | 'assignment';
     }
     @media (max-width: 640px) {
       .ops-page {
-        padding: 18px 12px 76px;
+        padding: 14px 10px 76px;
       }
       .ops-header,
       .ops-filters {
         grid-template-columns: 1fr;
         display: grid;
       }
+      .ops-counts {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .ops-counts span,
+      .ops-counts strong,
+      .filter-actions button {
+        width: 100%;
+        text-align: center;
+      }
+      .filter-actions,
+      .action-row,
+      .section-row {
+        display: grid;
+        grid-template-columns: 1fr;
+        justify-content: stretch;
+      }
+      .primary-btn,
+      .secondary-btn,
+      .confirm-btn {
+        width: 100%;
+        white-space: normal;
+      }
+      .arrival-table-wrap {
+        max-height: none;
+        overflow: visible;
+      }
+      .arrival-table,
+      .arrival-table thead,
+      .arrival-table tbody,
+      .arrival-table tr,
+      .arrival-table td {
+        display: block;
+      }
+      .arrival-table {
+        border-collapse: separate;
+        border-spacing: 0;
+      }
+      .arrival-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+      }
+      .arrival-table tbody {
+        display: grid;
+        gap: 10px;
+        padding: 10px;
+        background: #f8fafc;
+      }
+      .arrival-table tr {
+        border: 1px solid #cbd5e1;
+        background: #fff;
+        padding: 8px 10px;
+      }
+      .arrival-table tr:hover,
+      .arrival-table tr.selected {
+        background: #fff;
+      }
+      .arrival-table td {
+        display: grid;
+        grid-template-columns: minmax(98px, 34%) minmax(0, 1fr);
+        gap: 10px;
+        border-top: 1px solid #edf2f7;
+        padding: 8px 0;
+      }
+      .arrival-table td:first-child {
+        border-top: 0;
+      }
+      .arrival-table td::before {
+        content: attr(data-label);
+        color: #64748b;
+        font-size: 12px;
+        font-weight: 800;
+      }
+      .panel-title {
+        display: grid;
+        gap: 4px;
+      }
+      .assignment-panel {
+        padding: 10px;
+      }
+      .booking-summary div {
+        grid-template-columns: 1fr;
+        gap: 4px;
+      }
+      .line-button {
+        display: grid;
+      }
+      .tiny-toggle,
+      .checkbox-row {
+        white-space: normal;
+        align-items: flex-start;
+      }
       .room-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 430px) {
+      .ops-header h1 {
+        font-size: 19px;
+      }
+      .ops-counts,
+      .room-grid {
+        grid-template-columns: 1fr;
+      }
+      .arrival-table td {
+        grid-template-columns: 1fr;
+        gap: 4px;
+      }
+      .room-tile {
+        min-height: 66px;
       }
     }
   `],

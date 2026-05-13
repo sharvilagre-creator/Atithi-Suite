@@ -6359,6 +6359,14 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_Hotel_Status' AND object_id = OBJECT_ID(N'dbo.Bookings'))
     CREATE INDEX IX_Bookings_Hotel_Status ON dbo.Bookings (HotelId, BookingStatus, PaymentStatus, IsDeleted);
 GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_Hotel_CancelledOn' AND object_id = OBJECT_ID(N'dbo.Bookings'))
+   AND COL_LENGTH('dbo.Bookings', 'CancelledOnUtc') IS NOT NULL
+    CREATE INDEX IX_Bookings_Hotel_CancelledOn ON dbo.Bookings (HotelId, BookingStatus, CancelledOnUtc, IsDeleted);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_Hotel_NoShowOn' AND object_id = OBJECT_ID(N'dbo.Bookings'))
+   AND COL_LENGTH('dbo.Bookings', 'NoShowOnUtc') IS NOT NULL
+    CREATE INDEX IX_Bookings_Hotel_NoShowOn ON dbo.Bookings (HotelId, BookingStatus, NoShowOnUtc, IsDeleted);
+GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_PlannerOverlap' AND object_id = OBJECT_ID(N'dbo.Bookings'))
     CREATE INDEX IX_Bookings_PlannerOverlap ON dbo.Bookings (HotelId, CheckInDate, CheckOutDate, BookingStatus) WHERE IsDeleted = 0;
 GO
@@ -6588,12 +6596,14 @@ BEGIN
     CREATE TABLE dbo.BookingPayments
     (
         Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_BookingPayments_CompanyId DEFAULT NEWSEQUENTIALID(),
+        BookingPaymentId UNIQUEIDENTIFIER NULL,
         BookingId UNIQUEIDENTIFIER NOT NULL,
         HotelId UNIQUEIDENTIFIER NOT NULL,
         PaymentMethodId INT NULL,
         PaymentType NVARCHAR(30) NOT NULL CONSTRAINT DF_BookingPayments_PaymentType DEFAULT 'BookingPayment',
         PaymentDirection NVARCHAR(10) NOT NULL CONSTRAINT DF_BookingPayments_PaymentDirection DEFAULT 'In',
         PaymentAmount DECIMAL(18,2) NOT NULL,
+        Amount DECIMAL(18,2) NULL,
         CurrencyCode CHAR(3) NOT NULL,
         PaymentStatus NVARCHAR(30) NOT NULL CONSTRAINT DF_BookingPayments_PaymentStatus DEFAULT 'Pending',
         PaymentMode NVARCHAR(30) NOT NULL,
@@ -6618,12 +6628,16 @@ END
 ELSE
 BEGIN
     IF COL_LENGTH('dbo.BookingPayments', 'Id') IS NULL ALTER TABLE dbo.BookingPayments ADD Id UNIQUEIDENTIFIER NULL CONSTRAINT DF_BookingPayments_CompanyId DEFAULT NEWSEQUENTIALID();
+    IF COL_LENGTH('dbo.BookingPayments', 'BookingPaymentId') IS NULL ALTER TABLE dbo.BookingPayments ADD BookingPaymentId UNIQUEIDENTIFIER NULL;
     IF COL_LENGTH('dbo.BookingPayments', 'HotelId') IS NULL ALTER TABLE dbo.BookingPayments ADD HotelId UNIQUEIDENTIFIER NULL;
     IF COL_LENGTH('dbo.BookingPayments', 'PaymentType') IS NULL ALTER TABLE dbo.BookingPayments ADD PaymentType NVARCHAR(30) NOT NULL CONSTRAINT DF_BookingPayments_PaymentType DEFAULT 'BookingPayment';
     IF COL_LENGTH('dbo.BookingPayments', 'PaymentDirection') IS NULL ALTER TABLE dbo.BookingPayments ADD PaymentDirection NVARCHAR(10) NOT NULL CONSTRAINT DF_BookingPayments_PaymentDirection DEFAULT 'In';
     IF COL_LENGTH('dbo.BookingPayments', 'PaymentAmount') IS NULL ALTER TABLE dbo.BookingPayments ADD PaymentAmount DECIMAL(18,2) NULL;
+    IF COL_LENGTH('dbo.BookingPayments', 'Amount') IS NULL ALTER TABLE dbo.BookingPayments ADD Amount DECIMAL(18,2) NULL;
     IF COL_LENGTH('dbo.BookingPayments', 'Amount') IS NOT NULL AND COL_LENGTH('dbo.BookingPayments', 'PaymentAmount') IS NOT NULL
         EXEC(N'UPDATE dbo.BookingPayments SET PaymentAmount = COALESCE(PaymentAmount, Amount) WHERE PaymentAmount IS NULL;');
+    IF COL_LENGTH('dbo.BookingPayments', 'Amount') IS NOT NULL AND COL_LENGTH('dbo.BookingPayments', 'PaymentAmount') IS NOT NULL
+        EXEC(N'UPDATE dbo.BookingPayments SET Amount = COALESCE(Amount, PaymentAmount) WHERE Amount IS NULL;');
     IF COL_LENGTH('dbo.BookingPayments', 'CurrencyCode') IS NULL ALTER TABLE dbo.BookingPayments ADD CurrencyCode CHAR(3) NULL;
     IF COL_LENGTH('dbo.BookingPayments', 'PaymentMode') IS NULL ALTER TABLE dbo.BookingPayments ADD PaymentMode NVARCHAR(30) NULL;
     IF COL_LENGTH('dbo.BookingPayments', 'ReceiptNumber') IS NULL ALTER TABLE dbo.BookingPayments ADD ReceiptNumber NVARCHAR(50) NULL;
@@ -6657,6 +6671,76 @@ IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_BookingPaym
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_BookingPayments_Hotel_ReceiptNumber' AND object_id = OBJECT_ID(N'dbo.BookingPayments'))
     CREATE UNIQUE INDEX UX_BookingPayments_Hotel_ReceiptNumber ON dbo.BookingPayments (HotelId, ReceiptNumber) WHERE ReceiptNumber IS NOT NULL;
+GO
+
+IF OBJECT_ID(N'dbo.BookingCancellations', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.BookingCancellations
+    (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_BookingCancellations_Id DEFAULT NEWSEQUENTIALID(),
+        BookingId UNIQUEIDENTIFIER NOT NULL,
+        HotelId UNIQUEIDENTIFIER NOT NULL,
+        CancellationPolicyId INT NULL,
+        CancelledBy UNIQUEIDENTIFIER NULL,
+        CancelledOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_BookingCancellations_CancelledOnUtc DEFAULT SYSUTCDATETIME(),
+        CancellationReason NVARCHAR(500) NOT NULL,
+        CancellationRemarks NVARCHAR(1000) NULL,
+        GrandTotalAmount DECIMAL(18,2) NOT NULL,
+        PaidAmount DECIMAL(18,2) NOT NULL,
+        CancellationCharge DECIMAL(18,2) NOT NULL,
+        RefundDueAmount DECIMAL(18,2) NOT NULL,
+        BalanceToCollect DECIMAL(18,2) NOT NULL,
+        InventoryReleased BIT NOT NULL CONSTRAINT DF_BookingCancellations_InventoryReleased DEFAULT 0,
+        Status NVARCHAR(30) NOT NULL CONSTRAINT DF_BookingCancellations_Status DEFAULT 'Active',
+        CreatedBy UNIQUEIDENTIFIER NULL,
+        CreatedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_BookingCancellations_CreatedOnUtc DEFAULT SYSUTCDATETIME(),
+        RowVersion ROWVERSION NOT NULL,
+        CONSTRAINT PK_BookingCancellations PRIMARY KEY CLUSTERED (Id),
+        CONSTRAINT CK_BookingCancellations_Amounts CHECK (GrandTotalAmount >= 0 AND PaidAmount >= 0 AND CancellationCharge >= 0 AND RefundDueAmount >= 0 AND BalanceToCollect >= 0),
+        CONSTRAINT CK_BookingCancellations_Status CHECK (Status IN ('Active','Voided'))
+    );
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingCancellations_BookingId' AND object_id = OBJECT_ID(N'dbo.BookingCancellations'))
+    CREATE INDEX IX_BookingCancellations_BookingId ON dbo.BookingCancellations (BookingId, Status);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingCancellations_HotelId_CancelledOnUtc' AND object_id = OBJECT_ID(N'dbo.BookingCancellations'))
+    CREATE INDEX IX_BookingCancellations_HotelId_CancelledOnUtc ON dbo.BookingCancellations (HotelId, CancelledOnUtc, Status);
+GO
+
+IF OBJECT_ID(N'dbo.BookingNoShows', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.BookingNoShows
+    (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_BookingNoShows_Id DEFAULT NEWSEQUENTIALID(),
+        BookingId UNIQUEIDENTIFIER NOT NULL,
+        HotelId UNIQUEIDENTIFIER NOT NULL,
+        NoShowPolicyId INT NULL,
+        MarkedBy UNIQUEIDENTIFIER NULL,
+        MarkedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_BookingNoShows_MarkedOnUtc DEFAULT SYSUTCDATETIME(),
+        NoShowReason NVARCHAR(500) NOT NULL,
+        NoShowRemarks NVARCHAR(1000) NULL,
+        GrandTotalAmount DECIMAL(18,2) NOT NULL,
+        PaidAmount DECIMAL(18,2) NOT NULL,
+        NoShowCharge DECIMAL(18,2) NOT NULL,
+        RefundDueAmount DECIMAL(18,2) NOT NULL,
+        BalanceToCollect DECIMAL(18,2) NOT NULL,
+        InventoryReleased BIT NOT NULL CONSTRAINT DF_BookingNoShows_InventoryReleased DEFAULT 0,
+        Status NVARCHAR(30) NOT NULL CONSTRAINT DF_BookingNoShows_Status DEFAULT 'Active',
+        CreatedBy UNIQUEIDENTIFIER NULL,
+        CreatedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_BookingNoShows_CreatedOnUtc DEFAULT SYSUTCDATETIME(),
+        RowVersion ROWVERSION NOT NULL,
+        CONSTRAINT PK_BookingNoShows PRIMARY KEY CLUSTERED (Id),
+        CONSTRAINT CK_BookingNoShows_Amounts CHECK (GrandTotalAmount >= 0 AND PaidAmount >= 0 AND NoShowCharge >= 0 AND RefundDueAmount >= 0 AND BalanceToCollect >= 0),
+        CONSTRAINT CK_BookingNoShows_Status CHECK (Status IN ('Active','Voided'))
+    );
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingNoShows_BookingId' AND object_id = OBJECT_ID(N'dbo.BookingNoShows'))
+    CREATE INDEX IX_BookingNoShows_BookingId ON dbo.BookingNoShows (BookingId, Status);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingNoShows_HotelId_MarkedOnUtc' AND object_id = OBJECT_ID(N'dbo.BookingNoShows'))
+    CREATE INDEX IX_BookingNoShows_HotelId_MarkedOnUtc ON dbo.BookingNoShows (HotelId, MarkedOnUtc, Status);
 GO
 
 IF OBJECT_ID(N'dbo.BookingStatusHistories', N'U') IS NULL
@@ -6716,6 +6800,62 @@ GO
 IF OBJECT_ID(N'dbo.BookingPayments', N'U') IS NOT NULL
    AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingPayments_BookingId' AND object_id = OBJECT_ID(N'dbo.BookingPayments'))
     CREATE INDEX IX_BookingPayments_BookingId ON dbo.BookingPayments (BookingId, PaymentStatus);
+GO
+IF OBJECT_ID(N'dbo.BookingPayments', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingPayments_Hotel_Date' AND object_id = OBJECT_ID(N'dbo.BookingPayments'))
+    CREATE INDEX IX_BookingPayments_Hotel_Date ON dbo.BookingPayments (HotelId, CreatedOnUtc, PaymentStatus);
+GO
+IF OBJECT_ID(N'dbo.BookingPayments', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingPayments_Method' AND object_id = OBJECT_ID(N'dbo.BookingPayments'))
+    CREATE INDEX IX_BookingPayments_Method ON dbo.BookingPayments (PaymentMethodId, PaymentStatus);
+GO
+IF OBJECT_ID(N'dbo.BookingPayments', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingPayments_TransactionReference' AND object_id = OBJECT_ID(N'dbo.BookingPayments'))
+    CREATE INDEX IX_BookingPayments_TransactionReference ON dbo.BookingPayments (TransactionReference) WHERE TransactionReference IS NOT NULL;
+GO
+IF OBJECT_ID(N'dbo.Bookings', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_Hotel_PaymentStatus' AND object_id = OBJECT_ID(N'dbo.Bookings'))
+    CREATE INDEX IX_Bookings_Hotel_PaymentStatus ON dbo.Bookings (HotelId, PaymentStatus, BookingStatus, IsDeleted);
+GO
+IF OBJECT_ID(N'dbo.Bookings', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_Hotel_Balance' AND object_id = OBJECT_ID(N'dbo.Bookings'))
+    CREATE INDEX IX_Bookings_Hotel_Balance ON dbo.Bookings (HotelId, BalanceAmount, PaymentStatus) WHERE IsDeleted = 0;
+GO
+IF OBJECT_ID(N'dbo.Bookings', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_Hotel_RefundDue' AND object_id = OBJECT_ID(N'dbo.Bookings'))
+    CREATE INDEX IX_Bookings_Hotel_RefundDue ON dbo.Bookings (HotelId, RefundDueAmount, PaymentStatus) WHERE IsDeleted = 0;
+GO
+
+IF OBJECT_ID(N'dbo.HotelNumberSequences', N'U') IS NOT NULL
+BEGIN
+    INSERT INTO dbo.HotelNumberSequences
+        (Id, HotelId, SequenceType, Prefix, Suffix, StartingNumber, CurrentNumber, NumberLength, ResetFrequency, LastResetDate, FormatPreview, Status, CreatedBy, CreatedOnUtc, ModifiedBy, ModifiedOnUtc)
+    SELECT
+        NEWID(),
+        h.HotelId,
+        N'Refund',
+        N'RF',
+        NULL,
+        1,
+        0,
+        6,
+        N'Yearly',
+        DATEFROMPARTS(YEAR(SYSUTCDATETIME()), 1, 1),
+        N'RF-' + CONVERT(nvarchar(4), YEAR(SYSUTCDATETIME())) + N'-000001',
+        N'Active',
+        NULL,
+        SYSUTCDATETIME(),
+        NULL,
+        NULL
+    FROM dbo.Hotels h
+    WHERE NOT EXISTS
+    (
+        SELECT 1
+        FROM dbo.HotelNumberSequences existing
+        WHERE existing.HotelId = h.HotelId
+          AND existing.SequenceType = N'Refund'
+    );
+END
 GO
 
 IF OBJECT_ID(N'dbo.RoomInventories', N'U') IS NOT NULL
