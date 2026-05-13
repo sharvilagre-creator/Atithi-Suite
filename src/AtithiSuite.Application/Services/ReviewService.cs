@@ -27,7 +27,7 @@ public class ReviewService : IReviewService
         if (booking is null || booking.UserId != customerId)
             return (false, "Booking not found.");
 
-        if (booking.Status != "Confirmed")
+        if (booking.BookingStatus != "Confirmed")
             return (false, "You can only review completed confirmed stays.");
 
         if (DateOnly.FromDateTime(DateTime.UtcNow) <= booking.CheckOutDate)

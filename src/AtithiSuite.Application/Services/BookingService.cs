@@ -117,7 +117,7 @@ public class BookingService : IBookingService
             UserId       = customerId,
             CheckInDate  = req.CheckInDate,
             CheckOutDate = req.CheckOutDate,
-            Status       = "Pending",
+            BookingStatus = "PendingPayment",
             BaseAmount   = baseAmount,
             GstAmount    = gst,
             TotalAmount  = total,
@@ -148,10 +148,10 @@ public class BookingService : IBookingService
         var booking = await _bookingRepo.GetByIdAsync(bookingId);
         if (booking is null) return (false, "Booking not found.");
         if (booking.UserId != requesterId) return (false, "Access denied.");
-        if (booking.Status is not ("Pending" or "Confirmed"))
-            return (false, "Only pending or confirmed bookings can be cancelled.");
+        if (booking.BookingStatus is not ("PendingPayment" or "Hold" or "Confirmed"))
+            return (false, "Only pending, hold, or confirmed bookings can be cancelled.");
 
-        if (booking.Status == "Pending")
+        if (booking.BookingStatus is "PendingPayment" or "Hold")
         {
             await _bookingRepo.UpdateStatusAndReleaseInventoryAsync(bookingId, "Cancelled");
             return (true, null);
@@ -182,7 +182,7 @@ public class BookingService : IBookingService
             HotelName    = b.Hotel.Name,
             CheckInDate  = b.CheckInDate,
             CheckOutDate = b.CheckOutDate,
-            Status       = b.Status,
+            Status       = b.BookingStatus,
             TotalAmount  = b.TotalAmount
         }).ToList();
     }
@@ -234,7 +234,7 @@ public class BookingService : IBookingService
         CheckInDate  = b.CheckInDate,
         CheckOutDate = b.CheckOutDate,
         Nights       = b.CheckOutDate.DayNumber - b.CheckInDate.DayNumber,
-        Status       = b.Status,
+        Status       = b.BookingStatus,
         BaseAmount   = b.BaseAmount,
         GstAmount    = b.GstAmount,
         TotalAmount  = b.TotalAmount,

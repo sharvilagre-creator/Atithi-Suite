@@ -7,7 +7,7 @@ public class Booking
     public Guid UserId { get; set; }
     public DateOnly CheckInDate { get; set; }
     public DateOnly CheckOutDate { get; set; }
-    public string Status { get; set; } = "Pending";
+    public string BookingStatus { get; set; } = "Draft";
     public decimal BaseAmount { get; set; }
     public decimal GstAmount { get; set; }
     public decimal TotalAmount { get; set; }

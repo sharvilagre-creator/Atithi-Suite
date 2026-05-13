@@ -309,7 +309,9 @@ BEGIN
     IF COL_LENGTH('dbo.Bookings', 'PaymentOption') IS NULL ALTER TABLE dbo.Bookings ADD PaymentOption NVARCHAR(30) NOT NULL CONSTRAINT DF_Bookings_PaymentOption DEFAULT 'PayAtHotel';
     IF COL_LENGTH('dbo.Bookings', 'BookingStatus') IS NULL ALTER TABLE dbo.Bookings ADD BookingStatus NVARCHAR(30) NOT NULL CONSTRAINT DF_Bookings_BookingStatus DEFAULT 'Draft';
     IF COL_LENGTH('dbo.Bookings', 'Status') IS NOT NULL AND COL_LENGTH('dbo.Bookings', 'BookingStatus') IS NOT NULL
-        EXEC(N'UPDATE dbo.Bookings SET BookingStatus = CASE WHEN Status = ''Pending'' THEN ''Hold'' ELSE Status END WHERE BookingStatus = ''Draft'' AND Status IS NOT NULL;');
+        EXEC(N'UPDATE dbo.Bookings SET BookingStatus = CASE WHEN Status = ''Pending'' THEN ''PendingPayment'' WHEN Status = ''Reserved'' THEN ''Hold'' WHEN Status = ''Completed'' THEN ''CheckedOut'' ELSE Status END WHERE BookingStatus = ''Draft'' AND Status IS NOT NULL;');
+    IF COL_LENGTH('dbo.Bookings', 'BookingStatus') IS NOT NULL
+        EXEC(N'UPDATE dbo.Bookings SET BookingStatus = CASE WHEN BookingStatus = ''Pending'' THEN ''PendingPayment'' WHEN BookingStatus = ''Reserved'' THEN ''Hold'' WHEN BookingStatus = ''Completed'' THEN ''CheckedOut'' ELSE BookingStatus END WHERE BookingStatus IN (''Pending'', ''Reserved'', ''Completed'');');
     IF COL_LENGTH('dbo.Bookings', 'PaymentStatus') IS NULL ALTER TABLE dbo.Bookings ADD PaymentStatus NVARCHAR(30) NOT NULL CONSTRAINT DF_Bookings_PaymentStatus DEFAULT 'Unpaid';
     IF COL_LENGTH('dbo.Bookings', 'HoldExpiresOnUtc') IS NULL ALTER TABLE dbo.Bookings ADD HoldExpiresOnUtc DATETIME2(7) NULL;
     IF COL_LENGTH('dbo.Bookings', 'ConfirmedOnUtc') IS NULL ALTER TABLE dbo.Bookings ADD ConfirmedOnUtc DATETIME2(7) NULL;
@@ -328,6 +330,35 @@ BEGIN
     IF COL_LENGTH('dbo.Bookings', 'DeletedOnUtc') IS NULL ALTER TABLE dbo.Bookings ADD DeletedOnUtc DATETIME2(7) NULL;
     IF COL_LENGTH('dbo.Bookings', 'RowVersion') IS NULL ALTER TABLE dbo.Bookings ADD RowVersion ROWVERSION NOT NULL;
 END
+GO
+
+IF OBJECT_ID(N'dbo.Bookings', N'U') IS NOT NULL
+   AND COL_LENGTH('dbo.Bookings', 'Status') IS NOT NULL
+BEGIN
+    IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_Bookings_Status' AND parent_object_id = OBJECT_ID(N'dbo.Bookings'))
+        ALTER TABLE dbo.Bookings DROP CONSTRAINT CK_Bookings_Status;
+
+    IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_HotelId' AND object_id = OBJECT_ID(N'dbo.Bookings'))
+        DROP INDEX IX_Bookings_HotelId ON dbo.Bookings;
+
+    DECLARE @BookingsStatusDefaultConstraint sysname;
+    SELECT @BookingsStatusDefaultConstraint = dc.name
+    FROM sys.default_constraints dc
+    INNER JOIN sys.columns c ON c.default_object_id = dc.object_id
+    WHERE dc.parent_object_id = OBJECT_ID(N'dbo.Bookings')
+      AND c.name = N'Status';
+
+    IF @BookingsStatusDefaultConstraint IS NOT NULL
+        EXEC(N'ALTER TABLE dbo.Bookings DROP CONSTRAINT [' + @BookingsStatusDefaultConstraint + N']');
+
+    ALTER TABLE dbo.Bookings DROP COLUMN Status;
+END
+GO
+
+IF OBJECT_ID(N'dbo.Bookings', N'U') IS NOT NULL
+   AND COL_LENGTH('dbo.Bookings', 'BookingStatus') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_HotelId' AND object_id = OBJECT_ID(N'dbo.Bookings'))
+    CREATE INDEX IX_Bookings_HotelId ON dbo.Bookings (HotelId, BookingStatus, CheckInDate);
 GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_Bookings_Dates' AND parent_object_id = OBJECT_ID(N'dbo.Bookings'))
@@ -457,6 +488,72 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingRoomLines_Book
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingRoomLines_Hotel_RoomType' AND object_id = OBJECT_ID(N'dbo.BookingRoomLines'))
     CREATE INDEX IX_BookingRoomLines_Hotel_RoomType ON dbo.BookingRoomLines (HotelId, RoomTypeId, LineStatus);
+GO
+
+IF OBJECT_ID(N'dbo.BookingRoomAssignments', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.BookingRoomAssignments
+    (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_BookingRoomAssignments_Id DEFAULT NEWSEQUENTIALID(),
+        BookingId UNIQUEIDENTIFIER NOT NULL,
+        BookingRoomLineId UNIQUEIDENTIFIER NOT NULL,
+        HotelId UNIQUEIDENTIFIER NOT NULL,
+        RoomId UNIQUEIDENTIFIER NOT NULL,
+        GuestId UNIQUEIDENTIFIER NULL,
+        AssignedFromDate DATE NULL,
+        AssignedToDate DATE NULL,
+        AssignmentStatus NVARCHAR(20) NOT NULL CONSTRAINT DF_BookingRoomAssignments_Status DEFAULT 'Active',
+        AssignedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_BookingRoomAssignments_AssignedOnUtc DEFAULT SYSUTCDATETIME(),
+        AssignedBy UNIQUEIDENTIFIER NULL,
+        ReleasedOnUtc DATETIME2(7) NULL,
+        ReleasedBy UNIQUEIDENTIFIER NULL,
+        ReleaseReason NVARCHAR(250) NULL,
+        Remarks NVARCHAR(500) NULL,
+        CreatedBy UNIQUEIDENTIFIER NULL,
+        CreatedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_BookingRoomAssignments_CreatedOnUtc DEFAULT SYSUTCDATETIME(),
+        ModifiedBy UNIQUEIDENTIFIER NULL,
+        ModifiedOnUtc DATETIME2(7) NULL,
+        RowVersion ROWVERSION NOT NULL,
+        CONSTRAINT PK_BookingRoomAssignments PRIMARY KEY CLUSTERED (Id),
+        CONSTRAINT CK_BookingRoomAssignments_Status CHECK (AssignmentStatus IN ('Active','Assigned','CheckedIn','Changed','Released','CheckedOut','Cancelled'))
+    );
+END
+ELSE
+BEGIN
+    IF COL_LENGTH('dbo.BookingRoomAssignments', 'GuestId') IS NULL ALTER TABLE dbo.BookingRoomAssignments ADD GuestId UNIQUEIDENTIFIER NULL;
+    IF COL_LENGTH('dbo.BookingRoomAssignments', 'AssignedFromDate') IS NULL ALTER TABLE dbo.BookingRoomAssignments ADD AssignedFromDate DATE NULL;
+    IF COL_LENGTH('dbo.BookingRoomAssignments', 'AssignedToDate') IS NULL ALTER TABLE dbo.BookingRoomAssignments ADD AssignedToDate DATE NULL;
+    IF COL_LENGTH('dbo.BookingRoomAssignments', 'CreatedBy') IS NULL ALTER TABLE dbo.BookingRoomAssignments ADD CreatedBy UNIQUEIDENTIFIER NULL;
+    IF COL_LENGTH('dbo.BookingRoomAssignments', 'ModifiedBy') IS NULL ALTER TABLE dbo.BookingRoomAssignments ADD ModifiedBy UNIQUEIDENTIFIER NULL;
+    IF COL_LENGTH('dbo.BookingRoomAssignments', 'ModifiedOnUtc') IS NULL ALTER TABLE dbo.BookingRoomAssignments ADD ModifiedOnUtc DATETIME2(7) NULL;
+END
+GO
+DECLARE @BookingRoomAssignmentsStatusConstraint sysname;
+SELECT @BookingRoomAssignmentsStatusConstraint = cc.name
+FROM sys.check_constraints cc
+WHERE cc.parent_object_id = OBJECT_ID(N'dbo.BookingRoomAssignments')
+  AND cc.name = N'CK_BookingRoomAssignments_Status';
+
+IF @BookingRoomAssignmentsStatusConstraint IS NOT NULL
+    EXEC(N'ALTER TABLE dbo.BookingRoomAssignments DROP CONSTRAINT ' + QUOTENAME(@BookingRoomAssignmentsStatusConstraint));
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.check_constraints
+    WHERE parent_object_id = OBJECT_ID(N'dbo.BookingRoomAssignments')
+      AND name = N'CK_BookingRoomAssignments_Status'
+)
+    ALTER TABLE dbo.BookingRoomAssignments WITH NOCHECK
+    ADD CONSTRAINT CK_BookingRoomAssignments_Status CHECK (AssignmentStatus IN ('Active','Assigned','CheckedIn','Changed','Released','CheckedOut','Cancelled'));
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingRoomAssignments_Booking_Line' AND object_id = OBJECT_ID(N'dbo.BookingRoomAssignments'))
+    CREATE INDEX IX_BookingRoomAssignments_Booking_Line ON dbo.BookingRoomAssignments (BookingId, BookingRoomLineId, AssignmentStatus);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingRoomAssignments_Room_Active' AND object_id = OBJECT_ID(N'dbo.BookingRoomAssignments'))
+    CREATE INDEX IX_BookingRoomAssignments_Room_Active ON dbo.BookingRoomAssignments (RoomId, AssignmentStatus, BookingId);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingRoomAssignments_Room_Dates' AND object_id = OBJECT_ID(N'dbo.BookingRoomAssignments'))
+    CREATE INDEX IX_BookingRoomAssignments_Room_Dates ON dbo.BookingRoomAssignments (RoomId, AssignedFromDate, AssignedToDate, AssignmentStatus);
 GO
 
 IF OBJECT_ID(N'dbo.BookingDailyRates', N'U') IS NULL

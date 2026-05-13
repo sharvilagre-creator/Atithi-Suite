@@ -35,7 +35,7 @@ public class PaymentsController : ControllerBase
         if (booking is null || booking.UserId != CurrentUserId)
             return NotFound(new { error = "Booking not found." });
 
-        if (booking.Status != "Pending")
+        if (booking.BookingStatus != "PendingPayment")
             return BadRequest(new { error = "Booking is not in pending state." });
 
         if (booking.CreatedAt < DateTime.UtcNow.Subtract(PendingPaymentWindow))
@@ -70,7 +70,7 @@ public class PaymentsController : ControllerBase
         if (booking is null || booking.UserId != CurrentUserId)
             return NotFound(new { error = "Booking not found." });
 
-        if (booking.Status != "Pending")
+        if (booking.BookingStatus != "PendingPayment")
             return BadRequest(new { error = "Booking is not in pending state." });
 
         var payment = new Payment

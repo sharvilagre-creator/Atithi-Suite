@@ -225,7 +225,7 @@ public static class RoomSetupTestData
                 UserId = AmenityTestData.OwnerId,
                 CheckInDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(3)),
                 CheckOutDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(5)),
-                Status = "Confirmed",
+                BookingStatus = "Confirmed",
                 BaseAmount = 2500,
                 GstAmount = 450,
                 TotalAmount = 2950,

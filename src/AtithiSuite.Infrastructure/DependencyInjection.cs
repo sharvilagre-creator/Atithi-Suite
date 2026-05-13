@@ -53,6 +53,8 @@ public static class DependencyInjection
         services.AddScoped<IAvailabilitySearchRepository, AvailabilitySearchRepository>();
         services.AddScoped<IBookingQuoteRepository, BookingQuoteRepository>();
         services.AddScoped<INewReservationRepository, NewReservationRepository>();
+        services.AddScoped<IWalkInBookingRepository, WalkInBookingRepository>();
+        services.AddScoped<ICheckInRepository, CheckInRepository>();
         services.AddScoped<IBillingPromotionsRepository, BillingPromotionsRepository>();
         services.AddScoped<IRoomRepository, RoomRepository>();
         services.AddScoped<IRoomSetupRepository, RoomSetupRepository>();

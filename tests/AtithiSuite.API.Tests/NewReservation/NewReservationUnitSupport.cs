@@ -31,8 +31,9 @@ internal sealed class RecordingNewReservationRepository : INewReservationReposit
         {
             BookingId = command.BookingId,
             BookingNumber = "BK-000123",
-            Status = "Confirmed",
+            BookingStatus = "Confirmed",
             AmountPaid = command.AmountPaid,
+            PaidAmount = command.AmountPaid,
             BalanceAmount = 0
         });
     }
@@ -63,6 +64,8 @@ internal static class NewReservationTestData
     public static readonly Guid RatePlanId = Guid.Parse("33333333-3333-3333-3333-333333333333");
     public static readonly Guid CustomerId = Guid.Parse("44444444-4444-4444-4444-444444444444");
     public static readonly Guid BookingId = Guid.Parse("55555555-5555-5555-5555-555555555555");
+    public static readonly Guid BookingRoomLineId = Guid.Parse("66666666-6666-6666-6666-666666666661");
+    public static readonly Guid RoomId = Guid.Parse("77777777-7777-7777-7777-777777777771");
 
     public static NewReservationRequest Request() => new()
     {
@@ -144,7 +147,7 @@ internal static class NewReservationTestData
         BookingNumber = "BK-000123",
         HotelId = HotelId,
         CustomerId = CustomerId,
-        Status = "Pending",
+        BookingStatus = "PendingPayment",
         CheckInDate = new DateOnly(2026, 6, 1),
         CheckoutDate = new DateOnly(2026, 6, 4),
         Amounts = new NewReservationAmountCommand
