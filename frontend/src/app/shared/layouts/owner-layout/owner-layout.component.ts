@@ -3,6 +3,7 @@ import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/rou
 import { AuthService } from '../../../core/auth/auth.service';
 import { ThemeMasterService } from '../../../core/services/theme-master.service';
 import {
+  buildCommunicationMenu,
   buildMastersSetupMenu,
   filterMenuByAccess,
   findActiveMenuGroup,
@@ -121,12 +122,59 @@ import type { MenuNode } from '../../navigation/masters-setup-menu.config';
                         }
                       </ul>
                     </li>
-                    <li class="has-sub"><a routerLink="/owner/hotels" class="clients" (click)="closeNav()">Customer</a></li>
-                    <li class="has-sub"><a routerLink="/owner/bookings" class="accounts" (click)="closeNav()">Booking</a></li>
+                    <li
+                      class="has-sub"
+                      [class.open]="isNodeOpen(communicationMenu.id)"
+                      [class.active-branch]="isNodeActive(communicationMenu.id)"
+                    >
+                      <a
+                        href="javascript:void(0)"
+                        class="plans submenu-label"
+                        [attr.data-menu-id]="communicationMenu.id"
+                        (click)="toggleNode(communicationMenu.id)"
+                      >
+                        {{ communicationMenu.label }}
+                      </a>
+                      <button
+                        type="button"
+                        class="legacy-sub-toggle"
+                        [class.is-open]="isNodeOpen(communicationMenu.id)"
+                        (click)="toggleNode(communicationMenu.id)"
+                        [attr.aria-expanded]="isNodeOpen(communicationMenu.id)"
+                        [attr.aria-label]="'Toggle ' + communicationMenu.label + ' menu'"
+                      ></button>
+                      <ul class="children legacy-submenu">
+                        @for (item of communicationMenu.children; track item.id) {
+                          <li [class.legacy-unavailable-item]="item.availability === 'future'">
+                            @if (item.route) {
+                              <a
+                                [routerLink]="item.route"
+                                [class.active]="isItemActive(item)"
+                                [attr.data-menu-id]="item.id"
+                                [attr.data-access-scope]="item.accessScope"
+                                (click)="closeNav()"
+                              >
+                                {{ item.label }}
+                              </a>
+                            } @else {
+                              <span
+                                class="legacy-disabled-link"
+                                role="link"
+                                aria-disabled="true"
+                                tabindex="-1"
+                                [attr.data-menu-id]="item.id"
+                                [attr.data-access-scope]="item.accessScope"
+                                [attr.title]="item.purpose"
+                              >
+                                {{ item.label }}
+                              </span>
+                            }
+                          </li>
+                        }
+                      </ul>
+                    </li>
                     <li class="has-sub"><a routerLink="/owner/bookings" class="plans" (click)="closeNav()">Reports</a></li>
-                    <li class="has-sub"><a routerLink="/owner/hotels" class="admin" (click)="closeNav()">Admin</a></li>
                     <li class="has-sub"><a routerLink="/owner/property/hotels/operational-settings" routerLinkActive="active" class="settings" data-menu-id="settings" (click)="closeNav()">Settings</a></li>
-                    <li class="has-sub"><a routerLink="/owner/hotels" class="plans" (click)="closeNav()">Vendors</a></li>
                     <li><a routerLink="/owner/dashboard" class="help" (click)="closeNav()">Help</a></li>
                   </ul>
                 </section>
@@ -146,6 +194,9 @@ export class OwnerLayoutComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly themeMaster = inject(ThemeMasterService);
   readonly mastersMenu = filterMenuByAccess(buildMastersSetupMenu('owner'))!;
+  readonly communicationMenu = filterMenuByAccess(buildCommunicationMenu('owner'))!;
+  readonly navigationMenus = [this.mastersMenu, this.communicationMenu];
+  private readonly topLevelMenuIds = this.navigationMenus.map(menu => menu.id);
   readonly openedNodes = signal<readonly string[]>([]);
   readonly closedNodes = signal<readonly string[]>([]);
   readonly navOpen = signal(false);
@@ -159,11 +210,18 @@ export class OwnerLayoutComponent implements OnInit {
   }
 
   isNodeActive(nodeId: string) {
-    if (this.mastersMenu.id === nodeId) {
-      return Boolean(findActiveMenuItem(this.mastersMenu, this.router.url));
-    }
+    return this.navigationMenus.some(menu => {
+      if (menu.id === nodeId) {
+        return Boolean(findActiveMenuItem(menu, this.router.url));
+      }
 
-    return findActiveMenuGroup(this.mastersMenu, this.router.url)?.id === nodeId;
+      const child = menu.children?.find(item => item.id === nodeId);
+      if (child?.level === 'item') {
+        return isMenuItemActive(child, this.router.url);
+      }
+
+      return findActiveMenuGroup(menu, this.router.url)?.id === nodeId;
+    });
   }
 
   isItemActive(item: MenuNode) {
@@ -174,6 +232,27 @@ export class OwnerLayoutComponent implements OnInit {
     if (this.isNodeOpen(nodeId)) {
       this.openedNodes.update(nodes => nodes.filter(item => item !== nodeId));
       this.closedNodes.update(nodes => (nodes.includes(nodeId) ? nodes : [...nodes, nodeId]));
+      return;
+    }
+
+    if (this.topLevelMenuIds.includes(nodeId)) {
+      const siblingMenuIds = this.topLevelMenuIds.filter(item => item !== nodeId);
+
+      this.openedNodes.update(nodes => [
+        ...nodes.filter(item => item !== nodeId && !siblingMenuIds.includes(item)),
+        nodeId,
+      ]);
+      this.closedNodes.update(nodes => {
+        const nextNodes = nodes.filter(item => item !== nodeId);
+
+        for (const siblingMenuId of siblingMenuIds) {
+          if (!nextNodes.includes(siblingMenuId)) {
+            nextNodes.push(siblingMenuId);
+          }
+        }
+
+        return nextNodes;
+      });
       return;
     }
 

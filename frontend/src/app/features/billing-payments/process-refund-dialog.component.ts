@@ -1,8 +1,10 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, Output, inject } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, OnInit, Output, SimpleChanges, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { PaymentMode, ProcessRefundResponse, RefundDueBooking } from '../../core/models/booking-payment.model';
 import { BookingPaymentService } from '../../core/services/booking-payment.service';
+import type { PaymentMethodMaster } from '../../core/models/billing-promotions.model';
+import { BillingPromotionsService } from '../../core/services/billing-promotions.service';
 
 @Component({
   selector: 'app-process-refund-dialog',
@@ -15,8 +17,11 @@ import { BookingPaymentService } from '../../core/services/booking-payment.servi
         @if (booking) {
           <form (ngSubmit)="submit()">
             <div class="summary"><span>{{ booking.bookingNumber }}</span><strong>{{ booking.guestName }}</strong><span>Refund Due {{ money(booking.refundDueAmount) }}</span></div>
-            <label>Refund Method Id <input name="refundMethodId" type="number" min="1" [(ngModel)]="refundMethodId" /></label>
-            <label>Payment Mode <select name="paymentMode" [(ngModel)]="paymentMode"><option>Cash</option><option>Card</option><option>UPI</option><option>BankTransfer</option><option>PaymentGateway</option></select></label>
+            <label>Refund Method <select name="refundMethodId" [(ngModel)]="refundMethodId" (ngModelChange)="syncModeFromMethod()">
+              @for (method of paymentMethods; track method.id) {
+                <option [ngValue]="method.id">{{ method.paymentMethodName }}</option>
+              }
+            </select></label>
             <label>Refund Amount <input name="refundAmount" type="number" min="0.01" step="0.01" [(ngModel)]="refundAmount" /></label>
             <label>Reference <input name="reference" [(ngModel)]="transactionReference" [required]="requiresReference" /></label>
             <label>Remarks <textarea name="remarks" [(ngModel)]="remarks"></textarea></label>
@@ -43,13 +48,15 @@ import { BookingPaymentService } from '../../core/services/booking-payment.servi
     .error { color: #991b1b; font-weight: 800; margin: 0; }
   `],
 })
-export class ProcessRefundDialogComponent {
+export class ProcessRefundDialogComponent implements OnInit, OnChanges {
   private readonly api = inject(BookingPaymentService);
+  private readonly billingApi = inject(BillingPromotionsService);
 
   @Input() booking: RefundDueBooking | null = null;
   @Output() close = new EventEmitter<void>();
   @Output() completed = new EventEmitter<ProcessRefundResponse>();
 
+  paymentMethods: PaymentMethodMaster[] = [];
   refundMethodId = 1;
   paymentMode: PaymentMode = 'UPI';
   refundAmount = 0;
@@ -61,8 +68,41 @@ export class ProcessRefundDialogComponent {
     return ['Card', 'UPI', 'BankTransfer', 'PaymentGateway'].includes(this.paymentMode);
   }
 
+  ngOnInit() {
+    this.billingApi.listPaymentMethods({ page: 1, size: 100, status: 'Active', sort: 'displayOrder:asc' }).subscribe({
+      next: result => {
+        this.paymentMethods = result.items ?? [];
+        if (this.paymentMethods.length && !this.paymentMethods.some(method => method.id === this.refundMethodId)) {
+          this.refundMethodId = this.paymentMethods[0].id;
+        }
+        this.syncModeFromMethod();
+      },
+      error: () => {
+        this.paymentMethods = [
+          { id: 1, paymentMethodCode: 'CASH', paymentMethodName: 'Cash', requiresReferenceNumber: false, isOnline: false, displayOrder: 1, status: 'Active' },
+          { id: 2, paymentMethodCode: 'CARD', paymentMethodName: 'Card', requiresReferenceNumber: true, isOnline: false, displayOrder: 2, status: 'Active' },
+          { id: 3, paymentMethodCode: 'UPI', paymentMethodName: 'UPI', requiresReferenceNumber: true, isOnline: true, displayOrder: 3, status: 'Active' },
+        ];
+        this.syncModeFromMethod();
+      },
+    });
+  }
+
+  ngOnChanges(changes: SimpleChanges) {
+    if (changes['booking'] && this.booking) {
+      this.refundAmount = this.booking.refundDueAmount;
+    }
+  }
+
+  syncModeFromMethod() {
+    const method = this.paymentMethods.find(item => item.id === Number(this.refundMethodId));
+    if (!method) return;
+    this.paymentMode = modeFromMethod(method);
+  }
+
   submit() {
     if (!this.booking) return;
+    this.syncModeFromMethod();
     if (this.refundAmount > this.booking.refundDueAmount) {
       this.errorMessage = 'Refund amount cannot exceed refund due amount.';
       return;
@@ -95,4 +135,14 @@ function apiMessage(error: unknown, fallback: string) {
   const response = error as { error?: { message?: string; errors?: Record<string, string[] | string> } };
   const errors = response.error?.errors ? Object.values(response.error.errors).flat().filter(Boolean) : [];
   return errors[0]?.toString() || response.error?.message || fallback;
+}
+
+function modeFromMethod(method: PaymentMethodMaster): PaymentMode {
+  const code = method.paymentMethodCode.toUpperCase();
+  const name = method.paymentMethodName.toUpperCase();
+  if (code.includes('UPI') || name.includes('UPI')) return 'UPI';
+  if (code.includes('CARD') || name.includes('CARD')) return 'Card';
+  if (code.includes('BANK') || code.includes('NETBANK') || name.includes('BANK')) return 'BankTransfer';
+  if (code.includes('GATEWAY') || name.includes('GATEWAY')) return 'PaymentGateway';
+  return 'Cash';
 }

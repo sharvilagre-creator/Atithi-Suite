@@ -19,27 +19,57 @@ export const routes: Routes = [
           import('./features/home/home.component').then(m => m.HomeComponent),
       },
       {
+        path: 'booking-search',
+        loadComponent: () =>
+          import('./features/booking-search/booking-search-page.component').then(
+            m => m.BookingSearchPageComponent
+          ),
+      },
+      {
+        path: 'accommodation/:roomId',
+        loadComponent: () =>
+          import('./features/room-details/room-details.component').then(
+            m => m.RoomDetailsComponent
+          ),
+      },
+      {
+        path: 'accommodation',
+        loadComponent: () =>
+          import('./features/accommodation/accommodation-page.component').then(
+            m => m.AccommodationPageComponent
+          ),
+      },
+      {
+        path: 'gallery',
+        loadComponent: () =>
+          import('./features/gallery/gallery-page.component').then(
+            m => m.GalleryPageComponent
+          ),
+      },
+      {
+        path: 'contact',
+        loadComponent: () =>
+          import('./features/contact/contact-page.component').then(
+            m => m.ContactPageComponent
+          ),
+      },
+      {
         path: 'hotels',
         children: [
           {
             path: 'search',
-            loadComponent: () =>
-              import('./features/hotel-search/hotel-search.component').then(
-                m => m.HotelSearchComponent
-              ),
+            redirectTo: '/booking-search',
+            pathMatch: 'full',
           },
           {
             path: ':id',
-            loadComponent: () =>
-              import('./features/hotel-details/hotel-details.component').then(
-                m => m.HotelDetailsComponent
-              ),
+            redirectTo: '/accommodation',
+            pathMatch: 'full',
           },
         ],
       },
       {
         path: 'bookings',
-        canActivate: [authGuard],
         children: [
           {
             path: 'new',
@@ -49,10 +79,36 @@ export const routes: Routes = [
               ),
           },
           {
+            path: 'confirmation/:bookingId',
+            loadComponent: () =>
+              import('./features/booking/booking-confirmation.component').then(
+                m => m.BookingConfirmationComponent
+              ),
+          },
+          {
             path: 'my',
             loadComponent: () =>
               import('./features/booking/my-bookings.component').then(
                 m => m.MyBookingsComponent
+              ),
+          },
+          {
+            path: ':bookingId',
+            loadComponent: () =>
+              import('./features/booking/booking-detail.component').then(
+                m => m.BookingDetailComponent
+              ),
+          },
+        ],
+      },
+      {
+        path: 'account',
+        children: [
+          {
+            path: 'profile',
+            loadComponent: () =>
+              import('./features/booking/profile.component').then(
+                m => m.ProfileComponent
               ),
           },
         ],
@@ -222,6 +278,70 @@ export const routes: Routes = [
           import('./shared/components/hotel-dashboard/hotel-dashboard.component').then(
             m => m.HotelDashboardComponent
           ),
+      },
+      {
+        path: 'dashboards/:dashboardType',
+        loadComponent: () =>
+          import('./features/reports-dashboard/dashboard-page.component').then(
+            m => m.ReportsDashboardPageComponent
+          ),
+      },
+      {
+        path: 'reports/:reportCode',
+        loadComponent: () =>
+          import('./features/reports-dashboard/report-workbench-page.component').then(
+            m => m.ReportWorkbenchPageComponent
+          ),
+      },
+      {
+        path: 'reports-reservation-report',
+        pathMatch: 'full',
+        redirectTo: 'reports/booking-report',
+      },
+      {
+        path: 'reports-arrival-report',
+        pathMatch: 'full',
+        redirectTo: 'reports/arrival-report',
+      },
+      {
+        path: 'reports-departure-report',
+        pathMatch: 'full',
+        redirectTo: 'reports/departure-report',
+      },
+      {
+        path: 'reports-cancellation-report',
+        pathMatch: 'full',
+        redirectTo: 'reports/cancellation-report',
+      },
+      {
+        path: 'reports-no-show-report',
+        pathMatch: 'full',
+        redirectTo: 'reports/no-show-report',
+      },
+      {
+        path: 'reports-occupancy-report',
+        pathMatch: 'full',
+        redirectTo: 'reports/daily-occupancy-report',
+      },
+      {
+        path: 'reports-revenue-report',
+        pathMatch: 'full',
+        redirectTo: 'reports/invoice-report',
+      },
+      {
+        path: 'reports-payment-report',
+        pathMatch: 'full',
+        redirectTo: 'reports/payment-collection-report',
+      },
+      {
+        path: 'reports-tax-report',
+        pathMatch: 'full',
+        redirectTo: 'reports/tax-report',
+      },
+      {
+        path: 'reporting-audit',
+        pathMatch: 'full',
+        redirectTo: 'reports/booking-report',
       },
       {
         path: 'overview',
@@ -406,20 +526,139 @@ export const routes: Routes = [
           ),
       },
       {
-        path: 'front-office-room-assignment',
-        data: { mode: 'assignment' },
+        path: 'front-office/arrivals',
+        data: { mode: 'check-in' },
         loadComponent: () =>
           import('./features/check-in/front-office-arrivals-page.component').then(
             m => m.FrontOfficeArrivalsPageComponent
           ),
       },
       {
-        path: 'front-office-check-in',
+        path: 'front-office/room-assignment',
+        data: { mode: 'assignment' },
+        loadComponent: () =>
+          import('./features/check-in/room-assignment-page.component').then(
+            m => m.RoomAssignmentPageComponent
+          ),
+      },
+      {
+        path: 'front-office/room-move',
+        loadComponent: () =>
+          import('./features/check-in/room-move-page.component').then(
+            m => m.RoomMovePageComponent
+          ),
+      },
+      {
+        path: 'front-office/departures',
+        loadComponent: () =>
+          import('./features/check-in/departures-page.component').then(
+            m => m.DeparturesPageComponent
+          ),
+      },
+      {
+        path: 'front-office/check-in',
         data: { mode: 'check-in' },
         loadComponent: () =>
-          import('./features/check-in/front-office-arrivals-page.component').then(
-            m => m.FrontOfficeArrivalsPageComponent
+          import('./features/check-in/check-in-page.component').then(
+            m => m.CheckInPageComponent
           ),
+      },
+      {
+        path: 'front-office/in-house-guests',
+        loadComponent: () =>
+          import('./features/check-in/in-house-guests-page.component').then(
+            m => m.InHouseGuestsPageComponent
+          ),
+      },
+      {
+        path: 'front-office/bookings/:bookingId/checkout',
+        loadComponent: () =>
+          import('./features/check-in/checkout-page.component').then(
+            m => m.CheckoutPageComponent
+          ),
+      },
+      {
+        path: 'front-office-room-assignment',
+        redirectTo: 'front-office/room-assignment',
+      },
+      {
+        path: 'front-office-room-move',
+        redirectTo: 'front-office/room-move',
+      },
+      {
+        path: 'front-office-check-in',
+        redirectTo: 'front-office/check-in',
+      },
+      {
+        path: 'front-office-checkout',
+        redirectTo: 'front-office/departures',
+      },
+      {
+        path: 'housekeeping-maintenance/dashboard',
+        loadComponent: () =>
+          import('./features/housekeeping-maintenance/housekeeping-dashboard-page.component').then(
+            m => m.HousekeepingDashboardPageComponent
+          ),
+      },
+      {
+        path: 'housekeeping-maintenance/tasks',
+        loadComponent: () =>
+          import('./features/housekeeping-maintenance/room-cleaning-tasks-page.component').then(
+            m => m.RoomCleaningTasksPageComponent
+          ),
+      },
+      {
+        path: 'housekeeping-maintenance/room-status-board',
+        loadComponent: () =>
+          import('./features/housekeeping-maintenance/room-status-board-page.component').then(
+            m => m.RoomStatusBoardPageComponent
+          ),
+      },
+      {
+        path: 'housekeeping-maintenance/maintenance-requests',
+        loadComponent: () =>
+          import('./features/housekeeping-maintenance/maintenance-requests-page.component').then(
+            m => m.MaintenanceRequestsPageComponent
+          ),
+      },
+      {
+        path: 'housekeeping-maintenance/out-of-service',
+        loadComponent: () =>
+          import('./features/housekeeping-maintenance/out-of-service-page.component').then(
+            m => m.OutOfServicePageComponent
+          ),
+      },
+      {
+        path: 'housekeeping-maintenance/status-history',
+        loadComponent: () =>
+          import('./features/housekeeping-maintenance/room-status-history-page.component').then(
+            m => m.RoomStatusHistoryPageComponent
+          ),
+      },
+      {
+        path: 'housekeeping-dashboard',
+        pathMatch: 'full',
+        redirectTo: 'housekeeping-maintenance/dashboard',
+      },
+      {
+        path: 'housekeeping-room-cleaning-status',
+        pathMatch: 'full',
+        redirectTo: 'housekeeping-maintenance/tasks',
+      },
+      {
+        path: 'housekeeping-maintenance-request',
+        pathMatch: 'full',
+        redirectTo: 'housekeeping-maintenance/maintenance-requests',
+      },
+      {
+        path: 'housekeeping-out-of-service-room',
+        pathMatch: 'full',
+        redirectTo: 'housekeeping-maintenance/out-of-service',
+      },
+      {
+        path: 'housekeeping-out-of-order-room',
+        pathMatch: 'full',
+        redirectTo: 'housekeeping-maintenance/out-of-service',
       },
       ...ADMIN_FEATURES.map(feature => ({
         path: feature.path,

@@ -6,11 +6,46 @@ export const COMMUNICATION_ROUTES: Routes = [
     path: '',
     component: CommunicationShellComponent,
     children: [
-      { path: '', pathMatch: 'full', redirectTo: 'notification-templates' },
+      { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
       {
-        path: 'notification-templates',
+        path: 'dashboard',
+        loadComponent: () => import('./notification-dashboard-page.component').then(m => m.NotificationDashboardPageComponent),
+      },
+      {
+        path: 'templates',
         loadComponent: () => import('./notification-template-page.component').then(m => m.NotificationTemplatePageComponent),
       },
+      {
+        path: 'reminders',
+        loadComponent: () => import('./notification-reminders-page.component').then(m => m.NotificationRemindersPageComponent),
+      },
+      {
+        path: 'in-app-notifications',
+        loadComponent: () => import('./in-app-notifications-page.component').then(m => m.InAppNotificationsPageComponent),
+      },
+      {
+        path: 'queue',
+        loadComponent: () => import('./notification-queue-page.component').then(m => m.NotificationQueuePageComponent),
+      },
+      {
+        path: 'logs',
+        loadComponent: () => import('./notification-logs-page.component').then(m => m.NotificationLogsPageComponent),
+      },
+      {
+        path: 'manual-send',
+        loadComponent: () => import('./manual-send-page.component').then(m => m.ManualSendPageComponent),
+      },
+      {
+        path: 'provider-settings',
+        loadComponent: () => import('./provider-settings-page.component').then(m => m.ProviderSettingsPageComponent),
+      },
+      {
+        path: 'rules',
+        loadComponent: () => import('./notification-rules-page.component').then(m => m.NotificationRulesPageComponent),
+      },
+      { path: 'notification-templates', pathMatch: 'full', redirectTo: 'templates' },
+      { path: 'notification-queue', pathMatch: 'full', redirectTo: 'queue' },
+      { path: 'notification-logs', pathMatch: 'full', redirectTo: 'logs' },
     ],
   },
 ];

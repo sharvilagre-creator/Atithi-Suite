@@ -5,46 +5,76 @@ import type { HotelPaymentHistoryItem, PaymentReceipt } from '../../core/models/
 import type { RateInventoryLookup } from '../../core/models/rate-inventory.model';
 import { BookingPaymentService } from '../../core/services/booking-payment.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
+import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import { PaymentReceiptDialogComponent } from './payment-receipt-dialog.component';
 
 @Component({
   selector: 'app-payment-history-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, PaymentReceiptDialogComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, PaymentReceiptDialogComponent],
   template: `
-    <section class="ops-page">
-      <header>
-        <h1>Payment History</h1>
-        <div class="filters">
+    <section class="amenity-panel payment-history-panel">
+      <header class="amenity-panel-toolbar payment-history-toolbar">
+        <label class="amenity-toolbar-field">
+          <span>Hotel</span>
           <select [(ngModel)]="hotelId" (ngModelChange)="hotelChanged($event)" [disabled]="loadingLookups">
             <option value="">Select hotel</option>
             @for (hotel of hotels; track hotel.id) {
               <option [value]="hotel.id">{{ hotel.name }}{{ hotel.code ? ' (' + hotel.code + ')' : '' }}</option>
             }
           </select>
-          <input [(ngModel)]="receiptNumber" placeholder="Receipt no" />
-          <input [(ngModel)]="transactionReference" placeholder="Reference" />
+        </label>
+        <label class="amenity-toolbar-field">
+          <input class="amenity-input" [(ngModel)]="receiptNumber" placeholder="Receipt no" (keyup.enter)="applySearch()" />
+        </label>
+        <label class="amenity-toolbar-field">
+          <input class="amenity-input" [(ngModel)]="transactionReference" placeholder="Reference" (keyup.enter)="applySearch()" />
+        </label>
+        <label class="amenity-toolbar-field">
+          <span>Direction</span>
           <select [(ngModel)]="paymentDirection">
             <option value="">All directions</option>
             <option value="In">In</option>
             <option value="Out">Out</option>
           </select>
-          <button type="button" class="primary-btn" (click)="load()" [disabled]="!hotelId">Search</button>
-        </div>
+        </label>
+        <section class="toolbar-actions">
+          <button type="button" class="amenity-primary-button" (click)="applySearch()" [disabled]="!hotelId">Search</button>
+        </section>
       </header>
-      @if (errorMessage) { <section class="alert error">{{ errorMessage }}</section> }
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Receipt</th><th>Booking</th><th>Guest</th><th>Type</th><th>Direction</th><th>Method</th><th>Amount</th><th>Status</th><th>Paid On</th><th>Reference</th><th>Action</th></tr></thead>
-          <tbody>
-            @for (row of rows; track row.paymentId) {
-              <tr><td>{{ row.receiptNumber || '--' }}</td><td>{{ row.bookingNumber }}</td><td>{{ row.guestName }}</td><td>{{ row.paymentType }}</td><td>{{ row.paymentDirection }}</td><td>{{ row.paymentMethodName || '--' }}</td><td>{{ money(row.paymentAmount) }}</td><td>{{ row.paymentStatus }}</td><td>{{ row.paidOnUtc | date: 'dd-MMM-yyyy HH:mm' }}</td><td>{{ row.transactionReference || '--' }}</td><td><button type="button" class="secondary-btn" (click)="openReceipt(row.paymentId)">View</button></td></tr>
-            } @empty {
-              <tr><td colspan="11" class="empty">No payment history found.</td></tr>
-            }
-          </tbody>
-        </table>
-      </div>
+
+      @if (errorMessage) {
+        <app-amenity-empty-state title="Unable to load payment history" [message]="errorMessage" />
+      } @else if (!rows.length) {
+        <app-amenity-empty-state title="No payment history found" message="Collect a payment or adjust the filters." />
+      } @else {
+        <section class="amenity-table-wrap">
+          <section class="payment-history-table-scroll">
+            <table class="amenity-grid payment-history-grid">
+              <thead><tr><th>Receipt</th><th>Booking</th><th>Guest</th><th>Type</th><th>Direction</th><th>Method</th><th>Amount</th><th>Status</th><th>Paid On</th><th>Reference</th><th>Action</th></tr></thead>
+              <tbody>
+                @for (row of rows; track row.paymentId) {
+                  <tr>
+                    <td>{{ row.receiptNumber || '--' }}</td>
+                    <td>{{ row.bookingNumber }}</td>
+                    <td>{{ row.guestName }}</td>
+                    <td>{{ row.paymentType }}</td>
+                    <td>{{ row.paymentDirection }}</td>
+                    <td>{{ row.paymentMethodName || '--' }}</td>
+                    <td>{{ money(row.paymentAmount) }}</td>
+                    <td>{{ row.paymentStatus }}</td>
+                    <td>{{ row.paidOnUtc | date: 'dd-MMM-yyyy HH:mm' }}</td>
+                    <td>{{ row.transactionReference || '--' }}</td>
+                    <td class="amenity-actions"><button type="button" class="amenity-row-action" (click)="openReceipt(row.paymentId)">View</button></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </section>
+          <app-amenity-pager [length]="totalCount" [pageIndex]="page - 1" [pageSize]="pageSize" [pageSizeOptions]="[8, 20, 50, 100]" (page)="changePage($event)" />
+        </section>
+      }
 
       @if (receipt) {
         <app-payment-receipt-dialog [receipt]="receipt" (close)="receipt = null"></app-payment-receipt-dialog>
@@ -52,19 +82,34 @@ import { PaymentReceiptDialogComponent } from './payment-receipt-dialog.componen
     </section>
   `,
   styles: [`
-    .ops-page { display: grid; gap: 14px; padding: 22px 18px 82px; background: #e9eaec; color: #0f1f33; }
-    h1 { margin: 0; font-size: 22px; color: #031c38; text-transform: uppercase; }
-    .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-    input, select { min-height: 34px; border: 1px solid #b8c4d2; padding: 0 10px; background: #fff; }
-    .primary-btn, .secondary-btn { min-height: 34px; border: 0; border-bottom: 3px solid #d9a441; padding: 0 12px; font-weight: 800; cursor: pointer; }
-    .primary-btn { background: #062c55; color: #fff; }
-    .secondary-btn { background: #e8eef5; color: #23364d; border-bottom-color: #8fa1b5; }
-    .table-wrap { overflow: auto; background: #fff; border: 1px solid #cbd5e1; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th { background: #edf2f7; color: #24364b; text-align: left; white-space: nowrap; }
-    th, td { border-top: 1px solid #e2e8f0; padding: 10px; vertical-align: top; }
-    .empty { color: #64748b; text-align: center; }
-    .alert { border: 1px solid #fecaca; background: #fef2f2; color: #991b1b; padding: 12px; font-weight: 800; }
+    .payment-history-panel {
+      --amenity-navy: #062c55;
+      --amenity-gold-dark: #b98422;
+      --amenity-line: #a7a7a7;
+      --atithi-grid-header-background-color: #062c55;
+      --atithi-grid-row-background-color: #eeeeee;
+      --atithi-grid-row-alt-background-color: #e0e0e0;
+      gap: 14px;
+      padding: 0 10px 14px;
+      border: 1px solid #d7d7d7;
+      background: #e0e0e0;
+      color: #000;
+      font-family: Raleway, Arial, sans-serif;
+      align-content: start;
+    }
+    .payment-history-toolbar { grid-template-columns: minmax(180px, 260px) minmax(220px, 30%) minmax(180px, 240px) minmax(150px, 190px) auto; }
+    .payment-history-toolbar select { width: 100%; height: 38px; padding: 0 34px 0 10px; border: 1px solid #a9a9a9; border-radius: 0; background: #fff; color: #111827; font-family: Raleway, Arial, sans-serif; font-size: 13px; outline: 0; }
+    .payment-history-panel .amenity-primary-button { border-bottom: 3px solid #b98422; background: #062c55; color: #fff; }
+    .payment-history-panel .amenity-table-wrap { align-self: start; border: 2px solid #062c55; background: #062c55; }
+    .payment-history-panel .amenity-grid thead th { border-bottom: 3px solid #b98422; background: #062c55; color: #fff; }
+    .payment-history-panel .amenity-grid tbody tr { background: #eeeeee; }
+    .payment-history-panel .amenity-grid tbody tr:nth-child(even) { background: #e0e0e0; }
+    .payment-history-panel .amenity-grid tbody td { border-color: #a7a7a7; }
+    .payment-history-table-scroll { overflow-x: auto; overflow-y: auto; background: #eeeeee; }
+    .payment-history-grid { min-width: 1380px; }
+    .payment-history-grid .amenity-actions { display: flex; gap: 8px; white-space: nowrap; }
+    @media (max-width: 1280px) { .payment-history-toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 720px) { .payment-history-toolbar { grid-template-columns: 1fr; } }
   `],
 })
 export class PaymentHistoryPageComponent implements OnInit {
@@ -77,6 +122,9 @@ export class PaymentHistoryPageComponent implements OnInit {
   transactionReference = '';
   paymentDirection = '';
   rows: HotelPaymentHistoryItem[] = [];
+  page = 1;
+  pageSize = 8;
+  totalCount = 0;
   receipt: PaymentReceipt | null = null;
   loadingLookups = false;
   errorMessage = '';
@@ -93,15 +141,30 @@ export class PaymentHistoryPageComponent implements OnInit {
     }
 
     this.errorMessage = '';
-    this.api.paymentHistory(this.hotelId, { receiptNumber: this.receiptNumber, transactionReference: this.transactionReference, paymentDirection: this.paymentDirection, page: 1, pageSize: 50 }).subscribe({
-      next: result => this.rows = result.items,
+    this.api.paymentHistory(this.hotelId, { receiptNumber: this.receiptNumber, transactionReference: this.transactionReference, paymentDirection: this.paymentDirection, page: this.page, pageSize: this.pageSize }).subscribe({
+      next: result => {
+        this.rows = result.items;
+        this.totalCount = result.totalCount ?? result.items.length;
+      },
       error: error => this.errorMessage = apiMessage(error, 'Unable to load payment history.'),
     });
+  }
+
+  applySearch() {
+    this.page = 1;
+    this.load();
+  }
+
+  changePage(event: AmenityPageEvent) {
+    this.page = event.pageIndex + 1;
+    this.pageSize = event.pageSize;
+    this.load();
   }
 
   hotelChanged(hotelId: string) {
     this.hotelId = hotelId || '';
     this.rows = [];
+    this.page = 1;
     if (this.hotelId) {
       this.load();
     } else {

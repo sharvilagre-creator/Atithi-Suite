@@ -51,6 +51,13 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
         </section>
       </header>
 
+      <nav class="communication-subtabs" aria-label="Template channels">
+        <button type="button" [class.active]="channel === 'Email'" (click)="setChannel('Email')">Email Templates</button>
+        <button type="button" [class.active]="channel === 'SMS'" (click)="setChannel('SMS')">SMS Templates</button>
+        <button type="button" [class.active]="channel === 'WhatsApp'" (click)="setChannel('WhatsApp')">WhatsApp Templates</button>
+        <button type="button" [class.active]="channel === 'InApp'" (click)="setChannel('InApp')">In-app Templates</button>
+      </nav>
+
       @if (loading) {
         <section class="amenity-loading"><span class="amenity-spinner" aria-label="Loading"></span></section>
       } @else if (error) {
@@ -192,6 +199,29 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
         gap: 6px;
         margin-top: 8px;
       }
+
+      .communication-subtabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 0 0 12px;
+      }
+
+      .communication-subtabs button {
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        background: #fff;
+        color: #334155;
+        cursor: pointer;
+        font-weight: 700;
+        padding: 8px 10px;
+      }
+
+      .communication-subtabs button.active {
+        border-color: #1d4ed8;
+        background: #eff6ff;
+        color: #1d4ed8;
+      }
     `,
   ],
 })
@@ -267,6 +297,12 @@ export class NotificationTemplatePageComponent implements OnInit {
   changePage(event: AmenityPageEvent) {
     this.page = event.pageIndex + 1;
     this.size = event.pageSize;
+    this.load();
+  }
+
+  setChannel(value: string) {
+    this.channel = value;
+    this.page = 1;
     this.load();
   }
 

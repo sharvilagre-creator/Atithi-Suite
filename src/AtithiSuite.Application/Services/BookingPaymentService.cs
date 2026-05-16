@@ -83,7 +83,7 @@ public sealed class BookingPaymentService : IBookingPaymentService
         if (!CanCollectForStatus(summary.BookingStatus, summary.BalanceAmount)) errors["bookingStatus"] = ["Booking status does not allow payment collection."];
         if (request.PaymentAmount > summary.BalanceAmount && summary.BalanceAmount > 0) errors["paymentAmount"] = ["Payment amount cannot exceed balance amount."];
 
-        var rowVersion = DecodeRowVersion(request.BookingRowVersion, "bookingRowVersion", errors);
+        var rowVersion = DecodeRowVersion(request.BookingRowVersion, "bookingRowVersion", errors, required: !string.IsNullOrWhiteSpace(summary.RowVersion));
         if (errors.Count > 0) throw new BookingPaymentValidationException("Payment request is invalid.", errors);
 
         var result = await _repository.CollectPaymentAsync(new CollectPaymentCommand
@@ -179,7 +179,7 @@ public sealed class BookingPaymentService : IBookingPaymentService
         if (!string.Equals(currencyCode, summary.CurrencyCode, StringComparison.OrdinalIgnoreCase)) errors["currencyCode"] = ["Currency must match booking currency."];
         if (RequiresTransactionReference(paymentMode) && string.IsNullOrWhiteSpace(request.TransactionReference)) errors["transactionReference"] = ["Transaction reference is required for this refund mode."];
 
-        var rowVersion = DecodeRowVersion(request.BookingRowVersion, "bookingRowVersion", errors);
+        var rowVersion = DecodeRowVersion(request.BookingRowVersion, "bookingRowVersion", errors, required: !string.IsNullOrWhiteSpace(summary.RowVersion));
         if (errors.Count > 0) throw new BookingPaymentValidationException("Refund request is invalid.", errors);
 
         var result = await _repository.ProcessRefundAsync(new ProcessRefundCommand
@@ -270,11 +270,11 @@ public sealed class BookingPaymentService : IBookingPaymentService
         NormalCollectionStatuses.Contains(bookingStatus) ||
         (balanceAmount > 0 && (bookingStatus.Equals("Cancelled", StringComparison.OrdinalIgnoreCase) || bookingStatus.Equals("NoShow", StringComparison.OrdinalIgnoreCase)));
 
-    private static byte[] DecodeRowVersion(string? rowVersion, string fieldName, Dictionary<string, string[]> errors)
+    private static byte[] DecodeRowVersion(string? rowVersion, string fieldName, Dictionary<string, string[]> errors, bool required = true)
     {
         if (string.IsNullOrWhiteSpace(rowVersion))
         {
-            errors[fieldName] = ["RowVersion is required."];
+            if (required) errors[fieldName] = ["RowVersion is required."];
             return [];
         }
 

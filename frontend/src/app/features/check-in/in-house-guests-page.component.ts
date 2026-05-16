@@ -1,0 +1,229 @@
+import { CommonModule } from '@angular/common';
+import { Component, OnInit, inject } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
+import type { InHouseGuest } from '../../core/models/check-in.model';
+import type { RateInventoryLookup } from '../../core/models/rate-inventory.model';
+import { CheckInService } from '../../core/services/check-in.service';
+import { RateInventoryService } from '../../core/services/rate-inventory.service';
+import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
+
+@Component({
+  selector: 'app-in-house-guests-page',
+  standalone: true,
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent],
+  template: `
+    <section class="ops-page">
+      <header class="ops-header">
+        <div>
+          <h1>In-house Guests</h1>
+          <p>Guests currently staying in occupied rooms.</p>
+        </div>
+        <div class="ops-counts">
+          <span>{{ guests.length }} visible</span>
+          <strong>{{ totalCount }} total</strong>
+        </div>
+      </header>
+
+      <section class="ops-filters" aria-label="In-house guest filters">
+        <label>
+          <span>Hotel</span>
+          <select [(ngModel)]="hotelId" name="hotelId" (ngModelChange)="loadGuests()">
+            <option value="">Select hotel</option>
+            @for (hotel of hotels; track hotel.id) {
+              <option [value]="hotel.id">{{ hotel.name }}</option>
+            }
+          </select>
+        </label>
+
+        <label>
+          <span>Date</span>
+          <input type="date" [(ngModel)]="date" name="date" (ngModelChange)="loadGuests()" />
+        </label>
+
+        <label>
+          <span>Payment</span>
+          <select [(ngModel)]="paymentStatus" name="paymentStatus" (ngModelChange)="loadGuests()">
+            <option value="">All</option>
+            <option value="Paid">Paid</option>
+            <option value="PartiallyPaid">Partially Paid</option>
+            <option value="Unpaid">Unpaid</option>
+          </select>
+        </label>
+
+        <label>
+          <span>Search</span>
+          <input
+            type="search"
+            [(ngModel)]="search"
+            name="search"
+            placeholder="Booking, guest, mobile"
+            (keyup.enter)="loadGuests()"
+          />
+        </label>
+
+        <div class="filter-actions">
+          <button type="button" class="secondary-btn" (click)="resetFilters()">Reset</button>
+          <button type="button" class="primary-btn" (click)="loadGuests()" [disabled]="loading || !hotelId">Search</button>
+        </div>
+      </section>
+
+      @if (errorMessage) {
+        <div class="error-banner">{{ errorMessage }}</div>
+      }
+
+      @if (!loading && guests.length === 0) {
+        <app-amenity-empty-state
+          title="No in-house guests found"
+          message="Checked-in bookings for the selected hotel and date will appear here."
+        />
+      } @else {
+        <div class="ops-table-wrap">
+          <table class="ops-table">
+            <thead>
+              <tr>
+                <th>Booking</th>
+                <th>Guest</th>
+                <th>Room</th>
+                <th>Room Type</th>
+                <th>Check-in</th>
+                <th>Checkout</th>
+                <th>Payment</th>
+                <th>Balance</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (guest of guests; track guest.bookingId) {
+                <tr>
+                  <td>{{ guest.bookingNumber }}</td>
+                  <td>
+                    <strong>{{ guest.guestName }}</strong>
+                    <span>{{ guest.mobileNumber || 'No mobile' }}</span>
+                  </td>
+                  <td>{{ guest.roomNumbers || 'Not assigned' }}</td>
+                  <td>{{ guest.roomTypeNames }}</td>
+                  <td>{{ guest.actualCheckInOnUtc | date: 'short' }}</td>
+                  <td>{{ guest.checkoutDate | date: 'mediumDate' }}</td>
+                  <td>{{ guest.paymentStatus }}</td>
+                  <td>{{ (guest.folioBalanceAmount ?? guest.balanceAmount) | currency: 'INR' }}</td>
+                  <td>
+                    <button type="button" class="link-btn" (click)="viewFolio(guest)" [disabled]="guest.canViewFolio === false">View Folio</button>
+                    <button type="button" class="link-btn" (click)="postCharge(guest)" [disabled]="guest.canPostCharge === false">Post Charge</button>
+                    <button type="button" class="link-btn" [disabled]="!guest.canCollectPayment">Collect Payment</button>
+                    <button type="button" class="link-btn" (click)="moveRoom(guest)" [disabled]="!guest.canRoomMove">Room Move</button>
+                    <button type="button" class="link-btn" (click)="checkout(guest)" [disabled]="!guest.canCheckout">Checkout</button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  `,
+  styles: [`
+    .ops-page { display: grid; gap: 1rem; padding: 1rem; color: #172033; }
+    .ops-header, .ops-filters { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1rem; }
+    .ops-header h1 { margin: 0; font-size: 1.6rem; }
+    .ops-header p { margin: .25rem 0 0; color: #5b6475; }
+    .ops-counts { display: flex; gap: .75rem; align-items: center; }
+    .ops-filters { justify-content: flex-start; padding: .75rem; border: 1px solid #d9dee8; border-radius: 8px; background: #fff; }
+    label { display: grid; gap: .25rem; min-width: 12rem; font-size: .82rem; color: #5b6475; }
+    input, select { min-height: 2.25rem; border: 1px solid #cbd3df; border-radius: 6px; padding: .35rem .55rem; color: #172033; background: #fff; }
+    .filter-actions { display: flex; gap: .5rem; }
+    button { min-height: 2.25rem; border-radius: 6px; border: 1px solid #2f5d9f; padding: .35rem .7rem; background: #2f5d9f; color: #fff; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    .secondary-btn { background: #fff; color: #2f5d9f; }
+    .link-btn { min-height: 1.9rem; margin-right: .35rem; background: #fff; color: #2f5d9f; }
+    .error-banner { padding: .75rem; border: 1px solid #d9534f; border-radius: 8px; color: #8a1f1b; background: #fff4f3; }
+    .ops-table-wrap { overflow: auto; border: 1px solid #d9dee8; border-radius: 8px; background: #fff; }
+    .ops-table { width: 100%; border-collapse: collapse; min-width: 62rem; }
+    th, td { padding: .75rem; border-bottom: 1px solid #edf0f5; text-align: left; vertical-align: top; }
+    th { font-size: .78rem; color: #5b6475; background: #f7f9fc; }
+    td span { display: block; margin-top: .2rem; color: #5b6475; font-size: .82rem; }
+  `],
+})
+export class InHouseGuestsPageComponent implements OnInit {
+  private readonly checkInService = inject(CheckInService);
+  private readonly rateInventory = inject(RateInventoryService);
+  private readonly router = inject(Router);
+
+  hotels: RateInventoryLookup[] = [];
+  guests: InHouseGuest[] = [];
+  totalCount = 0;
+  hotelId = '';
+  date = new Date().toISOString().slice(0, 10);
+  paymentStatus = '';
+  search = '';
+  loading = false;
+  errorMessage = '';
+
+  ngOnInit() {
+    this.rateInventory.listHotels().subscribe({
+      next: hotels => {
+        this.hotels = hotels;
+        this.hotelId = hotels[0]?.id ?? '';
+        this.loadGuests();
+      },
+      error: () => {
+        this.errorMessage = 'Unable to load hotels.';
+      },
+    });
+  }
+
+  loadGuests() {
+    if (!this.hotelId) {
+      this.guests = [];
+      this.totalCount = 0;
+      return;
+    }
+
+    this.loading = true;
+    this.errorMessage = '';
+    this.checkInService.inHouseGuests(this.hotelId, {
+      date: this.date,
+      paymentStatus: this.paymentStatus || null,
+      search: this.search || null,
+      pageNumber: 1,
+      pageSize: 50,
+    }).subscribe({
+      next: response => {
+        this.guests = response.items;
+        this.totalCount = response.totalCount;
+        this.loading = false;
+      },
+      error: () => {
+        this.errorMessage = 'Unable to load in-house guests.';
+        this.loading = false;
+      },
+    });
+  }
+
+  resetFilters() {
+    this.date = new Date().toISOString().slice(0, 10);
+    this.paymentStatus = '';
+    this.search = '';
+    this.loadGuests();
+  }
+
+  moveRoom(guest: InHouseGuest) {
+    if (!guest.canRoomMove) return;
+    this.router.navigate(['/admin/front-office/room-move'], { queryParams: { bookingId: guest.bookingId } });
+  }
+
+  viewFolio(guest: InHouseGuest) {
+    if (guest.canViewFolio === false) return;
+    this.router.navigate(['/admin/billing/folios', guest.bookingId]);
+  }
+
+  postCharge(guest: InHouseGuest) {
+    if (guest.canPostCharge === false) return;
+    this.router.navigate(['/admin/billing/post-charges'], { queryParams: { bookingId: guest.bookingId } });
+  }
+
+  checkout(guest: InHouseGuest) {
+    if (!guest.canCheckout) return;
+    this.router.navigate(['/admin/front-office/bookings', guest.bookingId, 'checkout']);
+  }
+}

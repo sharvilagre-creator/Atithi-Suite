@@ -1,8 +1,10 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, Output, inject } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, OnInit, Output, SimpleChanges, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { CollectPaymentRequest, CollectPaymentResponse, PaymentMode, PaymentSummary } from '../../core/models/booking-payment.model';
 import { BookingPaymentService } from '../../core/services/booking-payment.service';
+import type { PaymentMethodMaster } from '../../core/models/billing-promotions.model';
+import { BillingPromotionsService } from '../../core/services/billing-promotions.service';
 
 @Component({
   selector: 'app-collect-payment-dialog',
@@ -20,8 +22,11 @@ import { BookingPaymentService } from '../../core/services/booking-payment.servi
               <span>Balance {{ money(summary.balanceAmount) }}</span>
             </div>
             <label>Payment Type <select name="paymentType" [(ngModel)]="paymentType"><option>Advance</option><option>BookingPayment</option><option>BalancePayment</option><option>Deposit</option><option>Adjustment</option></select></label>
-            <label>Payment Method Id <input name="paymentMethodId" type="number" min="1" [(ngModel)]="paymentMethodId" /></label>
-            <label>Payment Mode <select name="paymentMode" [(ngModel)]="paymentMode"><option>Cash</option><option>Card</option><option>UPI</option><option>BankTransfer</option><option>PaymentGateway</option><option>PayAtHotel</option><option>CorporateCredit</option><option>TravelAgentCredit</option></select></label>
+            <label>Payment Method <select name="paymentMethodId" [(ngModel)]="paymentMethodId" (ngModelChange)="syncModeFromMethod()">
+              @for (method of paymentMethods; track method.id) {
+                <option [ngValue]="method.id">{{ method.paymentMethodName }}</option>
+              }
+            </select></label>
             <label>Amount <input name="amount" type="number" min="0.01" step="0.01" [(ngModel)]="paymentAmount" /></label>
             <label>Reference <input name="reference" [(ngModel)]="transactionReference" [required]="requiresReference" /></label>
             <label>Remarks <textarea name="remarks" [(ngModel)]="remarks"></textarea></label>
@@ -48,13 +53,15 @@ import { BookingPaymentService } from '../../core/services/booking-payment.servi
     .error { color: #991b1b; font-weight: 800; margin: 0; }
   `],
 })
-export class CollectPaymentDialogComponent {
+export class CollectPaymentDialogComponent implements OnInit, OnChanges {
   private readonly api = inject(BookingPaymentService);
+  private readonly billingApi = inject(BillingPromotionsService);
 
   @Input() summary: PaymentSummary | null = null;
   @Output() close = new EventEmitter<void>();
   @Output() completed = new EventEmitter<CollectPaymentResponse>();
 
+  paymentMethods: PaymentMethodMaster[] = [];
   paymentType: CollectPaymentRequest['paymentType'] = 'BalancePayment';
   paymentMethodId = 1;
   paymentMode: PaymentMode = 'Cash';
@@ -67,8 +74,41 @@ export class CollectPaymentDialogComponent {
     return ['Card', 'UPI', 'BankTransfer', 'PaymentGateway'].includes(this.paymentMode);
   }
 
+  ngOnInit() {
+    this.billingApi.listPaymentMethods({ page: 1, size: 100, status: 'Active', sort: 'displayOrder:asc' }).subscribe({
+      next: result => {
+        this.paymentMethods = result.items ?? [];
+        if (this.paymentMethods.length && !this.paymentMethods.some(method => method.id === this.paymentMethodId)) {
+          this.paymentMethodId = this.paymentMethods[0].id;
+        }
+        this.syncModeFromMethod();
+      },
+      error: () => {
+        this.paymentMethods = [
+          { id: 1, paymentMethodCode: 'CASH', paymentMethodName: 'Cash', requiresReferenceNumber: false, isOnline: false, displayOrder: 1, status: 'Active' },
+          { id: 2, paymentMethodCode: 'CARD', paymentMethodName: 'Card', requiresReferenceNumber: true, isOnline: false, displayOrder: 2, status: 'Active' },
+          { id: 3, paymentMethodCode: 'UPI', paymentMethodName: 'UPI', requiresReferenceNumber: true, isOnline: true, displayOrder: 3, status: 'Active' },
+        ];
+        this.syncModeFromMethod();
+      },
+    });
+  }
+
+  ngOnChanges(changes: SimpleChanges) {
+    if (changes['summary'] && this.summary) {
+      this.paymentAmount = this.summary.balanceAmount;
+    }
+  }
+
+  syncModeFromMethod() {
+    const method = this.paymentMethods.find(item => item.id === Number(this.paymentMethodId));
+    if (!method) return;
+    this.paymentMode = modeFromMethod(method);
+  }
+
   submit() {
     if (!this.summary) return;
+    this.syncModeFromMethod();
     if (this.requiresReference && !this.transactionReference.trim()) {
       this.errorMessage = 'Transaction reference is required for this payment mode.';
       return;
@@ -99,4 +139,14 @@ function apiMessage(error: unknown, fallback: string) {
   const response = error as { error?: { message?: string; errors?: Record<string, string[] | string> } };
   const errors = response.error?.errors ? Object.values(response.error.errors).flat().filter(Boolean) : [];
   return errors[0]?.toString() || response.error?.message || fallback;
+}
+
+function modeFromMethod(method: PaymentMethodMaster): PaymentMode {
+  const code = method.paymentMethodCode.toUpperCase();
+  const name = method.paymentMethodName.toUpperCase();
+  if (code.includes('UPI') || name.includes('UPI')) return 'UPI';
+  if (code.includes('CARD') || name.includes('CARD')) return 'Card';
+  if (code.includes('BANK') || code.includes('NETBANK') || name.includes('BANK')) return 'BankTransfer';
+  if (code.includes('GATEWAY') || name.includes('GATEWAY')) return 'PaymentGateway';
+  return 'Cash';
 }

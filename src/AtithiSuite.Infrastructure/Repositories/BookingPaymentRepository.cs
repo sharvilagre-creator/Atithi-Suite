@@ -16,15 +16,23 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
     public async Task<BookingPaymentSummaryRecord?> GetPaymentSummaryAsync(Guid bookingId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        var row = await connection.QueryFirstOrDefaultAsync<PaymentSummarySqlRow>(new CommandDefinition(SummarySql + " WHERE b.BookingId = @BookingId AND ISNULL(b.IsDeleted, 0) = 0;", new { BookingId = bookingId }, cancellationToken: cancellationToken));
+        var schema = await CreateSchemaAsync(connection, cancellationToken);
+        var where = new StringBuilder("WHERE b.BookingId = @BookingId");
+        if (schema.BookingColumns.Contains("IsDeleted")) where.Append(" AND ISNULL(b.IsDeleted, 0) = 0");
+
+        var row = await connection.QueryFirstOrDefaultAsync<PaymentSummarySqlRow>(new CommandDefinition(
+            BuildSummarySelect(schema, includeLock: false) + where + ";",
+            new { BookingId = bookingId },
+            cancellationToken: cancellationToken));
         return row is null ? null : Map(row);
     }
 
     public async Task<IReadOnlyList<BookingPaymentHistoryRecord>> GetBookingPaymentsAsync(Guid bookingId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
+        var schema = await CreateSchemaAsync(connection, cancellationToken);
         var rows = await connection.QueryAsync<BookingPaymentHistoryRecord>(new CommandDefinition(
-            PaymentHistorySelect + " WHERE bp.BookingId = @BookingId ORDER BY COALESCE(bp.PaidOnUtc, bp.CreatedOnUtc) DESC, bp.CreatedOnUtc DESC;",
+            BuildPaymentHistorySelect(schema, includeBookingFields: true) + " WHERE bp.BookingId = @BookingId ORDER BY COALESCE(bp.PaidOnUtc, bp.CreatedOnUtc) DESC, bp.CreatedOnUtc DESC;",
             new { BookingId = bookingId },
             cancellationToken: cancellationToken));
         return rows.ToList();
@@ -37,14 +45,15 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
 
         try
         {
-            var booking = await GetBookingForUpdateAsync(connection, transaction, command.BookingId, cancellationToken);
+            var schema = await CreateSchemaAsync(connection, cancellationToken, transaction);
+            var booking = await GetBookingForUpdateAsync(connection, transaction, command.BookingId, schema, cancellationToken);
             if (booking is null)
             {
                 transaction.Rollback();
                 return null;
             }
 
-            if (!booking.RowVersion.SequenceEqual(command.RowVersion))
+            if (booking.RowVersion.Length > 0 && command.RowVersion.Length > 0 && !booking.RowVersion.SequenceEqual(command.RowVersion))
             {
                 transaction.Rollback();
                 return new CollectPaymentResult { Conflict = true, Message = "Booking was updated by another user." };
@@ -74,14 +83,15 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
                 Now = now
             }, cancellationToken);
 
-            var paidAmount = await SumSuccessfulIncomingAsync(connection, transaction, booking.BookingId, cancellationToken);
+            var paidAmount = await SumSuccessfulIncomingAsync(connection, transaction, booking.BookingId, schema, cancellationToken);
             var balanceAmount = Money(Math.Max(0m, booking.GrandTotalAmount - paidAmount));
             var paymentStatus = BookingPaymentService.DeriveBookingPaymentStatus(paidAmount, booking.GrandTotalAmount, booking.RefundDueAmount);
 
-            var rowVersion = await UpdateBookingFinancialsAsync(connection, transaction, booking.BookingId, command.ActorId, paidAmount, balanceAmount, booking.RefundDueAmount, paymentStatus, now, cancellationToken);
+            var rowVersion = await UpdateBookingFinancialsAsync(connection, transaction, booking.BookingId, command.ActorId, paidAmount, balanceAmount, booking.RefundDueAmount, paymentStatus, now, schema, cancellationToken);
+            await RecalculateOpenFolioAsync(connection, transaction, booking.BookingId, command.ActorId, cancellationToken);
             if (!booking.PaymentStatus.Equals(paymentStatus, StringComparison.OrdinalIgnoreCase))
             {
-                await InsertStatusHistoryAsync(connection, transaction, booking.BookingId, booking.PaymentStatus, paymentStatus, command.ActorId, "PaymentCollected", command.Remarks, now, cancellationToken);
+                await InsertStatusHistoryAsync(connection, transaction, booking.BookingId, booking.PaymentStatus, paymentStatus, command.ActorId, "PaymentCollected", command.Remarks, now, schema, cancellationToken);
             }
 
             transaction.Commit();
@@ -107,10 +117,10 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
     public async Task<PaymentReceiptRecord?> GetReceiptAsync(Guid paymentId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
+        var schema = await CreateSchemaAsync(connection, cancellationToken);
+        var idFilter = PaymentIdWhereExpression(schema);
         return await connection.QueryFirstOrDefaultAsync<PaymentReceiptRecord>(new CommandDefinition(
-            PaymentHistorySelect + """
-             WHERE bp.Id = @PaymentId OR bp.BookingPaymentId = @PaymentId;
-            """,
+            BuildPaymentHistorySelect(schema, includeBookingFields: true) + $" WHERE {idFilter};",
             new { PaymentId = paymentId },
             cancellationToken: cancellationToken));
     }
@@ -118,20 +128,22 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
     public async Task<BookingPaymentDueResult> GetBookingsDueAsync(BookingPaymentDueCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        var where = new StringBuilder("""
+        var schema = await CreateSchemaAsync(connection, cancellationToken);
+        var balanceExpression = BalanceExpression(schema);
+        var where = new StringBuilder($"""
             WHERE b.HotelId = @HotelId
-              AND ISNULL(b.IsDeleted, 0) = 0
-              AND ISNULL(b.BalanceAmount, 0) > 0
+              AND {balanceExpression} > 0
               AND (
                     b.BookingStatus IN ('Confirmed','PendingPayment','Hold','CheckedIn')
-                    OR (b.BookingStatus IN ('Cancelled','NoShow') AND ISNULL(b.BalanceAmount, 0) > 0)
+                    OR (b.BookingStatus IN ('Cancelled','NoShow') AND {balanceExpression} > 0)
                   )
             """);
+        if (schema.BookingColumns.Contains("IsDeleted")) where.Append(" AND ISNULL(b.IsDeleted, 0) = 0");
         var parameters = PagingParameters(command);
-        AddBookingFilters(where, parameters, command);
+        AddBookingFilters(where, parameters, command, schema);
 
-        var itemsSql = DueBookingsSelect + where + " ORDER BY b.CheckInDate, b.BookingNumber;";
-        var countSql = "SELECT COUNT(1) FROM dbo.Bookings b LEFT JOIN dbo.Customers c ON c.CustomerId = b.CustomerId LEFT JOIN dbo.Guests pg ON pg.GuestId = b.PrimaryGuestId " + where + ";";
+        var itemsSql = BuildDueBookingsSelect(schema) + where + " ORDER BY b.CheckInDate, b.BookingNumber;";
+        var countSql = "SELECT COUNT(1) " + BuildBookingFrom(schema) + where + ";";
 
         var items = (await connection.QueryAsync<BookingPaymentDueSqlRow>(new CommandDefinition(itemsSql, parameters, cancellationToken: cancellationToken))).Skip(PageOffset(command)).Take(PageSize(command)).Select(Map).ToList();
         var total = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, parameters, cancellationToken: cancellationToken));
@@ -141,7 +153,8 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
     public async Task<RefundDueResult> GetRefundsDueAsync(RefundDueCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        if (!await BookingColumnExistsAsync(connection, "RefundDueAmount", cancellationToken))
+        var schema = await CreateSchemaAsync(connection, cancellationToken);
+        if (!schema.BookingColumns.Contains("RefundDueAmount"))
         {
             return new RefundDueResult { Items = Array.Empty<RefundDueRecord>(), TotalCount = 0 };
         }
@@ -151,7 +164,7 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
               AND ISNULL(b.RefundDueAmount, 0) > 0
             """);
         var parameters = PagingParameters(command);
-        if (await BookingColumnExistsAsync(connection, "IsDeleted", cancellationToken))
+        if (schema.BookingColumns.Contains("IsDeleted"))
         {
             where.Append(" AND ISNULL(b.IsDeleted, 0) = 0");
         }
@@ -159,12 +172,14 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
         if (!string.IsNullOrWhiteSpace(command.BookingStatus)) { where.Append(" AND b.BookingStatus = @BookingStatus"); parameters.Add("BookingStatus", command.BookingStatus); }
         if (!string.IsNullOrWhiteSpace(command.Search))
         {
-            where.Append(" AND (b.BookingNumber LIKE @SearchLike OR pg.MobileNumber LIKE @SearchLike OR c.MobileNumber LIKE @SearchLike OR CONCAT(pg.FirstName, ' ', pg.LastName) LIKE @SearchLike OR CONCAT(c.FirstName, ' ', c.LastName) LIKE @SearchLike)");
+            where.Append(" AND (");
+            where.Append(string.Join(" OR ", SearchExpressions(schema)));
+            where.Append(')');
             parameters.Add("SearchLike", $"%{command.Search}%");
         }
 
-        var itemsSql = RefundDueSelect + where + " ORDER BY COALESCE(b.ModifiedOnUtc, b.CreatedAt) DESC, b.BookingNumber;";
-        var countSql = "SELECT COUNT(1) FROM dbo.Bookings b LEFT JOIN dbo.Customers c ON c.CustomerId = b.CustomerId LEFT JOIN dbo.Guests pg ON pg.GuestId = b.PrimaryGuestId " + where + ";";
+        var itemsSql = BuildRefundDueSelect(schema) + where + $" ORDER BY {BookingModifiedExpression(schema)} DESC, b.BookingNumber;";
+        var countSql = "SELECT COUNT(1) " + BuildBookingFrom(schema) + where + ";";
 
         var items = (await connection.QueryAsync<RefundDueSqlRow>(new CommandDefinition(itemsSql, parameters, cancellationToken: cancellationToken))).Skip(PageOffset(command)).Take(PageSize(command)).Select(Map).ToList();
         var total = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, parameters, cancellationToken: cancellationToken));
@@ -178,14 +193,15 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
 
         try
         {
-            var booking = await GetBookingForUpdateAsync(connection, transaction, command.BookingId, cancellationToken);
+            var schema = await CreateSchemaAsync(connection, cancellationToken, transaction);
+            var booking = await GetBookingForUpdateAsync(connection, transaction, command.BookingId, schema, cancellationToken);
             if (booking is null)
             {
                 transaction.Rollback();
                 return null;
             }
 
-            if (!booking.RowVersion.SequenceEqual(command.RowVersion))
+            if (booking.RowVersion.Length > 0 && command.RowVersion.Length > 0 && !booking.RowVersion.SequenceEqual(command.RowVersion))
             {
                 transaction.Rollback();
                 return new ProcessRefundResult { Conflict = true, Message = "Booking was updated by another user." };
@@ -222,14 +238,15 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
             }, cancellationToken);
 
             var refundDue = Money(Math.Max(0m, booking.RefundDueAmount - command.RefundAmount));
-            var paidAmount = await SumSuccessfulIncomingAsync(connection, transaction, booking.BookingId, cancellationToken);
+            var paidAmount = await SumSuccessfulIncomingAsync(connection, transaction, booking.BookingId, schema, cancellationToken);
             var balanceAmount = Money(Math.Max(0m, booking.GrandTotalAmount - paidAmount));
             var paymentStatus = refundDue <= 0 ? "Refunded" : "RefundDue";
-            var rowVersion = await UpdateBookingFinancialsAsync(connection, transaction, booking.BookingId, command.ActorId, paidAmount, balanceAmount, refundDue, paymentStatus, now, cancellationToken);
+            var rowVersion = await UpdateBookingFinancialsAsync(connection, transaction, booking.BookingId, command.ActorId, paidAmount, balanceAmount, refundDue, paymentStatus, now, schema, cancellationToken);
+            await RecalculateOpenFolioAsync(connection, transaction, booking.BookingId, command.ActorId, cancellationToken);
 
             if (!booking.PaymentStatus.Equals(paymentStatus, StringComparison.OrdinalIgnoreCase))
             {
-                await InsertStatusHistoryAsync(connection, transaction, booking.BookingId, booking.PaymentStatus, paymentStatus, command.ActorId, "RefundProcessed", command.Remarks, now, cancellationToken);
+                await InsertStatusHistoryAsync(connection, transaction, booking.BookingId, booking.PaymentStatus, paymentStatus, command.ActorId, "RefundProcessed", command.Remarks, now, schema, cancellationToken);
             }
 
             transaction.Commit();
@@ -253,6 +270,12 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
     public async Task<IReadOnlyList<BookingRefundHistoryRecord>> GetBookingRefundsAsync(Guid bookingId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
+        var schema = await CreateSchemaAsync(connection, cancellationToken);
+        if (!schema.PaymentColumns.Contains("PaymentType") || !schema.PaymentColumns.Contains("PaymentDirection"))
+        {
+            return Array.Empty<BookingRefundHistoryRecord>();
+        }
+
         var rows = await connection.QueryAsync<BookingRefundHistoryRecord>(new CommandDefinition(
             """
             SELECT
@@ -279,53 +302,55 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
     public async Task<HotelPaymentHistoryResult> GetPaymentHistoryAsync(PaymentHistoryCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        var where = new StringBuilder(" WHERE bp.HotelId = @HotelId");
+        var schema = await CreateSchemaAsync(connection, cancellationToken);
+        var where = new StringBuilder(schema.PaymentColumns.Contains("HotelId") ? " WHERE bp.HotelId = @HotelId" : " WHERE b.HotelId = @HotelId");
         var parameters = PagingParameters(command);
         if (command.DateFrom.HasValue) { where.Append(" AND CONVERT(date, COALESCE(bp.PaidOnUtc, bp.CreatedOnUtc)) >= @DateFrom"); parameters.Add("DateFrom", command.DateFrom.Value); }
         if (command.DateTo.HasValue) { where.Append(" AND CONVERT(date, COALESCE(bp.PaidOnUtc, bp.CreatedOnUtc)) <= @DateTo"); parameters.Add("DateTo", command.DateTo.Value); }
-        if (!string.IsNullOrWhiteSpace(command.PaymentType)) { where.Append(" AND bp.PaymentType = @PaymentType"); parameters.Add("PaymentType", command.PaymentType); }
+        if (!string.IsNullOrWhiteSpace(command.PaymentType) && schema.PaymentColumns.Contains("PaymentType")) { where.Append(" AND bp.PaymentType = @PaymentType"); parameters.Add("PaymentType", command.PaymentType); }
         if (command.PaymentMethodId.HasValue) { where.Append(" AND bp.PaymentMethodId = @PaymentMethodId"); parameters.Add("PaymentMethodId", command.PaymentMethodId); }
         if (!string.IsNullOrWhiteSpace(command.PaymentStatus)) { where.Append(" AND bp.PaymentStatus = @PaymentStatus"); parameters.Add("PaymentStatus", command.PaymentStatus); }
-        if (!string.IsNullOrWhiteSpace(command.PaymentDirection)) { where.Append(" AND bp.PaymentDirection = @PaymentDirection"); parameters.Add("PaymentDirection", command.PaymentDirection); }
+        if (!string.IsNullOrWhiteSpace(command.PaymentDirection) && schema.PaymentColumns.Contains("PaymentDirection")) { where.Append(" AND bp.PaymentDirection = @PaymentDirection"); parameters.Add("PaymentDirection", command.PaymentDirection); }
         if (!string.IsNullOrWhiteSpace(command.BookingNumber)) { where.Append(" AND b.BookingNumber LIKE @BookingNumber"); parameters.Add("BookingNumber", $"%{command.BookingNumber}%"); }
-        if (!string.IsNullOrWhiteSpace(command.GuestName)) { where.Append(" AND (CONCAT(pg.FirstName, ' ', pg.LastName) LIKE @GuestName OR CONCAT(c.FirstName, ' ', c.LastName) LIKE @GuestName OR c.CompanyName LIKE @GuestName)"); parameters.Add("GuestName", $"%{command.GuestName}%"); }
-        if (!string.IsNullOrWhiteSpace(command.MobileNumber)) { where.Append(" AND (pg.MobileNumber LIKE @MobileNumber OR c.MobileNumber LIKE @MobileNumber)"); parameters.Add("MobileNumber", $"%{command.MobileNumber}%"); }
-        if (!string.IsNullOrWhiteSpace(command.ReceiptNumber)) { where.Append(" AND bp.ReceiptNumber LIKE @ReceiptNumber"); parameters.Add("ReceiptNumber", $"%{command.ReceiptNumber}%"); }
+        if (!string.IsNullOrWhiteSpace(command.GuestName)) { where.Append(" AND ").Append(GuestNameExpression(schema)).Append(" LIKE @GuestName"); parameters.Add("GuestName", $"%{command.GuestName}%"); }
+        if (!string.IsNullOrWhiteSpace(command.MobileNumber)) { where.Append(" AND ").Append(MobileExpression(schema)).Append(" LIKE @MobileNumber"); parameters.Add("MobileNumber", $"%{command.MobileNumber}%"); }
+        if (!string.IsNullOrWhiteSpace(command.ReceiptNumber) && schema.PaymentColumns.Contains("ReceiptNumber")) { where.Append(" AND bp.ReceiptNumber LIKE @ReceiptNumber"); parameters.Add("ReceiptNumber", $"%{command.ReceiptNumber}%"); }
         if (!string.IsNullOrWhiteSpace(command.TransactionReference)) { where.Append(" AND bp.TransactionReference LIKE @TransactionReference"); parameters.Add("TransactionReference", $"%{command.TransactionReference}%"); }
 
-        var itemsSql = HotelPaymentHistorySelect + where + " ORDER BY COALESCE(bp.PaidOnUtc, bp.CreatedOnUtc) DESC, COALESCE(bp.Id, bp.BookingPaymentId) DESC;";
-        var countSql = "SELECT COUNT(1) " + HotelPaymentHistoryFrom + where + ";";
+        var itemsSql = $"""
+            {BuildPaymentHistorySelect(schema, includeBookingFields: false)}
+            {where}
+            ORDER BY COALESCE(bp.PaidOnUtc, bp.CreatedOnUtc) DESC, {PaymentIdExpression(schema)} DESC;
+            """;
+        var countSql = $"""
+            SELECT COUNT(1)
+            {BuildPaymentHistoryFrom(schema)}
+            {where};
+            """;
 
         var items = (await connection.QueryAsync<HotelPaymentHistoryRecord>(new CommandDefinition(itemsSql, parameters, cancellationToken: cancellationToken))).Skip(PageOffset(command)).Take(PageSize(command)).ToList();
         var total = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, parameters, cancellationToken: cancellationToken));
         return new HotelPaymentHistoryResult { Items = items, TotalCount = total };
     }
 
-    private static async Task<BookingForUpdateSqlRow?> GetBookingForUpdateAsync(IDbConnection connection, IDbTransaction transaction, Guid bookingId, CancellationToken cancellationToken) =>
+    private static async Task<BookingForUpdateSqlRow?> GetBookingForUpdateAsync(IDbConnection connection, IDbTransaction transaction, Guid bookingId, PaymentSchema schema, CancellationToken cancellationToken) =>
         await connection.QueryFirstOrDefaultAsync<BookingForUpdateSqlRow>(new CommandDefinition(
-            """
-            SELECT
-                BookingId,
-                ISNULL(BookingNumber, '') AS BookingNumber,
-                HotelId,
-                ISNULL(BookingStatus, '') AS BookingStatus,
-                ISNULL(PaymentStatus, 'Unpaid') AS PaymentStatus,
-                ISNULL(CurrencyCode, 'INR') AS CurrencyCode,
-                COALESCE(GrandTotalAmount, TotalAmount, 0) AS GrandTotalAmount,
-                COALESCE(PaidAmount, AmountPaid, 0) AS PaidAmount,
-                ISNULL(BalanceAmount, 0) AS BalanceAmount,
-                ISNULL(RefundDueAmount, 0) AS RefundDueAmount,
-                RowVersion
-            FROM dbo.Bookings WITH (UPDLOCK, HOLDLOCK)
-            WHERE BookingId = @BookingId
-              AND ISNULL(IsDeleted, 0) = 0;
-            """,
+            BuildSummarySelect(schema, includeLock: true) +
+            "WHERE b.BookingId = @BookingId" +
+            (schema.BookingColumns.Contains("IsDeleted") ? " AND ISNULL(b.IsDeleted, 0) = 0" : string.Empty) +
+            ";",
             new { BookingId = bookingId },
             transaction,
             cancellationToken: cancellationToken));
 
     private static async Task<string> GenerateReceiptNumberAsync(IDbConnection connection, IDbTransaction transaction, Guid hotelId, string sequenceType, CancellationToken cancellationToken)
     {
+        if (!await TableExistsAsync(connection, "HotelNumberSequences", cancellationToken, transaction))
+        {
+            var prefix = sequenceType.Equals("Refund", StringComparison.OrdinalIgnoreCase) ? "RF" : "RCT";
+            return $"{prefix}-{DateTime.UtcNow:yyyy}-{DateTime.UtcNow:MMddHHmmssfff}";
+        }
+
         var row = await connection.QueryFirstOrDefaultAsync<SequenceSqlRow>(new CommandDefinition(
             """
             SELECT TOP 1
@@ -345,7 +370,8 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
 
         if (row is null)
         {
-            throw new InvalidOperationException($"{sequenceType} number sequence is not configured for this hotel.");
+            var prefix = sequenceType.Equals("Refund", StringComparison.OrdinalIgnoreCase) ? "RF" : "RCT";
+            return $"{prefix}-{DateTime.UtcNow:yyyy}-{DateTime.UtcNow:MMddHHmmssfff}";
         }
 
         await connection.ExecuteAsync(new CommandDefinition(
@@ -362,6 +388,56 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
         return $"{row.Prefix}-{DateTime.UtcNow:yyyy}-{row.NextNumber.ToString().PadLeft(row.NumberLength, '0')}";
     }
 
+    private static async Task RecalculateOpenFolioAsync(IDbConnection connection, IDbTransaction transaction, Guid bookingId, Guid actorId, CancellationToken cancellationToken)
+    {
+        if (!await TableExistsAsync(connection, "GuestFolios", cancellationToken, transaction) ||
+            !await TableExistsAsync(connection, "FolioCharges", cancellationToken, transaction))
+        {
+            return;
+        }
+
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            DECLARE @FolioId UNIQUEIDENTIFIER = (
+                SELECT TOP 1 FolioId
+                FROM dbo.GuestFolios WITH (UPDLOCK, HOLDLOCK)
+                WHERE BookingId = @BookingId AND FolioType = 'Main' AND FolioStatus = 'Open'
+            );
+
+            IF @FolioId IS NOT NULL
+            BEGIN
+                DECLARE @RoomCharge DECIMAL(18,2) = ISNULL((SELECT SUM(ISNULL(TotalAmount, 0)) FROM dbo.BookingDailyRates WHERE BookingId = @BookingId), 0);
+                DECLARE @RoomTax DECIMAL(18,2) = ISNULL((SELECT SUM(ISNULL(TaxAmount, 0)) FROM dbo.BookingDailyRates WHERE BookingId = @BookingId), 0);
+                DECLARE @RoomDiscount DECIMAL(18,2) = ISNULL((SELECT SUM(ISNULL(DiscountAmount, 0)) FROM dbo.BookingDailyRates WHERE BookingId = @BookingId), 0);
+                DECLARE @ExtraCharge DECIMAL(18,2) = ISNULL((SELECT SUM(NetAmount) FROM dbo.FolioCharges WHERE FolioId = @FolioId AND ChargeStatus = 'Posted'), 0);
+                DECLARE @ExtraTax DECIMAL(18,2) = ISNULL((SELECT SUM(TaxAmount) FROM dbo.FolioCharges WHERE FolioId = @FolioId AND ChargeStatus = 'Posted'), 0);
+                DECLARE @ExtraDiscount DECIMAL(18,2) = ISNULL((SELECT SUM(DiscountAmount) FROM dbo.FolioCharges WHERE FolioId = @FolioId AND ChargeStatus = 'Posted'), 0);
+                DECLARE @Payments DECIMAL(18,2) = ISNULL((
+                    SELECT SUM(CASE WHEN ISNULL(PaymentDirection, 'In') = 'Out' THEN -COALESCE(PaymentAmount, Amount, 0) ELSE COALESCE(PaymentAmount, Amount, 0) END)
+                    FROM dbo.BookingPayments
+                    WHERE BookingId = @BookingId AND PaymentStatus = 'Success'
+                ), 0);
+                DECLARE @TotalCharge DECIMAL(18,2) = @RoomCharge + @ExtraCharge;
+                DECLARE @Balance DECIMAL(18,2) = CASE WHEN @TotalCharge - @Payments < 0 THEN 0 ELSE @TotalCharge - @Payments END;
+
+                UPDATE dbo.GuestFolios
+                SET TotalRoomChargeAmount = @RoomCharge,
+                    TotalExtraChargeAmount = @ExtraCharge,
+                    TotalTaxAmount = @RoomTax + @ExtraTax,
+                    TotalDiscountAmount = @RoomDiscount + @ExtraDiscount,
+                    TotalChargeAmount = @TotalCharge,
+                    TotalPaymentAmount = @Payments,
+                    BalanceAmount = @Balance,
+                    ModifiedBy = @ActorId,
+                    ModifiedOnUtc = SYSUTCDATETIME()
+                WHERE FolioId = @FolioId;
+            END
+            """,
+            new { BookingId = bookingId, ActorId = actorId },
+            transaction,
+            cancellationToken: cancellationToken));
+    }
+
     private static async Task<bool> BookingColumnExistsAsync(IDbConnection connection, string columnName, CancellationToken cancellationToken)
     {
         var exists = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
@@ -371,64 +447,159 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
         return exists == 1;
     }
 
-    private static async Task InsertPaymentAsync(IDbConnection connection, IDbTransaction transaction, InsertPaymentArgs args, CancellationToken cancellationToken)
+    private static async Task<bool> TableExistsAsync(IDbConnection connection, string tableName, CancellationToken cancellationToken, IDbTransaction? transaction = null)
     {
-        await connection.ExecuteAsync(new CommandDefinition(
-            """
-            INSERT INTO dbo.BookingPayments
-                (Id, BookingPaymentId, BookingId, HotelId, PaymentMethodId, PaymentType, PaymentDirection,
-                 PaymentAmount, Amount, CurrencyCode, PaymentStatus, PaymentMode, ReceiptNumber,
-                 TransactionReference, GatewayTransactionId, PaidOnUtc, Remarks, CreatedBy, CreatedOnUtc)
-            VALUES
-                (@PaymentId, @PaymentId, @BookingId, @HotelId, @PaymentMethodId, @PaymentType, @PaymentDirection,
-                 @PaymentAmount, @PaymentAmount, @CurrencyCode, 'Success', @PaymentMode, @ReceiptNumber,
-                 @TransactionReference, @GatewayTransactionId, @PaidOnUtc, @Remarks, @ActorId, @Now);
-            """,
-            args,
+        var exists = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT CASE WHEN OBJECT_ID(@FullName, 'U') IS NULL THEN 0 ELSE 1 END;",
+            new { FullName = $"dbo.{tableName}" },
             transaction,
             cancellationToken: cancellationToken));
+        return exists == 1;
     }
 
-    private static async Task<decimal> SumSuccessfulIncomingAsync(IDbConnection connection, IDbTransaction transaction, Guid bookingId, CancellationToken cancellationToken) =>
-        await connection.ExecuteScalarAsync<decimal>(new CommandDefinition(
+    private static async Task<HashSet<string>> TableColumnsAsync(IDbConnection connection, string tableName, CancellationToken cancellationToken, IDbTransaction? transaction = null)
+    {
+        var rows = await connection.QueryAsync<string>(new CommandDefinition(
             """
-            SELECT COALESCE(SUM(PaymentAmount), 0)
+            SELECT COLUMN_NAME
+            FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = 'dbo'
+              AND TABLE_NAME = @TableName;
+            """,
+            new { TableName = tableName },
+            transaction,
+            cancellationToken: cancellationToken));
+        return new HashSet<string>(rows, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static async Task<PaymentSchema> CreateSchemaAsync(IDbConnection connection, CancellationToken cancellationToken, IDbTransaction? transaction = null) => new(
+        await TableColumnsAsync(connection, "Bookings", cancellationToken, transaction),
+        await TableColumnsAsync(connection, "BookingPayments", cancellationToken, transaction),
+        await TableColumnsAsync(connection, "Customers", cancellationToken, transaction),
+        await TableColumnsAsync(connection, "Guests", cancellationToken, transaction),
+        await TableColumnsAsync(connection, "Hotels", cancellationToken, transaction),
+        await TableColumnsAsync(connection, "PaymentMethods", cancellationToken, transaction),
+        await TableColumnsAsync(connection, "BookingStatusHistories", cancellationToken, transaction));
+
+    private static async Task InsertPaymentAsync(IDbConnection connection, IDbTransaction transaction, InsertPaymentArgs args, CancellationToken cancellationToken)
+    {
+        var columns = await TableColumnsAsync(connection, "BookingPayments", cancellationToken, transaction);
+        var insertColumns = new List<string>();
+        var values = new List<string>();
+
+        AddInsert(columns, insertColumns, values, "Id", "@PaymentId");
+        AddInsert(columns, insertColumns, values, "BookingPaymentId", "@PaymentId");
+        AddInsert(columns, insertColumns, values, "BookingId", "@BookingId");
+        AddInsert(columns, insertColumns, values, "HotelId", "@HotelId");
+        AddInsert(columns, insertColumns, values, "PaymentMethodId", "@PaymentMethodId");
+        AddInsert(columns, insertColumns, values, "PaymentType", "@PaymentType");
+        AddInsert(columns, insertColumns, values, "PaymentDirection", "@PaymentDirection");
+        AddInsert(columns, insertColumns, values, "PaymentAmount", "@PaymentAmount");
+        AddInsert(columns, insertColumns, values, "Amount", "@PaymentAmount");
+        AddInsert(columns, insertColumns, values, "CurrencyCode", "@CurrencyCode");
+        AddInsert(columns, insertColumns, values, "PaymentStatus", "'Success'");
+        AddInsert(columns, insertColumns, values, "PaymentMode", "@PaymentMode");
+        AddInsert(columns, insertColumns, values, "ReceiptNumber", "@ReceiptNumber");
+        AddInsert(columns, insertColumns, values, "TransactionReference", "@TransactionReference");
+        AddInsert(columns, insertColumns, values, "GatewayTransactionId", "@GatewayTransactionId");
+        AddInsert(columns, insertColumns, values, "PaidOnUtc", "@PaidOnUtc");
+        AddInsert(columns, insertColumns, values, "Remarks", "@Remarks");
+        AddInsert(columns, insertColumns, values, "CreatedBy", "@ActorId");
+        AddInsert(columns, insertColumns, values, "CreatedOnUtc", "@Now");
+
+        var sql = $"INSERT INTO dbo.BookingPayments ({string.Join(", ", insertColumns)}) VALUES ({string.Join(", ", values)});";
+        await connection.ExecuteAsync(new CommandDefinition(sql, args, transaction, cancellationToken: cancellationToken));
+    }
+
+    private static void AddInsert(HashSet<string> availableColumns, List<string> insertColumns, List<string> values, string column, string value)
+    {
+        if (!availableColumns.Contains(column)) return;
+        insertColumns.Add(column);
+        values.Add(value);
+    }
+
+    private static async Task<decimal> SumSuccessfulIncomingAsync(IDbConnection connection, IDbTransaction transaction, Guid bookingId, PaymentSchema schema, CancellationToken cancellationToken)
+    {
+        var amountColumn = schema.PaymentColumns.Contains("PaymentAmount") ? "PaymentAmount" : "Amount";
+        var directionFilter = schema.PaymentColumns.Contains("PaymentDirection") ? " AND (PaymentDirection = 'In' OR PaymentDirection IS NULL)" : string.Empty;
+        return await connection.ExecuteScalarAsync<decimal>(new CommandDefinition(
+            $"""
+            SELECT COALESCE(SUM(CASE WHEN {amountColumn} > 0 THEN {amountColumn} ELSE 0 END), 0)
             FROM dbo.BookingPayments
             WHERE BookingId = @BookingId
-              AND PaymentDirection = 'In'
-              AND PaymentStatus = 'Success';
+              {directionFilter}
+              AND ISNULL(PaymentStatus, '') NOT IN ('Failed','Cancelled','Refunded');
             """,
             new { BookingId = bookingId },
             transaction,
             cancellationToken: cancellationToken));
+    }
 
-    private static async Task<byte[]> UpdateBookingFinancialsAsync(IDbConnection connection, IDbTransaction transaction, Guid bookingId, Guid actorId, decimal paidAmount, decimal balanceAmount, decimal refundDueAmount, string paymentStatus, DateTime now, CancellationToken cancellationToken) =>
-        await connection.ExecuteScalarAsync<byte[]>(new CommandDefinition(
-            """
-            UPDATE dbo.Bookings
-            SET PaidAmount = @PaidAmount,
-                AmountPaid = @PaidAmount,
-                BalanceAmount = @BalanceAmount,
-                RefundDueAmount = @RefundDueAmount,
-                PaymentStatus = @PaymentStatus,
-                ModifiedBy = @ActorId,
-                ModifiedOnUtc = @Now
-            OUTPUT INSERTED.RowVersion
-            WHERE BookingId = @BookingId;
-            """,
-            new { BookingId = bookingId, ActorId = actorId, PaidAmount = paidAmount, BalanceAmount = balanceAmount, RefundDueAmount = refundDueAmount, PaymentStatus = paymentStatus, Now = now },
-            transaction,
-            cancellationToken: cancellationToken)) ?? [];
-
-    private static async Task InsertStatusHistoryAsync(IDbConnection connection, IDbTransaction transaction, Guid bookingId, string oldStatus, string newStatus, Guid actorId, string reason, string? remarks, DateTime now, CancellationToken cancellationToken)
+    private static async Task<byte[]> UpdateBookingFinancialsAsync(
+        IDbConnection connection,
+        IDbTransaction transaction,
+        Guid bookingId,
+        Guid actorId,
+        decimal paidAmount,
+        decimal balanceAmount,
+        decimal refundDueAmount,
+        string paymentStatus,
+        DateTime now,
+        PaymentSchema schema,
+        CancellationToken cancellationToken)
     {
+        var set = new List<string>();
+        if (schema.BookingColumns.Contains("PaidAmount")) set.Add("PaidAmount = @PaidAmount");
+        if (schema.BookingColumns.Contains("AmountPaid")) set.Add("AmountPaid = @PaidAmount");
+        if (schema.BookingColumns.Contains("BalanceAmount")) set.Add("BalanceAmount = @BalanceAmount");
+        if (schema.BookingColumns.Contains("RefundDueAmount")) set.Add("RefundDueAmount = @RefundDueAmount");
+        if (schema.BookingColumns.Contains("PaymentStatus")) set.Add("PaymentStatus = @PaymentStatus");
+        if (schema.BookingColumns.Contains("ModifiedBy")) set.Add("ModifiedBy = @ActorId");
+        if (schema.BookingColumns.Contains("ModifiedOnUtc")) set.Add("ModifiedOnUtc = @Now");
+
+        if (set.Count == 0) return [];
+
+        var output = schema.BookingColumns.Contains("RowVersion") ? " OUTPUT INSERTED.RowVersion" : string.Empty;
+        var sql = $"UPDATE dbo.Bookings SET {string.Join(", ", set)}{output} WHERE BookingId = @BookingId;";
+        var parameters = new { BookingId = bookingId, ActorId = actorId, PaidAmount = paidAmount, BalanceAmount = balanceAmount, RefundDueAmount = refundDueAmount, PaymentStatus = paymentStatus, Now = now };
+
+        if (schema.BookingColumns.Contains("RowVersion"))
+        {
+            return await connection.ExecuteScalarAsync<byte[]>(new CommandDefinition(sql, parameters, transaction, cancellationToken: cancellationToken)) ?? [];
+        }
+
+        await connection.ExecuteAsync(new CommandDefinition(sql, parameters, transaction, cancellationToken: cancellationToken));
+        return [];
+    }
+
+    private static async Task InsertStatusHistoryAsync(IDbConnection connection, IDbTransaction transaction, Guid bookingId, string oldStatus, string newStatus, Guid actorId, string reason, string? remarks, DateTime now, PaymentSchema schema, CancellationToken cancellationToken)
+    {
+        if (schema.StatusHistoryColumns.Count == 0) return;
+        var columns = new List<string>();
+        var values = new List<string>();
+
+        AddInsert(schema.StatusHistoryColumns, columns, values, "Id", "NEWID()");
+        AddInsert(schema.StatusHistoryColumns, columns, values, "BookingStatusHistoryId", "NEWID()");
+        AddInsert(schema.StatusHistoryColumns, columns, values, "BookingId", "@BookingId");
+        AddInsert(schema.StatusHistoryColumns, columns, values, "OldStatus", "@OldStatus");
+        AddInsert(schema.StatusHistoryColumns, columns, values, "FromStatus", "@OldStatus");
+        AddInsert(schema.StatusHistoryColumns, columns, values, "NewStatus", "@NewStatus");
+        AddInsert(schema.StatusHistoryColumns, columns, values, "ToStatus", "@NewStatus");
+        AddInsert(schema.StatusHistoryColumns, columns, values, "Reason", "@Reason");
+        AddInsert(schema.StatusHistoryColumns, columns, values, "Remarks", "@Remarks");
+        AddInsert(schema.StatusHistoryColumns, columns, values, "ChangedBy", "@ActorId");
+        AddInsert(schema.StatusHistoryColumns, columns, values, "ChangedOnUtc", "@Now");
+        AddInsert(schema.StatusHistoryColumns, columns, values, "SourceAction", "'PaymentCollection'");
+
+        if (!columns.Contains("BookingId", StringComparer.OrdinalIgnoreCase) ||
+            (!columns.Contains("NewStatus", StringComparer.OrdinalIgnoreCase) && !columns.Contains("ToStatus", StringComparer.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
+        var sql = $"INSERT INTO dbo.BookingStatusHistories ({string.Join(", ", columns)}) VALUES ({string.Join(", ", values)});";
         await connection.ExecuteAsync(new CommandDefinition(
-            """
-            INSERT INTO dbo.BookingStatusHistories
-                (Id, BookingId, OldStatus, NewStatus, Reason, Remarks, ChangedBy, ChangedOnUtc, SourceAction)
-            VALUES
-                (NEWID(), @BookingId, @OldStatus, @NewStatus, @Reason, @Remarks, @ActorId, @Now, 'PaymentCollection');
-            """,
+            sql,
             new { BookingId = bookingId, OldStatus = oldStatus, NewStatus = newStatus, Reason = reason, Remarks = remarks, ActorId = actorId, Now = now },
             transaction,
             cancellationToken: cancellationToken));
@@ -453,17 +624,267 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
         return (page - 1) * PageSize(command);
     }
 
-    private static void AddBookingFilters(StringBuilder where, DynamicParameters parameters, BookingPaymentDueCommand command)
+    private static void AddBookingFilters(StringBuilder where, DynamicParameters parameters, BookingPaymentDueCommand command, PaymentSchema schema)
     {
         if (!string.IsNullOrWhiteSpace(command.BookingStatus)) { where.Append(" AND b.BookingStatus = @BookingStatus"); parameters.Add("BookingStatus", command.BookingStatus); }
-        if (!string.IsNullOrWhiteSpace(command.PaymentStatus)) { where.Append(" AND b.PaymentStatus = @PaymentStatus"); parameters.Add("PaymentStatus", command.PaymentStatus); }
+        if (!string.IsNullOrWhiteSpace(command.PaymentStatus)) { where.Append(" AND ").Append(PaymentStatusExpression(schema)).Append(" = @PaymentStatus"); parameters.Add("PaymentStatus", command.PaymentStatus); }
         if (command.CheckInFrom.HasValue) { where.Append(" AND b.CheckInDate >= @CheckInFrom"); parameters.Add("CheckInFrom", command.CheckInFrom.Value); }
         if (command.CheckInTo.HasValue) { where.Append(" AND b.CheckInDate <= @CheckInTo"); parameters.Add("CheckInTo", command.CheckInTo.Value); }
         if (!string.IsNullOrWhiteSpace(command.Search))
         {
-            where.Append(" AND (b.BookingNumber LIKE @SearchLike OR pg.MobileNumber LIKE @SearchLike OR c.MobileNumber LIKE @SearchLike OR CONCAT(pg.FirstName, ' ', pg.LastName) LIKE @SearchLike OR CONCAT(c.FirstName, ' ', c.LastName) LIKE @SearchLike)");
+            where.Append(" AND (");
+            where.Append(string.Join(" OR ", SearchExpressions(schema)));
+            where.Append(')');
             parameters.Add("SearchLike", $"%{command.Search}%");
         }
+    }
+
+    private static string BuildPaymentHistorySelect(PaymentSchema schema, bool includeBookingFields)
+    {
+        var bookingFields = includeBookingFields
+            ? $"""
+                b.BookingId,
+                ISNULL(b.BookingNumber, '') AS BookingNumber,
+                {GuestNameExpression(schema)} AS GuestName,
+                {HotelNameExpression(schema)} AS HotelName,
+            """
+            : $"""
+                ISNULL(b.BookingNumber, '') AS BookingNumber,
+                {GuestNameExpression(schema)} AS GuestName,
+            """;
+
+        return $"""
+            SELECT
+                {PaymentIdExpression(schema)} AS PaymentId,
+                {PaymentColumn(schema, "ReceiptNumber", "NULL")} AS ReceiptNumber,
+                {bookingFields}
+                {PaymentColumn(schema, "PaymentType", "'BookingPayment'")} AS PaymentType,
+                {PaymentColumn(schema, "PaymentDirection", "CASE WHEN " + PaymentAmountExpression(schema) + " < 0 THEN 'Out' ELSE 'In' END")} AS PaymentDirection,
+                bp.PaymentMethodId,
+                {PaymentMethodNameExpression(schema)} AS PaymentMethodName,
+                {PaymentColumn(schema, "PaymentMode", PaymentMethodNameExpression(schema))} AS PaymentMode,
+                {PaymentAmountExpression(schema)} AS PaymentAmount,
+                {PaymentColumn(schema, "CurrencyCode", CurrencyExpression(schema))} AS CurrencyCode,
+                ISNULL(bp.PaymentStatus, '') AS PaymentStatus,
+                bp.PaidOnUtc,
+                bp.TransactionReference,
+                {PaymentColumn(schema, "GatewayTransactionId", "NULL")} AS GatewayTransactionId,
+                {PaymentColumn(schema, "Remarks", "NULL")} AS Remarks,
+                COALESCE(bp.PaidOnUtc, bp.CreatedOnUtc) AS SortOnUtc,
+                NULL AS CreatedByName
+            {BuildPaymentHistoryFrom(schema)}
+            """;
+    }
+
+    private static string BuildPaymentHistoryFrom(PaymentSchema schema)
+    {
+        var builder = new StringBuilder("FROM dbo.BookingPayments bp INNER JOIN dbo.Bookings b ON b.BookingId = bp.BookingId ");
+        var methodJoinColumn = schema.PaymentMethodColumns.Contains("Id") ? "Id" : "PaymentMethodId";
+        if (schema.PaymentMethodColumns.Count > 0) builder.Append($"LEFT JOIN dbo.PaymentMethods pm ON pm.{methodJoinColumn} = bp.PaymentMethodId ");
+        if (schema.CustomerColumns.Count > 0) builder.Append("LEFT JOIN dbo.Customers c ON c.CustomerId = b.CustomerId ");
+        if (schema.BookingColumns.Contains("PrimaryGuestId") && schema.GuestColumns.Count > 0) builder.Append("LEFT JOIN dbo.Guests pg ON pg.GuestId = b.PrimaryGuestId ");
+        if (schema.HotelColumns.Count > 0)
+        {
+            var hotelIdExpression = schema.PaymentColumns.Contains("HotelId") ? "bp.HotelId" : "b.HotelId";
+            builder.Append($"LEFT JOIN dbo.Hotels h ON h.HotelId = {hotelIdExpression} ");
+        }
+        return builder.ToString();
+    }
+
+    private static string PaymentIdExpression(PaymentSchema schema)
+    {
+        if (schema.PaymentColumns.Contains("Id") && schema.PaymentColumns.Contains("BookingPaymentId")) return "COALESCE(bp.Id, bp.BookingPaymentId)";
+        if (schema.PaymentColumns.Contains("Id")) return "bp.Id";
+        return "bp.BookingPaymentId";
+    }
+
+    private static string PaymentIdWhereExpression(PaymentSchema schema)
+    {
+        if (schema.PaymentColumns.Contains("Id") && schema.PaymentColumns.Contains("BookingPaymentId")) return "(bp.Id = @PaymentId OR bp.BookingPaymentId = @PaymentId)";
+        if (schema.PaymentColumns.Contains("Id")) return "bp.Id = @PaymentId";
+        return "bp.BookingPaymentId = @PaymentId";
+    }
+
+    private static string PaymentAmountExpression(PaymentSchema schema) =>
+        schema.PaymentColumns.Contains("PaymentAmount") ? "bp.PaymentAmount" : "bp.Amount";
+
+    private static string PaymentColumn(PaymentSchema schema, string column, string fallback) =>
+        schema.PaymentColumns.Contains(column) ? $"bp.{column}" : fallback;
+
+    private static string PaymentMethodNameExpression(PaymentSchema schema)
+    {
+        if (schema.PaymentMethodColumns.Contains("PaymentMethodName")) return "pm.PaymentMethodName";
+        if (schema.PaymentMethodColumns.Contains("Name")) return "pm.Name";
+        return "NULL";
+    }
+
+    private static string BuildSummarySelect(PaymentSchema schema, bool includeLock)
+    {
+        var lockHint = includeLock ? " WITH (UPDLOCK, HOLDLOCK)" : string.Empty;
+        return $"""
+            SELECT
+                b.BookingId,
+                ISNULL(b.BookingNumber, '') AS BookingNumber,
+                b.HotelId,
+                {HotelNameExpression(schema)} AS HotelName,
+                {GuestNameExpression(schema)} AS GuestName,
+                {MobileExpression(schema)} AS MobileNumber,
+                b.CheckInDate,
+                {CheckoutExpression(schema)} AS CheckoutDate,
+                ISNULL(b.BookingStatus, '') AS BookingStatus,
+                {PaymentStatusExpression(schema)} AS PaymentStatus,
+                {CurrencyExpression(schema)} AS CurrencyCode,
+                {GrandTotalExpression(schema)} AS GrandTotalAmount,
+                {PaidExpression(schema)} AS PaidAmount,
+                {BalanceExpression(schema)} AS BalanceAmount,
+                {RefundDueExpression(schema)} AS RefundDueAmount,
+                {RowVersionExpression(schema)} AS RowVersion
+            {BuildBookingFrom(schema, lockHint)}
+            """;
+    }
+
+    private static string BuildDueBookingsSelect(PaymentSchema schema) => $"""
+        SELECT
+            b.BookingId,
+            ISNULL(b.BookingNumber, '') AS BookingNumber,
+            {GuestNameExpression(schema)} AS GuestName,
+            {MobileExpression(schema)} AS MobileNumber,
+            b.CheckInDate,
+            {CheckoutExpression(schema)} AS CheckoutDate,
+            {GrandTotalExpression(schema)} AS GrandTotalAmount,
+            {PaidExpression(schema)} AS PaidAmount,
+            {BalanceExpression(schema)} AS BalanceAmount,
+            ISNULL(b.BookingStatus, '') AS BookingStatus,
+            {PaymentStatusExpression(schema)} AS PaymentStatus,
+            {RowVersionExpression(schema)} AS RowVersion
+        {BuildBookingFrom(schema)}
+        """;
+
+    private static string BuildRefundDueSelect(PaymentSchema schema) => $"""
+        SELECT
+            b.BookingId,
+            ISNULL(b.BookingNumber, '') AS BookingNumber,
+            {GuestNameExpression(schema)} AS GuestName,
+            {MobileExpression(schema)} AS MobileNumber,
+            ISNULL(b.BookingStatus, '') AS BookingStatus,
+            {PaidExpression(schema)} AS PaidAmount,
+            CASE
+                WHEN {PaidExpression(schema)} > ISNULL(b.RefundDueAmount, 0)
+                    THEN {PaidExpression(schema)} - ISNULL(b.RefundDueAmount, 0)
+                ELSE 0
+            END AS ChargeAmount,
+            ISNULL(b.RefundDueAmount, 0) AS RefundDueAmount,
+            {PaymentStatusExpression(schema, fallback: "'RefundDue'")} AS PaymentStatus,
+            {RowVersionExpression(schema)} AS RowVersion
+        {BuildBookingFrom(schema)}
+        """;
+
+    private static string BuildBookingFrom(PaymentSchema schema, string bookingHint = "")
+    {
+        var builder = new StringBuilder($"FROM dbo.Bookings b{bookingHint} ");
+        if (schema.CustomerColumns.Count > 0) builder.Append("LEFT JOIN dbo.Customers c ON c.CustomerId = b.CustomerId ");
+        if (schema.BookingColumns.Contains("PrimaryGuestId") && schema.GuestColumns.Count > 0) builder.Append("LEFT JOIN dbo.Guests pg ON pg.GuestId = b.PrimaryGuestId ");
+        if (schema.HotelColumns.Count > 0) builder.Append("LEFT JOIN dbo.Hotels h ON h.HotelId = b.HotelId ");
+        return builder.ToString();
+    }
+
+    private static string GrandTotalExpression(PaymentSchema schema)
+    {
+        if (schema.BookingColumns.Contains("GrandTotalAmount") && schema.BookingColumns.Contains("TotalAmount")) return "COALESCE(b.GrandTotalAmount, b.TotalAmount, 0)";
+        if (schema.BookingColumns.Contains("GrandTotalAmount")) return "ISNULL(b.GrandTotalAmount, 0)";
+        if (schema.BookingColumns.Contains("TotalAmount")) return "ISNULL(b.TotalAmount, 0)";
+        return "CAST(0 AS decimal(18,2))";
+    }
+
+    private static string PaidExpression(PaymentSchema schema)
+    {
+        if (schema.BookingColumns.Contains("PaidAmount") && schema.BookingColumns.Contains("AmountPaid")) return "COALESCE(b.PaidAmount, b.AmountPaid, 0)";
+        if (schema.BookingColumns.Contains("PaidAmount")) return "ISNULL(b.PaidAmount, 0)";
+        if (schema.BookingColumns.Contains("AmountPaid")) return "ISNULL(b.AmountPaid, 0)";
+        return "CAST(0 AS decimal(18,2))";
+    }
+
+    private static string BalanceExpression(PaymentSchema schema)
+    {
+        if (schema.BookingColumns.Contains("BalanceAmount")) return "ISNULL(b.BalanceAmount, 0)";
+        return $"CASE WHEN {GrandTotalExpression(schema)} > {PaidExpression(schema)} THEN {GrandTotalExpression(schema)} - {PaidExpression(schema)} ELSE 0 END";
+    }
+
+    private static string RefundDueExpression(PaymentSchema schema) =>
+        schema.BookingColumns.Contains("RefundDueAmount") ? "ISNULL(b.RefundDueAmount, 0)" : "CAST(0 AS decimal(18,2))";
+
+    private static string PaymentStatusExpression(PaymentSchema schema, string fallback = "'Unpaid'")
+    {
+        if (schema.BookingColumns.Contains("PaymentStatus")) return $"ISNULL(b.PaymentStatus, {fallback})";
+        return $"""
+            CASE
+                WHEN {RefundDueExpression(schema)} > 0 THEN 'RefundDue'
+                WHEN {PaidExpression(schema)} <= 0 THEN 'Unpaid'
+                WHEN {PaidExpression(schema)} < {GrandTotalExpression(schema)} THEN 'PartiallyPaid'
+                ELSE 'Paid'
+            END
+            """;
+    }
+
+    private static string CurrencyExpression(PaymentSchema schema) =>
+        schema.BookingColumns.Contains("CurrencyCode") ? "ISNULL(b.CurrencyCode, 'INR')" : "'INR'";
+
+    private static string CheckoutExpression(PaymentSchema schema)
+    {
+        if (schema.BookingColumns.Contains("CheckoutDate")) return "b.CheckoutDate";
+        if (schema.BookingColumns.Contains("CheckOutDate")) return "b.CheckOutDate";
+        return "b.CheckInDate";
+    }
+
+    private static string RowVersionExpression(PaymentSchema schema) =>
+        schema.BookingColumns.Contains("RowVersion") ? "b.RowVersion" : "CAST(0x AS varbinary(8))";
+
+    private static string BookingModifiedExpression(PaymentSchema schema)
+    {
+        var candidates = new List<string>();
+        if (schema.BookingColumns.Contains("ModifiedOnUtc")) candidates.Add("b.ModifiedOnUtc");
+        if (schema.BookingColumns.Contains("CreatedOnUtc")) candidates.Add("b.CreatedOnUtc");
+        if (schema.BookingColumns.Contains("CreatedAt")) candidates.Add("b.CreatedAt");
+        return candidates.Count == 0 ? "b.CheckInDate" : $"COALESCE({string.Join(", ", candidates)})";
+    }
+
+    private static string HotelNameExpression(PaymentSchema schema)
+    {
+        if (schema.HotelColumns.Contains("HotelName")) return "ISNULL(h.HotelName, '')";
+        if (schema.HotelColumns.Contains("Name")) return "ISNULL(h.Name, '')";
+        return "''";
+    }
+
+    private static string GuestNameExpression(PaymentSchema schema)
+    {
+        var customer = schema.CustomerColumns.Count > 0
+            ? "NULLIF(LTRIM(RTRIM(CONCAT(ISNULL(c.FirstName, ''), ' ', ISNULL(c.LastName, '')))), '')"
+            : "NULL";
+        var company = schema.CustomerColumns.Contains("CompanyName") ? "c.CompanyName" : "NULL";
+        var guest = schema.BookingColumns.Contains("PrimaryGuestId") && schema.GuestColumns.Count > 0
+            ? "NULLIF(LTRIM(RTRIM(CONCAT(ISNULL(pg.FirstName, ''), ' ', ISNULL(pg.LastName, '')))), '')"
+            : "NULL";
+        return $"ISNULL(COALESCE({guest}, {customer}, {company}), '')";
+    }
+
+    private static string MobileExpression(PaymentSchema schema)
+    {
+        var candidates = new List<string>();
+        if (schema.BookingColumns.Contains("PrimaryGuestId") && schema.GuestColumns.Contains("MobileNumber")) candidates.Add("pg.MobileNumber");
+        if (schema.CustomerColumns.Contains("MobileNumber")) candidates.Add("c.MobileNumber");
+        if (schema.CustomerColumns.Contains("Phone")) candidates.Add("c.Phone");
+        return candidates.Count == 0 ? "NULL" : $"COALESCE({string.Join(", ", candidates)})";
+    }
+
+    private static IEnumerable<string> SearchExpressions(PaymentSchema schema)
+    {
+        yield return "b.BookingNumber LIKE @SearchLike";
+        if (schema.BookingColumns.Contains("PrimaryGuestId") && schema.GuestColumns.Contains("MobileNumber")) yield return "pg.MobileNumber LIKE @SearchLike";
+        if (schema.CustomerColumns.Contains("MobileNumber")) yield return "c.MobileNumber LIKE @SearchLike";
+        if (schema.CustomerColumns.Contains("Phone")) yield return "c.Phone LIKE @SearchLike";
+        if (schema.BookingColumns.Contains("PrimaryGuestId") && schema.GuestColumns.Count > 0) yield return "CONCAT(pg.FirstName, ' ', pg.LastName) LIKE @SearchLike";
+        if (schema.CustomerColumns.Count > 0) yield return "CONCAT(c.FirstName, ' ', c.LastName) LIKE @SearchLike";
+        if (schema.CustomerColumns.Contains("CompanyName")) yield return "c.CompanyName LIKE @SearchLike";
     }
 
     private static BookingPaymentSummaryRecord Map(PaymentSummarySqlRow row) => new()
@@ -620,6 +1041,7 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
     private const string HotelPaymentHistoryFrom = """
         FROM dbo.BookingPayments bp
         INNER JOIN dbo.Bookings b ON b.BookingId = bp.BookingId
+        LEFT JOIN dbo.Hotels h ON h.HotelId = bp.HotelId
         LEFT JOIN dbo.PaymentMethods pm ON pm.Id = bp.PaymentMethodId
         LEFT JOIN dbo.Customers c ON c.CustomerId = b.CustomerId
         LEFT JOIN dbo.Guests pg ON pg.GuestId = b.PrimaryGuestId
@@ -641,7 +1063,13 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
             bp.TransactionReference,
             COALESCE(bp.PaidOnUtc, bp.CreatedOnUtc) AS SortOnUtc,
             NULL AS CreatedByName
-        """ + HotelPaymentHistoryFrom;
+        FROM dbo.BookingPayments bp
+        INNER JOIN dbo.Bookings b ON b.BookingId = bp.BookingId
+        LEFT JOIN dbo.Hotels h ON h.HotelId = bp.HotelId
+        LEFT JOIN dbo.PaymentMethods pm ON pm.Id = bp.PaymentMethodId
+        LEFT JOIN dbo.Customers c ON c.CustomerId = b.CustomerId
+        LEFT JOIN dbo.Guests pg ON pg.GuestId = b.PrimaryGuestId
+        """;
 
     private class PaymentSummarySqlRow
     {
@@ -712,4 +1140,13 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
         public Guid ActorId { get; set; }
         public DateTime Now { get; set; }
     }
+
+    private sealed record PaymentSchema(
+        HashSet<string> BookingColumns,
+        HashSet<string> PaymentColumns,
+        HashSet<string> CustomerColumns,
+        HashSet<string> GuestColumns,
+        HashSet<string> HotelColumns,
+        HashSet<string> PaymentMethodColumns,
+        HashSet<string> StatusHistoryColumns);
 }

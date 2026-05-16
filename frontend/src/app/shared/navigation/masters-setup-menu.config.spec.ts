@@ -1,5 +1,6 @@
 import {
   buildAdminOperationMenus,
+  buildCommunicationMenu,
   buildMastersSetupMenu,
   filterMenuByAccess,
   findActiveMenuGroup,
@@ -16,7 +17,6 @@ const EXPECTED_GROUP_LABELS = [
   'Guest & Customer',
   'Source & Channels',
   'Billing & Promotions',
-  'Communication',
   'Menu Settings',
 ];
 
@@ -44,7 +44,6 @@ const EXPECTED_ITEM_LABELS = [
   'Travel Agents / OTA',
   'Payment Methods',
   'Promo Codes / Discounts',
-  'Notification Templates',
   'Theme Master',
 ];
 
@@ -72,42 +71,60 @@ const EXPECTED_ITEM_IDS = [
   'travel-agents-ota',
   'payment-methods',
   'promo-codes-discounts',
-  'notification-templates',
   'theme-master',
 ];
 
-const EXPECTED_OPERATION_MENU_LABELS = ['Front Office', 'Billing & Payments', 'Housekeeping', 'Reports'];
+const EXPECTED_COMMUNICATION_ITEM_LABELS = ['Notification Templates', 'Notification Queue', 'Notification Logs'];
+const EXPECTED_COMMUNICATION_ITEM_IDS = ['notification-templates', 'notification-queue', 'notification-logs'];
+
+const EXPECTED_OPERATION_MENU_LABELS = ['Dashboard', 'Front Office', 'Billing & Payments', 'Housekeeping & Maintenance', 'Reports'];
 
 const EXPECTED_OPERATION_ITEM_LABELS = [
+  'Management Dashboard',
+  'Front Desk Dashboard',
+  'Revenue Dashboard',
+  'Housekeeping Dashboard',
+  'Maintenance Dashboard',
   'Availability Search',
   'Booking Quote / Price Calculation',
   'New Reservation',
+  'Walk-in Booking',
   'Booking List',
-  'Cancel Booking',
-  'No-show',
+  'Cancelled Bookings',
+  'No-show Bookings',
+  'No-show Pending',
   'Check-in',
   'Room Assignment',
-  'Checkout',
+  'Room Move',
+  'In-house Guests',
+  'Departures & Checkout',
   'Payment Collection',
   'Guest Folio',
   'Post Extra Charges',
+  'Charge Type Master',
+  'Folio Statement',
+  'Invoices',
+  'Folio Adjustments',
+  'Payment History',
+  'Refund Due',
   'Housekeeping Dashboard',
-  'Room Cleaning Status',
-  'Maintenance Request',
-  'Out of Service Room',
-  'Out of Order Room',
-  'Reservation Report',
+  'Room Cleaning Tasks',
+  'Room Status Board',
+  'Maintenance Requests',
+  'Out of Service',
+  'Room Status History',
+  'Booking Report',
   'Arrival Report',
   'Departure Report',
   'Cancellation Report',
   'No-show Report',
-  'Occupancy Report',
-  'Revenue Report',
-  'Payment Report',
+  'Daily Occupancy Report',
+  'Invoice Report',
+  'Payment Collection Report',
   'Tax Report',
-  'Guest Report',
-  'Room Status Report',
-  'Audit Report',
+  'Balance Due Report',
+  'Housekeeping Task Report',
+  'Maintenance Request Report',
 ];
 
 function collectNodes(node: MenuNode): MenuNode[] {
@@ -121,15 +138,15 @@ describe('masters setup menu catalog', () => {
     expect(menu.label).toBe('Masters / Setup');
     expect(menu.id).toBe('masters-setup');
     expect(menu.children?.map(group => group.label)).toEqual(EXPECTED_GROUP_LABELS);
-    expect(menu.children?.map(group => group.sequence)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(menu.children?.map(group => group.sequence)).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
 
-  it('contains exactly 25 revised items with global sequences 1 through 25', () => {
+  it('contains exactly 24 revised items with global sequences 1 through 24', () => {
     const items = flattenMenuItems(buildMastersSetupMenu('admin'));
 
-    expect(items).toHaveLength(25);
+    expect(items).toHaveLength(24);
     expect(items.map(item => item.sequence).sort((left, right) => left - right)).toEqual(
-      Array.from({ length: 25 }, (_, index) => index + 1)
+      Array.from({ length: 24 }, (_, index) => index + 1)
     );
     expect(items.map(item => item.label)).toEqual(EXPECTED_ITEM_LABELS);
     expect(items.map(item => item.id)).toEqual(EXPECTED_ITEM_IDS);
@@ -140,7 +157,7 @@ describe('masters setup menu catalog', () => {
     const ids = new Set(nodes.map(node => node.id));
     const accessScopes = new Set(nodes.map(node => node.accessScope));
 
-    expect(nodes).toHaveLength(34);
+    expect(nodes).toHaveLength(32);
     expect(ids.size).toBe(nodes.length);
     expect(accessScopes.size).toBe(nodes.length);
     expect(nodes.every(node => Boolean(node.id && node.label && node.accessScope))).toBe(true);
@@ -216,14 +233,23 @@ describe('masters setup menu catalog', () => {
   });
 
   it('maps the available Communication routes after their forms are implemented', () => {
-    const adminItems = flattenMenuItems(buildMastersSetupMenu('admin'));
-    const ownerItems = flattenMenuItems(buildMastersSetupMenu('owner'));
+    const adminItems = flattenMenuItems(buildCommunicationMenu('admin'));
+    const ownerItems = flattenMenuItems(buildCommunicationMenu('owner'));
 
+    expect(buildCommunicationMenu('admin').label).toBe('Communication');
+    expect(adminItems.map(item => item.label)).toEqual(EXPECTED_COMMUNICATION_ITEM_LABELS);
+    expect(adminItems.map(item => item.id)).toEqual(EXPECTED_COMMUNICATION_ITEM_IDS);
     expect(adminItems.find(item => item.id === 'notification-templates')?.route).toBe(
       '/admin/property/communication/notification-templates'
     );
     expect(ownerItems.find(item => item.id === 'notification-templates')?.route).toBe(
       '/owner/property/communication/notification-templates'
+    );
+    expect(ownerItems.find(item => item.id === 'notification-queue')?.route).toBe(
+      '/owner/property/communication/notification-queue'
+    );
+    expect(ownerItems.find(item => item.id === 'notification-logs')?.route).toBe(
+      '/owner/property/communication/notification-logs'
     );
   });
 
@@ -244,10 +270,17 @@ describe('masters setup menu catalog', () => {
     expect(findActiveMenuGroup(menu, '/admin/property/source-channels/booking-sources')?.id).toBe('source-channels');
     expect(findActiveMenuItem(menu, '/admin/property/billing-promotions/payment-methods')?.id).toBe('payment-methods');
     expect(findActiveMenuGroup(menu, '/admin/property/billing-promotions/payment-methods')?.id).toBe('billing-promotions');
-    expect(findActiveMenuItem(menu, '/admin/property/communication/notification-templates')?.id).toBe('notification-templates');
-    expect(findActiveMenuGroup(menu, '/admin/property/communication/notification-templates')?.id).toBe('communication');
     expect(findActiveMenuItem(menu, '/admin/property/theme-master/themes')?.id).toBe('theme-master');
     expect(findActiveMenuGroup(menu, '/admin/property/theme-master/themes')?.id).toBe('menu-settings');
+  });
+
+  it('finds active Communication items from direct routes', () => {
+    const menu = buildCommunicationMenu('admin');
+
+    expect(findActiveMenuItem(menu, '/admin/property/communication/notification-templates')?.id).toBe('notification-templates');
+    expect(findActiveMenuItem(menu, '/admin/property/communication/notification-queue')?.id).toBe('notification-queue');
+    expect(findActiveMenuItem(menu, '/admin/property/communication/notification-logs')?.id).toBe('notification-logs');
+    expect(findActiveMenuGroup(menu, '/admin/property/communication/notification-templates')).toBeUndefined();
   });
 
   it('uses active match routes for the consolidated Hotel Settings item', () => {
@@ -298,7 +331,7 @@ describe('masters setup menu catalog', () => {
     const items = menus.flatMap(menu => flattenMenuItems(menu));
 
     expect(menus.map(menu => menu.label)).toEqual(EXPECTED_OPERATION_MENU_LABELS);
-    expect(items).toHaveLength(29);
+    expect(items).toHaveLength(EXPECTED_OPERATION_ITEM_LABELS.length);
     expect(items.map(item => item.label)).toEqual(EXPECTED_OPERATION_ITEM_LABELS);
   });
 
@@ -314,17 +347,27 @@ describe('masters setup menu catalog', () => {
     expect(items.find(item => item.id === 'front-office-booking-quote-price-calculation')?.route).toBe(
       '/admin/front-office-booking-quote-price-calculation'
     );
-    expect(items.find(item => item.id === 'billing-guest-folio')?.route).toBe('/admin/billing-guest-folio');
-    expect(items.find(item => item.id === 'housekeeping-out-of-order-room')?.route).toBe(
-      '/admin/housekeeping-out-of-order-room'
+    expect(items.find(item => item.id === 'front-office-room-move')?.route).toBe('/admin/front-office/room-move');
+    expect(items.find(item => item.id === 'front-office-departures')?.route).toBe(
+      '/admin/front-office/departures'
     );
-    expect(items.find(item => item.id === 'reports-tax-report')?.route).toBe('/admin/reports-tax-report');
+    expect(items.some(item => item.id === 'front-office-checkout')).toBe(false);
+    expect(items.find(item => item.id === 'billing-guest-folio')?.route).toBe('/admin/billing/folios');
+    expect(items.find(item => item.id === 'billing-invoices')?.route).toBe('/admin/billing/invoices');
+    expect(items.find(item => item.id === 'billing-payment-history')?.route).toBe('/admin/billing/history');
+    expect(items.find(item => item.id === 'housekeeping-room-cleaning-tasks')?.route).toBe(
+      '/admin/housekeeping-maintenance/tasks'
+    );
+    expect(items.find(item => item.id === 'housekeeping-maintenance-requests')?.route).toBe(
+      '/admin/housekeeping-maintenance/maintenance-requests'
+    );
+    expect(items.find(item => item.id === 'reports-tax-report')?.route).toBe('/admin/reports/tax-report');
   });
 
   it('finds active items from single-level Admin operation menus', () => {
     const reportsMenu = buildAdminOperationMenus().find(menu => menu.id === 'reports')!;
 
-    expect(findActiveMenuItem(reportsMenu, '/admin/reports-tax-report')?.id).toBe('reports-tax-report');
-    expect(findActiveMenuGroup(reportsMenu, '/admin/reports-tax-report')).toBeUndefined();
+    expect(findActiveMenuItem(reportsMenu, '/admin/reports/tax-report')?.id).toBe('reports-tax-report');
+    expect(findActiveMenuGroup(reportsMenu, '/admin/reports/tax-report')).toBeUndefined();
   });
 });

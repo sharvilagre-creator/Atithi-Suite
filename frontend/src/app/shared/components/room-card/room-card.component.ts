@@ -7,24 +7,57 @@ import type { RoomType } from '../../../core/models/room.model';
   standalone: true,
   imports: [InrCurrencyPipe],
   template: `
-    <div class="bg-white border border-gray-200 rounded-xl p-4 flex items-center justify-between gap-4">
-      <div class="flex-1">
-        <h4 class="font-semibold text-gray-800">{{ room().name }}</h4>
-        <p class="text-gray-500 text-sm mt-1">{{ room().description }}</p>
-        <p class="text-gray-400 text-xs mt-1">Up to {{ room().maxGuests }} guests</p>
+    <article class="group overflow-hidden border border-[#eadfd4] bg-white shadow-[0_20px_60px_rgba(32,22,16,.08)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_26px_80px_rgba(32,22,16,.16)]">
+      <div class="grid md:grid-cols-[minmax(240px,.9fr)_1.1fr_auto]">
+        <div class="relative min-h-72 overflow-hidden">
+          <img [src]="room().imageUrls[0]" [alt]="room().name" class="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+          @if ((room().availableRooms ?? 0) > 0) {
+            <span class="absolute left-4 top-4 bg-black/70 px-3 py-2 text-xs font-black uppercase text-white backdrop-blur">{{ room().availableRooms }} rooms left</span>
+          }
+        </div>
+
+        <div class="grid content-center p-6">
+          <p class="text-xs font-black uppercase text-[#ff8a2a]">{{ room().bedType || 'King bed' }}</p>
+          <h3 class="mt-2 text-3xl font-black uppercase leading-tight text-[#1d1a17]">{{ room().name }}</h3>
+          <p class="mt-3 text-sm leading-7 text-[#62574f]">{{ room().description }}</p>
+
+          <div class="mt-5 grid gap-3 text-sm font-bold text-[#4b4038] sm:grid-cols-2">
+            <span>{{ room().sizeSqFt || 300 }} sq. ft.</span>
+            <span>Up to {{ room().maxGuests }} guests</span>
+            @if (room().refundable) {
+              <span class="text-green-700">Refundable rate</span>
+            }
+            @if (room().breakfastIncluded) {
+              <span>Breakfast included</span>
+            }
+          </div>
+
+          <div class="mt-5 flex flex-wrap gap-2">
+            @for (feature of (room().features ?? []).slice(0, 5); track feature) {
+              <span class="border border-[#eadfd4] bg-[#fbf8f4] px-3 py-1 text-xs font-bold text-[#62574f]">{{ feature }}</span>
+            }
+          </div>
+        </div>
+
+        <div class="grid gap-4 border-t border-[#eadfd4] p-6 md:min-w-56 md:border-l md:border-t-0 md:content-center">
+          <div>
+            <p class="text-xs font-black uppercase text-[#73685e]">From</p>
+            <p class="mt-1 text-3xl font-black text-[#1d1a17]">{{ room().basePricePerNight | inrCurrency }}</p>
+            <p class="text-xs font-bold text-[#73685e]">per night, taxes extra</p>
+          </div>
+          <button type="button" (click)="viewDetails.emit(room())" class="h-11 border border-[#1d1a17] px-4 text-sm font-black uppercase text-[#1d1a17] transition hover:bg-[#1d1a17] hover:text-white">
+            View Details
+          </button>
+          <button type="button" (click)="bookNow.emit(room())" class="h-11 bg-[#ff8a2a] px-4 text-sm font-black uppercase text-black transition hover:bg-[#ffa051]">
+            Book Now
+          </button>
+        </div>
       </div>
-      <div class="text-right shrink-0">
-        <p class="text-primary font-bold text-lg">{{ room().basePricePerNight | inrCurrency }}</p>
-        <p class="text-gray-400 text-xs">per night</p>
-        <button (click)="bookNow.emit(room())"
-          class="mt-2 px-4 py-1.5 bg-accent text-white rounded-lg text-sm hover:bg-accent-dark transition-colors">
-          Book Now
-        </button>
-      </div>
-    </div>
+    </article>
   `,
 })
 export class RoomCardComponent {
   readonly room = input.required<RoomType>();
+  readonly viewDetails = output<RoomType>();
   readonly bookNow = output<RoomType>();
 }

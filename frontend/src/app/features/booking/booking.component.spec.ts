@@ -1,82 +1,124 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
-import type { BookingDraft, BookingSummary } from '../../core/models/booking.model';
+import type { BookingDraft } from '../../core/models/booking.model';
+import type { Booking, BookingAddOn } from '../../core/models/customer-hotel.model';
 import { BookingDraftService } from '../../core/services/booking-draft.service';
-import { BookingService } from '../../core/services/booking.service';
+import { LuxuryHotelService } from '../../core/services/luxury-hotel.service';
 import { BookingComponent } from './booking.component';
 
 describe('BookingComponent', () => {
-  let fixture: ComponentFixture<BookingComponent>;
-  let draftService: { draft: ReturnType<typeof signal<BookingDraft | null>>; clear: ReturnType<typeof vi.fn> };
-  let bookingService: { create: ReturnType<typeof vi.fn> };
+  it('shows an empty state when no room has been selected', async () => {
+    const { fixture } = await setup(null);
 
-  beforeEach(async () => {
-    draftService = {
-      draft: signal<BookingDraft | null>(draft()),
-      clear: vi.fn(),
-    };
-    bookingService = {
-      create: vi.fn(() => of(confirmedBooking())),
-    };
-
-    await TestBed.configureTestingModule({
-      imports: [BookingComponent],
-      providers: [
-        provideRouter([]),
-        { provide: BookingDraftService, useValue: draftService },
-        { provide: BookingService, useValue: bookingService },
-      ],
-    }).compileComponents();
-
-    fixture = TestBed.createComponent(BookingComponent);
-    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Choose a room first');
   });
 
-  it('displays the selected hotel name on the booking confirmation form', () => {
-    expect(fixture.nativeElement.textContent).toContain('Atithi Grand');
-  });
-
-  it('keeps the selected hotel name visible after booking is confirmed', () => {
-    bookingService.create.mockReturnValueOnce(of({ ...confirmedBooking(), hotelName: '' }));
+  it('shows required validation messages for an incomplete checkout form', async () => {
+    const { fixture } = await setup(draft());
 
     fixture.componentInstance.submit();
     fixture.detectChanges();
 
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('First name is required.');
+    expect(text).toContain('Last name is required.');
+    expect(text).toContain('Enter a valid email.');
+    expect(text).toContain('Phone is required.');
+  });
+
+  it('toggles add-ons and confirms a booking', async () => {
+    const { fixture, draftService, hotelService, router } = await setup(draft());
+    const addOn = addOns()[0];
+
+    fixture.componentInstance.toggleAddOn(addOn);
+    fixture.componentInstance.form.patchValue({
+      firstName: 'Aarav',
+      lastName: 'Sharma',
+      email: 'aarav@example.com',
+      phone: '+919876543210',
+      paymentMethod: 'UPI',
+      promoCode: 'SUNSET10',
+    });
+    fixture.componentInstance.submit();
+
+    expect(fixture.componentInstance.selectedAddOns()).toEqual([addOn]);
+    expect(hotelService.createBooking).toHaveBeenCalled();
     expect(draftService.clear).toHaveBeenCalled();
-    expect(fixture.nativeElement.textContent).toContain('Booking Confirmed!');
-    expect(fixture.nativeElement.textContent).toContain('Atithi Grand');
+    expect(router.navigate).toHaveBeenCalledWith(['/bookings/confirmation', 'SNS-100001']);
   });
 });
+
+async function setup(initialDraft: BookingDraft | null) {
+  TestBed.resetTestingModule();
+  const draftService = {
+    draft: signal<BookingDraft | null>(initialDraft),
+    clear: vi.fn(),
+  };
+  const hotelService = {
+    getAddOns: vi.fn(() => of(addOns())),
+    createBooking: vi.fn(() => of(booking())),
+  };
+
+  await TestBed.configureTestingModule({
+    imports: [BookingComponent],
+    providers: [
+      provideRouter([]),
+      { provide: BookingDraftService, useValue: draftService },
+      { provide: LuxuryHotelService, useValue: hotelService },
+    ],
+  }).compileComponents();
+
+  const router = TestBed.inject(Router);
+  vi.spyOn(router, 'navigate').mockResolvedValue(true);
+  const fixture = TestBed.createComponent(BookingComponent);
+  fixture.detectChanges();
+  return { fixture, draftService, hotelService, router };
+}
 
 function draft(): BookingDraft {
   return {
     hotelId: 'hotel-1',
-    hotelName: 'Atithi Grand',
-    roomTypeId: 'room-type-1',
+    hotelName: 'Sun-N-Sand Hotel, Mumbai',
+    roomTypeId: 'deluxe-room',
     roomTypeName: 'Deluxe Room',
     checkIn: '2026-06-01',
     checkOut: '2026-06-04',
     guestCount: 2,
-    basePricePerNight: 3000,
+    rooms: 1,
+    basePricePerNight: 9800,
+    roomImageUrl: 'room.jpg',
+    location: 'Juhu Beach, Mumbai',
   };
 }
 
-function confirmedBooking(): BookingSummary {
+function addOns(): BookingAddOn[] {
+  return [{ id: 'spa', title: 'Spa ritual', description: 'Relaxing therapy', price: 3000 }];
+}
+
+function booking(): Booking {
   return {
-    bookingId: 'booking-1',
-    bookingReference: 'BK-1001',
-    hotelName: 'Atithi Grand',
-    roomTypeName: 'Deluxe Room',
+    bookingId: 'SNS-100001',
+    bookingReference: 'SUNNSAND-100001',
+    hotelName: 'Sun-N-Sand Hotel, Mumbai',
+    roomId: 'deluxe-room',
+    roomName: 'Deluxe Room',
+    roomImageUrl: 'room.jpg',
     checkIn: '2026-06-01',
     checkOut: '2026-06-04',
-    totalNights: 3,
-    baseAmount: 9000,
-    gstRate: 0.12,
-    gstAmount: 1080,
-    totalAmount: 10080,
+    nights: 3,
+    guests: 2,
+    rooms: 1,
+    guest: { firstName: 'Aarav', lastName: 'Sharma', email: 'aarav@example.com', phone: '+919876543210' },
+    addOns: addOns(),
+    paymentMethod: 'UPI',
+    baseAmount: 29400,
+    discountAmount: 2940,
+    taxAmount: 5300,
+    serviceFee: 900,
+    totalAmount: 32660,
     status: 'Confirmed',
-    createdAt: '2026-05-10T00:00:00Z',
+    createdAt: '2026-05-16',
   };
 }

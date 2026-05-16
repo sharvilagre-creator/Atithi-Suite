@@ -1,6 +1,4 @@
-using System.Text.Json;
 using AtithiSuite.Application.DTOs.Communication;
-using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -14,6 +12,8 @@ public interface ICommunicationService
     Task<NotificationTemplateDto> CreateNotificationTemplateAsync(UpsertNotificationTemplateRequest request, CancellationToken cancellationToken = default);
     Task<bool> UpdateNotificationTemplateAsync(Guid id, UpsertNotificationTemplateRequest request, CancellationToken cancellationToken = default);
     Task<bool> DeleteNotificationTemplateAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<NotificationTemplatePreviewResponse> PreviewNotificationTemplateAsync(Guid id, NotificationTemplatePreviewRequest request, CancellationToken cancellationToken = default);
+    Task<NotificationOperationResponse> TestSendNotificationTemplateAsync(Guid id, NotificationTemplateTestSendRequest request, Guid actorId, CancellationToken cancellationToken = default);
 }
 
 public sealed class CommunicationService : ICommunicationService
@@ -25,12 +25,18 @@ public sealed class CommunicationService : ICommunicationService
         "PaymentReceipt",
         "CheckInReminder",
         "CheckoutReminder",
+        "PaymentDueReminder",
+        "HoldExpiryReminder",
         "NoShowNotification",
+        "HousekeepingAlert",
+        "MaintenanceAlert",
+        "DailyManagerSummary",
         "RefundProcessed",
-        "InvoiceGenerated"
+        "InvoiceGenerated",
+        "InAppNotification"
     ];
 
-    private static readonly string[] Channels = ["Email", "SMS", "WhatsApp", "Push"];
+    private static readonly string[] Channels = ["Email", "SMS", "WhatsApp", "Push", "InApp"];
     private static readonly string[] Statuses = ["Active", "Inactive"];
     private static readonly string[] ExampleVariables =
     [
@@ -40,16 +46,32 @@ public sealed class CommunicationService : ICommunicationService
         "{{CheckInDate}}",
         "{{CheckoutDate}}",
         "{{Amount}}",
+        "{{PaymentAmount}}",
+        "{{InvoiceNumber}}",
+        "{{RoomNumber}}",
+        "{{TaskNumber}}",
+        "{{DashboardLink}}",
         "{{PaymentStatus}}",
         "{{HotelPhone}}"
     ];
 
     private readonly ICommunicationRepository _repo;
+    private readonly INotificationRepository _notificationRepository;
+    private readonly INotificationRenderingService _renderer;
+    private readonly INotificationEventPublisher _eventPublisher;
     private readonly ILogger<CommunicationService> _logger;
 
-    public CommunicationService(ICommunicationRepository repo, ILogger<CommunicationService> logger)
+    public CommunicationService(
+        ICommunicationRepository repo,
+        INotificationRepository notificationRepository,
+        INotificationRenderingService renderer,
+        INotificationEventPublisher eventPublisher,
+        ILogger<CommunicationService> logger)
     {
         _repo = repo;
+        _notificationRepository = notificationRepository;
+        _renderer = renderer;
+        _eventPublisher = eventPublisher;
         _logger = logger;
     }
 
@@ -79,46 +101,30 @@ public sealed class CommunicationService : ICommunicationService
 
     public async Task<CommunicationPagedResult<NotificationTemplateDto>> GetNotificationTemplatesAsync(NotificationTemplateListQuery query, CancellationToken cancellationToken = default)
     {
-        var rows = _repo.NotificationTemplates.Where(x => !x.IsDeleted);
-
-        if (!string.IsNullOrWhiteSpace(query.Search))
+        var page = Math.Max(1, query.Page);
+        var requestedSize = query.PageSize ?? query.Size;
+        var size = Math.Clamp(requestedSize <= 0 ? 20 : requestedSize, 1, 100);
+        var variables = await GetVariablesByTemplateTypeAsync(null, cancellationToken);
+        var result = await _notificationRepository.GetTemplatesAsync(new NotificationTemplateListCommand
         {
-            var search = query.Search.Trim().ToLower();
-            rows = rows.Where(x =>
-                x.TemplateCode.ToLower().Contains(search) ||
-                x.TemplateName.ToLower().Contains(search));
-        }
+            Page = page,
+            PageSize = size,
+            HotelId = query.HotelId,
+            TemplateType = NormalizeOptionalChoice(query.TemplateType, TemplateTypes, "templateType"),
+            Channel = NormalizeOptionalChoice(query.Channel, Channels, "channel"),
+            Status = NormalizeOptionalChoice(query.Status, Statuses, "status"),
+            Search = TrimToNull(query.Search),
+            Sort = TrimToNull(query.Sort)
+        }, cancellationToken);
 
-        if (!string.IsNullOrWhiteSpace(query.TemplateType))
+        return new CommunicationPagedResult<NotificationTemplateDto>
         {
-            var templateType = NormalizeChoice(query.TemplateType, TemplateTypes, "templateType");
-            rows = rows.Where(x => x.TemplateType == templateType);
-        }
-
-        if (!string.IsNullOrWhiteSpace(query.Channel))
-        {
-            var channel = NormalizeChoice(query.Channel, Channels, "channel");
-            rows = rows.Where(x => x.Channel == channel);
-        }
-
-        if (!string.IsNullOrWhiteSpace(query.Status))
-        {
-            var status = NormalizeChoice(query.Status, Statuses, "status");
-            rows = rows.Where(x => x.Status == status);
-        }
-
-        if (query.HotelId.HasValue)
-        {
-            var hotelId = query.HotelId.Value;
-            if (hotelId == Guid.Empty)
-            {
-                throw CommunicationValidationException.For("hotelId", "Hotel is required.");
-            }
-            rows = rows.Where(x => x.HotelId == hotelId);
-        }
-
-        rows = ApplySort(rows, query.Sort);
-        return await ToPagedResultAsync(rows, query, cancellationToken);
+            Items = result.Items.Select(row => ToDto(row, variables)).ToList(),
+            TotalCount = result.TotalCount,
+            Page = page,
+            Size = size,
+            PageSize = size
+        };
     }
 
     public async Task<NotificationTemplateDto> CreateNotificationTemplateAsync(UpsertNotificationTemplateRequest request, CancellationToken cancellationToken = default)
@@ -132,29 +138,16 @@ public sealed class CommunicationService : ICommunicationService
             throw CommunicationConflictException.For("templateCode", $"Template code '{code}' already exists for this hotel, channel, and language.");
         }
 
-        var row = new NotificationTemplate
-        {
-            Id = Guid.NewGuid(),
-            CreatedOnUtc = DateTime.UtcNow
-        };
-        Apply(row, request);
-        _repo.AddNotificationTemplate(row);
+        var saved = await _notificationRepository.SaveTemplateAsync(ToSaveCommand(null, request), cancellationToken)
+            ?? throw CommunicationValidationException.For("templateCode", "Notification template could not be saved.");
 
-        if (row.IsDefault)
-        {
-            await ClearOtherDefaultsAsync(row, cancellationToken);
-        }
-
-        await _repo.SaveChangesAsync(cancellationToken);
-        _logger.LogInformation("Notification template {TemplateCode} created", row.TemplateCode);
-        return await GetNotificationTemplateDtoAsync(row.Id, cancellationToken);
+        _logger.LogInformation("Notification template {TemplateCode} created", saved.TemplateCode);
+        return ToDto(saved, await GetVariablesByTemplateTypeAsync(saved.TemplateType, cancellationToken));
     }
 
     public async Task<bool> UpdateNotificationTemplateAsync(Guid id, UpsertNotificationTemplateRequest request, CancellationToken cancellationToken = default)
     {
         if (id == Guid.Empty) return false;
-        var row = await _repo.NotificationTemplates.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
-        if (row is null) return false;
 
         await ValidateNotificationTemplateAsync(request, cancellationToken);
         var code = NormalizeCode(request.TemplateCode);
@@ -165,57 +158,74 @@ public sealed class CommunicationService : ICommunicationService
             throw CommunicationConflictException.For("templateCode", $"Template code '{code}' already exists for this hotel, channel, and language.");
         }
 
-        Apply(row, request);
-        row.ModifiedOnUtc = DateTime.UtcNow;
+        var saved = await _notificationRepository.SaveTemplateAsync(ToSaveCommand(id, request), cancellationToken);
+        if (saved is null) return false;
 
-        if (row.IsDefault)
-        {
-            await ClearOtherDefaultsAsync(row, cancellationToken);
-        }
-
-        await _repo.SaveChangesAsync(cancellationToken);
-        _logger.LogInformation("Notification template {TemplateCode} updated", row.TemplateCode);
+        _logger.LogInformation("Notification template {TemplateCode} updated", saved.TemplateCode);
         return true;
     }
 
     public async Task<bool> DeleteNotificationTemplateAsync(Guid id, CancellationToken cancellationToken = default)
     {
         if (id == Guid.Empty) return false;
-        var row = await _repo.NotificationTemplates.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
-        if (row is null) return false;
+        return await _notificationRepository.DeleteTemplateAsync(id, actorId: null, cancellationToken);
+    }
 
-        row.IsDeleted = true;
-        row.Status = "Inactive";
-        row.IsDefault = false;
-        row.ModifiedOnUtc = DateTime.UtcNow;
-        await _repo.SaveChangesAsync(cancellationToken);
-        _logger.LogInformation("Notification template {TemplateCode} soft deleted", row.TemplateCode);
-        return true;
+    public async Task<NotificationTemplatePreviewResponse> PreviewNotificationTemplateAsync(Guid id, NotificationTemplatePreviewRequest request, CancellationToken cancellationToken = default)
+    {
+        var template = await GetNotificationTemplateRecordAsync(id, cancellationToken);
+        return template is null
+            ? throw new NotificationNotFoundException("Notification template was not found.")
+            : _renderer.RenderPreview(template, request.Variables);
+    }
+
+    public async Task<NotificationOperationResponse> TestSendNotificationTemplateAsync(Guid id, NotificationTemplateTestSendRequest request, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        var template = await GetNotificationTemplateRecordAsync(id, cancellationToken)
+            ?? throw new NotificationNotFoundException("Notification template was not found.");
+
+        ValidateRequired(request.RecipientAddress, "Recipient address is required.", "recipientAddress");
+        if (template.Channel.Equals("Email", StringComparison.OrdinalIgnoreCase) && !request.RecipientAddress.Contains('@', StringComparison.Ordinal))
+        {
+            throw CommunicationValidationException.For("recipientAddress", "Recipient email address is invalid.");
+        }
+
+        var rendered = _renderer.RenderProduction(template, request.Variables);
+        await _eventPublisher.PublishAsync(new NotificationEventPayload
+        {
+            HotelId = template.HotelId,
+            EventCode = template.TemplateCode,
+            Channel = template.Channel,
+            RecipientType = "User",
+            RecipientName = request.RecipientName,
+            RecipientAddress = request.RecipientAddress.Trim(),
+            Subject = rendered.Subject,
+            Body = rendered.Body,
+            TemplateId = template.Id,
+            RelatedEntityType = "NotificationTemplate",
+            RelatedEntityId = template.Id,
+            Priority = "Normal",
+            ActorId = actorId
+        }, cancellationToken);
+
+        return new NotificationOperationResponse
+        {
+            QueueStatus = "Pending",
+            Message = "Test notification queued."
+        };
     }
 
     private async Task<NotificationTemplateDto> GetNotificationTemplateDtoAsync(Guid id, CancellationToken cancellationToken)
     {
-        var row = await _repo.NotificationTemplates
-            .Where(x => x.Id == id)
-            .Select(x => new
-            {
-                x.Id,
-                x.HotelId,
-                HotelName = x.Hotel == null ? null : x.Hotel.Name,
-                x.TemplateCode,
-                x.TemplateName,
-                x.TemplateType,
-                x.Channel,
-                x.Subject,
-                x.Body,
-                x.VariablesJson,
-                x.LanguageCode,
-                x.IsDefault,
-                x.Status
-            })
-            .SingleAsync(cancellationToken);
+        var row = await _notificationRepository.GetTemplateAsync(id, cancellationToken)
+            ?? throw new NotificationNotFoundException("Notification template was not found.");
+        return ToDto(row, await GetVariablesByTemplateTypeAsync(row.TemplateType, cancellationToken));
+    }
 
-        return ToDto(row.Id, row.HotelId, row.HotelName, row.TemplateCode, row.TemplateName, row.TemplateType, row.Channel, row.Subject, row.Body, row.VariablesJson, row.LanguageCode, row.IsDefault, row.Status);
+    private async Task<NotificationTemplateRecord?> GetNotificationTemplateRecordAsync(Guid id, CancellationToken cancellationToken)
+    {
+        if (id == Guid.Empty) return null;
+        return await _notificationRepository.GetTemplateAsync(id, cancellationToken);
     }
 
     private async Task ValidateNotificationTemplateAsync(UpsertNotificationTemplateRequest request, CancellationToken cancellationToken)
@@ -223,11 +233,15 @@ public sealed class CommunicationService : ICommunicationService
         ValidateRequired(request.TemplateCode, "Template code is required.", "templateCode");
         ValidateRequired(request.TemplateName, "Template name is required.", "templateName");
         NormalizeChoice(request.TemplateType, TemplateTypes, "templateType");
-        NormalizeChoice(request.Channel, Channels, "channel");
+        var channel = NormalizeChoice(request.Channel, Channels, "channel");
         ValidateRequired(request.Body, "Body is required.", "body");
         NormalizeChoice(request.Status, Statuses, "status");
         NormalizeLanguageCode(request.LanguageCode);
         NormalizeVariables(request.AvailableVariables);
+        if (channel.Equals("Email", StringComparison.OrdinalIgnoreCase))
+        {
+            ValidateRequired(request.Subject, "Subject is required for Email templates.", "subject");
+        }
 
         if (request.HotelId.HasValue)
         {
@@ -242,129 +256,72 @@ public sealed class CommunicationService : ICommunicationService
         }
     }
 
-    private async Task<bool> DuplicateExistsAsync(Guid? currentId, Guid? hotelId, string code, string channel, string? languageCode, CancellationToken cancellationToken) =>
-        await _repo.NotificationTemplates.AnyAsync(x =>
-            !x.IsDeleted &&
-            (!currentId.HasValue || x.Id != currentId.Value) &&
-            x.HotelId == hotelId &&
-            x.TemplateCode == code &&
-            x.Channel == channel &&
-            (x.LanguageCode ?? string.Empty) == (languageCode ?? string.Empty),
-            cancellationToken);
-
-    private async Task ClearOtherDefaultsAsync(NotificationTemplate row, CancellationToken cancellationToken)
+    private static NotificationTemplateSaveCommand ToSaveCommand(Guid? id, UpsertNotificationTemplateRequest request) => new()
     {
-        var languageCode = row.LanguageCode ?? string.Empty;
-        var rows = await _repo.NotificationTemplates
-            .Where(x =>
-                !x.IsDeleted &&
-                x.Id != row.Id &&
-                x.IsDefault &&
-                x.HotelId == row.HotelId &&
-                x.TemplateType == row.TemplateType &&
-                x.Channel == row.Channel &&
-                (x.LanguageCode ?? string.Empty) == languageCode)
-            .ToListAsync(cancellationToken);
+        Id = id ?? Guid.Empty,
+        HotelId = request.HotelId,
+        TemplateCode = NormalizeCode(request.TemplateCode),
+        TemplateName = request.TemplateName!.Trim(),
+        TemplateType = NormalizeChoice(request.TemplateType, TemplateTypes, "templateType"),
+        Channel = NormalizeChoice(request.Channel, Channels, "channel"),
+        LanguageCode = NormalizeLanguageCode(request.LanguageCode),
+        SubjectTemplate = TrimToNull(request.Subject),
+        BodyTemplate = request.Body!.Trim(),
+        IsHtml = request.IsHtml,
+        IsDefault = request.IsDefault,
+        Status = NormalizeChoice(request.Status, Statuses, "status"),
+        RowVersion = DecodeRowVersion(request.RowVersion)
+    };
 
-        foreach (var other in rows)
-        {
-            other.IsDefault = false;
-            other.ModifiedOnUtc = DateTime.UtcNow;
-        }
+    private async Task<Dictionary<string, string[]>> GetVariablesByTemplateTypeAsync(string? templateType, CancellationToken cancellationToken)
+    {
+        var rows = await _notificationRepository.GetTemplateVariablesAsync(templateType, cancellationToken);
+        return rows
+            .GroupBy(row => row.TemplateType, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                group => group.Key,
+                group => group.Select(row => $"{{{{{row.VariableName}}}}}").Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
+                StringComparer.OrdinalIgnoreCase);
     }
 
-    private static void Apply(NotificationTemplate row, UpsertNotificationTemplateRequest request)
+    private async Task<bool> DuplicateExistsAsync(Guid? currentId, Guid? hotelId, string code, string channel, string? languageCode, CancellationToken cancellationToken)
     {
-        row.HotelId = request.HotelId;
-        row.TemplateCode = NormalizeCode(request.TemplateCode);
-        row.TemplateName = request.TemplateName!.Trim();
-        row.TemplateType = NormalizeChoice(request.TemplateType, TemplateTypes, "templateType");
-        row.Channel = NormalizeChoice(request.Channel, Channels, "channel");
-        row.Subject = TrimToNull(request.Subject);
-        row.Body = request.Body!.Trim();
-        row.VariablesJson = JsonSerializer.Serialize(NormalizeVariables(request.AvailableVariables));
-        row.LanguageCode = NormalizeLanguageCode(request.LanguageCode);
-        row.IsDefault = request.IsDefault;
-        row.Status = NormalizeChoice(request.Status, Statuses, "status");
-    }
-
-    private static IQueryable<NotificationTemplate> ApplySort(IQueryable<NotificationTemplate> rows, string? sort) =>
-        (sort?.Trim().ToLowerInvariant()) switch
+        var result = await _notificationRepository.GetTemplatesAsync(new NotificationTemplateListCommand
         {
-            "code" or "templatecode" => rows.OrderBy(x => x.TemplateCode),
-            "name" or "templatename" => rows.OrderBy(x => x.TemplateName),
-            "templatetype" => rows.OrderBy(x => x.TemplateType).ThenBy(x => x.TemplateCode),
-            "channel" => rows.OrderBy(x => x.Channel).ThenBy(x => x.TemplateCode),
-            "language" or "languagecode" => rows.OrderBy(x => x.LanguageCode).ThenBy(x => x.TemplateCode),
-            "status" => rows.OrderBy(x => x.Status).ThenBy(x => x.TemplateCode),
-            _ => rows.OrderBy(x => x.TemplateCode)
-        };
-
-    private static async Task<CommunicationPagedResult<NotificationTemplateDto>> ToPagedResultAsync(IQueryable<NotificationTemplate> query, NotificationTemplateListQuery listQuery, CancellationToken cancellationToken)
-    {
-        var page = Math.Max(1, listQuery.Page);
-        var requestedSize = listQuery.PageSize ?? listQuery.Size;
-        var size = Math.Clamp(requestedSize <= 0 ? 20 : requestedSize, 1, 100);
-        var total = await query.CountAsync(cancellationToken);
-        var rows = await query
-            .Skip((page - 1) * size)
-            .Take(size)
-            .Select(x => new
-            {
-                x.Id,
-                x.HotelId,
-                HotelName = x.Hotel == null ? null : x.Hotel.Name,
-                x.TemplateCode,
-                x.TemplateName,
-                x.TemplateType,
-                x.Channel,
-                x.Subject,
-                x.Body,
-                x.VariablesJson,
-                x.LanguageCode,
-                x.IsDefault,
-                x.Status
-            })
-            .ToListAsync(cancellationToken);
-
-        return new CommunicationPagedResult<NotificationTemplateDto>
-        {
-            Items = rows.Select(x => ToDto(x.Id, x.HotelId, x.HotelName, x.TemplateCode, x.TemplateName, x.TemplateType, x.Channel, x.Subject, x.Body, x.VariablesJson, x.LanguageCode, x.IsDefault, x.Status)).ToList(),
-            TotalCount = total,
-            Page = page,
-            Size = size,
-            PageSize = size
-        };
-    }
-
-    private static NotificationTemplateDto ToDto(
-        Guid id,
-        Guid? hotelId,
-        string? hotelName,
-        string templateCode,
-        string templateName,
-        string templateType,
-        string channel,
-        string? subject,
-        string body,
-        string? variablesJson,
-        string? languageCode,
-        bool isDefault,
-        string status) => new()
-        {
-            Id = id,
+            Page = 1,
+            PageSize = 100,
             HotelId = hotelId,
-            HotelName = hotelName,
-            TemplateCode = templateCode,
-            TemplateName = templateName,
-            TemplateType = templateType,
+            TemplateCode = code,
             Channel = channel,
-            Subject = subject,
-            Body = body,
-            AvailableVariables = DeserializeVariables(variablesJson),
             LanguageCode = languageCode,
-            IsDefault = isDefault,
-            Status = status
+            Status = "Active"
+        }, cancellationToken);
+
+        return result.Items.Any(row =>
+            row.Id != currentId &&
+            row.HotelId == hotelId &&
+            row.TemplateCode.Equals(code, StringComparison.OrdinalIgnoreCase) &&
+            row.Channel.Equals(channel, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(row.LanguageCode ?? string.Empty, languageCode ?? string.Empty, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static NotificationTemplateDto ToDto(NotificationTemplateRecord row, IReadOnlyDictionary<string, string[]> variablesByType) => new()
+        {
+            Id = row.Id,
+            HotelId = row.HotelId,
+            HotelName = row.HotelName,
+            TemplateCode = row.TemplateCode,
+            TemplateName = row.TemplateName,
+            TemplateType = row.TemplateType,
+            Channel = row.Channel,
+            Subject = row.SubjectTemplate,
+            Body = row.BodyTemplate,
+            AvailableVariables = variablesByType.TryGetValue(row.TemplateType, out var variables) ? variables : [],
+            LanguageCode = row.LanguageCode,
+            IsHtml = row.IsHtml,
+            IsDefault = row.IsDefault,
+            Status = row.Status,
+            RowVersion = row.RowVersion.Length == 0 ? null : Convert.ToBase64String(row.RowVersion)
         };
 
     private static string NormalizeCode(string? value) => value?.Trim().ToUpperInvariant() ?? string.Empty;
@@ -389,19 +346,6 @@ public sealed class CommunicationService : ICommunicationService
             .ToArray()
         ?? [];
 
-    private static string[] DeserializeVariables(string? variablesJson)
-    {
-        if (string.IsNullOrWhiteSpace(variablesJson)) return [];
-        try
-        {
-            return JsonSerializer.Deserialize<string[]>(variablesJson) ?? [];
-        }
-        catch (JsonException)
-        {
-            return [];
-        }
-    }
-
     private static string NormalizeChoice(string? value, IReadOnlyCollection<string> allowed, string field)
     {
         var candidate = string.IsNullOrWhiteSpace(value) ? allowed.First() : value.Trim();
@@ -412,6 +356,22 @@ public sealed class CommunicationService : ICommunicationService
         }
 
         return normalized;
+    }
+
+    private static string? NormalizeOptionalChoice(string? value, IReadOnlyCollection<string> allowed, string field) =>
+        string.IsNullOrWhiteSpace(value) ? null : NormalizeChoice(value, allowed, field);
+
+    private static byte[] DecodeRowVersion(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return [];
+        try
+        {
+            return Convert.FromBase64String(value);
+        }
+        catch (FormatException)
+        {
+            throw CommunicationValidationException.For("rowVersion", "Row version is invalid.");
+        }
     }
 
     private static void ValidateRequired(string? value, string message, string field)

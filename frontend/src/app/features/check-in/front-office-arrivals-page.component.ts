@@ -150,97 +150,103 @@ type ArrivalMode = 'check-in' | 'assignment';
               message="Choose an arrival to review room lines, eligible rooms, and check-in actions."
             ></app-amenity-empty-state>
           } @else {
-            <div class="booking-summary">
-              <div class="panel-title">
-                <h2>{{ selectedBooking.bookingNumber }}</h2>
-                <span>{{ selectedBooking.bookingStatus }}</span>
+            <div class="assignment-panel-content">
+              <div class="booking-summary">
+                <div class="panel-title">
+                  <h2>{{ selectedBooking.bookingNumber }}</h2>
+                  <span>{{ selectedBooking.bookingStatus }}</span>
+                </div>
+
+                <dl>
+                  <div><dt>Guest</dt><dd>{{ selectedBooking.primaryGuestName || selectedBooking.customerName }}</dd></div>
+                  <div><dt>Stay</dt><dd>{{ selectedBooking.checkInDate }} to {{ selectedBooking.checkoutDate }}</dd></div>
+                  <div><dt>Room Type</dt><dd>{{ selectedBooking.roomTypeNames }}</dd></div>
+                  <div><dt>Assigned</dt><dd>{{ selectedBooking.assignedRooms }}/{{ selectedBooking.requiredRooms }}</dd></div>
+                  <div><dt>Balance</dt><dd>{{ money(selectedBooking.balanceAmount) }}</dd></div>
+                </dl>
               </div>
 
-              <dl>
-                <div><dt>Guest</dt><dd>{{ selectedBooking.primaryGuestName || selectedBooking.customerName }}</dd></div>
-                <div><dt>Stay</dt><dd>{{ selectedBooking.checkInDate }} to {{ selectedBooking.checkoutDate }}</dd></div>
-                <div><dt>Room Type</dt><dd>{{ selectedBooking.roomTypeNames }}</dd></div>
-                <div><dt>Assigned</dt><dd>{{ selectedBooking.assignedRooms }}/{{ selectedBooking.requiredRooms }}</dd></div>
-                <div><dt>Balance</dt><dd>{{ money(selectedBooking.balanceAmount) }}</dd></div>
-              </dl>
-            </div>
-
-            @if (optionsLoading) {
-              <div class="loading-row compact"><span></span></div>
-            } @else if (assignmentOptions) {
-              <section class="room-lines">
-                <h3>Booking Room Lines</h3>
-                @for (line of assignmentOptions.roomLines; track line.bookingRoomLineId) {
-                  <button
-                    type="button"
-                    class="line-button"
-                    [class.active]="selectedLineId === line.bookingRoomLineId"
-                    (click)="selectLine(line)"
-                  >
-                    <span>
-                      <strong>{{ line.roomTypeName }}</strong>
-                      {{ line.ratePlanName }}
-                    </span>
-                    <b>{{ line.assignedRooms }}/{{ line.numberOfRooms }}</b>
-                  </button>
-                }
-              </section>
-
-              <section class="assigned-rooms">
-                <h3>Assigned Rooms</h3>
-                @if (!selectedLine()?.assignments?.length) {
-                  <p class="muted-text">No physical room assigned for this line.</p>
-                } @else {
-                  <div class="assigned-list">
-                    @for (assignment of selectedLine()?.assignments || []; track assignment.assignmentId) {
-                      <span>{{ assignment.roomNumber }} <small>{{ assignment.floorName || '' }}</small></span>
-                    }
-                  </div>
-                }
-              </section>
-
-              <section class="room-picker">
-                <div class="section-row">
-                  <h3>Eligible Physical Rooms</h3>
-                  <label class="tiny-toggle">
-                    <input type="checkbox" [(ngModel)]="overrideHousekeeping" name="overrideHousekeeping" />
-                    Override housekeeping
-                  </label>
-                </div>
-
-                <div class="room-grid">
-                  @for (room of roomsForSelectedLine(); track room.roomId) {
+              @if (optionsLoading) {
+                <div class="loading-row compact"><span></span></div>
+              } @else if (assignmentOptions) {
+                <section class="room-lines">
+                  <h3>Booking Room Lines</h3>
+                  @for (line of assignmentOptions.roomLines; track line.bookingRoomLineId) {
                     <button
                       type="button"
-                      class="room-tile"
-                      [class.active]="selectedRoomId === room.roomId"
-                      [class.blocked]="!room.isEligible && !overrideHousekeeping"
-                      (click)="selectRoom(room)"
-                      [disabled]="!room.isEligible && !overrideHousekeeping"
-                      [title]="room.blockedReason || 'Eligible'"
+                      class="line-button"
+                      [class.active]="selectedLineId === line.bookingRoomLineId"
+                      (click)="selectLine(line)"
                     >
-                      <strong>{{ room.roomNumber }}</strong>
-                      <span>{{ room.floorName || room.buildingName || room.roomTypeName }}</span>
-                      <small>{{ room.occupancyStatus }} / {{ room.housekeepingStatus }}</small>
+                      <span>
+                        <strong>{{ line.roomTypeName }}</strong>
+                        {{ line.ratePlanName }}
+                      </span>
+                      <b>{{ line.assignedRooms }}/{{ line.numberOfRooms }}</b>
                     </button>
                   }
-                </div>
+                </section>
 
-                @if (!roomsForSelectedLine().length) {
-                  <p class="muted-text">No rooms found for this room type.</p>
-                }
-              </section>
+                <section class="assigned-rooms">
+                  <h3>Assigned Rooms</h3>
+                  @if (!selectedLine()?.assignments?.length) {
+                    <p class="muted-text">No physical room assigned for this line.</p>
+                  } @else {
+                    <div class="assigned-list">
+                      @for (assignment of selectedLine()?.assignments || []; track assignment.assignmentId) {
+                        <span>{{ assignment.roomNumber }} <small>{{ assignment.floorName || '' }}</small></span>
+                      }
+                    </div>
+                  }
+                </section>
 
+                <section class="room-picker">
+                  <div class="section-row">
+                    <h3>Eligible Physical Rooms</h3>
+                    <label class="tiny-toggle">
+                      <input type="checkbox" [(ngModel)]="overrideHousekeeping" name="overrideHousekeeping" />
+                      Override housekeeping
+                    </label>
+                  </div>
+
+                  <div class="room-grid">
+                    @for (room of roomsForSelectedLine(); track room.roomId) {
+                      <button
+                        type="button"
+                        class="room-tile"
+                        [class.active]="selectedRoomId === room.roomId"
+                        [class.blocked]="!room.isEligible && !overrideHousekeeping"
+                        (click)="selectRoom(room)"
+                        [disabled]="!room.isEligible && !overrideHousekeeping"
+                        [title]="room.blockedReason || 'Eligible'"
+                      >
+                        <strong>{{ room.roomNumber }}</strong>
+                        <span>{{ room.floorName || room.buildingName || room.roomTypeName }}</span>
+                        <small>{{ room.occupancyStatus }} / {{ room.housekeepingStatus }}</small>
+                      </button>
+                    }
+                  </div>
+
+                  @if (!roomsForSelectedLine().length) {
+                    <p class="muted-text">No rooms found for this room type.</p>
+                  }
+                </section>
+
+                <section class="ops-notes-box">
+                  <label>
+                    <span>Remarks</span>
+                    <textarea rows="3" [(ngModel)]="remarks" name="remarks" placeholder="Assignment or check-in notes"></textarea>
+                  </label>
+                </section>
+              }
+            </div>
+
+            @if (assignmentOptions) {
               <section class="ops-action-box">
-                <label>
-                  <span>Remarks</span>
-                  <textarea rows="3" [(ngModel)]="remarks" name="remarks" placeholder="Assignment or check-in notes"></textarea>
-                </label>
-
                 @if (mode === 'check-in') {
                   <label class="checkbox-row">
                     <input type="checkbox" [(ngModel)]="guestDocumentsVerified" name="guestDocumentsVerified" />
-                    Guest identity/document details verified
+                    <span>Guest identity/document details verified <b class="required-star">*</b></span>
                   </label>
                 }
 
@@ -249,7 +255,7 @@ type ArrivalMode = 'check-in' | 'assignment';
                     Refresh
                   </button>
                   <button type="button" class="primary-btn" (click)="assignRoom()" [disabled]="!canAssignRoom() || actionLoading">
-                    Assign Room
+                    {{ assignRoomButtonText() }}
                   </button>
                   @if (mode === 'check-in') {
                     <button type="button" class="confirm-btn" (click)="completeCheckIn()" [disabled]="!canCheckIn() || actionLoading">
@@ -408,6 +414,7 @@ type ArrivalMode = 'check-in' | 'assignment';
     .room-lines,
     .assigned-rooms,
     .room-picker,
+    .ops-notes-box,
     .ops-action-box {
       border: 1px solid #cbd5e1;
       background: #fff;
@@ -418,16 +425,20 @@ type ArrivalMode = 'check-in' | 'assignment';
       min-width: 0;
     }
     .assignment-panel {
-      display: grid;
-      gap: 10px;
-      padding: 12px;
+      display: flex;
+      flex-direction: column;
       position: sticky;
       top: 12px;
       max-height: calc(100vh - 260px);
-      overflow-y: auto;
+      overflow: hidden;
       align-self: start;
-      padding-bottom: 18px;
-      scroll-padding-bottom: 150px;
+    }
+    .assignment-panel-content {
+      display: grid;
+      gap: 10px;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 12px;
     }
     .panel-title {
       display: flex;
@@ -534,21 +545,22 @@ type ArrivalMode = 'check-in' | 'assignment';
     .room-lines,
     .assigned-rooms,
     .room-picker,
+    .ops-notes-box,
     .ops-action-box {
       display: grid;
       gap: 10px;
       padding: 12px;
     }
     .ops-action-box {
-      position: sticky;
-      bottom: 18px;
       z-index: 2;
-      margin-bottom: 18px;
+      border-right: 0;
+      border-bottom: 0;
+      border-left: 0;
       box-shadow: 0 -8px 18px rgba(15, 23, 42, 0.08);
     }
-    .ops-action-box textarea {
-      min-height: 58px;
-      max-height: 72px;
+    .ops-notes-box textarea {
+      min-height: 70px;
+      max-height: 160px;
     }
     .line-button {
       display: flex;
@@ -604,6 +616,10 @@ type ArrivalMode = 'check-in' | 'assignment';
     .tiny-toggle input,
     .checkbox-row input {
       width: auto;
+    }
+    .required-star {
+      color: #dc2626;
+      font-weight: 900;
     }
     .room-grid {
       display: grid;
@@ -668,7 +684,10 @@ type ArrivalMode = 'check-in' | 'assignment';
       .assignment-panel {
         position: static;
         max-height: none;
-        padding-bottom: 12px;
+        overflow: visible;
+      }
+      .assignment-panel-content {
+        overflow: visible;
       }
       .ops-action-box {
         position: static;
@@ -773,6 +792,9 @@ type ArrivalMode = 'check-in' | 'assignment';
         gap: 4px;
       }
       .assignment-panel {
+        max-height: none;
+      }
+      .assignment-panel-content {
         padding: 10px;
       }
       .booking-summary div {
@@ -963,9 +985,17 @@ export class FrontOfficeArrivalsPageComponent implements OnInit {
     if (!this.selectedBooking) return;
     this.clearMessages();
     this.actionLoading = true;
+    const line = this.selectedLine();
+    const shouldAssignDuringCheckIn = Boolean(
+      this.selectedRoomId &&
+      line &&
+      line.assignedRooms < line.numberOfRooms &&
+      !line.assignments.some(assignment => assignment.roomId === this.selectedRoomId)
+    );
+
     this.checkInApi.checkIn(this.selectedBooking.bookingId, {
-      bookingRoomLineId: this.selectedLineId || null,
-      roomId: this.selectedRoomId || null,
+      bookingRoomLineId: shouldAssignDuringCheckIn ? this.selectedLineId : null,
+      roomId: shouldAssignDuringCheckIn ? this.selectedRoomId : null,
       guestDocumentsVerified: this.guestDocumentsVerified,
       overrideHousekeeping: this.overrideHousekeeping,
       remarks: this.remarks,
@@ -994,11 +1024,31 @@ export class FrontOfficeArrivalsPageComponent implements OnInit {
   }
 
   canAssignRoom() {
-    return Boolean(this.selectedBooking && this.selectedLineId && this.selectedRoomId);
+    if (!this.selectedBooking || !this.selectedLineId || !this.selectedRoomId) return false;
+
+    const line = this.selectedLine();
+    if (!line) return false;
+
+    const sameRoomAlreadyAssigned = line.assignments.some(assignment => assignment.roomId === this.selectedRoomId);
+    if (sameRoomAlreadyAssigned) return false;
+
+    if (this.mode === 'check-in' && line.assignedRooms >= line.numberOfRooms) return false;
+    if (line.numberOfRooms > 1 && line.assignedRooms >= line.numberOfRooms) return false;
+
+    return true;
+  }
+
+  assignRoomButtonText() {
+    const line = this.selectedLine();
+    if (!line) return 'Assign Room';
+    if (this.mode === 'check-in' && line.assignedRooms >= line.numberOfRooms) return 'Room Assigned';
+    if (this.selectedRoomId && line.assignments.some(assignment => assignment.roomId === this.selectedRoomId)) return 'Already Assigned';
+    return line.assignedRooms > 0 ? 'Change Room' : 'Assign Room';
   }
 
   canCheckIn() {
     if (!this.selectedBooking || this.selectedBooking.bookingStatus !== 'Confirmed') return false;
+    if (this.mode === 'check-in' && !this.guestDocumentsVerified) return false;
     const assigned = this.assignmentOptions?.booking.assignedRooms ?? this.selectedBooking.assignedRooms;
     const required = this.assignmentOptions?.booking.requiredRooms ?? this.selectedBooking.requiredRooms;
     return assigned >= required || Boolean(this.selectedRoomId);

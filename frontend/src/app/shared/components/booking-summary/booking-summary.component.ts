@@ -9,76 +9,46 @@ import { differenceInDays } from 'date-fns';
   standalone: true,
   imports: [InrCurrencyPipe, DatePipe],
   template: `
-    <div class="bg-gray-50 border border-gray-200 rounded-xl p-5 space-y-3">
-      <h3 class="font-semibold text-gray-800 text-lg">Booking Summary</h3>
-      <div class="space-y-2 text-sm">
-        <div class="flex justify-between">
-          <span class="text-gray-500">Hotel</span>
-          <span class="font-medium">{{ draft().hotelName }}</span>
+    <div class="overflow-hidden border border-[#eadfd4] bg-white shadow-[0_18px_50px_rgba(32,22,16,.08)]">
+      @if (draft().roomImageUrl || draft().hotelImageUrl) {
+        <img [src]="draft().roomImageUrl || draft().hotelImageUrl" [alt]="draft().roomTypeName" class="h-52 w-full object-cover" />
+      }
+      <div class="space-y-4 p-5">
+        <div>
+          <p class="text-xs font-black uppercase text-[#ff8a2a]">Selected stay</p>
+          <h3 class="mt-1 text-xl font-black text-[#1d1a17]">{{ draft().hotelName }}</h3>
+          @if (draft().location) {
+            <p class="mt-1 text-sm text-[#73685e]">{{ draft().location }}</p>
+          }
         </div>
-        <div class="flex justify-between">
-          <span class="text-gray-500">Room</span>
-          <span class="font-medium">{{ draft().roomTypeName }}</span>
-        </div>
-        <div class="flex justify-between">
-          <span class="text-gray-500">Check-in</span>
-          <span class="font-medium">{{ draft().checkIn | date:'dd MMM yyyy' }}</span>
-        </div>
-        <div class="flex justify-between">
-          <span class="text-gray-500">Check-out</span>
-          <span class="font-medium">{{ draft().checkOut | date:'dd MMM yyyy' }}</span>
-        </div>
-        <div class="flex justify-between">
-          <span class="text-gray-500">Nights</span>
-          <span class="font-medium">{{ nights() }}</span>
-        </div>
-        <hr class="border-gray-200" />
-        <div class="flex justify-between">
-          <span class="text-gray-500">Room Charges</span>
-          <span>{{ roomCharges() | inrCurrency }}</span>
-        </div>
-        @if ((draft().extraAdultAmount ?? 0) > 0) {
-          <div class="flex justify-between">
-            <span class="text-gray-500">Extra Adult</span>
-            <span>{{ draft().extraAdultAmount! | inrCurrency }}</span>
+        <div class="grid gap-3 bg-[#fbf8f4] p-4 text-sm sm:grid-cols-2">
+          <div>
+            <span class="text-[#73685e]">Room</span>
+            <p class="font-bold text-[#1d1a17]">{{ draft().roomTypeName }}</p>
           </div>
-        }
-        @if ((draft().extraChildAmount ?? 0) > 0) {
-          <div class="flex justify-between">
-            <span class="text-gray-500">Extra Child</span>
-            <span>{{ draft().extraChildAmount! | inrCurrency }}</span>
+          <div>
+            <span class="text-[#73685e]">Guests</span>
+            <p class="font-bold text-[#1d1a17]">{{ draft().guestCount }} guests, {{ draft().rooms ?? 1 }} room</p>
           </div>
-        }
-        @if ((draft().extraBedAmount ?? 0) > 0) {
-          <div class="flex justify-between">
-            <span class="text-gray-500">Extra Bed</span>
-            <span>{{ draft().extraBedAmount! | inrCurrency }}</span>
+          <div>
+            <span class="text-[#73685e]">Check-in</span>
+            <p class="font-bold text-[#1d1a17]">{{ draft().checkIn | date:'dd MMM yyyy' }}</p>
           </div>
-        }
-        @if ((draft().discount ?? 0) > 0) {
-          <div class="flex justify-between text-green-700">
-            <span>Discount</span>
-            <span>-{{ draft().discount! | inrCurrency }}</span>
+          <div>
+            <span class="text-[#73685e]">Check-out</span>
+            <p class="font-bold text-[#1d1a17]">{{ draft().checkOut | date:'dd MMM yyyy' }}</p>
           </div>
-        }
-        <div class="flex justify-between">
-          <span class="text-gray-500">Tax</span>
-          <span>{{ taxAmount() | inrCurrency }}</span>
         </div>
-        <div class="flex justify-between font-bold text-base border-t border-gray-300 pt-2">
-          <span>Total</span>
-          <span class="text-primary">{{ totalAmount() | inrCurrency }}</span>
-        </div>
-        @if ((draft().advanceRequiredAmount ?? 0) > 0) {
+        <div class="grid gap-2 text-sm">
           <div class="flex justify-between">
-            <span class="text-gray-500">Advance Required</span>
-            <span>{{ draft().advanceRequiredAmount! | inrCurrency }}</span>
+            <span class="text-[#73685e]">Nights</span>
+            <span class="font-semibold text-[#1d1a17]">{{ nights() }}</span>
           </div>
           <div class="flex justify-between">
-            <span class="text-gray-500">Balance</span>
-            <span>{{ draft().balanceAmount! | inrCurrency }}</span>
+            <span class="text-[#73685e]">Estimated total</span>
+            <span class="font-black text-[#1d1a17]">{{ totalAmount() | inrCurrency }}</span>
           </div>
-        }
+        </div>
       </div>
     </div>
   `,
@@ -87,9 +57,9 @@ export class BookingSummaryComponent {
   readonly draft = input.required<BookingDraft>();
 
   readonly nights = computed(() =>
-    differenceInDays(new Date(this.draft().checkOut), new Date(this.draft().checkIn))
+    Math.max(1, differenceInDays(new Date(this.draft().checkOut), new Date(this.draft().checkIn)))
   );
-  readonly baseAmount = computed(() => this.draft().basePricePerNight * this.nights());
+  readonly baseAmount = computed(() => this.draft().basePricePerNight * this.nights() * (this.draft().rooms ?? 1));
   readonly gstRate = computed(() => this.draft().basePricePerNight < 7500 ? 0.12 : 0.18);
   readonly gstAmount = computed(() => this.baseAmount() * this.gstRate());
   readonly roomCharges = computed(() => this.draft().roomCharges ?? this.draft().baseRate ?? this.baseAmount());

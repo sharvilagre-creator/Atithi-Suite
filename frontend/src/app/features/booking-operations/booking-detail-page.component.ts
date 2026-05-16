@@ -6,7 +6,7 @@ import { BookingOperationsService } from '../../core/services/booking-operations
 import { CancelBookingDialogComponent } from '../booking-lifecycle/cancel-booking-dialog.component';
 import { MarkNoShowDialogComponent } from '../booking-lifecycle/mark-no-show-dialog.component';
 
-type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'payments' | 'documents' | 'notes' | 'history';
+type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'payments' | 'folio' | 'documents' | 'notes' | 'history';
 
 @Component({
   selector: 'app-booking-detail-page',
@@ -33,6 +33,7 @@ type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'paymen
             <button type="button" class="secondary-btn" (click)="showNoShowDialog = true" [disabled]="!canMarkNoShow()">Mark No-show</button>
             <button type="button" class="secondary-btn" disabled>Print Voucher</button>
             <button type="button" class="secondary-btn" disabled>Send Confirmation</button>
+            <button type="button" class="secondary-btn" (click)="viewFolio()">View Folio</button>
             <button type="button" class="secondary-btn" (click)="back()">Back to List</button>
           </div>
         </header>
@@ -188,6 +189,23 @@ type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'paymen
             </div>
           }
 
+          @if (activeTab === 'folio') {
+            <h2>Folio / Charges</h2>
+            <dl class="wide-dl">
+              <div><dt>Booking Number</dt><dd>{{ detail.booking.bookingNumber }}</dd></div>
+              <div><dt>Payment Status</dt><dd>{{ detail.booking.paymentStatus }}</dd></div>
+              <div><dt>Grand Total</dt><dd>{{ money(detail.booking.grandTotalAmount) }}</dd></div>
+              <div><dt>Paid</dt><dd>{{ money(detail.booking.paidAmount) }}</dd></div>
+              <div><dt>Current Balance</dt><dd>{{ money(detail.booking.balanceAmount) }}</dd></div>
+            </dl>
+            <div class="folio-actions">
+              <button type="button" class="primary-btn" (click)="viewFolio()">Open Folio</button>
+              <button type="button" class="secondary-btn" (click)="postCharge()">Post Charge</button>
+              <button type="button" class="secondary-btn" disabled>Collect Payment</button>
+              <button type="button" class="secondary-btn" disabled>Print Statement</button>
+            </div>
+          }
+
           @if (activeTab === 'documents') {
             <h2>Documents</h2>
             <div class="table-wrap">
@@ -252,6 +270,7 @@ type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'paymen
     dl { display: grid; gap: 0; margin: 0; }
     dl div { display: grid; grid-template-columns: 150px 1fr; gap: 10px; border-bottom: 1px solid #edf2f7; padding: 9px 0; }
     .wide-dl { border: 1px solid #e2e8f0; padding: 0 12px; }
+    .folio-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
     dt { color: #64748b; font-weight: 800; }
     dd { margin: 0; color: #0f172a; font-weight: 700; }
     .table-wrap { overflow: auto; margin-bottom: 16px; }
@@ -286,6 +305,7 @@ export class BookingDetailPageComponent implements OnInit {
     { key: 'guests', label: 'Guests' },
     { key: 'price', label: 'Price Breakdown' },
     { key: 'payments', label: 'Payments' },
+    { key: 'folio', label: 'Folio / Charges' },
     { key: 'documents', label: 'Documents' },
     { key: 'notes', label: 'Notes & Requests' },
     { key: 'history', label: 'Status History' },
@@ -341,6 +361,16 @@ export class BookingDetailPageComponent implements OnInit {
 
   back() {
     this.router.navigate(['/admin/front-office/bookings']);
+  }
+
+  viewFolio() {
+    if (!this.detail) return;
+    this.router.navigate(['/admin/billing/folios', this.detail.booking.bookingId]);
+  }
+
+  postCharge() {
+    if (!this.detail) return;
+    this.router.navigate(['/admin/billing/post-charges'], { queryParams: { bookingId: this.detail.booking.bookingId } });
   }
 
   money(value: number) {

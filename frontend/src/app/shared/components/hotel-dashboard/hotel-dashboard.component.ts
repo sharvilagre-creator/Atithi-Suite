@@ -1,4 +1,25 @@
-import { Component } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { Observable, Subscription, forkJoin, of } from 'rxjs';
+import { catchError, finalize } from 'rxjs/operators';
+import { AuthService } from '../../../core/auth/auth.service';
+import type { RateInventoryLookup } from '../../../core/models/rate-inventory.model';
+import type {
+  BookingSourceBreakdown,
+  DashboardPanelItem,
+  FrontDeskDashboardResponse,
+  HousekeepingDashboardSummaryResponse,
+  MaintenanceDashboardSummaryResponse,
+  ManagementDashboardResponse,
+  OccupancyTrend,
+  ReportResult,
+  ReportRow,
+  RevenueDashboardResponse,
+  RevenueTrend,
+} from '../../../core/models/reports-dashboard.model';
+import { RateInventoryService } from '../../../core/services/rate-inventory.service';
+import { ReportsDashboardService } from '../../../core/services/reports-dashboard.service';
 
 interface SummaryCard {
   title: string;
@@ -7,6 +28,34 @@ interface SummaryCard {
   period: string;
   icon: string;
   tone: 'up' | 'down';
+  reportCode: string;
+}
+
+interface RoomStatus {
+  label: string;
+  value: number;
+  percent: number;
+  color: string;
+}
+
+interface RevenueChartPoint {
+  label: string;
+  value: number;
+}
+
+interface ReservationBar {
+  day: string;
+  booked: number;
+  blocked: number;
+  bookedHeight: number;
+  blockedHeight: number;
+}
+
+interface PlatformBreakdown {
+  name: string;
+  share: number;
+  count: number;
+  color: string;
 }
 
 interface BookingRow {
@@ -17,7 +66,7 @@ interface BookingRow {
   duration: string;
   checkIn: string;
   checkOut: string;
-  status: 'Checked-In' | 'Pending' | 'Checked-Out' | 'Cancelled' | 'Confirmed';
+  status: string;
 }
 
 interface TaskItem {
@@ -29,52 +78,99 @@ interface TaskItem {
   assignee: string;
 }
 
+interface ActivityItem {
+  title: string;
+  description: string;
+  time: string;
+  icon: string;
+}
+
+interface DashboardPayload {
+  management: ManagementDashboardResponse | null;
+  frontDesk: FrontDeskDashboardResponse | null;
+  revenue: RevenueDashboardResponse | null;
+  housekeeping: HousekeepingDashboardSummaryResponse | null;
+  maintenance: MaintenanceDashboardSummaryResponse | null;
+  bookingReport: ReportResult | null;
+}
+
+const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3'];
+
 @Component({
   selector: 'app-hotel-dashboard',
   standalone: true,
+  imports: [FormsModule, RouterLink],
   styles: [
     `
       :host {
-        display: contents;
+        display: table-cell;
+        width: auto;
+        height: calc(100vh - 60px);
+        min-height: 0;
+        vertical-align: top;
+        background: #f4f7fa;
       }
 
       .hotel-dashboard {
-        --dash-bg: #f4f6f8;
+        --dash-bg: #f4f7fa;
         --dash-card: #fff;
         --dash-text: var(--atithi-navy, #062c55);
-        --dash-muted: #6f7c8b;
-        --dash-line: #dde5ec;
+        --dash-muted: #69798d;
+        --dash-line: #d7e1ea;
         --dash-accent: var(--atithi-gold, #d9a441);
         --dash-accent-dark: var(--atithi-gold-dark, #b98422);
         --dash-info: #0f5f94;
         --dash-soft-blue: #e9f2f8;
         --dash-soft-gold: #fff3d6;
-        --dash-soft-green: #e8f5ef;
+        --dash-soft-red: #ffe2e4;
         color: var(--dash-text);
+        display: block;
+        height: calc(100vh - 60px);
+        min-height: 0;
+        padding: clamp(14px, 1.4vw, 20px);
+        padding-bottom: clamp(120px, 12vh, 160px);
+        overflow-x: hidden;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-color: #9baec1 #edf2f6;
+        scrollbar-gutter: stable;
+        scrollbar-width: thin;
         background: var(--dash-bg);
         font-family: Inter, Raleway, Arial, sans-serif;
         width: 100%;
+        min-width: 0;
       }
 
-      .dashboard-shell {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(290px, 320px);
-        gap: 18px;
-        width: 100%;
+      .hotel-dashboard::-webkit-scrollbar {
+        width: 11px;
+      }
+
+      .hotel-dashboard::-webkit-scrollbar-track {
+        background: #edf2f6;
+      }
+
+      .hotel-dashboard::-webkit-scrollbar-thumb {
+        border: 2px solid #edf2f6;
+        border-radius: 999px;
+        background: #9baec1;
+      }
+
+      .hotel-dashboard::-webkit-scrollbar-thumb:hover {
+        background: #72879d;
       }
 
       .dashboard-topbar {
         display: grid;
-        grid-template-columns: minmax(180px, 1fr) minmax(280px, 34%) auto auto auto;
+        grid-template-columns: minmax(170px, 1fr) minmax(250px, 32%) minmax(190px, 240px) auto auto;
         gap: 12px;
         align-items: center;
-        margin-bottom: 18px;
+        margin-bottom: 16px;
       }
 
       .dashboard-title {
         margin: 0;
-        font-size: 28px;
-        font-weight: 800;
+        font-size: clamp(24px, 2.2vw, 32px);
+        font-weight: 900;
         letter-spacing: 0;
       }
 
@@ -82,11 +178,14 @@ interface TaskItem {
       .booking-search,
       .dashboard-select {
         width: 100%;
+        min-width: 0;
         height: 38px;
+        box-sizing: border-box;
         border: 1px solid var(--dash-line);
         border-radius: 8px;
         background: #fff;
         color: var(--dash-text);
+        font: inherit;
         font-size: 13px;
         outline: 0;
       }
@@ -98,14 +197,23 @@ interface TaskItem {
 
       .dashboard-select {
         padding: 0 10px;
+        font-weight: 700;
+      }
+
+      .dashboard-search:focus,
+      .booking-search:focus,
+      .dashboard-select:focus {
+        border-color: var(--dash-info);
+        box-shadow: 0 0 0 3px rgba(15, 95, 148, 0.12);
       }
 
       .profile-chip {
         display: grid;
-        grid-template-columns: 36px max-content;
+        grid-template-columns: 36px minmax(0, max-content);
         gap: 10px;
         align-items: center;
-        min-width: 165px;
+        min-width: 168px;
+        min-height: 40px;
         padding: 2px 8px;
         border-radius: 8px;
         background: #fff;
@@ -120,14 +228,18 @@ interface TaskItem {
         border-radius: 50%;
         background: var(--dash-accent);
         color: var(--dash-text);
-        font-weight: 800;
+        font-weight: 900;
       }
 
       .profile-name {
         display: block;
+        max-width: 142px;
+        overflow: hidden;
         color: var(--dash-text);
         font-size: 12px;
-        font-weight: 800;
+        font-weight: 900;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
 
       .profile-role {
@@ -139,15 +251,38 @@ interface TaskItem {
       .icon-button {
         display: grid;
         place-items: center;
-        width: 38px;
-        height: 38px;
-        border: 0;
+        width: 40px;
+        height: 40px;
+        border: 1px solid var(--dash-line);
         border-radius: 8px;
         background: #fff;
         color: var(--dash-text);
         cursor: pointer;
-        font-size: 17px;
-        border: 1px solid var(--dash-line);
+        font-size: 14px;
+        font-weight: 900;
+      }
+
+      .icon-button:hover {
+        border-color: var(--dash-info);
+        background: var(--dash-soft-blue);
+      }
+
+      .dashboard-alert {
+        margin-bottom: 14px;
+        padding: 12px 14px;
+        border: 1px solid #efb6b8;
+        border-radius: 8px;
+        background: #fff6f6;
+        color: #9b252c;
+        font-size: 13px;
+        font-weight: 800;
+      }
+
+      .dashboard-shell {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(290px, 320px);
+        gap: 18px;
+        width: 100%;
       }
 
       .summary-grid {
@@ -162,17 +297,34 @@ interface TaskItem {
         border-radius: 8px;
         background: var(--dash-card);
         border: 1px solid var(--dash-line);
-        box-shadow: 0 10px 24px rgba(6, 44, 85, 0.05);
+        box-shadow: 0 12px 28px rgba(6, 44, 85, 0.06);
       }
 
       .metric-card {
-        min-height: 116px;
+        display: grid;
+        align-content: space-between;
+        min-height: 132px;
         padding: 18px;
+        cursor: pointer;
+        text-decoration: none;
+        transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+      }
+
+      .metric-card:hover,
+      .metric-card:focus-visible {
+        border-color: rgba(15, 95, 148, 0.45);
+        box-shadow: 0 16px 34px rgba(6, 44, 85, 0.1);
+        transform: translateY(-1px);
+      }
+
+      .metric-card:focus-visible {
+        outline: 3px solid rgba(15, 95, 148, 0.18);
+        outline-offset: 2px;
       }
 
       .metric-card.featured {
         background: linear-gradient(180deg, #fff8e8 0%, var(--dash-soft-gold) 100%);
-        border-color: rgba(217, 164, 65, 0.45);
+        border-color: rgba(217, 164, 65, 0.5);
       }
 
       .metric-head {
@@ -181,47 +333,56 @@ interface TaskItem {
         gap: 12px;
         color: var(--dash-muted);
         font-size: 12px;
+        line-height: 1.35;
       }
 
       .metric-icon {
         display: grid;
         place-items: center;
+        flex: 0 0 auto;
         width: 32px;
         height: 32px;
         border-radius: 7px;
         background: var(--dash-soft-blue);
         color: var(--dash-info);
-        font-size: 16px;
+        font-size: 14px;
+        font-weight: 900;
       }
 
       .metric-value {
-        margin: 0 0 14px;
+        margin: 8px 0 14px;
         color: var(--dash-text);
-        font-size: 27px;
+        font-size: clamp(24px, 2.1vw, 30px);
         font-weight: 900;
+        line-height: 1;
+        font-variant-numeric: tabular-nums;
       }
 
       .metric-delta {
         display: inline-flex;
         align-items: center;
-        gap: 4px;
+        max-width: 100%;
+        min-height: 22px;
         padding: 3px 8px;
         border-radius: 999px;
         background: var(--dash-accent);
         color: #062c55;
         font-size: 11px;
-        font-weight: 800;
+        font-weight: 900;
+        vertical-align: middle;
       }
 
       .metric-delta.down {
-        background: #ffd8da;
+        background: var(--dash-soft-red);
         color: #a73737;
       }
 
       .metric-period {
+        display: inline-block;
         margin-left: 6px;
         color: var(--dash-muted);
         font-size: 11px;
+        vertical-align: middle;
       }
 
       .dashboard-grid {
@@ -232,6 +393,7 @@ interface TaskItem {
       }
 
       .dashboard-card {
+        min-width: 0;
         padding: 18px;
       }
 
@@ -251,18 +413,25 @@ interface TaskItem {
         margin: 0;
         color: var(--dash-text);
         font-size: 16px;
+        font-weight: 900;
+      }
+
+      .subtle-text {
+        color: var(--dash-muted);
+        font-size: 12px;
         font-weight: 800;
       }
 
       .muted-button {
+        min-width: 34px;
+        height: 34px;
         border: 0;
         border-radius: 7px;
         background: var(--dash-accent);
         color: var(--dash-text);
         cursor: pointer;
         font-size: 12px;
-        font-weight: 800;
-        height: 34px;
+        font-weight: 900;
         padding: 0 12px;
       }
 
@@ -276,6 +445,7 @@ interface TaskItem {
 
       .availability-bar span {
         display: block;
+        min-width: 0;
         border-right: 4px solid #fff;
       }
 
@@ -312,25 +482,29 @@ interface TaskItem {
       .stat-value {
         display: block;
         margin-top: 2px;
-        font-size: 27px;
+        font-size: clamp(23px, 2vw, 28px);
         font-weight: 900;
+        line-height: 1.05;
+        font-variant-numeric: tabular-nums;
       }
 
       .chart-frame {
         width: 100%;
+        overflow: hidden;
       }
 
       .revenue-chart {
+        display: block;
         width: 100%;
-        height: 238px;
+        height: clamp(210px, 24vw, 258px);
       }
 
       .reservation-chart {
         display: flex;
         align-items: end;
-        gap: 18px;
-        height: 180px;
-        padding-top: 10px;
+        gap: clamp(9px, 1.3vw, 18px);
+        height: 178px;
+        padding: 10px 4px 0;
         border-bottom: 1px solid var(--dash-line);
       }
 
@@ -338,6 +512,7 @@ interface TaskItem {
         display: grid;
         align-items: end;
         width: 34px;
+        max-width: 100%;
         height: 150px;
       }
 
@@ -353,10 +528,33 @@ interface TaskItem {
 
       .reservation-labels {
         display: flex;
-        gap: 18px;
+        justify-content: space-between;
+        gap: 8px;
         margin-top: 8px;
         color: var(--dash-muted);
         font-size: 11px;
+      }
+
+      .reservation-legend,
+      .platform-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .reservation-legend {
+        justify-content: flex-end;
+        margin-top: 10px;
+        color: var(--dash-muted);
+        font-size: 11px;
+        font-weight: 800;
+      }
+
+      .legend-dot,
+      .platform-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
       }
 
       .platform-layout {
@@ -368,16 +566,16 @@ interface TaskItem {
 
       .donut {
         position: relative;
-        width: 180px;
+        width: min(180px, 100%);
         aspect-ratio: 1;
         border-radius: 50%;
-        background: conic-gradient(#0f5f94 0 61%, #5f91b5 61% 73%, #d9a441 73% 84%, #f0cf80 84% 93%, #ffe7ae 93% 98%, #e8eef3 98% 100%);
+        background: conic-gradient(#e8eef3 0 100%);
       }
 
       .donut::after {
         content: "";
         position: absolute;
-        inset: 45px;
+        inset: 25%;
         border-radius: 50%;
         background: #fff;
       }
@@ -391,21 +589,19 @@ interface TaskItem {
 
       .platform-row {
         display: grid;
-        grid-template-columns: 10px 42px minmax(0, 1fr);
-        gap: 8px;
-        align-items: center;
+        grid-template-columns: 10px 46px minmax(0, 1fr);
+        color: var(--dash-muted);
       }
 
-      .platform-dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
+      .platform-row strong {
+        color: var(--dash-text);
       }
 
       .booking-toolbar {
         display: grid;
         grid-template-columns: minmax(0, 1fr) 140px;
         gap: 12px;
+        min-width: min(100%, 440px);
       }
 
       .booking-table-wrap {
@@ -423,16 +619,17 @@ interface TaskItem {
 
       .booking-table th,
       .booking-table td {
-        padding: 14px 12px;
+        padding: 13px 12px;
         text-align: left;
         border-bottom: 1px solid var(--dash-line);
+        vertical-align: middle;
       }
 
       .booking-table th {
         background: var(--dash-soft-blue);
         color: var(--dash-muted);
         font-size: 11px;
-        font-weight: 800;
+        font-weight: 900;
       }
 
       .sort-button {
@@ -444,7 +641,7 @@ interface TaskItem {
         color: inherit;
         cursor: pointer;
         font: inherit;
-        font-weight: 800;
+        font-weight: 900;
       }
 
       .pill {
@@ -453,30 +650,41 @@ interface TaskItem {
         border-radius: 999px;
         padding: 4px 9px;
         font-size: 11px;
-        font-weight: 800;
+        font-weight: 900;
         white-space: nowrap;
       }
 
       .room-pill,
       .status-checked-in,
-      .status-confirmed {
+      .status-confirmed,
+      .status-checkedin {
         background: var(--dash-soft-gold);
         color: var(--dash-text);
       }
 
-      .status-pending {
+      .status-pending,
+      .status-hold {
         background: #fff1b8;
         color: #7b5a00;
       }
 
-      .status-checked-out {
+      .status-checked-out,
+      .status-checkedout {
         background: #e6f4ff;
         color: #1b638f;
       }
 
-      .status-cancelled {
-        background: #ffd8da;
+      .status-cancelled,
+      .status-no-show,
+      .status-noshow {
+        background: var(--dash-soft-red);
         color: #a73737;
+      }
+
+      .empty-row {
+        text-align: center !important;
+        color: var(--dash-muted);
+        font-weight: 800;
       }
 
       .rating-score {
@@ -521,9 +729,9 @@ interface TaskItem {
 
       .rating-line {
         height: 7px;
+        overflow: hidden;
         border-radius: 999px;
         background: #edf2f6;
-        overflow: hidden;
       }
 
       .rating-line span {
@@ -548,8 +756,17 @@ interface TaskItem {
         background: var(--dash-soft-blue);
       }
 
-      .task:nth-child(2) {
+      .task:nth-child(even) {
         background: var(--dash-soft-gold);
+      }
+
+      .task-check {
+        width: 10px;
+        height: 10px;
+        margin-top: 3px;
+        border-radius: 50%;
+        border: 2px solid var(--dash-info);
+        background: #fff;
       }
 
       .task-date,
@@ -563,8 +780,10 @@ interface TaskItem {
       .task-title,
       .activity-title {
         margin: 3px 0 5px;
+        color: var(--dash-text);
         font-size: 12px;
-        font-weight: 800;
+        font-weight: 900;
+        line-height: 1.35;
       }
 
       .activity {
@@ -581,6 +800,7 @@ interface TaskItem {
         border-radius: 50%;
         background: var(--dash-soft-gold);
         color: var(--dash-text);
+        font-weight: 900;
       }
 
       @media (max-width: 1320px) {
@@ -595,7 +815,16 @@ interface TaskItem {
         }
       }
 
-      @media (max-width: 1080px) {
+      @media (max-width: 1120px) {
+        .dashboard-topbar {
+          grid-template-columns: 1fr 1fr;
+        }
+
+        .profile-chip,
+        .icon-button {
+          justify-self: stretch;
+        }
+
         .summary-grid,
         .dashboard-side {
           grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -610,7 +839,25 @@ interface TaskItem {
         }
       }
 
+      @media (max-width: 991px) {
+        :host {
+          display: block;
+          height: auto;
+        }
+
+        .hotel-dashboard {
+          height: auto;
+          min-height: calc(100vh - 60px);
+          overflow: visible;
+        }
+      }
+
       @media (max-width: 760px) {
+        .hotel-dashboard {
+          padding: 14px !important;
+          padding-bottom: 72px !important;
+        }
+
         .dashboard-topbar,
         .summary-grid,
         .dashboard-side,
@@ -619,13 +866,16 @@ interface TaskItem {
           grid-template-columns: 1fr;
         }
 
-        .dashboard-title {
-          font-size: 24px;
+        .profile-chip {
+          grid-template-columns: 36px minmax(0, 1fr);
         }
 
-        .reservation-chart,
-        .reservation-labels {
-          gap: 9px;
+        .availability-stats {
+          grid-template-columns: 1fr;
+        }
+
+        .reservation-chart {
+          justify-content: space-between;
         }
 
         .reservation-bar {
@@ -635,34 +885,51 @@ interface TaskItem {
     `,
   ],
   template: `
-    <section class="mainTable-right hotel-dashboard">
+    <section class="hotel-dashboard">
       <section class="dashboard-topbar">
         <h1 class="dashboard-title">Dashboard</h1>
-        <input class="dashboard-search" type="search" placeholder="Search room, guest, booking" />
+        <input class="dashboard-search" type="search" placeholder="Search room, guest, booking" [(ngModel)]="searchText" />
+        <select class="dashboard-select" [(ngModel)]="hotelId" (ngModelChange)="loadDashboard()" aria-label="Hotel">
+          @for (hotel of hotels; track hotel.id) {
+            <option [value]="hotel.id">{{ hotel.name }}</option>
+          }
+        </select>
         <section class="profile-chip" aria-label="Logged in user">
-          <span class="avatar">JD</span>
+          <span class="avatar">{{ profileInitials }}</span>
           <span>
-            <span class="profile-name">Jaylon Dorwart</span>
-            <span class="profile-role">Admin</span>
+            <span class="profile-name">{{ profileName }}</span>
+            <span class="profile-role">{{ profileRole }}</span>
           </span>
         </section>
-        <button type="button" class="icon-button" aria-label="Settings">S</button>
-        <button type="button" class="icon-button" aria-label="Notifications">N</button>
+        <button type="button" class="icon-button" aria-label="Refresh dashboard" title="Refresh" (click)="refresh()">
+          {{ loading ? '...' : 'R' }}
+        </button>
       </section>
+
+      @if (errorMessage) {
+        <section class="dashboard-alert">{{ errorMessage }}</section>
+      }
 
       <section class="dashboard-shell">
         <section class="dashboard-main">
           <section class="summary-grid">
             @for (card of summaryCards; track card.title; let first = $first) {
-              <article class="metric-card" [class.featured]="first">
+              <a
+                class="metric-card"
+                [class.featured]="first"
+                [routerLink]="['/admin/reports', card.reportCode]"
+                [attr.aria-label]="'Open ' + card.title + ' report'"
+              >
                 <section class="metric-head">
                   <span>{{ card.title }}</span>
                   <span class="metric-icon">{{ card.icon }}</span>
                 </section>
                 <p class="metric-value">{{ card.value }}</p>
-                <span class="metric-delta" [class.down]="card.tone === 'down'">{{ card.delta }}</span>
-                <span class="metric-period">{{ card.period }}</span>
-              </article>
+                <span>
+                  <span class="metric-delta" [class.down]="card.tone === 'down'">{{ card.delta }}</span>
+                  <span class="metric-period">{{ card.period }}</span>
+                </span>
+              </a>
             }
           </section>
 
@@ -670,7 +937,7 @@ interface TaskItem {
             <article class="dashboard-card">
               <section class="card-title-row">
                 <h2 class="card-title">Room Availability</h2>
-                <span>...</span>
+                <span class="subtle-text">{{ selectedHotelName }}</span>
               </section>
               <section class="availability-bar" aria-label="Room status distribution">
                 @for (status of roomAvailability; track status.label) {
@@ -693,48 +960,45 @@ interface TaskItem {
             <article class="dashboard-card">
               <section class="card-title-row">
                 <h2 class="card-title">Revenue</h2>
-                <select class="dashboard-select" value="Last 6 Months">
-                  <option>Last 7 Days</option>
-                  <option>Last 30 Days</option>
-                  <option>Last 6 Months</option>
-                  <option>Custom Range</option>
+                <select class="dashboard-select" [(ngModel)]="rangePreset" (ngModelChange)="rangeChanged($event)">
+                  <option value="7">Last 7 Days</option>
+                  <option value="30">Last 30 Days</option>
+                  <option value="month">This Month</option>
                 </select>
               </section>
               <section class="chart-frame">
                 <svg class="revenue-chart" viewBox="0 0 640 238" role="img" aria-label="Revenue trend line chart">
                   <defs>
-                    <linearGradient id="revenueFill" x1="0" x2="0" y1="0" y2="1">
+                    <linearGradient id="hotelDashboardRevenueFill" x1="0" x2="0" y1="0" y2="1">
                       <stop offset="0%" stop-color="#d9a441" stop-opacity="0.35" />
                       <stop offset="100%" stop-color="#0f5f94" stop-opacity="0.08" />
                     </linearGradient>
                   </defs>
                   <path d="M24 190 H620 M24 146 H620 M24 102 H620 M24 58 H620" stroke="#dde5ec" />
-                  <path d="M34 139 C92 95 132 123 173 150 C222 182 259 116 311 84 C364 52 398 137 455 128 C510 119 505 40 561 59 C598 71 606 122 620 106 L620 198 L34 198 Z" fill="url(#revenueFill)" />
-                  <path d="M34 139 C92 95 132 123 173 150 C222 182 259 116 311 84 C364 52 398 137 455 128 C510 119 505 40 561 59 C598 71 606 122 620 106" fill="none" stroke="#d9a441" stroke-width="3" />
-                  <path d="M330 32 V198" stroke="#d9a441" stroke-dasharray="4 4" />
-                  <circle cx="330" cy="84" r="7" fill="#fff" stroke="#d9a441" stroke-width="3" />
-                  <rect x="300" y="20" width="78" height="42" rx="7" fill="#fff3d6" />
-                  <text x="310" y="36" fill="#062c55" font-size="10" font-weight="700">Total Revenue</text>
-                  <text x="310" y="51" fill="#062c55" font-size="12" font-weight="900">$315,060</text>
-                  <text x="30" y="201" fill="#6f7c8b" font-size="11">Dec 2027</text>
-                  <text x="170" y="201" fill="#6f7c8b" font-size="11">Jan 2028</text>
-                  <text x="310" y="201" fill="#6f7c8b" font-size="11">Feb 2028</text>
-                  <text x="450" y="201" fill="#6f7c8b" font-size="11">Mar 2028</text>
-                  <text x="560" y="201" fill="#6f7c8b" font-size="11">May 2028</text>
+                  <path [attr.d]="revenueAreaPath" fill="url(#hotelDashboardRevenueFill)" />
+                  <polyline [attr.points]="revenueLinePoints" fill="none" stroke="#d9a441" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+                  <path [attr.d]="revenuePeakGuidePath" stroke="#d9a441" stroke-dasharray="4 4" />
+                  <circle [attr.cx]="revenuePeak.x" [attr.cy]="revenuePeak.y" r="7" fill="#fff" stroke="#d9a441" stroke-width="3" />
+                  <rect [attr.x]="revenuePeak.labelX" y="18" width="112" height="44" rx="7" fill="#fff3d6" />
+                  <text [attr.x]="revenuePeak.labelX + 10" y="35" fill="#062c55" font-size="10" font-weight="700">Total Revenue</text>
+                  <text [attr.x]="revenuePeak.labelX + 10" y="51" fill="#062c55" font-size="12" font-weight="900">{{ revenuePeak.label }}</text>
+                  @for (axis of revenueAxisLabels; track axis.text) {
+                    <text [attr.x]="axis.x" y="210" fill="#6f7c8b" font-size="11">{{ axis.text }}</text>
+                  }
                 </svg>
               </section>
             </article>
 
             <article class="dashboard-card">
               <section class="card-title-row">
-                <h2 class="card-title">Reservations</h2>
-                <button type="button" class="muted-button">Last 7 Days</button>
+                <h2 class="card-title">Occupancy Trend</h2>
+                <span class="subtle-text">Booked / blocked rooms</span>
               </section>
-              <section class="reservation-chart" aria-label="Booked and cancelled reservations">
+              <section class="reservation-chart" aria-label="Booked and blocked rooms">
                 @for (bar of reservationBars; track bar.day) {
-                  <section class="reservation-bar">
-                    <span [style.height.px]="bar.cancelled"></span>
-                    <span [style.height.px]="bar.booked"></span>
+                  <section class="reservation-bar" [title]="bar.booked + ' booked, ' + bar.blocked + ' blocked'">
+                    <span [style.height.px]="bar.blockedHeight"></span>
+                    <span [style.height.px]="bar.bookedHeight"></span>
                   </section>
                 }
               </section>
@@ -743,15 +1007,19 @@ interface TaskItem {
                   <span>{{ bar.day }}</span>
                 }
               </section>
+              <section class="reservation-legend">
+                <span class="legend-dot" style="background:#0f5f94"></span> Booked
+                <span class="legend-dot" style="background:#d9a441"></span> Blocked
+              </section>
             </article>
 
             <article class="dashboard-card">
               <section class="card-title-row">
-                <h2 class="card-title">Booking by Platform</h2>
-                <span>...</span>
+                <h2 class="card-title">Booking by Source</h2>
+                <span class="subtle-text">{{ platformTotal }} bookings</span>
               </section>
               <section class="platform-layout">
-                <section class="donut" aria-label="Booking by platform donut chart"></section>
+                <section class="donut" aria-label="Booking by source donut chart" [style.background]="platformGradient"></section>
                 <section class="platform-list">
                   @for (platform of platforms; track platform.name) {
                     <section class="platform-row">
@@ -759,6 +1027,8 @@ interface TaskItem {
                       <strong>{{ platform.share }}%</strong>
                       <span>{{ platform.name }}</span>
                     </section>
+                  } @empty {
+                    <section class="subtle-text">No booking source data available.</section>
                   }
                 </section>
               </section>
@@ -772,11 +1042,11 @@ interface TaskItem {
                     class="booking-search"
                     type="search"
                     placeholder="Search guest, status, booking"
+                    [(ngModel)]="searchText"
                   />
-                  <select class="dashboard-select" value="All Status">
-                    <option>All Status</option>
+                  <select class="dashboard-select" [(ngModel)]="statusFilter">
                     @for (status of bookingStatuses; track status) {
-                      <option>{{ status }}</option>
+                      <option [value]="status">{{ status }}</option>
                     }
                   </select>
                 </section>
@@ -795,7 +1065,7 @@ interface TaskItem {
                     </tr>
                   </thead>
                   <tbody>
-                    @for (row of bookings; track row.id) {
+                    @for (row of filteredBookings; track row.id) {
                       <tr>
                         <td>{{ row.id }}</td>
                         <td>{{ row.guest }}</td>
@@ -821,7 +1091,7 @@ interface TaskItem {
           <article class="dashboard-card">
             <section class="card-title-row">
               <h2 class="card-title">Overall Rating</h2>
-              <span>...</span>
+              <span class="subtle-text">Guest feedback</span>
             </section>
             <section class="rating-head">
               <span class="rating-score">4.6</span>
@@ -861,7 +1131,7 @@ interface TaskItem {
           <article class="dashboard-card">
             <section class="card-title-row">
               <h2 class="card-title">Recent Activities</h2>
-              <span>...</span>
+              <span class="subtle-text">Today</span>
             </section>
             <section class="activity-list">
               @for (activity of activities; track activity.title) {
@@ -881,39 +1151,37 @@ interface TaskItem {
     </section>
   `,
 })
-export class HotelDashboardComponent {
-  readonly summaryCards: SummaryCard[] = [
-    { title: 'New Bookings', value: '840', delta: '+8.70%', period: 'from last week', icon: 'B', tone: 'up' },
-    { title: 'Check-In', value: '231', delta: '+3.56%', period: 'from last week', icon: 'IN', tone: 'up' },
-    { title: 'Check-Out', value: '124', delta: '-1.06%', period: 'from last week', icon: 'OUT', tone: 'down' },
-    { title: 'Total Revenue', value: '$123,980', delta: '+5.70%', period: 'from last week', icon: '$', tone: 'up' },
+export class HotelDashboardComponent implements OnInit, OnDestroy {
+  private readonly hotelsApi = inject(RateInventoryService);
+  private readonly dashboardApi = inject(ReportsDashboardService);
+  private readonly auth = inject(AuthService);
+  private readonly subscriptions = new Subscription();
+
+  hotels: RateInventoryLookup[] = [];
+  hotelId = '';
+  rangePreset = 'month';
+  fromDate = firstDayOfMonth();
+  toDate = today();
+  businessDate = today();
+  loading = false;
+  errorMessage = '';
+  searchText = '';
+  statusFilter = 'All Status';
+
+  summaryCards: SummaryCard[] = [
+    { title: 'New Bookings', value: '0', delta: '0 confirmed', period: 'this period', icon: 'B', tone: 'up', reportCode: 'booking-report' },
+    { title: 'Check-In', value: '0', delta: '0 pending', period: 'today', icon: 'IN', tone: 'up', reportCode: 'arrival-report' },
+    { title: 'Check-Out', value: '0', delta: '0 pending', period: 'today', icon: 'OUT', tone: 'up', reportCode: 'departure-report' },
+    { title: 'Total Revenue', value: money(0), delta: '0% collected', period: 'this period', icon: '$', tone: 'up', reportCode: 'invoice-report' },
   ];
 
-  readonly roomAvailability = [
-    { label: 'Occupied', value: 286, percent: 68, color: '#0f5f94' },
-    { label: 'Reserved', value: 87, percent: 20, color: '#d9a441' },
-    { label: 'Available', value: 32, percent: 8, color: '#78a6c7' },
-    { label: 'Not Ready', value: 13, percent: 4, color: '#b98422' },
-  ];
-
-  readonly reservationBars = [
-    { day: '12 Jun', booked: 78, cancelled: 22 },
-    { day: '13 Jun', booked: 86, cancelled: 18 },
-    { day: '14 Jun', booked: 78, cancelled: 30 },
-    { day: '15 Jun', booked: 88, cancelled: 20 },
-    { day: '16 Jun', booked: 96, cancelled: 25 },
-    { day: '17 Jun', booked: 82, cancelled: 19 },
-    { day: '18 Jun', booked: 66, cancelled: 48 },
-  ];
-
-  readonly platforms = [
-    { name: 'Direct Booking', share: 61, color: '#0f5f94' },
-    { name: 'Booking.com', share: 12, color: '#5f91b5' },
-    { name: 'Agoda', share: 11, color: '#d9a441' },
-    { name: 'Airbnb', share: 9, color: '#f0cf80' },
-    { name: 'Hotels.com', share: 5, color: '#ffe7ae' },
-    { name: 'Others', share: 2, color: '#e8eef3' },
-  ];
+  roomAvailability: RoomStatus[] = roomStatuses(0, 0, 0, 0);
+  revenueSeries: RevenueChartPoint[] = [{ label: 'Today', value: 0 }];
+  reservationBars: ReservationBar[] = [];
+  platforms: PlatformBreakdown[] = [];
+  bookings: BookingRow[] = [];
+  tasks: TaskItem[] = [];
+  activities: ActivityItem[] = [];
 
   readonly ratings = [
     { label: 'Facilities', value: 4.4 },
@@ -923,7 +1191,7 @@ export class HotelDashboardComponent {
     { label: 'Location', value: 4.5 },
   ];
 
-  readonly bookingStatuses: BookingRow['status'][] = ['Checked-In', 'Pending', 'Checked-Out', 'Cancelled', 'Confirmed'];
+  readonly bookingStatuses = ['All Status', 'Checked-In', 'Pending', 'Checked-Out', 'Cancelled', 'Confirmed', 'No-Show'];
 
   readonly bookingColumns: { key: keyof BookingRow; label: string }[] = [
     { key: 'id', label: 'Booking ID' },
@@ -935,29 +1203,443 @@ export class HotelDashboardComponent {
     { key: 'status', label: 'Status' },
   ];
 
-  readonly bookings: BookingRow[] = [
-    { id: 'LG-B00108', guest: 'Angus Copper', roomType: 'Deluxe', roomNumber: 'Room 101', duration: '3 nights', checkIn: 'June 19, 2028', checkOut: 'June 22, 2028', status: 'Checked-In' },
-    { id: 'LG-B00109', guest: 'Catherine Loop', roomType: 'Standard', roomNumber: 'Room 202', duration: '2 nights', checkIn: 'June 19, 2028', checkOut: 'June 21, 2028', status: 'Checked-In' },
-    { id: 'LG-B00110', guest: 'Frederick Lane', roomType: 'Suite', roomNumber: 'Room 209', duration: '5 nights', checkIn: 'June 20, 2028', checkOut: 'June 25, 2028', status: 'Pending' },
-    { id: 'LG-B00111', guest: 'Maribel Strong', roomType: 'Family', roomNumber: 'Room 304', duration: '1 night', checkIn: 'June 20, 2028', checkOut: 'June 21, 2028', status: 'Confirmed' },
-    { id: 'LG-B00112', guest: 'Noah Patel', roomType: 'Executive', roomNumber: 'Room 406', duration: '4 nights', checkIn: 'June 18, 2028', checkOut: 'June 22, 2028', status: 'Checked-Out' },
-  ];
-
-  readonly tasks: TaskItem[] = [
-    { title: 'Set Up Conference Room B for 10 AM Meeting', date: 'June 19, 2028', time: '08:00', status: 'In Progress', priority: 'High', assignee: 'Meera S.' },
-    { title: 'Restock Housekeeping Supplies on 3rd Floor', date: 'June 19, 2028', time: '12:30', status: 'Pending', priority: 'Medium', assignee: 'Rohan K.' },
-    { title: 'Inspect and Clean the Pool Area', date: 'June 20, 2028', time: '09:00', status: 'Open', priority: 'Medium', assignee: 'Anita P.' },
-    { title: 'Check-In Assistance During Peak Hours', date: 'June 20, 2028', time: '16:00', status: 'Scheduled', priority: 'High', assignee: 'Front Desk' },
-  ];
-
-  readonly activities = [
-    { title: 'Conference Room Setup', description: 'Events team set up Conference Room B for 10 AM meeting.', time: '12:00 PM', icon: 'C' },
-    { title: 'Guest Check-Out', description: 'Sarah Johnson completed check-out and settled room charges.', time: '11:30 AM', icon: 'O' },
-    { title: 'Room Cleaning Completed', description: 'Maria Gonzalez cleaned and prepared Room 204 for new guests.', time: '11:00 AM', icon: 'R' },
-    { title: 'Payment Received', description: 'Advance deposit captured for booking LG-B00111.', time: '10:20 AM', icon: '$' },
-  ];
-
-  statusClass(status: BookingRow['status']) {
-    return `status-${status.toLowerCase().replaceAll(' ', '-')}`;
+  get profileName() {
+    return this.auth.currentUser()?.name || this.auth.currentUser()?.email || 'Admin User';
   }
+
+  get profileRole() {
+    return this.auth.currentUser()?.role || 'Admin';
+  }
+
+  get profileInitials() {
+    const source = this.profileName.trim();
+    const initials = source
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map(part => part[0]?.toUpperCase())
+      .join('');
+    return initials || 'AU';
+  }
+
+  get selectedHotelName() {
+    return this.hotels.find(hotel => hotel.id === this.hotelId)?.name ?? 'Hotel';
+  }
+
+  get filteredBookings() {
+    const search = this.searchText.trim().toLowerCase();
+    return this.bookings.filter(row => {
+      const matchesStatus = this.statusFilter === 'All Status' || row.status === this.statusFilter;
+      const text = `${row.id} ${row.guest} ${row.roomType} ${row.roomNumber} ${row.status}`.toLowerCase();
+      return matchesStatus && (!search || text.includes(search));
+    });
+  }
+
+  get revenueLinePoints() {
+    return this.chartPoints().map(point => `${point.x},${point.y}`).join(' ');
+  }
+
+  get revenueAreaPath() {
+    const points = this.chartPoints();
+    if (!points.length) return '';
+    const line = points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`).join(' ');
+    return `${line} L ${points.at(-1)?.x ?? 34} 198 L ${points[0].x} 198 Z`;
+  }
+
+  get revenuePeak() {
+    const points = this.chartPoints();
+    const peak = points.reduce((current, item) => item.value > current.value ? item : current, points[0] ?? { x: 34, y: 190, value: 0 });
+    return {
+      ...peak,
+      label: money(peak.value),
+      labelX: Math.min(504, Math.max(24, peak.x - 56)),
+    };
+  }
+
+  get revenuePeakGuidePath() {
+    return `M ${this.revenuePeak.x} 58 V198`;
+  }
+
+  get revenueAxisLabels() {
+    const points = this.chartPoints();
+    if (points.length <= 6) return points.map(point => ({ x: point.x - 18, text: point.label }));
+    const indexes = [0, Math.floor(points.length / 4), Math.floor(points.length / 2), Math.floor(points.length * 0.75), points.length - 1];
+    return Array.from(new Set(indexes)).map(index => ({ x: points[index].x - 18, text: points[index].label }));
+  }
+
+  get platformTotal() {
+    return this.platforms.reduce((sum, item) => sum + item.count, 0);
+  }
+
+  get platformGradient() {
+    if (!this.platforms.length || this.platformTotal <= 0) return 'conic-gradient(#e8eef3 0 100%)';
+    let start = 0;
+    const stops = this.platforms.map((platform, index) => {
+      const end = index === this.platforms.length - 1 ? 100 : start + (platform.count / this.platformTotal) * 100;
+      const stop = `${platform.color} ${start.toFixed(2)}% ${end.toFixed(2)}%`;
+      start = end;
+      return stop;
+    });
+    return `conic-gradient(${stops.join(', ')})`;
+  }
+
+  ngOnInit() {
+    this.loadHotels();
+  }
+
+  ngOnDestroy() {
+    this.subscriptions.unsubscribe();
+  }
+
+  refresh() {
+    this.loadDashboard();
+  }
+
+  rangeChanged(value: string) {
+    const now = new Date();
+    if (value === '7' || value === '30') {
+      const days = Number(value);
+      const start = new Date(now);
+      start.setDate(start.getDate() - days + 1);
+      this.fromDate = toIsoDate(start);
+    } else {
+      this.fromDate = firstDayOfMonth();
+    }
+
+    this.toDate = today();
+    this.loadDashboard();
+  }
+
+  loadDashboard() {
+    if (!this.hotelId) return;
+    this.loading = true;
+    this.errorMessage = '';
+
+    const request = forkJoin({
+      management: this.safe(this.dashboardApi.managementDashboard(this.hotelId, { fromDate: this.fromDate, toDate: this.toDate })),
+      frontDesk: this.safe(this.dashboardApi.frontDeskDashboard(this.hotelId, { businessDate: this.businessDate })),
+      revenue: this.safe(this.dashboardApi.revenueDashboard(this.hotelId, { fromDate: this.fromDate, toDate: this.toDate, groupBy: 'day' })),
+      housekeeping: this.safe(this.dashboardApi.housekeepingSummary(this.hotelId, { businessDate: this.businessDate })),
+      maintenance: this.safe(this.dashboardApi.maintenanceSummary(this.hotelId, { businessDate: this.businessDate })),
+      bookingReport: this.safe(this.dashboardApi.report('booking-report', {
+        hotelId: this.hotelId,
+        fromDate: this.fromDate,
+        toDate: this.toDate,
+        pageNumber: 1,
+        pageSize: 8,
+        sortDirection: 'desc',
+      })),
+    });
+
+    this.subscriptions.add(request.pipe(finalize(() => this.loading = false)).subscribe(payload => {
+      const hasLiveData = payload.management || payload.frontDesk || payload.revenue || payload.housekeeping || payload.maintenance;
+      if (!hasLiveData) {
+        this.errorMessage = 'Live dashboard data is unavailable. Showing an empty operational view.';
+      }
+
+      this.applyPayload(payload);
+    }));
+  }
+
+  statusClass(status: string) {
+    return `status-${status.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+  }
+
+  private loadHotels() {
+    this.loading = true;
+    this.subscriptions.add(this.hotelsApi.listHotels().subscribe({
+      next: hotels => {
+        this.hotels = hotels;
+        this.hotelId = hotels[0]?.id ?? '';
+        if (!this.hotelId) {
+          this.loading = false;
+          this.errorMessage = 'No active hotels are available for dashboard reporting.';
+          return;
+        }
+
+        this.loadDashboard();
+      },
+      error: () => {
+        this.loading = false;
+        this.errorMessage = 'Unable to load hotel list for dashboard reporting.';
+      },
+    }));
+  }
+
+  private safe<T>(request: Observable<T>): Observable<T | null> {
+    return request.pipe(catchError(() => of(null)));
+  }
+
+  private applyPayload(payload: DashboardPayload) {
+    const management = payload.management?.summary;
+    const front = payload.frontDesk?.summary;
+    const revenue = payload.revenue?.summary;
+    const housekeeping = payload.housekeeping;
+    const maintenance = payload.maintenance;
+
+    const totalBookings = management?.totalBookings ?? 0;
+    const totalRevenue = management?.totalRevenue || revenue?.invoiceRevenue || 0;
+    const paidAmount = management?.paidAmount || revenue?.paymentCollection || 0;
+    const collectionPercentage = totalRevenue > 0 ? Math.round((paidAmount / totalRevenue) * 100) : 0;
+
+    this.summaryCards = [
+      {
+        title: 'New Bookings',
+        value: number(totalBookings),
+        delta: `${number(management?.confirmedBookings ?? 0)} confirmed`,
+        period: 'this period',
+        icon: 'B',
+        tone: 'up',
+        reportCode: 'booking-report',
+      },
+      {
+        title: 'Check-In',
+        value: number(front?.arrivals ?? management?.checkedInBookings ?? 0),
+        delta: `${number(front?.pendingCheckIns ?? 0)} pending`,
+        period: 'today',
+        icon: 'IN',
+        tone: (front?.pendingCheckIns ?? 0) > 0 ? 'down' : 'up',
+        reportCode: 'arrival-report',
+      },
+      {
+        title: 'Check-Out',
+        value: number(front?.departures ?? management?.checkedOutBookings ?? 0),
+        delta: `${number(front?.pendingCheckouts ?? 0)} pending`,
+        period: 'today',
+        icon: 'OUT',
+        tone: (front?.pendingCheckouts ?? 0) > 0 ? 'down' : 'up',
+        reportCode: 'departure-report',
+      },
+      {
+        title: 'Total Revenue',
+        value: money(totalRevenue),
+        delta: `${collectionPercentage}% collected`,
+        period: 'this period',
+        icon: '$',
+        tone: collectionPercentage >= 80 || totalRevenue === 0 ? 'up' : 'down',
+        reportCode: 'invoice-report',
+      },
+    ];
+
+    const occupied = front?.inHouseGuests ?? management?.checkedInBookings ?? 0;
+    const reserved = (front?.arrivals ?? 0) + (front?.pendingCheckIns ?? 0);
+    const available = front?.availableRooms ?? 0;
+    const notReady = (housekeeping?.dirtyRooms ?? 0) + (maintenance?.outOfOrderRooms ?? 0) + (maintenance?.outOfServiceRooms ?? 0);
+    this.roomAvailability = roomStatuses(occupied, reserved, available, notReady);
+
+    this.revenueSeries = toRevenueSeries(payload.revenue?.revenueTrend?.length ? payload.revenue.revenueTrend : payload.management?.revenueTrend);
+    this.reservationBars = toReservationBars(payload.management?.occupancyTrend ?? []);
+    this.platforms = toPlatforms(payload.management?.bookingSourceBreakdown ?? []);
+    this.bookings = toBookings(payload.bookingReport?.rows ?? []);
+    this.tasks = toTasks(payload.frontDesk, housekeeping, maintenance, this.businessDate);
+    this.activities = toActivities(payload.frontDesk);
+  }
+
+  private chartPoints() {
+    const series = this.revenueSeries.length ? this.revenueSeries : [{ label: 'Today', value: 0 }];
+    const max = Math.max(...series.map(item => item.value), 1);
+    const width = 586;
+    const startX = 34;
+    const topY = 58;
+    const bottomY = 190;
+    return series.map((item, index) => {
+      const x = series.length === 1 ? 320 : startX + (width / (series.length - 1)) * index;
+      const y = bottomY - (item.value / max) * (bottomY - topY);
+      return { x: Math.round(x), y: Math.round(y), label: item.label, value: item.value };
+    });
+  }
+}
+
+function toRevenueSeries(trend: RevenueTrend[] | undefined): RevenueChartPoint[] {
+  if (!trend?.length) return [{ label: 'Today', value: 0 }];
+  return trend.slice(-12).map(item => ({
+    label: item.label || shortDate(item.businessDate),
+    value: item.totalRevenue || 0,
+  }));
+}
+
+function toReservationBars(trend: OccupancyTrend[]): ReservationBar[] {
+  const rows = trend.length ? trend.slice(-7) : [{ label: 'Today', bookedRooms: 0, blockedRooms: 0 } as OccupancyTrend];
+  const max = Math.max(...rows.map(row => Math.max(row.bookedRooms || 0, row.blockedRooms || 0)), 1);
+  return rows.map(row => ({
+    day: row.label || shortDate(row.businessDate),
+    booked: row.bookedRooms || 0,
+    blocked: row.blockedRooms || 0,
+    bookedHeight: scaleHeight(row.bookedRooms || 0, max, 18, 130),
+    blockedHeight: scaleHeight(row.blockedRooms || 0, max, 0, 54),
+  }));
+}
+
+function toPlatforms(items: BookingSourceBreakdown[]): PlatformBreakdown[] {
+  const rows = items.filter(item => (item.bookingCount || 0) > 0).slice(0, 6);
+  const total = rows.reduce((sum, item) => sum + item.bookingCount, 0);
+  if (!rows.length || total <= 0) return [];
+  return rows.map((item, index) => ({
+    name: item.bookingSourceName || 'Unknown',
+    count: item.bookingCount,
+    share: Math.round((item.bookingCount / total) * 100),
+    color: palette[index] ?? '#e8eef3',
+  }));
+}
+
+function toBookings(rows: ReportRow[]): BookingRow[] {
+  return rows.map(row => {
+    const checkIn = rowText(row, 'checkInDate');
+    const checkout = rowText(row, 'checkoutDate');
+    const nights = Number(rowValue(row, 'nights')) || nightsBetween(checkIn, checkout);
+    return {
+      id: rowText(row, 'bookingNumber') || rowText(row, 'bookingId') || 'Booking',
+      guest: rowText(row, 'guestName') || 'Guest',
+      roomType: rowText(row, 'roomType') || 'Room',
+      roomNumber: rowText(row, 'roomNumber') || '--',
+      duration: `${nights || 0} ${nights === 1 ? 'night' : 'nights'}`,
+      checkIn: formatDate(checkIn),
+      checkOut: formatDate(checkout),
+      status: displayStatus(rowText(row, 'bookingStatus') || 'Pending'),
+    };
+  });
+}
+
+function toTasks(
+  frontDesk: FrontDeskDashboardResponse | null,
+  housekeeping: HousekeepingDashboardSummaryResponse | null,
+  maintenance: MaintenanceDashboardSummaryResponse | null,
+  businessDate: string
+): TaskItem[] {
+  const tasks: TaskItem[] = [];
+  tasks.push(...panelTasks(frontDesk?.dirtyRooms ?? [], 'Clean', 'Housekeeping', 'High', businessDate));
+  tasks.push(...panelTasks(frontDesk?.maintenanceAlerts ?? [], 'Resolve', 'Maintenance', 'High', businessDate));
+  tasks.push(...panelTasks(frontDesk?.pendingPayments ?? [], 'Collect balance for', 'Front Desk', 'Medium', businessDate));
+
+  if ((housekeeping?.pendingTasks ?? 0) > 0) {
+    tasks.push({
+      title: `${housekeeping?.pendingTasks ?? 0} housekeeping tasks pending`,
+      date: formatDate(businessDate),
+      time: 'Today',
+      status: 'Open',
+      priority: 'Medium',
+      assignee: 'Housekeeping',
+    });
+  }
+
+  if ((maintenance?.urgentRequests ?? 0) > 0) {
+    tasks.push({
+      title: `${maintenance?.urgentRequests ?? 0} urgent maintenance requests`,
+      date: formatDate(businessDate),
+      time: 'Today',
+      status: 'Open',
+      priority: 'High',
+      assignee: 'Maintenance',
+    });
+  }
+
+  return tasks.slice(0, 5);
+}
+
+function toActivities(frontDesk: FrontDeskDashboardResponse | null): ActivityItem[] {
+  const activities: ActivityItem[] = [];
+  activities.push(...panelActivities(frontDesk?.arrivals ?? [], 'Arrival Expected', 'Guest arrival is scheduled today.', 'IN'));
+  activities.push(...panelActivities(frontDesk?.departures ?? [], 'Departure Expected', 'Guest checkout is scheduled today.', 'OUT'));
+  activities.push(...panelActivities(frontDesk?.inHouseGuests ?? [], 'In-house Guest', 'Guest is currently staying.', 'G'));
+  return activities.slice(0, 5);
+}
+
+function panelTasks(items: DashboardPanelItem[], verb: string, assignee: string, priority: string, businessDate: string): TaskItem[] {
+  return items.slice(0, 2).map(item => ({
+    title: `${verb} ${item.primaryText}${item.secondaryText ? ` - ${item.secondaryText}` : ''}`,
+    date: formatDate(item.businessDate || businessDate),
+    time: 'Today',
+    status: item.status || 'Open',
+    priority,
+    assignee,
+  }));
+}
+
+function panelActivities(items: DashboardPanelItem[], title: string, fallback: string, icon: string): ActivityItem[] {
+  return items.slice(0, 2).map(item => ({
+    title,
+    description: `${item.primaryText}${item.secondaryText ? ` - ${item.secondaryText}` : ` - ${fallback}`}`,
+    time: item.businessDate ? formatDate(item.businessDate) : 'Today',
+    icon,
+  }));
+}
+
+function roomStatuses(occupied: number, reserved: number, available: number, notReady: number): RoomStatus[] {
+  const rows = [
+    { label: 'Occupied', value: occupied, color: '#0f5f94' },
+    { label: 'Reserved', value: reserved, color: '#d9a441' },
+    { label: 'Available', value: available, color: '#78a6c7' },
+    { label: 'Not Ready', value: notReady, color: '#b98422' },
+  ];
+  const total = rows.reduce((sum, item) => sum + item.value, 0);
+  return rows.map(item => ({
+    ...item,
+    percent: total > 0 ? (item.value / total) * 100 : 0,
+  }));
+}
+
+function displayStatus(value: string) {
+  const normalized = value.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' ').trim();
+  const compact = normalized.toLowerCase().replace(/\s+/g, '');
+  if (compact === 'checkedin') return 'Checked-In';
+  if (compact === 'checkedout') return 'Checked-Out';
+  if (compact === 'noshow') return 'No-Show';
+  return normalized || 'Pending';
+}
+
+function rowValue(row: ReportRow, key: string) {
+  return row[key];
+}
+
+function rowText(row: ReportRow, key: string) {
+  const value = rowValue(row, key);
+  return value === null || value === undefined ? '' : String(value);
+}
+
+function scaleHeight(value: number, max: number, min: number, maxHeight: number) {
+  if (value <= 0) return 0;
+  return Math.max(min, Math.round((value / max) * maxHeight));
+}
+
+function nightsBetween(checkIn: string, checkout: string) {
+  const start = Date.parse(`${checkIn}T00:00:00`);
+  const end = Date.parse(`${checkout}T00:00:00`);
+  if (Number.isNaN(start) || Number.isNaN(end) || end <= start) return 0;
+  return Math.round((end - start) / 86_400_000);
+}
+
+function formatDate(value: string) {
+  if (!value) return '--';
+  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).format(date);
+}
+
+function shortDate(value: string) {
+  if (!value) return 'Today';
+  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short' }).format(date);
+}
+
+function money(value: number) {
+  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value || 0);
+}
+
+function number(value: number) {
+  return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(value || 0);
+}
+
+function today() {
+  return toIsoDate(new Date());
+}
+
+function firstDayOfMonth() {
+  const date = new Date();
+  return toIsoDate(new Date(date.getFullYear(), date.getMonth(), 1));
+}
+
+function toIsoDate(date: Date) {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 10);
 }

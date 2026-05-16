@@ -3,6 +3,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import {
+  buildCommunicationMenu,
   buildMastersSetupMenu,
   findActiveMenuItem,
   type MenuRoutePrefix,
@@ -39,12 +40,22 @@ export class CommunicationShellComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly currentUrl = signal(this.router.url);
 
-  readonly navItems = [{ path: 'notification-templates', label: '1. Notification Template Master' }];
+  readonly navItems = [
+    { path: 'dashboard', label: 'Dashboard' },
+    { path: 'templates', label: 'Templates' },
+    { path: 'reminders', label: 'Reminders' },
+    { path: 'in-app-notifications', label: 'In-app Notifications' },
+    { path: 'queue', label: 'Queue' },
+    { path: 'logs', label: 'Logs' },
+    { path: 'manual-send', label: 'Manual Send' },
+    { path: 'provider-settings', label: 'Provider Settings' },
+    { path: 'rules', label: 'Rules' },
+  ];
 
   private readonly activeMenuItem = computed(() => {
     const url = this.currentUrl();
     const prefix: MenuRoutePrefix = url.startsWith('/owner/') ? 'owner' : 'admin';
-    return findActiveMenuItem(buildMastersSetupMenu(prefix), url);
+    return findActiveMenuItem(buildCommunicationMenu(prefix), url) ?? findActiveMenuItem(buildMastersSetupMenu(prefix), url);
   });
 
   private readonly activeTab = computed(() => {
@@ -67,6 +78,6 @@ export class CommunicationShellComponent {
   }
 
   private tabTitle(label?: string) {
-    return label?.replace(/^\d+\.\s*/, '');
+    return label;
   }
 }

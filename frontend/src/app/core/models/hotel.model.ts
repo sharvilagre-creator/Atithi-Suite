@@ -17,6 +17,15 @@ export interface HotelSummary {
   thumbnailUrl: string;
   amenities: string[];
   isAvailable: boolean;
+  propertyType?: string;
+  reviewScore?: number;
+  reviewCount?: number;
+  popularityScore?: number;
+  imageUrls?: string[];
+  shortDescription?: string;
+  neighborhood?: string;
+  freeCancellation?: boolean;
+  payAtProperty?: boolean;
 }
 
 export interface HotelDetail {
@@ -32,6 +41,14 @@ export interface HotelDetail {
   reviews: import('./review.model').Review[];
   isActive: boolean;
   ownerId: string;
+  propertyType?: string;
+  reviewScore?: number;
+  reviewCount?: number;
+  imageUrls?: string[];
+  highlights?: string[];
+  policies?: string[];
+  mapArea?: string;
+  nearbyPlaces?: string[];
 }
 
 export interface CreateHotelRequest {

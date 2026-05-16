@@ -7,6 +7,12 @@ export interface RoomType {
   basePricePerNight: number;
   imageUrls: string[];
   isActive: boolean;
+  sizeSqFt?: number;
+  bedType?: string;
+  availableRooms?: number;
+  features?: string[];
+  refundable?: boolean;
+  breakfastIncluded?: boolean;
 }
 
 export interface RoomAvailability {

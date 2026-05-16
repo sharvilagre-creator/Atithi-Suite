@@ -4,6 +4,7 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { ThemeMasterService } from '../../../core/services/theme-master.service';
 import {
   buildAdminOperationMenus,
+  buildCommunicationMenu,
   buildMastersSetupMenu,
   filterMenuByAccess,
   findActiveMenuGroup,
@@ -44,7 +45,7 @@ import type { MenuNode } from '../../navigation/masters-setup-menu.config';
                 <section class="navigation">
                   <ul>
                     <li><a routerLink="/admin/overview" routerLinkActive="active" class="home" (click)="closeNav()">Home</a></li>
-                    <li><a routerLink="/admin/dashboard" routerLinkActive="active" class="reports" data-menu-id="dashboard" (click)="closeNav()">Dashboard</a></li>
+                    <li><a routerLink="/admin/dashboard" routerLinkActive="active" class="reports" data-menu-id="old-dashboard" (click)="closeNav()">old-dashboard</a></li>
                     <li
                       class="has-sub"
                       [class.open]="isNodeOpen(mastersMenu.id)"
@@ -176,11 +177,7 @@ import type { MenuNode } from '../../navigation/masters-setup-menu.config';
                         </ul>
                       </li>
                     }
-                    <li class="has-sub"><a routerLink="/admin/identity-access" class="clients" (click)="closeNav()">Customer</a></li>
-                    <li class="has-sub"><a routerLink="/admin/booking-lifecycle" class="accounts" (click)="closeNav()">Booking</a></li>
-                    <li class="has-sub"><a routerLink="/admin/identity-access" class="admin" (click)="closeNav()">Admin</a></li>
                     <li class="has-sub"><a routerLink="/admin/property/hotels/operational-settings" routerLinkActive="active" class="settings" data-menu-id="settings" (click)="closeNav()">Settings</a></li>
-                    <li class="has-sub"><a routerLink="/admin/payment-invoice-refund" class="plans" (click)="closeNav()">Vendors</a></li>
                     <li><a routerLink="/admin/overview" class="help" (click)="closeNav()">Help</a></li>
                   </ul>
                 </section>
@@ -200,8 +197,10 @@ export class AdminLayoutComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly themeMaster = inject(ThemeMasterService);
   readonly mastersMenu = filterMenuByAccess(buildMastersSetupMenu('admin'))!;
-  readonly operationMenus = buildAdminOperationMenus();
+  readonly communicationMenu = filterMenuByAccess(buildCommunicationMenu('admin'))!;
+  readonly operationMenus = [...buildAdminOperationMenus(), this.communicationMenu];
   readonly navigationMenus = [this.mastersMenu, ...this.operationMenus];
+  private readonly topLevelMenuIds = this.navigationMenus.map(menu => menu.id);
   readonly openedNodes = signal<readonly string[]>([]);
   readonly closedNodes = signal<readonly string[]>([]);
   readonly navOpen = signal(false);
@@ -237,6 +236,27 @@ export class AdminLayoutComponent implements OnInit {
     if (this.isNodeOpen(nodeId)) {
       this.openedNodes.update(nodes => nodes.filter(item => item !== nodeId));
       this.closedNodes.update(nodes => (nodes.includes(nodeId) ? nodes : [...nodes, nodeId]));
+      return;
+    }
+
+    if (this.topLevelMenuIds.includes(nodeId)) {
+      const siblingMenuIds = this.topLevelMenuIds.filter(item => item !== nodeId);
+
+      this.openedNodes.update(nodes => [
+        ...nodes.filter(item => item !== nodeId && !siblingMenuIds.includes(item)),
+        nodeId,
+      ]);
+      this.closedNodes.update(nodes => {
+        const nextNodes = nodes.filter(item => item !== nodeId);
+
+        for (const siblingMenuId of siblingMenuIds) {
+          if (!nextNodes.includes(siblingMenuId)) {
+            nextNodes.push(siblingMenuId);
+          }
+        }
+
+        return nextNodes;
+      });
       return;
     }
 

@@ -13,7 +13,6 @@ const REVISED_GROUP_LABELS = [
   'Guest & Customer',
   'Source & Channels',
   'Billing & Promotions',
-  'Communication',
   'Menu Settings',
 ];
 
@@ -41,42 +40,52 @@ const REVISED_ITEM_LABELS = [
   'Travel Agents / OTA',
   'Payment Methods',
   'Promo Codes / Discounts',
-  'Notification Templates',
   'Theme Master',
 ];
 
-const OPERATION_MENU_LABELS = ['Front Office', 'Billing & Payments', 'Housekeeping', 'Reports'];
+const OPERATION_MENU_LABELS = ['Dashboard', 'Front Office', 'Billing & Payments', 'Housekeeping & Maintenance', 'Reports'];
 
 const OPERATION_ITEM_LABELS = [
   'Availability Search',
   'Booking Quote / Price Calculation',
   'New Reservation',
+  'Walk-in Booking',
   'Booking List',
-  'Cancel Booking',
-  'No-show',
+  'Cancelled Bookings',
+  'No-show Bookings',
+  'No-show Pending',
   'Check-in',
   'Room Assignment',
-  'Checkout',
+  'Room Move',
+  'In-house Guests',
+  'Departures & Checkout',
   'Payment Collection',
   'Guest Folio',
   'Post Extra Charges',
+  'Charge Type Master',
+  'Folio Statement',
+  'Invoices',
+  'Folio Adjustments',
+  'Payment History',
+  'Refund Due',
   'Housekeeping Dashboard',
-  'Room Cleaning Status',
-  'Maintenance Request',
-  'Out of Service Room',
-  'Out of Order Room',
-  'Reservation Report',
+  'Room Cleaning Tasks',
+  'Room Status Board',
+  'Maintenance Requests',
+  'Out of Service',
+  'Room Status History',
+  'Booking Report',
   'Arrival Report',
   'Departure Report',
   'Cancellation Report',
   'No-show Report',
-  'Occupancy Report',
-  'Revenue Report',
-  'Payment Report',
+  'Daily Occupancy Report',
+  'Invoice Report',
+  'Payment Collection Report',
   'Tax Report',
-  'Guest Report',
-  'Room Status Report',
-  'Audit Report',
+  'Balance Due Report',
+  'Housekeeping Task Report',
+  'Maintenance Request Report',
 ];
 
 @Component({
@@ -103,12 +112,23 @@ describe('AdminLayoutComponent', () => {
           { path: 'admin/property/source-channels/travel-agents-ota', component: TestRouteComponent },
           { path: 'admin/property/billing-promotions/payment-methods', component: TestRouteComponent },
           { path: 'admin/property/billing-promotions/promo-codes-discounts', component: TestRouteComponent },
-          { path: 'admin/property/communication/notification-templates', component: TestRouteComponent },
+          { path: 'admin/property/communication/dashboard', component: TestRouteComponent },
+          { path: 'admin/property/communication/templates', component: TestRouteComponent },
+          { path: 'admin/property/communication/reminders', component: TestRouteComponent },
+          { path: 'admin/property/communication/in-app-notifications', component: TestRouteComponent },
+          { path: 'admin/property/communication/queue', component: TestRouteComponent },
+          { path: 'admin/property/communication/logs', component: TestRouteComponent },
+          { path: 'admin/property/communication/manual-send', component: TestRouteComponent },
+          { path: 'admin/property/communication/provider-settings', component: TestRouteComponent },
+          { path: 'admin/property/communication/rules', component: TestRouteComponent },
+          { path: 'admin/front-office/room-move', component: TestRouteComponent },
+          { path: 'admin/front-office/bookings', component: TestRouteComponent },
           { path: 'admin/front-office-booking-quote-price-calculation', component: TestRouteComponent },
           { path: 'admin/front-office-new-reservation', component: TestRouteComponent },
-          { path: 'admin/billing-guest-folio', component: TestRouteComponent },
-          { path: 'admin/housekeeping-out-of-order-room', component: TestRouteComponent },
-          { path: 'admin/reports-tax-report', component: TestRouteComponent },
+          { path: 'admin/billing/history', component: TestRouteComponent },
+          { path: 'admin/housekeeping-maintenance/tasks', component: TestRouteComponent },
+          { path: 'admin/housekeeping-maintenance/maintenance-requests', component: TestRouteComponent },
+          { path: 'admin/reports/tax-report', component: TestRouteComponent },
         ]),
         {
           provide: AuthService,
@@ -141,14 +161,14 @@ describe('AdminLayoutComponent', () => {
     }
   });
 
-  it('renders all 25 revised master form items', () => {
+  it('renders all 24 revised master form items', () => {
     const fixture = TestBed.createComponent(AdminLayoutComponent);
     fixture.detectChanges();
 
     const text = fixture.nativeElement.textContent as string;
     const itemNodes = fixture.nativeElement.querySelectorAll('[data-access-scope*="menu.masters-setup."]');
 
-    expect(itemNodes.length).toBe(25);
+    expect(itemNodes.length).toBe(24);
     for (const label of REVISED_ITEM_LABELS) {
       expect(text).toContain(label);
     }
@@ -163,7 +183,8 @@ describe('AdminLayoutComponent', () => {
       '[data-access-scope^="menu.front-office."], [data-access-scope^="menu.billing-payments."], [data-access-scope^="menu.housekeeping."], [data-access-scope^="menu.reports."]'
     );
 
-    expect(itemNodes.length).toBe(29);
+    expect(itemNodes.length).toBe(OPERATION_ITEM_LABELS.length);
+    expect(fixture.nativeElement.querySelector('[data-access-scope="menu.front-office.front-office-room-move"]')).not.toBeNull();
     for (const label of [...OPERATION_MENU_LABELS, ...OPERATION_ITEM_LABELS]) {
       expect(text).toContain(label);
     }
@@ -179,17 +200,29 @@ describe('AdminLayoutComponent', () => {
     const bookingQuote = fixture.nativeElement.querySelector(
       '[data-menu-id="front-office-booking-quote-price-calculation"]'
     ) as HTMLAnchorElement;
-    const guestFolio = fixture.nativeElement.querySelector('[data-menu-id="billing-guest-folio"]') as HTMLAnchorElement;
-    const outOfOrder = fixture.nativeElement.querySelector(
-      '[data-menu-id="housekeeping-out-of-order-room"]'
+    const roomMove = fixture.nativeElement.querySelector('[data-menu-id="front-office-room-move"]') as HTMLAnchorElement;
+    const departures = fixture.nativeElement.querySelector('[data-menu-id="front-office-departures"]') as HTMLAnchorElement;
+    const checkout = fixture.nativeElement.querySelector('[data-menu-id="front-office-checkout"]') as HTMLAnchorElement | null;
+    const invoices = fixture.nativeElement.querySelector('[data-menu-id="billing-invoices"]') as HTMLAnchorElement;
+    const paymentHistory = fixture.nativeElement.querySelector('[data-menu-id="billing-payment-history"]') as HTMLAnchorElement;
+    const cleaningTasks = fixture.nativeElement.querySelector(
+      '[data-menu-id="housekeeping-room-cleaning-tasks"]'
+    ) as HTMLAnchorElement;
+    const maintenanceRequests = fixture.nativeElement.querySelector(
+      '[data-menu-id="housekeeping-maintenance-requests"]'
     ) as HTMLAnchorElement;
     const taxReport = fixture.nativeElement.querySelector('[data-menu-id="reports-tax-report"]') as HTMLAnchorElement;
 
     expect(newReservation.getAttribute('href')).toBe('/admin/front-office-new-reservation');
     expect(bookingQuote.getAttribute('href')).toBe('/admin/front-office-booking-quote-price-calculation');
-    expect(guestFolio.getAttribute('href')).toBe('/admin/billing-guest-folio');
-    expect(outOfOrder.getAttribute('href')).toBe('/admin/housekeeping-out-of-order-room');
-    expect(taxReport.getAttribute('href')).toBe('/admin/reports-tax-report');
+    expect(roomMove.getAttribute('href')).toBe('/admin/front-office/room-move');
+    expect(departures.getAttribute('href')).toBe('/admin/front-office/departures');
+    expect(checkout).toBeNull();
+    expect(invoices.getAttribute('href')).toBe('/admin/billing/invoices');
+    expect(paymentHistory.getAttribute('href')).toBe('/admin/billing/history');
+    expect(cleaningTasks.getAttribute('href')).toBe('/admin/housekeeping-maintenance/tasks');
+    expect(maintenanceRequests.getAttribute('href')).toBe('/admin/housekeeping-maintenance/maintenance-requests');
+    expect(taxReport.getAttribute('href')).toBe('/admin/reports/tax-report');
   });
 
   it('links available Admin master items to existing routes', () => {
@@ -209,12 +242,12 @@ describe('AdminLayoutComponent', () => {
     expect(roomType.getAttribute('href')).toBe('/admin/property/rooms/room-types');
   });
 
-  it('renders the top-level Settings menu after Admin', () => {
+  it('renders the top-level Settings menu after Reports', () => {
     const fixture = TestBed.createComponent(AdminLayoutComponent);
     fixture.detectChanges();
 
     const settings = fixture.nativeElement.querySelector('[data-menu-id="settings"]') as HTMLAnchorElement;
-    const dashboard = fixture.nativeElement.querySelector('[data-menu-id="dashboard"]') as HTMLAnchorElement;
+    const dashboard = fixture.nativeElement.querySelector('[data-menu-id="old-dashboard"]') as HTMLAnchorElement;
     const menuText = Array.from(fixture.nativeElement.querySelectorAll('.navigation > ul > li > a'))
       .map(item => (item as HTMLElement).textContent?.trim());
 
@@ -222,17 +255,15 @@ describe('AdminLayoutComponent', () => {
     expect(dashboard.getAttribute('href')).toBe('/admin/dashboard');
     expect(menuText).toEqual([
       'Home',
-      'Dashboard',
+      'old-dashboard',
       'Masters / Setup',
+      'Dashboard',
       'Front Office',
       'Billing & Payments',
-      'Housekeeping',
+      'Housekeeping & Maintenance',
       'Reports',
-      'Customer',
-      'Booking',
-      'Admin',
+      'Communication',
       'Settings',
-      'Vendors',
       'Help',
     ]);
   });
@@ -285,9 +316,27 @@ describe('AdminLayoutComponent', () => {
     const fixture = TestBed.createComponent(AdminLayoutComponent);
     fixture.detectChanges();
 
+    const dashboard = fixture.nativeElement.querySelector('[data-menu-id="communication-dashboard"]') as HTMLAnchorElement;
     const notificationTemplates = fixture.nativeElement.querySelector('[data-menu-id="notification-templates"]') as HTMLAnchorElement;
+    const reminders = fixture.nativeElement.querySelector('[data-menu-id="notification-reminders"]') as HTMLAnchorElement;
+    const inApp = fixture.nativeElement.querySelector('[data-menu-id="in-app-notifications"]') as HTMLAnchorElement;
+    const notificationQueue = fixture.nativeElement.querySelector('[data-menu-id="notification-queue"]') as HTMLAnchorElement;
+    const notificationLogs = fixture.nativeElement.querySelector('[data-menu-id="notification-logs"]') as HTMLAnchorElement;
+    const manualSend = fixture.nativeElement.querySelector('[data-menu-id="manual-send"]') as HTMLAnchorElement;
+    const providerSettings = fixture.nativeElement.querySelector('[data-menu-id="provider-settings"]') as HTMLAnchorElement;
+    const rules = fixture.nativeElement.querySelector('[data-menu-id="notification-rules"]') as HTMLAnchorElement;
+    const communication = fixture.nativeElement.querySelector('[data-menu-id="communication"]') as HTMLAnchorElement;
 
-    expect(notificationTemplates.getAttribute('href')).toBe('/admin/property/communication/notification-templates');
+    expect(communication.textContent?.trim()).toBe('Communication');
+    expect(dashboard.getAttribute('href')).toBe('/admin/property/communication/dashboard');
+    expect(notificationTemplates.getAttribute('href')).toBe('/admin/property/communication/templates');
+    expect(reminders.getAttribute('href')).toBe('/admin/property/communication/reminders');
+    expect(inApp.getAttribute('href')).toBe('/admin/property/communication/in-app-notifications');
+    expect(notificationQueue.getAttribute('href')).toBe('/admin/property/communication/queue');
+    expect(notificationLogs.getAttribute('href')).toBe('/admin/property/communication/logs');
+    expect(manualSend.getAttribute('href')).toBe('/admin/property/communication/manual-send');
+    expect(providerSettings.getAttribute('href')).toBe('/admin/property/communication/provider-settings');
+    expect(rules.getAttribute('href')).toBe('/admin/property/communication/rules');
   });
 
   it('links implemented Menu Settings items to available Admin routes', () => {
@@ -324,6 +373,22 @@ describe('AdminLayoutComponent', () => {
     component.toggleNode('front-office');
     expect(component.isNodeOpen('front-office')).toBe(true);
     component.toggleNode('front-office');
+    expect(component.isNodeOpen('front-office')).toBe(false);
+  });
+
+  it('closes the active Admin main menu when another main menu is opened', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/admin/front-office/bookings');
+
+    const fixture = TestBed.createComponent(AdminLayoutComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+
+    expect(component.isNodeOpen('front-office')).toBe(true);
+
+    component.toggleNode('billing-payments');
+
+    expect(component.isNodeOpen('billing-payments')).toBe(true);
     expect(component.isNodeOpen('front-office')).toBe(false);
   });
 
@@ -384,7 +449,7 @@ describe('AdminLayoutComponent', () => {
 
   it('highlights direct route visits in the matching Admin operation menu', async () => {
     const router = TestBed.inject(Router);
-    await router.navigateByUrl('/admin/reports-tax-report');
+    await router.navigateByUrl('/admin/reports/tax-report');
 
     const fixture = TestBed.createComponent(AdminLayoutComponent);
     fixture.detectChanges();

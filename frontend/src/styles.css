@@ -12,6 +12,21 @@
   --color-accent-dark: #b8903e;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
+.public-hotel-site,
+.public-hotel-site * {
+  box-sizing: border-box;
+  letter-spacing: 0;
+}
+
+.public-hotel-site {
+  font-family: "Arial Narrow", "Roboto Condensed", "Segoe UI", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
 :root {
   --atithi-navy: #062c55;
   --atithi-navy-light: #0b3c70;

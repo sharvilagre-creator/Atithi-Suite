@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using AtithiSuite.Application.DTOs.Communication;
 using AtithiSuite.Application.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -55,9 +56,37 @@ public sealed class CommunicationController : ControllerBase
     public async Task<IActionResult> DeleteNotificationTemplate(Guid id, CancellationToken cancellationToken) =>
         await _service.DeleteNotificationTemplateAsync(id, cancellationToken) ? NoContent() : NotFound();
 
+    [HttpPost("notification-templates/{id:guid}/preview")]
+    public async Task<IActionResult> PreviewNotificationTemplate(Guid id, [FromBody] NotificationTemplatePreviewRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _service.PreviewNotificationTemplateAsync(id, request, cancellationToken));
+        }
+        catch (NotificationNotFoundException ex) { return NotFound(new CommunicationErrorResponse { Message = ex.Message }); }
+    }
+
+    [HttpPost("notification-templates/{id:guid}/test-send")]
+    public async Task<IActionResult> TestSendNotificationTemplate(Guid id, [FromBody] NotificationTemplateTestSendRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _service.TestSendNotificationTemplateAsync(id, request, CurrentUserId(), cancellationToken));
+        }
+        catch (CommunicationValidationException ex) { return BadRequest(ToError(ex)); }
+        catch (NotificationRenderingException ex) { return BadRequest(new CommunicationErrorResponse { Message = ex.Message }); }
+        catch (NotificationNotFoundException ex) { return NotFound(new CommunicationErrorResponse { Message = ex.Message }); }
+    }
+
     private static CommunicationErrorResponse ToError(CommunicationValidationException exception) => new()
     {
         Message = exception.Message,
         Errors = exception.Errors
     };
+
+    private Guid CurrentUserId()
+    {
+        var raw = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        return Guid.TryParse(raw, out var userId) ? userId : Guid.Empty;
+    }
 }

@@ -15,7 +15,18 @@ describe('Communication routes', () => {
 
     expect(children.map(route => route.path)).toEqual([
       '',
+      'dashboard',
+      'templates',
+      'reminders',
+      'in-app-notifications',
+      'queue',
+      'logs',
+      'manual-send',
+      'provider-settings',
+      'rules',
       'notification-templates',
+      'notification-queue',
+      'notification-logs',
     ]);
   });
 });

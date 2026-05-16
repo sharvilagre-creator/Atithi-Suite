@@ -13,7 +13,6 @@ const REVISED_GROUP_LABELS = [
   'Guest & Customer',
   'Source & Channels',
   'Billing & Promotions',
-  'Communication',
   'Menu Settings',
 ];
 
@@ -41,7 +40,6 @@ const REVISED_ITEM_LABELS = [
   'Travel Agents / OTA',
   'Payment Methods',
   'Promo Codes / Discounts',
-  'Notification Templates',
   'Theme Master',
 ];
 
@@ -69,7 +67,15 @@ describe('OwnerLayoutComponent', () => {
           { path: 'owner/property/source-channels/travel-agents-ota', component: TestRouteComponent },
           { path: 'owner/property/billing-promotions/payment-methods', component: TestRouteComponent },
           { path: 'owner/property/billing-promotions/promo-codes-discounts', component: TestRouteComponent },
-          { path: 'owner/property/communication/notification-templates', component: TestRouteComponent },
+          { path: 'owner/property/communication/dashboard', component: TestRouteComponent },
+          { path: 'owner/property/communication/templates', component: TestRouteComponent },
+          { path: 'owner/property/communication/reminders', component: TestRouteComponent },
+          { path: 'owner/property/communication/in-app-notifications', component: TestRouteComponent },
+          { path: 'owner/property/communication/queue', component: TestRouteComponent },
+          { path: 'owner/property/communication/logs', component: TestRouteComponent },
+          { path: 'owner/property/communication/manual-send', component: TestRouteComponent },
+          { path: 'owner/property/communication/provider-settings', component: TestRouteComponent },
+          { path: 'owner/property/communication/rules', component: TestRouteComponent },
         ]),
         {
           provide: AuthService,
@@ -102,14 +108,14 @@ describe('OwnerLayoutComponent', () => {
     }
   });
 
-  it('renders all 25 revised master form items', () => {
+  it('renders all 24 revised master form items', () => {
     const fixture = TestBed.createComponent(OwnerLayoutComponent);
     fixture.detectChanges();
 
     const text = fixture.nativeElement.textContent as string;
     const itemNodes = fixture.nativeElement.querySelectorAll('[data-access-scope*="menu.masters-setup."]');
 
-    expect(itemNodes.length).toBe(25);
+    expect(itemNodes.length).toBe(24);
     for (const label of REVISED_ITEM_LABELS) {
       expect(text).toContain(label);
     }
@@ -132,7 +138,7 @@ describe('OwnerLayoutComponent', () => {
     expect(roomType.getAttribute('href')).toBe('/owner/property/rooms/room-types');
   });
 
-  it('renders the top-level Settings menu after Admin', () => {
+  it('renders the top-level Settings menu after Reports', () => {
     const fixture = TestBed.createComponent(OwnerLayoutComponent);
     fixture.detectChanges();
 
@@ -147,12 +153,9 @@ describe('OwnerLayoutComponent', () => {
       'Home',
       'Dashboard',
       'Masters / Setup',
-      'Customer',
-      'Booking',
+      'Communication',
       'Reports',
-      'Admin',
       'Settings',
-      'Vendors',
       'Help',
     ]);
   });
@@ -205,9 +208,27 @@ describe('OwnerLayoutComponent', () => {
     const fixture = TestBed.createComponent(OwnerLayoutComponent);
     fixture.detectChanges();
 
+    const dashboard = fixture.nativeElement.querySelector('[data-menu-id="communication-dashboard"]') as HTMLAnchorElement;
     const notificationTemplates = fixture.nativeElement.querySelector('[data-menu-id="notification-templates"]') as HTMLAnchorElement;
+    const reminders = fixture.nativeElement.querySelector('[data-menu-id="notification-reminders"]') as HTMLAnchorElement;
+    const inApp = fixture.nativeElement.querySelector('[data-menu-id="in-app-notifications"]') as HTMLAnchorElement;
+    const notificationQueue = fixture.nativeElement.querySelector('[data-menu-id="notification-queue"]') as HTMLAnchorElement;
+    const notificationLogs = fixture.nativeElement.querySelector('[data-menu-id="notification-logs"]') as HTMLAnchorElement;
+    const manualSend = fixture.nativeElement.querySelector('[data-menu-id="manual-send"]') as HTMLAnchorElement;
+    const providerSettings = fixture.nativeElement.querySelector('[data-menu-id="provider-settings"]') as HTMLAnchorElement;
+    const rules = fixture.nativeElement.querySelector('[data-menu-id="notification-rules"]') as HTMLAnchorElement;
+    const communication = fixture.nativeElement.querySelector('[data-menu-id="communication"]') as HTMLAnchorElement;
 
-    expect(notificationTemplates.getAttribute('href')).toBe('/owner/property/communication/notification-templates');
+    expect(communication.textContent?.trim()).toBe('Communication');
+    expect(dashboard.getAttribute('href')).toBe('/owner/property/communication/dashboard');
+    expect(notificationTemplates.getAttribute('href')).toBe('/owner/property/communication/templates');
+    expect(reminders.getAttribute('href')).toBe('/owner/property/communication/reminders');
+    expect(inApp.getAttribute('href')).toBe('/owner/property/communication/in-app-notifications');
+    expect(notificationQueue.getAttribute('href')).toBe('/owner/property/communication/queue');
+    expect(notificationLogs.getAttribute('href')).toBe('/owner/property/communication/logs');
+    expect(manualSend.getAttribute('href')).toBe('/owner/property/communication/manual-send');
+    expect(providerSettings.getAttribute('href')).toBe('/owner/property/communication/provider-settings');
+    expect(rules.getAttribute('href')).toBe('/owner/property/communication/rules');
   });
 
   it('links implemented Menu Settings items to available Owner routes', () => {

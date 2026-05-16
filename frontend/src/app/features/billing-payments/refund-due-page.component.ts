@@ -5,41 +5,64 @@ import type { PaymentReceipt, RefundDueBooking } from '../../core/models/booking
 import type { RateInventoryLookup } from '../../core/models/rate-inventory.model';
 import { BookingPaymentService } from '../../core/services/booking-payment.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
+import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import { PaymentReceiptDialogComponent } from './payment-receipt-dialog.component';
 import { ProcessRefundDialogComponent } from './process-refund-dialog.component';
 
 @Component({
   selector: 'app-refund-due-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, ProcessRefundDialogComponent, PaymentReceiptDialogComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, ProcessRefundDialogComponent, PaymentReceiptDialogComponent],
   template: `
-    <section class="ops-page">
-      <header>
-        <h1>Refund Due</h1>
-        <div class="filters">
+    <section class="amenity-panel refund-due-panel">
+      <header class="amenity-panel-toolbar refund-due-toolbar">
+        <label class="amenity-toolbar-field">
+          <span>Hotel</span>
           <select [(ngModel)]="hotelId" (ngModelChange)="hotelChanged($event)" [disabled]="loadingLookups">
             <option value="">Select hotel</option>
             @for (hotel of hotels; track hotel.id) {
               <option [value]="hotel.id">{{ hotel.name }}{{ hotel.code ? ' (' + hotel.code + ')' : '' }}</option>
             }
           </select>
-          <input [(ngModel)]="search" placeholder="Booking, guest, mobile" />
-          <button type="button" class="primary-btn" (click)="load()" [disabled]="!hotelId">Search</button>
-        </div>
+        </label>
+        <label class="amenity-toolbar-field">
+          <input class="amenity-input" [(ngModel)]="search" placeholder="Booking, guest, mobile" (keyup.enter)="applySearch()" />
+        </label>
+        <section class="toolbar-actions">
+          <button type="button" class="amenity-primary-button" (click)="applySearch()" [disabled]="!hotelId">Search</button>
+        </section>
       </header>
-      @if (errorMessage) { <section class="alert error">{{ errorMessage }}</section> }
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Booking No</th><th>Guest</th><th>Mobile</th><th>Status</th><th>Paid</th><th>Charge</th><th>Refund Due</th><th>Payment Status</th><th>Action</th></tr></thead>
-          <tbody>
-            @for (row of rows; track row.bookingId) {
-              <tr><td>{{ row.bookingNumber }}</td><td>{{ row.guestName }}</td><td>{{ row.mobileNumber || '--' }}</td><td>{{ row.bookingStatus }}</td><td>{{ money(row.paidAmount) }}</td><td>{{ money(row.chargeAmount) }}</td><td>{{ money(row.refundDueAmount) }}</td><td>{{ row.paymentStatus }}</td><td><button type="button" class="secondary-btn" (click)="open(row)">Process Refund</button></td></tr>
-            } @empty {
-              <tr><td colspan="9" class="empty">No refund due bookings found.</td></tr>
-            }
-          </tbody>
-        </table>
-      </div>
+
+      @if (errorMessage) {
+        <app-amenity-empty-state title="Unable to load refunds due" [message]="errorMessage" />
+      } @else if (!rows.length) {
+        <app-amenity-empty-state title="No refund due bookings found" message="Adjust the filters or process a refund from eligible bookings." />
+      } @else {
+        <section class="amenity-table-wrap">
+          <section class="refund-due-table-scroll">
+            <table class="amenity-grid refund-due-grid">
+              <thead><tr><th>Booking No</th><th>Guest</th><th>Mobile</th><th>Status</th><th>Paid</th><th>Charge</th><th>Refund Due</th><th>Payment Status</th><th>Action</th></tr></thead>
+              <tbody>
+                @for (row of rows; track row.bookingId) {
+                  <tr>
+                    <td>{{ row.bookingNumber }}</td>
+                    <td>{{ row.guestName }}</td>
+                    <td>{{ row.mobileNumber || '--' }}</td>
+                    <td>{{ row.bookingStatus }}</td>
+                    <td>{{ money(row.paidAmount) }}</td>
+                    <td>{{ money(row.chargeAmount) }}</td>
+                    <td>{{ money(row.refundDueAmount) }}</td>
+                    <td>{{ row.paymentStatus }}</td>
+                    <td class="amenity-actions"><button type="button" class="amenity-row-action" (click)="open(row)">Process Refund</button></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </section>
+          <app-amenity-pager [length]="totalCount" [pageIndex]="page - 1" [pageSize]="pageSize" [pageSizeOptions]="[8, 20, 50, 100]" (page)="changePage($event)" />
+        </section>
+      }
 
       @if (selectedBooking) {
         <app-process-refund-dialog
@@ -55,19 +78,34 @@ import { ProcessRefundDialogComponent } from './process-refund-dialog.component'
     </section>
   `,
   styles: [`
-    .ops-page { display: grid; gap: 14px; padding: 22px 18px 82px; background: #e9eaec; color: #0f1f33; }
-    h1 { margin: 0; font-size: 22px; color: #031c38; text-transform: uppercase; }
-    .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-    input { min-height: 34px; border: 1px solid #b8c4d2; padding: 0 10px; background: #fff; }
-    .primary-btn, .secondary-btn { min-height: 34px; border: 0; border-bottom: 3px solid #d9a441; padding: 0 12px; font-weight: 800; cursor: pointer; }
-    .primary-btn { background: #062c55; color: #fff; }
-    .secondary-btn { background: #e8eef5; color: #23364d; border-bottom-color: #8fa1b5; }
-    .table-wrap { overflow: auto; background: #fff; border: 1px solid #cbd5e1; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th { background: #edf2f7; color: #24364b; text-align: left; white-space: nowrap; }
-    th, td { border-top: 1px solid #e2e8f0; padding: 10px; vertical-align: top; }
-    .empty { color: #64748b; text-align: center; }
-    .alert { border: 1px solid #fecaca; background: #fef2f2; color: #991b1b; padding: 12px; font-weight: 800; }
+    .refund-due-panel {
+      --amenity-navy: #062c55;
+      --amenity-gold-dark: #b98422;
+      --amenity-line: #a7a7a7;
+      --atithi-grid-header-background-color: #062c55;
+      --atithi-grid-row-background-color: #eeeeee;
+      --atithi-grid-row-alt-background-color: #e0e0e0;
+      gap: 14px;
+      padding: 0 10px 14px;
+      border: 1px solid #d7d7d7;
+      background: #e0e0e0;
+      color: #000;
+      font-family: Raleway, Arial, sans-serif;
+      align-content: start;
+    }
+    .refund-due-toolbar { grid-template-columns: minmax(180px, 260px) minmax(260px, 35%) auto; }
+    .refund-due-toolbar select { width: 100%; height: 38px; padding: 0 34px 0 10px; border: 1px solid #a9a9a9; border-radius: 0; background: #fff; color: #111827; font-family: Raleway, Arial, sans-serif; font-size: 13px; outline: 0; }
+    .refund-due-panel .amenity-primary-button { border-bottom: 3px solid #b98422; background: #062c55; color: #fff; }
+    .refund-due-panel .amenity-table-wrap { align-self: start; border: 2px solid #062c55; background: #062c55; }
+    .refund-due-panel .amenity-grid thead th { border-bottom: 3px solid #b98422; background: #062c55; color: #fff; }
+    .refund-due-panel .amenity-grid tbody tr { background: #eeeeee; }
+    .refund-due-panel .amenity-grid tbody tr:nth-child(even) { background: #e0e0e0; }
+    .refund-due-panel .amenity-grid tbody td { border-color: #a7a7a7; }
+    .refund-due-table-scroll { overflow-x: auto; overflow-y: auto; background: #eeeeee; }
+    .refund-due-grid { min-width: 1120px; }
+    .refund-due-grid .amenity-actions { display: flex; gap: 8px; white-space: nowrap; }
+    @media (max-width: 1280px) { .refund-due-toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 720px) { .refund-due-toolbar { grid-template-columns: 1fr; } }
   `],
 })
 export class RefundDuePageComponent implements OnInit {
@@ -78,6 +116,9 @@ export class RefundDuePageComponent implements OnInit {
   hotelId = '';
   search = '';
   rows: RefundDueBooking[] = [];
+  page = 1;
+  pageSize = 8;
+  totalCount = 0;
   selectedBooking: RefundDueBooking | null = null;
   receipt: PaymentReceipt | null = null;
   loadingLookups = false;
@@ -95,15 +136,30 @@ export class RefundDuePageComponent implements OnInit {
     }
 
     this.errorMessage = '';
-    this.api.refundsDue(this.hotelId, { search: this.search, page: 1, pageSize: 50 }).subscribe({
-      next: result => this.rows = result.items,
+    this.api.refundsDue(this.hotelId, { search: this.search, page: this.page, pageSize: this.pageSize }).subscribe({
+      next: result => {
+        this.rows = result.items;
+        this.totalCount = result.totalCount ?? result.items.length;
+      },
       error: error => this.errorMessage = apiMessage(error, 'Unable to load refund due list.'),
     });
+  }
+
+  applySearch() {
+    this.page = 1;
+    this.load();
+  }
+
+  changePage(event: AmenityPageEvent) {
+    this.page = event.pageIndex + 1;
+    this.pageSize = event.pageSize;
+    this.load();
   }
 
   hotelChanged(hotelId: string) {
     this.hotelId = hotelId || '';
     this.rows = [];
+    this.page = 1;
     if (this.hotelId) {
       this.load();
     } else {
