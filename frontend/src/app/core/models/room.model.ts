@@ -7,6 +7,15 @@ export interface RoomType {
   basePricePerNight: number;
   imageUrls: string[];
   isActive: boolean;
+  ratePlanId?: string;
+  ratePlanName?: string;
+  availabilityOptionId?: string;
+  quoteId?: string;
+  roomCharges?: number;
+  tax?: number;
+  discount?: number;
+  totalAmount?: number;
+  currencyCode?: string;
   sizeSqFt?: number;
   bedType?: string;
   availableRooms?: number;

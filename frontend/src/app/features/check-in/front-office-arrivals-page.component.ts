@@ -3,6 +3,7 @@ import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { forkJoin } from 'rxjs';
+import type { PaymentReceipt, PaymentSummary } from '../../core/models/booking-payment.model';
 import type {
   ArrivalBooking,
   AssignableRoom,
@@ -10,16 +11,20 @@ import type {
   RoomAssignmentOptions,
 } from '../../core/models/check-in.model';
 import type { RateInventoryLookup } from '../../core/models/rate-inventory.model';
+import { BookingPaymentService } from '../../core/services/booking-payment.service';
 import { CheckInService } from '../../core/services/check-in.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
+import { CollectPaymentDialogComponent } from '../billing-payments/collect-payment-dialog.component';
+import { PaymentReceiptDialogComponent } from '../billing-payments/payment-receipt-dialog.component';
 
 type ArrivalMode = 'check-in' | 'assignment';
 
 @Component({
   selector: 'app-front-office-arrivals-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, CollectPaymentDialogComponent, PaymentReceiptDialogComponent],
   template: `
     <section class="ops-page">
       <header class="ops-header">
@@ -28,16 +33,16 @@ type ArrivalMode = 'check-in' | 'assignment';
           <p>{{ pageSubtitle() }}</p>
         </div>
         <div class="ops-counts">
-          <span>{{ arrivals.length }} bookings</span>
-          <strong>{{ readyCount() }} ready</strong>
+          <span>{{ arrivals.length }} {{ t('frontOffice.common.bookings', 'bookings') }}</span>
+          <strong>{{ readyCount() }} {{ t('frontOffice.common.ready', 'ready') }}</strong>
         </div>
       </header>
 
-      <section class="ops-filters" aria-label="Arrival filters">
+      <section class="ops-filters" [attr.aria-label]="t('frontOffice.arrivals.filters', 'Arrival filters')">
         <label>
-          <span>Hotel</span>
+          <span>{{ t('master.hotel', 'Hotel') }}</span>
           <select [(ngModel)]="filters.hotelId" name="hotelId" (ngModelChange)="loadArrivals()">
-            <option value="">All hotels</option>
+            <option value="">{{ t('master.allHotels', 'All hotels') }}</option>
             @for (hotel of hotels; track hotel.id) {
               <option [value]="hotel.id">{{ hotel.name }}</option>
             }
@@ -45,35 +50,35 @@ type ArrivalMode = 'check-in' | 'assignment';
         </label>
 
         <label>
-          <span>{{ mode === 'assignment' ? 'Stay Date' : 'Arrival Date' }}</span>
+          <span>{{ mode === 'assignment' ? t('frontOffice.dateType.stay', 'Stay Date') : t('frontOffice.common.arrivalDate', 'Arrival Date') }}</span>
           <input type="date" [(ngModel)]="filters.date" name="date" (ngModelChange)="loadArrivals()" />
         </label>
 
         <label>
-          <span>Status</span>
+          <span>{{ t('common.status', 'Status') }}</span>
           <select [(ngModel)]="filters.status" name="status" (ngModelChange)="loadArrivals()">
-            <option value="">Operational statuses</option>
-            <option value="PendingPayment">Pending Payment</option>
-            <option value="Hold">Hold</option>
-            <option value="Confirmed">Confirmed</option>
-            <option value="CheckedIn">Checked In</option>
+            <option value="">{{ t('frontOffice.common.operationalStatuses', 'Operational statuses') }}</option>
+            <option value="PendingPayment">{{ t('status.booking.pendingPayment', 'Pending Payment') }}</option>
+            <option value="Hold">{{ t('status.booking.hold', 'Hold') }}</option>
+            <option value="Confirmed">{{ t('status.booking.confirmed', 'Confirmed') }}</option>
+            <option value="CheckedIn">{{ t('status.booking.checkedIn', 'Checked In') }}</option>
           </select>
         </label>
 
         <label>
-          <span>Search</span>
+          <span>{{ t('common.search', 'Search') }}</span>
           <input
             type="search"
             [(ngModel)]="filters.search"
             name="search"
-            placeholder="Booking, guest, mobile"
+            [placeholder]="t('frontOffice.common.searchBookingGuestMobile', 'Booking, guest, mobile')"
             (keyup.enter)="loadArrivals()"
           />
         </label>
 
         <div class="filter-actions">
-          <button type="button" class="secondary-btn" (click)="resetFilters()">Reset</button>
-          <button type="button" class="primary-btn" (click)="loadArrivals()" [disabled]="loading">Search</button>
+          <button type="button" class="secondary-btn" (click)="resetFilters()">{{ t('frontOffice.common.reset', 'Reset') }}</button>
+          <button type="button" class="primary-btn" (click)="loadArrivals()" [disabled]="loading">{{ t('common.search', 'Search') }}</button>
         </div>
       </section>
 
@@ -87,7 +92,7 @@ type ArrivalMode = 'check-in' | 'assignment';
       <section class="ops-workspace">
         <section class="arrival-list">
           <div class="panel-title">
-            <h2>{{ mode === 'assignment' ? 'Bookings Needing Rooms' : 'Expected Arrivals' }}</h2>
+            <h2>{{ mode === 'assignment' ? t('frontOffice.arrivals.needingRooms', 'Bookings Needing Rooms') : t('frontOffice.arrivals.expectedArrivals', 'Expected Arrivals') }}</h2>
             <span>{{ filters.date }}</span>
           </div>
 
@@ -95,20 +100,20 @@ type ArrivalMode = 'check-in' | 'assignment';
             <div class="loading-row"><span></span></div>
           } @else if (!arrivals.length) {
             <app-amenity-empty-state
-              title="No bookings found"
-              message="Try another hotel, date, status, or search value."
+              [title]="t('frontOffice.bookingList.emptyTitle', 'No bookings found')"
+              [message]="t('frontOffice.arrivals.emptyMessage', 'Try another hotel, date, status, or search value.')"
             ></app-amenity-empty-state>
           } @else {
             <div class="arrival-table-wrap">
               <table class="arrival-table">
                 <thead>
                   <tr>
-                    <th>Booking</th>
-                    <th>Guest</th>
-                    <th>Stay</th>
-                    <th>Rooms</th>
-                    <th>Balance</th>
-                    <th>Status</th>
+                    <th>{{ t('frontOffice.common.booking', 'Booking') }}</th>
+                    <th>{{ t('frontOffice.common.guest', 'Guest') }}</th>
+                    <th>{{ t('frontOffice.common.stay', 'Stay') }}</th>
+                    <th>{{ t('frontOffice.common.rooms', 'Rooms') }}</th>
+                    <th>{{ t('frontOffice.common.balance', 'Balance') }}</th>
+                    <th>{{ t('common.status', 'Status') }}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -117,24 +122,24 @@ type ArrivalMode = 'check-in' | 'assignment';
                       [class.selected]="selectedBooking?.bookingId === booking.bookingId"
                       (click)="selectBooking(booking)"
                     >
-                      <td data-label="Booking">
+                      <td [attr.data-label]="t('frontOffice.common.booking', 'Booking')">
                         <strong>{{ booking.bookingNumber }}</strong>
                         <span>{{ booking.hotelName }}</span>
                       </td>
-                      <td data-label="Guest">
+                      <td [attr.data-label]="t('frontOffice.common.guest', 'Guest')">
                         <strong>{{ booking.primaryGuestName || booking.customerName || '--' }}</strong>
                         <span>{{ booking.primaryGuestMobile || booking.customerMobile || '--' }}</span>
                       </td>
-                      <td data-label="Stay">
-                        <strong>{{ booking.checkInDate }} to {{ booking.checkoutDate }}</strong>
-                        <span>{{ booking.nights }} night{{ booking.nights === 1 ? '' : 's' }}</span>
+                      <td [attr.data-label]="t('frontOffice.common.stay', 'Stay')">
+                        <strong>{{ booking.checkInDate }} {{ t('common.to', 'to') }} {{ booking.checkoutDate }}</strong>
+                        <span>{{ booking.nights }} {{ booking.nights === 1 ? t('frontOffice.common.night', 'night') : t('frontOffice.common.nightsLower', 'nights') }}</span>
                       </td>
-                      <td data-label="Rooms">
+                      <td [attr.data-label]="t('frontOffice.common.rooms', 'Rooms')">
                         <strong>{{ booking.assignedRooms }}/{{ booking.requiredRooms }}</strong>
                         <span>{{ booking.assignedRoomNumbers || booking.roomTypeNames || '--' }}</span>
                       </td>
-                      <td data-label="Balance">{{ money(booking.balanceAmount) }}</td>
-                      <td data-label="Status"><span class="status-pill" [class.ready]="isReady(booking)">{{ booking.bookingStatus }}</span></td>
+                      <td [attr.data-label]="t('frontOffice.common.balance', 'Balance')">{{ money(booking.balanceAmount) }}</td>
+                      <td [attr.data-label]="t('common.status', 'Status')"><span class="status-pill" [class.ready]="isReady(booking)">{{ label(booking.bookingStatus) }}</span></td>
                     </tr>
                   }
                 </tbody>
@@ -146,23 +151,23 @@ type ArrivalMode = 'check-in' | 'assignment';
         <aside class="assignment-panel">
           @if (!selectedBooking) {
             <app-amenity-empty-state
-              title="Select a booking"
-              message="Choose an arrival to review room lines, eligible rooms, and check-in actions."
+              [title]="t('frontOffice.arrivals.selectBooking', 'Select a booking')"
+              [message]="t('frontOffice.arrivals.selectBookingMessage', 'Choose an arrival to review room lines, eligible rooms, and check-in actions.')"
             ></app-amenity-empty-state>
           } @else {
             <div class="assignment-panel-content">
               <div class="booking-summary">
                 <div class="panel-title">
                   <h2>{{ selectedBooking.bookingNumber }}</h2>
-                  <span>{{ selectedBooking.bookingStatus }}</span>
+                  <span>{{ label(selectedBooking.bookingStatus) }}</span>
                 </div>
 
                 <dl>
-                  <div><dt>Guest</dt><dd>{{ selectedBooking.primaryGuestName || selectedBooking.customerName }}</dd></div>
-                  <div><dt>Stay</dt><dd>{{ selectedBooking.checkInDate }} to {{ selectedBooking.checkoutDate }}</dd></div>
-                  <div><dt>Room Type</dt><dd>{{ selectedBooking.roomTypeNames }}</dd></div>
-                  <div><dt>Assigned</dt><dd>{{ selectedBooking.assignedRooms }}/{{ selectedBooking.requiredRooms }}</dd></div>
-                  <div><dt>Balance</dt><dd>{{ money(selectedBooking.balanceAmount) }}</dd></div>
+                  <div><dt>{{ t('frontOffice.common.guest', 'Guest') }}</dt><dd>{{ selectedBooking.primaryGuestName || selectedBooking.customerName }}</dd></div>
+                  <div><dt>{{ t('frontOffice.common.stay', 'Stay') }}</dt><dd>{{ selectedBooking.checkInDate }} {{ t('common.to', 'to') }} {{ selectedBooking.checkoutDate }}</dd></div>
+                  <div><dt>{{ t('master.roomType', 'Room Type') }}</dt><dd>{{ selectedBooking.roomTypeNames }}</dd></div>
+                  <div><dt>{{ t('frontOffice.common.assigned', 'Assigned') }}</dt><dd>{{ selectedBooking.assignedRooms }}/{{ selectedBooking.requiredRooms }}</dd></div>
+                  <div><dt>{{ t('frontOffice.common.balance', 'Balance') }}</dt><dd>{{ money(selectedBooking.balanceAmount) }}</dd></div>
                 </dl>
               </div>
 
@@ -170,7 +175,7 @@ type ArrivalMode = 'check-in' | 'assignment';
                 <div class="loading-row compact"><span></span></div>
               } @else if (assignmentOptions) {
                 <section class="room-lines">
-                  <h3>Booking Room Lines</h3>
+                  <h3>{{ t('frontOffice.arrivals.bookingRoomLines', 'Booking Room Lines') }}</h3>
                   @for (line of assignmentOptions.roomLines; track line.bookingRoomLineId) {
                     <button
                       type="button"
@@ -188,9 +193,9 @@ type ArrivalMode = 'check-in' | 'assignment';
                 </section>
 
                 <section class="assigned-rooms">
-                  <h3>Assigned Rooms</h3>
+                  <h3>{{ t('frontOffice.arrivals.assignedRooms', 'Assigned Rooms') }}</h3>
                   @if (!selectedLine()?.assignments?.length) {
-                    <p class="muted-text">No physical room assigned for this line.</p>
+                    <p class="muted-text">{{ t('frontOffice.arrivals.noRoomAssigned', 'No physical room assigned for this line.') }}</p>
                   } @else {
                     <div class="assigned-list">
                       @for (assignment of selectedLine()?.assignments || []; track assignment.assignmentId) {
@@ -202,10 +207,10 @@ type ArrivalMode = 'check-in' | 'assignment';
 
                 <section class="room-picker">
                   <div class="section-row">
-                    <h3>Eligible Physical Rooms</h3>
+                    <h3>{{ t('frontOffice.arrivals.eligibleRooms', 'Eligible Physical Rooms') }}</h3>
                     <label class="tiny-toggle">
                       <input type="checkbox" [(ngModel)]="overrideHousekeeping" name="overrideHousekeeping" />
-                      Override housekeeping
+                      {{ t('frontOffice.arrivals.overrideHousekeeping', 'Override housekeeping') }}
                     </label>
                   </div>
 
@@ -218,7 +223,7 @@ type ArrivalMode = 'check-in' | 'assignment';
                         [class.blocked]="!room.isEligible && !overrideHousekeeping"
                         (click)="selectRoom(room)"
                         [disabled]="!room.isEligible && !overrideHousekeeping"
-                        [title]="room.blockedReason || 'Eligible'"
+                        [title]="room.blockedReason || t('frontOffice.arrivals.eligible', 'Eligible')"
                       >
                         <strong>{{ room.roomNumber }}</strong>
                         <span>{{ room.floorName || room.buildingName || room.roomTypeName }}</span>
@@ -228,14 +233,14 @@ type ArrivalMode = 'check-in' | 'assignment';
                   </div>
 
                   @if (!roomsForSelectedLine().length) {
-                    <p class="muted-text">No rooms found for this room type.</p>
+                    <p class="muted-text">{{ t('frontOffice.arrivals.noRoomsForType', 'No rooms found for this room type.') }}</p>
                   }
                 </section>
 
                 <section class="ops-notes-box">
                   <label>
-                    <span>Remarks</span>
-                    <textarea rows="3" [(ngModel)]="remarks" name="remarks" placeholder="Assignment or check-in notes"></textarea>
+                    <span>{{ t('master.remarks', 'Remarks') }}</span>
+                    <textarea rows="3" [(ngModel)]="remarks" name="remarks" [placeholder]="t('frontOffice.arrivals.notesPlaceholder', 'Assignment or check-in notes')"></textarea>
                   </label>
                 </section>
               }
@@ -243,23 +248,45 @@ type ArrivalMode = 'check-in' | 'assignment';
 
             @if (assignmentOptions) {
               <section class="ops-action-box">
+                @if (mode === 'check-in' && hasPendingBalance()) {
+                  <section class="balance-box">
+                    <div class="balance-row">
+                      <span>{{ t('frontOffice.common.pendingBalance', 'Pending Balance') }}</span>
+                      <strong>{{ money(selectedBooking.balanceAmount) }}</strong>
+                    </div>
+                    <button type="button" class="secondary-btn" (click)="collectBalance()" [disabled]="actionLoading">
+                      {{ t('frontOffice.arrivals.collectBalance', 'Collect Balance') }}
+                    </button>
+                    <label class="checkbox-row">
+                      <input type="checkbox" [(ngModel)]="balanceAllowed" name="balanceAllowed" />
+                      <span>{{ t('frontOffice.arrivals.allowBalance', 'Allow check-in with balance') }}</span>
+                    </label>
+                    @if (balanceAllowed) {
+                      <label>
+                        <span>{{ t('frontOffice.arrivals.balanceAllowedReason', 'Balance Allowed Reason') }} <b class="required-star">*</b></span>
+                        <textarea rows="2" [(ngModel)]="balanceAllowedReason" name="balanceAllowedReason" [placeholder]="t('frontOffice.arrivals.balanceReasonPlaceholder', 'Manager approval or reason')"></textarea>
+                      </label>
+                    }
+                  </section>
+                }
+
                 @if (mode === 'check-in') {
                   <label class="checkbox-row">
                     <input type="checkbox" [(ngModel)]="guestDocumentsVerified" name="guestDocumentsVerified" />
-                    <span>Guest identity/document details verified <b class="required-star">*</b></span>
+                    <span>{{ t('frontOffice.arrivals.documentsVerified', 'Guest identity/document details verified') }} <b class="required-star">*</b></span>
                   </label>
                 }
 
                 <div class="action-row">
                   <button type="button" class="secondary-btn" (click)="loadAssignmentOptions()" [disabled]="actionLoading">
-                    Refresh
+                    {{ t('frontOffice.common.refresh', 'Refresh') }}
                   </button>
                   <button type="button" class="primary-btn" (click)="assignRoom()" [disabled]="!canAssignRoom() || actionLoading">
                     {{ assignRoomButtonText() }}
                   </button>
                   @if (mode === 'check-in') {
                     <button type="button" class="confirm-btn" (click)="completeCheckIn()" [disabled]="!canCheckIn() || actionLoading">
-                      Complete Check-in
+                      {{ t('frontOffice.arrivals.completeCheckIn', 'Complete Check-in') }}
                     </button>
                   }
                 </div>
@@ -268,6 +295,18 @@ type ArrivalMode = 'check-in' | 'assignment';
           }
         </aside>
       </section>
+
+      @if (selectedSummary) {
+        <app-collect-payment-dialog
+          [summary]="selectedSummary"
+          (close)="selectedSummary = null"
+          (completed)="paymentCompleted($event.paymentId)">
+        </app-collect-payment-dialog>
+      }
+
+      @if (receipt) {
+        <app-payment-receipt-dialog [receipt]="receipt" (close)="receipt = null"></app-payment-receipt-dialog>
+      }
     </section>
   `,
   styles: [`
@@ -546,7 +585,8 @@ type ArrivalMode = 'check-in' | 'assignment';
     .assigned-rooms,
     .room-picker,
     .ops-notes-box,
-    .ops-action-box {
+    .ops-action-box,
+    .balance-box {
       display: grid;
       gap: 10px;
       padding: 12px;
@@ -561,6 +601,22 @@ type ArrivalMode = 'check-in' | 'assignment';
     .ops-notes-box textarea {
       min-height: 70px;
       max-height: 160px;
+    }
+    .balance-box {
+      border: 1px solid #fed7aa;
+      background: #fff7ed;
+      padding: 10px;
+    }
+    .balance-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      color: #9a3412;
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .balance-row strong {
+      color: #7c2d12;
     }
     .line-button {
       display: flex;
@@ -834,7 +890,9 @@ type ArrivalMode = 'check-in' | 'assignment';
 export class FrontOfficeArrivalsPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly checkInApi = inject(CheckInService);
+  private readonly paymentApi = inject(BookingPaymentService);
   private readonly rateInventoryApi = inject(RateInventoryService);
+  private readonly translations = inject(TranslationService);
 
   mode: ArrivalMode = 'check-in';
   hotels: RateInventoryLookup[] = [];
@@ -845,7 +903,11 @@ export class FrontOfficeArrivalsPageComponent implements OnInit {
   selectedRoomId = '';
   overrideHousekeeping = false;
   guestDocumentsVerified = false;
+  balanceAllowed = false;
+  balanceAllowedReason = '';
   remarks = '';
+  selectedSummary: PaymentSummary | null = null;
+  receipt: PaymentReceipt | null = null;
   filters = {
     hotelId: '',
     date: toDateInput(new Date()),
@@ -867,13 +929,15 @@ export class FrontOfficeArrivalsPageComponent implements OnInit {
   }
 
   pageTitle() {
-    return this.mode === 'assignment' ? 'Room Assignment' : 'Check-in';
+    return this.mode === 'assignment'
+      ? this.t('frontOffice.arrivals.assignmentTitle', 'Room Assignment')
+      : this.t('frontOffice.arrivals.checkInTitle', 'Check-in');
   }
 
   pageSubtitle() {
     return this.mode === 'assignment'
-      ? 'Assign physical rooms to confirmed reservations before arrival.'
-      : 'Review arrivals, verify room readiness, and complete guest check-in.';
+      ? this.t('frontOffice.arrivals.assignmentSubtitle', 'Assign physical rooms to confirmed reservations before arrival.')
+      : this.t('frontOffice.arrivals.checkInSubtitle', 'Review arrivals, verify room readiness, and complete guest check-in.');
   }
 
   loadInitialData() {
@@ -888,26 +952,27 @@ export class FrontOfficeArrivalsPageComponent implements OnInit {
         this.loading = false;
       },
       error: error => {
-        this.errorMessage = this.apiMessage(error, 'Unable to load arrivals.');
+        this.errorMessage = this.apiMessage(error, this.t('frontOffice.arrivals.loadFailed', 'Unable to load arrivals.'));
         this.loading = false;
       },
     });
   }
 
-  loadArrivals() {
-    this.clearMessages();
+  loadArrivals(preserveMessages = false) {
+    if (!preserveMessages) {
+      this.clearMessages();
+    }
     this.loading = true;
     this.checkInApi.arrivals({ ...this.filters, mode: this.mode }).subscribe({
       next: arrivals => {
         this.arrivals = arrivals;
         this.loading = false;
         if (this.selectedBooking && !arrivals.some(item => item.bookingId === this.selectedBooking?.bookingId)) {
-          this.selectedBooking = null;
-          this.assignmentOptions = null;
+          this.clearSelection();
         }
       },
       error: error => {
-        this.errorMessage = this.apiMessage(error, 'Unable to load arrivals.');
+        this.errorMessage = this.apiMessage(error, this.t('frontOffice.arrivals.loadFailed', 'Unable to load arrivals.'));
         this.loading = false;
       },
     });
@@ -925,6 +990,8 @@ export class FrontOfficeArrivalsPageComponent implements OnInit {
 
   selectBooking(booking: ArrivalBooking) {
     this.selectedBooking = booking;
+    this.balanceAllowed = false;
+    this.balanceAllowedReason = '';
     this.loadAssignmentOptions();
   }
 
@@ -938,10 +1005,14 @@ export class FrontOfficeArrivalsPageComponent implements OnInit {
         this.selectedBooking = options.booking;
         this.selectedLineId = options.roomLines[0]?.bookingRoomLineId || '';
         this.selectedRoomId = '';
+        if (!this.hasPendingBalance()) {
+          this.balanceAllowed = false;
+          this.balanceAllowedReason = '';
+        }
         this.optionsLoading = false;
       },
       error: error => {
-        this.errorMessage = this.apiMessage(error, 'Unable to load room assignment options.');
+        this.errorMessage = this.apiMessage(error, this.t('frontOffice.arrivals.optionsLoadFailed', 'Unable to load room assignment options.'));
         this.optionsLoading = false;
       },
     });
@@ -969,13 +1040,13 @@ export class FrontOfficeArrivalsPageComponent implements OnInit {
       remarks: this.remarks,
     }).subscribe({
       next: response => {
-        this.successMessage = response.message || `Room ${response.roomNumber} assigned.`;
+        this.successMessage = response.message || this.t('frontOffice.arrivals.roomAssigned', 'Room {roomNumber} assigned.').replace('{roomNumber}', response.roomNumber);
         this.actionLoading = false;
         this.loadAssignmentOptions();
         this.loadArrivals();
       },
       error: error => {
-        this.errorMessage = this.apiMessage(error, 'Room could not be assigned.');
+        this.errorMessage = this.apiMessage(error, this.t('frontOffice.arrivals.assignFailed', 'Room could not be assigned.'));
         this.actionLoading = false;
       },
     });
@@ -997,17 +1068,20 @@ export class FrontOfficeArrivalsPageComponent implements OnInit {
       bookingRoomLineId: shouldAssignDuringCheckIn ? this.selectedLineId : null,
       roomId: shouldAssignDuringCheckIn ? this.selectedRoomId : null,
       guestDocumentsVerified: this.guestDocumentsVerified,
+      paymentVerified: !this.hasPendingBalance(),
+      balanceAllowed: this.balanceAllowed,
+      balanceAllowedReason: this.balanceAllowedReason,
       overrideHousekeeping: this.overrideHousekeeping,
       remarks: this.remarks,
     }).subscribe({
       next: response => {
-        this.successMessage = response.message || `Booking ${response.bookingNumber} checked in.`;
+        this.successMessage = response.message || this.t('frontOffice.arrivals.checkedIn', 'Booking {bookingNumber} checked in.').replace('{bookingNumber}', response.bookingNumber);
+        this.clearSelection();
         this.actionLoading = false;
-        this.loadAssignmentOptions();
-        this.loadArrivals();
+        this.loadArrivals(true);
       },
       error: error => {
-        this.errorMessage = this.apiMessage(error, 'Check-in could not be completed.');
+        this.errorMessage = this.apiMessage(error, this.t('frontOffice.arrivals.checkInFailed', 'Check-in could not be completed.'));
         this.actionLoading = false;
       },
     });
@@ -1040,18 +1114,50 @@ export class FrontOfficeArrivalsPageComponent implements OnInit {
 
   assignRoomButtonText() {
     const line = this.selectedLine();
-    if (!line) return 'Assign Room';
-    if (this.mode === 'check-in' && line.assignedRooms >= line.numberOfRooms) return 'Room Assigned';
-    if (this.selectedRoomId && line.assignments.some(assignment => assignment.roomId === this.selectedRoomId)) return 'Already Assigned';
-    return line.assignedRooms > 0 ? 'Change Room' : 'Assign Room';
+    if (!line) return this.t('frontOffice.arrivals.assignRoom', 'Assign Room');
+    if (this.mode === 'check-in' && line.assignedRooms >= line.numberOfRooms) return this.t('frontOffice.arrivals.roomAssignedButton', 'Room Assigned');
+    if (this.selectedRoomId && line.assignments.some(assignment => assignment.roomId === this.selectedRoomId)) return this.t('frontOffice.arrivals.alreadyAssigned', 'Already Assigned');
+    return line.assignedRooms > 0 ? this.t('frontOffice.arrivals.changeRoom', 'Change Room') : this.t('frontOffice.arrivals.assignRoom', 'Assign Room');
   }
 
   canCheckIn() {
     if (!this.selectedBooking || this.selectedBooking.bookingStatus !== 'Confirmed') return false;
     if (this.mode === 'check-in' && !this.guestDocumentsVerified) return false;
+    if (this.hasPendingBalance() && (!this.balanceAllowed || !this.balanceAllowedReason.trim())) return false;
     const assigned = this.assignmentOptions?.booking.assignedRooms ?? this.selectedBooking.assignedRooms;
     const required = this.assignmentOptions?.booking.requiredRooms ?? this.selectedBooking.requiredRooms;
     return assigned >= required || Boolean(this.selectedRoomId);
+  }
+
+  hasPendingBalance() {
+    return Number(this.selectedBooking?.balanceAmount || 0) > 0;
+  }
+
+  collectBalance() {
+    if (!this.selectedBooking) return;
+    this.clearMessages();
+    this.actionLoading = true;
+    this.paymentApi.summary(this.selectedBooking.bookingId).subscribe({
+      next: summary => {
+        this.selectedSummary = summary;
+        this.actionLoading = false;
+      },
+      error: error => {
+        this.errorMessage = this.apiMessage(error, this.t('frontOffice.arrivals.paymentOpenFailed', 'Unable to open payment collection.'));
+        this.actionLoading = false;
+      },
+    });
+  }
+
+  paymentCompleted(paymentId: string) {
+    this.selectedSummary = null;
+    this.loadAssignmentOptions();
+    this.loadArrivals();
+    this.successMessage = this.t('frontOffice.arrivals.paymentCollected', 'Payment collected successfully.');
+    this.paymentApi.receipt(paymentId).subscribe({
+      next: receipt => this.receipt = receipt,
+      error: error => this.errorMessage = this.apiMessage(error, this.t('frontOffice.arrivals.receiptLoadFailed', 'Payment collected, but receipt could not be loaded.')),
+    });
   }
 
   readyCount() {
@@ -1066,9 +1172,33 @@ export class FrontOfficeArrivalsPageComponent implements OnInit {
     return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(value ?? 0);
   }
 
+  label(value?: string | null) {
+    if (!value) {
+      return '--';
+    }
+
+    return this.translations.translateOrDefault(`status.booking.${enumKey(value)}`, value.replace(/([a-z])([A-Z])/g, '$1 $2'));
+  }
+
+  t(key: string, fallback: string) {
+    return this.translations.translateOrDefault(key, fallback);
+  }
+
   private clearMessages() {
     this.errorMessage = '';
     this.successMessage = '';
+  }
+
+  private clearSelection() {
+    this.selectedBooking = null;
+    this.assignmentOptions = null;
+    this.selectedLineId = '';
+    this.selectedRoomId = '';
+    this.overrideHousekeeping = false;
+    this.guestDocumentsVerified = false;
+    this.balanceAllowed = false;
+    this.balanceAllowedReason = '';
+    this.remarks = '';
   }
 
   private apiMessage(error: unknown, fallback: string) {
@@ -1083,4 +1213,9 @@ export class FrontOfficeArrivalsPageComponent implements OnInit {
 
 function toDateInput(date: Date) {
   return date.toISOString().slice(0, 10);
+}
+
+function enumKey(value: string) {
+  const normalized = value.charAt(0).toLowerCase() + value.slice(1);
+  return normalized.replace(/[^a-zA-Z0-9]+(.)/g, (_, char: string) => char.toUpperCase());
 }

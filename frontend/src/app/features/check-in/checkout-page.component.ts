@@ -17,6 +17,7 @@ import type { GuestFolioDetail } from '../../core/models/guest-folio.model';
 import { BookingPaymentService } from '../../core/services/booking-payment.service';
 import { CheckoutInvoiceService } from '../../core/services/checkout-invoice.service';
 import { GuestFolioService } from '../../core/services/guest-folio.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { CollectPaymentDialogComponent } from '../billing-payments/collect-payment-dialog.component';
 import { PaymentReceiptDialogComponent } from '../billing-payments/payment-receipt-dialog.component';
@@ -40,7 +41,7 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
         @if (errorMessage) {
           <section class="checkout-alert error">{{ errorMessage }}</section>
         }
-        <app-amenity-empty-state title="Checkout unavailable" message="Open checkout from Departures or an in-house guest record." />
+        <app-amenity-empty-state [title]="t('frontOffice.checkout.unavailable', 'Checkout unavailable')" [message]="t('frontOffice.checkout.unavailableMessage', 'Open checkout from Departures or an in-house guest record.')" />
       } @else {
         <section class="checkout-top">
           @if (errorMessage) {
@@ -52,84 +53,84 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
 
           <header class="checkout-header">
             <section>
-              <h1>Checkout: {{ readiness.bookingNumber }}</h1>
-              <p>{{ folio?.guestName || 'Guest' }} | {{ readiness.summary.roomNumbers || 'No room' }} | {{ readiness.summary.bookingStatus }}</p>
+              <h1>{{ t('frontOffice.checkout.title', 'Checkout') }}: {{ readiness.bookingNumber }}</h1>
+              <p>{{ folio?.guestName || t('frontOffice.common.guest', 'Guest') }} | {{ readiness.summary.roomNumbers || t('frontOffice.checkout.noRoom', 'No room') }} | {{ label(readiness.summary.bookingStatus, 'booking') }}</p>
             </section>
             <section class="header-actions">
-              <a class="amenity-primary-button" [routerLink]="['/admin/front-office/departures']">Departures</a>
-              <button type="button" class="amenity-primary-button" (click)="refresh()" [disabled]="actionLoading">Refresh Folio</button>
+              <a class="amenity-primary-button" [routerLink]="['/admin/front-office/departures']">{{ t('frontOffice.departures.title', 'Departures') }}</a>
+              <button type="button" class="amenity-primary-button" (click)="refresh()" [disabled]="actionLoading">{{ t('frontOffice.checkout.refreshFolio', 'Refresh Folio') }}</button>
               @if (completed) {
-                <button type="button" class="amenity-primary-button" (click)="openInvoice()">Print Invoice</button>
+                <button type="button" class="amenity-primary-button" (click)="openInvoice()">{{ t('frontOffice.checkout.printInvoice', 'Print Invoice') }}</button>
               }
             </section>
           </header>
 
           <section class="summary-strip">
-            <div><span>Booking Status</span><strong>{{ readiness.summary.bookingStatus }}</strong></div>
-            <div><span>Folio Status</span><strong>{{ readiness.summary.folioStatus }}</strong></div>
-            <div><span>Payment Status</span><strong>{{ readiness.summary.paymentStatus }}</strong></div>
-            <div><span>Checkout Date</span><strong>{{ readiness.summary.checkoutDate | date: 'mediumDate' }}</strong></div>
-            <div><span>Actual Checkout</span><strong>{{ actualCheckoutOnUtc | date: 'short' }}</strong></div>
-            <div><span>Balance</span><strong [class.amount-due]="readiness.summary.balanceAmount > 0">{{ money(readiness.summary.balanceAmount, readiness.summary.currencyCode) }}</strong></div>
+            <div><span>{{ t('frontOffice.common.bookingStatus', 'Booking Status') }}</span><strong>{{ label(readiness.summary.bookingStatus, 'booking') }}</strong></div>
+            <div><span>{{ t('frontOffice.checkout.folioStatus', 'Folio Status') }}</span><strong>{{ label(readiness.summary.folioStatus, 'invoice') }}</strong></div>
+            <div><span>{{ t('payment.status', 'Payment Status') }}</span><strong>{{ label(readiness.summary.paymentStatus, 'payment') }}</strong></div>
+            <div><span>{{ t('frontOffice.checkout.checkoutDate', 'Checkout Date') }}</span><strong>{{ readiness.summary.checkoutDate | date: 'mediumDate' }}</strong></div>
+            <div><span>{{ t('frontOffice.checkout.actualCheckout', 'Actual Checkout') }}</span><strong>{{ actualCheckoutOnUtc | date: 'short' }}</strong></div>
+            <div><span>{{ t('frontOffice.common.balance', 'Balance') }}</span><strong [class.amount-due]="readiness.summary.balanceAmount > 0">{{ money(readiness.summary.balanceAmount, readiness.summary.currencyCode) }}</strong></div>
           </section>
         </section>
 
         <section class="checkout-scroll">
           @if (isEarlyCheckout(readiness)) {
-            <section class="checkout-alert warn">Early checkout detected. Review charges before confirming checkout.</section>
+            <section class="checkout-alert warn">{{ t('frontOffice.checkout.earlyCheckoutWarning', 'Early checkout detected. Review charges before confirming checkout.') }}</section>
           }
           @if (isLateCheckout(readiness)) {
-            <section class="checkout-alert warn">Late checkout detected. Post late checkout charges before confirming checkout.</section>
+            <section class="checkout-alert warn">{{ t('frontOffice.checkout.lateCheckoutWarning', 'Late checkout detected. Post late checkout charges before confirming checkout.') }}</section>
           }
 
         <section class="checkout-workspace">
           <section class="checkout-column">
             <article class="checkout-section">
-              <h2>Booking Summary</h2>
+              <h2>{{ t('frontOffice.walkIn.bookingSummary', 'Booking Summary') }}</h2>
               <dl>
-                <div><dt>Booking Number</dt><dd>{{ readiness.bookingNumber }}</dd></div>
-                <div><dt>Guest</dt><dd>{{ folio?.guestName || '--' }}</dd></div>
-                <div><dt>Mobile</dt><dd>{{ folio?.mobileNumber || '--' }}</dd></div>
-                <div><dt>Check-in</dt><dd>{{ readiness.summary.checkInDate | date: 'mediumDate' }}</dd></div>
-                <div><dt>Checkout</dt><dd>{{ readiness.summary.checkoutDate | date: 'mediumDate' }}</dd></div>
-                <div><dt>Nights</dt><dd>{{ nightsText() }}</dd></div>
+                <div><dt>{{ t('frontOffice.common.bookingNumber', 'Booking Number') }}</dt><dd>{{ readiness.bookingNumber }}</dd></div>
+                <div><dt>{{ t('frontOffice.common.guest', 'Guest') }}</dt><dd>{{ folio?.guestName || '--' }}</dd></div>
+                <div><dt>{{ t('frontOffice.common.mobile', 'Mobile') }}</dt><dd>{{ folio?.mobileNumber || '--' }}</dd></div>
+                <div><dt>{{ t('frontOffice.common.checkIn', 'Check-in') }}</dt><dd>{{ readiness.summary.checkInDate | date: 'mediumDate' }}</dd></div>
+                <div><dt>{{ t('frontOffice.common.checkout', 'Checkout') }}</dt><dd>{{ readiness.summary.checkoutDate | date: 'mediumDate' }}</dd></div>
+                <div><dt>{{ t('frontOffice.common.nights', 'Nights') }}</dt><dd>{{ nightsText() }}</dd></div>
               </dl>
             </article>
 
             <article class="checkout-section">
-              <h2>Room & Stay Details</h2>
+              <h2>{{ t('frontOffice.checkout.roomStayDetails', 'Room & Stay Details') }}</h2>
               <dl>
-                <div><dt>Room</dt><dd>{{ readiness.summary.roomNumbers || '--' }}</dd></div>
-                <div><dt>Room Type</dt><dd>{{ readiness.summary.roomTypeNames || '--' }}</dd></div>
-                <div><dt>Assignment</dt><dd>CheckedIn</dd></div>
-                <div><dt>Occupancy After Checkout</dt><dd>Vacant</dd></div>
-                <div><dt>Housekeeping After Checkout</dt><dd>Dirty</dd></div>
+                <div><dt>{{ t('frontOffice.common.room', 'Room') }}</dt><dd>{{ readiness.summary.roomNumbers || '--' }}</dd></div>
+                <div><dt>{{ t('roomMaster.roomType', 'Room Type') }}</dt><dd>{{ readiness.summary.roomTypeNames || '--' }}</dd></div>
+                <div><dt>{{ t('frontOffice.checkout.assignment', 'Assignment') }}</dt><dd>{{ label('CheckedIn', 'booking') }}</dd></div>
+                <div><dt>{{ t('frontOffice.checkout.occupancyAfterCheckout', 'Occupancy After Checkout') }}</dt><dd>{{ label('Vacant', 'room') }}</dd></div>
+                <div><dt>{{ t('frontOffice.checkout.housekeepingAfterCheckout', 'Housekeeping After Checkout') }}</dt><dd>{{ label('Dirty', 'room') }}</dd></div>
               </dl>
             </article>
 
             <article class="checkout-section">
-              <h2>Folio Summary</h2>
+              <h2>{{ t('frontOffice.checkout.folioSummary', 'Folio Summary') }}</h2>
               <section class="amount-grid">
-                <div><span>Room Charges</span><strong>{{ money(readiness.summary.roomCharges, readiness.summary.currencyCode) }}</strong></div>
-                <div><span>Extra Charges</span><strong>{{ money(readiness.summary.extraCharges, readiness.summary.currencyCode) }}</strong></div>
-                <div><span>Tax</span><strong>{{ money(readiness.summary.taxAmount, readiness.summary.currencyCode) }}</strong></div>
-                <div><span>Discount</span><strong>{{ money(readiness.summary.discountAmount, readiness.summary.currencyCode) }}</strong></div>
-                <div><span>Total Charges</span><strong>{{ money(readiness.summary.totalCharges, readiness.summary.currencyCode) }}</strong></div>
-                <div><span>Payments</span><strong>{{ money(readiness.summary.paidAmount, readiness.summary.currencyCode) }}</strong></div>
-                <div><span>Balance</span><strong [class.amount-due]="readiness.summary.balanceAmount > 0">{{ money(readiness.summary.balanceAmount, readiness.summary.currencyCode) }}</strong></div>
+                <div><span>{{ t('frontOffice.common.roomCharges', 'Room Charges') }}</span><strong>{{ money(readiness.summary.roomCharges, readiness.summary.currencyCode) }}</strong></div>
+                <div><span>{{ t('frontOffice.checkout.extraCharges', 'Extra Charges') }}</span><strong>{{ money(readiness.summary.extraCharges, readiness.summary.currencyCode) }}</strong></div>
+                <div><span>{{ t('frontOffice.common.tax', 'Tax') }}</span><strong>{{ money(readiness.summary.taxAmount, readiness.summary.currencyCode) }}</strong></div>
+                <div><span>{{ t('frontOffice.common.discount', 'Discount') }}</span><strong>{{ money(readiness.summary.discountAmount, readiness.summary.currencyCode) }}</strong></div>
+                <div><span>{{ t('frontOffice.checkout.totalCharges', 'Total Charges') }}</span><strong>{{ money(readiness.summary.totalCharges, readiness.summary.currencyCode) }}</strong></div>
+                <div><span>{{ t('frontOffice.bookingDetail.tab.payments', 'Payments') }}</span><strong>{{ money(readiness.summary.paidAmount, readiness.summary.currencyCode) }}</strong></div>
+                <div><span>{{ t('frontOffice.common.balance', 'Balance') }}</span><strong [class.amount-due]="readiness.summary.balanceAmount > 0">{{ money(readiness.summary.balanceAmount, readiness.summary.currencyCode) }}</strong></div>
               </section>
               <footer class="section-actions">
-                <a class="amenity-row-action" [routerLink]="['/admin/billing/folios', bookingId]">View Folio</a>
-                <a class="amenity-row-action" [routerLink]="['/admin/billing/post-charges']" [queryParams]="{ bookingId: bookingId }">Post Extra Charge</a>
-                <button type="button" class="amenity-row-action" (click)="collectPayment()">Collect Payment</button>
+                <a class="amenity-row-action" [routerLink]="['/admin/billing/folios', bookingId]">{{ t('frontOffice.inHouse.viewFolio', 'View Folio') }}</a>
+                <a class="amenity-row-action" [routerLink]="['/admin/billing/post-charges']" [queryParams]="{ bookingId: bookingId }">{{ t('frontOffice.inHouse.postCharge', 'Post Extra Charge') }}</a>
+                <button type="button" class="amenity-row-action" (click)="collectPayment()">{{ t('frontOffice.inHouse.collectPayment', 'Collect Payment') }}</button>
               </footer>
             </article>
 
             <article class="checkout-section">
-              <h2>Payments</h2>
+              <h2>{{ t('frontOffice.bookingDetail.tab.payments', 'Payments') }}</h2>
               <section class="mini-table-scroll">
                 <table class="amenity-grid mini-grid">
-                  <thead><tr><th>Receipt</th><th>Type</th><th>Method</th><th>Direction</th><th>Status</th><th>Amount</th></tr></thead>
+                  <thead><tr><th>{{ t('frontOffice.common.receipt', 'Receipt') }}</th><th>{{ t('frontOffice.common.type', 'Type') }}</th><th>{{ t('frontOffice.common.method', 'Method') }}</th><th>{{ t('frontOffice.common.direction', 'Direction') }}</th><th>{{ t('frontOffice.common.status', 'Status') }}</th><th>{{ t('frontOffice.common.amount', 'Amount') }}</th></tr></thead>
                   <tbody>
                     @for (payment of payments; track payment.paymentId) {
                       <tr>
@@ -142,7 +143,7 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
                       </tr>
                     }
                     @if (!payments.length) {
-                      <tr><td colspan="6">No payments recorded.</td></tr>
+                      <tr><td colspan="6">{{ t('frontOffice.checkout.noPayments', 'No payments recorded.') }}</td></tr>
                     }
                   </tbody>
                 </table>
@@ -152,63 +153,63 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
 
           <section class="checkout-column">
             <article class="checkout-section">
-              <h2>Invoice Details</h2>
+              <h2>{{ t('frontOffice.checkout.invoiceDetails', 'Invoice Details') }}</h2>
               <form class="invoice-form">
                 <label class="amenity-field">
-                  <span>Invoice Type *</span>
+                  <span>{{ t('frontOffice.checkout.invoiceType', 'Invoice Type') }} *</span>
                   <select class="amenity-select" name="invoiceType" [(ngModel)]="invoiceType">
-                    <option value="TaxInvoice">Tax Invoice</option>
-                    <option value="BillOfSupply">Bill of Supply</option>
-                    <option value="Proforma">Proforma</option>
+                    <option value="TaxInvoice">{{ invoiceTypeLabel('TaxInvoice') }}</option>
+                    <option value="BillOfSupply">{{ invoiceTypeLabel('BillOfSupply') }}</option>
+                    <option value="Proforma">{{ invoiceTypeLabel('Proforma') }}</option>
                   </select>
                 </label>
                 <label class="amenity-field">
-                  <span>Billing To *</span>
+                  <span>{{ t('frontOffice.checkout.billingTo', 'Billing To') }} *</span>
                   <select class="amenity-select" name="billingTo" [(ngModel)]="billingTo">
-                    <option value="Guest">Guest</option>
-                    <option value="Corporate">Corporate</option>
-                    <option value="TravelAgent">Travel Agent</option>
-                    <option value="OTA">OTA</option>
-                    <option value="Company">Company</option>
+                    <option value="Guest">{{ billingToLabel('Guest') }}</option>
+                    <option value="Corporate">{{ billingToLabel('Corporate') }}</option>
+                    <option value="TravelAgent">{{ billingToLabel('TravelAgent') }}</option>
+                    <option value="OTA">{{ billingToLabel('OTA') }}</option>
+                    <option value="Company">{{ billingToLabel('Company') }}</option>
                   </select>
                 </label>
                 <label class="amenity-field">
-                  <span>Invoice Date</span>
+                  <span>{{ t('frontOffice.checkout.invoiceDate', 'Invoice Date') }}</span>
                   <input class="amenity-input" name="invoiceDateLocal" type="datetime-local" [(ngModel)]="invoiceDateLocal" />
                 </label>
                 <label class="amenity-field">
-                  <span>Billing Name *</span>
+                  <span>{{ t('frontOffice.common.billingName', 'Billing Name') }} *</span>
                   <input class="amenity-input" name="billingName" [(ngModel)]="billingName" required />
                 </label>
                 <label class="amenity-field">
-                  <span>Billing Email</span>
+                  <span>{{ t('frontOffice.checkout.billingEmail', 'Billing Email') }}</span>
                   <input class="amenity-input" name="billingEmail" type="email" [(ngModel)]="billingEmail" />
                 </label>
                 <label class="amenity-field">
-                  <span>Billing Phone</span>
+                  <span>{{ t('frontOffice.checkout.billingPhone', 'Billing Phone') }}</span>
                   <input class="amenity-input" name="billingPhone" [(ngModel)]="billingPhone" />
                 </label>
                 <label class="amenity-field">
-                  <span>Tax Registration No.</span>
+                  <span>{{ t('frontOffice.checkout.taxRegistrationNo', 'Tax Registration No.') }}</span>
                   <input class="amenity-input" name="taxRegistrationNumber" [(ngModel)]="taxRegistrationNumber" />
                 </label>
                 <label class="amenity-field">
-                  <span>Place of Supply</span>
+                  <span>{{ t('frontOffice.checkout.placeOfSupply', 'Place of Supply') }}</span>
                   <input class="amenity-input" name="placeOfSupply" [(ngModel)]="placeOfSupply" />
                 </label>
                 <label class="amenity-field span-2">
-                  <span>Billing Address</span>
+                  <span>{{ t('frontOffice.common.billingAddress', 'Billing Address') }}</span>
                   <textarea class="amenity-input" name="billingAddress" rows="3" [(ngModel)]="billingAddress"></textarea>
                 </label>
                 <label class="amenity-field span-2">
-                  <span>Invoice Notes</span>
+                  <span>{{ t('frontOffice.checkout.invoiceNotes', 'Invoice Notes') }}</span>
                   <textarea class="amenity-input" name="notes" rows="2" [(ngModel)]="notes"></textarea>
                 </label>
               </form>
             </article>
 
             <article class="checkout-section">
-              <h2>Checkout Readiness</h2>
+              <h2>{{ t('frontOffice.checkout.readiness', 'Checkout Readiness') }}</h2>
               <ul class="checklist">
                 @for (item of readiness.checklist; track item.code) {
                   <li [class.done]="item.status === 'Passed'" [class.blocked]="item.status === 'Failed'">
@@ -235,19 +236,19 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
             </article>
 
             <article class="checkout-section">
-              <h2>Final Confirmation</h2>
-              <label class="check-row"><input type="checkbox" name="roomKeysReturned" [(ngModel)]="roomKeysReturned" /> Room key returned</label>
-              <label class="check-row"><input type="checkbox" name="miniBarChecked" [(ngModel)]="miniBarChecked" /> Mini bar checked</label>
-              <label class="check-row"><input type="checkbox" name="housekeepingNotified" [(ngModel)]="housekeepingNotified" /> Housekeeping notified</label>
+              <h2>{{ t('frontOffice.checkout.finalConfirmation', 'Final Confirmation') }}</h2>
+              <label class="check-row"><input type="checkbox" name="roomKeysReturned" [(ngModel)]="roomKeysReturned" /> {{ t('frontOffice.checkout.roomKeyReturned', 'Room key returned') }}</label>
+              <label class="check-row"><input type="checkbox" name="miniBarChecked" [(ngModel)]="miniBarChecked" /> {{ t('frontOffice.checkout.miniBarChecked', 'Mini bar checked') }}</label>
+              <label class="check-row"><input type="checkbox" name="housekeepingNotified" [(ngModel)]="housekeepingNotified" /> {{ t('frontOffice.checkout.housekeepingNotified', 'Housekeeping notified') }}</label>
               @if (readiness.summary.balanceAmount > 0) {
-                <label class="check-row"><input type="checkbox" name="balanceAllowed" [(ngModel)]="balanceAllowed" /> Allow checkout with balance</label>
+                <label class="check-row"><input type="checkbox" name="balanceAllowed" [(ngModel)]="balanceAllowed" /> {{ t('frontOffice.checkout.allowBalance', 'Allow checkout with balance') }}</label>
                 <label class="amenity-field">
-                  <span>Balance Allowed Reason</span>
+                  <span>{{ t('frontOffice.arrivals.balanceAllowedReason', 'Balance Allowed Reason') }}</span>
                   <textarea class="amenity-input" name="balanceAllowedReason" rows="2" [(ngModel)]="balanceAllowedReason"></textarea>
                 </label>
               }
               <label class="amenity-field">
-                <span>Remarks</span>
+                <span>{{ t('frontOffice.common.remarks', 'Remarks') }}</span>
                 <textarea class="amenity-input" name="remarks" rows="2" [(ngModel)]="remarks"></textarea>
               </label>
             </article>
@@ -258,7 +259,7 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
 
         <footer class="checkout-action-bar">
           <section class="checkout-action-context">
-            <span>Balance</span>
+            <span>{{ t('frontOffice.common.balance', 'Balance') }}</span>
             <strong [class.amount-due]="readiness.summary.balanceAmount > 0">{{ money(readiness.summary.balanceAmount, readiness.summary.currencyCode) }}</strong>
             <small [class.error]="errorMessage" [class.success]="preview && !errorMessage">{{ checkoutActionHint(readiness) }}</small>
           </section>
@@ -268,8 +269,8 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
               class="amenity-primary-button preview-action"
               (click)="generatePreview()"
               [disabled]="actionLoading || !billingName.trim()"
-              [title]="billingName.trim() ? 'Generate and show invoice preview' : 'Billing name is required'">
-              {{ activeAction === 'preview' ? 'Generating Preview...' : 'Generate Invoice Preview' }}
+              [title]="billingName.trim() ? t('frontOffice.checkout.generatePreviewTitle', 'Generate and show invoice preview') : t('validation.billingNameRequired', 'Billing name is required')">
+              {{ activeAction === 'preview' ? t('frontOffice.checkout.generatingPreviewShort', 'Generating Preview...') : t('frontOffice.checkout.generatePreview', 'Generate Invoice Preview') }}
             </button>
             <button
               type="button"
@@ -277,7 +278,7 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
               (click)="confirmCheckout()"
               [disabled]="isCheckoutDisabled(readiness)"
               [title]="checkoutActionHint(readiness)">
-              {{ activeAction === 'checkout' ? 'Confirming...' : 'Confirm Checkout' }}
+              {{ activeAction === 'checkout' ? t('frontOffice.checkout.confirmingShort', 'Confirming...') : t('frontOffice.checkout.confirmCheckout', 'Confirm Checkout') }}
             </button>
           </section>
         </footer>
@@ -287,22 +288,22 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
             <article #invoicePreviewSection class="dialog invoice-preview-dialog" role="dialog" aria-modal="true" aria-labelledby="invoicePreviewTitle" tabindex="-1">
               <header class="preview-header">
                 <section>
-                  <h2 id="invoicePreviewTitle">Invoice Preview</h2>
-                  <p>Invoice No: {{ preview.invoiceNumber || 'Generated on confirmation' }} | {{ preview.invoiceDateUtc | date: 'medium' }}</p>
+                  <h2 id="invoicePreviewTitle">{{ t('frontOffice.checkout.invoicePreview', 'Invoice Preview') }}</h2>
+                  <p>{{ t('frontOffice.checkout.invoiceNo', 'Invoice No') }}: {{ preview.invoiceNumber || t('frontOffice.checkout.generatedOnConfirmation', 'Generated on confirmation') }} | {{ preview.invoiceDateUtc | date: 'medium' }}</p>
                 </section>
                 <section class="preview-header-actions">
                   <strong>{{ money(preview.grandTotalAmount, preview.currencyCode) }}</strong>
-                  <button type="button" class="preview-close" aria-label="Close invoice preview" (click)="closePreview()">&times;</button>
+                  <button type="button" class="preview-close" [attr.aria-label]="t('frontOffice.checkout.closePreview', 'Close invoice preview')" (click)="closePreview()">&times;</button>
                 </section>
               </header>
               <section class="invoice-preview-body">
                 <section class="bill-to">
-                  <div><span>Bill To</span><strong>{{ preview.billingName }}</strong><small>{{ preview.billingAddress || 'No address' }}</small></div>
-                  <div><span>Tax No.</span><strong>{{ preview.taxRegistrationNumber || '-' }}</strong><small>{{ preview.placeOfSupply || '-' }}</small></div>
+                  <div><span>{{ t('frontOffice.checkout.billTo', 'Bill To') }}</span><strong>{{ preview.billingName }}</strong><small>{{ preview.billingAddress || t('frontOffice.checkout.noAddress', 'No address') }}</small></div>
+                  <div><span>{{ t('frontOffice.checkout.taxNo', 'Tax No.') }}</span><strong>{{ preview.taxRegistrationNumber || '-' }}</strong><small>{{ preview.placeOfSupply || '-' }}</small></div>
                 </section>
                 <section class="mini-table-scroll">
                   <table class="amenity-grid invoice-line-grid">
-                    <thead><tr><th>Date</th><th>Description</th><th>Qty</th><th>Rate</th><th>Tax</th><th>Total</th></tr></thead>
+                    <thead><tr><th>{{ t('frontOffice.common.date', 'Date') }}</th><th>{{ t('frontOffice.common.description', 'Description') }}</th><th>{{ t('frontOffice.checkout.qty', 'Qty') }}</th><th>{{ t('frontOffice.checkout.rate', 'Rate') }}</th><th>{{ t('frontOffice.common.tax', 'Tax') }}</th><th>{{ t('frontOffice.common.total', 'Total') }}</th></tr></thead>
                     <tbody>
                       @for (line of preview.lines; track line.displayOrder) {
                         <tr>
@@ -318,26 +319,26 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
                   </table>
                 </section>
               </section>
-              <footer class="invoice-preview-footer" aria-label="Invoice totals and checkout actions">
+              <footer class="invoice-preview-footer" [attr.aria-label]="t('frontOffice.checkout.invoiceTotalsActions', 'Invoice totals and checkout actions')">
                 <section class="preview-footer-actions">
-                  <button type="button" class="amenity-row-action" (click)="closePreview()">Back to Checkout</button>
+                  <button type="button" class="amenity-row-action" (click)="closePreview()">{{ t('frontOffice.checkout.backToCheckout', 'Back to Checkout') }}</button>
                   <button
                     type="button"
                     class="amenity-primary-button confirm"
                     (click)="confirmCheckout()"
                     [disabled]="isCheckoutDisabled(readiness)"
                     [title]="checkoutActionHint(readiness)">
-                    {{ activeAction === 'checkout' ? 'Confirming...' : 'Confirm Checkout' }}
+                    {{ activeAction === 'checkout' ? t('frontOffice.checkout.confirmingShort', 'Confirming...') : t('frontOffice.checkout.confirmCheckout', 'Confirm Checkout') }}
                   </button>
                 </section>
                 <section class="total-lines">
-                  <div><span>Subtotal</span><strong>{{ money(preview.subTotalAmount, preview.currencyCode) }}</strong></div>
-                  <div><span>Discount</span><strong>{{ money(preview.discountAmount, preview.currencyCode) }}</strong></div>
-                  <div><span>Tax</span><strong>{{ money(preview.taxAmount, preview.currencyCode) }}</strong></div>
-                  <div><span>Round Off</span><strong>{{ money(preview.roundOffAmount, preview.currencyCode) }}</strong></div>
-                  <div class="grand-total"><span>Grand Total</span><strong>{{ money(preview.grandTotalAmount, preview.currencyCode) }}</strong></div>
-                  <div><span>Paid</span><strong>{{ money(preview.paidAmount, preview.currencyCode) }}</strong></div>
-                  <div><span>Balance</span><strong [class.amount-due]="preview.balanceAmount > 0">{{ money(preview.balanceAmount, preview.currencyCode) }}</strong></div>
+                  <div><span>{{ t('frontOffice.common.subtotal', 'Subtotal') }}</span><strong>{{ money(preview.subTotalAmount, preview.currencyCode) }}</strong></div>
+                  <div><span>{{ t('frontOffice.common.discount', 'Discount') }}</span><strong>{{ money(preview.discountAmount, preview.currencyCode) }}</strong></div>
+                  <div><span>{{ t('frontOffice.common.tax', 'Tax') }}</span><strong>{{ money(preview.taxAmount, preview.currencyCode) }}</strong></div>
+                  <div><span>{{ t('frontOffice.checkout.roundOff', 'Round Off') }}</span><strong>{{ money(preview.roundOffAmount, preview.currencyCode) }}</strong></div>
+                  <div class="grand-total"><span>{{ t('frontOffice.common.grandTotal', 'Grand Total') }}</span><strong>{{ money(preview.grandTotalAmount, preview.currencyCode) }}</strong></div>
+                  <div><span>{{ t('frontOffice.common.paid', 'Paid') }}</span><strong>{{ money(preview.paidAmount, preview.currencyCode) }}</strong></div>
+                  <div><span>{{ t('frontOffice.common.balance', 'Balance') }}</span><strong [class.amount-due]="preview.balanceAmount > 0">{{ money(preview.balanceAmount, preview.currencyCode) }}</strong></div>
                 </section>
               </footer>
             </article>
@@ -440,6 +441,7 @@ export class CheckoutPageComponent implements OnInit {
   private readonly checkoutApi = inject(CheckoutInvoiceService);
   private readonly folioApi = inject(GuestFolioService);
   private readonly paymentApi = inject(BookingPaymentService);
+  private readonly translations = inject(TranslationService);
 
   bookingId = '';
   readiness: CheckoutReadiness | null = null;
@@ -462,7 +464,7 @@ export class CheckoutPageComponent implements OnInit {
   placeOfSupply = '';
   invoiceDateLocal = toDateTimeLocal(new Date());
   notes = '';
-  footerText = 'Thank you for staying with us.';
+  footerText = this.t('frontOffice.checkout.defaultFooter', 'Thank you for staying with us.');
   roomKeysReturned = false;
   miniBarChecked = false;
   housekeepingNotified = true;
@@ -499,7 +501,7 @@ export class CheckoutPageComponent implements OnInit {
         this.loading = false;
       },
       error: error => {
-        this.errorMessage = apiMessage(error, 'Unable to load checkout details.');
+        this.errorMessage = apiMessage(error, this.t('frontOffice.checkout.loadFailed', 'Unable to load checkout details.'));
         this.loading = false;
       },
     });
@@ -515,13 +517,13 @@ export class CheckoutPageComponent implements OnInit {
         this.applyPreviewRowVersions(response);
         this.preview = response.invoicePreview;
         this.previewOpen = true;
-        this.successMessage = 'Invoice preview generated. Review it below.';
+        this.successMessage = this.t('frontOffice.checkout.previewGenerated', 'Invoice preview generated. Review it below.');
         this.actionLoading = false;
         this.activeAction = null;
         this.revealPreview();
       },
       error: error => {
-        this.errorMessage = apiMessage(error, 'Unable to generate invoice preview.');
+        this.errorMessage = apiMessage(error, this.t('frontOffice.checkout.previewFailed', 'Unable to generate invoice preview.'));
         this.actionLoading = false;
         this.activeAction = null;
       },
@@ -532,11 +534,11 @@ export class CheckoutPageComponent implements OnInit {
     if (!this.bookingId || !this.readiness) return;
     this.clearMessages();
     if (!this.billingName.trim()) {
-      this.errorMessage = 'Billing name is required.';
+      this.errorMessage = this.t('validation.billingNameRequired', 'Billing name is required.');
       return;
     }
     if (this.balanceAllowed && this.readiness.summary.balanceAmount > 0 && !this.balanceAllowedReason.trim()) {
-      this.errorMessage = 'Balance allowed reason is required.';
+      this.errorMessage = this.t('validation.balanceAllowedReasonRequired', 'Balance allowed reason is required.');
       return;
     }
 
@@ -557,7 +559,7 @@ export class CheckoutPageComponent implements OnInit {
     this.checkoutApi.confirmCheckout(this.bookingId, request).subscribe({
       next: response => {
         this.completed = response.data ?? null;
-        this.successMessage = response.message || 'Checkout completed successfully.';
+        this.successMessage = response.message || this.t('frontOffice.checkout.completed', 'Checkout completed successfully.');
         this.actionLoading = false;
         this.activeAction = null;
         if (this.completed?.invoiceId) {
@@ -566,7 +568,7 @@ export class CheckoutPageComponent implements OnInit {
         }
       },
       error: error => {
-        this.errorMessage = apiMessage(error, 'Unable to confirm checkout.');
+        this.errorMessage = apiMessage(error, this.t('frontOffice.checkout.confirmFailed', 'Unable to confirm checkout.'));
         this.actionLoading = false;
         this.activeAction = null;
       },
@@ -584,16 +586,16 @@ export class CheckoutPageComponent implements OnInit {
   }
 
   checkoutActionHint(readiness: CheckoutReadiness) {
-    if (this.completed) return 'Checkout completed.';
-    if (this.activeAction === 'preview') return 'Generating invoice preview...';
-    if (this.activeAction === 'checkout') return 'Confirming checkout...';
+    if (this.completed) return this.t('frontOffice.checkout.completedHint', 'Checkout completed.');
+    if (this.activeAction === 'preview') return this.t('frontOffice.checkout.generatingPreview', 'Generating invoice preview...');
+    if (this.activeAction === 'checkout') return this.t('frontOffice.checkout.confirming', 'Confirming checkout...');
     if (this.errorMessage) return this.errorMessage;
-    if (!readiness.canCheckout) return readiness.issues[0]?.message || 'Resolve checkout readiness issues before checkout.';
-    if (!this.billingName.trim()) return 'Billing name is required.';
-    if (readiness.summary.balanceAmount > 0 && !this.balanceAllowed) return 'Collect balance or allow checkout with balance.';
-    if (readiness.summary.balanceAmount > 0 && this.balanceAllowed && !this.balanceAllowedReason.trim()) return 'Balance allowed reason is required.';
-    if (!this.preview) return 'Generate invoice preview to enable checkout.';
-    return 'Preview generated. Ready to confirm checkout.';
+    if (!readiness.canCheckout) return readiness.issues[0]?.message || this.t('frontOffice.checkout.resolveIssues', 'Resolve checkout readiness issues before checkout.');
+    if (!this.billingName.trim()) return this.t('validation.billingNameRequired', 'Billing name is required.');
+    if (readiness.summary.balanceAmount > 0 && !this.balanceAllowed) return this.t('frontOffice.checkout.collectBalanceHint', 'Collect balance or allow checkout with balance.');
+    if (readiness.summary.balanceAmount > 0 && this.balanceAllowed && !this.balanceAllowedReason.trim()) return this.t('validation.balanceAllowedReasonRequired', 'Balance allowed reason is required.');
+    if (!this.preview) return this.t('frontOffice.checkout.generatePreviewHint', 'Generate invoice preview to enable checkout.');
+    return this.t('frontOffice.checkout.readyToConfirm', 'Preview generated. Ready to confirm checkout.');
   }
 
   collectPayment() {
@@ -601,7 +603,7 @@ export class CheckoutPageComponent implements OnInit {
     this.clearMessages();
     this.paymentApi.summary(this.bookingId).subscribe({
       next: summary => this.selectedSummary = summary,
-      error: error => this.errorMessage = apiMessage(error, 'Unable to open payment collection.'),
+      error: error => this.errorMessage = apiMessage(error, this.t('frontOffice.arrivals.paymentOpenFailed', 'Unable to open payment collection.')),
     });
   }
 
@@ -612,7 +614,7 @@ export class CheckoutPageComponent implements OnInit {
     this.refresh();
     this.paymentApi.receipt(paymentId).subscribe({
       next: receipt => this.receipt = receipt,
-      error: error => this.errorMessage = apiMessage(error, 'Payment collected, but receipt could not be loaded.'),
+      error: error => this.errorMessage = apiMessage(error, this.t('frontOffice.arrivals.receiptLoadFailed', 'Payment collected, but receipt could not be loaded.')),
     });
   }
 
@@ -646,6 +648,25 @@ export class CheckoutPageComponent implements OnInit {
 
   money(value: number, currencyCode = 'INR') {
     return new Intl.NumberFormat('en-IN', { style: 'currency', currency: currencyCode || 'INR' }).format(value ?? 0);
+  }
+
+  label(value?: string | null, group: 'booking' | 'payment' | 'invoice' | 'room' = 'booking') {
+    if (!value) {
+      return '--';
+    }
+    return this.t(`status.${group}.${enumKey(value)}`, value.replace(/([a-z])([A-Z])/g, '$1 $2'));
+  }
+
+  invoiceTypeLabel(value: string) {
+    return this.t(`frontOffice.checkout.invoiceType.${enumKey(value)}`, value.replace(/([a-z])([A-Z])/g, '$1 $2'));
+  }
+
+  billingToLabel(value: string) {
+    return this.t(`frontOffice.checkout.billingTo.${enumKey(value)}`, value.replace(/([a-z])([A-Z])/g, '$1 $2'));
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 
   private billingPayload() {
@@ -705,4 +726,11 @@ function apiMessage(error: unknown, fallback: string) {
   const response = error as { error?: { message?: string; detail?: string; title?: string; errors?: Record<string, string[] | string> } };
   const errors = response.error?.errors ? Object.values(response.error.errors).flat().filter(Boolean) : [];
   return errors[0]?.toString() || response.error?.message || response.error?.detail || response.error?.title || fallback;
+}
+
+function enumKey(value: string) {
+  return value
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/[^a-zA-Z0-9]+(.)/g, (_, char: string) => char.toUpperCase())
+    .replace(/^./, char => char.toLowerCase());
 }

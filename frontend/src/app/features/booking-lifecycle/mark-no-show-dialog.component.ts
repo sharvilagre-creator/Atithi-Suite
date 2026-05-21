@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import type { BookingOperationsDetail } from '../../core/models/booking-operations.model';
 import type { NoShowQuoteResponse } from '../../core/models/booking-lifecycle.model';
 import { BookingLifecycleService } from '../../core/services/booking-lifecycle.service';
+import { TranslationService } from '../../core/services/translation.service';
 
 @Component({
   selector: 'app-mark-no-show-dialog',
@@ -13,32 +14,32 @@ import { BookingLifecycleService } from '../../core/services/booking-lifecycle.s
     <section class="modal-backdrop" role="presentation">
       <form class="modal-panel" (ngSubmit)="confirm()">
         <header>
-          <h2>Mark as No-show</h2>
-          <button type="button" class="icon-btn" (click)="close.emit()" aria-label="Close">x</button>
+          <h2>{{ t('frontOffice.noShowPending.markAsNoShow', 'Mark as No-show') }}</h2>
+          <button type="button" class="icon-btn" (click)="close.emit()" [attr.aria-label]="t('frontOffice.common.close', 'Close')">x</button>
         </header>
 
         @if (booking) {
           <dl>
-            <div><dt>Booking Number</dt><dd>{{ booking.booking.bookingNumber }}</dd></div>
-            <div><dt>Guest</dt><dd>{{ booking.booking.primaryGuestName || '--' }}</dd></div>
-            <div><dt>Check-in</dt><dd>{{ booking.booking.checkInDate }}</dd></div>
-            <div><dt>Checkout</dt><dd>{{ booking.booking.checkoutDate }}</dd></div>
-            <div><dt>Grand Total</dt><dd>{{ money(booking.booking.grandTotalAmount) }}</dd></div>
-            <div><dt>Paid Amount</dt><dd>{{ money(booking.booking.paidAmount) }}</dd></div>
+            <div><dt>{{ t('frontOffice.common.bookingNumber', 'Booking Number') }}</dt><dd>{{ booking.booking.bookingNumber }}</dd></div>
+            <div><dt>{{ t('frontOffice.common.guest', 'Guest') }}</dt><dd>{{ booking.booking.primaryGuestName || '--' }}</dd></div>
+            <div><dt>{{ t('frontOffice.common.checkIn', 'Check-in') }}</dt><dd>{{ booking.booking.checkInDate }}</dd></div>
+            <div><dt>{{ t('frontOffice.common.checkout', 'Checkout') }}</dt><dd>{{ booking.booking.checkoutDate }}</dd></div>
+            <div><dt>{{ t('frontOffice.common.grandTotal', 'Grand Total') }}</dt><dd>{{ money(booking.booking.grandTotalAmount) }}</dd></div>
+            <div><dt>{{ t('frontOffice.common.paidAmount', 'Paid Amount') }}</dt><dd>{{ money(booking.booking.paidAmount) }}</dd></div>
           </dl>
 
           <label>
-            <span>Remarks *</span>
+            <span>{{ t('frontOffice.common.remarks', 'Remarks') }} *</span>
             <textarea [(ngModel)]="remarks" name="remarks" rows="3" required maxlength="500"></textarea>
           </label>
 
           @if (quote) {
             <section class="quote-grid">
-              <div><span>No-show Policy</span><strong>{{ quote.policyName }}</strong></div>
-              <div><span>No-show Charge</span><strong>{{ money(quote.noShowCharge) }}</strong></div>
-              <div><span>Refund Due</span><strong>{{ money(quote.refundDueAmount) }}</strong></div>
-              <div><span>Balance to Collect</span><strong>{{ money(quote.balanceToCollect) }}</strong></div>
-              <div><span>Inventory Release</span><strong>{{ quote.inventoryWillBeReleased ? 'Yes' : 'No' }}</strong></div>
+              <div><span>{{ t('frontOffice.common.noShowPolicy', 'No-show Policy') }}</span><strong>{{ quote.policyName }}</strong></div>
+              <div><span>{{ t('frontOffice.noShowPending.noShowCharge', 'No-show Charge') }}</span><strong>{{ money(quote.noShowCharge) }}</strong></div>
+              <div><span>{{ t('frontOffice.noShowPending.refundDue', 'Refund Due') }}</span><strong>{{ money(quote.refundDueAmount) }}</strong></div>
+              <div><span>{{ t('frontOffice.noShowPending.balanceToCollect', 'Balance to Collect') }}</span><strong>{{ money(quote.balanceToCollect) }}</strong></div>
+              <div><span>{{ t('frontOffice.noShowPending.inventoryRelease', 'Inventory Release') }}</span><strong>{{ quote.inventoryWillBeReleased ? t('common.yes', 'Yes') : t('common.no', 'No') }}</strong></div>
             </section>
           }
 
@@ -47,9 +48,9 @@ import { BookingLifecycleService } from '../../core/services/booking-lifecycle.s
           }
 
           <footer>
-            <button type="button" class="secondary-btn" (click)="preview()" [disabled]="loading || !remarks.trim()">Preview Charges</button>
-            <button type="submit" class="primary-btn" [disabled]="loading || !quote || !remarks.trim()">Confirm No-show</button>
-            <button type="button" class="secondary-btn" (click)="close.emit()">Close</button>
+            <button type="button" class="secondary-btn" (click)="preview()" [disabled]="loading || !remarks.trim()">{{ t('frontOffice.noShowPending.previewCharges', 'Preview Charges') }}</button>
+            <button type="submit" class="primary-btn" [disabled]="loading || !quote || !remarks.trim()">{{ t('frontOffice.noShowPending.confirmNoShow', 'Confirm No-show') }}</button>
+            <button type="button" class="secondary-btn" (click)="close.emit()">{{ t('frontOffice.common.close', 'Close') }}</button>
           </footer>
         }
       </form>
@@ -78,6 +79,7 @@ import { BookingLifecycleService } from '../../core/services/booking-lifecycle.s
 })
 export class MarkNoShowDialogComponent {
   private readonly lifecycleApi = inject(BookingLifecycleService);
+  private readonly translations = inject(TranslationService);
 
   @Input({ required: true }) booking: BookingOperationsDetail | null = null;
   @Output() close = new EventEmitter<void>();
@@ -102,7 +104,7 @@ export class MarkNoShowDialogComponent {
         this.loading = false;
       },
       error: error => {
-        this.showError(error, 'Unable to preview no-show charges.');
+        this.showError(error, this.t('frontOffice.noShowPending.previewFailed', 'Unable to preview no-show charges.'));
         this.loading = false;
       },
     });
@@ -122,7 +124,7 @@ export class MarkNoShowDialogComponent {
         this.completed.emit();
       },
       error: error => {
-        this.showError(error, 'Unable to mark no-show.');
+        this.showError(error, this.t('frontOffice.noShowPending.markFailed', 'Unable to mark no-show.'));
         this.loading = false;
       },
     });
@@ -130,6 +132,10 @@ export class MarkNoShowDialogComponent {
 
   money(value: number) {
     return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(value ?? 0);
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 
   private showError(error: unknown, fallback: string) {

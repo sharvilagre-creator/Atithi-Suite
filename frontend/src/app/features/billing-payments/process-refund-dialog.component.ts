@@ -5,6 +5,7 @@ import type { PaymentMode, ProcessRefundResponse, RefundDueBooking } from '../..
 import { BookingPaymentService } from '../../core/services/booking-payment.service';
 import type { PaymentMethodMaster } from '../../core/models/billing-promotions.model';
 import { BillingPromotionsService } from '../../core/services/billing-promotions.service';
+import { TranslationService } from '../../core/services/translation.service';
 
 @Component({
   selector: 'app-process-refund-dialog',
@@ -13,20 +14,20 @@ import { BillingPromotionsService } from '../../core/services/billing-promotions
   template: `
     <section class="modal-backdrop">
       <article class="dialog">
-        <header><h2>Process Refund</h2><button type="button" (click)="close.emit()">Close</button></header>
+        <header><h2>{{ t('billingPayments.processRefund', 'Process Refund') }}</h2><button type="button" (click)="close.emit()">{{ t('frontOffice.common.close', 'Close') }}</button></header>
         @if (booking) {
           <form (ngSubmit)="submit()">
-            <div class="summary"><span>{{ booking.bookingNumber }}</span><strong>{{ booking.guestName }}</strong><span>Refund Due {{ money(booking.refundDueAmount) }}</span></div>
-            <label>Refund Method <select name="refundMethodId" [(ngModel)]="refundMethodId" (ngModelChange)="syncModeFromMethod()">
+            <div class="summary"><span>{{ booking.bookingNumber }}</span><strong>{{ booking.guestName }}</strong><span>{{ t('billingPayments.refundDueAmount', 'Refund Due {amount}', { amount: money(booking.refundDueAmount) }) }}</span></div>
+            <label>{{ t('billingPayments.refundMethod', 'Refund Method') }} <select name="refundMethodId" [(ngModel)]="refundMethodId" (ngModelChange)="syncModeFromMethod()">
               @for (method of paymentMethods; track method.id) {
-                <option [ngValue]="method.id">{{ method.paymentMethodName }}</option>
+                <option [ngValue]="method.id">{{ paymentMethodLabel(method) }}</option>
               }
             </select></label>
-            <label>Refund Amount <input name="refundAmount" type="number" min="0.01" step="0.01" [(ngModel)]="refundAmount" /></label>
-            <label>Reference <input name="reference" [(ngModel)]="transactionReference" [required]="requiresReference" /></label>
-            <label>Remarks <textarea name="remarks" [(ngModel)]="remarks"></textarea></label>
+            <label>{{ t('billingPayments.refundAmount', 'Refund Amount') }} <input name="refundAmount" type="number" min="0.01" step="0.01" [(ngModel)]="refundAmount" /></label>
+            <label>{{ t('billingPayments.reference', 'Reference') }} <input name="reference" [(ngModel)]="transactionReference" [required]="requiresReference" /></label>
+            <label>{{ t('billingPayments.remarks', 'Remarks') }} <textarea name="remarks" [(ngModel)]="remarks"></textarea></label>
             @if (errorMessage) { <p class="error">{{ errorMessage }}</p> }
-            <footer><button type="submit" class="primary-btn">Process Refund</button></footer>
+            <footer><button type="submit" class="primary-btn">{{ t('billingPayments.processRefund', 'Process Refund') }}</button></footer>
           </form>
         }
       </article>
@@ -51,6 +52,7 @@ import { BillingPromotionsService } from '../../core/services/billing-promotions
 export class ProcessRefundDialogComponent implements OnInit, OnChanges {
   private readonly api = inject(BookingPaymentService);
   private readonly billingApi = inject(BillingPromotionsService);
+  private readonly translations = inject(TranslationService);
 
   @Input() booking: RefundDueBooking | null = null;
   @Output() close = new EventEmitter<void>();
@@ -104,11 +106,11 @@ export class ProcessRefundDialogComponent implements OnInit, OnChanges {
     if (!this.booking) return;
     this.syncModeFromMethod();
     if (this.refundAmount > this.booking.refundDueAmount) {
-      this.errorMessage = 'Refund amount cannot exceed refund due amount.';
+      this.errorMessage = this.t('billingPayments.processRefund.amountExceeded', 'Refund amount cannot exceed refund due amount.');
       return;
     }
     if (this.requiresReference && !this.transactionReference.trim()) {
-      this.errorMessage = 'Transaction reference is required for this refund mode.';
+      this.errorMessage = this.t('billingPayments.processRefund.referenceRequired', 'Transaction reference is required for this refund mode.');
       return;
     }
 
@@ -122,12 +124,20 @@ export class ProcessRefundDialogComponent implements OnInit, OnChanges {
       bookingRowVersion: this.booking.rowVersion,
     }).subscribe({
       next: result => this.completed.emit(result.data),
-      error: error => this.errorMessage = apiMessage(error, 'Unable to process refund.'),
+      error: error => this.errorMessage = apiMessage(error, this.t('billingPayments.processRefund.error', 'Unable to process refund.')),
     });
   }
 
   money(value: number) {
-    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(value ?? 0);
+    return new Intl.NumberFormat(this.translations.activeLanguage(), { style: 'currency', currency: 'INR' }).format(value ?? 0);
+  }
+
+  paymentMethodLabel(method: PaymentMethodMaster) {
+    return this.t(`billingPayments.paymentMethod.${dashKey(method.paymentMethodCode)}`, method.paymentMethodName);
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 }
 
@@ -145,4 +155,8 @@ function modeFromMethod(method: PaymentMethodMaster): PaymentMode {
   if (code.includes('BANK') || code.includes('NETBANK') || name.includes('BANK')) return 'BankTransfer';
   if (code.includes('GATEWAY') || name.includes('GATEWAY')) return 'PaymentGateway';
   return 'Cash';
+}
+
+function dashKey(value: string) {
+  return value.replace(/_/g, '-').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
 }

@@ -10,7 +10,7 @@ export interface WalkInAvailabilityRequest {
   children: number;
   infants: number;
   roomTypeId: string;
-  ratePlanId: string;
+  ratePlanId?: string | null;
 }
 
 export interface WalkInAvailabilityResponse {
@@ -19,7 +19,7 @@ export interface WalkInAvailabilityResponse {
   checkoutDate: string;
   nights: number;
   roomTypeId: string;
-  ratePlanId: string;
+  ratePlanId?: string | null;
   availableRooms: WalkInAssignableRoom[];
   message: string;
 }
@@ -30,6 +30,7 @@ export interface WalkInAssignableRoom {
   roomNumber: string;
   roomDisplayName: string;
   roomTypeName: string;
+  bedTypeName?: string | null;
   floorName?: string | null;
   buildingName?: string | null;
   occupancyStatus: string;

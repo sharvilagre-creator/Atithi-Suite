@@ -3,6 +3,7 @@ import { Component, OnInit, inject } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import type { BookingOperationsDetail } from '../../core/models/booking-operations.model';
 import { BookingOperationsService } from '../../core/services/booking-operations.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { CancelBookingDialogComponent } from '../booking-lifecycle/cancel-booking-dialog.component';
 import { MarkNoShowDialogComponent } from '../booking-lifecycle/mark-no-show-dialog.component';
 
@@ -21,20 +22,20 @@ type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'paymen
       } @else if (detail) {
         <header class="detail-header">
           <div>
-            <h1>Booking Details: {{ detail.booking.bookingNumber }}</h1>
+            <h1>{{ t('frontOffice.bookingDetail.title', 'Booking Details') }}: {{ detail.booking.bookingNumber }}</h1>
             <p>
               <span class="badge booking">{{ label(detail.booking.bookingStatus) }}</span>
-              <span class="badge payment">{{ label(detail.booking.paymentStatus) }}</span>
+              <span class="badge payment">{{ label(detail.booking.paymentStatus, 'payment') }}</span>
             </p>
           </div>
           <div class="header-actions">
-            <button type="button" class="primary-btn" (click)="edit()" [disabled]="!detail.permissions.canEdit">Edit</button>
-            <button type="button" class="secondary-btn" (click)="showCancelDialog = true" [disabled]="!canCancel()">Cancel Booking</button>
-            <button type="button" class="secondary-btn" (click)="showNoShowDialog = true" [disabled]="!canMarkNoShow()">Mark No-show</button>
-            <button type="button" class="secondary-btn" disabled>Print Voucher</button>
-            <button type="button" class="secondary-btn" disabled>Send Confirmation</button>
-            <button type="button" class="secondary-btn" (click)="viewFolio()">View Folio</button>
-            <button type="button" class="secondary-btn" (click)="back()">Back to List</button>
+            <button type="button" class="primary-btn" (click)="edit()" [disabled]="!detail.permissions.canEdit">{{ t('common.edit', 'Edit') }}</button>
+            <button type="button" class="secondary-btn" (click)="showCancelDialog = true" [disabled]="!canCancel()">{{ t('frontOffice.bookingDetail.cancelBooking', 'Cancel Booking') }}</button>
+            <button type="button" class="secondary-btn" (click)="showNoShowDialog = true" [disabled]="!canMarkNoShow()">{{ t('frontOffice.noShowPending.markNoShow', 'Mark No-show') }}</button>
+            <button type="button" class="secondary-btn" disabled>{{ t('frontOffice.bookingList.printVoucher', 'Print Voucher') }}</button>
+            <button type="button" class="secondary-btn" disabled>{{ t('frontOffice.bookingList.sendConfirmation', 'Send Confirmation') }}</button>
+            <button type="button" class="secondary-btn" (click)="viewFolio()">{{ t('frontOffice.inHouse.viewFolio', 'View Folio') }}</button>
+            <button type="button" class="secondary-btn" (click)="back()">{{ t('frontOffice.bookingDetail.backToList', 'Back to List') }}</button>
           </div>
         </header>
 
@@ -47,20 +48,20 @@ type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'paymen
         }
 
         <section class="hero-grid">
-          <div><span>Primary Guest</span><strong>{{ detail.booking.primaryGuestName || '--' }}</strong></div>
-          <div><span>Mobile</span><strong>{{ detail.booking.mobileNumber || '--' }}</strong></div>
-          <div><span>Hotel</span><strong>{{ detail.booking.hotelName }}</strong></div>
-          <div><span>Check-in</span><strong>{{ detail.booking.checkInDate }}</strong></div>
-          <div><span>Checkout</span><strong>{{ detail.booking.checkoutDate }}</strong></div>
-          <div><span>Nights</span><strong>{{ detail.booking.totalNights }}</strong></div>
-          <div><span>Grand Total</span><strong>{{ money(detail.booking.grandTotalAmount) }}</strong></div>
-          <div><span>Paid</span><strong>{{ money(detail.booking.paidAmount) }}</strong></div>
-          <div><span>Balance</span><strong>{{ money(detail.booking.balanceAmount) }}</strong></div>
+          <div><span>{{ t('frontOffice.newReservation.primaryGuest', 'Primary Guest') }}</span><strong>{{ detail.booking.primaryGuestName || '--' }}</strong></div>
+          <div><span>{{ t('frontOffice.common.mobile', 'Mobile') }}</span><strong>{{ detail.booking.mobileNumber || '--' }}</strong></div>
+          <div><span>{{ t('frontOffice.common.hotel', 'Hotel') }}</span><strong>{{ detail.booking.hotelName }}</strong></div>
+          <div><span>{{ t('frontOffice.common.checkIn', 'Check-in') }}</span><strong>{{ detail.booking.checkInDate }}</strong></div>
+          <div><span>{{ t('frontOffice.common.checkout', 'Checkout') }}</span><strong>{{ detail.booking.checkoutDate }}</strong></div>
+          <div><span>{{ t('frontOffice.common.nights', 'Nights') }}</span><strong>{{ detail.booking.totalNights }}</strong></div>
+          <div><span>{{ t('frontOffice.common.grandTotal', 'Grand Total') }}</span><strong>{{ money(detail.booking.grandTotalAmount) }}</strong></div>
+          <div><span>{{ t('frontOffice.common.paid', 'Paid') }}</span><strong>{{ money(detail.booking.paidAmount) }}</strong></div>
+          <div><span>{{ t('frontOffice.common.balance', 'Balance') }}</span><strong>{{ money(detail.booking.balanceAmount) }}</strong></div>
         </section>
 
-        <nav class="tabs" aria-label="Booking detail tabs">
+        <nav class="tabs" [attr.aria-label]="t('frontOffice.bookingDetail.tabs', 'Booking detail tabs')">
           @for (tab of tabs; track tab.key) {
-            <button type="button" [class.active]="activeTab === tab.key" (click)="activeTab = tab.key">{{ tab.label }}</button>
+            <button type="button" [class.active]="activeTab === tab.key" (click)="activeTab = tab.key">{{ tabLabel(tab) }}</button>
           }
         </nav>
 
@@ -68,45 +69,45 @@ type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'paymen
           @if (activeTab === 'summary') {
             <div class="info-grid">
               <section>
-                <h2>Booking Information</h2>
+                <h2>{{ t('frontOffice.bookingDetail.bookingInformation', 'Booking Information') }}</h2>
                 <dl>
-                  <div><dt>Booking Number</dt><dd>{{ detail.booking.bookingNumber }}</dd></div>
-                  <div><dt>Booking Type</dt><dd>{{ label(detail.booking.bookingType) }}</dd></div>
-                  <div><dt>Booking Source</dt><dd>{{ detail.booking.bookingSourceName || '--' }}</dd></div>
-                  <div><dt>Source Reference</dt><dd>{{ detail.booking.sourceReferenceNumber || '--' }}</dd></div>
-                  <div><dt>Created On</dt><dd>{{ detail.booking.createdOnUtc | date: 'dd-MMM-yyyy HH:mm' }}</dd></div>
-                  <div><dt>Created By</dt><dd>{{ detail.booking.createdByName || '--' }}</dd></div>
+                  <div><dt>{{ t('frontOffice.common.bookingNumber', 'Booking Number') }}</dt><dd>{{ detail.booking.bookingNumber }}</dd></div>
+                  <div><dt>{{ t('frontOffice.common.bookingType', 'Booking Type') }}</dt><dd>{{ bookingTypeText(detail.booking.bookingType) }}</dd></div>
+                  <div><dt>{{ t('frontOffice.common.bookingSource', 'Booking Source') }}</dt><dd>{{ detail.booking.bookingSourceName || '--' }}</dd></div>
+                  <div><dt>{{ t('frontOffice.newReservation.sourceReferenceNumber', 'Source Reference') }}</dt><dd>{{ detail.booking.sourceReferenceNumber || '--' }}</dd></div>
+                  <div><dt>{{ t('frontOffice.common.createdOn', 'Created On') }}</dt><dd>{{ detail.booking.createdOnUtc | date: 'dd-MMM-yyyy HH:mm' }}</dd></div>
+                  <div><dt>{{ t('frontOffice.common.createdBy', 'Created By') }}</dt><dd>{{ detail.booking.createdByName || '--' }}</dd></div>
                 </dl>
               </section>
               <section>
-                <h2>Stay Information</h2>
+                <h2>{{ t('frontOffice.bookingDetail.stayInformation', 'Stay Information') }}</h2>
                 <dl>
-                  <div><dt>Hotel</dt><dd>{{ detail.booking.hotelName }}</dd></div>
-                  <div><dt>Check-in</dt><dd>{{ detail.booking.checkInDate }}</dd></div>
-                  <div><dt>Checkout</dt><dd>{{ detail.booking.checkoutDate }}</dd></div>
-                  <div><dt>Expected Arrival</dt><dd>{{ detail.booking.expectedArrivalTime || '--' }}</dd></div>
-                  <div><dt>Adults / Children / Infants</dt><dd>{{ detail.booking.adults }} / {{ detail.booking.children }} / {{ detail.booking.infants }}</dd></div>
+                  <div><dt>{{ t('frontOffice.common.hotel', 'Hotel') }}</dt><dd>{{ detail.booking.hotelName }}</dd></div>
+                  <div><dt>{{ t('frontOffice.common.checkIn', 'Check-in') }}</dt><dd>{{ detail.booking.checkInDate }}</dd></div>
+                  <div><dt>{{ t('frontOffice.common.checkout', 'Checkout') }}</dt><dd>{{ detail.booking.checkoutDate }}</dd></div>
+                  <div><dt>{{ t('frontOffice.common.expectedArrival', 'Expected Arrival') }}</dt><dd>{{ detail.booking.expectedArrivalTime || '--' }}</dd></div>
+                  <div><dt>{{ t('frontOffice.common.adultsChildrenInfants', 'Adults / Children / Infants') }}</dt><dd>{{ detail.booking.adults }} / {{ detail.booking.children }} / {{ detail.booking.infants }}</dd></div>
                 </dl>
               </section>
               <section>
-                <h2>Amount Summary</h2>
+                <h2>{{ t('frontOffice.bookingDetail.amountSummary', 'Amount Summary') }}</h2>
                 <dl>
-                  <div><dt>Subtotal</dt><dd>{{ money(detail.booking.subtotalAmount) }}</dd></div>
-                  <div><dt>Discount</dt><dd>{{ money(detail.booking.discountAmount) }}</dd></div>
-                  <div><dt>Tax</dt><dd>{{ money(detail.booking.taxAmount) }}</dd></div>
-                  <div><dt>Grand Total</dt><dd>{{ money(detail.booking.grandTotalAmount) }}</dd></div>
-                  <div><dt>Paid</dt><dd>{{ money(detail.booking.paidAmount) }}</dd></div>
-                  <div><dt>Balance</dt><dd>{{ money(detail.booking.balanceAmount) }}</dd></div>
+                  <div><dt>{{ t('frontOffice.common.subtotal', 'Subtotal') }}</dt><dd>{{ money(detail.booking.subtotalAmount) }}</dd></div>
+                  <div><dt>{{ t('frontOffice.common.discount', 'Discount') }}</dt><dd>{{ money(detail.booking.discountAmount) }}</dd></div>
+                  <div><dt>{{ t('frontOffice.common.tax', 'Tax') }}</dt><dd>{{ money(detail.booking.taxAmount) }}</dd></div>
+                  <div><dt>{{ t('frontOffice.common.grandTotal', 'Grand Total') }}</dt><dd>{{ money(detail.booking.grandTotalAmount) }}</dd></div>
+                  <div><dt>{{ t('frontOffice.common.paid', 'Paid') }}</dt><dd>{{ money(detail.booking.paidAmount) }}</dd></div>
+                  <div><dt>{{ t('frontOffice.common.balance', 'Balance') }}</dt><dd>{{ money(detail.booking.balanceAmount) }}</dd></div>
                 </dl>
               </section>
             </div>
           }
 
           @if (activeTab === 'rooms') {
-            <h2>Stay & Rooms</h2>
+            <h2>{{ t('frontOffice.bookingDetail.tab.rooms', 'Stay & Rooms') }}</h2>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Room Type</th><th>Rate Plan</th><th>Rooms</th><th>Adults</th><th>Children</th><th>Extra Bed</th><th>Preference</th><th>Total</th><th>Status</th></tr></thead>
+                <thead><tr><th>{{ t('roomMaster.roomType', 'Room Type') }}</th><th>{{ t('frontOffice.common.ratePlan', 'Rate Plan') }}</th><th>{{ t('frontOffice.common.rooms', 'Rooms') }}</th><th>{{ t('frontOffice.common.adults', 'Adults') }}</th><th>{{ t('frontOffice.common.children', 'Children') }}</th><th>{{ t('frontOffice.common.extraBed', 'Extra Bed') }}</th><th>{{ t('frontOffice.common.preference', 'Preference') }}</th><th>{{ t('frontOffice.common.total', 'Total') }}</th><th>{{ t('frontOffice.common.status', 'Status') }}</th></tr></thead>
                 <tbody>
                   @for (line of detail.roomLines; track line.bookingRoomLineId) {
                     <tr><td>{{ line.roomTypeName }}</td><td>{{ line.ratePlanName }}</td><td>{{ line.numberOfRooms }}</td><td>{{ line.adults }}</td><td>{{ line.children }}</td><td>{{ line.extraBedRequired ? line.extraBedCount : 0 }}</td><td>{{ line.roomPreference || '--' }}</td><td>{{ money(line.lineTotalAmount) }}</td><td>{{ line.lineStatus }}</td></tr>
@@ -114,10 +115,10 @@ type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'paymen
                 </tbody>
               </table>
             </div>
-            <h2>Daily Rates</h2>
+            <h2>{{ t('frontOffice.bookingDetail.dailyRates', 'Daily Rates') }}</h2>
             <div class="table-wrap compact">
               <table>
-                <thead><tr><th>Date</th><th>Room Rate</th><th>Extra Adult</th><th>Extra Child</th><th>Extra Bed</th><th>Discount</th><th>Tax %</th><th>Tax</th><th>Total</th></tr></thead>
+                <thead><tr><th>{{ t('frontOffice.common.date', 'Date') }}</th><th>{{ t('frontOffice.common.roomRate', 'Room Rate') }}</th><th>{{ t('frontOffice.common.extraAdult', 'Extra Adult') }}</th><th>{{ t('frontOffice.common.extraChild', 'Extra Child') }}</th><th>{{ t('frontOffice.common.extraBed', 'Extra Bed') }}</th><th>{{ t('frontOffice.common.discount', 'Discount') }}</th><th>{{ t('frontOffice.common.taxPercent', 'Tax %') }}</th><th>{{ t('frontOffice.common.tax', 'Tax') }}</th><th>{{ t('frontOffice.common.total', 'Total') }}</th></tr></thead>
                 <tbody>
                   @for (rate of detail.dailyRates; track rate.dailyRateId) {
                     <tr><td>{{ rate.stayDate }}</td><td>{{ money(rate.roomRate) }}</td><td>{{ money(rate.extraAdultRate) }}</td><td>{{ money(rate.extraChildRate) }}</td><td>{{ money(rate.extraBedRate) }}</td><td>{{ money(rate.discountAmount) }}</td><td>{{ rate.taxPercentage }}</td><td>{{ money(rate.taxAmount) }}</td><td>{{ money(rate.totalAmount) }}</td></tr>
@@ -128,33 +129,33 @@ type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'paymen
           }
 
           @if (activeTab === 'customer') {
-            <h2>Customer</h2>
+            <h2>{{ t('frontOffice.bookingDetail.tab.customer', 'Customer') }}</h2>
             @if (detail.customer) {
               <dl class="wide-dl">
-                <div><dt>Type</dt><dd>{{ detail.customer.customerTypeName || '--' }}</dd></div>
-                <div><dt>Code</dt><dd>{{ detail.customer.customerCode || '--' }}</dd></div>
-                <div><dt>Name</dt><dd>{{ fullName(detail.customer.firstName, detail.customer.lastName) || detail.customer.companyName || '--' }}</dd></div>
-                <div><dt>Mobile</dt><dd>{{ detail.customer.mobileNumber || '--' }}</dd></div>
-                <div><dt>Email</dt><dd>{{ detail.customer.email || '--' }}</dd></div>
-                <div><dt>Tax No</dt><dd>{{ detail.customer.taxRegistrationNumber || '--' }}</dd></div>
-                <div><dt>Billing Name</dt><dd>{{ detail.customer.billingName || '--' }}</dd></div>
-                <div><dt>Billing Address</dt><dd>{{ detail.customer.billingAddress || '--' }}</dd></div>
-                <div><dt>VIP</dt><dd>{{ detail.customer.isVip ? 'Yes' : 'No' }}</dd></div>
-                <div><dt>Blacklisted</dt><dd>{{ detail.customer.isBlacklisted ? 'Yes' : 'No' }}</dd></div>
+                <div><dt>{{ t('frontOffice.common.type', 'Type') }}</dt><dd>{{ detail.customer.customerTypeName || '--' }}</dd></div>
+                <div><dt>{{ t('frontOffice.common.code', 'Code') }}</dt><dd>{{ detail.customer.customerCode || '--' }}</dd></div>
+                <div><dt>{{ t('frontOffice.common.name', 'Name') }}</dt><dd>{{ fullName(detail.customer.firstName, detail.customer.lastName) || detail.customer.companyName || '--' }}</dd></div>
+                <div><dt>{{ t('frontOffice.common.mobile', 'Mobile') }}</dt><dd>{{ detail.customer.mobileNumber || '--' }}</dd></div>
+                <div><dt>{{ t('frontOffice.common.email', 'Email') }}</dt><dd>{{ detail.customer.email || '--' }}</dd></div>
+                <div><dt>{{ t('frontOffice.common.taxNo', 'Tax No') }}</dt><dd>{{ detail.customer.taxRegistrationNumber || '--' }}</dd></div>
+                <div><dt>{{ t('frontOffice.common.billingName', 'Billing Name') }}</dt><dd>{{ detail.customer.billingName || '--' }}</dd></div>
+                <div><dt>{{ t('frontOffice.common.billingAddress', 'Billing Address') }}</dt><dd>{{ detail.customer.billingAddress || '--' }}</dd></div>
+                <div><dt>{{ t('frontOffice.common.vip', 'VIP') }}</dt><dd>{{ yesNo(detail.customer.isVip) }}</dd></div>
+                <div><dt>{{ t('frontOffice.common.blacklisted', 'Blacklisted') }}</dt><dd>{{ yesNo(detail.customer.isBlacklisted) }}</dd></div>
               </dl>
             } @else {
-              <p class="muted">No customer attached.</p>
+              <p class="muted">{{ t('frontOffice.bookingDetail.noCustomer', 'No customer attached.') }}</p>
             }
           }
 
           @if (activeTab === 'guests') {
-            <h2>Guests</h2>
+            <h2>{{ t('frontOffice.bookingDetail.tab.guests', 'Guests') }}</h2>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Name</th><th>Guest Type</th><th>Mobile</th><th>Email</th><th>Nationality</th><th>Primary</th><th>Identity Verified</th><th>Status</th></tr></thead>
+                <thead><tr><th>{{ t('frontOffice.common.name', 'Name') }}</th><th>{{ t('frontOffice.common.guestType', 'Guest Type') }}</th><th>{{ t('frontOffice.common.mobile', 'Mobile') }}</th><th>{{ t('frontOffice.common.email', 'Email') }}</th><th>{{ t('frontOffice.common.nationality', 'Nationality') }}</th><th>{{ t('frontOffice.common.primary', 'Primary') }}</th><th>{{ t('frontOffice.common.identityVerified', 'Identity Verified') }}</th><th>{{ t('frontOffice.common.status', 'Status') }}</th></tr></thead>
                 <tbody>
                   @for (guest of detail.guests; track guest.bookingGuestId) {
-                    <tr><td>{{ guest.guestName }}</td><td>{{ guest.guestTypeId || '--' }}</td><td>{{ guest.mobileNumber || '--' }}</td><td>{{ guest.email || '--' }}</td><td>{{ guest.nationality || '--' }}</td><td>{{ guest.isPrimaryGuest ? 'Yes' : 'No' }}</td><td>{{ guest.identityVerified ? 'Yes' : 'No' }}</td><td>{{ guest.status }}</td></tr>
+                    <tr><td>{{ guest.guestName }}</td><td>{{ guest.guestTypeId || '--' }}</td><td>{{ guest.mobileNumber || '--' }}</td><td>{{ guest.email || '--' }}</td><td>{{ guest.nationality || '--' }}</td><td>{{ yesNo(guest.isPrimaryGuest) }}</td><td>{{ yesNo(guest.identityVerified) }}</td><td>{{ guest.status }}</td></tr>
                   }
                 </tbody>
               </table>
@@ -162,24 +163,24 @@ type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'paymen
           }
 
           @if (activeTab === 'price') {
-            <h2>Price Breakdown</h2>
+            <h2>{{ t('frontOffice.bookingDetail.tab.price', 'Price Breakdown') }}</h2>
             <dl class="wide-dl">
-              <div><dt>Subtotal</dt><dd>{{ money(detail.booking.subtotalAmount) }}</dd></div>
-              <div><dt>Discount Amount</dt><dd>{{ money(detail.booking.discountAmount) }}</dd></div>
-              <div><dt>Tax Amount</dt><dd>{{ money(detail.booking.taxAmount) }}</dd></div>
-              <div><dt>Grand Total</dt><dd>{{ money(detail.booking.grandTotalAmount) }}</dd></div>
-              <div><dt>Paid Amount</dt><dd>{{ money(detail.booking.paidAmount) }}</dd></div>
-              <div><dt>Balance Amount</dt><dd>{{ money(detail.booking.balanceAmount) }}</dd></div>
-              <div><dt>Refund Due</dt><dd>{{ money(detail.booking.refundDueAmount) }}</dd></div>
-              <div><dt>Currency</dt><dd>{{ detail.booking.currencyCode }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.subtotal', 'Subtotal') }}</dt><dd>{{ money(detail.booking.subtotalAmount) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.discountAmount', 'Discount Amount') }}</dt><dd>{{ money(detail.booking.discountAmount) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.taxAmount', 'Tax Amount') }}</dt><dd>{{ money(detail.booking.taxAmount) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.grandTotal', 'Grand Total') }}</dt><dd>{{ money(detail.booking.grandTotalAmount) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.paidAmount', 'Paid Amount') }}</dt><dd>{{ money(detail.booking.paidAmount) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.balanceAmount', 'Balance Amount') }}</dt><dd>{{ money(detail.booking.balanceAmount) }}</dd></div>
+              <div><dt>{{ t('frontOffice.noShowPending.refundDue', 'Refund Due') }}</dt><dd>{{ money(detail.booking.refundDueAmount) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.currency', 'Currency') }}</dt><dd>{{ detail.booking.currencyCode }}</dd></div>
             </dl>
           }
 
           @if (activeTab === 'payments') {
-            <h2>Payments</h2>
+            <h2>{{ t('frontOffice.bookingDetail.tab.payments', 'Payments') }}</h2>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Receipt</th><th>Type</th><th>Mode</th><th>Amount</th><th>Status</th><th>Reference</th><th>Paid On</th><th>Remarks</th></tr></thead>
+                <thead><tr><th>{{ t('frontOffice.common.receipt', 'Receipt') }}</th><th>{{ t('frontOffice.common.type', 'Type') }}</th><th>{{ t('frontOffice.common.mode', 'Mode') }}</th><th>{{ t('frontOffice.common.amount', 'Amount') }}</th><th>{{ t('frontOffice.common.status', 'Status') }}</th><th>{{ t('frontOffice.common.reference', 'Reference') }}</th><th>{{ t('frontOffice.common.paidOn', 'Paid On') }}</th><th>{{ t('frontOffice.common.remarks', 'Remarks') }}</th></tr></thead>
                 <tbody>
                   @for (payment of detail.payments; track payment.paymentId) {
                     <tr><td>{{ payment.receiptNumber || '--' }}</td><td>{{ payment.paymentType }}</td><td>{{ payment.paymentMode }}</td><td>{{ money(payment.paymentAmount) }}</td><td>{{ payment.paymentStatus }}</td><td>{{ payment.transactionReference || '--' }}</td><td>{{ payment.paidOnUtc ? (payment.paidOnUtc | date: 'dd-MMM-yyyy HH:mm') : '--' }}</td><td>{{ payment.remarks || '--' }}</td></tr>
@@ -190,30 +191,30 @@ type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'paymen
           }
 
           @if (activeTab === 'folio') {
-            <h2>Folio / Charges</h2>
+            <h2>{{ t('frontOffice.bookingDetail.tab.folio', 'Folio / Charges') }}</h2>
             <dl class="wide-dl">
-              <div><dt>Booking Number</dt><dd>{{ detail.booking.bookingNumber }}</dd></div>
-              <div><dt>Payment Status</dt><dd>{{ detail.booking.paymentStatus }}</dd></div>
-              <div><dt>Grand Total</dt><dd>{{ money(detail.booking.grandTotalAmount) }}</dd></div>
-              <div><dt>Paid</dt><dd>{{ money(detail.booking.paidAmount) }}</dd></div>
-              <div><dt>Current Balance</dt><dd>{{ money(detail.booking.balanceAmount) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.bookingNumber', 'Booking Number') }}</dt><dd>{{ detail.booking.bookingNumber }}</dd></div>
+              <div><dt>{{ t('payment.status', 'Payment Status') }}</dt><dd>{{ label(detail.booking.paymentStatus, 'payment') }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.grandTotal', 'Grand Total') }}</dt><dd>{{ money(detail.booking.grandTotalAmount) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.paid', 'Paid') }}</dt><dd>{{ money(detail.booking.paidAmount) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.currentBalance', 'Current Balance') }}</dt><dd>{{ money(detail.booking.balanceAmount) }}</dd></div>
             </dl>
             <div class="folio-actions">
-              <button type="button" class="primary-btn" (click)="viewFolio()">Open Folio</button>
-              <button type="button" class="secondary-btn" (click)="postCharge()">Post Charge</button>
-              <button type="button" class="secondary-btn" disabled>Collect Payment</button>
-              <button type="button" class="secondary-btn" disabled>Print Statement</button>
+              <button type="button" class="primary-btn" (click)="viewFolio()">{{ t('frontOffice.bookingDetail.openFolio', 'Open Folio') }}</button>
+              <button type="button" class="secondary-btn" (click)="postCharge()">{{ t('frontOffice.inHouse.postCharge', 'Post Charge') }}</button>
+              <button type="button" class="secondary-btn" disabled>{{ t('frontOffice.inHouse.collectPayment', 'Collect Payment') }}</button>
+              <button type="button" class="secondary-btn" disabled>{{ t('frontOffice.bookingDetail.printStatement', 'Print Statement') }}</button>
             </div>
           }
 
           @if (activeTab === 'documents') {
-            <h2>Documents</h2>
+            <h2>{{ t('frontOffice.bookingDetail.tab.documents', 'Documents') }}</h2>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Type</th><th>Number</th><th>File</th><th>Verified</th><th>Status</th></tr></thead>
+                <thead><tr><th>{{ t('frontOffice.common.type', 'Type') }}</th><th>{{ t('frontOffice.common.number', 'Number') }}</th><th>{{ t('frontOffice.common.file', 'File') }}</th><th>{{ t('frontOffice.common.verified', 'Verified') }}</th><th>{{ t('frontOffice.common.status', 'Status') }}</th></tr></thead>
                 <tbody>
                   @for (document of detail.documents; track document.documentId) {
-                    <tr><td>{{ document.documentTypeName || '--' }}</td><td>{{ document.documentNumber || '--' }}</td><td>{{ document.fileName || document.fileUrl || '--' }}</td><td>{{ document.verified ? 'Yes' : 'No' }}</td><td>{{ document.status }}</td></tr>
+                    <tr><td>{{ document.documentTypeName || '--' }}</td><td>{{ document.documentNumber || '--' }}</td><td>{{ document.fileName || document.fileUrl || '--' }}</td><td>{{ yesNo(document.verified) }}</td><td>{{ document.status }}</td></tr>
                   }
                 </tbody>
               </table>
@@ -221,20 +222,20 @@ type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'paymen
           }
 
           @if (activeTab === 'notes') {
-            <h2>Notes & Requests</h2>
+            <h2>{{ t('frontOffice.bookingDetail.tab.notes', 'Notes & Requests') }}</h2>
             <dl class="wide-dl">
-              <div><dt>Special Request</dt><dd>{{ detail.booking.specialRequest || '--' }}</dd></div>
-              <div><dt>Internal Remarks</dt><dd>{{ detail.booking.remarks || '--' }}</dd></div>
-              <div><dt>Source Reference</dt><dd>{{ detail.booking.sourceReferenceNumber || '--' }}</dd></div>
-              <div><dt>Expected Arrival</dt><dd>{{ detail.booking.expectedArrivalTime || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.specialRequest', 'Special Request') }}</dt><dd>{{ detail.booking.specialRequest || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.internalRemarks', 'Internal Remarks') }}</dt><dd>{{ detail.booking.remarks || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.newReservation.sourceReferenceNumber', 'Source Reference') }}</dt><dd>{{ detail.booking.sourceReferenceNumber || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.expectedArrival', 'Expected Arrival') }}</dt><dd>{{ detail.booking.expectedArrivalTime || '--' }}</dd></div>
             </dl>
           }
 
           @if (activeTab === 'history') {
-            <h2>Status History</h2>
+            <h2>{{ t('frontOffice.bookingDetail.tab.history', 'Status History') }}</h2>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Old Status</th><th>New Status</th><th>Reason</th><th>Remarks</th><th>Changed By</th><th>Changed On</th><th>Source Action</th></tr></thead>
+                <thead><tr><th>{{ t('frontOffice.bookingDetail.oldStatus', 'Old Status') }}</th><th>{{ t('frontOffice.bookingDetail.newStatus', 'New Status') }}</th><th>{{ t('frontOffice.roomMove.reason', 'Reason') }}</th><th>{{ t('frontOffice.common.remarks', 'Remarks') }}</th><th>{{ t('frontOffice.bookingDetail.changedBy', 'Changed By') }}</th><th>{{ t('frontOffice.bookingDetail.changedOn', 'Changed On') }}</th><th>{{ t('frontOffice.bookingDetail.sourceAction', 'Source Action') }}</th></tr></thead>
                 <tbody>
                   @for (history of detail.statusHistory; track history.id) {
                     <tr><td>{{ history.oldStatus || '--' }}</td><td>{{ history.newStatus }}</td><td>{{ history.reason || '--' }}</td><td>{{ history.remarks || '--' }}</td><td>{{ history.changedBy || '--' }}</td><td>{{ history.changedOnUtc | date: 'dd-MMM-yyyy HH:mm' }}</td><td>{{ history.sourceAction || '--' }}</td></tr>
@@ -291,6 +292,7 @@ export class BookingDetailPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly bookingApi = inject(BookingOperationsService);
+  private readonly translations = inject(TranslationService);
 
   detail: BookingOperationsDetail | null = null;
   loading = true;
@@ -314,7 +316,7 @@ export class BookingDetailPageComponent implements OnInit {
   ngOnInit() {
     const bookingId = this.route.snapshot.paramMap.get('bookingId');
     if (!bookingId) {
-      this.errorMessage = 'Booking id is required.';
+      this.errorMessage = this.t('validation.bookingIdRequired', 'Booking id is required.');
       this.loading = false;
       return;
     }
@@ -348,7 +350,7 @@ export class BookingDetailPageComponent implements OnInit {
         this.loading = false;
       },
       error: error => {
-        this.errorMessage = apiMessage(error, 'Unable to load booking.');
+        this.errorMessage = apiMessage(error, this.t('frontOffice.bookingDetail.loadFailed', 'Unable to load booking.'));
         this.loading = false;
       },
     });
@@ -377,8 +379,30 @@ export class BookingDetailPageComponent implements OnInit {
     return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(value ?? 0);
   }
 
-  label(value?: string | null) {
-    return (value || '--').replace(/([a-z])([A-Z])/g, '$1 $2');
+  label(value?: string | null, group: 'booking' | 'payment' = 'booking') {
+    if (!value) {
+      return '--';
+    }
+    return this.t(`status.${group}.${enumKey(value)}`, value.replace(/([a-z])([A-Z])/g, '$1 $2'));
+  }
+
+  tabLabel(tab: { key: DetailTab; label: string }) {
+    return this.t(`frontOffice.bookingDetail.tab.${tab.key}`, tab.label);
+  }
+
+  bookingTypeText(value?: string | null) {
+    if (!value) {
+      return '--';
+    }
+    return this.t(`frontOffice.bookingType.${enumKey(value)}`, value.replace(/([a-z])([A-Z])/g, '$1 $2'));
+  }
+
+  yesNo(value: boolean) {
+    return value ? this.t('common.yes', 'Yes') : this.t('common.no', 'No');
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 
   fullName(first?: string | null, last?: string | null) {
@@ -398,4 +422,11 @@ function todayInput() {
   const month = `${now.getMonth() + 1}`.padStart(2, '0');
   const day = `${now.getDate()}`.padStart(2, '0');
   return `${now.getFullYear()}-${month}-${day}`;
+}
+
+function enumKey(value: string) {
+  return value
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/[^a-zA-Z0-9]+(.)/g, (_, char: string) => char.toUpperCase())
+    .replace(/^./, char => char.toLowerCase());
 }

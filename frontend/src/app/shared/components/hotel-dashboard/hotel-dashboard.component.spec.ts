@@ -3,8 +3,10 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
+import { LanguageService } from '../../../core/services/language.service';
 import { RateInventoryService } from '../../../core/services/rate-inventory.service';
 import { ReportsDashboardService } from '../../../core/services/reports-dashboard.service';
+import { TranslationService } from '../../../core/services/translation.service';
 import { HotelDashboardComponent } from './hotel-dashboard.component';
 
 describe('HotelDashboardComponent', () => {
@@ -75,6 +77,21 @@ async function createFixture(api: ReturnType<typeof reportsDashboardService>): P
         provide: RateInventoryService,
         useValue: {
           listHotels: vi.fn(() => of([{ id: 'hotel-1', code: 'SGH', name: 'Sunshine Grand Hotel', status: 'Active' }])),
+        },
+      },
+      {
+        provide: LanguageService,
+        useValue: {
+          currentLanguage: 'en-IN',
+        },
+      },
+      {
+        provide: TranslationService,
+        useValue: {
+          translateOrDefault: (_key: string, fallback: string, params?: Record<string, string | number>) =>
+            params
+              ? Object.entries(params).reduce((message, [name, replacement]) => message.replaceAll(`{${name}}`, String(replacement)), fallback)
+              : fallback,
         },
       },
       { provide: ReportsDashboardService, useValue: api },

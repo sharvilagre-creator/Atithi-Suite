@@ -1,17 +1,60 @@
 import { Component, inject, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { finalize } from 'rxjs/operators';
 import { AuthService } from '../../core/auth/auth.service';
-import { AuthFormComponent, type AuthFormValue } from '../../shared/components/auth-form/auth-form.component';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [AuthFormComponent],
+  imports: [FormsModule],
   template: `
     @if (message()) {
-      <p class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">{{ message() }}</p>
+      <p class="mb-4 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm font-semibold text-teal-800">{{ message() }}</p>
     }
-    <app-auth-form mode="login" (formSubmit)="submit($event)" />
+    @if (error()) {
+      <p class="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">{{ error() }}</p>
+    }
+    <form class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-900/10" (ngSubmit)="submit()">
+      <p class="text-sm font-bold uppercase text-teal-700">Customer login</p>
+      <h1 class="mt-2 text-3xl font-bold text-slate-950">Sign in with OTP</h1>
+      <p class="mt-2 text-sm leading-6 text-slate-600">Access saved bookings, invoices, receipts, and cancellation options.</p>
+
+      @if (step() === 'request') {
+        <label class="mt-6 block">
+          <span class="mb-1 block text-sm font-semibold text-slate-700">Email or mobile number</span>
+          <input
+            name="identifier"
+            type="text"
+            [(ngModel)]="identifier"
+            class="h-11 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-teal-600 focus:ring-4 focus:ring-teal-100"
+          />
+        </label>
+      } @else {
+        <label class="mt-6 block">
+          <span class="mb-1 block text-sm font-semibold text-slate-700">OTP</span>
+          <input
+            name="otp"
+            type="text"
+            inputmode="numeric"
+            [(ngModel)]="otp"
+            class="h-11 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-teal-600 focus:ring-4 focus:ring-teal-100"
+          />
+        </label>
+        <button type="button" class="mt-3 text-sm font-bold text-teal-700 hover:text-teal-900" (click)="step.set('request')">
+          Change email or mobile
+        </button>
+      }
+
+      <button
+        type="submit"
+        [disabled]="loading()"
+        class="mt-6 h-12 w-full rounded-lg bg-teal-600 px-5 text-sm font-bold text-white shadow-lg shadow-teal-700/20 transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:bg-slate-400 disabled:shadow-none"
+      >
+        {{ step() === 'request' ? (loading() ? 'Sending OTP...' : 'Send OTP') : (loading() ? 'Verifying...' : 'Verify OTP') }}
+      </button>
+    </form>
   `,
 })
 export class LoginComponent {
@@ -19,17 +62,78 @@ export class LoginComponent {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
-  readonly message = signal('Demo mode: use any valid email and an 8 character password.');
+  readonly message = signal('Use the email or mobile number linked to your booking.');
+  readonly error = signal('');
+  readonly loading = signal(false);
+  readonly step = signal<'request' | 'verify'>('request');
+  identifier = '';
+  otp = '';
+  private otpRequestId = '';
 
-  submit(value: AuthFormValue) {
-    this.auth.currentUser.set({
-      userId: 'customer-demo',
-      email: value.email,
-      name: value.email.split('@')[0] || 'Customer',
-      role: 'Customer',
-      accessToken: 'mock-token',
-    });
-    const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl') ?? '/bookings/my';
-    this.router.navigateByUrl(returnUrl);
+  submit() {
+    this.error.set('');
+
+    if (this.step() === 'request') {
+      this.requestOtp();
+      return;
+    }
+
+    this.verifyOtp();
+  }
+
+  private requestOtp() {
+    const identifier = this.identifier.trim();
+    if (!identifier) {
+      this.error.set('Enter your email or mobile number.');
+      return;
+    }
+
+    this.loading.set(true);
+    this.auth.requestCustomerOtp({
+      purpose: 'Login',
+      email: identifier.includes('@') ? identifier : undefined,
+      mobileNumber: identifier.includes('@') ? undefined : identifier,
+    })
+      .pipe(finalize(() => this.loading.set(false)))
+      .subscribe({
+        next: res => {
+          this.otpRequestId = res.otpRequestId;
+          this.step.set('verify');
+          this.message.set(res.developmentOtp ? `OTP sent. Development OTP: ${res.developmentOtp}` : 'OTP sent. Enter it to continue.');
+        },
+        error: err => this.error.set(this.getLoginErrorMessage(err)),
+      });
+  }
+
+  private verifyOtp() {
+    const otp = this.otp.trim();
+    if (!this.otpRequestId || !otp) {
+      this.error.set('Enter the OTP.');
+      return;
+    }
+
+    this.loading.set(true);
+    this.auth.verifyCustomerOtp({ otpRequestId: this.otpRequestId, otp })
+      .pipe(finalize(() => this.loading.set(false)))
+      .subscribe({
+        next: () => {
+          const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
+          this.router.navigateByUrl(returnUrl || this.auth.defaultAuthenticatedUrl());
+        },
+        error: err => this.error.set(this.getLoginErrorMessage(err)),
+      });
+  }
+
+  private getLoginErrorMessage(err: unknown) {
+    if (err instanceof HttpErrorResponse) {
+      if (err.status === 0) {
+        return 'Unable to reach the backend API. Start the API on http://localhost:5011 and try again.';
+      }
+
+      const apiError = typeof err.error?.error === 'string' ? err.error.error : null;
+      return apiError ?? 'Sign in failed. Please check your OTP and try again.';
+    }
+
+    return 'Sign in failed. Please try again.';
   }
 }

@@ -46,11 +46,11 @@ public sealed class HousekeepingRepository : IHousekeepingRepository
                 r.RoomId,
                 r.RoomNumber,
                 r.RoomTypeId,
-                ISNULL(rt.RoomTypeName, rt.Name) AS RoomTypeName,
+                COALESCE(NULLIF(rtt.RoomTypeName, N''), NULLIF(rt.RoomTypeName, N''), rt.Name) AS RoomTypeName,
                 r.BuildingId,
-                b.BuildingName,
+                COALESCE(NULLIF(buildingTranslation.TranslatedValue, N''), b.BuildingName) AS BuildingName,
                 r.FloorId,
-                f.FloorName,
+                COALESCE(NULLIF(floorTranslation.TranslatedValue, N''), f.FloorName) AS FloorName,
                 ISNULL(r.OccupancyStatus, 'Vacant') AS OccupancyStatus,
                 ISNULL(r.HousekeepingStatus, 'Clean') AS HousekeepingStatus,
                 ISNULL(r.MaintenanceStatus, 'None') AS MaintenanceStatus,
@@ -64,6 +64,19 @@ public sealed class HousekeepingRepository : IHousekeepingRepository
             INNER JOIN dbo.RoomTypes rt ON rt.RoomTypeId = r.RoomTypeId
             LEFT JOIN dbo.Buildings b ON b.Id = r.BuildingId
             LEFT JOIN dbo.Floors f ON f.Id = r.FloorId
+            LEFT JOIN dbo.RoomTypeTranslations rtt
+                ON rtt.RoomTypeId = r.RoomTypeId
+               AND rtt.LanguageCode = @LanguageCode
+            LEFT JOIN dbo.EntityTranslations buildingTranslation
+                ON buildingTranslation.EntityType = N'Buildings'
+               AND buildingTranslation.EntityId = CONVERT(NVARCHAR(100), b.Id)
+               AND buildingTranslation.FieldName = N'BuildingName'
+               AND buildingTranslation.LanguageCode = @LanguageCode
+            LEFT JOIN dbo.EntityTranslations floorTranslation
+                ON floorTranslation.EntityType = N'Floors'
+               AND floorTranslation.EntityId = CONVERT(NVARCHAR(100), f.Id)
+               AND floorTranslation.FieldName = N'FloorName'
+               AND floorTranslation.LanguageCode = @LanguageCode
             OUTER APPLY ({CurrentTaskApplySql("r.RoomId")}) currentTask
             WHERE {string.Join(" AND ", where)}
             ORDER BY r.Floor, r.RoomNumber;
@@ -151,13 +164,21 @@ public sealed class HousekeepingRepository : IHousekeepingRepository
                     t.Remarks,
                     t.RowVersion,
                     r.RoomNumber,
-                    ISNULL(rt.RoomTypeName, rt.Name) AS RoomTypeName,
-                    f.FloorName,
+                    COALESCE(NULLIF(rtt.RoomTypeName, N''), NULLIF(rt.RoomTypeName, N''), rt.Name) AS RoomTypeName,
+                    COALESCE(NULLIF(floorTranslation.TranslatedValue, N''), f.FloorName) AS FloorName,
                     COUNT(1) OVER() AS TotalCount
                 FROM dbo.HousekeepingTasks t
                 INNER JOIN dbo.Rooms r ON r.RoomId = t.RoomId
                 INNER JOIN dbo.RoomTypes rt ON rt.RoomTypeId = r.RoomTypeId
                 LEFT JOIN dbo.Floors f ON f.Id = r.FloorId
+                LEFT JOIN dbo.RoomTypeTranslations rtt
+                    ON rtt.RoomTypeId = r.RoomTypeId
+                   AND rtt.LanguageCode = @LanguageCode
+                LEFT JOIN dbo.EntityTranslations floorTranslation
+                    ON floorTranslation.EntityType = N'Floors'
+                   AND floorTranslation.EntityId = CONVERT(NVARCHAR(100), f.Id)
+                   AND floorTranslation.FieldName = N'FloorName'
+                   AND floorTranslation.LanguageCode = @LanguageCode
                 LEFT JOIN dbo.Users u ON u.UserId = t.AssignedTo
                 WHERE {string.Join(" AND ", where)}
             )
@@ -233,7 +254,7 @@ public sealed class HousekeepingRepository : IHousekeepingRepository
                 transaction,
                 cancellationToken: cancellationToken));
 
-            var result = await LoadTaskAsync(connection, transaction, taskId, cancellationToken);
+            var result = await LoadTaskAsync(connection, transaction, taskId, command.LanguageCode, cancellationToken);
             transaction.Commit();
             return result;
         }
@@ -289,7 +310,7 @@ public sealed class HousekeepingRepository : IHousekeepingRepository
                 transaction,
                 cancellationToken: cancellationToken));
 
-            var result = await LoadTaskAsync(connection, transaction, command.TaskId, cancellationToken);
+            var result = await LoadTaskAsync(connection, transaction, command.TaskId, command.LanguageCode, cancellationToken);
             transaction.Commit();
             return result;
         }
@@ -360,7 +381,7 @@ public sealed class HousekeepingRepository : IHousekeepingRepository
                 await InsertReCleaningTaskAsync(connection, transaction, task, command, cancellationToken);
             }
 
-            var result = await LoadTaskAsync(connection, transaction, command.TaskId, cancellationToken);
+            var result = await LoadTaskAsync(connection, transaction, command.TaskId, command.LanguageCode, cancellationToken);
             transaction.Commit();
             return result;
         }
@@ -403,7 +424,7 @@ public sealed class HousekeepingRepository : IHousekeepingRepository
                 transaction,
                 cancellationToken: cancellationToken));
 
-            var result = await LoadTaskAsync(connection, transaction, command.TaskId, cancellationToken);
+            var result = await LoadTaskAsync(connection, transaction, command.TaskId, command.LanguageCode, cancellationToken);
             transaction.Commit();
             return result;
         }
@@ -476,7 +497,7 @@ public sealed class HousekeepingRepository : IHousekeepingRepository
 
             await InsertHistoryAsync(connection, transaction, task.HotelId, task.RoomId, "HousekeepingStatus", oldHousekeepingStatus, nextHousekeepingStatus, reason, command.Remarks, "HousekeepingTask", task.Id, command.ActorUserId, cancellationToken);
 
-            var result = await LoadTaskAsync(connection, transaction, command.TaskId, cancellationToken);
+            var result = await LoadTaskAsync(connection, transaction, command.TaskId, command.LanguageCode, cancellationToken);
             transaction.Commit();
             return result;
         }
@@ -513,7 +534,7 @@ public sealed class HousekeepingRepository : IHousekeepingRepository
             transaction,
             cancellationToken: cancellationToken));
 
-    private static async Task<HousekeepingTaskResult?> LoadTaskAsync(IDbConnection connection, IDbTransaction? transaction, Guid taskId, CancellationToken cancellationToken)
+    private static async Task<HousekeepingTaskResult?> LoadTaskAsync(IDbConnection connection, IDbTransaction? transaction, Guid taskId, string languageCode, CancellationToken cancellationToken)
     {
         var row = await connection.QuerySingleOrDefaultAsync<HousekeepingTaskSqlRow>(new CommandDefinition(
             """
@@ -538,17 +559,25 @@ public sealed class HousekeepingRepository : IHousekeepingRepository
                 t.Remarks,
                 t.RowVersion,
                 r.RoomNumber,
-                ISNULL(rt.RoomTypeName, rt.Name) AS RoomTypeName,
-                f.FloorName,
+                COALESCE(NULLIF(rtt.RoomTypeName, N''), NULLIF(rt.RoomTypeName, N''), rt.Name) AS RoomTypeName,
+                COALESCE(NULLIF(floorTranslation.TranslatedValue, N''), f.FloorName) AS FloorName,
                 1 AS TotalCount
             FROM dbo.HousekeepingTasks t
             INNER JOIN dbo.Rooms r ON r.RoomId = t.RoomId
             INNER JOIN dbo.RoomTypes rt ON rt.RoomTypeId = r.RoomTypeId
             LEFT JOIN dbo.Floors f ON f.Id = r.FloorId
+            LEFT JOIN dbo.RoomTypeTranslations rtt
+                ON rtt.RoomTypeId = r.RoomTypeId
+               AND rtt.LanguageCode = @LanguageCode
+            LEFT JOIN dbo.EntityTranslations floorTranslation
+                ON floorTranslation.EntityType = N'Floors'
+               AND floorTranslation.EntityId = CONVERT(NVARCHAR(100), f.Id)
+               AND floorTranslation.FieldName = N'FloorName'
+               AND floorTranslation.LanguageCode = @LanguageCode
             LEFT JOIN dbo.Users u ON u.UserId = t.AssignedTo
             WHERE t.Id = @TaskId;
             """,
-            new { TaskId = taskId },
+            new { TaskId = taskId, LanguageCode = languageCode },
             transaction,
             cancellationToken: cancellationToken));
 

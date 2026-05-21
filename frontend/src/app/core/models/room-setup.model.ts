@@ -80,7 +80,17 @@ export interface BuildingSelector {
   hotelId: string;
   buildingCode: string;
   buildingName: string;
+  description?: string | null;
+  displayOrder: number;
   status: string;
+}
+
+export interface UpsertBuildingRequest {
+  buildingCode: string;
+  buildingName: string;
+  description?: string | null;
+  displayOrder: number;
+  status?: string | null;
 }
 
 export interface FloorMaster {
@@ -195,4 +205,64 @@ export interface UpsertRoomMasterRequest {
   isFeatured: boolean;
   displayOrder: number;
   remarks?: string | null;
+}
+
+export interface BulkRoomCreateRequest {
+  hotelId?: string | null;
+  buildingId: number;
+  floorId: number;
+  roomTypeId: string;
+  bedTypeId?: number | null;
+  roomViewTypeId?: number | null;
+  roomNumberPrefix?: string | null;
+  roomNumberSuffix?: string | null;
+  startNumber: number;
+  endNumber: number;
+  numberPadding: number;
+  roomNamePrefix?: string | null;
+  roomDisplayNamePrefix?: string | null;
+  roomDescription?: string | null;
+  phoneExtensionPrefix?: string | null;
+  keyCardPrefix?: string | null;
+  areaSqFt?: number | null;
+  areaSqMtr?: number | null;
+  smokingAllowed: boolean;
+  extraBedAllowed: boolean;
+  maxExtraBeds: number;
+  occupancyStatus: string;
+  housekeepingStatus: string;
+  maintenanceStatus: string;
+  operationalStatus: string;
+  isAvailableForBooking: boolean;
+  isFeatured: boolean;
+  displayOrderStart: number;
+  remarks?: string | null;
+}
+
+export interface BulkRoomCreateResult {
+  requestedCount: number;
+  createdCount: number;
+  skippedCount: number;
+  createdRooms: Array<{ roomId: string; roomNumber: string }>;
+  skippedRooms: Array<{ roomNumber: string; reason: string }>;
+}
+
+export interface RoomStatusUpdateRequest {
+  hotelId?: string | null;
+  roomIds: string[];
+  occupancyStatus?: string | null;
+  housekeepingStatus?: string | null;
+  maintenanceStatus?: string | null;
+  operationalStatus?: string | null;
+  isAvailableForBooking?: boolean | null;
+  reason?: string | null;
+  overrideAllowed: boolean;
+}
+
+export interface RoomStatusUpdateResult {
+  requestedCount: number;
+  updatedCount: number;
+  skippedCount: number;
+  updatedRooms: Array<{ roomId: string; roomNumber: string }>;
+  skippedRooms: Array<{ roomId?: string | null; roomNumber: string; reason: string }>;
 }

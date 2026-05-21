@@ -8,30 +8,32 @@ import type { RoomMaster } from '../../core/models/room-setup.model';
 import { HotelPropertyService } from '../../core/services/hotel-property.service';
 import { HousekeepingMaintenanceService } from '../../core/services/housekeeping-maintenance.service';
 import { RoomApiService } from '../../core/services/room-api.service';
+import { TranslationService } from '../../core/services/translation.service';
+import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 
 @Component({
   selector: 'app-out-of-service-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe],
   template: `
     <section class="hm-page">
       <header class="hm-heading">
         <section>
-          <p>Housekeeping & Maintenance</p>
-          <h1>Out of Service</h1>
+          <p>{{ 'housekeeping.module' | t }}</p>
+          <h1>{{ 'housekeeping.blocks.title' | t }}</h1>
           <span>{{ selectedHotelName }} | {{ selectedRoomLabel }} | {{ selectedFilterLabel }}</span>
         </section>
-        <section class="hm-heading-metrics" aria-label="Room block metrics">
+        <section class="hm-heading-metrics" [attr.aria-label]="'housekeeping.blocks.metrics' | t">
           <article>
-            <span>Active Blocks</span>
+            <span>{{ 'housekeeping.activeBlocks' | t }}</span>
             <strong>{{ activeBlockCount }}</strong>
           </article>
           <article>
-            <span>Current Blocks</span>
+            <span>{{ 'housekeeping.currentBlocks' | t }}</span>
             <strong>{{ currentBlockCount }}</strong>
           </article>
           <article>
-            <span>Out Of Order</span>
+            <span>{{ 'housekeeping.blockType.OutOfOrder' | t }}</span>
             <strong>{{ outOfOrderCount }}</strong>
           </article>
         </section>
@@ -43,54 +45,54 @@ import { RoomApiService } from '../../core/services/room-api.service';
 
       <header class="hm-toolbar">
         <label>
-          <span>Hotel</span>
+          <span>{{ 'master.hotel' | t }}</span>
           <select [ngModel]="hotelId" (ngModelChange)="changeHotel($event)">
-            <option value="">Select Hotel</option>
+            <option value="">{{ 'master.selectHotel' | t }}</option>
             @for (hotel of hotels; track hotel.hotelId) {
               <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
             }
           </select>
         </label>
         <label>
-          <span>Room</span>
+          <span>{{ 'housekeeping.room' | t }}</span>
           <select [(ngModel)]="roomIdFilter">
-            <option value="">All Rooms</option>
+            <option value="">{{ 'housekeeping.allRooms' | t }}</option>
             @for (room of rooms; track room.roomId) {
               <option [value]="room.roomId">{{ room.roomNumber }} - {{ room.roomTypeName }}</option>
             }
           </select>
         </label>
         <label>
-          <span>Block Type</span>
+          <span>{{ 'housekeeping.blockType' | t }}</span>
           <select [(ngModel)]="blockType">
-            <option value="">All</option>
+            <option value="">{{ 'common.all' | t }}</option>
             @for (type of blockTypes; track type) { <option [value]="type">{{ blockTypeLabel(type) }}</option> }
           </select>
         </label>
         <label>
-          <span>Status</span>
+          <span>{{ 'common.status' | t }}</span>
           <select [(ngModel)]="blockStatus">
-            <option value="">All</option>
-            @for (status of blockStatuses; track status) { <option [value]="status">{{ status }}</option> }
+            <option value="">{{ 'common.all' | t }}</option>
+            @for (status of blockStatuses; track status) { <option [value]="status">{{ blockStatusLabel(status) }}</option> }
           </select>
         </label>
         <label>
-          <span>From</span>
+          <span>{{ 'common.from' | t }}</span>
           <input type="date" [(ngModel)]="fromDate" />
         </label>
         <label>
-          <span>To</span>
+          <span>{{ 'common.to' | t }}</span>
           <input type="date" [(ngModel)]="toDate" />
         </label>
         <button class="hm-primary" type="button" (click)="load()" [disabled]="!hotelId || loading">
-          {{ loading ? 'Searching' : 'Search' }}
+          {{ loading ? ('common.searching' | t) : ('common.search' | t) }}
         </button>
       </header>
 
       <section class="hm-summary">
-        @for (card of blockCards; track card.label) {
+        @for (card of blockCards; track card.labelKey) {
           <article [ngClass]="card.tone">
-            <span>{{ card.label }}</span>
+            <span>{{ card.labelKey | t }}</span>
             <strong>{{ card.value }}</strong>
           </article>
         }
@@ -99,44 +101,44 @@ import { RoomApiService } from '../../core/services/room-api.service';
       <section class="hm-create-panel">
         <header>
           <section>
-            <h2>Block Room</h2>
-            <span>Dates use checkout logic: from inclusive, to exclusive</span>
+            <h2>{{ 'housekeeping.blocks.blockRoom' | t }}</h2>
+            <span>{{ 'housekeeping.blocks.dateRule' | t }}</span>
           </section>
           <button class="hm-primary" type="button" (click)="create()" [disabled]="!hotelId || !form.roomId || !form.reason">
-            Block Room
+            {{ 'housekeeping.blocks.blockRoom' | t }}
           </button>
         </header>
         <section class="hm-form">
           <label>
-            <span>Room</span>
+            <span>{{ 'housekeeping.room' | t }}</span>
             <select [(ngModel)]="form.roomId">
-              <option value="">Select Room</option>
+              <option value="">{{ 'housekeeping.selectRoom' | t }}</option>
               @for (room of rooms; track room.roomId) {
                 <option [value]="room.roomId">{{ room.roomNumber }} - {{ room.roomTypeName }}</option>
               }
             </select>
           </label>
           <label>
-            <span>Block Type</span>
+            <span>{{ 'housekeeping.blockType' | t }}</span>
             <select [(ngModel)]="form.blockType">
               @for (type of blockTypes; track type) { <option [value]="type">{{ blockTypeLabel(type) }}</option> }
             </select>
           </label>
           <label>
-            <span>Reason</span>
-            <input [(ngModel)]="form.reason" placeholder="AC repair, renovation, pest control" />
+            <span>{{ 'housekeeping.reason' | t }}</span>
+            <input [(ngModel)]="form.reason" [placeholder]="'housekeeping.reasonPlaceholder' | t" />
           </label>
           <label>
-            <span>From</span>
+            <span>{{ 'common.from' | t }}</span>
             <input type="date" [(ngModel)]="form.fromDate" />
           </label>
           <label>
-            <span>To</span>
+            <span>{{ 'common.to' | t }}</span>
             <input type="date" [(ngModel)]="form.toDate" />
           </label>
           <label class="hm-description">
-            <span>Description</span>
-            <textarea rows="3" [(ngModel)]="form.description" placeholder="Additional notes for operations"></textarea>
+            <span>{{ 'common.description' | t }}</span>
+            <textarea rows="3" [(ngModel)]="form.description" [placeholder]="'housekeeping.additionalNotes' | t"></textarea>
           </label>
         </section>
       </section>
@@ -144,13 +146,13 @@ import { RoomApiService } from '../../core/services/room-api.service';
       <section class="hm-board">
         <header>
           <section>
-            <h2>Room Block Register</h2>
+            <h2>{{ 'housekeeping.blocks.register' | t }}</h2>
             <span>{{ selectedFilterLabel }}</span>
           </section>
           <section class="hm-board-links">
-            <a [routerLink]="['/admin/housekeeping-maintenance/dashboard']" [queryParams]="{ hotelId: hotelId }">Dashboard</a>
-            <a [routerLink]="['/admin/housekeeping-maintenance/room-status-board']" [queryParams]="{ hotelId: hotelId, roomId: roomIdFilter }">Board</a>
-            <a [routerLink]="['/admin/housekeeping-maintenance/maintenance-requests']" [queryParams]="{ hotelId: hotelId, roomId: roomIdFilter }">Requests</a>
+            <a [routerLink]="['/admin/housekeeping-maintenance/dashboard']" [queryParams]="{ hotelId: hotelId }">{{ 'housekeeping.dashboard.shortTitle' | t }}</a>
+            <a [routerLink]="['/admin/housekeeping-maintenance/room-status-board']" [queryParams]="{ hotelId: hotelId, roomId: roomIdFilter }">{{ 'housekeeping.board.shortTitle' | t }}</a>
+            <a [routerLink]="['/admin/housekeeping-maintenance/maintenance-requests']" [queryParams]="{ hotelId: hotelId, roomId: roomIdFilter }">{{ 'housekeeping.requests.shortTitle' | t }}</a>
           </section>
         </header>
 
@@ -158,14 +160,14 @@ import { RoomApiService } from '../../core/services/room-api.service';
           <table>
             <thead>
               <tr>
-                <th>Room</th>
-                <th>Type</th>
-                <th>Reason</th>
-                <th>Dates</th>
-                <th>Nights</th>
-                <th>Status</th>
-                <th>Released</th>
-                <th>Actions</th>
+                <th>{{ 'housekeeping.room' | t }}</th>
+                <th>{{ 'housekeeping.type' | t }}</th>
+                <th>{{ 'housekeeping.reason' | t }}</th>
+                <th>{{ 'housekeeping.dates' | t }}</th>
+                <th>{{ 'housekeeping.nights' | t }}</th>
+                <th>{{ 'common.status' | t }}</th>
+                <th>{{ 'housekeeping.released' | t }}</th>
+                <th>{{ 'common.actions' | t }}</th>
               </tr>
             </thead>
             <tbody>
@@ -174,17 +176,17 @@ import { RoomApiService } from '../../core/services/room-api.service';
                   <td><strong class="hm-room-number">{{ block.roomNumber }}</strong><span>{{ block.roomTypeName }}</span></td>
                   <td><span class="hm-type" [ngClass]="typeClass(block.blockType)">{{ blockTypeLabel(block.blockType) }}</span></td>
                   <td><strong>{{ block.reason }}</strong><span>{{ block.description || '--' }}</span></td>
-                  <td>{{ block.fromDate }}<span>to {{ block.toDate }}</span></td>
+                  <td>{{ block.fromDate }}<span>{{ 'common.to' | t }} {{ block.toDate }}</span></td>
                   <td>{{ blockedNights(block) }}</td>
-                  <td><span class="hm-pill" [ngClass]="statusClass(block.blockStatus)">{{ block.blockStatus }}</span></td>
+                  <td><span class="hm-pill" [ngClass]="statusClass(block.blockStatus)">{{ blockStatusLabel(block.blockStatus) }}</span></td>
                   <td>{{ block.releasedOnUtc ? (block.releasedOnUtc | date: 'short') : '--' }}</td>
                   <td class="hm-actions">
-                    <button type="button" (click)="release(block)" [disabled]="block.blockStatus !== 'Active'">Release</button>
-                    <button type="button" (click)="cancel(block)" [disabled]="block.blockStatus !== 'Active'">Cancel</button>
+                    <button type="button" (click)="release(block)" [disabled]="block.blockStatus !== 'Active'">{{ 'housekeeping.release' | t }}</button>
+                    <button type="button" (click)="cancel(block)" [disabled]="block.blockStatus !== 'Active'">{{ 'common.cancel' | t }}</button>
                   </td>
                 </tr>
               } @empty {
-                <tr><td colspan="8" class="hm-empty">{{ loading ? 'Loading blocks...' : 'No room blocks found.' }}</td></tr>
+                <tr><td colspan="8" class="hm-empty">{{ loading ? ('housekeeping.loadingBlocks' | t) : ('housekeeping.noRoomBlocksFound' | t) }}</td></tr>
               }
             </tbody>
           </table>
@@ -198,28 +200,28 @@ import { RoomApiService } from '../../core/services/room-api.service';
                   <strong>{{ block.roomNumber }}</strong>
                   <span>{{ block.roomTypeName }} | {{ block.reason }}</span>
                 </section>
-                <span class="hm-pill" [ngClass]="statusClass(block.blockStatus)">{{ block.blockStatus }}</span>
+                <span class="hm-pill" [ngClass]="statusClass(block.blockStatus)">{{ blockStatusLabel(block.blockStatus) }}</span>
               </header>
               <section class="hm-card-status">
                 <span class="hm-type" [ngClass]="typeClass(block.blockType)">{{ blockTypeLabel(block.blockType) }}</span>
-                <span>{{ blockedNights(block) }} nights</span>
+                <span>{{ 'housekeeping.nightsCount' | t:{ count: blockedNights(block) } }}</span>
               </section>
-              <p>{{ block.description || 'No additional description' }}</p>
+              <p>{{ block.description || ('housekeeping.noAdditionalDescription' | t) }}</p>
               <section class="hm-card-detail">
-                <span>From</span>
+                <span>{{ 'common.from' | t }}</span>
                 <strong>{{ block.fromDate }}</strong>
-                <span>To</span>
+                <span>{{ 'common.to' | t }}</span>
                 <strong>{{ block.toDate }}</strong>
-                <span>Released</span>
+                <span>{{ 'housekeeping.released' | t }}</span>
                 <strong>{{ block.releasedOnUtc ? (block.releasedOnUtc | date: 'short') : '--' }}</strong>
               </section>
               <footer class="hm-actions">
-                <button type="button" (click)="release(block)" [disabled]="block.blockStatus !== 'Active'">Release</button>
-                <button type="button" (click)="cancel(block)" [disabled]="block.blockStatus !== 'Active'">Cancel</button>
+                <button type="button" (click)="release(block)" [disabled]="block.blockStatus !== 'Active'">{{ 'housekeeping.release' | t }}</button>
+                <button type="button" (click)="cancel(block)" [disabled]="block.blockStatus !== 'Active'">{{ 'common.cancel' | t }}</button>
               </footer>
             </article>
           } @empty {
-            <section class="hm-empty">{{ loading ? 'Loading blocks...' : 'No room blocks found.' }}</section>
+            <section class="hm-empty">{{ loading ? ('housekeeping.loadingBlocks' | t) : ('housekeeping.noRoomBlocksFound' | t) }}</section>
           }
         </section>
       </section>
@@ -338,6 +340,7 @@ export class OutOfServicePageComponent implements OnInit {
   private readonly roomApi = inject(RoomApiService);
   private readonly service = inject(HousekeepingMaintenanceService);
   private readonly route = inject(ActivatedRoute);
+  private readonly translations = inject(TranslationService);
   readonly blockTypes = ROOM_BLOCK_TYPES;
   readonly blockStatuses = ROOM_BLOCK_STATUSES;
   hotels: HotelPropertyListItem[] = [];
@@ -362,12 +365,12 @@ export class OutOfServicePageComponent implements OnInit {
   };
 
   get selectedHotelName() {
-    return this.hotels.find(hotel => hotel.hotelId === this.hotelId)?.hotelName ?? 'Select a hotel';
+    return this.hotels.find(hotel => hotel.hotelId === this.hotelId)?.hotelName ?? this.t('master.selectHotel', 'Select Hotel');
   }
 
   get selectedRoomLabel() {
     const room = this.rooms.find(item => item.roomId === this.roomIdFilter);
-    return room ? `${room.roomNumber} - ${room.roomTypeName}` : 'All rooms';
+    return room ? `${room.roomNumber} - ${room.roomTypeName}` : this.t('housekeeping.allRooms', 'All Rooms');
   }
 
   get activeBlockCount() {
@@ -397,24 +400,24 @@ export class OutOfServicePageComponent implements OnInit {
 
   get blockCards() {
     return [
-      { label: 'Active Blocks', value: this.activeBlockCount, tone: 'active' },
-      { label: 'Current Blocks', value: this.currentBlockCount, tone: 'current' },
-      { label: 'Out Of Service', value: this.outOfServiceCount, tone: 'service' },
-      { label: 'Out Of Order', value: this.outOfOrderCount, tone: 'order' },
-      { label: 'Released', value: this.releasedCount, tone: 'released' },
-      { label: 'Blocked Nights', value: this.blockedNightCount, tone: 'nights' },
+      { labelKey: 'housekeeping.activeBlocks', value: this.activeBlockCount, tone: 'active' },
+      { labelKey: 'housekeeping.currentBlocks', value: this.currentBlockCount, tone: 'current' },
+      { labelKey: 'housekeeping.blockType.OutOfService', value: this.outOfServiceCount, tone: 'service' },
+      { labelKey: 'housekeeping.blockType.OutOfOrder', value: this.outOfOrderCount, tone: 'order' },
+      { labelKey: 'housekeeping.released', value: this.releasedCount, tone: 'released' },
+      { labelKey: 'housekeeping.blockedNights', value: this.blockedNightCount, tone: 'nights' },
     ];
   }
 
   get selectedFilterLabel() {
     const filters = [
-      this.roomIdFilter && `Room: ${this.selectedRoomLabel}`,
-      this.blockType && `Type: ${this.blockTypeLabel(this.blockType)}`,
-      this.blockStatus && `Status: ${this.blockStatus}`,
-      this.fromDate && `From: ${this.fromDate}`,
-      this.toDate && `To: ${this.toDate}`,
+      this.roomIdFilter && `${this.t('housekeeping.room', 'Room')}: ${this.selectedRoomLabel}`,
+      this.blockType && `${this.t('housekeeping.type', 'Type')}: ${this.blockTypeLabel(this.blockType)}`,
+      this.blockStatus && `${this.t('common.status', 'Status')}: ${this.blockStatusLabel(this.blockStatus)}`,
+      this.fromDate && `${this.t('common.from', 'From')}: ${this.fromDate}`,
+      this.toDate && `${this.t('common.to', 'To')}: ${this.toDate}`,
     ].filter(Boolean);
-    return filters.length ? filters.join(' | ') : 'All room blocks';
+    return filters.length ? filters.join(' | ') : this.t('housekeeping.allRoomBlocks', 'All room blocks');
   }
 
   ngOnInit() {
@@ -445,7 +448,7 @@ export class OutOfServicePageComponent implements OnInit {
         if (this.hotelId) this.loadRooms(true);
       },
       error: () => {
-        this.errorMessage = 'Unable to load hotels.';
+        this.errorMessage = this.t('housekeeping.error.loadHotels', 'Unable to load hotels.');
       },
     });
   }
@@ -459,7 +462,7 @@ export class OutOfServicePageComponent implements OnInit {
         if (loadBlocks) this.load();
       },
       error: () => {
-        this.errorMessage = 'Unable to load rooms.';
+        this.errorMessage = this.t('housekeeping.error.loadRooms', 'Unable to load rooms.');
       },
     });
   }
@@ -480,25 +483,25 @@ export class OutOfServicePageComponent implements OnInit {
       toDate: this.toDate,
     }).subscribe({
       next: response => { this.rows = response.items ?? []; this.loading = false; },
-      error: () => { this.errorMessage = 'Unable to load room blocks.'; this.loading = false; },
+      error: () => { this.errorMessage = this.t('housekeeping.error.loadBlocks', 'Unable to load room blocks.'); this.loading = false; },
     });
   }
 
   create() {
     if (this.form.toDate <= this.form.fromDate) {
-      this.errorMessage = 'To date must be after from date.';
+      this.errorMessage = this.t('housekeeping.validation.toDateAfterFromDate', 'To date must be after from date.');
       return;
     }
     this.service.createRoomBlock(this.form.roomId, { hotelId: this.hotelId, ...this.form }).subscribe(() => this.load());
   }
 
   release(block: RoomMaintenanceBlock) {
-    const releaseRemarks = window.prompt('Release remarks', block.releaseRemarks || '');
+    const releaseRemarks = window.prompt(this.t('housekeeping.prompt.releaseRemarks', 'Release remarks'), block.releaseRemarks || '');
     this.service.releaseRoomBlock(block.id, { blockRowVersion: block.rowVersion, releaseRemarks }).subscribe(() => this.load());
   }
 
   cancel(block: RoomMaintenanceBlock) {
-    const remarks = window.prompt('Cancel remarks', '');
+    const remarks = window.prompt(this.t('housekeeping.prompt.cancelRemarks', 'Cancel remarks'), '');
     this.service.cancelRoomBlock(block.id, { blockRowVersion: block.rowVersion, remarks }).subscribe(() => this.load());
   }
 
@@ -509,7 +512,11 @@ export class OutOfServicePageComponent implements OnInit {
   }
 
   blockTypeLabel(type: string) {
-    return type.replace(/([a-z])([A-Z])/g, '$1 $2');
+    return this.t(`housekeeping.blockType.${type}`, this.splitEnumLabel(type));
+  }
+
+  blockStatusLabel(status: string) {
+    return this.t(`housekeeping.blockStatus.${status}`, this.splitEnumLabel(status));
   }
 
   statusClass(status: string) {
@@ -518,5 +525,13 @@ export class OutOfServicePageComponent implements OnInit {
 
   typeClass(type: string) {
     return type.toLowerCase().replace(/[^a-z0-9]/g, '');
+  }
+
+  private splitEnumLabel(value: string) {
+    return value.replace(/([a-z])([A-Z])/g, '$1 $2');
+  }
+
+  private t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 }

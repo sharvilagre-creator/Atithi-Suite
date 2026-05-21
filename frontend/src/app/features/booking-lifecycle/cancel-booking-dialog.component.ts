@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import type { BookingOperationsDetail } from '../../core/models/booking-operations.model';
 import type { CancellationQuoteResponse } from '../../core/models/booking-lifecycle.model';
 import { BookingLifecycleService } from '../../core/services/booking-lifecycle.service';
+import { TranslationService } from '../../core/services/translation.service';
 
 @Component({
   selector: 'app-cancel-booking-dialog',
@@ -13,39 +14,39 @@ import { BookingLifecycleService } from '../../core/services/booking-lifecycle.s
     <section class="modal-backdrop" role="presentation">
       <form class="modal-panel" (ngSubmit)="confirm()">
         <header>
-          <h2>Cancel Booking</h2>
-          <button type="button" class="icon-btn" (click)="close.emit()" aria-label="Close">x</button>
+          <h2>{{ t('frontOffice.bookingDetail.cancelBooking', 'Cancel Booking') }}</h2>
+          <button type="button" class="icon-btn" (click)="close.emit()" [attr.aria-label]="t('frontOffice.common.close', 'Close')">x</button>
         </header>
 
         @if (booking) {
           <dl>
-            <div><dt>Booking Number</dt><dd>{{ booking.booking.bookingNumber }}</dd></div>
-            <div><dt>Guest</dt><dd>{{ booking.booking.primaryGuestName || '--' }}</dd></div>
-            <div><dt>Check-in</dt><dd>{{ booking.booking.checkInDate }}</dd></div>
-            <div><dt>Checkout</dt><dd>{{ booking.booking.checkoutDate }}</dd></div>
-            <div><dt>Booking Status</dt><dd>{{ label(booking.booking.bookingStatus) }}</dd></div>
-            <div><dt>Payment Status</dt><dd>{{ label(booking.booking.paymentStatus) }}</dd></div>
-            <div><dt>Paid Amount</dt><dd>{{ money(booking.booking.paidAmount) }}</dd></div>
+            <div><dt>{{ t('frontOffice.common.bookingNumber', 'Booking Number') }}</dt><dd>{{ booking.booking.bookingNumber }}</dd></div>
+            <div><dt>{{ t('frontOffice.common.guest', 'Guest') }}</dt><dd>{{ booking.booking.primaryGuestName || '--' }}</dd></div>
+            <div><dt>{{ t('frontOffice.common.checkIn', 'Check-in') }}</dt><dd>{{ booking.booking.checkInDate }}</dd></div>
+            <div><dt>{{ t('frontOffice.common.checkout', 'Checkout') }}</dt><dd>{{ booking.booking.checkoutDate }}</dd></div>
+            <div><dt>{{ t('frontOffice.common.bookingStatus', 'Booking Status') }}</dt><dd>{{ label(booking.booking.bookingStatus, 'booking') }}</dd></div>
+            <div><dt>{{ t('payment.status', 'Payment Status') }}</dt><dd>{{ label(booking.booking.paymentStatus, 'payment') }}</dd></div>
+            <div><dt>{{ t('frontOffice.common.paidAmount', 'Paid Amount') }}</dt><dd>{{ money(booking.booking.paidAmount) }}</dd></div>
           </dl>
 
           <label>
-            <span>Cancellation Reason *</span>
+            <span>{{ t('frontOffice.lifecycle.cancellationReason', 'Cancellation Reason') }} *</span>
             <input [(ngModel)]="reason" name="reason" required maxlength="250" />
           </label>
           <label>
-            <span>Remarks</span>
+            <span>{{ t('frontOffice.common.remarks', 'Remarks') }}</span>
             <textarea [(ngModel)]="remarks" name="remarks" rows="3" maxlength="500"></textarea>
           </label>
 
           @if (quote) {
             <section class="quote-grid">
-              <div><span>Cancellation Policy</span><strong>{{ quote.policyName }}</strong></div>
-              <div><span>Grand Total</span><strong>{{ money(quote.grandTotalAmount) }}</strong></div>
-              <div><span>Paid Amount</span><strong>{{ money(quote.paidAmount) }}</strong></div>
-              <div><span>Cancellation Charge</span><strong>{{ money(quote.cancellationCharge) }}</strong></div>
-              <div><span>Refund Due</span><strong>{{ money(quote.refundDueAmount) }}</strong></div>
-              <div><span>Balance to Collect</span><strong>{{ money(quote.balanceToCollect) }}</strong></div>
-              <div><span>Inventory Release</span><strong>{{ quote.inventoryWillBeReleased ? 'Yes' : 'No' }}</strong></div>
+              <div><span>{{ t('frontOffice.common.cancellationPolicy', 'Cancellation Policy') }}</span><strong>{{ quote.policyName }}</strong></div>
+              <div><span>{{ t('frontOffice.common.grandTotal', 'Grand Total') }}</span><strong>{{ money(quote.grandTotalAmount) }}</strong></div>
+              <div><span>{{ t('frontOffice.common.paidAmount', 'Paid Amount') }}</span><strong>{{ money(quote.paidAmount) }}</strong></div>
+              <div><span>{{ t('frontOffice.lifecycle.cancellationCharge', 'Cancellation Charge') }}</span><strong>{{ money(quote.cancellationCharge) }}</strong></div>
+              <div><span>{{ t('frontOffice.noShowPending.refundDue', 'Refund Due') }}</span><strong>{{ money(quote.refundDueAmount) }}</strong></div>
+              <div><span>{{ t('frontOffice.noShowPending.balanceToCollect', 'Balance to Collect') }}</span><strong>{{ money(quote.balanceToCollect) }}</strong></div>
+              <div><span>{{ t('frontOffice.noShowPending.inventoryRelease', 'Inventory Release') }}</span><strong>{{ quote.inventoryWillBeReleased ? t('common.yes', 'Yes') : t('common.no', 'No') }}</strong></div>
             </section>
           }
 
@@ -54,9 +55,9 @@ import { BookingLifecycleService } from '../../core/services/booking-lifecycle.s
           }
 
           <footer>
-            <button type="button" class="secondary-btn" (click)="preview()" [disabled]="loading || !reason.trim()">Preview Charges</button>
-            <button type="submit" class="primary-btn" [disabled]="loading || !quote || !reason.trim()">Confirm Cancellation</button>
-            <button type="button" class="secondary-btn" (click)="close.emit()">Close</button>
+            <button type="button" class="secondary-btn" (click)="preview()" [disabled]="loading || !reason.trim()">{{ t('frontOffice.noShowPending.previewCharges', 'Preview Charges') }}</button>
+            <button type="submit" class="primary-btn" [disabled]="loading || !quote || !reason.trim()">{{ t('frontOffice.lifecycle.confirmCancellation', 'Confirm Cancellation') }}</button>
+            <button type="button" class="secondary-btn" (click)="close.emit()">{{ t('frontOffice.common.close', 'Close') }}</button>
           </footer>
         }
       </form>
@@ -85,6 +86,7 @@ import { BookingLifecycleService } from '../../core/services/booking-lifecycle.s
 })
 export class CancelBookingDialogComponent {
   private readonly lifecycleApi = inject(BookingLifecycleService);
+  private readonly translations = inject(TranslationService);
 
   @Input({ required: true }) booking: BookingOperationsDetail | null = null;
   @Output() close = new EventEmitter<void>();
@@ -110,7 +112,7 @@ export class CancelBookingDialogComponent {
         this.loading = false;
       },
       error: error => {
-        this.showError(error, 'Unable to preview cancellation charges.');
+        this.showError(error, this.t('frontOffice.lifecycle.previewCancellationFailed', 'Unable to preview cancellation charges.'));
         this.loading = false;
       },
     });
@@ -130,7 +132,7 @@ export class CancelBookingDialogComponent {
         this.completed.emit();
       },
       error: error => {
-        this.showError(error, 'Unable to cancel booking.');
+        this.showError(error, this.t('frontOffice.lifecycle.cancelFailed', 'Unable to cancel booking.'));
         this.loading = false;
       },
     });
@@ -140,8 +142,15 @@ export class CancelBookingDialogComponent {
     return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(value ?? 0);
   }
 
-  label(value?: string | null) {
-    return (value || '--').replace(/([a-z])([A-Z])/g, '$1 $2');
+  label(value?: string | null, group: 'booking' | 'payment' = 'booking') {
+    if (!value) {
+      return '--';
+    }
+    return this.t(`status.${group}.${enumKey(value)}`, value.replace(/([a-z])([A-Z])/g, '$1 $2'));
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 
   private showError(error: unknown, fallback: string) {
@@ -155,4 +164,11 @@ function apiMessage(error: unknown, fallback: string) {
   const body = response.error;
   const errors = body?.errors ? Object.values(body.errors).flat().filter(Boolean) : [];
   return errors[0]?.toString() || body?.message || body?.detail || body?.title || fallback;
+}
+
+function enumKey(value: string) {
+  return value
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/[^a-zA-Z0-9]+(.)/g, (_, char: string) => char.toUpperCase())
+    .replace(/^./, char => char.toLowerCase());
 }

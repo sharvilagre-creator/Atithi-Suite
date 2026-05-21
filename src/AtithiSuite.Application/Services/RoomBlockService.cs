@@ -51,6 +51,7 @@ public sealed class RoomBlockService : IRoomBlockService
         var result = await _repository.GetBlocksAsync(new RoomBlockListCommand
         {
             HotelId = hotelId,
+            LanguageCode = HousekeepingService.CurrentLanguageCode(),
             RoomNumber = HousekeepingService.NormalizeOptional(query.RoomNumber),
             BlockType = HousekeepingService.NormalizeOptional(query.BlockType),
             BlockStatus = HousekeepingService.NormalizeOptional(query.BlockStatus),
@@ -85,6 +86,7 @@ public sealed class RoomBlockService : IRoomBlockService
         var result = await _repository.CreateBlockAsync(new CreateRoomBlockCommand
         {
             HotelId = request.HotelId,
+            LanguageCode = HousekeepingService.CurrentLanguageCode(),
             RoomId = roomId,
             MaintenanceRequestId = request.MaintenanceRequestId,
             BlockType = HousekeepingService.Normalize(request.BlockType, "OutOfService"),
@@ -124,6 +126,7 @@ public sealed class RoomBlockService : IRoomBlockService
         var result = await action(new RoomBlockActionCommand
         {
             BlockId = blockId,
+            LanguageCode = HousekeepingService.CurrentLanguageCode(),
             BlockRowVersion = rowVersion,
             ActorUserId = actorId,
             ReleaseRemarks = HousekeepingService.NormalizeOptional(request.ReleaseRemarks),

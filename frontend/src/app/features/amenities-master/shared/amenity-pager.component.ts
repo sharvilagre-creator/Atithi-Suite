@@ -1,4 +1,5 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 
 export interface AmenityPageEvent {
   pageIndex: number;
@@ -8,10 +9,11 @@ export interface AmenityPageEvent {
 @Component({
   selector: 'app-amenity-pager',
   standalone: true,
+  imports: [TranslatePipe],
   template: `
-    <footer class="amenity-pager" aria-label="Table pagination">
+    <footer class="amenity-pager" [attr.aria-label]="'common.tablePagination' | t">
       <label class="amenity-page-size">
-        <span>Items per page:</span>
+        <span>{{ 'common.itemsPerPage' | t }}</span>
         <select [value]="pageSize" (change)="changePageSize($event)">
           @for (option of pageSizeOptions; track option) {
             <option [value]="option">{{ option }}</option>
@@ -19,11 +21,11 @@ export interface AmenityPageEvent {
         </select>
       </label>
 
-      <span class="amenity-page-range">{{ startItem }} - {{ endItem }} of {{ length }}</span>
+      <span class="amenity-page-range">{{ startItem }} - {{ endItem }} {{ 'common.of' | t }} {{ length }}</span>
 
-      <section class="amenity-page-actions" aria-label="Page navigation">
-        <button class="amenity-page-button" type="button" [disabled]="!canPrevious" (click)="goPrevious()">Previous</button>
-        <button class="amenity-page-button" type="button" [disabled]="!canNext" (click)="goNext()">Next</button>
+      <section class="amenity-page-actions" [attr.aria-label]="'common.pageNavigation' | t">
+        <button class="amenity-page-button" type="button" [disabled]="!canPrevious" (click)="goPrevious()">{{ 'common.previous' | t }}</button>
+        <button class="amenity-page-button" type="button" [disabled]="!canNext" (click)="goNext()">{{ 'common.next' | t }}</button>
       </section>
     </footer>
   `,

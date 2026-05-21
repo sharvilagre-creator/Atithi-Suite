@@ -8,30 +8,32 @@ import type { RoomMaster } from '../../core/models/room-setup.model';
 import { HotelPropertyService } from '../../core/services/hotel-property.service';
 import { HousekeepingMaintenanceService } from '../../core/services/housekeeping-maintenance.service';
 import { RoomApiService } from '../../core/services/room-api.service';
+import { TranslationService } from '../../core/services/translation.service';
+import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 
 @Component({
   selector: 'app-maintenance-requests-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe],
   template: `
     <section class="hm-page">
       <header class="hm-heading">
         <section>
-          <p>Housekeeping & Maintenance</p>
-          <h1>Maintenance Requests</h1>
+          <p>{{ 'housekeeping.module' | t }}</p>
+          <h1>{{ 'housekeeping.requests.title' | t }}</h1>
           <span>{{ selectedHotelName }} | {{ selectedRoomLabel }} | {{ selectedFilterLabel }}</span>
         </section>
-        <section class="hm-heading-metrics" aria-label="Maintenance request metrics">
+        <section class="hm-heading-metrics" [attr.aria-label]="'housekeeping.requests.metrics' | t">
           <article>
-            <span>Total Requests</span>
+            <span>{{ 'housekeeping.totalRequests' | t }}</span>
             <strong>{{ rows.length }}</strong>
           </article>
           <article>
-            <span>Active Work</span>
+            <span>{{ 'housekeeping.activeWork' | t }}</span>
             <strong>{{ activeWorkCount }}</strong>
           </article>
           <article>
-            <span>Urgent</span>
+            <span>{{ 'housekeeping.priority.Urgent' | t }}</span>
             <strong>{{ urgentCount }}</strong>
           </article>
         </section>
@@ -43,50 +45,50 @@ import { RoomApiService } from '../../core/services/room-api.service';
 
       <header class="hm-toolbar">
         <label>
-          <span>Hotel</span>
+          <span>{{ 'master.hotel' | t }}</span>
           <select [ngModel]="hotelId" (ngModelChange)="changeHotel($event)">
-            <option value="">Select Hotel</option>
+            <option value="">{{ 'master.selectHotel' | t }}</option>
             @for (hotel of hotels; track hotel.hotelId) {
               <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
             }
           </select>
         </label>
         <label>
-          <span>Room</span>
+          <span>{{ 'housekeeping.room' | t }}</span>
           <select [(ngModel)]="roomIdFilter">
-            <option value="">All Rooms</option>
+            <option value="">{{ 'housekeeping.allRooms' | t }}</option>
             @for (room of rooms; track room.roomId) {
               <option [value]="room.roomId">{{ room.roomNumber }} - {{ room.roomTypeName }}</option>
             }
           </select>
         </label>
         <label>
-          <span>Issue</span>
-          <input [(ngModel)]="issueType" placeholder="AC, plumbing, lock" />
+          <span>{{ 'housekeeping.issue' | t }}</span>
+          <input [(ngModel)]="issueType" [placeholder]="'housekeeping.issuePlaceholder' | t" />
         </label>
         <label>
-          <span>Priority</span>
+          <span>{{ 'housekeeping.priority' | t }}</span>
           <select [(ngModel)]="priority">
-            <option value="">All</option>
-            @for (item of priorities; track item) { <option [value]="item">{{ item }}</option> }
+            <option value="">{{ 'common.all' | t }}</option>
+            @for (item of priorities; track item) { <option [value]="item">{{ priorityLabel(item) }}</option> }
           </select>
         </label>
         <label>
-          <span>Status</span>
+          <span>{{ 'common.status' | t }}</span>
           <select [(ngModel)]="requestStatus">
-            <option value="">All</option>
+            <option value="">{{ 'common.all' | t }}</option>
             @for (status of statuses; track status) { <option [value]="status">{{ statusLabel(status) }}</option> }
           </select>
         </label>
         <button class="hm-primary" type="button" (click)="load()" [disabled]="!hotelId || loading">
-          {{ loading ? 'Searching' : 'Search' }}
+          {{ loading ? ('common.searching' | t) : ('common.search' | t) }}
         </button>
       </header>
 
       <section class="hm-summary">
-        @for (card of requestCards; track card.label) {
+        @for (card of requestCards; track card.labelKey) {
           <article [ngClass]="card.tone">
-            <span>{{ card.label }}</span>
+            <span>{{ card.labelKey | t }}</span>
             <strong>{{ card.value }}</strong>
           </article>
         }
@@ -95,54 +97,54 @@ import { RoomApiService } from '../../core/services/room-api.service';
       <section class="hm-create-panel">
         <header>
           <section>
-            <h2>New Maintenance Request</h2>
+            <h2>{{ 'housekeeping.requests.newRequest' | t }}</h2>
             <span>{{ selectedHotelName }}</span>
           </section>
           <button class="hm-primary" type="button" (click)="create()" [disabled]="!hotelId || !form.roomId || !form.issueType || !form.description">
-            Create Request
+            {{ 'housekeeping.requests.createRequest' | t }}
           </button>
         </header>
         <section class="hm-form">
           <label>
-            <span>Room</span>
+            <span>{{ 'housekeeping.room' | t }}</span>
             <select [(ngModel)]="form.roomId">
-              <option value="">Select Room</option>
+              <option value="">{{ 'housekeeping.selectRoom' | t }}</option>
               @for (room of rooms; track room.roomId) {
                 <option [value]="room.roomId">{{ room.roomNumber }} - {{ room.roomTypeName }}</option>
               }
             </select>
           </label>
           <label>
-            <span>Issue Type</span>
-            <input [(ngModel)]="form.issueType" placeholder="AC, plumbing, electrical" />
+            <span>{{ 'housekeeping.issueType' | t }}</span>
+            <input [(ngModel)]="form.issueType" [placeholder]="'housekeeping.issueTypePlaceholder' | t" />
           </label>
           <label>
-            <span>Priority</span>
+            <span>{{ 'housekeeping.priority' | t }}</span>
             <select [(ngModel)]="form.priority">
-              @for (item of priorities; track item) { <option [value]="item">{{ item }}</option> }
+              @for (item of priorities; track item) { <option [value]="item">{{ priorityLabel(item) }}</option> }
             </select>
           </label>
           <label class="hm-description">
-            <span>Description</span>
-            <textarea rows="3" [(ngModel)]="form.description" placeholder="Describe the issue"></textarea>
+            <span>{{ 'common.description' | t }}</span>
+            <textarea rows="3" [(ngModel)]="form.description" [placeholder]="'housekeeping.describeIssue' | t"></textarea>
           </label>
           <label class="hm-checkbox">
             <input type="checkbox" [(ngModel)]="form.createRoomBlock" />
-            <span>Block room from sale</span>
+            <span>{{ 'housekeeping.blockRoomFromSale' | t }}</span>
           </label>
           <label>
-            <span>Block Type</span>
+            <span>{{ 'housekeeping.blockType' | t }}</span>
             <select [(ngModel)]="form.blockType" [disabled]="!form.createRoomBlock">
-              <option value="OutOfService">Out Of Service</option>
-              <option value="OutOfOrder">Out Of Order</option>
+              <option value="OutOfService">{{ blockTypeLabel('OutOfService') }}</option>
+              <option value="OutOfOrder">{{ blockTypeLabel('OutOfOrder') }}</option>
             </select>
           </label>
           <label>
-            <span>From</span>
+            <span>{{ 'common.from' | t }}</span>
             <input type="date" [(ngModel)]="form.fromDate" [disabled]="!form.createRoomBlock" />
           </label>
           <label>
-            <span>To</span>
+            <span>{{ 'common.to' | t }}</span>
             <input type="date" [(ngModel)]="form.toDate" [disabled]="!form.createRoomBlock" />
           </label>
         </section>
@@ -151,12 +153,12 @@ import { RoomApiService } from '../../core/services/room-api.service';
       <section class="hm-board">
         <header>
           <section>
-            <h2>Maintenance Work Queue</h2>
+            <h2>{{ 'housekeeping.requests.workQueue' | t }}</h2>
             <span>{{ selectedFilterLabel }}</span>
           </section>
           <section class="hm-board-links">
-            <a [routerLink]="['/admin/housekeeping-maintenance/dashboard']" [queryParams]="{ hotelId: hotelId }">Dashboard</a>
-            <a [routerLink]="['/admin/housekeeping-maintenance/room-status-board']" [queryParams]="{ hotelId: hotelId, roomId: roomIdFilter }">Board</a>
+            <a [routerLink]="['/admin/housekeeping-maintenance/dashboard']" [queryParams]="{ hotelId: hotelId }">{{ 'housekeeping.dashboard.shortTitle' | t }}</a>
+            <a [routerLink]="['/admin/housekeeping-maintenance/room-status-board']" [queryParams]="{ hotelId: hotelId, roomId: roomIdFilter }">{{ 'housekeeping.board.shortTitle' | t }}</a>
           </section>
         </header>
 
@@ -164,15 +166,15 @@ import { RoomApiService } from '../../core/services/room-api.service';
           <table>
             <thead>
               <tr>
-                <th>Request Number</th>
-                <th>Room</th>
-                <th>Issue</th>
-                <th>Priority</th>
-                <th>Status</th>
-                <th>Reported</th>
-                <th>Expected</th>
-                <th>Assigned To</th>
-                <th>Actions</th>
+                <th>{{ 'housekeeping.requestNumber' | t }}</th>
+                <th>{{ 'housekeeping.room' | t }}</th>
+                <th>{{ 'housekeeping.issue' | t }}</th>
+                <th>{{ 'housekeeping.priority' | t }}</th>
+                <th>{{ 'common.status' | t }}</th>
+                <th>{{ 'housekeeping.reported' | t }}</th>
+                <th>{{ 'housekeeping.expected' | t }}</th>
+                <th>{{ 'housekeeping.assignedTo' | t }}</th>
+                <th>{{ 'common.actions' | t }}</th>
               </tr>
             </thead>
             <tbody>
@@ -181,21 +183,21 @@ import { RoomApiService } from '../../core/services/room-api.service';
                   <td><strong class="hm-request-number">{{ request.requestNumber }}</strong></td>
                   <td><strong>{{ request.roomNumber }}</strong><span>{{ request.roomTypeName }}</span></td>
                   <td><strong>{{ request.issueType }}</strong><span>{{ request.description }}</span></td>
-                  <td><span class="hm-priority" [ngClass]="priorityClass(request.priority)">{{ request.priority }}</span></td>
+                  <td><span class="hm-priority" [ngClass]="priorityClass(request.priority)">{{ priorityLabel(request.priority) }}</span></td>
                   <td><span class="hm-pill" [ngClass]="statusClass(request.requestStatus)">{{ statusLabel(request.requestStatus) }}</span></td>
                   <td>{{ request.reportedOnUtc | date: 'short' }}</td>
                   <td>{{ request.expectedCompletionOnUtc ? (request.expectedCompletionOnUtc | date: 'short') : '--' }}</td>
                   <td>{{ request.assignedStaffName || '--' }}</td>
                   <td class="hm-actions">
-                    <button type="button" (click)="assign(request)" [disabled]="request.requestStatus === 'Cancelled'">Assign</button>
-                    <button type="button" (click)="start(request)" [disabled]="request.requestStatus === 'Completed' || request.requestStatus === 'Cancelled'">Start</button>
-                    <button type="button" (click)="complete(request)" [disabled]="request.requestStatus === 'Completed' || request.requestStatus === 'Cancelled'">Complete</button>
-                    <button type="button" (click)="reopen(request)" [disabled]="request.requestStatus !== 'Completed'">Reopen</button>
-                    <button type="button" (click)="cancel(request)" [disabled]="request.requestStatus === 'Cancelled'">Cancel</button>
+                    <button type="button" (click)="assign(request)" [disabled]="request.requestStatus === 'Cancelled'">{{ 'housekeeping.assign' | t }}</button>
+                    <button type="button" (click)="start(request)" [disabled]="request.requestStatus === 'Completed' || request.requestStatus === 'Cancelled'">{{ 'common.start' | t }}</button>
+                    <button type="button" (click)="complete(request)" [disabled]="request.requestStatus === 'Completed' || request.requestStatus === 'Cancelled'">{{ 'common.complete' | t }}</button>
+                    <button type="button" (click)="reopen(request)" [disabled]="request.requestStatus !== 'Completed'">{{ 'housekeeping.reopen' | t }}</button>
+                    <button type="button" (click)="cancel(request)" [disabled]="request.requestStatus === 'Cancelled'">{{ 'common.cancel' | t }}</button>
                   </td>
                 </tr>
               } @empty {
-                <tr><td colspan="9" class="hm-empty">{{ loading ? 'Loading requests...' : 'No maintenance requests found.' }}</td></tr>
+                <tr><td colspan="9" class="hm-empty">{{ loading ? ('housekeeping.loadingRequests' | t) : ('housekeeping.noMaintenanceRequestsFound' | t) }}</td></tr>
               }
             </tbody>
           </table>
@@ -212,28 +214,28 @@ import { RoomApiService } from '../../core/services/room-api.service';
                 <span class="hm-pill" [ngClass]="statusClass(request.requestStatus)">{{ statusLabel(request.requestStatus) }}</span>
               </header>
               <section class="hm-card-status">
-                <span class="hm-priority" [ngClass]="priorityClass(request.priority)">{{ request.priority }}</span>
-                <span>{{ request.assignedStaffName || 'Unassigned' }}</span>
+                <span class="hm-priority" [ngClass]="priorityClass(request.priority)">{{ priorityLabel(request.priority) }}</span>
+                <span>{{ request.assignedStaffName || ('housekeeping.unassigned' | t) }}</span>
               </section>
               <p>{{ request.description }}</p>
               <section class="hm-card-detail">
-                <span>Room Type</span>
+                <span>{{ 'master.roomType' | t }}</span>
                 <strong>{{ request.roomTypeName }}</strong>
-                <span>Reported</span>
+                <span>{{ 'housekeeping.reported' | t }}</span>
                 <strong>{{ request.reportedOnUtc | date: 'short' }}</strong>
-                <span>Expected</span>
+                <span>{{ 'housekeeping.expected' | t }}</span>
                 <strong>{{ request.expectedCompletionOnUtc ? (request.expectedCompletionOnUtc | date: 'short') : '--' }}</strong>
               </section>
               <footer class="hm-actions">
-                <button type="button" (click)="assign(request)" [disabled]="request.requestStatus === 'Cancelled'">Assign</button>
-                <button type="button" (click)="start(request)" [disabled]="request.requestStatus === 'Completed' || request.requestStatus === 'Cancelled'">Start</button>
-                <button type="button" (click)="complete(request)" [disabled]="request.requestStatus === 'Completed' || request.requestStatus === 'Cancelled'">Complete</button>
-                <button type="button" (click)="reopen(request)" [disabled]="request.requestStatus !== 'Completed'">Reopen</button>
-                <button type="button" (click)="cancel(request)" [disabled]="request.requestStatus === 'Cancelled'">Cancel</button>
+                <button type="button" (click)="assign(request)" [disabled]="request.requestStatus === 'Cancelled'">{{ 'housekeeping.assign' | t }}</button>
+                <button type="button" (click)="start(request)" [disabled]="request.requestStatus === 'Completed' || request.requestStatus === 'Cancelled'">{{ 'common.start' | t }}</button>
+                <button type="button" (click)="complete(request)" [disabled]="request.requestStatus === 'Completed' || request.requestStatus === 'Cancelled'">{{ 'common.complete' | t }}</button>
+                <button type="button" (click)="reopen(request)" [disabled]="request.requestStatus !== 'Completed'">{{ 'housekeeping.reopen' | t }}</button>
+                <button type="button" (click)="cancel(request)" [disabled]="request.requestStatus === 'Cancelled'">{{ 'common.cancel' | t }}</button>
               </footer>
             </article>
           } @empty {
-            <section class="hm-empty">{{ loading ? 'Loading requests...' : 'No maintenance requests found.' }}</section>
+            <section class="hm-empty">{{ loading ? ('housekeeping.loadingRequests' | t) : ('housekeeping.noMaintenanceRequestsFound' | t) }}</section>
           }
         </section>
       </section>
@@ -357,6 +359,7 @@ export class MaintenanceRequestsPageComponent implements OnInit {
   private readonly roomApi = inject(RoomApiService);
   private readonly service = inject(HousekeepingMaintenanceService);
   private readonly route = inject(ActivatedRoute);
+  private readonly translations = inject(TranslationService);
   readonly priorities = TASK_PRIORITIES;
   readonly statuses = MAINTENANCE_REQUEST_STATUSES;
   hotels: HotelPropertyListItem[] = [];
@@ -381,12 +384,12 @@ export class MaintenanceRequestsPageComponent implements OnInit {
   };
 
   get selectedHotelName() {
-    return this.hotels.find(hotel => hotel.hotelId === this.hotelId)?.hotelName ?? 'Select a hotel';
+    return this.hotels.find(hotel => hotel.hotelId === this.hotelId)?.hotelName ?? this.t('master.selectHotel', 'Select Hotel');
   }
 
   get selectedRoomLabel() {
     const room = this.rooms.find(item => item.roomId === this.roomIdFilter);
-    return room ? `${room.roomNumber} - ${room.roomTypeName}` : 'All rooms';
+    return room ? `${room.roomNumber} - ${room.roomTypeName}` : this.t('housekeeping.allRooms', 'All Rooms');
   }
 
   get activeWorkCount() {
@@ -399,23 +402,23 @@ export class MaintenanceRequestsPageComponent implements OnInit {
 
   get requestCards() {
     return [
-      { label: 'Open', value: this.countStatus('Open'), tone: 'open' },
-      { label: 'Assigned', value: this.countStatus('Assigned'), tone: 'assigned' },
-      { label: 'In Progress', value: this.countStatus('InProgress'), tone: 'active' },
-      { label: 'Completed', value: this.countStatus('Completed'), tone: 'done' },
-      { label: 'Reopened', value: this.countStatus('Reopened'), tone: 'review' },
-      { label: 'Urgent', value: this.urgentCount, tone: 'urgent' },
+      { labelKey: 'housekeeping.requestStatus.Open', value: this.countStatus('Open'), tone: 'open' },
+      { labelKey: 'housekeeping.requestStatus.Assigned', value: this.countStatus('Assigned'), tone: 'assigned' },
+      { labelKey: 'housekeeping.requestStatus.InProgress', value: this.countStatus('InProgress'), tone: 'active' },
+      { labelKey: 'housekeeping.requestStatus.Completed', value: this.countStatus('Completed'), tone: 'done' },
+      { labelKey: 'housekeeping.requestStatus.Reopened', value: this.countStatus('Reopened'), tone: 'review' },
+      { labelKey: 'housekeeping.priority.Urgent', value: this.urgentCount, tone: 'urgent' },
     ];
   }
 
   get selectedFilterLabel() {
     const filters = [
-      this.roomIdFilter && `Room: ${this.selectedRoomLabel}`,
-      this.issueType && `Issue: ${this.issueType}`,
-      this.priority && `Priority: ${this.priority}`,
-      this.requestStatus && `Status: ${this.statusLabel(this.requestStatus)}`,
+      this.roomIdFilter && `${this.t('housekeeping.room', 'Room')}: ${this.selectedRoomLabel}`,
+      this.issueType && `${this.t('housekeeping.issue', 'Issue')}: ${this.issueType}`,
+      this.priority && `${this.t('housekeeping.priority', 'Priority')}: ${this.priorityLabel(this.priority)}`,
+      this.requestStatus && `${this.t('common.status', 'Status')}: ${this.statusLabel(this.requestStatus)}`,
     ].filter(Boolean);
-    return filters.length ? filters.join(' | ') : 'All maintenance requests';
+    return filters.length ? filters.join(' | ') : this.t('housekeeping.allMaintenanceRequests', 'All maintenance requests');
   }
 
   ngOnInit() {
@@ -446,7 +449,7 @@ export class MaintenanceRequestsPageComponent implements OnInit {
         if (this.hotelId) this.loadRooms(true);
       },
       error: () => {
-        this.errorMessage = 'Unable to load hotels.';
+        this.errorMessage = this.t('housekeeping.error.loadHotels', 'Unable to load hotels.');
       },
     });
   }
@@ -460,7 +463,7 @@ export class MaintenanceRequestsPageComponent implements OnInit {
         if (loadRequests) this.load();
       },
       error: () => {
-        this.errorMessage = 'Unable to load rooms.';
+        this.errorMessage = this.t('housekeeping.error.loadRooms', 'Unable to load rooms.');
       },
     });
   }
@@ -480,7 +483,7 @@ export class MaintenanceRequestsPageComponent implements OnInit {
       requestStatus: this.requestStatus,
     }).subscribe({
       next: response => { this.rows = response.items ?? []; this.loading = false; },
-      error: () => { this.errorMessage = 'Unable to load maintenance requests.'; this.loading = false; },
+      error: () => { this.errorMessage = this.t('housekeeping.error.loadRequests', 'Unable to load maintenance requests.'); this.loading = false; },
     });
   }
 
@@ -489,7 +492,7 @@ export class MaintenanceRequestsPageComponent implements OnInit {
   }
 
   assign(request: MaintenanceRequest) {
-    const assignedTo = window.prompt('Technician user id', request.assignedTo || '');
+    const assignedTo = window.prompt(this.t('housekeeping.prompt.technicianUserId', 'Technician user id'), request.assignedTo || '');
     if (!assignedTo) return;
     this.service.assignMaintenanceRequest(request.id, { assignedTo, requestRowVersion: request.rowVersion }).subscribe(() => this.load());
   }
@@ -508,10 +511,26 @@ export class MaintenanceRequestsPageComponent implements OnInit {
   }
 
   statusLabel(status: string) {
-    return status.replace(/([a-z])([A-Z])/g, '$1 $2');
+    return this.t(`housekeeping.requestStatus.${status}`, this.splitEnumLabel(status));
+  }
+
+  priorityLabel(priority: string) {
+    return this.t(`housekeeping.priority.${priority}`, priority);
+  }
+
+  blockTypeLabel(type: string) {
+    return this.t(`housekeeping.blockType.${type}`, this.splitEnumLabel(type));
   }
 
   private countStatus(status: string) {
     return this.rows.filter(request => request.requestStatus === status).length;
+  }
+
+  private splitEnumLabel(value: string) {
+    return value.replace(/([a-z])([A-Z])/g, '$1 $2');
+  }
+
+  private t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 }

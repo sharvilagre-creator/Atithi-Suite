@@ -61,11 +61,14 @@ public sealed class MaintenanceRepository : IMaintenanceRepository
                     m.RequestStatus,
                     m.RowVersion,
                     r.RoomNumber,
-                    ISNULL(rt.RoomTypeName, rt.Name) AS RoomTypeName,
+                    COALESCE(NULLIF(rtt.RoomTypeName, N''), NULLIF(rt.RoomTypeName, N''), rt.Name) AS RoomTypeName,
                     COUNT(1) OVER() AS TotalCount
                 FROM dbo.MaintenanceRequests m
                 INNER JOIN dbo.Rooms r ON r.RoomId = m.RoomId
                 INNER JOIN dbo.RoomTypes rt ON rt.RoomTypeId = r.RoomTypeId
+                LEFT JOIN dbo.RoomTypeTranslations rtt
+                    ON rtt.RoomTypeId = r.RoomTypeId
+                   AND rtt.LanguageCode = @LanguageCode
                 LEFT JOIN dbo.Users u ON u.UserId = m.AssignedTo
                 WHERE {string.Join(" AND ", where)}
             )
@@ -132,7 +135,7 @@ public sealed class MaintenanceRepository : IMaintenanceRepository
                 await InsertLinkedRoomBlockAsync(connection, transaction, command, requestId, room, cancellationToken);
             }
 
-            var result = await LoadRequestAsync(connection, transaction, requestId, cancellationToken);
+            var result = await LoadRequestAsync(connection, transaction, requestId, command.LanguageCode, cancellationToken);
             transaction.Commit();
             return result;
         }
@@ -184,7 +187,7 @@ public sealed class MaintenanceRepository : IMaintenanceRepository
                 transaction,
                 cancellationToken: cancellationToken));
 
-            var result = await LoadRequestAsync(connection, transaction, command.RequestId, cancellationToken);
+            var result = await LoadRequestAsync(connection, transaction, command.RequestId, command.LanguageCode, cancellationToken);
             transaction.Commit();
             return result;
         }
@@ -264,7 +267,7 @@ public sealed class MaintenanceRepository : IMaintenanceRepository
                 await UpdateRoomStatusAsync(connection, transaction, room, "None", "Dirty", "Maintenance work completed", command.ResolutionRemarks ?? command.Remarks, request.Id, command.ActorUserId, cancellationToken);
             }
 
-            var result = await LoadRequestAsync(connection, transaction, command.RequestId, cancellationToken);
+            var result = await LoadRequestAsync(connection, transaction, command.RequestId, command.LanguageCode, cancellationToken);
             transaction.Commit();
             return result;
         }
@@ -406,7 +409,7 @@ public sealed class MaintenanceRepository : IMaintenanceRepository
             transaction,
             cancellationToken: cancellationToken));
 
-    private static async Task<MaintenanceRequestResult?> LoadRequestAsync(IDbConnection connection, IDbTransaction transaction, Guid requestId, CancellationToken cancellationToken)
+    private static async Task<MaintenanceRequestResult?> LoadRequestAsync(IDbConnection connection, IDbTransaction transaction, Guid requestId, string languageCode, CancellationToken cancellationToken)
     {
         var row = await connection.QuerySingleOrDefaultAsync<MaintenanceRequestSqlRow>(new CommandDefinition(
             """
@@ -429,15 +432,18 @@ public sealed class MaintenanceRepository : IMaintenanceRepository
                 m.RequestStatus,
                 m.RowVersion,
                 r.RoomNumber,
-                ISNULL(rt.RoomTypeName, rt.Name) AS RoomTypeName,
+                COALESCE(NULLIF(rtt.RoomTypeName, N''), NULLIF(rt.RoomTypeName, N''), rt.Name) AS RoomTypeName,
                 1 AS TotalCount
             FROM dbo.MaintenanceRequests m
             INNER JOIN dbo.Rooms r ON r.RoomId = m.RoomId
             INNER JOIN dbo.RoomTypes rt ON rt.RoomTypeId = r.RoomTypeId
+            LEFT JOIN dbo.RoomTypeTranslations rtt
+                ON rtt.RoomTypeId = r.RoomTypeId
+               AND rtt.LanguageCode = @LanguageCode
             LEFT JOIN dbo.Users u ON u.UserId = m.AssignedTo
             WHERE m.Id = @RequestId;
             """,
-            new { requestId },
+            new { requestId, LanguageCode = languageCode },
             transaction,
             cancellationToken: cancellationToken));
 

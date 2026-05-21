@@ -11,6 +11,7 @@ public interface IRoomBlockRepository
 public sealed class RoomBlockListCommand
 {
     public Guid HotelId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
     public string? RoomNumber { get; set; }
     public string? BlockType { get; set; }
     public string? BlockStatus { get; set; }
@@ -31,6 +32,7 @@ public sealed class RoomBlockListResult
 public sealed class CreateRoomBlockCommand
 {
     public Guid HotelId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
     public Guid RoomId { get; set; }
     public Guid? MaintenanceRequestId { get; set; }
     public string BlockType { get; set; } = "OutOfService";
@@ -47,6 +49,7 @@ public sealed class CreateRoomBlockCommand
 public sealed class RoomBlockActionCommand
 {
     public Guid BlockId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
     public byte[]? BlockRowVersion { get; set; }
     public Guid ActorUserId { get; set; }
     public string? ReleaseRemarks { get; set; }

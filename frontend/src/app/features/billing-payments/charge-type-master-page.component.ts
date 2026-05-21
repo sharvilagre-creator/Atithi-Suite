@@ -3,6 +3,7 @@ import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { GuestFolioService } from '../../core/services/guest-folio.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import type { ChargeCategory, ChargeType, UpsertChargeTypeRequest } from '../../core/models/guest-folio.model';
@@ -16,42 +17,42 @@ import type { RateInventoryLookup } from '../../core/models/rate-inventory.model
     <section class="amenity-panel charge-type-panel">
       <header class="amenity-panel-toolbar charge-toolbar">
         <label class="amenity-toolbar-field">
-          <input class="amenity-input" name="chargeSearch" [(ngModel)]="search" placeholder="Search code or name" (keyup.enter)="applySearch()" />
+          <input class="amenity-input" name="chargeSearch" [(ngModel)]="search" [placeholder]="t('master.searchCodeOrName', 'Search code or name')" (keyup.enter)="applySearch()" />
         </label>
         <label class="amenity-toolbar-field">
-          <span>Hotel</span>
+          <span>{{ t('master.hotel', 'Hotel') }}</span>
           <select name="hotelId" [(ngModel)]="hotelId" (ngModelChange)="applySearch()" required>
-            <option value="">Select hotel</option>
+            <option value="">{{ t('master.selectHotel', 'Select hotel') }}</option>
             <option *ngFor="let hotel of hotels" [value]="hotel.id">{{ hotel.name }}</option>
           </select>
         </label>
         <section class="toolbar-actions">
-          <button class="amenity-primary-button" type="button" (click)="applySearch()">Search</button>
-          <button class="amenity-primary-button" type="button" [disabled]="!hotelId" (click)="openDialog()">Add Charge Type</button>
+          <button class="amenity-primary-button" type="button" (click)="applySearch()">{{ t('common.search', 'Search') }}</button>
+          <button class="amenity-primary-button" type="button" [disabled]="!hotelId" (click)="openDialog()">{{ t('billingPayments.addChargeType', 'Add Charge Type') }}</button>
         </section>
       </header>
 
       @if (errorMessage) {
-        <app-amenity-empty-state title="Unable to load charge types" [message]="errorMessage" />
+        <app-amenity-empty-state [title]="t('billingPayments.chargeTypeMaster.unableToLoad', 'Unable to load charge types')" [message]="errorMessage" />
       } @else if (!items.length) {
-        <app-amenity-empty-state title="No charge types found" [message]="emptyMessage" />
+        <app-amenity-empty-state [title]="t('billingPayments.chargeTypeMaster.noRows', 'No charge types found')" [message]="emptyMessage" />
       } @else {
         <section class="amenity-table-wrap">
           <section class="charge-table-scroll">
             <table class="amenity-grid charge-type-grid">
-              <thead><tr><th>Charge Type Code</th><th>Charge Type Name</th><th>Category</th><th>Default Rate</th><th>Taxable</th><th>Manual Rate</th><th>Quantity</th><th>Status</th><th>Actions</th></tr></thead>
+              <thead><tr><th>{{ t('billingPayments.chargeTypeCode', 'Charge Type Code') }}</th><th>{{ t('billingPayments.chargeTypeName', 'Charge Type Name') }}</th><th>{{ t('billingPayments.category', 'Category') }}</th><th>{{ t('billingPayments.defaultRate', 'Default Rate') }}</th><th>{{ t('billingPayments.taxable', 'Taxable') }}</th><th>{{ t('billingPayments.manualRate', 'Manual Rate') }}</th><th>{{ t('billingPayments.quantity', 'Quantity') }}</th><th>{{ t('common.status', 'Status') }}</th><th>{{ t('common.actions', 'Actions') }}</th></tr></thead>
               <tbody>
                 <tr *ngFor="let type of items">
                   <td><strong>{{ type.chargeTypeCode }}</strong></td>
                   <td>{{ type.chargeTypeName }}</td>
-                  <td>{{ type.chargeCategory }}</td>
+                  <td>{{ categoryLabel(type.chargeCategory) }}</td>
                   <td>{{ type.defaultRate || 0 | number: '1.2-2' }}</td>
-                  <td>{{ type.isTaxable ? 'Yes' : 'No' }}</td>
-                  <td>{{ type.allowManualRate ? 'Yes' : 'No' }}</td>
-                  <td>{{ type.requiresQuantity ? 'Yes' : 'No' }}</td>
-                  <td>{{ type.status }}</td>
+                  <td>{{ yesNo(type.isTaxable) }}</td>
+                  <td>{{ yesNo(type.allowManualRate) }}</td>
+                  <td>{{ yesNo(type.requiresQuantity) }}</td>
+                  <td>{{ statusLabel(type.status) }}</td>
                   <td class="amenity-actions">
-                    <button class="amenity-row-action" type="button" (click)="edit(type)">Edit</button>
+                    <button class="amenity-row-action" type="button" (click)="edit(type)">{{ t('common.edit', 'Edit') }}</button>
                   </td>
                 </tr>
               </tbody>
@@ -63,53 +64,53 @@ import type { RateInventoryLookup } from '../../core/models/rate-inventory.model
 
       @if (dialogOpen) {
         <section class="amenity-modal-backdrop" role="presentation" (click)="closeDialog()">
-          <section class="amenity-modal charge-type-modal" role="dialog" aria-modal="true" [attr.aria-label]="editingChargeTypeId ? 'Edit Charge Type' : 'Add Charge Type'" (click)="$event.stopPropagation()">
-            <h3 class="amenity-modal-title">{{ editingChargeTypeId ? 'Edit Charge Type' : 'Add Charge Type' }}</h3>
+          <section class="amenity-modal charge-type-modal" role="dialog" aria-modal="true" [attr.aria-label]="editingChargeTypeId ? t('billingPayments.editChargeType', 'Edit Charge Type') : t('billingPayments.addChargeType', 'Add Charge Type')" (click)="$event.stopPropagation()">
+            <h3 class="amenity-modal-title">{{ editingChargeTypeId ? t('billingPayments.editChargeType', 'Edit Charge Type') : t('billingPayments.addChargeType', 'Add Charge Type') }}</h3>
             <form class="amenity-dialog-form" (ngSubmit)="save()">
               <section class="amenity-modal-body charge-type-modal-body">
                 <label class="amenity-field">
-                  <span>Code <b>*</b></span>
+                  <span>{{ t('billingPayments.code', 'Code') }} <b>*</b></span>
                   <input class="amenity-input" name="chargeTypeCode" [(ngModel)]="draft.chargeTypeCode" required />
                 </label>
                 <label class="amenity-field">
-                  <span>Name <b>*</b></span>
+                  <span>{{ t('billingPayments.name', 'Name') }} <b>*</b></span>
                   <input class="amenity-input" name="chargeTypeName" [(ngModel)]="draft.chargeTypeName" required />
                 </label>
                 <label class="amenity-field">
-                  <span>Category <b>*</b></span>
+                  <span>{{ t('billingPayments.category', 'Category') }} <b>*</b></span>
                   <select class="amenity-select" name="chargeCategory" [(ngModel)]="draft.chargeCategory">
-                    <option *ngFor="let category of categories" [value]="category">{{ category }}</option>
+                    <option *ngFor="let category of categories" [value]="category">{{ categoryLabel(category) }}</option>
                   </select>
                 </label>
                 <label class="amenity-field">
-                  <span>Default Rate</span>
+                  <span>{{ t('billingPayments.defaultRate', 'Default Rate') }}</span>
                   <input class="amenity-input" name="defaultRate" type="number" min="0" step="0.01" [(ngModel)]="draft.defaultRate" />
                 </label>
                 <label class="amenity-field">
-                  <span>Display Order</span>
+                  <span>{{ t('common.displayOrder', 'Display Order') }}</span>
                   <input class="amenity-input" name="displayOrder" type="number" [(ngModel)]="draft.displayOrder" />
                 </label>
                 <label class="amenity-field">
-                  <span>Status</span>
+                  <span>{{ t('common.status', 'Status') }}</span>
                   <select class="amenity-select" name="status" [(ngModel)]="draft.status">
-                    <option value="Active">Active</option>
-                    <option value="Inactive">Inactive</option>
+                    <option value="Active">{{ statusLabel('Active') }}</option>
+                    <option value="Inactive">{{ statusLabel('Inactive') }}</option>
                   </select>
                 </label>
                 <label class="amenity-field span-3">
-                  <span>Description</span>
+                  <span>{{ t('common.description', 'Description') }}</span>
                   <textarea class="amenity-input" name="description" [(ngModel)]="draft.description"></textarea>
                 </label>
                 <section class="charge-check-grid">
-                  <label><input type="checkbox" name="isTaxable" [(ngModel)]="draft.isTaxable" /> Taxable</label>
-                  <label><input type="checkbox" name="allowManualRate" [(ngModel)]="draft.allowManualRate" /> Manual rate</label>
-                  <label><input type="checkbox" name="requiresQuantity" [(ngModel)]="draft.requiresQuantity" /> Quantity</label>
-                  <label><input type="checkbox" name="isRefundable" [(ngModel)]="draft.isRefundable" /> Refundable</label>
+                  <label><input type="checkbox" name="isTaxable" [(ngModel)]="draft.isTaxable" /> {{ t('billingPayments.taxable', 'Taxable') }}</label>
+                  <label><input type="checkbox" name="allowManualRate" [(ngModel)]="draft.allowManualRate" /> {{ t('billingPayments.manualRate', 'Manual rate') }}</label>
+                  <label><input type="checkbox" name="requiresQuantity" [(ngModel)]="draft.requiresQuantity" /> {{ t('billingPayments.quantity', 'Quantity') }}</label>
+                  <label><input type="checkbox" name="isRefundable" [(ngModel)]="draft.isRefundable" /> {{ t('billingPayments.refundable', 'Refundable') }}</label>
                 </section>
               </section>
               <footer class="amenity-modal-actions">
-                <button class="amenity-cancel-button" type="button" (click)="closeDialog()">Cancel</button>
-                <button class="amenity-primary-button" type="submit">Save</button>
+                <button class="amenity-cancel-button" type="button" (click)="closeDialog()">{{ t('common.cancel', 'Cancel') }}</button>
+                <button class="amenity-primary-button" type="submit">{{ t('common.save', 'Save') }}</button>
               </footer>
             </form>
           </section>
@@ -166,6 +167,7 @@ import type { RateInventoryLookup } from '../../core/models/rate-inventory.model
 export class ChargeTypeMasterPageComponent implements OnInit {
   private readonly folioService = inject(GuestFolioService);
   private readonly rateInventory = inject(RateInventoryService);
+  private readonly translations = inject(TranslationService);
 
   readonly categories: ChargeCategory[] = ['Room', 'FoodAndBeverage', 'Laundry', 'MiniBar', 'Transport', 'Spa', 'Parking', 'Damage', 'Service', 'Adjustment', 'Other'];
   hotels: RateInventoryLookup[] = [];
@@ -176,7 +178,7 @@ export class ChargeTypeMasterPageComponent implements OnInit {
   pageSize = 8;
   totalCount = 0;
   errorMessage = '';
-  emptyMessage = 'Loading hotels...';
+  emptyMessage = this.t('billingPayments.loadingHotels', 'Loading hotels...');
   dialogOpen = false;
   editingChargeTypeId: number | null = null;
   draft: UpsertChargeTypeRequest = this.createDraft();
@@ -186,12 +188,14 @@ export class ChargeTypeMasterPageComponent implements OnInit {
       next: hotels => {
         this.hotels = hotels;
         this.hotelId = hotels[0]?.id ?? '';
-        this.emptyMessage = this.hotelId ? 'No charge types found.' : 'No hotels found.';
+        this.emptyMessage = this.hotelId
+          ? this.t('billingPayments.chargeTypeMaster.noRowsMessage', 'No charge types found.')
+          : this.t('billingPayments.noHotelsFound', 'No hotels found.');
         this.load();
       },
       error: () => {
-        this.errorMessage = 'Unable to load hotels.';
-        this.emptyMessage = 'Hotel lookup failed.';
+        this.errorMessage = this.t('frontOffice.common.hotelsLoadFailed', 'Unable to load hotels.');
+        this.emptyMessage = this.t('billingPayments.hotelLookupFailed', 'Hotel lookup failed.');
       },
     });
   }
@@ -205,13 +209,13 @@ export class ChargeTypeMasterPageComponent implements OnInit {
         const hasServerPaging = Number.isFinite(response.totalCount);
         this.totalCount = hasServerPaging ? response.totalCount! : responseItems.length;
         this.items = hasServerPaging ? responseItems : this.paginateClientSide(responseItems);
-        this.emptyMessage = 'No charge types found.';
+        this.emptyMessage = this.t('billingPayments.chargeTypeMaster.noRowsMessage', 'No charge types found.');
       },
       error: () => {
         this.items = [];
         this.totalCount = 0;
-        this.errorMessage = 'Unable to load charge types.';
-        this.emptyMessage = 'Charge type loading failed.';
+        this.errorMessage = this.t('billingPayments.chargeTypeMaster.loadError', 'Unable to load charge types.');
+        this.emptyMessage = this.t('billingPayments.chargeTypeMaster.loadingFailed', 'Charge type loading failed.');
       },
     });
   }
@@ -282,6 +286,26 @@ export class ChargeTypeMasterPageComponent implements OnInit {
     this.draft = this.createDraft();
   }
 
+  categoryLabel(value: ChargeCategory) {
+    return this.t(`billingPayments.chargeCategory.${enumKey(value)}`, value);
+  }
+
+  statusLabel(value: string | null | undefined) {
+    if (!value) {
+      return '--';
+    }
+
+    return this.t(`master.value.${dashKey(value)}`, value);
+  }
+
+  yesNo(value: boolean) {
+    return value ? this.t('common.yes', 'Yes') : this.t('common.no', 'No');
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
+  }
+
   private createDraft(): UpsertChargeTypeRequest {
     return {
       chargeTypeCode: '',
@@ -298,4 +322,12 @@ export class ChargeTypeMasterPageComponent implements OnInit {
       description: null,
     };
   }
+}
+
+function enumKey(value: string) {
+  return value ? value.charAt(0).toLowerCase() + value.slice(1) : value;
+}
+
+function dashKey(value: string) {
+  return value.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
 }

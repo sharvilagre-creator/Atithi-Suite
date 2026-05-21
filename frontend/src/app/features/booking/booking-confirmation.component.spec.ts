@@ -11,7 +11,7 @@ describe('BookingConfirmationComponent', () => {
 
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain('Your stay is reserved');
-    expect(text).toContain('SUNNSAND-100001');
+    expect(text).toContain('SAIDWARKAASHIRWAD-100001');
     expect(text).toContain('Deluxe Room');
     expect(text).toContain('Aarav Sharma');
   });
@@ -39,7 +39,7 @@ async function setup(response: Booking | null): Promise<{ fixture: ComponentFixt
     imports: [BookingConfirmationComponent],
     providers: [
       provideRouter([]),
-      { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ bookingId: 'SNS-100001' }) } } },
+      { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ bookingId: 'SDA-100001' }) } } },
       { provide: LuxuryHotelService, useValue: { getBooking: vi.fn(() => of(response)) } },
     ],
   }).compileComponents();
@@ -51,9 +51,9 @@ async function setup(response: Booking | null): Promise<{ fixture: ComponentFixt
 
 function booking(): Booking {
   return {
-    bookingId: 'SNS-100001',
-    bookingReference: 'SUNNSAND-100001',
-    hotelName: 'Sun-N-Sand Hotel, Mumbai',
+    bookingId: 'SDA-100001',
+    bookingReference: 'SAIDWARKAASHIRWAD-100001',
+    hotelName: 'Sai Dwarka Ashirwad, Mumbai',
     roomId: 'deluxe-room',
     roomName: 'Deluxe Room',
     roomImageUrl: 'room.jpg',

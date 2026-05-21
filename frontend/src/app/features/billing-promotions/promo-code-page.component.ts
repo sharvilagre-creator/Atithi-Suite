@@ -10,6 +10,7 @@ import type {
   UpsertPromoCodeRequest,
 } from '../../core/models/billing-promotions.model';
 import { BillingPromotionsService } from '../../core/services/billing-promotions.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
@@ -21,58 +22,58 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
     <section class="amenity-panel">
       <header class="amenity-panel-toolbar promo-toolbar">
         <label class="amenity-toolbar-field">
-          <input class="amenity-input" type="search" [(ngModel)]="search" placeholder="Search promo code or name" (keyup.enter)="applySearch()" />
+          <input class="amenity-input" type="search" [(ngModel)]="search" [placeholder]="t('billingPromotions.searchPromoCodeOrName', 'Search promo code or name')" (keyup.enter)="applySearch()" />
         </label>
         <label class="amenity-toolbar-field">
-          <span>Hotel</span>
+          <span>{{ t('master.hotel', 'Hotel') }}</span>
           <select [(ngModel)]="hotelId">
-            <option value="">All Hotels</option>
+            <option value="">{{ t('master.allHotels', 'All Hotels') }}</option>
             <option *ngFor="let hotel of lookups.hotels" [value]="hotel.id">{{ hotel.name }}</option>
           </select>
         </label>
         <label class="amenity-toolbar-field">
-          <span>Discount Type</span>
+          <span>{{ t('billingPromotions.discountType', 'Discount Type') }}</span>
           <select [(ngModel)]="discountType">
-            <option value="">All Types</option>
-            <option *ngFor="let item of lookups.discountTypes" [value]="item">{{ item }}</option>
+            <option value="">{{ t('billingPromotions.allTypes', 'All Types') }}</option>
+            <option *ngFor="let item of lookups.discountTypes" [value]="item">{{ displayValue(item) }}</option>
           </select>
         </label>
         <label class="amenity-toolbar-field">
-          <span>Status</span>
+          <span>{{ t('common.status', 'Status') }}</span>
           <select [(ngModel)]="status">
-            <option value="">All Status</option>
-            <option *ngFor="let item of lookups.statuses" [value]="item">{{ item }}</option>
+            <option value="">{{ t('master.allStatus', 'All Status') }}</option>
+            <option *ngFor="let item of lookups.statuses" [value]="item">{{ displayValue(item) }}</option>
           </select>
         </label>
         <section class="toolbar-actions">
-          <button class="amenity-primary-button" type="button" (click)="load()">Search</button>
-          <button class="amenity-primary-button" type="button" (click)="openDialog()">Add Promo Code</button>
+          <button class="amenity-primary-button" type="button" (click)="load()">{{ t('common.search', 'Search') }}</button>
+          <button class="amenity-primary-button" type="button" (click)="openDialog()">{{ t('billingPromotions.addPromoCode', 'Add Promo Code') }}</button>
         </section>
       </header>
 
       @if (loading) {
-        <section class="amenity-loading"><span class="amenity-spinner" aria-label="Loading promo codes"></span></section>
+        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="t('billingPromotions.loadingPromoCodes', 'Loading promo codes')"></span></section>
       } @else if (error) {
-        <app-amenity-empty-state title="Unable to load promo codes" [message]="error" />
+        <app-amenity-empty-state [title]="t('billingPromotions.unableToLoadPromoCodes', 'Unable to load promo codes')" [message]="error" />
       } @else if (rows.length === 0) {
-        <app-amenity-empty-state title="No promo codes found" message="Add a promo code or adjust the filters." />
+        <app-amenity-empty-state [title]="t('billingPromotions.noPromoCodesFound', 'No promo codes found')" [message]="t('billingPromotions.emptyPromoCodes', 'Add a promo code or adjust the filters.')" />
       } @else {
         <section class="amenity-table-wrap">
           <section class="amenity-table-scroll promo-table-scroll">
             <table class="amenity-grid room-setup-grid promo-grid">
               <thead>
                 <tr>
-                  <th>Promo Code</th>
-                  <th>Promo Name</th>
-                  <th>Discount Type</th>
-                  <th>Discount Value</th>
-                  <th>Valid From</th>
-                  <th>Valid To</th>
-                  <th>Usage Limit</th>
-                  <th>Used Count</th>
-                  <th>Minimum Booking Amount</th>
-                  <th>Status</th>
-                  <th>Actions</th>
+                  <th>{{ t('billingPromotions.promoCode', 'Promo Code') }}</th>
+                  <th>{{ t('billingPromotions.promoName', 'Promo Name') }}</th>
+                  <th>{{ t('billingPromotions.discountType', 'Discount Type') }}</th>
+                  <th>{{ t('billingPromotions.discountValue', 'Discount Value') }}</th>
+                  <th>{{ t('billingPromotions.validFrom', 'Valid From') }}</th>
+                  <th>{{ t('billingPromotions.validTo', 'Valid To') }}</th>
+                  <th>{{ t('billingPromotions.usageLimit', 'Usage Limit') }}</th>
+                  <th>{{ t('billingPromotions.usedCount', 'Used Count') }}</th>
+                  <th>{{ t('billingPromotions.minimumBookingAmount', 'Minimum Booking Amount') }}</th>
+                  <th>{{ t('common.status', 'Status') }}</th>
+                  <th>{{ t('common.actions', 'Actions') }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -82,17 +83,17 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
                     <strong>{{ row.promoName }}</strong>
                     <span class="promo-subtext">{{ row.hotelName }}</span>
                   </td>
-                  <td>{{ row.discountType }}</td>
+                  <td>{{ displayValue(row.discountType) }}</td>
                   <td>{{ money(row.discountValue) }}</td>
                   <td>{{ dateOnly(row.validFrom) }}</td>
                   <td>{{ dateOnly(row.validTo) }}</td>
                   <td>{{ row.usageLimit ?? '-' }}</td>
                   <td>{{ row.usedCount }}</td>
                   <td>{{ moneyOrDash(row.minimumBookingAmount) }}</td>
-                  <td>{{ row.status }}</td>
+                  <td>{{ displayValue(row.status) }}</td>
                   <td class="amenity-actions">
-                    <button class="amenity-row-action" type="button" (click)="edit(row)">Edit</button>
-                    <button class="amenity-row-action warn" type="button" (click)="remove(row)">Delete</button>
+                    <button class="amenity-row-action" type="button" (click)="edit(row)">{{ t('common.edit', 'Edit') }}</button>
+                    <button class="amenity-row-action warn" type="button" (click)="remove(row)">{{ t('common.delete', 'Delete') }}</button>
                   </td>
                 </tr>
               </tbody>
@@ -105,29 +106,29 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
       @if (dialogOpen) {
         <section class="amenity-modal-backdrop" role="presentation" (click)="closeDialog(true)">
           <section class="amenity-modal promo-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
-            <h3 class="amenity-modal-title">{{ editingRow ? 'Edit' : 'Add' }} Promo Code / Discount</h3>
+            <h3 class="amenity-modal-title">{{ editingRow ? t('billingPromotions.editPromoCodeDiscount', 'Edit Promo Code / Discount') : t('billingPromotions.addPromoCodeDiscount', 'Add Promo Code / Discount') }}</h3>
             <form class="amenity-dialog-form" #formRef="ngForm" (ngSubmit)="save()">
               <section class="amenity-modal-body promo-form-grid">
-                <label class="amenity-field"><span>Hotel <b>*</b></span><select class="amenity-select" required name="hotelId" [disabled]="!!editingRow" [(ngModel)]="draft.hotelId" (ngModelChange)="draftHotelChanged()"><option value="">Select Hotel</option><option *ngFor="let hotel of lookups.hotels" [value]="hotel.id">{{ hotel.name }}</option></select><small *ngIf="fieldError('hotelId')">{{ fieldError('hotelId') }}</small></label>
-                <label class="amenity-field"><span>Promo Code <b>*</b></span><input class="amenity-input" required maxlength="50" name="promoCode" [(ngModel)]="draft.promoCode" /><small *ngIf="fieldError('promoCode')">{{ fieldError('promoCode') }}</small></label>
-                <label class="amenity-field"><span>Promo Name <b>*</b></span><input class="amenity-input" required maxlength="150" name="promoName" [(ngModel)]="draft.promoName" /><small *ngIf="fieldError('promoName')">{{ fieldError('promoName') }}</small></label>
-                <label class="amenity-field"><span>Discount Type <b>*</b></span><select class="amenity-select" required name="discountType" [(ngModel)]="draft.discountType"><option *ngFor="let item of lookups.discountTypes" [value]="item">{{ item }}</option></select><small *ngIf="fieldError('discountType')">{{ fieldError('discountType') }}</small></label>
-                <label class="amenity-field"><span>Discount Value <b>*</b></span><input class="amenity-input" required type="number" min="0" step="0.01" name="discountValue" [(ngModel)]="draft.discountValue" /><small *ngIf="fieldError('discountValue')">{{ fieldError('discountValue') }}</small></label>
-                <label class="amenity-field"><span>Minimum Booking Amount</span><input class="amenity-input" type="number" min="0" step="0.01" name="minimumBookingAmount" [(ngModel)]="draft.minimumBookingAmount" /><small *ngIf="fieldError('minimumBookingAmount')">{{ fieldError('minimumBookingAmount') }}</small></label>
-                <label class="amenity-field"><span>Maximum Discount Amount</span><input class="amenity-input" type="number" min="0.01" step="0.01" name="maximumDiscountAmount" [(ngModel)]="draft.maximumDiscountAmount" /><small *ngIf="fieldError('maximumDiscountAmount')">{{ fieldError('maximumDiscountAmount') }}</small></label>
-                <label class="amenity-field"><span>Valid From <b>*</b></span><input class="amenity-input" required type="date" name="validFrom" [(ngModel)]="draft.validFrom" /><small *ngIf="fieldError('validFrom')">{{ fieldError('validFrom') }}</small></label>
-                <label class="amenity-field"><span>Valid To <b>*</b></span><input class="amenity-input" required type="date" name="validTo" [(ngModel)]="draft.validTo" /><small *ngIf="fieldError('validTo')">{{ fieldError('validTo') }}</small></label>
-                <label class="amenity-field"><span>Usage Limit</span><input class="amenity-input" type="number" min="0" name="usageLimit" [(ngModel)]="draft.usageLimit" /></label>
-                <label class="amenity-field"><span>Per Customer Limit</span><input class="amenity-input" type="number" min="0" name="perCustomerLimit" [(ngModel)]="draft.perCustomerLimit" /></label>
-                <label class="amenity-field"><span>Status <b>*</b></span><select class="amenity-select" required name="status" [(ngModel)]="draft.status"><option *ngFor="let item of lookups.statuses" [value]="item">{{ item }}</option></select></label>
-                <label class="amenity-field span-2"><span>Applicable Room Types</span><select class="amenity-select multi-select" multiple name="applicableRoomTypeIds" [(ngModel)]="draft.applicableRoomTypeIds"><option *ngFor="let item of filteredRoomTypes()" [value]="item.id">{{ item.name }}</option></select></label>
-                <label class="amenity-field span-2"><span>Applicable Rate Plans</span><select class="amenity-select multi-select" multiple name="applicableRatePlanIds" [(ngModel)]="draft.applicableRatePlanIds"><option *ngFor="let item of filteredRatePlans()" [value]="item.id">{{ item.name }}</option></select></label>
-                <label class="amenity-field span-2"><span>Description</span><textarea class="amenity-input" rows="3" name="description" [(ngModel)]="draft.description"></textarea></label>
+                <label class="amenity-field"><span>{{ t('master.hotel', 'Hotel') }} <b>*</b></span><select class="amenity-select" required name="hotelId" [disabled]="!!editingRow" [(ngModel)]="draft.hotelId" (ngModelChange)="draftHotelChanged()"><option value="">{{ t('master.selectHotel', 'Select Hotel') }}</option><option *ngFor="let hotel of lookups.hotels" [value]="hotel.id">{{ hotel.name }}</option></select><small *ngIf="fieldError('hotelId')">{{ fieldError('hotelId') }}</small></label>
+                <label class="amenity-field"><span>{{ t('billingPromotions.promoCode', 'Promo Code') }} <b>*</b></span><input class="amenity-input" required maxlength="50" name="promoCode" [(ngModel)]="draft.promoCode" /><small *ngIf="fieldError('promoCode')">{{ fieldError('promoCode') }}</small></label>
+                <label class="amenity-field"><span>{{ t('billingPromotions.promoName', 'Promo Name') }} <b>*</b></span><input class="amenity-input" required maxlength="150" name="promoName" [(ngModel)]="draft.promoName" /><small *ngIf="fieldError('promoName')">{{ fieldError('promoName') }}</small></label>
+                <label class="amenity-field"><span>{{ t('billingPromotions.discountType', 'Discount Type') }} <b>*</b></span><select class="amenity-select" required name="discountType" [(ngModel)]="draft.discountType"><option *ngFor="let item of lookups.discountTypes" [value]="item">{{ displayValue(item) }}</option></select><small *ngIf="fieldError('discountType')">{{ fieldError('discountType') }}</small></label>
+                <label class="amenity-field"><span>{{ t('billingPromotions.discountValue', 'Discount Value') }} <b>*</b></span><input class="amenity-input" required type="number" min="0" step="0.01" name="discountValue" [(ngModel)]="draft.discountValue" /><small *ngIf="fieldError('discountValue')">{{ fieldError('discountValue') }}</small></label>
+                <label class="amenity-field"><span>{{ t('billingPromotions.minimumBookingAmount', 'Minimum Booking Amount') }}</span><input class="amenity-input" type="number" min="0" step="0.01" name="minimumBookingAmount" [(ngModel)]="draft.minimumBookingAmount" /><small *ngIf="fieldError('minimumBookingAmount')">{{ fieldError('minimumBookingAmount') }}</small></label>
+                <label class="amenity-field"><span>{{ t('billingPromotions.maximumDiscountAmount', 'Maximum Discount Amount') }}</span><input class="amenity-input" type="number" min="0.01" step="0.01" name="maximumDiscountAmount" [(ngModel)]="draft.maximumDiscountAmount" /><small *ngIf="fieldError('maximumDiscountAmount')">{{ fieldError('maximumDiscountAmount') }}</small></label>
+                <label class="amenity-field"><span>{{ t('billingPromotions.validFrom', 'Valid From') }} <b>*</b></span><input class="amenity-input" required type="date" name="validFrom" [(ngModel)]="draft.validFrom" /><small *ngIf="fieldError('validFrom')">{{ fieldError('validFrom') }}</small></label>
+                <label class="amenity-field"><span>{{ t('billingPromotions.validTo', 'Valid To') }} <b>*</b></span><input class="amenity-input" required type="date" name="validTo" [(ngModel)]="draft.validTo" /><small *ngIf="fieldError('validTo')">{{ fieldError('validTo') }}</small></label>
+                <label class="amenity-field"><span>{{ t('billingPromotions.usageLimit', 'Usage Limit') }}</span><input class="amenity-input" type="number" min="0" name="usageLimit" [(ngModel)]="draft.usageLimit" /></label>
+                <label class="amenity-field"><span>{{ t('billingPromotions.perCustomerLimit', 'Per Customer Limit') }}</span><input class="amenity-input" type="number" min="0" name="perCustomerLimit" [(ngModel)]="draft.perCustomerLimit" /></label>
+                <label class="amenity-field"><span>{{ t('common.status', 'Status') }} <b>*</b></span><select class="amenity-select" required name="status" [(ngModel)]="draft.status"><option *ngFor="let item of lookups.statuses" [value]="item">{{ displayValue(item) }}</option></select></label>
+                <label class="amenity-field span-2"><span>{{ t('billingPromotions.applicableRoomTypes', 'Applicable Room Types') }}</span><select class="amenity-select multi-select" multiple name="applicableRoomTypeIds" [(ngModel)]="draft.applicableRoomTypeIds"><option *ngFor="let item of filteredRoomTypes()" [value]="item.id">{{ item.name }}</option></select></label>
+                <label class="amenity-field span-2"><span>{{ t('billingPromotions.applicableRatePlans', 'Applicable Rate Plans') }}</span><select class="amenity-select multi-select" multiple name="applicableRatePlanIds" [(ngModel)]="draft.applicableRatePlanIds"><option *ngFor="let item of filteredRatePlans()" [value]="item.id">{{ item.name }}</option></select></label>
+                <label class="amenity-field span-2"><span>{{ t('common.description', 'Description') }}</span><textarea class="amenity-input" rows="3" name="description" [(ngModel)]="draft.description"></textarea></label>
               </section>
               <p class="amenity-error" *ngIf="saveError">{{ saveError }}</p>
               <footer class="amenity-modal-actions">
-                <button class="amenity-cancel-button" type="button" (click)="closeDialog(!!formRef.dirty)">Cancel</button>
-                <button class="amenity-primary-button" type="submit">Save</button>
+                <button class="amenity-cancel-button" type="button" (click)="closeDialog(!!formRef.dirty)">{{ t('common.cancel', 'Cancel') }}</button>
+                <button class="amenity-primary-button" type="submit">{{ t('common.save', 'Save') }}</button>
               </footer>
             </form>
           </section>
@@ -184,6 +185,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
 })
 export class PromoCodePageComponent implements OnInit {
   private readonly api = inject(BillingPromotionsService);
+  private readonly translations = inject(TranslationService);
 
   rows: PromoCodeMaster[] = [];
   lookups: BillingPromotionsLookups = {
@@ -216,7 +218,7 @@ export class PromoCodePageComponent implements OnInit {
         this.load();
       },
       error: () => {
-        this.error = 'Unable to load lookup values.';
+        this.error = this.t('master.lookupLoadError', 'Unable to load lookup values.');
         this.load();
       },
     });
@@ -241,7 +243,7 @@ export class PromoCodePageComponent implements OnInit {
         this.loading = false;
       },
       error: () => {
-        this.error = 'Unable to load promo codes.';
+        this.error = this.t('billingPromotions.loadPromoCodesError', 'Unable to load promo codes.');
         this.loading = false;
       },
     });
@@ -291,7 +293,7 @@ export class PromoCodePageComponent implements OnInit {
   }
 
   closeDialog(dirty = false) {
-    if (dirty && !window.confirm('Discard unsaved promo code changes?')) return;
+    if (dirty && !window.confirm(this.t('billingPromotions.discardPromoCodeChanges', 'Discard unsaved promo code changes?'))) return;
     this.dialogOpen = false;
     this.editingRow = null;
     this.draft = this.emptyDraft();
@@ -321,10 +323,10 @@ export class PromoCodePageComponent implements OnInit {
   }
 
   remove(row: PromoCodeMaster) {
-    if (!window.confirm(`Delete promo code ${row.promoCode}?`)) return;
+    if (!window.confirm(this.t('billingPromotions.deletePromoCodeConfirm', 'Delete promo code {code}?', { code: row.promoCode }))) return;
     this.api.deletePromoCode(row.id).subscribe({
       next: () => this.load(),
-      error: () => (this.error = 'Unable to delete promo code.'),
+      error: () => (this.error = this.t('billingPromotions.deletePromoCodeError', 'Unable to delete promo code.')),
     });
   }
 
@@ -359,8 +361,17 @@ export class PromoCodePageComponent implements OnInit {
     return value === null || value === undefined ? '-' : this.money(value);
   }
 
+  displayValue(value: string | null | undefined) {
+    if (!value) return '-';
+    return this.t(`master.value.${this.valueKey(value)}`, value);
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
+  }
+
   private applyError(error: HttpErrorResponse) {
-    this.saveError = error.error?.message ?? 'Unable to save promo code.';
+    this.saveError = error.error?.message ?? this.t('billingPromotions.savePromoCodeError', 'Unable to save promo code.');
     this.fieldErrors = error.error?.errors ?? {};
   }
 
@@ -388,16 +399,16 @@ export class PromoCodePageComponent implements OnInit {
   }
 
   private validate(request: UpsertPromoCodeRequest) {
-    if (!request.hotelId) return 'Hotel is required.';
-    if (!request.promoCode || !request.promoName) return 'Promo code and promo name are required.';
+    if (!request.hotelId) return this.t('billingPromotions.validation.hotelRequired', 'Hotel is required.');
+    if (!request.promoCode || !request.promoName) return this.t('billingPromotions.validation.promoCodeNameRequired', 'Promo code and promo name are required.');
     if (request.discountType === 'Percentage' && (request.discountValue < 0 || request.discountValue > 100)) {
-      return 'Percentage discount value must be between 0 and 100.';
+      return this.t('billingPromotions.validation.percentageRange', 'Percentage discount value must be between 0 and 100.');
     }
     if (request.maximumDiscountAmount !== null && request.maximumDiscountAmount !== undefined && request.maximumDiscountAmount <= 0) {
-      return 'Maximum discount amount must be greater than 0.';
+      return this.t('billingPromotions.validation.maximumDiscountPositive', 'Maximum discount amount must be greater than 0.');
     }
-    if (!request.validFrom || !request.validTo) return 'Valid from and valid to are required.';
-    if (request.validTo < request.validFrom) return 'Valid to must be greater than or equal to valid from.';
+    if (!request.validFrom || !request.validTo) return this.t('billingPromotions.validation.validDatesRequired', 'Valid from and valid to are required.');
+    if (request.validTo < request.validFrom) return this.t('billingPromotions.validation.validToAfterFrom', 'Valid to must be greater than or equal to valid from.');
     return null;
   }
 
@@ -421,5 +432,12 @@ export class PromoCodePageComponent implements OnInit {
       status: 'Active',
       description: '',
     };
+  }
+
+  private valueKey(value: string) {
+    return String(value)
+      .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+      .replace(/[\s_/]+/g, '-')
+      .toLowerCase();
   }
 }

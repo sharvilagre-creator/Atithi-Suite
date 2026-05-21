@@ -2,6 +2,7 @@ using System.Data;
 using AtithiSuite.Core.Interfaces;
 using AtithiSuite.Infrastructure.Persistence;
 using Dapper;
+using Microsoft.Data.SqlClient;
 
 namespace AtithiSuite.Infrastructure.Repositories;
 
@@ -16,7 +17,7 @@ public sealed class ReportsDashboardRepository : IReportsDashboardRepository
         using var connection = _db.CreateConnection();
         using var multi = await connection.QueryMultipleAsync(new CommandDefinition(
             "dbo.sp_Dashboard_Management",
-            new { command.HotelId, command.FromDate, command.ToDate },
+            new { command.HotelId, command.LanguageCode, command.FromDate, command.ToDate },
             commandType: CommandType.StoredProcedure,
             cancellationToken: cancellationToken));
 
@@ -38,7 +39,7 @@ public sealed class ReportsDashboardRepository : IReportsDashboardRepository
         using var connection = _db.CreateConnection();
         using var multi = await connection.QueryMultipleAsync(new CommandDefinition(
             "dbo.sp_Dashboard_FrontDesk",
-            new { command.HotelId, command.BusinessDate },
+            new { command.HotelId, command.LanguageCode, command.BusinessDate },
             commandType: CommandType.StoredProcedure,
             cancellationToken: cancellationToken));
 
@@ -61,7 +62,7 @@ public sealed class ReportsDashboardRepository : IReportsDashboardRepository
         using var connection = _db.CreateConnection();
         using var multi = await connection.QueryMultipleAsync(new CommandDefinition(
             "dbo.sp_Dashboard_Revenue",
-            new { command.HotelId, command.FromDate, command.ToDate, command.GroupBy },
+            new { command.HotelId, command.LanguageCode, command.FromDate, command.ToDate, command.GroupBy },
             commandType: CommandType.StoredProcedure,
             cancellationToken: cancellationToken));
 
@@ -106,7 +107,7 @@ public sealed class ReportsDashboardRepository : IReportsDashboardRepository
         using var connection = _db.CreateConnection();
         var rows = await connection.QueryAsync<ReportDefinitionResult>(new CommandDefinition(
             "dbo.sp_Report_GetDefinitions",
-            new { command.Category, command.ActiveOnly },
+            new { command.LanguageCode, command.Category, command.ActiveOnly },
             commandType: CommandType.StoredProcedure,
             cancellationToken: cancellationToken));
 
@@ -115,55 +116,63 @@ public sealed class ReportsDashboardRepository : IReportsDashboardRepository
 
     public async Task<ReportResult?> ExecuteReportAsync(ReportCommand command, CancellationToken cancellationToken = default)
     {
-        using var connection = _db.CreateConnection();
-        using var multi = await connection.QueryMultipleAsync(new CommandDefinition(
-            "dbo.sp_Report_Execute",
-            new
+        try
+        {
+            using var connection = _db.CreateConnection();
+            using var multi = await connection.QueryMultipleAsync(new CommandDefinition(
+                "dbo.sp_Report_Execute",
+                new
+                {
+                    command.ReportCode,
+                    command.LanguageCode,
+                    command.HotelId,
+                    command.FromDate,
+                    command.ToDate,
+                    command.DateType,
+                    command.BookingStatus,
+                    command.PaymentStatus,
+                    command.RoomTypeId,
+                    command.BookingSourceId,
+                    command.PaymentMethodId,
+                    command.SearchText,
+                    command.PageNumber,
+                    command.PageSize,
+                    command.SortBy,
+                    command.SortDirection
+                },
+                commandType: CommandType.StoredProcedure,
+                cancellationToken: cancellationToken));
+
+            var header = await multi.ReadFirstOrDefaultAsync<ReportHeaderRow>();
+            if (header is null)
             {
-                command.ReportCode,
-                command.HotelId,
-                command.FromDate,
-                command.ToDate,
-                command.DateType,
-                command.BookingStatus,
-                command.PaymentStatus,
-                command.RoomTypeId,
-                command.BookingSourceId,
-                command.PaymentMethodId,
-                command.SearchText,
-                command.PageNumber,
-                command.PageSize,
-                command.SortBy,
-                command.SortDirection
-            },
-            commandType: CommandType.StoredProcedure,
-            cancellationToken: cancellationToken));
+                return null;
+            }
 
-        var header = await multi.ReadFirstOrDefaultAsync<ReportHeaderRow>();
-        if (header is null)
-        {
-            return null;
+            var summary = await multi.ReadFirstOrDefaultAsync<ReportSummaryResult>() ?? new ReportSummaryResult();
+            var columns = (await multi.ReadAsync<ReportColumnResult>()).ToList();
+            var dynamicRows = (await multi.ReadAsync()).ToList();
+            var rows = dynamicRows.Select(ToDictionary).ToList();
+
+            return new ReportResult
+            {
+                ReportCode = header.ReportCode,
+                ReportName = header.ReportName,
+                ReportCategory = header.ReportCategory,
+                Summary = summary,
+                Columns = columns,
+                Rows = rows,
+                TotalCount = summary.TotalRecords,
+                PageNumber = command.PageNumber,
+                PageSize = command.PageSize,
+                SortBy = command.SortBy,
+                SortDirection = command.SortDirection
+            };
         }
-
-        var summary = await multi.ReadFirstOrDefaultAsync<ReportSummaryResult>() ?? new ReportSummaryResult();
-        var columns = (await multi.ReadAsync<ReportColumnResult>()).ToList();
-        var dynamicRows = (await multi.ReadAsync()).ToList();
-        var rows = dynamicRows.Select(ToDictionary).ToList();
-
-        return new ReportResult
+        catch (SqlException ex) when (IsSqlCancellation(ex, cancellationToken))
         {
-            ReportCode = header.ReportCode,
-            ReportName = header.ReportName,
-            ReportCategory = header.ReportCategory,
-            Summary = summary,
-            Columns = columns,
-            Rows = rows,
-            TotalCount = summary.TotalRecords,
-            PageNumber = command.PageNumber,
-            PageSize = command.PageSize,
-            SortBy = command.SortBy,
-            SortDirection = command.SortDirection
-        };
+            throw new OperationCanceledException("Report execution was cancelled.", ex, cancellationToken);
+        }
     }
 
     public async Task<ReportExportResult?> CreateExportAsync(ReportExportCommand command, CancellationToken cancellationToken = default)
@@ -194,6 +203,28 @@ public sealed class ReportsDashboardRepository : IReportsDashboardRepository
         string.IsNullOrWhiteSpace(value) || char.IsLower(value[0])
             ? value
             : char.ToLowerInvariant(value[0]) + value[1..];
+
+    private static bool IsSqlCancellation(SqlException exception, CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested || IsOperationCancelledMessage(exception.Message))
+        {
+            return true;
+        }
+
+        foreach (SqlError error in exception.Errors)
+        {
+            if (IsOperationCancelledMessage(error.Message))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsOperationCancelledMessage(string message) =>
+        message.Contains("Operation cancelled by user", StringComparison.OrdinalIgnoreCase) ||
+        message.Contains("Operation canceled by user", StringComparison.OrdinalIgnoreCase);
 
     private sealed class ReportHeaderRow
     {

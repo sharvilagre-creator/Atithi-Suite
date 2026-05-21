@@ -14,8 +14,10 @@ import type {
 } from '../../../core/models/room-setup.model';
 import { HotelPropertyService } from '../../../core/services/hotel-property.service';
 import { RoomApiService } from '../../../core/services/room-api.service';
+import { TranslationService } from '../../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../../amenities-master/shared/amenity-empty-state.component';
 import { AmenityToastComponent, type AmenityToastType } from '../../amenities-master/shared/amenity-toast.component';
+import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 
 interface RoomListRow extends RoomMaster {
   hotelCode: string;
@@ -34,7 +36,7 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
 @Component({
   selector: 'app-room-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityToastComponent],
+  imports: [CommonModule, FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityToastComponent],
   styleUrl: './room-list.component.css',
   template: `
     <section class="amenity-panel room-list-panel">
@@ -44,95 +46,95 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
             class="amenity-input"
             type="search"
             [ngModel]="search()"
-            placeholder="Search by Hotel / Room"
+            [placeholder]="'roomMaster.searchPlaceholder' | t"
             (ngModelChange)="search.set($event)"
           />
         </label>
         <label class="amenity-toolbar-field">
-          <span>Hotel</span>
+          <span>{{ 'master.hotel' | t }}</span>
           <select [ngModel]="hotelFilter()" (ngModelChange)="changeHotelFilter($event)">
-            <option value="">All Hotels</option>
+            <option value="">{{ 'master.allHotels' | t }}</option>
             @for (hotel of hotels(); track hotel.hotelId) {
               <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
             }
           </select>
         </label>
         <label class="amenity-toolbar-field">
-          <span>Building</span>
+          <span>{{ 'roomMaster.building' | t }}</span>
           <select [ngModel]="buildingFilter()" (ngModelChange)="changeBuildingFilter($event)">
-            <option [ngValue]="0">All Buildings</option>
+            <option [ngValue]="0">{{ 'roomMaster.allBuildings' | t }}</option>
             @for (building of filterBuildings(); track building.id) {
               <option [ngValue]="building.id">{{ building.buildingName }}</option>
             }
           </select>
         </label>
         <label class="amenity-toolbar-field">
-          <span>Floor</span>
+          <span>{{ 'roomMaster.floor' | t }}</span>
           <select [ngModel]="floorFilter()" (ngModelChange)="floorFilter.set($event)">
-            <option [ngValue]="0">All Floors</option>
+            <option [ngValue]="0">{{ 'roomMaster.allFloors' | t }}</option>
             @for (floor of filterFloors(); track floor.id) {
               <option [ngValue]="floor.id">{{ floor.floorName }}</option>
             }
           </select>
         </label>
         <section class="toolbar-actions">
-          <button class="amenity-primary-button" type="button" (click)="load()">Search</button>
-          <button class="amenity-primary-button" type="button" [disabled]="loading()" (click)="openDialog()">Add Room</button>
+          <button class="amenity-primary-button" type="button" (click)="load()">{{ 'common.search' | t }}</button>
+          <button class="amenity-primary-button" type="button" [disabled]="loading()" (click)="openDialog()">{{ 'roomMaster.addRoom' | t }}</button>
         </section>
       </header>
 
       <section class="room-secondary-filters">
         <label class="amenity-toolbar-field">
-          <span>Room Type</span>
+          <span>{{ 'master.roomType' | t }}</span>
           <select [ngModel]="roomTypeFilter()" (ngModelChange)="roomTypeFilter.set($event)">
-            <option value="">All Room Types</option>
+            <option value="">{{ 'master.allRoomTypes' | t }}</option>
             @for (roomType of filterRoomTypes(); track roomType.roomTypeId) {
               <option [value]="roomType.roomTypeId">{{ roomType.roomTypeName }}</option>
             }
           </select>
         </label>
         <label class="amenity-toolbar-field">
-          <span>Occupancy</span>
+          <span>{{ 'roomMaster.occupancy' | t }}</span>
           <select [ngModel]="occupancyFilter()" (ngModelChange)="occupancyFilter.set($event)">
-            <option value="">All Occupancy</option>
+            <option value="">{{ 'roomMaster.allOccupancy' | t }}</option>
             @for (status of occupancyStatuses; track status) {
-              <option [value]="status">{{ status }}</option>
+              <option [value]="status">{{ statusTranslationKey('occupancy', status) | t }}</option>
             }
           </select>
         </label>
         <label class="amenity-toolbar-field">
-          <span>Housekeeping</span>
+          <span>{{ 'roomMaster.housekeeping' | t }}</span>
           <select [ngModel]="housekeepingFilter()" (ngModelChange)="housekeepingFilter.set($event)">
-            <option value="">All Housekeeping</option>
+            <option value="">{{ 'roomMaster.allHousekeeping' | t }}</option>
             @for (status of housekeepingStatuses; track status) {
-              <option [value]="status">{{ status }}</option>
+              <option [value]="status">{{ statusTranslationKey('housekeeping', status) | t }}</option>
             }
           </select>
         </label>
         <label class="amenity-toolbar-field">
-          <span>Maintenance</span>
+          <span>{{ 'roomMaster.maintenance' | t }}</span>
           <select [ngModel]="maintenanceFilter()" (ngModelChange)="maintenanceFilter.set($event)">
-            <option value="">All Maintenance</option>
+            <option value="">{{ 'roomMaster.allMaintenance' | t }}</option>
             @for (status of maintenanceStatuses; track status) {
-              <option [value]="status">{{ status }}</option>
+              <option [value]="status">{{ statusTranslationKey('maintenance', status) | t }}</option>
             }
           </select>
         </label>
         <label class="amenity-toolbar-field">
-          <span>Operational</span>
+          <span>{{ 'roomMaster.operational' | t }}</span>
           <select [ngModel]="operationalFilter()" (ngModelChange)="operationalFilter.set($event)">
-            <option value="">All Operational</option>
+            <option value="">{{ 'roomMaster.allOperational' | t }}</option>
             @for (status of operationalStatuses; track status) {
-              <option [value]="status">{{ status }}</option>
+              <option [value]="status">{{ statusTranslationKey('operational', status) | t }}</option>
             }
           </select>
         </label>
         <label class="amenity-toolbar-field">
-          <span>Booking</span>
+          <span>{{ 'roomMaster.booking' | t }}</span>
           <select [ngModel]="availableFilter()" (ngModelChange)="availableFilter.set($event)">
-            <option value="">All Booking</option>
-            <option value="yes">Available</option>
-            <option value="no">Not Available</option>
+            <option value="">{{ 'roomMaster.allBooking' | t }}</option>
+            <option value="yes">{{ 'roomMaster.available' | t }}</option>
+            <option value="no">{{ 'roomMaster.notAvailable' | t }}</option>
           </select>
         </label>
       </section>
@@ -142,30 +144,30 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
       }
 
       @if (loading()) {
-        <section class="amenity-loading"><span class="amenity-spinner" aria-label="Loading rooms"></span></section>
+        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="'roomMaster.loadingRooms' | t"></span></section>
       } @else if (error()) {
-        <app-amenity-empty-state title="Unable to load rooms" [message]="error()!" />
+        <app-amenity-empty-state [title]="'roomMaster.unableToLoadRooms' | t" [message]="error()!" />
       } @else if (filteredRows().length === 0) {
-        <app-amenity-empty-state title="No rooms found" message="Add a physical room or adjust the filters." />
+        <app-amenity-empty-state [title]="'roomMaster.noRoomsFound' | t" [message]="'roomMaster.emptyRooms' | t" />
       } @else {
         <section class="amenity-table-wrap">
           <section class="amenity-table-scroll room-table-scroll">
             <table class="amenity-grid room-property-grid">
               <thead>
                 <tr>
-                  <th>Hotel Name</th>
-                  <th>Building</th>
-                  <th>Floor</th>
-                  <th>Room Number</th>
-                  <th>Room Type</th>
-                  <th>Bed Type</th>
-                  <th>View Type</th>
-                  <th>Occupancy Status</th>
-                  <th>Housekeeping Status</th>
-                  <th>Maintenance Status</th>
-                  <th>Operational Status</th>
-                  <th>Available For Booking</th>
-                  <th>Actions</th>
+                  <th>{{ 'master.hotelName' | t }}</th>
+                  <th>{{ 'roomMaster.building' | t }}</th>
+                  <th>{{ 'roomMaster.floor' | t }}</th>
+                  <th>{{ 'roomMaster.roomNumber' | t }}</th>
+                  <th>{{ 'master.roomType' | t }}</th>
+                  <th>{{ 'roomMaster.bedType' | t }}</th>
+                  <th>{{ 'roomMaster.viewType' | t }}</th>
+                  <th>{{ 'roomMaster.occupancyStatus' | t }}</th>
+                  <th>{{ 'roomMaster.housekeepingStatus' | t }}</th>
+                  <th>{{ 'roomMaster.maintenanceStatus' | t }}</th>
+                  <th>{{ 'roomMaster.operationalStatus' | t }}</th>
+                  <th>{{ 'roomMaster.availableForBooking' | t }}</th>
+                  <th>{{ 'common.actions' | t }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -183,14 +185,14 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
                     <td>{{ room.roomTypeName }}</td>
                     <td>{{ room.bedTypeName || '-' }}</td>
                     <td>{{ room.roomViewTypeName || '-' }}</td>
-                    <td>{{ room.occupancyStatus }}</td>
-                    <td>{{ room.housekeepingStatus }}</td>
-                    <td>{{ room.maintenanceStatus }}</td>
-                    <td>{{ room.operationalStatus }}</td>
-                    <td>{{ room.isAvailableForBooking ? 'Yes' : 'No' }}</td>
+                    <td>{{ statusTranslationKey('occupancy', room.occupancyStatus) | t }}</td>
+                    <td>{{ statusTranslationKey('housekeeping', room.housekeepingStatus) | t }}</td>
+                    <td>{{ statusTranslationKey('maintenance', room.maintenanceStatus) | t }}</td>
+                    <td>{{ statusTranslationKey('operational', room.operationalStatus) | t }}</td>
+                    <td>{{ room.isAvailableForBooking ? ('common.yes' | t) : ('common.no' | t) }}</td>
                     <td class="amenity-actions">
-                      <button class="amenity-row-action" type="button" (click)="openDialog(room)">Edit</button>
-                      <button class="amenity-row-action warn" type="button" (click)="removeRoom(room)">Delete</button>
+                      <button class="amenity-row-action" type="button" (click)="openDialog(room)">{{ 'common.edit' | t }}</button>
+                      <button class="amenity-row-action warn" type="button" (click)="removeRoom(room)">{{ 'common.delete' | t }}</button>
                     </td>
                   </tr>
                 }
@@ -206,15 +208,15 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
             class="amenity-modal room-modal"
             role="dialog"
             aria-modal="true"
-            [attr.aria-label]="editingRoom ? 'Edit Room' : 'Add Room'"
+            [attr.aria-label]="editingRoom ? ('roomMaster.editRoom' | t) : ('roomMaster.addRoom' | t)"
             (click)="$event.stopPropagation()"
           >
-            <h2 class="amenity-modal-title">{{ editingRoom ? 'Edit Room' : 'Add Room' }}</h2>
+            <h2 class="amenity-modal-title">{{ editingRoom ? ('roomMaster.editRoom' | t) : ('roomMaster.addRoom' | t) }}</h2>
             <form class="amenity-dialog-form" #roomForm="ngForm" (ngSubmit)="saveRoom()">
               <section class="amenity-modal-body">
                 <section class="room-dialog-grid">
                   <label class="amenity-field">
-                    <span>Hotel <b>*</b></span>
+                    <span>{{ 'master.hotel' | t }} <b>*</b></span>
                     <select
                       class="amenity-select"
                       name="roomHotelId"
@@ -223,14 +225,14 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
                       [(ngModel)]="roomDraft.hotelId"
                       (ngModelChange)="changeDraftHotel($event)"
                     >
-                      <option value="">Select Hotel</option>
+                      <option value="">{{ 'master.selectHotel' | t }}</option>
                       @for (hotel of hotels(); track hotel.hotelId) {
                         <option [value]="hotel.hotelId">{{ hotel.hotelName }} ({{ hotel.hotelCode }})</option>
                       }
                     </select>
                   </label>
                   <label class="amenity-field">
-                    <span>Building / Wing <b>*</b></span>
+                    <span>{{ 'roomMaster.buildingWing' | t }} <b>*</b></span>
                     <select
                       class="amenity-select"
                       name="buildingId"
@@ -238,135 +240,135 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
                       [(ngModel)]="roomDraft.buildingId"
                       (ngModelChange)="changeDraftBuilding($event)"
                     >
-                      <option [ngValue]="0">Select Building / Wing</option>
+                      <option [ngValue]="0">{{ 'roomMaster.selectBuildingWing' | t }}</option>
                       @for (building of draftBuildings(); track building.id) {
                         <option [ngValue]="building.id">{{ building.buildingName }}</option>
                       }
                     </select>
                   </label>
                   <label class="amenity-field">
-                    <span>Floor <b>*</b></span>
+                    <span>{{ 'roomMaster.floor' | t }} <b>*</b></span>
                     <select class="amenity-select" name="floorId" required [(ngModel)]="roomDraft.floorId">
-                      <option [ngValue]="0">Select Floor</option>
+                      <option [ngValue]="0">{{ 'roomMaster.selectFloor' | t }}</option>
                       @for (floor of draftFloors(); track floor.id) {
                         <option [ngValue]="floor.id">{{ floor.floorName }}</option>
                       }
                     </select>
                   </label>
                   <label class="amenity-field">
-                    <span>Room Type <b>*</b></span>
+                    <span>{{ 'master.roomType' | t }} <b>*</b></span>
                     <select class="amenity-select" name="roomTypeId" required [(ngModel)]="roomDraft.roomTypeId">
-                      <option value="">Select Room Type</option>
+                      <option value="">{{ 'master.selectRoomType' | t }}</option>
                       @for (roomType of draftRoomTypes(); track roomType.roomTypeId) {
                         <option [value]="roomType.roomTypeId">{{ roomType.roomTypeName }}</option>
                       }
                     </select>
                   </label>
                   <label class="amenity-field">
-                    <span>Room Number <b>*</b></span>
+                    <span>{{ 'roomMaster.roomNumber' | t }} <b>*</b></span>
                     <input class="amenity-input" name="roomNumber" required maxlength="50" [(ngModel)]="roomDraft.roomNumber" />
                   </label>
                   <label class="amenity-field">
-                    <span>Room Name</span>
+                    <span>{{ 'roomMaster.roomName' | t }}</span>
                     <input class="amenity-input" name="roomName" maxlength="100" [(ngModel)]="roomDraft.roomName" />
                   </label>
                   <label class="amenity-field">
-                    <span>Room Display Name</span>
+                    <span>{{ 'roomMaster.roomDisplayName' | t }}</span>
                     <input class="amenity-input" name="roomDisplayName" maxlength="150" [(ngModel)]="roomDraft.roomDisplayName" />
                   </label>
                   <label class="amenity-field span-3">
-                    <span>Room Description</span>
+                    <span>{{ 'roomMaster.roomDescription' | t }}</span>
                     <textarea class="amenity-input" name="roomDescription" rows="3" [(ngModel)]="roomDraft.roomDescription"></textarea>
                   </label>
                   <label class="amenity-field">
-                    <span>Bed Type</span>
+                    <span>{{ 'roomMaster.bedType' | t }}</span>
                     <select class="amenity-select" name="bedTypeId" [(ngModel)]="roomDraft.bedTypeId">
-                      <option [ngValue]="null">Select Bed Type</option>
+                      <option [ngValue]="null">{{ 'roomMaster.selectBedType' | t }}</option>
                       @for (bedType of bedTypes(); track bedType.id) {
                         <option [ngValue]="bedType.id">{{ bedType.bedTypeName }}</option>
                       }
                     </select>
                   </label>
                   <label class="amenity-field">
-                    <span>Room View Type</span>
+                    <span>{{ 'roomMaster.roomViewType' | t }}</span>
                     <select class="amenity-select" name="roomViewTypeId" [(ngModel)]="roomDraft.roomViewTypeId">
-                      <option [ngValue]="null">Select View Type</option>
+                      <option [ngValue]="null">{{ 'roomMaster.selectViewType' | t }}</option>
                       @for (viewType of roomViewTypes(); track viewType.id) {
                         <option [ngValue]="viewType.id">{{ viewType.viewTypeName }}</option>
                       }
                     </select>
                   </label>
                   <label class="amenity-field">
-                    <span>Phone Extension</span>
+                    <span>{{ 'roomMaster.phoneExtension' | t }}</span>
                     <input class="amenity-input" name="phoneExtension" maxlength="20" [(ngModel)]="roomDraft.phoneExtension" />
                   </label>
                   <label class="amenity-field">
-                    <span>Key Card Number</span>
+                    <span>{{ 'roomMaster.keyCardNumber' | t }}</span>
                     <input class="amenity-input" name="keyCardNumber" maxlength="100" [(ngModel)]="roomDraft.keyCardNumber" />
                   </label>
                   <label class="amenity-field">
-                    <span>Area Sq Ft</span>
+                    <span>{{ 'roomMaster.areaSqFt' | t }}</span>
                     <input class="amenity-input" type="number" min="0" step="0.01" name="areaSqFt" [(ngModel)]="roomDraft.areaSqFt" />
                   </label>
                   <label class="amenity-field">
-                    <span>Area Sq Mtr</span>
+                    <span>{{ 'roomMaster.areaSqMtr' | t }}</span>
                     <input class="amenity-input" type="number" min="0" step="0.01" name="areaSqMtr" [(ngModel)]="roomDraft.areaSqMtr" />
                   </label>
                   <label class="amenity-field">
-                    <span>Max Extra Beds</span>
+                    <span>{{ 'roomMaster.maxExtraBeds' | t }}</span>
                     <input class="amenity-input" type="number" min="0" name="maxExtraBeds" [(ngModel)]="roomDraft.maxExtraBeds" />
                   </label>
                   <label class="amenity-field">
-                    <span>Occupancy Status <b>*</b></span>
+                    <span>{{ 'roomMaster.occupancyStatus' | t }} <b>*</b></span>
                     <select class="amenity-select" name="occupancyStatus" required [(ngModel)]="roomDraft.occupancyStatus">
                       @for (status of occupancyStatuses; track status) {
-                        <option [value]="status">{{ status }}</option>
+                        <option [value]="status">{{ statusTranslationKey('occupancy', status) | t }}</option>
                       }
                     </select>
                   </label>
                   <label class="amenity-field">
-                    <span>Housekeeping Status <b>*</b></span>
+                    <span>{{ 'roomMaster.housekeepingStatus' | t }} <b>*</b></span>
                     <select class="amenity-select" name="housekeepingStatus" required [(ngModel)]="roomDraft.housekeepingStatus">
                       @for (status of housekeepingStatuses; track status) {
-                        <option [value]="status">{{ status }}</option>
+                        <option [value]="status">{{ statusTranslationKey('housekeeping', status) | t }}</option>
                       }
                     </select>
                   </label>
                   <label class="amenity-field">
-                    <span>Maintenance Status <b>*</b></span>
+                    <span>{{ 'roomMaster.maintenanceStatus' | t }} <b>*</b></span>
                     <select class="amenity-select" name="maintenanceStatus" required [(ngModel)]="roomDraft.maintenanceStatus">
                       @for (status of maintenanceStatuses; track status) {
-                        <option [value]="status">{{ status }}</option>
+                        <option [value]="status">{{ statusTranslationKey('maintenance', status) | t }}</option>
                       }
                     </select>
                   </label>
                   <label class="amenity-field">
-                    <span>Operational Status <b>*</b></span>
+                    <span>{{ 'roomMaster.operationalStatus' | t }} <b>*</b></span>
                     <select class="amenity-select" name="operationalStatus" required [(ngModel)]="roomDraft.operationalStatus">
                       @for (status of operationalStatuses; track status) {
-                        <option [value]="status">{{ status }}</option>
+                        <option [value]="status">{{ statusTranslationKey('operational', status) | t }}</option>
                       }
                     </select>
                   </label>
                   <label class="amenity-field">
-                    <span>Display Order</span>
+                    <span>{{ 'common.displayOrder' | t }}</span>
                     <input class="amenity-input" type="number" min="0" name="displayOrder" [(ngModel)]="roomDraft.displayOrder" />
                   </label>
                   <section class="room-check-grid span-3">
-                    <label><input type="checkbox" name="smokingAllowed" [(ngModel)]="roomDraft.smokingAllowed" /> Smoking Allowed</label>
-                    <label><input type="checkbox" name="extraBedAllowed" [(ngModel)]="roomDraft.extraBedAllowed" /> Extra Bed Allowed</label>
-                    <label><input type="checkbox" name="isAvailableForBooking" [(ngModel)]="roomDraft.isAvailableForBooking" /> Available For Booking</label>
-                    <label><input type="checkbox" name="isFeatured" [(ngModel)]="roomDraft.isFeatured" /> Featured</label>
+                    <label><input type="checkbox" name="smokingAllowed" [(ngModel)]="roomDraft.smokingAllowed" /> {{ 'roomMaster.smokingAllowed' | t }}</label>
+                    <label><input type="checkbox" name="extraBedAllowed" [(ngModel)]="roomDraft.extraBedAllowed" /> {{ 'roomMaster.extraBedAllowed' | t }}</label>
+                    <label><input type="checkbox" name="isAvailableForBooking" [(ngModel)]="roomDraft.isAvailableForBooking" /> {{ 'roomMaster.availableForBooking' | t }}</label>
+                    <label><input type="checkbox" name="isFeatured" [(ngModel)]="roomDraft.isFeatured" /> {{ 'roomMaster.featured' | t }}</label>
                   </section>
                   <label class="amenity-field span-3">
-                    <span>Remarks</span>
+                    <span>{{ 'master.remarks' | t }}</span>
                     <textarea class="amenity-input" name="remarks" rows="2" [(ngModel)]="roomDraft.remarks"></textarea>
                   </label>
                 </section>
               </section>
               <footer class="amenity-modal-actions">
-                <button class="amenity-cancel-button" type="button" [disabled]="saving()" (click)="closeDialog(!!roomForm.dirty)">Cancel</button>
-                <button class="amenity-primary-button" type="submit" [disabled]="saving()">Save</button>
+                <button class="amenity-cancel-button" type="button" [disabled]="saving()" (click)="closeDialog(!!roomForm.dirty)">{{ 'common.cancel' | t }}</button>
+                <button class="amenity-primary-button" type="submit" [disabled]="saving()">{{ 'common.save' | t }}</button>
               </footer>
             </form>
           </section>
@@ -378,6 +380,7 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
 export class RoomListComponent {
   private readonly hotelsApi = inject(HotelPropertyService);
   private readonly roomApi = inject(RoomApiService);
+  private readonly translations = inject(TranslationService);
 
   readonly occupancyStatuses = OCCUPANCY_STATUSES;
   readonly housekeepingStatuses = HOUSEKEEPING_STATUSES;
@@ -498,13 +501,13 @@ export class RoomListComponent {
             this.loading.set(false);
           },
           error: () => {
-            this.error.set('Could not load room details.');
+            this.error.set(this.t('roomMaster.couldNotLoadRoomDetails', 'Could not load room details.'));
             this.loading.set(false);
           },
         });
       },
       error: () => {
-        this.error.set('Could not load room setup data.');
+        this.error.set(this.t('roomMaster.couldNotLoadRoomSetupData', 'Could not load room setup data.'));
         this.loading.set(false);
       },
     });
@@ -584,7 +587,7 @@ export class RoomListComponent {
   }
 
   closeDialog(dirty = false) {
-    if (dirty && !window.confirm('Discard unsaved room changes?')) return;
+    if (dirty && !window.confirm(this.t('roomMaster.discardUnsavedRoomChanges', 'Discard unsaved room changes?'))) return;
     this.dialogOpen.set(false);
     this.cancelRoomEdit();
   }
@@ -599,7 +602,9 @@ export class RoomListComponent {
     }
 
     this.saving.set(true);
-    const successMessage = this.editingRoom ? 'Room updated.' : 'Room added.';
+    const successMessage = this.editingRoom
+      ? this.t('roomMaster.roomUpdated', 'Room updated.')
+      : this.t('roomMaster.roomAdded', 'Room added.');
     const request$: Observable<unknown> = this.editingRoom
       ? this.roomApi.updateRoom(hotelId, this.editingRoom.roomId, request)
       : this.roomApi.createRoom(hotelId, request);
@@ -614,24 +619,24 @@ export class RoomListComponent {
       },
       error: (error: { error?: { message?: string } }) => {
         this.saving.set(false);
-        this.showToast(error?.error?.message ?? 'Room save failed. Please verify required fields.', 'error', 4200);
+        this.showToast(error?.error?.message ?? this.t('roomMaster.roomSaveFailed', 'Room save failed. Please verify required fields.'), 'error', 4200);
       },
     });
   }
 
   removeRoom(room: RoomListRow) {
-    if (!window.confirm(`Delete room ${room.roomNumber}?`)) return;
+    if (!window.confirm(this.t('roomMaster.deleteRoomConfirm', 'Delete room {roomNumber}?', { roomNumber: room.roomNumber }))) return;
 
     this.saving.set(true);
     this.roomApi.deleteRoom(room.hotelId, room.roomId).subscribe({
       next: () => {
         this.saving.set(false);
-        this.showToast('Room deleted.');
+        this.showToast(this.t('roomMaster.roomDeleted', 'Room deleted.'));
         this.load();
       },
       error: error => {
         this.saving.set(false);
-        this.showToast(error?.error?.message ?? 'Room delete failed.', 'error', 4200);
+        this.showToast(error?.error?.message ?? this.t('roomMaster.roomDeleteFailed', 'Room delete failed.'), 'error', 4200);
       },
     });
   }
@@ -733,13 +738,13 @@ export class RoomListComponent {
   }
 
   private validateRoom(hotelId: string, request: UpsertRoomMasterRequest) {
-    if (!hotelId) return 'Hotel is required.';
-    if (!request.buildingId) return 'Building / Wing is required.';
-    if (!request.floorId) return 'Floor is required.';
-    if (!request.roomTypeId) return 'Room type is required.';
-    if (!request.roomNumber) return 'Room number is required.';
-    if (request.areaSqFt !== null && request.areaSqFt !== undefined && request.areaSqFt <= 0) return 'Area sq ft must be greater than zero.';
-    if (request.areaSqMtr !== null && request.areaSqMtr !== undefined && request.areaSqMtr <= 0) return 'Area sq mtr must be greater than zero.';
+    if (!hotelId) return this.t('roomMaster.validation.hotelRequired', 'Hotel is required.');
+    if (!request.buildingId) return this.t('roomMaster.validation.buildingRequired', 'Building / Wing is required.');
+    if (!request.floorId) return this.t('roomMaster.validation.floorRequired', 'Floor is required.');
+    if (!request.roomTypeId) return this.t('roomMaster.validation.roomTypeRequired', 'Room type is required.');
+    if (!request.roomNumber) return this.t('roomMaster.validation.roomNumberRequired', 'Room number is required.');
+    if (request.areaSqFt !== null && request.areaSqFt !== undefined && request.areaSqFt <= 0) return this.t('roomMaster.validation.areaSqFtPositive', 'Area sq ft must be greater than zero.');
+    if (request.areaSqMtr !== null && request.areaSqMtr !== undefined && request.areaSqMtr <= 0) return this.t('roomMaster.validation.areaSqMtrPositive', 'Area sq mtr must be greater than zero.');
     return null;
   }
 
@@ -781,6 +786,10 @@ export class RoomListComponent {
     return allowed.find(status => status === value) ?? allowed[0];
   }
 
+  statusTranslationKey(group: string, status: string) {
+    return `roomStatus.${group}.${status}`;
+  }
+
   private sortRows(rows: RoomListRow[]) {
     return rows.sort((left, right) =>
       left.hotelName.localeCompare(right.hotelName) ||
@@ -795,6 +804,10 @@ export class RoomListComponent {
     this.toast.set({ message, type });
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => this.toast.set(null), duration);
+  }
+
+  private t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 }
 

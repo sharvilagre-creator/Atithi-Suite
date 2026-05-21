@@ -23,10 +23,12 @@ describe('NotificationTemplatePageComponent', () => {
     const fixture = TestBed.createComponent(NotificationTemplatePageComponent);
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('Email Templates');
-    expect(fixture.nativeElement.textContent).toContain('SMS Templates');
-    expect(fixture.nativeElement.textContent).toContain('WhatsApp Templates');
-    expect(fixture.nativeElement.textContent).toContain('In-app Templates');
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('Email');
+    expect(text).toContain('SMS');
+    expect(text).toContain('WhatsApp');
+    expect(text).toContain('In-app');
+    expect(text).toContain('Template Library');
     expect(service.listNotificationTemplates).toHaveBeenCalled();
   });
 });

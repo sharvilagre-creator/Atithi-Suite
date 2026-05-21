@@ -54,8 +54,16 @@ export interface AuthFormValue {
         }
       </label>
 
-      <button type="submit" class="mt-6 h-12 w-full rounded-lg bg-teal-600 px-5 text-sm font-bold text-white shadow-lg shadow-teal-700/20 transition hover:bg-teal-700">
-        {{ mode === 'login' ? 'Sign in' : 'Create account' }}
+      <button
+        type="submit"
+        [disabled]="loading"
+        class="mt-6 h-12 w-full rounded-lg bg-teal-600 px-5 text-sm font-bold text-white shadow-lg shadow-teal-700/20 transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:bg-slate-400 disabled:shadow-none"
+      >
+        @if (loading) {
+          {{ mode === 'login' ? 'Signing in...' : 'Creating account...' }}
+        } @else {
+          {{ mode === 'login' ? 'Sign in' : 'Create account' }}
+        }
       </button>
 
       <p class="mt-5 text-center text-sm text-slate-600">
@@ -74,6 +82,7 @@ export class AuthFormComponent implements OnChanges {
   private readonly fb = inject(FormBuilder);
 
   @Input() mode: 'login' | 'register' = 'login';
+  @Input() loading = false;
   @Output() formSubmit = new EventEmitter<AuthFormValue>();
 
   readonly form = this.fb.nonNullable.group({

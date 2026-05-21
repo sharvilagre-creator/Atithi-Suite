@@ -20,7 +20,7 @@ describe('ContactPageComponent', () => {
   it('renders hotel contact details and map placeholder', () => {
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain('Speak with reservations');
-    expect(text).toContain('Sun-N-Sand Hotel');
+    expect(text).toContain('Sai Dwarka Ashirwad');
     expect(text).toContain('Juhu Beach');
     expect(text).toContain('Map placeholder');
   });
@@ -29,8 +29,8 @@ describe('ContactPageComponent', () => {
 function hotel(): Hotel {
   return {
     id: 'hotel-1',
-    name: 'Sun-N-Sand Hotel',
-    shortName: 'Sun-N-Sand',
+    name: 'Sai Dwarka Ashirwad',
+    shortName: 'Sai Dwarka Ashirwad',
     location: 'Juhu Beach, Mumbai',
     city: 'Mumbai',
     address: '39 Juhu Beach, Mumbai',
@@ -38,7 +38,7 @@ function hotel(): Hotel {
     email: 'hotel@example.com',
     established: '1962',
     heroImageUrl: 'hero.jpg',
-    logoText: 'SUN-N-SAND',
+    logoText: 'Sai Dwarka Ashirwad',
     tagline: 'Small enough to listen, big enough to serve',
     description: 'Beach hotel',
     locations: ['Mumbai', 'Shirdi'],

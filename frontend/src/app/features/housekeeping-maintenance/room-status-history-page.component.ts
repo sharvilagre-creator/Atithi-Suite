@@ -8,31 +8,33 @@ import type { RoomMaster } from '../../core/models/room-setup.model';
 import { HotelPropertyService } from '../../core/services/hotel-property.service';
 import { HousekeepingMaintenanceService } from '../../core/services/housekeeping-maintenance.service';
 import { RoomApiService } from '../../core/services/room-api.service';
+import { TranslationService } from '../../core/services/translation.service';
+import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 
 @Component({
   selector: 'app-room-status-history-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe],
   template: `
     <section class="hm-page">
       <header class="hm-heading">
         <section>
-          <p>Housekeeping & Maintenance</p>
-          <h1>Room Status History</h1>
+          <p>{{ 'housekeeping.module' | t }}</p>
+          <h1>{{ 'housekeeping.history.title' | t }}</h1>
           <span>{{ selectedHotelName }} | {{ selectedRoomLabel }}</span>
         </section>
-        <section class="hm-heading-metrics" aria-label="History metrics">
+        <section class="hm-heading-metrics" [attr.aria-label]="'housekeeping.history.metrics' | t">
           <article>
-            <span>Changes</span>
+            <span>{{ 'housekeeping.changes' | t }}</span>
             <strong>{{ rows.length }}</strong>
           </article>
           <article>
-            <span>Latest Category</span>
+            <span>{{ 'housekeeping.latestCategory' | t }}</span>
             <strong>{{ latestCategory }}</strong>
           </article>
           <article>
-            <span>Filtered By</span>
-            <strong>{{ statusCategory || 'All' }}</strong>
+            <span>{{ 'housekeeping.filteredBy' | t }}</span>
+            <strong>{{ statusCategory ? categoryLabel(statusCategory) : ('common.all' | t) }}</strong>
           </article>
         </section>
       </header>
@@ -43,50 +45,50 @@ import { RoomApiService } from '../../core/services/room-api.service';
 
       <header class="hm-toolbar">
         <label>
-          <span>Hotel</span>
+          <span>{{ 'master.hotel' | t }}</span>
           <select [ngModel]="hotelId" (ngModelChange)="changeHotel($event)">
-            <option value="">Select Hotel</option>
+            <option value="">{{ 'master.selectHotel' | t }}</option>
             @for (hotel of hotels; track hotel.hotelId) {
               <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
             }
           </select>
         </label>
         <label>
-          <span>Room</span>
+          <span>{{ 'housekeeping.room' | t }}</span>
           <select [(ngModel)]="roomId">
-            <option value="">Select Room</option>
+            <option value="">{{ 'housekeeping.selectRoom' | t }}</option>
             @for (room of rooms; track room.roomId) {
               <option [value]="room.roomId">{{ room.roomNumber }} - {{ room.roomTypeName }}</option>
             }
           </select>
         </label>
         <label>
-          <span>From</span>
+          <span>{{ 'common.from' | t }}</span>
           <input type="date" [(ngModel)]="fromDate" />
         </label>
         <label>
-          <span>To</span>
+          <span>{{ 'common.to' | t }}</span>
           <input type="date" [(ngModel)]="toDate" />
         </label>
         <label>
-          <span>Category</span>
+          <span>{{ 'housekeeping.category' | t }}</span>
           <select [(ngModel)]="statusCategory">
-            <option value="">All</option>
-            <option value="OccupancyStatus">Occupancy</option>
-            <option value="HousekeepingStatus">Housekeeping</option>
-            <option value="MaintenanceStatus">Maintenance</option>
-            <option value="OperationalStatus">Operational</option>
+            <option value="">{{ 'common.all' | t }}</option>
+            <option value="OccupancyStatus">{{ categoryLabel('OccupancyStatus') }}</option>
+            <option value="HousekeepingStatus">{{ categoryLabel('HousekeepingStatus') }}</option>
+            <option value="MaintenanceStatus">{{ categoryLabel('MaintenanceStatus') }}</option>
+            <option value="OperationalStatus">{{ categoryLabel('OperationalStatus') }}</option>
           </select>
         </label>
         <button class="hm-primary" type="button" (click)="load()" [disabled]="!roomId || loading">
-          {{ loading ? 'Searching' : 'Search' }}
+          {{ loading ? ('common.searching' | t) : ('common.search' | t) }}
         </button>
       </header>
 
-      <section class="hm-category-strip" aria-label="History categories">
-        @for (card of categoryCards; track card.label) {
+      <section class="hm-category-strip" [attr.aria-label]="'housekeeping.history.categories' | t">
+        @for (card of categoryCards; track card.labelKey) {
           <article [ngClass]="card.tone">
-            <span>{{ card.label }}</span>
+            <span>{{ card.labelKey | t }}</span>
             <strong>{{ card.value }}</strong>
           </article>
         }
@@ -95,22 +97,22 @@ import { RoomApiService } from '../../core/services/room-api.service';
       <section class="hm-board">
         <header>
           <section>
-            <h2>Status Change Log</h2>
-            <span>{{ rows.length }} changes for {{ selectedRoomLabel }}</span>
+            <h2>{{ 'housekeeping.history.changeLog' | t }}</h2>
+            <span>{{ 'housekeeping.history.changesForRoom' | t:{ count: rows.length, room: selectedRoomLabel } }}</span>
           </section>
-          <a [routerLink]="['/admin/housekeeping-maintenance/room-status-board']" [queryParams]="{ hotelId: hotelId }">Open Board</a>
+          <a [routerLink]="['/admin/housekeeping-maintenance/room-status-board']" [queryParams]="{ hotelId: hotelId }">{{ 'housekeeping.openBoard' | t }}</a>
         </header>
 
         <section class="hm-table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Changed On</th>
-                <th>Category</th>
-                <th>Status Movement</th>
-                <th>Reason</th>
-                <th>Source</th>
-                <th>Changed By</th>
+                <th>{{ 'housekeeping.changedOn' | t }}</th>
+                <th>{{ 'housekeeping.category' | t }}</th>
+                <th>{{ 'housekeeping.statusMovement' | t }}</th>
+                <th>{{ 'housekeeping.reason' | t }}</th>
+                <th>{{ 'housekeeping.source' | t }}</th>
+                <th>{{ 'housekeeping.changedBy' | t }}</th>
               </tr>
             </thead>
             <tbody>
@@ -120,9 +122,9 @@ import { RoomApiService } from '../../core/services/room-api.service';
                   <td><span class="hm-category" [ngClass]="categoryClass(item.statusCategory)">{{ categoryLabel(item.statusCategory) }}</span></td>
                   <td>
                     <section class="hm-movement">
-                      <span class="hm-pill old" [ngClass]="statusClass(item.oldStatus)">{{ item.oldStatus || '--' }}</span>
-                      <span>to</span>
-                      <span class="hm-pill" [ngClass]="statusClass(item.newStatus)">{{ item.newStatus || '--' }}</span>
+                      <span class="hm-pill old" [ngClass]="statusClass(item.oldStatus)">{{ statusValueLabel(item.statusCategory, item.oldStatus) }}</span>
+                      <span>{{ 'common.to' | t }}</span>
+                      <span class="hm-pill" [ngClass]="statusClass(item.newStatus)">{{ statusValueLabel(item.statusCategory, item.newStatus) }}</span>
                     </section>
                   </td>
                   <td>
@@ -140,7 +142,7 @@ import { RoomApiService } from '../../core/services/room-api.service';
                   <td>{{ item.changedBy || '--' }}</td>
                 </tr>
               } @empty {
-                <tr><td colspan="6" class="hm-empty">{{ loading ? 'Loading history...' : 'No status history found.' }}</td></tr>
+                <tr><td colspan="6" class="hm-empty">{{ loading ? ('housekeeping.loadingHistory' | t) : ('housekeeping.noStatusHistoryFound' | t) }}</td></tr>
               }
             </tbody>
           </table>
@@ -157,24 +159,24 @@ import { RoomApiService } from '../../core/services/room-api.service';
                 <span class="hm-category" [ngClass]="categoryClass(item.statusCategory)">{{ categoryLabel(item.statusCategory) }}</span>
               </header>
               <section class="hm-movement">
-                <span class="hm-pill old" [ngClass]="statusClass(item.oldStatus)">{{ item.oldStatus || '--' }}</span>
-                <span>to</span>
-                <span class="hm-pill" [ngClass]="statusClass(item.newStatus)">{{ item.newStatus || '--' }}</span>
+                <span class="hm-pill old" [ngClass]="statusClass(item.oldStatus)">{{ statusValueLabel(item.statusCategory, item.oldStatus) }}</span>
+                <span>{{ 'common.to' | t }}</span>
+                <span class="hm-pill" [ngClass]="statusClass(item.newStatus)">{{ statusValueLabel(item.statusCategory, item.newStatus) }}</span>
               </section>
               <section class="hm-card-detail">
-                <span>Reason</span>
+                <span>{{ 'housekeeping.reason' | t }}</span>
                 <strong>{{ item.reason || '--' }}</strong>
                 @if (item.remarks) {
                   <p>{{ item.remarks }}</p>
                 }
               </section>
               <footer>
-                <span>{{ item.sourceTransactionType || 'Manual' }}</span>
+                <span>{{ item.sourceTransactionType || ('housekeeping.manual' | t) }}</span>
                 <span>{{ item.changedBy || '--' }}</span>
               </footer>
             </article>
           } @empty {
-            <section class="hm-empty">{{ loading ? 'Loading history...' : 'No status history found.' }}</section>
+            <section class="hm-empty">{{ loading ? ('housekeeping.loadingHistory' | t) : ('housekeeping.noStatusHistoryFound' | t) }}</section>
           }
         </section>
       </section>
@@ -281,6 +283,7 @@ export class RoomStatusHistoryPageComponent implements OnInit {
   private readonly roomApi = inject(RoomApiService);
   private readonly service = inject(HousekeepingMaintenanceService);
   private readonly route = inject(ActivatedRoute);
+  private readonly translations = inject(TranslationService);
   hotels: HotelPropertyListItem[] = [];
   rooms: RoomMaster[] = [];
   hotelId = '';
@@ -293,7 +296,7 @@ export class RoomStatusHistoryPageComponent implements OnInit {
   rows: RoomStatusHistory[] = [];
 
   get selectedHotelName() {
-    return this.hotels.find(hotel => hotel.hotelId === this.hotelId)?.hotelName ?? 'Select a hotel';
+    return this.hotels.find(hotel => hotel.hotelId === this.hotelId)?.hotelName ?? this.t('master.selectHotel', 'Select Hotel');
   }
 
   get selectedRoom() {
@@ -302,7 +305,7 @@ export class RoomStatusHistoryPageComponent implements OnInit {
 
   get selectedRoomLabel() {
     const room = this.selectedRoom;
-    return room ? `${room.roomNumber} - ${room.roomTypeName}` : 'Select a room';
+    return room ? `${room.roomNumber} - ${room.roomTypeName}` : this.t('housekeeping.selectRoom', 'Select Room');
   }
 
   get latestCategory() {
@@ -311,10 +314,10 @@ export class RoomStatusHistoryPageComponent implements OnInit {
 
   get categoryCards() {
     return [
-      { label: 'Occupancy', value: this.countCategory('OccupancyStatus'), tone: 'occupancy' },
-      { label: 'Housekeeping', value: this.countCategory('HousekeepingStatus'), tone: 'housekeeping' },
-      { label: 'Maintenance', value: this.countCategory('MaintenanceStatus'), tone: 'maintenance' },
-      { label: 'Operational', value: this.countCategory('OperationalStatus'), tone: 'operational' },
+      { labelKey: 'housekeeping.category.OccupancyStatus', value: this.countCategory('OccupancyStatus'), tone: 'occupancy' },
+      { labelKey: 'housekeeping.category.HousekeepingStatus', value: this.countCategory('HousekeepingStatus'), tone: 'housekeeping' },
+      { labelKey: 'housekeeping.category.MaintenanceStatus', value: this.countCategory('MaintenanceStatus'), tone: 'maintenance' },
+      { labelKey: 'housekeeping.category.OperationalStatus', value: this.countCategory('OperationalStatus'), tone: 'operational' },
     ];
   }
 
@@ -342,7 +345,7 @@ export class RoomStatusHistoryPageComponent implements OnInit {
         if (this.hotelId) this.loadRooms(true);
       },
       error: () => {
-        this.errorMessage = 'Unable to load hotels.';
+        this.errorMessage = this.t('housekeeping.error.loadHotels', 'Unable to load hotels.');
       },
     });
   }
@@ -358,7 +361,7 @@ export class RoomStatusHistoryPageComponent implements OnInit {
         if (loadHistory && this.roomId) this.load();
       },
       error: () => {
-        this.errorMessage = 'Unable to load rooms.';
+        this.errorMessage = this.t('housekeeping.error.loadRooms', 'Unable to load rooms.');
       },
     });
   }
@@ -373,14 +376,15 @@ export class RoomStatusHistoryPageComponent implements OnInit {
       statusCategory: this.statusCategory,
     }).subscribe({
       next: response => { this.rows = response.items ?? []; this.loading = false; },
-      error: () => { this.errorMessage = 'Unable to load room status history.'; this.loading = false; },
+      error: () => { this.errorMessage = this.t('housekeeping.error.loadHistory', 'Unable to load room status history.'); this.loading = false; },
     });
   }
 
   categoryLabel(category: string) {
-    return category
-      .replace('Status', '')
-      .replace(/([a-z])([A-Z])/g, '$1 $2');
+    return this.t(
+      `housekeeping.category.${category}`,
+      category.replace('Status', '').replace(/([a-z])([A-Z])/g, '$1 $2')
+    );
   }
 
   categoryClass(category: string) {
@@ -391,7 +395,41 @@ export class RoomStatusHistoryPageComponent implements OnInit {
     return (status || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   }
 
+  statusValueLabel(category: string, status?: string | null) {
+    if (!status) {
+      return '--';
+    }
+
+    const group = this.statusGroup(category);
+    return group
+      ? this.t(`roomStatus.${group}.${status}`, this.splitEnumLabel(status))
+      : this.splitEnumLabel(status);
+  }
+
   private countCategory(category: string) {
     return this.rows.filter(item => item.statusCategory === category).length;
+  }
+
+  private statusGroup(category: string) {
+    switch (category) {
+      case 'OccupancyStatus':
+        return 'occupancy';
+      case 'HousekeepingStatus':
+        return 'housekeeping';
+      case 'MaintenanceStatus':
+        return 'maintenance';
+      case 'OperationalStatus':
+        return 'operational';
+      default:
+        return '';
+    }
+  }
+
+  private splitEnumLabel(value: string) {
+    return value.replace(/([a-z])([A-Z])/g, '$1 $2');
+  }
+
+  private t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 }

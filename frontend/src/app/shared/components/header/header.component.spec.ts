@@ -17,7 +17,7 @@ describe('HeaderComponent', () => {
 
   it('renders the public hotel brand and booking CTA', () => {
     const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('Sun-N-Sand');
+    expect(text).toContain('Sai Dwarka Ashirwad');
     expect(text).toContain('Book Online');
   });
 

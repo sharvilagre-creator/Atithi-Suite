@@ -2,6 +2,7 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
+import { TranslationService } from '../../core/services/translation.service';
 import {
   buildMastersSetupMenu,
   findActiveMenuItem,
@@ -20,9 +21,9 @@ import {
       </section>
 
       <section class="legacy-client-panel room-setup-panel">
-        <nav class="room-setup-tabs" aria-label="Rate and Inventory Setup">
+        <nav class="room-setup-tabs" [attr.aria-label]="tabsAriaLabel()">
           @for (item of navItems; track item.path) {
-            <a [routerLink]="item.path" routerLinkActive="active">{{ item.label }}</a>
+            <a [routerLink]="item.path" routerLinkActive="active">{{ tabLabel(item) }}</a>
           }
         </nav>
 
@@ -37,15 +38,16 @@ import {
 export class RateInventoryShellComponent {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translations = inject(TranslationService);
   private readonly currentUrl = signal(this.router.url);
 
   readonly navItems = [
-    { path: 'meal-plans', label: '1. Meal Plan Master' },
-    { path: 'cancellation-policies', label: '2. Cancellation / No-show Policy Master' },
-    { path: 'rate-plans', label: '3. Rate Plan Master' },
-    { path: 'tax-profiles', label: '4. Tax Profile / Tax Master' },
-    { path: 'room-rate-calendar', label: '5. Room Rate Calendar' },
-    { path: 'room-inventory-calendar', label: '6. Room Inventory Calendar' },
+    { path: 'meal-plans', sequence: 1, label: 'Meal Plan Master', translationKey: 'rateInventory.mealPlanMaster' },
+    { path: 'cancellation-policies', sequence: 2, label: 'Cancellation / No-show Policy Master', translationKey: 'rateInventory.cancellationPolicyMaster' },
+    { path: 'rate-plans', sequence: 3, label: 'Rate Plan Master', translationKey: 'rateInventory.ratePlanMaster' },
+    { path: 'tax-profiles', sequence: 4, label: 'Tax Profile / Tax Master', translationKey: 'rateInventory.taxProfileMaster' },
+    { path: 'room-rate-calendar', sequence: 5, label: 'Room Rate Calendar', translationKey: 'rateInventory.roomRateCalendar' },
+    { path: 'room-inventory-calendar', sequence: 6, label: 'Room Inventory Calendar', translationKey: 'rateInventory.roomInventoryCalendar' },
   ];
 
   private readonly activeMenuItem = computed(() => {
@@ -59,9 +61,25 @@ export class RateInventoryShellComponent {
     return this.navItems.find(item => url.endsWith(`/property/rate-inventory/${item.path}`) || url.includes(`/property/rate-inventory/${item.path}/`));
   });
 
-  readonly pageTitle = computed(() => this.activeMenuItem()?.label ?? this.tabTitle(this.activeTab()?.label) ?? 'Rate & Inventory Setup');
-  readonly pageDescription = computed(
-    () => this.activeMenuItem()?.purpose ?? 'Manage meal plans, rate plans, taxes, date-wise rates, and inventory.'
+  readonly pageTitle = computed(() => {
+    const activeMenuItem = this.activeMenuItem();
+    if (activeMenuItem) {
+      return this.translations.translateOrDefault(activeMenuItem.translationKey, activeMenuItem.label);
+    }
+
+    const activeTab = this.activeTab();
+    return activeTab
+      ? this.translations.translateOrDefault(activeTab.translationKey, activeTab.label)
+      : this.translations.translateOrDefault('rateInventory.title', 'Rate & Inventory Setup');
+  });
+  readonly pageDescription = computed(() => {
+    const activeMenuItem = this.activeMenuItem();
+    return activeMenuItem
+      ? this.translations.translateOrDefault(activeMenuItem.purposeTranslationKey, activeMenuItem.purpose ?? '')
+      : this.translations.translateOrDefault('rateInventory.description', 'Manage meal plans, rate plans, taxes, date-wise rates, and inventory.');
+  });
+  readonly tabsAriaLabel = computed(() =>
+    this.translations.translateOrDefault('rateInventory.title', 'Rate & Inventory Setup')
   );
 
   constructor() {
@@ -73,7 +91,7 @@ export class RateInventoryShellComponent {
       .subscribe(event => this.currentUrl.set(event.urlAfterRedirects));
   }
 
-  private tabTitle(label?: string) {
-    return label?.replace(/^\d+\.\s*/, '');
+  tabLabel(item: (typeof this.navItems)[number]) {
+    return `${item.sequence}. ${this.translations.translateOrDefault(item.translationKey, item.label)}`;
   }
 }

@@ -5,9 +5,11 @@ export type MenuRoutePrefix = 'admin' | 'owner';
 export interface MenuNode {
   readonly id: string;
   readonly label: string;
+  readonly translationKey?: string;
   readonly sequence: number;
   readonly level: MenuLevel;
   readonly purpose?: string;
+  readonly purposeTranslationKey?: string;
   readonly iconClass?: string;
   readonly route?: string;
   readonly activeMatchRoutes?: readonly string[];
@@ -274,24 +276,22 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
       },
     ],
   },
+];
+
+const SETTINGS_ITEMS: readonly MasterItemDefinition[] = [
   {
-    id: 'menu-settings',
-    label: 'Menu Settings',
-    sequence: 7,
-    items: [
-      {
-        id: 'theme-master',
-        label: 'Theme Master',
-        sequence: 24,
-        purpose: 'Theme colors, fonts, assets, and current application theme',
-        routePath: 'property/theme-master/themes',
-        availability: 'available',
-      },
-    ],
+    id: 'theme-master',
+    label: 'Theme Master',
+    sequence: 1,
+    purpose: 'Theme colors, fonts, assets, and current application theme',
+    routePath: 'property/theme-master/themes',
+    availability: 'available',
   },
 ];
 
 const prefixedRoute = (prefix: MenuRoutePrefix, path: string) => `/${prefix}/${path}`;
+const menuTranslationKey = (id: string) => `nav.${id}`;
+const menuPurposeTranslationKey = (id: string) => `nav.${id}.purpose`;
 
 const COMMUNICATION_MENU_ITEMS: readonly MasterItemDefinition[] = [
   {
@@ -456,9 +456,17 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         availability: 'available',
       },
       {
+        id: 'front-office-booking-planner',
+        label: 'Booking Planner',
+        sequence: 5,
+        purpose: 'Calendar, room rack, and list planner for reservations',
+        routePath: 'front-office/bookings/planner',
+        availability: 'available',
+      },
+      {
         id: 'front-office-booking-list',
         label: 'Booking List',
-        sequence: 5,
+        sequence: 6,
         purpose: 'View and manage existing bookings',
         routePath: 'front-office/bookings',
         availability: 'available',
@@ -466,7 +474,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
       {
         id: 'front-office-cancelled-bookings',
         label: 'Cancelled Bookings',
-        sequence: 6,
+        sequence: 7,
         purpose: 'Review cancelled reservations and refund-due balances',
         routePath: 'front-office/cancelled-bookings',
         availability: 'available',
@@ -474,7 +482,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
       {
         id: 'front-office-no-show-bookings',
         label: 'No-show Bookings',
-        sequence: 7,
+        sequence: 8,
         purpose: 'Review reservations marked as no-show',
         routePath: 'front-office/no-show-bookings',
         availability: 'available',
@@ -482,7 +490,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
       {
         id: 'front-office-no-show-pending',
         label: 'No-show Pending',
-        sequence: 8,
+        sequence: 9,
         purpose: 'Mark confirmed missed arrivals as no-show',
         routePath: 'front-office/no-show-pending',
         availability: 'available',
@@ -490,7 +498,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
       {
         id: 'front-office-check-in',
         label: 'Check-in',
-        sequence: 9,
+        sequence: 10,
         purpose: 'Check arriving guests into the property',
         routePath: 'front-office-check-in',
         availability: 'available',
@@ -498,7 +506,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
       {
         id: 'front-office-room-assignment',
         label: 'Room Assignment',
-        sequence: 10,
+        sequence: 11,
         purpose: 'Assign rooms to reservations and arrivals',
         routePath: 'front-office-room-assignment',
         availability: 'available',
@@ -506,7 +514,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
       {
         id: 'front-office-room-move',
         label: 'Room Move',
-        sequence: 11,
+        sequence: 12,
         purpose: 'Move checked-in guests from one room to another',
         routePath: 'front-office/room-move',
         availability: 'available',
@@ -514,7 +522,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
       {
         id: 'front-office-in-house-guests',
         label: 'In-house Guests',
-        sequence: 12,
+        sequence: 13,
         purpose: 'Review checked-in guests and occupied room stays',
         routePath: 'front-office/in-house-guests',
         availability: 'available',
@@ -522,7 +530,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
       {
         id: 'front-office-departures',
         label: 'Departures & Checkout',
-        sequence: 13,
+        sequence: 14,
         purpose: 'Review expected checkouts, collect balances, and open checkout',
         routePath: 'front-office/departures',
         availability: 'available',
@@ -775,6 +783,7 @@ export function buildMastersSetupMenu(prefix: MenuRoutePrefix): MenuNode {
   return {
     id: 'masters-setup',
     label: 'Masters / Setup',
+    translationKey: menuTranslationKey('masters-setup'),
     sequence: 1,
     level: 'menu',
     iconClass: 'clients',
@@ -783,6 +792,7 @@ export function buildMastersSetupMenu(prefix: MenuRoutePrefix): MenuNode {
     children: MASTER_SETUP_GROUPS.map(group => ({
       id: group.id,
       label: group.label,
+      translationKey: menuTranslationKey(group.id),
       sequence: group.sequence,
       level: 'group',
       availability: 'available',
@@ -790,9 +800,11 @@ export function buildMastersSetupMenu(prefix: MenuRoutePrefix): MenuNode {
       children: group.items.map(item => ({
         id: item.id,
         label: item.label,
+        translationKey: menuTranslationKey(item.id),
         sequence: item.sequence,
         level: 'item',
         purpose: item.purpose,
+        purposeTranslationKey: menuPurposeTranslationKey(item.id),
         route: item.routePath ? prefixedRoute(prefix, item.routePath) : undefined,
         activeMatchRoutes: item.activeMatchPaths?.map(path => prefixedRoute(prefix, path)),
         availability: item.availability,
@@ -802,10 +814,37 @@ export function buildMastersSetupMenu(prefix: MenuRoutePrefix): MenuNode {
   };
 }
 
+export function buildSettingsMenu(prefix: MenuRoutePrefix): MenuNode {
+  return {
+    id: 'settings',
+    label: 'Settings',
+    translationKey: menuTranslationKey('settings'),
+    sequence: 8,
+    level: 'menu',
+    iconClass: 'settings',
+    availability: 'available',
+    accessScope: 'menu.settings',
+    children: SETTINGS_ITEMS.map(item => ({
+      id: item.id,
+      label: item.label,
+      translationKey: menuTranslationKey(item.id),
+      sequence: item.sequence,
+      level: 'item',
+      purpose: item.purpose,
+      purposeTranslationKey: menuPurposeTranslationKey(item.id),
+      route: item.routePath ? prefixedRoute(prefix, item.routePath) : undefined,
+      activeMatchRoutes: item.activeMatchPaths?.map(path => prefixedRoute(prefix, path)),
+      availability: item.availability,
+      accessScope: `menu.settings.${item.id}`,
+    })),
+  };
+}
+
 export function buildAdminOperationMenus(): readonly MenuNode[] {
   return ADMIN_OPERATION_MENUS.map(menu => ({
     id: menu.id,
     label: menu.label,
+    translationKey: menuTranslationKey(menu.id),
     sequence: menu.sequence,
     level: 'menu',
     iconClass: menu.iconClass,
@@ -814,9 +853,11 @@ export function buildAdminOperationMenus(): readonly MenuNode[] {
     children: menu.items.map(item => ({
       id: item.id,
       label: item.label,
+      translationKey: menuTranslationKey(item.id),
       sequence: item.sequence,
       level: 'item',
       purpose: item.purpose,
+      purposeTranslationKey: menuPurposeTranslationKey(item.id),
       route: item.routePath ? prefixedRoute('admin', item.routePath) : undefined,
       activeMatchRoutes: item.activeMatchPaths?.map(path => prefixedRoute('admin', path)),
       availability: item.availability,
@@ -829,6 +870,7 @@ export function buildCommunicationMenu(prefix: MenuRoutePrefix): MenuNode {
   return {
     id: 'communication',
     label: 'Communication',
+    translationKey: menuTranslationKey('communication'),
     sequence: 7,
     level: 'menu',
     iconClass: 'plans',
@@ -837,9 +879,11 @@ export function buildCommunicationMenu(prefix: MenuRoutePrefix): MenuNode {
     children: COMMUNICATION_MENU_ITEMS.map(item => ({
       id: item.id,
       label: item.label,
+      translationKey: menuTranslationKey(item.id),
       sequence: item.sequence,
       level: 'item',
       purpose: item.purpose,
+      purposeTranslationKey: menuPurposeTranslationKey(item.id),
       route: item.routePath ? prefixedRoute(prefix, item.routePath) : undefined,
       activeMatchRoutes: item.activeMatchPaths?.map(path => prefixedRoute(prefix, path)),
       availability: item.availability,

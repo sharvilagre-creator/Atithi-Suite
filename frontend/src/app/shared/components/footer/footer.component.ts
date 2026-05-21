@@ -10,7 +10,7 @@ import { RouterLink } from '@angular/router';
       <div class="mx-auto grid max-w-[1420px] gap-10 px-5 py-14 sm:px-8 md:grid-cols-[1.2fr_.8fr_.8fr_1fr] lg:px-10">
         <div>
           <div>
-            <p class="text-3xl font-black uppercase">Sun-N-Sand</p>
+            <p class="text-3xl font-black uppercase">Sai Dwarka Ashirwad</p>
             <p class="mt-1 text-sm font-bold uppercase text-[#ff8a2a]">Juhu Beach, Mumbai</p>
           </div>
           <p class="mt-5 max-w-sm text-sm leading-7 text-white/60">
@@ -40,13 +40,13 @@ import { RouterLink } from '@angular/router';
           <div class="mt-4 grid gap-3 text-sm text-white/60">
             <span>39 Juhu Beach, Mumbai</span>
             <a href="tel:+912226201811" class="hover:text-[#ff8a2a]">+91 22 2620 1811</a>
-            <a href="mailto:reservations@sunnsand.example" class="hover:text-[#ff8a2a]">reservations@sunnsand.example</a>
+            <a href="mailto:reservations@saidwarkaashirwad.example" class="hover:text-[#ff8a2a]">reservations@saidwarkaashirwad.example</a>
             <a routerLink="/booking-search" class="mt-2 inline-flex w-fit bg-[#ff8a2a] px-4 py-3 text-xs font-black uppercase text-black hover:bg-[#ffa051]">Book Online</a>
           </div>
         </div>
       </div>
       <div class="border-t border-white/10 px-5 py-5 text-center text-xs font-bold uppercase text-white/40">
-        Copyright 2026 Sun-N-Sand Hotel. Demo booking UI for Atithi Suite.
+        Copyright 2026 Sai Dwarka Ashirwad. Demo booking UI for Atithi Suite.
       </div>
     </footer>
   `,

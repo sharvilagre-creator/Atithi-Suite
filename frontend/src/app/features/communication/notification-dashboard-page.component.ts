@@ -2,7 +2,9 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
 import type { NotificationDashboard } from '../../core/models/communication.model';
 import { CommunicationService } from '../../core/services/communication.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
+import { channelLabel, t } from './communication-i18n';
 
 @Component({
   selector: 'app-notification-dashboard-page',
@@ -11,45 +13,69 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
   template: `
     <section class="amenity-panel communication-dashboard">
       @if (loading) {
-        <section class="amenity-loading"><span class="amenity-spinner" aria-label="Loading"></span></section>
+        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="t('common.loading', 'Loading')"></span></section>
       } @else if (error) {
-        <app-amenity-empty-state title="Unable to load notification dashboard" [message]="error" />
+        <app-amenity-empty-state [title]="t('communication.dashboard.unableToLoad', 'Unable to load notification dashboard')" [message]="error" />
       } @else {
+        <header class="dashboard-heading">
+          <section>
+            <h4>{{ t('communication.dashboard.deliveryHealth', 'Delivery Health') }}</h4>
+            <p>{{ t('communication.dashboard.queueDeliveryStatus', 'Queue, delivery, in-app, template, rule, and reminder status') }}</p>
+          </section>
+          <span class="health-pill" [class.review]="dashboard.failedCount > 0">
+            {{ healthLabel() }}
+          </span>
+        </header>
+
         <section class="metric-grid">
           <article class="metric-card urgent">
-            <span>Failed</span>
+            <span>{{ t('communication.dashboard.failed', 'Failed') }}</span>
             <strong>{{ dashboard.failedCount }}</strong>
+            <small>{{ t('communication.dashboard.requiresAction', 'Requires action') }}</small>
           </article>
           <article class="metric-card warning">
-            <span>Pending</span>
+            <span>{{ t('communication.dashboard.pending', 'Pending') }}</span>
             <strong>{{ dashboard.pendingCount }}</strong>
+            <small>{{ t('communication.dashboard.awaitingDispatch', 'Awaiting dispatch') }}</small>
           </article>
           <article class="metric-card success">
-            <span>Sent Today</span>
+            <span>{{ t('communication.dashboard.sentToday', 'Sent Today') }}</span>
             <strong>{{ dashboard.sentTodayCount }}</strong>
+            <small>{{ t('communication.dashboard.deliveredByQueue', 'Delivered by queue') }}</small>
           </article>
           <article class="metric-card">
-            <span>Unread In-app</span>
+            <span>{{ t('communication.dashboard.unreadInApp', 'Unread In-app') }}</span>
             <strong>{{ dashboard.unreadInAppCount }}</strong>
+            <small>{{ t('communication.dashboard.staffInbox', 'Staff inbox') }}</small>
           </article>
         </section>
 
-        <section class="status-grid">
-          <article>
-            <h4>Configuration</h4>
+        <section class="status-grid dashboard-panels">
+          <article class="status-panel">
+            <h4>{{ t('communication.dashboard.configuration', 'Configuration') }}</h4>
             <dl>
-              <div><dt>Active Templates</dt><dd>{{ dashboard.activeTemplateCount }}</dd></div>
-              <div><dt>Active Rules</dt><dd>{{ dashboard.activeRuleCount }}</dd></div>
-              <div><dt>Enabled Reminders</dt><dd>{{ dashboard.enabledReminderCount }}</dd></div>
+              <div><dt>{{ t('communication.dashboard.activeTemplates', 'Active Templates') }}</dt><dd>{{ dashboard.activeTemplateCount }}</dd></div>
+              <div><dt>{{ t('communication.dashboard.activeRules', 'Active Rules') }}</dt><dd>{{ dashboard.activeRuleCount }}</dd></div>
+              <div><dt>{{ t('communication.dashboard.enabledReminders', 'Enabled Reminders') }}</dt><dd>{{ dashboard.enabledReminderCount }}</dd></div>
             </dl>
           </article>
-          <article>
-            <h4>Operations</h4>
+          <article class="status-panel">
+            <h4>{{ t('communication.dashboard.operations', 'Operations') }}</h4>
             <dl>
-              <div><dt>Skipped Today</dt><dd>{{ dashboard.skippedTodayCount }}</dd></div>
-              <div><dt>Queue Health</dt><dd>{{ dashboard.failedCount === 0 ? 'Healthy' : 'Needs review' }}</dd></div>
-              <div><dt>Dispatch Mode</dt><dd>Stored queue</dd></div>
+              <div><dt>{{ t('communication.dashboard.skippedToday', 'Skipped Today') }}</dt><dd>{{ dashboard.skippedTodayCount }}</dd></div>
+              <div><dt>{{ t('communication.dashboard.queueHealth', 'Queue Health') }}</dt><dd>{{ healthLabel() }}</dd></div>
+              <div><dt>{{ t('communication.dashboard.dispatchMode', 'Dispatch Mode') }}</dt><dd>{{ t('communication.dashboard.storedQueue', 'Stored queue') }}</dd></div>
             </dl>
+          </article>
+          <article class="status-panel channel-panel">
+            <h4>{{ t('communication.dashboard.channelReadiness', 'Channel Readiness') }}</h4>
+            <section class="channel-strip" [attr.aria-label]="t('communication.dashboard.channelReadiness', 'Channel readiness')">
+              <span>{{ channelLabel('Email') }}</span>
+              <span>{{ channelLabel('SMS') }}</span>
+              <span>{{ channelLabel('WhatsApp') }}</span>
+              <span>{{ channelLabel('InApp') }}</span>
+              <span>{{ channelLabel('Push') }}</span>
+            </section>
           </article>
         </section>
       }
@@ -59,27 +85,75 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
     `
       .communication-dashboard {
         min-width: 0;
+        gap: 14px;
       }
 
       .metric-grid,
       .status-grid {
         display: grid;
-        gap: 12px;
+        gap: 14px;
+      }
+
+      .dashboard-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 14px 16px;
+        border: 1px solid #c8d6e5;
+        border-left: 4px solid #0b6770;
+        background: #fbfdff;
+      }
+
+      .dashboard-heading h4 {
+        margin: 0;
+        color: #14263b;
+        font-size: 16px;
+      }
+
+      .dashboard-heading p {
+        margin: 4px 0 0;
+        color: #62748a;
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .health-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 104px;
+        min-height: 28px;
+        padding: 3px 10px;
+        border: 1px solid #9fd4c3;
+        background: #f2fbf7;
+        color: #166534;
+        font-size: 12px;
+        font-weight: 900;
+      }
+
+      .health-pill.review {
+        border-color: #fecaca;
+        background: #fff7f7;
+        color: #b42318;
       }
 
       .metric-grid {
-        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        grid-template-columns: repeat(4, minmax(150px, 1fr));
       }
 
       .metric-card,
       .status-grid article {
-        border: 1px solid #dbe3ef;
+        border: 1px solid #cfdbe8;
         border-radius: 8px;
         background: #fff;
+        box-shadow: 0 1px 2px rgba(18, 38, 63, 0.05);
       }
 
       .metric-card {
-        padding: 14px;
+        min-height: 94px;
+        padding: 13px 14px;
+        border-top: 4px solid #64748b;
       }
 
       .metric-card span,
@@ -91,17 +165,38 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
 
       .metric-card strong {
         display: block;
-        margin-top: 4px;
+        margin-top: 8px;
         color: #0f172a;
-        font-size: 26px;
+        font-size: 28px;
+        line-height: 1;
+      }
+
+      .metric-card small {
+        display: block;
+        margin-top: 8px;
+        color: #62748a;
+        font-size: 11px;
+        font-weight: 800;
+      }
+
+      .metric-card.urgent {
+        border-top-color: #b42318;
       }
 
       .metric-card.urgent strong {
         color: #b42318;
       }
 
+      .metric-card.warning {
+        border-top-color: #b98422;
+      }
+
       .metric-card.warning strong {
         color: #a15c07;
+      }
+
+      .metric-card.success {
+        border-top-color: #0b6770;
       }
 
       .metric-card.success strong {
@@ -109,17 +204,16 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
       }
 
       .status-grid {
-        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-        margin-top: 14px;
+        grid-template-columns: repeat(3, minmax(220px, 1fr));
       }
 
       .status-grid article {
-        padding: 14px;
+        padding: 14px 16px;
       }
 
       .status-grid h4 {
         margin: 0 0 10px;
-        color: #0f172a;
+        color: #14263b;
         font-size: 15px;
       }
 
@@ -143,11 +237,54 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
         text-align: right;
         overflow-wrap: anywhere;
       }
+
+      .channel-strip {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .channel-strip span {
+        display: inline-flex;
+        min-height: 28px;
+        align-items: center;
+        justify-content: center;
+        padding: 3px 10px;
+        border: 1px solid #d9e2ec;
+        background: #f8fafc;
+        color: #14263b;
+        font-size: 12px;
+        font-weight: 900;
+      }
+
+      @media (max-width: 1100px) {
+        .metric-grid,
+        .status-grid {
+          grid-template-columns: repeat(2, minmax(180px, 1fr));
+        }
+      }
+
+      @media (max-width: 680px) {
+        .dashboard-heading,
+        .status-grid div {
+          display: grid;
+        }
+
+        .metric-grid,
+        .status-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .status-grid dd {
+          text-align: left;
+        }
+      }
     `,
   ],
 })
 export class NotificationDashboardPageComponent implements OnInit {
   private readonly service = inject(CommunicationService);
+  private readonly translations = inject(TranslationService);
 
   dashboard: NotificationDashboard = {
     pendingCount: 0,
@@ -170,9 +307,23 @@ export class NotificationDashboardPageComponent implements OnInit {
         this.loading = false;
       },
       error: () => {
-        this.error = 'Dashboard metrics could not be loaded.';
+        this.error = this.t('communication.dashboard.loadError', 'Dashboard metrics could not be loaded.');
         this.loading = false;
       },
     });
+  }
+
+  t(key: string, fallback: string) {
+    return t(this.translations, key, fallback);
+  }
+
+  channelLabel(value: string) {
+    return channelLabel(this.translations, value);
+  }
+
+  healthLabel() {
+    return this.dashboard.failedCount === 0
+      ? this.t('communication.dashboard.healthy', 'Healthy')
+      : this.t('communication.dashboard.needsReview', 'Needs review');
   }
 }

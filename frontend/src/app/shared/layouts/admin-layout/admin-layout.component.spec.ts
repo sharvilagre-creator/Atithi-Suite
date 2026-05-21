@@ -13,7 +13,6 @@ const REVISED_GROUP_LABELS = [
   'Guest & Customer',
   'Source & Channels',
   'Billing & Promotions',
-  'Menu Settings',
 ];
 
 const REVISED_ITEM_LABELS = [
@@ -40,7 +39,6 @@ const REVISED_ITEM_LABELS = [
   'Travel Agents / OTA',
   'Payment Methods',
   'Promo Codes / Discounts',
-  'Theme Master',
 ];
 
 const OPERATION_MENU_LABELS = ['Dashboard', 'Front Office', 'Billing & Payments', 'Housekeeping & Maintenance', 'Reports'];
@@ -121,6 +119,7 @@ describe('AdminLayoutComponent', () => {
           { path: 'admin/property/communication/manual-send', component: TestRouteComponent },
           { path: 'admin/property/communication/provider-settings', component: TestRouteComponent },
           { path: 'admin/property/communication/rules', component: TestRouteComponent },
+          { path: 'admin/property/theme-master/themes', component: TestRouteComponent },
           { path: 'admin/front-office/room-move', component: TestRouteComponent },
           { path: 'admin/front-office/bookings', component: TestRouteComponent },
           { path: 'admin/front-office-booking-quote-price-calculation', component: TestRouteComponent },
@@ -133,7 +132,28 @@ describe('AdminLayoutComponent', () => {
         {
           provide: AuthService,
           useValue: {
-            currentUser: () => ({ email: 'admin@example.com' }),
+            currentUser: () => ({
+              userId: 'admin-user',
+              email: 'admin@example.com',
+              name: 'Admin User',
+              role: 'Admin',
+              roles: ['Admin'],
+              roleCodes: ['SUPER_ADMIN'],
+              userType: 'SuperAdmin',
+              permissions: [
+                'report.booking.view',
+                'report.occupancy.view',
+                'report.revenue.view',
+                'report.payment.view',
+                'report.tax.view',
+                'report.housekeeping.view',
+                'user.view',
+              ],
+              hotels: [],
+              menus: [],
+              accessToken: 'token',
+            }),
+            hasAnyPermission: () => true,
             logout: () => of(null),
           },
         },
@@ -161,14 +181,14 @@ describe('AdminLayoutComponent', () => {
     }
   });
 
-  it('renders all 24 revised master form items', () => {
+  it('renders all 23 revised master form items', () => {
     const fixture = TestBed.createComponent(AdminLayoutComponent);
     fixture.detectChanges();
 
     const text = fixture.nativeElement.textContent as string;
     const itemNodes = fixture.nativeElement.querySelectorAll('[data-access-scope*="menu.masters-setup."]');
 
-    expect(itemNodes.length).toBe(24);
+    expect(itemNodes.length).toBe(23);
     for (const label of REVISED_ITEM_LABELS) {
       expect(text).toContain(label);
     }
@@ -188,6 +208,42 @@ describe('AdminLayoutComponent', () => {
     for (const label of [...OPERATION_MENU_LABELS, ...OPERATION_ITEM_LABELS]) {
       expect(text).toContain(label);
     }
+  });
+
+  it('hides management, revenue, reports, and security menus for generic staff', () => {
+    TestBed.overrideProvider(AuthService, {
+      useValue: {
+        currentUser: () => ({
+          userId: 'staff-user',
+          email: 'staff@AtithiSuite_V1.com',
+          name: 'Staff User',
+          role: 'Admin',
+          roles: ['Staff'],
+          roleCodes: ['STAFF'],
+          userType: 'Staff',
+          permissions: ['booking.view', 'checkin.view', 'checkout.view', 'payment.view', 'room.view'],
+          hotels: [],
+          menus: [],
+          accessToken: 'token',
+        }),
+        hasAnyPermission: (permissions: string | readonly string[]) => {
+          const values = Array.isArray(permissions) ? permissions : [permissions];
+          const granted = ['booking.view', 'checkin.view', 'checkout.view', 'payment.view', 'room.view'];
+          return values.some(permission => granted.includes(permission));
+        },
+        logout: () => of(null),
+      },
+    });
+
+    const fixture = TestBed.createComponent(AdminLayoutComponent);
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent as string;
+
+    expect(text).not.toContain('Management Dashboard');
+    expect(text).not.toContain('Revenue Dashboard');
+    expect(text).not.toContain('Reports');
+    expect(text).not.toContain('User & Security');
+    expect(text).toContain('Front Desk Dashboard');
   });
 
   it('links requested Admin operation submenu items to distinct routes', () => {
@@ -251,11 +307,12 @@ describe('AdminLayoutComponent', () => {
     const menuText = Array.from(fixture.nativeElement.querySelectorAll('.navigation > ul > li > a'))
       .map(item => (item as HTMLElement).textContent?.trim());
 
-    expect(settings.getAttribute('href')).toBe('/admin/property/hotels/operational-settings');
+    expect(settings.textContent?.trim()).toBe('Settings');
     expect(dashboard.getAttribute('href')).toBe('/admin/dashboard');
     expect(menuText).toEqual([
       'Home',
       'old-dashboard',
+      'User & Security',
       'Masters / Setup',
       'Dashboard',
       'Front Office',
@@ -339,13 +396,14 @@ describe('AdminLayoutComponent', () => {
     expect(rules.getAttribute('href')).toBe('/admin/property/communication/rules');
   });
 
-  it('links implemented Menu Settings items to available Admin routes', () => {
+  it('links implemented Settings items to available Admin routes', () => {
     const fixture = TestBed.createComponent(AdminLayoutComponent);
     fixture.detectChanges();
 
     const themeMaster = fixture.nativeElement.querySelector('[data-menu-id="theme-master"]') as HTMLAnchorElement;
 
     expect(themeMaster.getAttribute('href')).toBe('/admin/property/theme-master/themes');
+    expect(themeMaster.getAttribute('data-access-scope')).toBe('menu.settings.theme-master');
   });
 
   it('loads the current theme when the Admin shell initializes', () => {
@@ -374,6 +432,11 @@ describe('AdminLayoutComponent', () => {
     expect(component.isNodeOpen('front-office')).toBe(true);
     component.toggleNode('front-office');
     expect(component.isNodeOpen('front-office')).toBe(false);
+
+    component.toggleNode('settings');
+    expect(component.isNodeOpen('settings')).toBe(true);
+    component.toggleNode('settings');
+    expect(component.isNodeOpen('settings')).toBe(false);
   });
 
   it('closes the active Admin main menu when another main menu is opened', async () => {
@@ -445,6 +508,19 @@ describe('AdminLayoutComponent', () => {
     expect(component.isNodeOpen('masters-setup')).toBe(true);
     expect(component.isNodeOpen('property-setup')).toBe(true);
     expect(component.isItemActive(hotelSettings!)).toBe(true);
+  });
+
+  it('highlights Theme Master under Settings for direct route visits', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/admin/property/theme-master/themes');
+
+    const fixture = TestBed.createComponent(AdminLayoutComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    const themeMaster = component.settingsMenu.children?.find(item => item.id === 'theme-master');
+
+    expect(component.isNodeOpen('settings')).toBe(true);
+    expect(component.isItemActive(themeMaster!)).toBe(true);
   });
 
   it('highlights direct route visits in the matching Admin operation menu', async () => {

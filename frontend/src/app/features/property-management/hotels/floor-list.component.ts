@@ -6,6 +6,8 @@ import type { HotelPropertyListItem } from '../../../core/models/hotel-property.
 import type { BuildingSelector, FloorMaster, UpsertFloorRequest } from '../../../core/models/room-setup.model';
 import { HotelPropertyService } from '../../../core/services/hotel-property.service';
 import { RoomApiService } from '../../../core/services/room-api.service';
+import { TranslationService } from '../../../core/services/translation.service';
+import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { AmenityEmptyStateComponent } from '../../amenities-master/shared/amenity-empty-state.component';
 import { AmenityToastComponent, type AmenityToastType } from '../../amenities-master/shared/amenity-toast.component';
 
@@ -22,7 +24,7 @@ interface FloorDraft extends UpsertFloorRequest {
 @Component({
   selector: 'app-property-floor-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityToastComponent],
+  imports: [CommonModule, FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityToastComponent],
   styleUrl: './floor-list.component.css',
   template: `
     <section class="amenity-panel floor-list-panel">
@@ -32,39 +34,39 @@ interface FloorDraft extends UpsertFloorRequest {
             class="amenity-input"
             type="search"
             [ngModel]="search()"
-            placeholder="Search by Hotel / Building / Floor"
+            [placeholder]="'propertySetup.searchFloors' | t"
             (ngModelChange)="search.set($event)"
           />
         </label>
         <label class="amenity-toolbar-field">
-          <span>Hotel</span>
+          <span>{{ 'master.hotel' | t }}</span>
           <select [ngModel]="hotelFilter()" (ngModelChange)="changeHotelFilter($event)">
-            <option value="">All Hotels</option>
+            <option value="">{{ 'master.allHotels' | t }}</option>
             @for (hotel of hotels(); track hotel.hotelId) {
               <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
             }
           </select>
         </label>
         <label class="amenity-toolbar-field">
-          <span>Building / Wing</span>
+          <span>{{ 'roomMaster.buildingWing' | t }}</span>
           <select [ngModel]="buildingFilter()" (ngModelChange)="buildingFilter.set($event)">
-            <option [ngValue]="0">All Buildings</option>
+            <option [ngValue]="0">{{ 'roomMaster.allBuildings' | t }}</option>
             @for (building of filterBuildings(); track building.id) {
               <option [ngValue]="building.id">{{ building.buildingName }}</option>
             }
           </select>
         </label>
         <label class="amenity-toolbar-field">
-          <span>Status</span>
+          <span>{{ 'common.status' | t }}</span>
           <select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)">
-            <option value="">All Status</option>
-            <option value="Active">Active</option>
-            <option value="Inactive">Inactive</option>
+            <option value="">{{ 'master.allStatus' | t }}</option>
+            <option value="Active">{{ 'master.value.active' | t }}</option>
+            <option value="Inactive">{{ 'master.value.inactive' | t }}</option>
           </select>
         </label>
         <section class="toolbar-actions">
-          <button class="amenity-primary-button" type="button" (click)="load()">Search</button>
-          <button class="amenity-primary-button" type="button" [disabled]="loading()" (click)="openDialog()">Add Floor</button>
+          <button class="amenity-primary-button" type="button" (click)="load()">{{ 'common.search' | t }}</button>
+          <button class="amenity-primary-button" type="button" [disabled]="loading()" (click)="openDialog()">{{ 'propertySetup.addFloor' | t }}</button>
         </section>
       </header>
 
@@ -73,25 +75,25 @@ interface FloorDraft extends UpsertFloorRequest {
       }
 
       @if (loading()) {
-        <section class="amenity-loading"><span class="amenity-spinner" aria-label="Loading floors"></span></section>
+        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="'propertySetup.loadingFloors' | t"></span></section>
       } @else if (error()) {
-        <app-amenity-empty-state title="Unable to load floors" [message]="error()!" />
+        <app-amenity-empty-state [title]="'propertySetup.unableToLoadFloors' | t" [message]="error()!" />
       } @else if (filteredRows().length === 0) {
-        <app-amenity-empty-state title="No floors found" message="Add a floor for a building or adjust the filters." />
+        <app-amenity-empty-state [title]="'propertySetup.noFloorsFound' | t" [message]="'propertySetup.emptyFloors' | t" />
       } @else {
         <section class="amenity-table-wrap">
           <section class="amenity-table-scroll floor-table-scroll">
             <table class="amenity-grid floor-property-grid">
               <thead>
                 <tr>
-                  <th>Hotel Name</th>
-                  <th>Building Name</th>
-                  <th>Floor Code</th>
-                  <th>Floor Name</th>
-                  <th>Floor Number</th>
-                  <th>Display Order</th>
-                  <th>Status</th>
-                  <th>Actions</th>
+                  <th>{{ 'master.hotelName' | t }}</th>
+                  <th>{{ 'propertySetup.buildingName' | t }}</th>
+                  <th>{{ 'propertySetup.floorCode' | t }}</th>
+                  <th>{{ 'propertySetup.floorName' | t }}</th>
+                  <th>{{ 'propertySetup.floorNumber' | t }}</th>
+                  <th>{{ 'common.displayOrder' | t }}</th>
+                  <th>{{ 'common.status' | t }}</th>
+                  <th>{{ 'common.actions' | t }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -103,10 +105,10 @@ interface FloorDraft extends UpsertFloorRequest {
                     <td>{{ floor.floorName }}</td>
                     <td>{{ floor.floorNumber ?? '-' }}</td>
                     <td>{{ floor.displayOrder }}</td>
-                    <td>{{ floor.status }}</td>
+                    <td>{{ statusTranslationKey(floor.status) | t }}</td>
                     <td class="amenity-actions">
-                      <button class="amenity-row-action" type="button" (click)="openDialog(floor)">Edit</button>
-                      <button class="amenity-row-action warn" type="button" (click)="removeFloor(floor)">Delete</button>
+                      <button class="amenity-row-action" type="button" (click)="openDialog(floor)">{{ 'common.edit' | t }}</button>
+                      <button class="amenity-row-action warn" type="button" (click)="removeFloor(floor)">{{ 'common.delete' | t }}</button>
                     </td>
                   </tr>
                 }
@@ -122,15 +124,15 @@ interface FloorDraft extends UpsertFloorRequest {
             class="amenity-modal floor-modal"
             role="dialog"
             aria-modal="true"
-            [attr.aria-label]="editingFloor ? 'Edit Floor' : 'Add Floor'"
+            [attr.aria-label]="editingFloor ? ('propertySetup.editFloor' | t) : ('propertySetup.addFloor' | t)"
             (click)="$event.stopPropagation()"
           >
-            <h2 class="amenity-modal-title">{{ editingFloor ? 'Edit Floor' : 'Add Floor' }}</h2>
+            <h2 class="amenity-modal-title">{{ editingFloor ? ('propertySetup.editFloor' | t) : ('propertySetup.addFloor' | t) }}</h2>
             <form class="amenity-dialog-form" #floorForm="ngForm" (ngSubmit)="saveFloor()">
               <section class="amenity-modal-body">
                 <section class="floor-dialog-grid">
                   <label class="amenity-field">
-                    <span>Hotel <b>*</b></span>
+                    <span>{{ 'master.hotel' | t }} <b>*</b></span>
                     <select
                       class="amenity-select"
                       name="floorHotelId"
@@ -139,53 +141,53 @@ interface FloorDraft extends UpsertFloorRequest {
                       [(ngModel)]="floorDraft.hotelId"
                       (ngModelChange)="changeDraftHotel($event)"
                     >
-                      <option value="">Select Hotel</option>
+                      <option value="">{{ 'master.selectHotel' | t }}</option>
                       @for (hotel of hotels(); track hotel.hotelId) {
                         <option [value]="hotel.hotelId">{{ hotel.hotelName }} ({{ hotel.hotelCode }})</option>
                       }
                     </select>
                   </label>
                   <label class="amenity-field">
-                    <span>Building / Wing <b>*</b></span>
+                    <span>{{ 'roomMaster.buildingWing' | t }} <b>*</b></span>
                     <select class="amenity-select" name="buildingId" required [(ngModel)]="floorDraft.buildingId">
-                      <option [ngValue]="0">Select Building / Wing</option>
+                      <option [ngValue]="0">{{ 'roomMaster.selectBuildingWing' | t }}</option>
                       @for (building of draftBuildings(); track building.id) {
                         <option [ngValue]="building.id">{{ building.buildingName }} ({{ building.buildingCode }})</option>
                       }
                     </select>
                   </label>
                   <label class="amenity-field">
-                    <span>Floor Code <b>*</b></span>
+                    <span>{{ 'propertySetup.floorCode' | t }} <b>*</b></span>
                     <input class="amenity-input" name="floorCode" required maxlength="30" [(ngModel)]="floorDraft.floorCode" />
                   </label>
                   <label class="amenity-field">
-                    <span>Floor Name <b>*</b></span>
+                    <span>{{ 'propertySetup.floorName' | t }} <b>*</b></span>
                     <input class="amenity-input" name="floorName" required maxlength="100" [(ngModel)]="floorDraft.floorName" />
                   </label>
                   <label class="amenity-field">
-                    <span>Floor Number</span>
+                    <span>{{ 'propertySetup.floorNumber' | t }}</span>
                     <input class="amenity-input" type="number" name="floorNumber" [(ngModel)]="floorDraft.floorNumber" />
                   </label>
                   <label class="amenity-field">
-                    <span>Display Order</span>
+                    <span>{{ 'common.displayOrder' | t }}</span>
                     <input class="amenity-input" type="number" min="0" name="displayOrder" [(ngModel)]="floorDraft.displayOrder" />
                   </label>
                   <label class="amenity-field">
-                    <span>Status <b>*</b></span>
+                    <span>{{ 'common.status' | t }} <b>*</b></span>
                     <select class="amenity-select" name="status" required [(ngModel)]="floorDraft.status">
-                      <option>Active</option>
-                      <option>Inactive</option>
+                      <option value="Active">{{ 'master.value.active' | t }}</option>
+                      <option value="Inactive">{{ 'master.value.inactive' | t }}</option>
                     </select>
                   </label>
                   <label class="amenity-field span-3">
-                    <span>Description</span>
+                    <span>{{ 'common.description' | t }}</span>
                     <textarea class="amenity-input" name="description" rows="3" [(ngModel)]="floorDraft.description"></textarea>
                   </label>
                 </section>
               </section>
               <footer class="amenity-modal-actions">
-                <button class="amenity-cancel-button" type="button" [disabled]="saving()" (click)="closeDialog(!!floorForm.dirty)">Cancel</button>
-                <button class="amenity-primary-button" type="submit" [disabled]="saving()">Save</button>
+                <button class="amenity-cancel-button" type="button" [disabled]="saving()" (click)="closeDialog(!!floorForm.dirty)">{{ 'common.cancel' | t }}</button>
+                <button class="amenity-primary-button" type="submit" [disabled]="saving()">{{ 'common.save' | t }}</button>
               </footer>
             </form>
           </section>
@@ -197,6 +199,7 @@ interface FloorDraft extends UpsertFloorRequest {
 export class PropertyFloorListComponent {
   private readonly hotelsApi = inject(HotelPropertyService);
   private readonly roomApi = inject(RoomApiService);
+  private readonly translations = inject(TranslationService);
 
   readonly hotels = signal<HotelPropertyListItem[]>([]);
   readonly rows = signal<FloorListRow[]>([]);
@@ -291,13 +294,13 @@ export class PropertyFloorListComponent {
             this.loading.set(false);
           },
           error: () => {
-            this.error.set('Could not load floor details.');
+            this.error.set(this.t('propertySetup.couldNotLoadFloors', 'Could not load floor details.'));
             this.loading.set(false);
           },
         });
       },
       error: () => {
-        this.error.set('Could not load hotels.');
+        this.error.set(this.t('propertySetup.couldNotLoadHotels', 'Could not load hotels.'));
         this.loading.set(false);
       },
     });
@@ -342,7 +345,7 @@ export class PropertyFloorListComponent {
   }
 
   closeDialog(dirty = false) {
-    if (dirty && !window.confirm('Discard unsaved floor changes?')) return;
+    if (dirty && !window.confirm(this.t('propertySetup.discardFloorChanges', 'Discard unsaved floor changes?'))) return;
     this.dialogOpen.set(false);
     this.cancelFloorEdit();
   }
@@ -352,19 +355,21 @@ export class PropertyFloorListComponent {
     const request = this.normalizedFloor(this.floorDraft);
 
     if (!hotelId) {
-      this.showToast('Hotel is required.', 'error', 4200);
+      this.showToast(this.t('propertySetup.hotelRequired', 'Hotel is required.'), 'error', 4200);
       return;
     }
     if (!request.buildingId) {
-      this.showToast('Building / Wing is required.', 'error', 4200);
+      this.showToast(this.t('propertySetup.buildingRequiredField', 'Building / Wing is required.'), 'error', 4200);
       return;
     }
     if (!request.floorCode || !request.floorName) {
-      this.showToast('Floor code and floor name are required.', 'error', 4200);
+      this.showToast(this.t('propertySetup.floorRequired', 'Floor code and floor name are required.'), 'error', 4200);
       return;
     }
 
-    const successMessage = this.editingFloor ? 'Floor updated.' : 'Floor added.';
+    const successMessage = this.editingFloor
+      ? this.t('propertySetup.floorUpdated', 'Floor updated.')
+      : this.t('propertySetup.floorAdded', 'Floor added.');
     this.saving.set(true);
     const request$: Observable<unknown> = this.editingFloor
       ? this.roomApi.updateFloor(hotelId, this.editingFloor.id, request)
@@ -380,24 +385,24 @@ export class PropertyFloorListComponent {
       },
       error: (error: { error?: { message?: string } }) => {
         this.saving.set(false);
-        this.showToast(error?.error?.message ?? 'Floor save failed. Please verify required fields.', 'error', 4200);
+        this.showToast(error?.error?.message ?? this.t('propertySetup.floorSaveFailed', 'Floor save failed. Please verify required fields.'), 'error', 4200);
       },
     });
   }
 
   removeFloor(floor: FloorListRow) {
-    if (!window.confirm(`Delete ${floor.floorName}?`)) return;
+    if (!window.confirm(this.t('common.deleteConfirm', 'Delete {name}?', { name: floor.floorName }))) return;
 
     this.saving.set(true);
     this.roomApi.deleteFloor(floor.hotelId, floor.id).subscribe({
       next: () => {
         this.saving.set(false);
-        this.showToast('Floor deleted.');
+        this.showToast(this.t('propertySetup.floorDeleted', 'Floor deleted.'));
         this.load();
       },
       error: error => {
         this.saving.set(false);
-        this.showToast(error?.error?.message ?? 'Floor delete failed.', 'error', 4200);
+        this.showToast(error?.error?.message ?? this.t('propertySetup.floorDeleteFailed', 'Floor delete failed.'), 'error', 4200);
       },
     });
   }
@@ -412,6 +417,10 @@ export class PropertyFloorListComponent {
     this.toast.set(null);
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = null;
+  }
+
+  statusTranslationKey(status: string) {
+    return status === 'Inactive' ? 'master.value.inactive' : 'master.value.active';
   }
 
   private ensureDraftHotel() {
@@ -467,5 +476,9 @@ export class PropertyFloorListComponent {
     this.toast.set({ message, type });
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => this.toast.set(null), duration);
+  }
+
+  private t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 }

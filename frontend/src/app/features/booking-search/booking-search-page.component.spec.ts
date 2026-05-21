@@ -42,7 +42,7 @@ async function setup(rooms: Room[], queryParams: Record<string, string>) {
   const hotelService = {
     getDefaultSearch: () => ({ destination: 'Mumbai', checkIn: '2026-06-01', checkOut: '2026-06-03', guests: 2, rooms: 1, promoCode: '' }),
     searchRooms: vi.fn(() => of(rooms)),
-    createDraft: vi.fn(() => ({ hotelId: 'hotel-1', hotelName: 'Sun-N-Sand', roomTypeId: 'deluxe-room', roomTypeName: 'Deluxe Room', checkIn: '2026-06-01', checkOut: '2026-06-03', guestCount: 2, basePricePerNight: 9800 })),
+    createDraft: vi.fn(() => ({ hotelId: 'hotel-1', hotelName: 'Sai Dwarka Ashirwad', roomTypeId: 'deluxe-room', roomTypeName: 'Deluxe Room', checkIn: '2026-06-01', checkOut: '2026-06-03', guestCount: 2, basePricePerNight: 9800 })),
   };
   const router = { navigate: vi.fn() };
 

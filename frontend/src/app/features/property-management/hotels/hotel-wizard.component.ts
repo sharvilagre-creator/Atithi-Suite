@@ -13,23 +13,25 @@ import {
 } from '../../../core/models/hotel-property.model';
 import { HotelLookupService } from '../../../core/services/hotel-lookup.service';
 import { HotelPropertyService } from '../../../core/services/hotel-property.service';
+import { TranslationService } from '../../../core/services/translation.service';
+import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 
 @Component({
   selector: 'app-hotel-wizard',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe],
   styleUrl: './hotel-wizard.component.css',
   template: `
     <section class="amenity-panel hotel-form-panel">
       <header class="hotel-form-title">
-        <h3>{{ isEditMode() ? 'Edit Hotel' : 'Add Hotel' }}</h3>
-        <a [routerLink]="isEditMode() ? '../../' : '../'" class="amenity-row-action">Back</a>
+        <h3>{{ isEditMode() ? ('hotelWizard.editHotel' | t) : ('hotelWizard.addHotel' | t) }}</h3>
+        <a [routerLink]="isEditMode() ? '../../' : '../'" class="amenity-row-action">{{ 'hotelWizard.back' | t }}</a>
       </header>
 
-      <nav class="hotel-form-tabs" aria-label="Hotel creation tabs">
+      <nav class="hotel-form-tabs" [attr.aria-label]="'hotelWizard.tabsLabel' | t">
         @for (tab of tabs; track tab.key; let index = $index) {
           <button type="button" [class.active]="tab.key === activeTab()" (click)="activeTab.set(tab.key)">
-            {{ index + 1 }}. {{ tab.label }}
+            {{ index + 1 }}. {{ tab.labelKey | t }}
           </button>
         }
       </nav>
@@ -41,116 +43,116 @@ import { HotelPropertyService } from '../../../core/services/hotel-property.serv
       <form class="hotel-form" #hotelForm="ngForm" (ngSubmit)="save('Draft')">
         @if (activeTab() === 'basic') {
           <section class="hotel-section">
-            <h4>Basic Details</h4>
+            <h4>{{ 'hotelWizard.basicDetails' | t }}</h4>
             <section class="hotel-field-grid">
-              <label class="amenity-field"><span>Hotel Code <b>*</b></span><input class="amenity-input" name="hotelCode" required maxlength="30" [(ngModel)]="draft.hotel.hotelCode" /></label>
-              <label class="amenity-field"><span>Hotel Name <b>*</b></span><input class="amenity-input" name="hotelName" required maxlength="200" [(ngModel)]="draft.hotel.hotelName" /></label>
-              <label class="amenity-field"><span>Legal Name</span><input class="amenity-input" name="legalName" maxlength="250" [(ngModel)]="draft.hotel.legalName" /></label>
-              <label class="amenity-field"><span>Property Type <b>*</b></span><select class="amenity-select" name="propertyTypeId" required [(ngModel)]="draft.hotel.propertyTypeId"><option [ngValue]="undefined">Select</option>@for (item of propertyTypes(); track item.id) { <option [ngValue]="+item.id">{{ item.name }}</option> }</select></label>
-              <label class="amenity-field"><span>Star Rating</span><select class="amenity-select" name="starRating" [(ngModel)]="draft.hotel.starRating"><option [ngValue]="undefined">Select</option>@for (rating of [1, 2, 3, 4, 5]; track rating) { <option [ngValue]="rating">{{ rating }} Star</option> }</select></label>
-              <label class="amenity-field"><span>Established Year</span><input class="amenity-input" type="number" name="establishedYear" min="1800" [max]="currentYear" [(ngModel)]="draft.hotel.establishedYear" /></label>
-              <label class="amenity-field"><span>Default Currency <b>*</b></span><select class="amenity-select" name="defaultCurrencyCode" required [(ngModel)]="draft.hotel.defaultCurrencyCode">@for (item of currencies(); track item.id) { <option [ngValue]="item.code">{{ item.code }} - {{ item.name }}</option> }</select></label>
-              <label class="amenity-field"><span>Time Zone <b>*</b></span><select class="amenity-select" name="timeZoneCode" required [(ngModel)]="draft.hotel.timeZoneCode">@for (item of timeZones(); track item.id) { <option [ngValue]="item.code">{{ item.code }}</option> }</select></label>
-              <label class="amenity-field"><span>Default Language <b>*</b></span><select class="amenity-select" name="defaultLanguageCode" required [(ngModel)]="draft.hotel.defaultLanguageCode"><option value="en-IN">English (India)</option><option value="en-US">English (US)</option><option value="hi-IN">Hindi</option></select></label>
-              <label class="amenity-field"><span>Status <b>*</b></span><select class="amenity-select" name="status" required [(ngModel)]="draft.hotel.status">@for (status of statusOptions; track status) { <option [value]="status">{{ status }}</option> }</select></label>
-              <label class="hotel-check"><input type="checkbox" name="isDefaultHotel" [(ngModel)]="draft.hotel.isDefaultHotel" /> <span>Is Default Hotel</span></label>
+              <label class="amenity-field"><span>{{ 'hotelList.hotelCode' | t }} <b>*</b></span><input class="amenity-input" name="hotelCode" required maxlength="30" [(ngModel)]="draft.hotel.hotelCode" /></label>
+              <label class="amenity-field"><span>{{ 'master.hotelName' | t }} <b>*</b></span><input class="amenity-input" name="hotelName" required maxlength="200" [(ngModel)]="draft.hotel.hotelName" /></label>
+              <label class="amenity-field"><span>{{ 'hotelWizard.legalName' | t }}</span><input class="amenity-input" name="legalName" maxlength="250" [(ngModel)]="draft.hotel.legalName" /></label>
+              <label class="amenity-field"><span>{{ 'hotelList.propertyType' | t }} <b>*</b></span><select class="amenity-select" name="propertyTypeId" required [(ngModel)]="draft.hotel.propertyTypeId"><option [ngValue]="undefined">{{ 'hotelWizard.select' | t }}</option>@for (item of propertyTypes(); track item.id) { <option [ngValue]="+item.id">{{ item.name }}</option> }</select></label>
+              <label class="amenity-field"><span>{{ 'hotelList.starRating' | t }}</span><select class="amenity-select" name="starRating" [(ngModel)]="draft.hotel.starRating"><option [ngValue]="undefined">{{ 'hotelWizard.select' | t }}</option>@for (rating of [1, 2, 3, 4, 5]; track rating) { <option [ngValue]="rating">{{ 'hotelWizard.star' | t: { count: rating } }}</option> }</select></label>
+              <label class="amenity-field"><span>{{ 'hotelWizard.establishedYear' | t }}</span><input class="amenity-input" type="number" name="establishedYear" min="1800" [max]="currentYear" [(ngModel)]="draft.hotel.establishedYear" /></label>
+              <label class="amenity-field"><span>{{ 'hotelList.defaultCurrency' | t }} <b>*</b></span><select class="amenity-select" name="defaultCurrencyCode" required [(ngModel)]="draft.hotel.defaultCurrencyCode">@for (item of currencies(); track item.id) { <option [ngValue]="item.code">{{ item.code }} - {{ item.name }}</option> }</select></label>
+              <label class="amenity-field"><span>{{ 'hotelWizard.timeZone' | t }} <b>*</b></span><select class="amenity-select" name="timeZoneCode" required [(ngModel)]="draft.hotel.timeZoneCode">@for (item of timeZones(); track item.id) { <option [ngValue]="item.code">{{ item.code }}</option> }</select></label>
+              <label class="amenity-field"><span>{{ 'hotelWizard.defaultLanguage' | t }} <b>*</b></span><select class="amenity-select" name="defaultLanguageCode" required [(ngModel)]="draft.hotel.defaultLanguageCode"><option value="en-IN">{{ 'hotelWizard.language.en-IN' | t }}</option><option value="mr-IN">{{ 'hotelWizard.language.mr-IN' | t }}</option></select></label>
+              <label class="amenity-field"><span>{{ 'common.status' | t }} <b>*</b></span><select class="amenity-select" name="status" required [(ngModel)]="draft.hotel.status">@for (status of statusOptions; track status) { <option [value]="status">{{ hotelStatusTranslationKey(status) | t }}</option> }</select></label>
+              <label class="hotel-check"><input type="checkbox" name="isDefaultHotel" [(ngModel)]="draft.hotel.isDefaultHotel" /> <span>{{ 'hotelWizard.isDefaultHotel' | t }}</span></label>
             </section>
-            <label class="amenity-field wide"><span>Description</span><textarea class="amenity-input" name="description" rows="4" [(ngModel)]="draft.hotel.description"></textarea></label>
-            <label class="amenity-field wide"><span>Remarks</span><textarea class="amenity-input" name="remarks" rows="3" [(ngModel)]="draft.hotel.remarks"></textarea></label>
+            <label class="amenity-field wide"><span>{{ 'common.description' | t }}</span><textarea class="amenity-input" name="description" rows="4" [(ngModel)]="draft.hotel.description"></textarea></label>
+            <label class="amenity-field wide"><span>{{ 'master.remarks' | t }}</span><textarea class="amenity-input" name="remarks" rows="3" [(ngModel)]="draft.hotel.remarks"></textarea></label>
           </section>
         }
 
         @if (activeTab() === 'address') {
           <section class="hotel-section">
-            <h4>Address & Contact</h4>
+            <h4>{{ 'hotelWizard.addressContact' | t }}</h4>
             <section class="hotel-field-grid">
-              <label class="amenity-field"><span>Address Line 1 <b>*</b></span><input class="amenity-input" name="addressLine1" required maxlength="300" [(ngModel)]="draft.address.addressLine1" /></label>
-              <label class="amenity-field"><span>Address Line 2</span><input class="amenity-input" name="addressLine2" maxlength="300" [(ngModel)]="draft.address.addressLine2" /></label>
-              <label class="amenity-field"><span>Landmark</span><input class="amenity-input" name="landmark" maxlength="200" [(ngModel)]="draft.address.landmark" /></label>
-              <label class="amenity-field"><span>City <b>*</b></span><input class="amenity-input" name="city" required maxlength="100" [(ngModel)]="draft.address.city" /></label>
-              <label class="amenity-field"><span>State <b>*</b></span><input class="amenity-input" name="state" required maxlength="100" [(ngModel)]="draft.address.state" /></label>
-              <label class="amenity-field"><span>Country <b>*</b></span><input class="amenity-input" name="country" required maxlength="100" [(ngModel)]="draft.address.country" /></label>
-              <label class="amenity-field"><span>Postal Code <b>*</b></span><input class="amenity-input" name="postalCode" required maxlength="20" [(ngModel)]="draft.address.postalCode" /></label>
-              <label class="amenity-field"><span>Latitude</span><input class="amenity-input" type="number" name="latitude" min="-90" max="90" [(ngModel)]="draft.address.latitude" /></label>
-              <label class="amenity-field"><span>Longitude</span><input class="amenity-input" type="number" name="longitude" min="-180" max="180" [(ngModel)]="draft.address.longitude" /></label>
-              <label class="amenity-field"><span>Map URL</span><input class="amenity-input" name="mapUrl" maxlength="1000" [(ngModel)]="draft.address.mapUrl" /></label>
-              <label class="amenity-field"><span>Primary Phone <b>*</b></span><input class="amenity-input" name="primaryPhone" required maxlength="30" [(ngModel)]="draft.contacts.primaryPhone" /></label>
-              <label class="amenity-field"><span>Primary Email <b>*</b></span><input class="amenity-input" type="email" name="primaryEmail" required maxlength="254" [(ngModel)]="draft.contacts.primaryEmail" /></label>
-              <label class="amenity-field"><span>Reservation Email</span><input class="amenity-input" type="email" name="reservationEmail" maxlength="254" [(ngModel)]="draft.contacts.reservationEmail" /></label>
-              <label class="amenity-field"><span>WhatsApp Number</span><input class="amenity-input" name="whatsAppNumber" maxlength="30" [(ngModel)]="draft.contacts.whatsAppNumber" /></label>
-              <label class="amenity-field"><span>Website URL</span><input class="amenity-input" type="url" name="websiteUrl" [(ngModel)]="draft.contacts.websiteUrl" /></label>
-              <label class="amenity-field"><span>Contact Person Name</span><input class="amenity-input" name="contactPersonName" maxlength="150" [(ngModel)]="draft.contacts.contactPersonName" /></label>
+              <label class="amenity-field"><span>{{ 'hotelWizard.addressLine1' | t }} <b>*</b></span><input class="amenity-input" name="addressLine1" required maxlength="300" [(ngModel)]="draft.address.addressLine1" /></label>
+              <label class="amenity-field"><span>{{ 'hotelWizard.addressLine2' | t }}</span><input class="amenity-input" name="addressLine2" maxlength="300" [(ngModel)]="draft.address.addressLine2" /></label>
+              <label class="amenity-field"><span>{{ 'hotelWizard.landmark' | t }}</span><input class="amenity-input" name="landmark" maxlength="200" [(ngModel)]="draft.address.landmark" /></label>
+              <label class="amenity-field"><span>{{ 'hotelList.city' | t }} <b>*</b></span><input class="amenity-input" name="city" required maxlength="100" [(ngModel)]="draft.address.city" /></label>
+              <label class="amenity-field"><span>{{ 'hotelWizard.state' | t }} <b>*</b></span><input class="amenity-input" name="state" required maxlength="100" [(ngModel)]="draft.address.state" /></label>
+              <label class="amenity-field"><span>{{ 'hotelWizard.country' | t }} <b>*</b></span><input class="amenity-input" name="country" required maxlength="100" [(ngModel)]="draft.address.country" /></label>
+              <label class="amenity-field"><span>{{ 'hotelWizard.postalCode' | t }} <b>*</b></span><input class="amenity-input" name="postalCode" required maxlength="20" [(ngModel)]="draft.address.postalCode" /></label>
+              <label class="amenity-field"><span>{{ 'hotelWizard.latitude' | t }}</span><input class="amenity-input" type="number" name="latitude" min="-90" max="90" [(ngModel)]="draft.address.latitude" /></label>
+              <label class="amenity-field"><span>{{ 'hotelWizard.longitude' | t }}</span><input class="amenity-input" type="number" name="longitude" min="-180" max="180" [(ngModel)]="draft.address.longitude" /></label>
+              <label class="amenity-field"><span>{{ 'hotelWizard.mapUrl' | t }}</span><input class="amenity-input" name="mapUrl" maxlength="1000" [(ngModel)]="draft.address.mapUrl" /></label>
+              <label class="amenity-field"><span>{{ 'hotelList.primaryPhone' | t }} <b>*</b></span><input class="amenity-input" name="primaryPhone" required maxlength="30" [(ngModel)]="draft.contacts.primaryPhone" /></label>
+              <label class="amenity-field"><span>{{ 'hotelList.primaryEmail' | t }} <b>*</b></span><input class="amenity-input" type="email" name="primaryEmail" required maxlength="254" [(ngModel)]="draft.contacts.primaryEmail" /></label>
+              <label class="amenity-field"><span>{{ 'hotelWizard.reservationEmail' | t }}</span><input class="amenity-input" type="email" name="reservationEmail" maxlength="254" [(ngModel)]="draft.contacts.reservationEmail" /></label>
+              <label class="amenity-field"><span>{{ 'hotelWizard.whatsAppNumber' | t }}</span><input class="amenity-input" name="whatsAppNumber" maxlength="30" [(ngModel)]="draft.contacts.whatsAppNumber" /></label>
+              <label class="amenity-field"><span>{{ 'hotelWizard.websiteUrl' | t }}</span><input class="amenity-input" type="url" name="websiteUrl" [(ngModel)]="draft.contacts.websiteUrl" /></label>
+              <label class="amenity-field"><span>{{ 'hotelWizard.contactPersonName' | t }}</span><input class="amenity-input" name="contactPersonName" maxlength="150" [(ngModel)]="draft.contacts.contactPersonName" /></label>
             </section>
           </section>
         }
 
         @if (activeTab() === 'operations') {
           <section class="hotel-section">
-            <h4>Operational Settings</h4>
+            <h4>{{ 'hotelWizard.operationalSettings' | t }}</h4>
             <section class="hotel-field-grid">
-              <label class="amenity-field"><span>Default Check-in Time <b>*</b></span><input class="amenity-input" type="time" name="defaultCheckInTime" required [(ngModel)]="draft.operationalSettings.defaultCheckInTime" /></label>
-              <label class="amenity-field"><span>Default Checkout Time <b>*</b></span><input class="amenity-input" type="time" name="defaultCheckoutTime" required [(ngModel)]="draft.operationalSettings.defaultCheckoutTime" /></label>
-              <label class="amenity-field"><span>Minimum Booking Nights <b>*</b></span><input class="amenity-input" type="number" name="minimumBookingNights" min="1" required [(ngModel)]="draft.operationalSettings.minimumBookingNights" /></label>
-              <label class="amenity-field"><span>Maximum Booking Nights</span><input class="amenity-input" type="number" name="maximumBookingNights" min="1" [(ngModel)]="draft.operationalSettings.maximumBookingNights" /></label>
-              <label class="amenity-field"><span>Default Room Status on Checkout <b>*</b></span><select class="amenity-select" name="defaultRoomStatusOnCheckout" required [(ngModel)]="draft.operationalSettings.defaultRoomStatusOnCheckout"><option>Dirty</option><option>Clean</option><option>Inspection</option><option>Maintenance</option></select></label>
-              <label class="hotel-check"><input type="checkbox" name="sameDayBookingAllowed" [(ngModel)]="draft.operationalSettings.sameDayBookingAllowed" /> <span>Same Day Booking Allowed</span></label>
-              <label class="hotel-check"><input type="checkbox" name="autoRoomAssignment" [(ngModel)]="draft.operationalSettings.autoRoomAssignment" /> <span>Auto Room Assignment</span></label>
-              <label class="hotel-check"><input type="checkbox" name="overbookingAllowed" [(ngModel)]="draft.operationalSettings.overbookingAllowed" /> <span>Overbooking Allowed</span></label>
-              <label class="hotel-check"><input type="checkbox" name="housekeepingRequiredBeforeCheckIn" [(ngModel)]="draft.operationalSettings.housekeepingRequiredBeforeCheckIn" /> <span>Housekeeping Required Before Check-in</span></label>
+              <label class="amenity-field"><span>{{ 'hotelSettings.defaultCheckInTime' | t }} <b>*</b></span><input class="amenity-input" type="time" name="defaultCheckInTime" required [(ngModel)]="draft.operationalSettings.defaultCheckInTime" /></label>
+              <label class="amenity-field"><span>{{ 'hotelSettings.defaultCheckoutTime' | t }} <b>*</b></span><input class="amenity-input" type="time" name="defaultCheckoutTime" required [(ngModel)]="draft.operationalSettings.defaultCheckoutTime" /></label>
+              <label class="amenity-field"><span>{{ 'hotelSettings.minimumBookingNights' | t }} <b>*</b></span><input class="amenity-input" type="number" name="minimumBookingNights" min="1" required [(ngModel)]="draft.operationalSettings.minimumBookingNights" /></label>
+              <label class="amenity-field"><span>{{ 'hotelSettings.maximumBookingNights' | t }}</span><input class="amenity-input" type="number" name="maximumBookingNights" min="1" [(ngModel)]="draft.operationalSettings.maximumBookingNights" /></label>
+              <label class="amenity-field"><span>{{ 'hotelSettings.defaultCheckoutRoomStatus' | t }} <b>*</b></span><select class="amenity-select" name="defaultRoomStatusOnCheckout" required [(ngModel)]="draft.operationalSettings.defaultRoomStatusOnCheckout">@for (status of checkoutRoomStatusOptions; track status) { <option [value]="status">{{ checkoutRoomStatusTranslationKey(status) | t }}</option> }</select></label>
+              <label class="hotel-check"><input type="checkbox" name="sameDayBookingAllowed" [(ngModel)]="draft.operationalSettings.sameDayBookingAllowed" /> <span>{{ 'hotelSettings.sameDayBookingAllowed' | t }}</span></label>
+              <label class="hotel-check"><input type="checkbox" name="autoRoomAssignment" [(ngModel)]="draft.operationalSettings.autoRoomAssignment" /> <span>{{ 'hotelSettings.autoRoomAssignment' | t }}</span></label>
+              <label class="hotel-check"><input type="checkbox" name="overbookingAllowed" [(ngModel)]="draft.operationalSettings.overbookingAllowed" /> <span>{{ 'hotelSettings.overbookingAllowed' | t }}</span></label>
+              <label class="hotel-check"><input type="checkbox" name="housekeepingRequiredBeforeCheckIn" [(ngModel)]="draft.operationalSettings.housekeepingRequiredBeforeCheckIn" /> <span>{{ 'hotelSettings.housekeepingRequiredBeforeCheckIn' | t }}</span></label>
             </section>
 
-            <h4>Booking Policy</h4>
+            <h4>{{ 'hotelWizard.bookingPolicy' | t }}</h4>
             <section class="hotel-field-grid">
-              <label class="hotel-check"><input type="checkbox" name="idProofRequired" [(ngModel)]="draft.bookingPolicy.idProofRequired" /> <span>ID Proof Required *</span></label>
-              <label class="amenity-field"><span>ID Proof Required At <b>*</b></span><select class="amenity-select" name="idProofRequiredAt" [disabled]="!draft.bookingPolicy.idProofRequired" [(ngModel)]="draft.bookingPolicy.idProofRequiredAt">@for (option of idProofOptions; track option) { <option [value]="option">{{ option }}</option> }</select></label>
-              <label class="amenity-field"><span>Minimum Guest Age <b>*</b></span><input class="amenity-input" type="number" name="minimumGuestAge" min="0" required [(ngModel)]="draft.bookingPolicy.minimumGuestAge" /></label>
-              <label class="hotel-check"><input type="checkbox" name="childrenAllowed" [(ngModel)]="draft.bookingPolicy.childrenAllowed" /> <span>Children Allowed</span></label>
-              <label class="amenity-field"><span>Child Age Limit</span><input class="amenity-input" type="number" name="childAgeLimit" min="0" [disabled]="!draft.bookingPolicy.childrenAllowed" [(ngModel)]="draft.bookingPolicy.childAgeLimit" /></label>
-              <label class="hotel-check"><input type="checkbox" name="petsAllowed" [(ngModel)]="draft.bookingPolicy.petsAllowed" /> <span>Pets Allowed</span></label>
-              <label class="hotel-check"><input type="checkbox" name="smokingAllowed" [(ngModel)]="draft.bookingPolicy.smokingAllowed" /> <span>Smoking Allowed</span></label>
-              <label class="hotel-check"><input type="checkbox" name="unmarriedCouplesAllowed" [(ngModel)]="draft.bookingPolicy.unmarriedCouplesAllowed" /> <span>Unmarried Couples Allowed</span></label>
-              <label class="hotel-check"><input type="checkbox" name="localIdAllowed" [(ngModel)]="draft.bookingPolicy.localIdAllowed" /> <span>Local ID Allowed</span></label>
-              <label class="amenity-field"><span>Default Cancellation Policy</span><select class="amenity-select" name="defaultCancellationPolicyId" [(ngModel)]="draft.bookingPolicy.defaultCancellationPolicyId"><option [ngValue]="undefined">Free cancellation 24 hours</option></select></label>
-              <label class="amenity-field"><span>Default No-show Policy</span><select class="amenity-select" name="defaultNoShowPolicyId" [(ngModel)]="draft.bookingPolicy.defaultNoShowPolicyId"><option [ngValue]="undefined">One night charge</option></select></label>
+              <label class="hotel-check"><input type="checkbox" name="idProofRequired" [(ngModel)]="draft.bookingPolicy.idProofRequired" /> <span>{{ 'hotelSettings.idProofRequired' | t }} *</span></label>
+              <label class="amenity-field"><span>{{ 'hotelSettings.idProofRequiredAt' | t }} <b>*</b></span><select class="amenity-select" name="idProofRequiredAt" [disabled]="!draft.bookingPolicy.idProofRequired" [(ngModel)]="draft.bookingPolicy.idProofRequiredAt">@for (option of idProofOptions; track option) { <option [value]="option">{{ idProofTranslationKey(option) | t }}</option> }</select></label>
+              <label class="amenity-field"><span>{{ 'hotelSettings.minimumGuestAge' | t }} <b>*</b></span><input class="amenity-input" type="number" name="minimumGuestAge" min="0" required [(ngModel)]="draft.bookingPolicy.minimumGuestAge" /></label>
+              <label class="hotel-check"><input type="checkbox" name="childrenAllowed" [(ngModel)]="draft.bookingPolicy.childrenAllowed" /> <span>{{ 'hotelSettings.childrenAllowed' | t }}</span></label>
+              <label class="amenity-field"><span>{{ 'hotelSettings.childAgeLimit' | t }}</span><input class="amenity-input" type="number" name="childAgeLimit" min="0" [disabled]="!draft.bookingPolicy.childrenAllowed" [(ngModel)]="draft.bookingPolicy.childAgeLimit" /></label>
+              <label class="hotel-check"><input type="checkbox" name="petsAllowed" [(ngModel)]="draft.bookingPolicy.petsAllowed" /> <span>{{ 'hotelSettings.petsAllowed' | t }}</span></label>
+              <label class="hotel-check"><input type="checkbox" name="smokingAllowed" [(ngModel)]="draft.bookingPolicy.smokingAllowed" /> <span>{{ 'hotelSettings.smokingAllowed' | t }}</span></label>
+              <label class="hotel-check"><input type="checkbox" name="unmarriedCouplesAllowed" [(ngModel)]="draft.bookingPolicy.unmarriedCouplesAllowed" /> <span>{{ 'hotelSettings.unmarriedCouplesAllowed' | t }}</span></label>
+              <label class="hotel-check"><input type="checkbox" name="localIdAllowed" [(ngModel)]="draft.bookingPolicy.localIdAllowed" /> <span>{{ 'hotelSettings.localIdAllowed' | t }}</span></label>
+              <label class="amenity-field"><span>{{ 'hotelSettings.defaultCancellationPolicy' | t }}</span><select class="amenity-select" name="defaultCancellationPolicyId" [(ngModel)]="draft.bookingPolicy.defaultCancellationPolicyId"><option [ngValue]="undefined">{{ 'master.value.none' | t }}</option></select></label>
+              <label class="amenity-field"><span>{{ 'hotelSettings.defaultNoShowPolicy' | t }}</span><select class="amenity-select" name="defaultNoShowPolicyId" [(ngModel)]="draft.bookingPolicy.defaultNoShowPolicyId"><option [ngValue]="undefined">{{ 'master.value.none' | t }}</option></select></label>
             </section>
-            <label class="amenity-field wide"><span>Terms and Conditions</span><textarea class="amenity-input" name="termsAndConditions" rows="4" [(ngModel)]="draft.bookingPolicy.termsAndConditions"></textarea></label>
-            <label class="amenity-field wide"><span>Privacy Policy</span><textarea class="amenity-input" name="privacyPolicyText" rows="4" [(ngModel)]="draft.bookingPolicy.privacyPolicyText"></textarea></label>
+            <label class="amenity-field wide"><span>{{ 'hotelSettings.termsAndConditions' | t }}</span><textarea class="amenity-input" name="termsAndConditions" rows="4" [(ngModel)]="draft.bookingPolicy.termsAndConditions"></textarea></label>
+            <label class="amenity-field wide"><span>{{ 'hotelSettings.privacyPolicyText' | t }}</span><textarea class="amenity-input" name="privacyPolicyText" rows="4" [(ngModel)]="draft.bookingPolicy.privacyPolicyText"></textarea></label>
           </section>
         }
 
         @if (activeTab() === 'billing') {
           <section class="hotel-section">
-            <h4>Billing Settings</h4>
+            <h4>{{ 'hotelWizard.billingSettings' | t }}</h4>
             <section class="hotel-field-grid">
-              <label class="amenity-field"><span>Default Payment Method</span><select class="amenity-select" name="defaultPaymentMethodId" [(ngModel)]="draft.billingSettings.defaultPaymentMethodId"><option [ngValue]="undefined">Select</option>@for (item of paymentMethods(); track item.id) { <option [ngValue]="+item.id">{{ item.name }}</option> }</select></label>
-              <label class="hotel-check"><input type="checkbox" name="taxApplicable" [(ngModel)]="draft.billingSettings.taxApplicable" /> <span>Tax Applicable *</span></label>
-              <label class="amenity-field"><span>Default Tax Profile</span><select class="amenity-select" name="defaultTaxProfileId" [disabled]="!draft.billingSettings.taxApplicable" [(ngModel)]="draft.billingSettings.defaultTaxProfileId"><option [ngValue]="undefined">Select</option>@for (item of taxProfiles(); track item.id) { <option [ngValue]="+item.id">{{ item.name }}</option> }</select></label>
-              <label class="hotel-check"><input type="checkbox" name="advancePaymentRequired" [(ngModel)]="draft.billingSettings.advancePaymentRequired" /> <span>Advance Payment Required *</span></label>
-              <label class="amenity-field"><span>Default Advance Percentage</span><input class="amenity-input" type="number" name="defaultAdvancePercentage" min="0" max="100" [disabled]="!draft.billingSettings.advancePaymentRequired" [(ngModel)]="draft.billingSettings.defaultAdvancePercentage" /></label>
-              <label class="hotel-check"><input type="checkbox" name="allowPayAtHotel" [(ngModel)]="draft.billingSettings.allowPayAtHotel" /> <span>Allow Pay at Hotel *</span></label>
-              <label class="hotel-check"><input type="checkbox" name="allowOnlinePayment" [(ngModel)]="draft.billingSettings.allowOnlinePayment" /> <span>Allow Online Payment *</span></label>
-              <label class="hotel-check"><input type="checkbox" name="allowPartialPayment" [(ngModel)]="draft.billingSettings.allowPartialPayment" /> <span>Allow Partial Payment *</span></label>
-              <label class="amenity-field"><span>Status</span><select class="amenity-select" name="billingStatus" [(ngModel)]="draft.billingSettings.status"><option>Active</option><option>Inactive</option></select></label>
+              <label class="amenity-field"><span>{{ 'hotelWizard.defaultPaymentMethod' | t }}</span><select class="amenity-select" name="defaultPaymentMethodId" [(ngModel)]="draft.billingSettings.defaultPaymentMethodId"><option [ngValue]="undefined">{{ 'hotelWizard.select' | t }}</option>@for (item of paymentMethods(); track item.id) { <option [ngValue]="+item.id">{{ item.name }}</option> }</select></label>
+              <label class="hotel-check"><input type="checkbox" name="taxApplicable" [(ngModel)]="draft.billingSettings.taxApplicable" /> <span>{{ 'hotelWizard.taxApplicable' | t }} *</span></label>
+              <label class="amenity-field"><span>{{ 'hotelWizard.defaultTaxProfile' | t }}</span><select class="amenity-select" name="defaultTaxProfileId" [disabled]="!draft.billingSettings.taxApplicable" [(ngModel)]="draft.billingSettings.defaultTaxProfileId"><option [ngValue]="undefined">{{ 'hotelWizard.select' | t }}</option>@for (item of taxProfiles(); track item.id) { <option [ngValue]="+item.id">{{ item.name }}</option> }</select></label>
+              <label class="hotel-check"><input type="checkbox" name="advancePaymentRequired" [(ngModel)]="draft.billingSettings.advancePaymentRequired" /> <span>{{ 'hotelWizard.advancePaymentRequired' | t }} *</span></label>
+              <label class="amenity-field"><span>{{ 'hotelWizard.defaultAdvancePercentage' | t }}</span><input class="amenity-input" type="number" name="defaultAdvancePercentage" min="0" max="100" [disabled]="!draft.billingSettings.advancePaymentRequired" [(ngModel)]="draft.billingSettings.defaultAdvancePercentage" /></label>
+              <label class="hotel-check"><input type="checkbox" name="allowPayAtHotel" [(ngModel)]="draft.billingSettings.allowPayAtHotel" /> <span>{{ 'hotelWizard.allowPayAtHotel' | t }} *</span></label>
+              <label class="hotel-check"><input type="checkbox" name="allowOnlinePayment" [(ngModel)]="draft.billingSettings.allowOnlinePayment" /> <span>{{ 'hotelWizard.allowOnlinePayment' | t }} *</span></label>
+              <label class="hotel-check"><input type="checkbox" name="allowPartialPayment" [(ngModel)]="draft.billingSettings.allowPartialPayment" /> <span>{{ 'hotelWizard.allowPartialPayment' | t }} *</span></label>
+              <label class="amenity-field"><span>{{ 'common.status' | t }}</span><select class="amenity-select" name="billingStatus" [(ngModel)]="draft.billingSettings.status"><option value="Active">{{ 'master.value.active' | t }}</option><option value="Inactive">{{ 'master.value.inactive' | t }}</option></select></label>
             </section>
-            <label class="amenity-field wide"><span>Invoice Footer Text</span><textarea class="amenity-input" name="invoiceFooterText" rows="3" [(ngModel)]="draft.billingSettings.invoiceFooterText"></textarea></label>
-            <label class="amenity-field wide"><span>Receipt Footer Text</span><textarea class="amenity-input" name="receiptFooterText" rows="3" [(ngModel)]="draft.billingSettings.receiptFooterText"></textarea></label>
+            <label class="amenity-field wide"><span>{{ 'hotelWizard.invoiceFooterText' | t }}</span><textarea class="amenity-input" name="invoiceFooterText" rows="3" [(ngModel)]="draft.billingSettings.invoiceFooterText"></textarea></label>
+            <label class="amenity-field wide"><span>{{ 'hotelWizard.receiptFooterText' | t }}</span><textarea class="amenity-input" name="receiptFooterText" rows="3" [(ngModel)]="draft.billingSettings.receiptFooterText"></textarea></label>
 
-            <h4>Tax Registration</h4>
-            <section class="tax-actions"><button class="amenity-primary-button" type="button" (click)="addTaxRegistration()">Add Tax Registration</button></section>
+            <h4>{{ 'hotelWizard.taxRegistration' | t }}</h4>
+            <section class="tax-actions"><button class="amenity-primary-button" type="button" (click)="addTaxRegistration()">{{ 'hotelWizard.addTaxRegistration' | t }}</button></section>
             @for (tax of draft.taxRegistrations; track $index; let index = $index) {
               <section class="hotel-field-grid tax-card">
-                <label class="amenity-field"><span>Tax Registration Type <b>*</b></span><select class="amenity-select" [name]="'taxType' + index" [(ngModel)]="tax.taxRegistrationType"><option>GST</option><option>VAT</option><option>SalesTax</option><option>TourismTax</option><option>ServiceTax</option><option>PAN</option><option>FSSAI</option><option>TradeLicense</option></select></label>
-                <label class="amenity-field"><span>Tax Registration Number <b>*</b></span><input class="amenity-input" [name]="'taxNo' + index" [(ngModel)]="tax.taxRegistrationNumber" /></label>
-                <label class="amenity-field"><span>Business ID Type</span><select class="amenity-select" [name]="'businessType' + index" [(ngModel)]="tax.businessIdType"><option [ngValue]="undefined">Select</option><option>PAN</option><option>FSSAI</option><option>TradeLicense</option></select></label>
-                <label class="amenity-field"><span>Business ID Number</span><input class="amenity-input" [name]="'businessNo' + index" [(ngModel)]="tax.businessIdNumber" /></label>
-                <label class="amenity-field"><span>Legal Billing Name</span><input class="amenity-input" [name]="'legalBillingName' + index" [(ngModel)]="tax.legalBillingName" /></label>
-                <label class="amenity-field"><span>Place of Supply</span><input class="amenity-input" [name]="'placeOfSupply' + index" [(ngModel)]="tax.placeOfSupply" /></label>
-                <label class="amenity-field"><span>State Code</span><input class="amenity-input" [name]="'stateCode' + index" [(ngModel)]="tax.stateCode" /></label>
-                <label class="amenity-field"><span>Effective From</span><input class="amenity-input" type="date" [name]="'effectiveFrom' + index" [(ngModel)]="tax.effectiveFrom" /></label>
-                <label class="amenity-field"><span>Effective To</span><input class="amenity-input" type="date" [name]="'effectiveTo' + index" [(ngModel)]="tax.effectiveTo" /></label>
-                <label class="hotel-check"><input type="checkbox" [name]="'taxDefault' + index" [(ngModel)]="tax.isDefault" /> <span>Is Default</span></label>
-                <label class="amenity-field"><span>Status</span><select class="amenity-select" [name]="'taxStatus' + index" [(ngModel)]="tax.status"><option>Active</option><option>Inactive</option></select></label>
-                <button class="amenity-row-action warn" type="button" (click)="removeTaxRegistration(index)">Remove</button>
+                <label class="amenity-field"><span>{{ 'hotelWizard.taxRegistrationType' | t }} <b>*</b></span><select class="amenity-select" [name]="'taxType' + index" [(ngModel)]="tax.taxRegistrationType"><option>GST</option><option>VAT</option><option>SalesTax</option><option>TourismTax</option><option>ServiceTax</option><option>PAN</option><option>FSSAI</option><option>TradeLicense</option></select></label>
+                <label class="amenity-field"><span>{{ 'hotelWizard.taxRegistrationNumber' | t }} <b>*</b></span><input class="amenity-input" [name]="'taxNo' + index" [(ngModel)]="tax.taxRegistrationNumber" /></label>
+                <label class="amenity-field"><span>{{ 'hotelWizard.businessIdType' | t }}</span><select class="amenity-select" [name]="'businessType' + index" [(ngModel)]="tax.businessIdType"><option [ngValue]="undefined">{{ 'hotelWizard.select' | t }}</option><option>PAN</option><option>FSSAI</option><option>TradeLicense</option></select></label>
+                <label class="amenity-field"><span>{{ 'hotelWizard.businessIdNumber' | t }}</span><input class="amenity-input" [name]="'businessNo' + index" [(ngModel)]="tax.businessIdNumber" /></label>
+                <label class="amenity-field"><span>{{ 'hotelWizard.legalBillingName' | t }}</span><input class="amenity-input" [name]="'legalBillingName' + index" [(ngModel)]="tax.legalBillingName" /></label>
+                <label class="amenity-field"><span>{{ 'hotelWizard.placeOfSupply' | t }}</span><input class="amenity-input" [name]="'placeOfSupply' + index" [(ngModel)]="tax.placeOfSupply" /></label>
+                <label class="amenity-field"><span>{{ 'hotelWizard.stateCode' | t }}</span><input class="amenity-input" [name]="'stateCode' + index" [(ngModel)]="tax.stateCode" /></label>
+                <label class="amenity-field"><span>{{ 'hotelWizard.effectiveFrom' | t }}</span><input class="amenity-input" type="date" [name]="'effectiveFrom' + index" [(ngModel)]="tax.effectiveFrom" /></label>
+                <label class="amenity-field"><span>{{ 'hotelWizard.effectiveTo' | t }}</span><input class="amenity-input" type="date" [name]="'effectiveTo' + index" [(ngModel)]="tax.effectiveTo" /></label>
+                <label class="hotel-check"><input type="checkbox" [name]="'taxDefault' + index" [(ngModel)]="tax.isDefault" /> <span>{{ 'hotelWizard.isDefault' | t }}</span></label>
+                <label class="amenity-field"><span>{{ 'common.status' | t }}</span><select class="amenity-select" [name]="'taxStatus' + index" [(ngModel)]="tax.status"><option value="Active">{{ 'master.value.active' | t }}</option><option value="Inactive">{{ 'master.value.inactive' | t }}</option></select></label>
+                <button class="amenity-row-action warn" type="button" (click)="removeTaxRegistration(index)">{{ 'hotelWizard.remove' | t }}</button>
               </section>
             }
           </section>
@@ -158,11 +160,11 @@ import { HotelPropertyService } from '../../../core/services/hotel-property.serv
 
         @if (activeTab() === 'sequences') {
           <section class="hotel-section">
-            <h4>Number Sequences</h4>
+            <h4>{{ 'hotelWizard.numberSequences' | t }}</h4>
             <section class="amenity-table-wrap">
               <section class="amenity-table-scroll">
                 <table class="amenity-grid hotel-sequence-grid">
-                  <thead><tr><th>Sequence Type</th><th>Prefix</th><th>Current No</th><th>Length</th><th>Reset</th><th>Preview</th></tr></thead>
+                  <thead><tr><th>{{ 'hotelWizard.sequenceType' | t }}</th><th>{{ 'hotelWizard.prefix' | t }}</th><th>{{ 'hotelWizard.currentNo' | t }}</th><th>{{ 'hotelWizard.length' | t }}</th><th>{{ 'hotelWizard.reset' | t }}</th><th>{{ 'hotelWizard.preview' | t }}</th></tr></thead>
                   <tbody>
                     @for (sequence of draft.numberSequences; track sequence.sequenceType) {
                       <tr>
@@ -170,7 +172,7 @@ import { HotelPropertyService } from '../../../core/services/hotel-property.serv
                         <td><input class="amenity-input compact" [name]="sequence.sequenceType + 'Prefix'" [(ngModel)]="sequence.prefix" /></td>
                         <td><input class="amenity-input compact" type="number" min="0" [name]="sequence.sequenceType + 'Current'" [(ngModel)]="sequence.currentNumber" /></td>
                         <td><input class="amenity-input compact" type="number" min="3" max="10" [name]="sequence.sequenceType + 'Length'" [(ngModel)]="sequence.numberLength" /></td>
-                        <td><select class="amenity-select compact" [name]="sequence.sequenceType + 'Reset'" [(ngModel)]="sequence.resetFrequency">@for (option of resetOptions; track option) { <option [value]="option">{{ option }}</option> }</select></td>
+                        <td><select class="amenity-select compact" [name]="sequence.sequenceType + 'Reset'" [(ngModel)]="sequence.resetFrequency">@for (option of resetOptions; track option) { <option [value]="option">{{ resetFrequencyTranslationKey(option) | t }}</option> }</select></td>
                         <td>{{ preview(sequence) }}</td>
                       </tr>
                     }
@@ -183,26 +185,26 @@ import { HotelPropertyService } from '../../../core/services/hotel-property.serv
 
         @if (activeTab() === 'amenities') {
           <section class="hotel-section">
-            <h4>Amenities & Media</h4>
+            <h4>{{ 'hotelWizard.amenitiesMedia' | t }}</h4>
             <section class="amenity-groups">
               <section>
-                <h5>Internet</h5>
-                <label class="hotel-check"><input type="checkbox" /> <span>Free Wi-Fi</span></label>
+                <h5>{{ 'hotelWizard.internet' | t }}</h5>
+                <label class="hotel-check"><input type="checkbox" /> <span>{{ 'hotelWizard.freeWifi' | t }}</span></label>
               </section>
               <section>
-                <h5>Parking</h5>
-                <label class="hotel-check"><input type="checkbox" /> <span>Free Parking</span></label>
-                <label class="hotel-check"><input type="checkbox" /> <span>Valet Parking</span></label>
+                <h5>{{ 'hotelWizard.parking' | t }}</h5>
+                <label class="hotel-check"><input type="checkbox" /> <span>{{ 'hotelWizard.freeParking' | t }}</span></label>
+                <label class="hotel-check"><input type="checkbox" /> <span>{{ 'hotelWizard.valetParking' | t }}</span></label>
               </section>
               <section>
-                <h5>Food & Beverage</h5>
-                <label class="hotel-check"><input type="checkbox" /> <span>Restaurant</span></label>
-                <label class="hotel-check"><input type="checkbox" /> <span>Room Service</span></label>
+                <h5>{{ 'hotelWizard.foodBeverage' | t }}</h5>
+                <label class="hotel-check"><input type="checkbox" /> <span>{{ 'hotelWizard.restaurant' | t }}</span></label>
+                <label class="hotel-check"><input type="checkbox" /> <span>{{ 'hotelWizard.roomService' | t }}</span></label>
               </section>
               <section>
-                <h5>Media</h5>
-                <label class="amenity-field"><span>Hotel Logo</span><input class="amenity-input" type="file" disabled /></label>
-                <label class="amenity-field"><span>Header Image</span><input class="amenity-input" type="file" disabled /></label>
+                <h5>{{ 'hotelWizard.media' | t }}</h5>
+                <label class="amenity-field"><span>{{ 'hotelWizard.hotelLogo' | t }}</span><input class="amenity-input" type="file" disabled /></label>
+                <label class="amenity-field"><span>{{ 'hotelWizard.headerImage' | t }}</span><input class="amenity-input" type="file" disabled /></label>
               </section>
             </section>
           </section>
@@ -210,18 +212,18 @@ import { HotelPropertyService } from '../../../core/services/hotel-property.serv
 
         @if (activeTab() === 'buildings') {
           <section class="hotel-section">
-            <h4>Building Master</h4>
+            <h4>{{ 'hotelWizard.buildingMaster' | t }}</h4>
             <section class="hotel-field-grid building-form-grid">
-              <label class="amenity-field"><span>Hotel <b>*</b></span><input class="amenity-input" name="buildingHotel" [value]="currentHotelLabel()" disabled /></label>
-              <label class="amenity-field"><span>Building Code <b>*</b></span><input class="amenity-input" name="buildingCode" maxlength="30" [(ngModel)]="buildingDraft.buildingCode" /></label>
-              <label class="amenity-field"><span>Building / Wing Name <b>*</b></span><input class="amenity-input" name="buildingName" maxlength="150" [(ngModel)]="buildingDraft.buildingName" /></label>
-              <label class="amenity-field wide"><span>Description</span><textarea class="amenity-input" name="buildingDescription" rows="3" [(ngModel)]="buildingDraft.description"></textarea></label>
-              <label class="amenity-field"><span>Display Order</span><input class="amenity-input" type="number" min="0" name="buildingDisplayOrder" [(ngModel)]="buildingDraft.displayOrder" /></label>
-              <label class="amenity-field"><span>Status <b>*</b></span><select class="amenity-select" name="buildingStatus" [(ngModel)]="buildingDraft.status"><option>Active</option><option>Inactive</option></select></label>
+              <label class="amenity-field"><span>{{ 'master.hotel' | t }} <b>*</b></span><input class="amenity-input" name="buildingHotel" [value]="currentHotelLabel()" disabled /></label>
+              <label class="amenity-field"><span>{{ 'propertySetup.buildingCode' | t }} <b>*</b></span><input class="amenity-input" name="buildingCode" maxlength="30" [(ngModel)]="buildingDraft.buildingCode" /></label>
+              <label class="amenity-field"><span>{{ 'hotelWizard.buildingWingName' | t }} <b>*</b></span><input class="amenity-input" name="buildingName" maxlength="150" [(ngModel)]="buildingDraft.buildingName" /></label>
+              <label class="amenity-field wide"><span>{{ 'common.description' | t }}</span><textarea class="amenity-input" name="buildingDescription" rows="3" [(ngModel)]="buildingDraft.description"></textarea></label>
+              <label class="amenity-field"><span>{{ 'common.displayOrder' | t }}</span><input class="amenity-input" type="number" min="0" name="buildingDisplayOrder" [(ngModel)]="buildingDraft.displayOrder" /></label>
+              <label class="amenity-field"><span>{{ 'common.status' | t }} <b>*</b></span><select class="amenity-select" name="buildingStatus" [(ngModel)]="buildingDraft.status"><option value="Active">{{ 'master.value.active' | t }}</option><option value="Inactive">{{ 'master.value.inactive' | t }}</option></select></label>
               <section class="building-form-actions">
-                <button class="amenity-primary-button" type="button" (click)="saveBuilding()">{{ editingBuildingIndex === null ? 'Add Building' : 'Update Building' }}</button>
+                <button class="amenity-primary-button" type="button" (click)="saveBuilding()">{{ editingBuildingIndex === null ? ('propertySetup.addBuilding' | t) : ('hotelWizard.updateBuilding' | t) }}</button>
                 @if (editingBuildingIndex !== null) {
-                  <button class="amenity-secondary-button" type="button" (click)="cancelBuildingEdit()">Cancel</button>
+                  <button class="amenity-secondary-button" type="button" (click)="cancelBuildingEdit()">{{ 'common.cancel' | t }}</button>
                 }
               </section>
             </section>
@@ -234,12 +236,12 @@ import { HotelPropertyService } from '../../../core/services/hotel-property.serv
         }
 
         <footer class="hotel-form-actions">
-          <button class="amenity-secondary-button" type="button" (click)="previousTab()">Previous</button>
-          <button class="amenity-secondary-button" type="button" (click)="nextTab()">Next</button>
+          <button class="amenity-secondary-button" type="button" (click)="previousTab()">{{ 'hotelWizard.previous' | t }}</button>
+          <button class="amenity-secondary-button" type="button" (click)="nextTab()">{{ 'common.next' | t }}</button>
           <span></span>
-          <button class="amenity-secondary-button" type="button" (click)="cancel()">Cancel</button>
-          <button class="amenity-primary-button" type="submit" [disabled]="saving()">Save as Draft</button>
-          <button class="amenity-primary-button" type="button" [disabled]="saving()" (click)="save('Activate')">Save & Activate</button>
+          <button class="amenity-secondary-button" type="button" (click)="cancel()">{{ 'common.cancel' | t }}</button>
+          <button class="amenity-primary-button" type="submit" [disabled]="saving()">{{ 'hotelWizard.saveAsDraft' | t }}</button>
+          <button class="amenity-primary-button" type="button" [disabled]="saving()" (click)="save('Activate')">{{ 'hotelWizard.saveAndActivate' | t }}</button>
         </footer>
       </form>
     </section>
@@ -250,15 +252,16 @@ export class HotelWizardComponent implements OnInit {
   private readonly lookupsApi = inject(HotelLookupService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly translations = inject(TranslationService);
 
   readonly tabs = [
-    { key: 'basic', label: 'Basic Details' },
-    { key: 'address', label: 'Address & Contact' },
-    { key: 'operations', label: 'Operations & Policy' },
-    { key: 'billing', label: 'Billing & Tax' },
-    { key: 'sequences', label: 'Number Sequences' },
-    { key: 'amenities', label: 'Amenities & Media' },
-    { key: 'buildings', label: 'Buildings' },
+    { key: 'basic', labelKey: 'hotelWizard.tab.basic' },
+    { key: 'address', labelKey: 'hotelWizard.tab.address' },
+    { key: 'operations', labelKey: 'hotelWizard.tab.operations' },
+    { key: 'billing', labelKey: 'hotelWizard.tab.billing' },
+    { key: 'sequences', labelKey: 'hotelWizard.tab.sequences' },
+    { key: 'amenities', labelKey: 'hotelWizard.tab.amenities' },
+    { key: 'buildings', labelKey: 'hotelWizard.tab.buildings' },
   ];
   readonly activeTab = signal('basic');
   readonly saving = signal(false);
@@ -273,6 +276,7 @@ export class HotelWizardComponent implements OnInit {
   readonly statusOptions = HOTEL_PROPERTY_VALIDATION.statusOptions;
   readonly idProofOptions = HOTEL_PROPERTY_VALIDATION.idProofRequiredAtOptions;
   readonly resetOptions = HOTEL_PROPERTY_VALIDATION.resetFrequencyOptions;
+  readonly checkoutRoomStatusOptions = ['Dirty', 'Clean', 'Inspection', 'Maintenance'];
   readonly currentYear = new Date().getFullYear();
 
   draft: CreateHotelWizardRequest = createDefaultHotelWizardRequest();
@@ -307,7 +311,7 @@ export class HotelWizardComponent implements OnInit {
           this.draft = this.withDefaults(value);
           this.applyLookupDefaults();
         },
-        error: () => this.showMessage('Could not load hotel details.', 'error'),
+        error: () => this.showMessage(this.t('hotelWizard.hotelLoadFailed', 'Could not load hotel details.'), 'error'),
       });
     } else {
       this.addTaxRegistration();
@@ -329,7 +333,7 @@ export class HotelWizardComponent implements OnInit {
       },
       error: error => {
         this.saving.set(false);
-        this.showMessage(error?.error?.message ?? 'Hotel save failed. Please verify required fields.', 'error');
+        this.showMessage(error?.error?.message ?? this.t('hotelWizard.hotelSaveFailed', 'Hotel save failed. Please verify required fields.'), 'error');
       },
     });
   }
@@ -351,23 +355,23 @@ export class HotelWizardComponent implements OnInit {
   }
 
   currentHotelLabel() {
-    return this.draft.hotel.hotelName?.trim() || this.draft.hotel.hotelCode?.trim() || 'Current hotel';
+    return this.draft.hotel.hotelName?.trim() || this.draft.hotel.hotelCode?.trim() || this.t('hotelWizard.currentHotel', 'Current hotel');
   }
 
   saveBuilding() {
     this.buildingMessage.set(null);
     const building = this.normalizedBuilding(this.buildingDraft);
     if (!building.buildingCode || !building.buildingName) {
-      this.buildingMessage.set('Building code and building name are required.');
+      this.buildingMessage.set(this.t('propertySetup.buildingRequired', 'Building code and building name are required.'));
       return;
     }
     if (!HOTEL_PROPERTY_VALIDATION.hotelCodePattern.test(building.buildingCode)) {
-      this.buildingMessage.set('Building code may contain uppercase letters, numbers, hyphen, and underscore only.');
+      this.buildingMessage.set(this.t('propertySetup.buildingCodePattern', 'Building code may contain uppercase letters, numbers, hyphen, and underscore only.'));
       return;
     }
     const duplicate = this.draft.buildings.some((row, index) => index !== this.editingBuildingIndex && row.buildingCode.toUpperCase() === building.buildingCode);
     if (duplicate) {
-      this.buildingMessage.set('Building code must be unique for this hotel.');
+      this.buildingMessage.set(this.t('propertySetup.buildingCodeUnique', 'Building code must be unique for this hotel.'));
       return;
     }
 
@@ -387,7 +391,7 @@ export class HotelWizardComponent implements OnInit {
 
   removeBuilding(index: number) {
     const building = this.draft.buildings[index];
-    if (!window.confirm(`Delete ${building.buildingName}?`)) return;
+    if (!window.confirm(this.t('common.deleteConfirm', 'Delete {name}?', { name: building.buildingName }))) return;
     this.draft.buildings.splice(index, 1);
     if (this.editingBuildingIndex === index) this.cancelBuildingEdit();
   }
@@ -413,6 +417,24 @@ export class HotelWizardComponent implements OnInit {
     return sequence.resetFrequency === 'Yearly'
       ? `${sequence.prefix || ''}-${this.currentYear}-${next}${sequence.suffix || ''}`
       : `${sequence.prefix || ''}-${next}${sequence.suffix || ''}`;
+  }
+
+  hotelStatusTranslationKey(status: string) {
+    if (status === 'Draft') return 'hotelList.status.draft';
+    if (status === 'Suspended') return 'hotelList.status.suspended';
+    return status === 'Inactive' ? 'master.value.inactive' : 'master.value.active';
+  }
+
+  checkoutRoomStatusTranslationKey(status: string) {
+    return `hotelSettings.checkoutRoomStatus.${status}`;
+  }
+
+  idProofTranslationKey(option: string) {
+    return `hotelSettings.idProofAt.${option}`;
+  }
+
+  resetFrequencyTranslationKey(option: string) {
+    return `hotelWizard.resetFrequency.${option}`;
   }
 
   private prepareRequest(mode: HotelSaveMode): CreateHotelWizardRequest {
@@ -491,5 +513,9 @@ export class HotelWizardComponent implements OnInit {
       displayOrder: Math.max(0, Number(building.displayOrder ?? 0)),
       status: building.status === 'Inactive' ? 'Inactive' : 'Active',
     };
+  }
+
+  private t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 }

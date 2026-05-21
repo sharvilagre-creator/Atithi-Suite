@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json.Serialization;
+using AtithiSuite.API.Auth;
 using AtithiSuite.API.Filters;
 using AtithiSuite.API.Middleware;
 using AtithiSuite.Application.DTOs.Booking;
@@ -7,13 +9,17 @@ using AtithiSuite.Application.DTOs.Communication;
 using AtithiSuite.Application.DTOs.Housekeeping;
 using AtithiSuite.Application.DTOs.Reports;
 using AtithiSuite.Application.Services;
+using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Application.Validators;
 using AtithiSuite.Infrastructure;
 using FluentValidation;
 using FluentValidation.AspNetCore;
+using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Serilog;
 using System.Threading.RateLimiting;
@@ -40,6 +46,9 @@ try
 
     // ── Application services ──────────────────────────────────────────────────
     builder.Services.AddScoped<IAuthService, AuthService>();
+    builder.Services.AddScoped<IIdentityAccessService, IdentityAccessService>();
+    builder.Services.AddScoped<ICustomerAuthService, CustomerAuthService>();
+    builder.Services.AddHttpContextAccessor();
     builder.Services.AddScoped<IHotelService, HotelService>();
     builder.Services.AddScoped<IHotelPropertyManagementService, HotelPropertyManagementService>();
     builder.Services.AddScoped<IHotelOperationalSettingsService, HotelOperationalSettingsService>();
@@ -51,6 +60,7 @@ try
     builder.Services.AddScoped<IRateInventoryService, RateInventoryService>();
     builder.Services.AddScoped<IAvailabilitySearchService, AvailabilitySearchService>();
     builder.Services.AddScoped<IBookingQuoteService, BookingQuoteService>();
+    builder.Services.AddScoped<IBookingPlannerService, BookingPlannerService>();
     builder.Services.AddScoped<IBookingOperationsService, BookingOperationsService>();
     builder.Services.AddScoped<IBookingLifecycleService, BookingLifecycleService>();
     builder.Services.AddScoped<IBookingPaymentService, BookingPaymentService>();
@@ -73,6 +83,36 @@ try
     builder.Services.AddScoped<IRoomSetupService, RoomSetupService>();
     builder.Services.AddScoped<IBookingService, BookingService>();
     builder.Services.AddScoped<IReviewService, ReviewService>();
+    builder.Services.AddScoped<ICustomerIdentityScopeService, CustomerIdentityScopeService>();
+    builder.Services.AddScoped<ICustomerBookingService, CustomerBookingService>();
+    builder.Services.AddScoped<ICustomerDocumentService, CustomerDocumentService>();
+    builder.Services.AddScoped<ICustomerProfileService, CustomerProfileService>();
+    builder.Services.AddScoped<ILocalizationService, LocalizationService>();
+    builder.Services.AddScoped<IMasterDataTranslationService, MasterDataTranslationService>();
+
+    builder.Services.AddLocalization(options => options.ResourcesPath = "Resources");
+    builder.Services.Configure<RequestLocalizationOptions>(options =>
+    {
+        CultureInfo[] supportedCultures =
+        [
+            new("en-IN"),
+            new("mr-IN")
+        ];
+
+        options.DefaultRequestCulture = new RequestCulture("en-IN");
+        options.SupportedCultures = supportedCultures;
+        options.SupportedUICultures = supportedCultures;
+        options.RequestCultureProviders =
+        [
+            new QueryStringRequestCultureProvider
+            {
+                QueryStringKey = "lang",
+                UIQueryStringKey = "lang"
+            },
+            new CookieRequestCultureProvider(),
+            new AcceptLanguageHeaderRequestCultureProvider()
+        ];
+    });
 
     // ── FluentValidation ──────────────────────────────────────────────────────
     builder.Services.AddFluentValidationAutoValidation();
@@ -105,6 +145,7 @@ try
 
     builder.Services.AddAuthorization(options =>
     {
+        options.AddPolicy(HotelAccessRequirement.PolicyName, policy => policy.Requirements.Add(new HotelAccessRequirement()));
         options.AddPolicy("room.move.view", policy => policy.RequireRole("Admin", "Manager", "Staff"));
         options.AddPolicy("room.move.create", policy => policy.RequireRole("Admin", "Manager", "Staff"));
         options.AddPolicy("room.move.history.view", policy => policy.RequireRole("Admin", "Manager", "Staff"));
@@ -136,26 +177,26 @@ try
         options.AddPolicy(RoomBlockPermissions.Release, policy => policy.RequireRole("Admin", "Manager"));
         options.AddPolicy(RoomStatusPermissions.Override, policy => policy.RequireRole("Admin", "Manager"));
         options.AddPolicy(RoomStatusPermissions.HistoryView, policy => policy.RequireRole("Admin", "Manager", "Staff"));
-        options.AddPolicy(DashboardPermissions.ManagementView, policy => policy.RequireRole("Admin", "Manager"));
-        options.AddPolicy(DashboardPermissions.FrontDeskView, policy => policy.RequireRole("Admin", "Manager", "Staff"));
-        options.AddPolicy(DashboardPermissions.RevenueView, policy => policy.RequireRole("Admin", "Manager", "Accounts"));
-        options.AddPolicy(DashboardPermissions.HousekeepingView, policy => policy.RequireRole("Admin", "Manager", "Staff"));
-        options.AddPolicy(DashboardPermissions.MaintenanceView, policy => policy.RequireRole("Admin", "Manager", "Staff"));
-        options.AddPolicy(ReportPermissions.DefinitionView, policy => policy.RequireRole("Admin", "Manager", "Staff", "Accounts"));
-        options.AddPolicy(ReportPermissions.BookingView, policy => policy.RequireRole("Admin", "Manager", "Staff", "Accounts"));
-        options.AddPolicy(ReportPermissions.OccupancyView, policy => policy.RequireRole("Admin", "Manager", "Staff"));
-        options.AddPolicy(ReportPermissions.RevenueView, policy => policy.RequireRole("Admin", "Manager", "Accounts"));
-        options.AddPolicy(ReportPermissions.PaymentView, policy => policy.RequireRole("Admin", "Manager", "Staff", "Accounts"));
-        options.AddPolicy(ReportPermissions.InvoiceView, policy => policy.RequireRole("Admin", "Manager", "Staff", "Accounts"));
-        options.AddPolicy(ReportPermissions.TaxView, policy => policy.RequireRole("Admin", "Manager", "Accounts"));
-        options.AddPolicy(ReportPermissions.GuestView, policy => policy.RequireRole("Admin", "Manager", "Staff"));
-        options.AddPolicy(ReportPermissions.HousekeepingView, policy => policy.RequireRole("Admin", "Manager", "Staff"));
-        options.AddPolicy(ReportPermissions.MaintenanceView, policy => policy.RequireRole("Admin", "Manager", "Staff"));
-        options.AddPolicy(ReportPermissions.AuditView, policy => policy.RequireRole("Admin", "Manager"));
-        options.AddPolicy(ReportPermissions.Export, policy => policy.RequireRole("Admin", "Manager", "Staff", "Accounts"));
-        options.AddPolicy(ReportPermissions.ExportExcel, policy => policy.RequireRole("Admin", "Manager", "Staff", "Accounts"));
-        options.AddPolicy(ReportPermissions.ExportPdf, policy => policy.RequireRole("Admin", "Manager", "Staff", "Accounts"));
-        options.AddPolicy(ReportPermissions.ExportCsv, policy => policy.RequireRole("Admin", "Manager", "Staff", "Accounts"));
+        options.AddPolicy(DashboardPermissions.ManagementView, policy => policy.RequireRole("Admin", "Owner", "Manager"));
+        options.AddPolicy(DashboardPermissions.FrontDeskView, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff"));
+        options.AddPolicy(DashboardPermissions.RevenueView, policy => policy.RequireRole("Admin", "Owner", "Manager", "Accounts"));
+        options.AddPolicy(DashboardPermissions.HousekeepingView, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff"));
+        options.AddPolicy(DashboardPermissions.MaintenanceView, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff"));
+        options.AddPolicy(ReportPermissions.DefinitionView, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff", "Accounts"));
+        options.AddPolicy(ReportPermissions.BookingView, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff", "Accounts"));
+        options.AddPolicy(ReportPermissions.OccupancyView, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff"));
+        options.AddPolicy(ReportPermissions.RevenueView, policy => policy.RequireRole("Admin", "Owner", "Manager", "Accounts"));
+        options.AddPolicy(ReportPermissions.PaymentView, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff", "Accounts"));
+        options.AddPolicy(ReportPermissions.InvoiceView, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff", "Accounts"));
+        options.AddPolicy(ReportPermissions.TaxView, policy => policy.RequireRole("Admin", "Owner", "Manager", "Accounts"));
+        options.AddPolicy(ReportPermissions.GuestView, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff"));
+        options.AddPolicy(ReportPermissions.HousekeepingView, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff"));
+        options.AddPolicy(ReportPermissions.MaintenanceView, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff"));
+        options.AddPolicy(ReportPermissions.AuditView, policy => policy.RequireRole("Admin", "Owner", "Manager"));
+        options.AddPolicy(ReportPermissions.Export, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff", "Accounts"));
+        options.AddPolicy(ReportPermissions.ExportExcel, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff", "Accounts"));
+        options.AddPolicy(ReportPermissions.ExportPdf, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff", "Accounts"));
+        options.AddPolicy(ReportPermissions.ExportCsv, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff", "Accounts"));
         options.AddPolicy(NotificationPermissions.TemplateView, policy => policy.RequireRole("Admin", "Manager"));
         options.AddPolicy(NotificationPermissions.TemplateCreate, policy => policy.RequireRole("Admin", "Manager"));
         options.AddPolicy(NotificationPermissions.TemplateEdit, policy => policy.RequireRole("Admin", "Manager"));
@@ -172,7 +213,11 @@ try
         options.AddPolicy(NotificationPermissions.RemindersManage, policy => policy.RequireRole("Admin", "Manager"));
         options.AddPolicy(NotificationPermissions.ManualSend, policy => policy.RequireRole("Admin", "Manager", "Staff", "Accounts"));
         options.AddPolicy(NotificationPermissions.ProviderSettingsManage, policy => policy.RequireRole("Admin", "Manager"));
+        options.AddPolicy("customer.self-service", policy => policy.RequireRole("Customer"));
     });
+    builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
+    builder.Services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
+    builder.Services.AddScoped<IAuthorizationHandler, HotelAccessAuthorizationHandler>();
 
     // ── CORS ──────────────────────────────────────────────────────────────────
     var allowedOrigins = builder.Configuration.GetSection("AllowedOrigins").Get<string[]>()
@@ -219,6 +264,7 @@ try
     builder.Services.AddSwaggerGen(opts =>
     {
         opts.SwaggerDoc("v1", new() { Title = "Atithi Suite API", Version = "v1" });
+        opts.OperationFilter<LocalizationOpenApiOperationFilter>();
 
         // JWT Bearer input in Swagger
         opts.AddSecurityDefinition("Bearer", new Microsoft.OpenApi.Models.OpenApiSecurityScheme
@@ -251,6 +297,18 @@ try
 
     app.UseMiddleware<ExceptionMiddleware>();
     app.UseSerilogRequestLogging();
+    app.UseRequestLocalization(app.Services.GetRequiredService<IOptions<RequestLocalizationOptions>>().Value);
+    app.Use(async (context, next) =>
+    {
+        context.Response.OnStarting(() =>
+        {
+            var languageCode = CultureInfo.CurrentUICulture.Name;
+            context.Response.Headers.ContentLanguage = languageCode is "mr-IN" ? "mr-IN" : "en-IN";
+            return Task.CompletedTask;
+        });
+
+        await next();
+    });
 
     if (app.Environment.IsDevelopment())
     {

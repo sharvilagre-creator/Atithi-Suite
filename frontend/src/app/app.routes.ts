@@ -1,8 +1,14 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
 import { roleGuard } from './core/guards/role.guard';
+import { permissionGuard } from './core/guards/permission.guard';
 import { guestGuard } from './core/guards/guest.guard';
 import { ADMIN_FEATURES } from './features/admin/admin-feature.config';
+
+const loadReportsDashboardPage = () =>
+  import('./features/reports-dashboard/dashboard-page.component').then(
+    m => m.ReportsDashboardPageComponent
+  );
 
 export const routes: Routes = [
   // Public pages — wrapped in PublicLayoutComponent (nav bar + footer)
@@ -118,24 +124,46 @@ export const routes: Routes = [
   // Auth pages — wrapped in AuthLayoutComponent (centred card)
   {
     path: 'auth',
-    loadComponent: () =>
-      import('./shared/layouts/auth-layout/auth-layout.component').then(
-        m => m.AuthLayoutComponent
-      ),
     children: [
       {
-        path: 'login',
-        canActivate: [guestGuard],
+        path: 'admin-login',
         loadComponent: () =>
-          import('./features/auth/login.component').then(m => m.LoginComponent),
+          import('./shared/layouts/admin-auth-layout/admin-auth-layout.component').then(
+            m => m.AdminAuthLayoutComponent
+          ),
+        children: [
+          {
+            path: '',
+            canActivate: [guestGuard],
+            loadComponent: () =>
+              import('./features/auth/admin-login.component').then(
+                m => m.AdminLoginComponent
+              ),
+          },
+        ],
       },
       {
-        path: 'register',
-        canActivate: [guestGuard],
+        path: '',
         loadComponent: () =>
-          import('./features/auth/register.component').then(
-            m => m.RegisterComponent
+          import('./shared/layouts/auth-layout/auth-layout.component').then(
+            m => m.AuthLayoutComponent
           ),
+        children: [
+          {
+            path: 'login',
+            canActivate: [guestGuard],
+            loadComponent: () =>
+              import('./features/auth/login.component').then(m => m.LoginComponent),
+          },
+          {
+            path: 'register',
+            canActivate: [guestGuard],
+            loadComponent: () =>
+              import('./features/auth/register.component').then(
+                m => m.RegisterComponent
+              ),
+          },
+        ],
       },
     ],
   },
@@ -280,11 +308,18 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'dashboards/management',
+        canActivate: [permissionGuard('report.occupancy.view')],
+        loadComponent: loadReportsDashboardPage,
+      },
+      {
+        path: 'dashboards/revenue',
+        canActivate: [permissionGuard('report.revenue.view')],
+        loadComponent: loadReportsDashboardPage,
+      },
+      {
         path: 'dashboards/:dashboardType',
-        loadComponent: () =>
-          import('./features/reports-dashboard/dashboard-page.component').then(
-            m => m.ReportsDashboardPageComponent
-          ),
+        loadComponent: loadReportsDashboardPage,
       },
       {
         path: 'reports/:reportCode',
@@ -348,6 +383,14 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/admin/platform-overview.component').then(
             m => m.PlatformOverviewComponent
+          ),
+      },
+      {
+        path: 'identity-access',
+        canActivate: [permissionGuard(['user.view', 'role.manage', 'permission.manage'])],
+        loadComponent: () =>
+          import('./features/identity-access/identity-access-page.component').then(
+            m => m.IdentityAccessPageComponent
           ),
       },
       {
@@ -443,6 +486,11 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'front-office/availability',
+        pathMatch: 'full',
+        redirectTo: 'availability-search',
+      },
+      {
         path: 'front-office-booking-quote-price-calculation',
         loadComponent: () =>
           import('./features/booking-quote/booking-quote-page.component').then(
@@ -455,6 +503,25 @@ export const routes: Routes = [
           import('./features/new-reservation/new-reservation-page.component').then(
             m => m.NewReservationPageComponent
           ),
+      },
+      {
+        path: 'front-office/bookings/new',
+        loadComponent: () =>
+          import('./features/new-reservation/new-reservation-page.component').then(
+            m => m.NewReservationPageComponent
+          ),
+      },
+      {
+        path: 'front-office/bookings/planner',
+        loadComponent: () =>
+          import('./features/booking-planner/booking-planner-page.component').then(
+            m => m.BookingPlannerPageComponent
+          ),
+      },
+      {
+        path: 'front-office-booking-planner',
+        pathMatch: 'full',
+        redirectTo: 'front-office/bookings/planner',
       },
       {
         path: 'front-office/walk-in',
@@ -523,6 +590,36 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/booking-operations/booking-edit-page.component').then(
             m => m.BookingEditPageComponent
+          ),
+      },
+      {
+        path: 'front-office/bookings/:bookingId/payment',
+        loadComponent: () =>
+          import('./features/billing-payments/payment-collection-page.component').then(
+            m => m.PaymentCollectionPageComponent
+          ),
+      },
+      {
+        path: 'front-office/bookings/:bookingId/check-in',
+        data: { mode: 'check-in' },
+        loadComponent: () =>
+          import('./features/check-in/check-in-page.component').then(
+            m => m.CheckInPageComponent
+          ),
+      },
+      {
+        path: 'front-office/bookings/:bookingId/checkout',
+        data: { mode: 'checkout' },
+        loadComponent: () =>
+          import('./features/check-in/checkout-page.component').then(
+            m => m.CheckoutPageComponent
+          ),
+      },
+      {
+        path: 'front-office/bookings/:bookingId/cancel',
+        loadComponent: () =>
+          import('./features/booking-operations/booking-detail-page.component').then(
+            m => m.BookingDetailPageComponent
           ),
       },
       {

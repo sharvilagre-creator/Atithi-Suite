@@ -5,6 +5,7 @@ import type { HotelPaymentHistoryItem, PaymentReceipt } from '../../core/models/
 import type { RateInventoryLookup } from '../../core/models/rate-inventory.model';
 import { BookingPaymentService } from '../../core/services/booking-payment.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import { PaymentReceiptDialogComponent } from './payment-receipt-dialog.component';
@@ -17,56 +18,56 @@ import { PaymentReceiptDialogComponent } from './payment-receipt-dialog.componen
     <section class="amenity-panel payment-history-panel">
       <header class="amenity-panel-toolbar payment-history-toolbar">
         <label class="amenity-toolbar-field">
-          <span>Hotel</span>
+          <span>{{ t('master.hotel', 'Hotel') }}</span>
           <select [(ngModel)]="hotelId" (ngModelChange)="hotelChanged($event)" [disabled]="loadingLookups">
-            <option value="">Select hotel</option>
+            <option value="">{{ t('master.selectHotel', 'Select hotel') }}</option>
             @for (hotel of hotels; track hotel.id) {
               <option [value]="hotel.id">{{ hotel.name }}{{ hotel.code ? ' (' + hotel.code + ')' : '' }}</option>
             }
           </select>
         </label>
         <label class="amenity-toolbar-field">
-          <input class="amenity-input" [(ngModel)]="receiptNumber" placeholder="Receipt no" (keyup.enter)="applySearch()" />
+          <input class="amenity-input" [(ngModel)]="receiptNumber" [placeholder]="t('billingPayments.receiptNo', 'Receipt no')" (keyup.enter)="applySearch()" />
         </label>
         <label class="amenity-toolbar-field">
-          <input class="amenity-input" [(ngModel)]="transactionReference" placeholder="Reference" (keyup.enter)="applySearch()" />
+          <input class="amenity-input" [(ngModel)]="transactionReference" [placeholder]="t('billingPayments.reference', 'Reference')" (keyup.enter)="applySearch()" />
         </label>
         <label class="amenity-toolbar-field">
-          <span>Direction</span>
+          <span>{{ t('billingPayments.direction', 'Direction') }}</span>
           <select [(ngModel)]="paymentDirection">
-            <option value="">All directions</option>
-            <option value="In">In</option>
-            <option value="Out">Out</option>
+            <option value="">{{ t('billingPayments.allDirections', 'All directions') }}</option>
+            <option value="In">{{ paymentDirectionLabel('In') }}</option>
+            <option value="Out">{{ paymentDirectionLabel('Out') }}</option>
           </select>
         </label>
         <section class="toolbar-actions">
-          <button type="button" class="amenity-primary-button" (click)="applySearch()" [disabled]="!hotelId">Search</button>
+          <button type="button" class="amenity-primary-button" (click)="applySearch()" [disabled]="!hotelId">{{ t('common.search', 'Search') }}</button>
         </section>
       </header>
 
       @if (errorMessage) {
-        <app-amenity-empty-state title="Unable to load payment history" [message]="errorMessage" />
+        <app-amenity-empty-state [title]="t('billingPayments.paymentHistory.unableToLoad', 'Unable to load payment history')" [message]="errorMessage" />
       } @else if (!rows.length) {
-        <app-amenity-empty-state title="No payment history found" message="Collect a payment or adjust the filters." />
+        <app-amenity-empty-state [title]="t('billingPayments.paymentHistory.noRows', 'No payment history found')" [message]="t('billingPayments.paymentHistory.empty', 'Collect a payment or adjust the filters.')" />
       } @else {
         <section class="amenity-table-wrap">
           <section class="payment-history-table-scroll">
             <table class="amenity-grid payment-history-grid">
-              <thead><tr><th>Receipt</th><th>Booking</th><th>Guest</th><th>Type</th><th>Direction</th><th>Method</th><th>Amount</th><th>Status</th><th>Paid On</th><th>Reference</th><th>Action</th></tr></thead>
+              <thead><tr><th>{{ t('billingPayments.receipt', 'Receipt') }}</th><th>{{ t('frontOffice.common.booking', 'Booking') }}</th><th>{{ t('frontOffice.common.guest', 'Guest') }}</th><th>{{ t('frontOffice.common.type', 'Type') }}</th><th>{{ t('billingPayments.direction', 'Direction') }}</th><th>{{ t('billingPayments.method', 'Method') }}</th><th>{{ t('billingPayments.amount', 'Amount') }}</th><th>{{ t('common.status', 'Status') }}</th><th>{{ t('billingPayments.paidOn', 'Paid On') }}</th><th>{{ t('billingPayments.reference', 'Reference') }}</th><th>{{ t('billingPayments.common.action', 'Action') }}</th></tr></thead>
               <tbody>
                 @for (row of rows; track row.paymentId) {
                   <tr>
                     <td>{{ row.receiptNumber || '--' }}</td>
                     <td>{{ row.bookingNumber }}</td>
                     <td>{{ row.guestName }}</td>
-                    <td>{{ row.paymentType }}</td>
-                    <td>{{ row.paymentDirection }}</td>
+                    <td>{{ paymentTypeLabel(row.paymentType) }}</td>
+                    <td>{{ paymentDirectionLabel(row.paymentDirection) }}</td>
                     <td>{{ row.paymentMethodName || '--' }}</td>
                     <td>{{ money(row.paymentAmount) }}</td>
-                    <td>{{ row.paymentStatus }}</td>
+                    <td>{{ statusLabel(row.paymentStatus, 'payment') }}</td>
                     <td>{{ row.paidOnUtc | date: 'dd-MMM-yyyy HH:mm' }}</td>
                     <td>{{ row.transactionReference || '--' }}</td>
-                    <td class="amenity-actions"><button type="button" class="amenity-row-action" (click)="openReceipt(row.paymentId)">View</button></td>
+                    <td class="amenity-actions"><button type="button" class="amenity-row-action" (click)="openReceipt(row.paymentId)">{{ t('common.view', 'View') }}</button></td>
                   </tr>
                 }
               </tbody>
@@ -115,6 +116,7 @@ import { PaymentReceiptDialogComponent } from './payment-receipt-dialog.componen
 export class PaymentHistoryPageComponent implements OnInit {
   private readonly api = inject(BookingPaymentService);
   private readonly rateInventoryApi = inject(RateInventoryService);
+  private readonly translations = inject(TranslationService);
 
   hotels: RateInventoryLookup[] = [];
   hotelId = '';
@@ -136,7 +138,7 @@ export class PaymentHistoryPageComponent implements OnInit {
   load() {
     if (!this.hotelId) {
       this.rows = [];
-      this.errorMessage = 'Hotel is required.';
+      this.errorMessage = this.t('validation.hotelRequired', 'Hotel is required.');
       return;
     }
 
@@ -146,7 +148,7 @@ export class PaymentHistoryPageComponent implements OnInit {
         this.rows = result.items;
         this.totalCount = result.totalCount ?? result.items.length;
       },
-      error: error => this.errorMessage = apiMessage(error, 'Unable to load payment history.'),
+      error: error => this.errorMessage = apiMessage(error, this.t('billingPayments.paymentHistory.loadError', 'Unable to load payment history.')),
     });
   }
 
@@ -168,7 +170,7 @@ export class PaymentHistoryPageComponent implements OnInit {
     if (this.hotelId) {
       this.load();
     } else {
-      this.errorMessage = 'Hotel is required.';
+      this.errorMessage = this.t('validation.hotelRequired', 'Hotel is required.');
     }
   }
 
@@ -176,12 +178,40 @@ export class PaymentHistoryPageComponent implements OnInit {
     this.errorMessage = '';
     this.api.receipt(paymentId).subscribe({
       next: receipt => this.receipt = receipt,
-      error: error => this.errorMessage = apiMessage(error, 'Unable to load receipt.'),
+      error: error => this.errorMessage = apiMessage(error, this.t('billingPayments.receiptLoadError', 'Unable to load receipt.')),
     });
   }
 
   money(value: number) {
-    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(value ?? 0);
+    return new Intl.NumberFormat(this.translations.activeLanguage(), { style: 'currency', currency: 'INR' }).format(value ?? 0);
+  }
+
+  statusLabel(value: string | null | undefined, group: 'payment' | 'booking' | 'invoice') {
+    if (!value) {
+      return '--';
+    }
+
+    return this.t(`status.${group}.${enumKey(value)}`, value);
+  }
+
+  paymentTypeLabel(value: string | null | undefined) {
+    if (!value) {
+      return '--';
+    }
+
+    return this.t(`billingPayments.paymentType.${enumKey(value)}`, value);
+  }
+
+  paymentDirectionLabel(value: string | null | undefined) {
+    if (!value) {
+      return '--';
+    }
+
+    return this.t(`billingPayments.paymentDirection.${enumKey(value)}`, value);
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 
   private loadHotels() {
@@ -191,10 +221,10 @@ export class PaymentHistoryPageComponent implements OnInit {
         this.hotels = hotels;
         this.hotelId = hotels[0]?.id ?? '';
         if (this.hotelId) this.load();
-        else this.errorMessage = 'No active hotels are available.';
+        else this.errorMessage = this.t('billingPayments.noActiveHotels', 'No active hotels are available.');
       },
       error: () => {
-        this.errorMessage = 'Unable to load hotels.';
+        this.errorMessage = this.t('frontOffice.common.hotelsLoadFailed', 'Unable to load hotels.');
       },
       complete: () => {
         this.loadingLookups = false;
@@ -206,4 +236,8 @@ export class PaymentHistoryPageComponent implements OnInit {
 function apiMessage(error: unknown, fallback: string) {
   const response = error as { error?: { message?: string; detail?: string; title?: string } };
   return response.error?.message || response.error?.detail || response.error?.title || fallback;
+}
+
+function enumKey(value: string) {
+  return value ? value.charAt(0).toLowerCase() + value.slice(1) : value;
 }

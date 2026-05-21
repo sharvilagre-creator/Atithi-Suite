@@ -1,4 +1,7 @@
+using System.Security.Cryptography;
+using System.Text;
 using AtithiSuite.Application.DTOs.Auth;
+using AtithiSuite.Application.DTOs.IdentityAccess;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.Extensions.Configuration;
@@ -9,144 +12,423 @@ namespace AtithiSuite.Application.Services;
 public interface IAuthService
 {
     Task<(bool Success, string? Error)> RegisterAsync(RegisterRequest request);
-    Task<AuthResponse?> LoginAsync(LoginRequest request);
-    Task<AuthResponse?> RefreshAsync(string? refreshToken);
-    Task RevokeTokenAsync(string? refreshToken);
+    Task<AuthResponse?> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default);
+    Task<AuthResponse?> RefreshAsync(string? refreshToken, LoginRequest? context = null, CancellationToken cancellationToken = default);
+    Task RevokeTokenAsync(string? refreshToken, CancellationToken cancellationToken = default);
+    Task<UserDto?> GetMeAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<PasswordResetRequestResponse> RequestPasswordResetAsync(PasswordResetRequestDto request, CancellationToken cancellationToken = default);
+    Task<bool> ResetPasswordAsync(PasswordResetConfirmRequest request, CancellationToken cancellationToken = default);
+    Task<bool> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken cancellationToken = default);
 }
 
-public class AuthService : IAuthService
+public sealed class AuthService : IAuthService
 {
-    private readonly IUserRepository _userRepo;
-    private readonly IRefreshTokenRepository _refreshTokenRepo;
+    private readonly IIdentityAccessRepository _identityRepository;
     private readonly IJwtService _jwtService;
     private readonly IConfiguration _config;
     private readonly ILogger<AuthService> _logger;
 
-    // Role name → Role ID mapping (matches seed data: Admin=1, Owner=2, Customer=3)
-    private static readonly Dictionary<string, int> RoleMap = new()
-    {
-        ["Admin"]    = 1,
-        ["Owner"]    = 2,
-        ["Customer"] = 3
-    };
-
     public AuthService(
-        IUserRepository userRepo,
-        IRefreshTokenRepository refreshTokenRepo,
+        IIdentityAccessRepository identityRepository,
         IJwtService jwtService,
         IConfiguration config,
         ILogger<AuthService> logger)
     {
-        _userRepo         = userRepo;
-        _refreshTokenRepo = refreshTokenRepo;
-        _jwtService       = jwtService;
-        _config           = config;
-        _logger           = logger;
+        _identityRepository = identityRepository;
+        _jwtService = jwtService;
+        _config = config;
+        _logger = logger;
     }
 
     public async Task<(bool Success, string? Error)> RegisterAsync(RegisterRequest request)
     {
-        if (await _userRepo.GetByEmailAsync(request.Email) is not null)
+        if (await _identityRepository.GetUserByIdentifierAsync(request.Email) is not null)
             return (false, "Email already registered.");
 
-        if (!RoleMap.TryGetValue(request.Role, out var roleId))
-            return (false, "Invalid role.");
+        if (request.Password.Length < 10)
+            return (false, "Password must be at least 10 characters.");
 
-        var user = new User
+        var roleCode = request.Role.Equals("Owner", StringComparison.OrdinalIgnoreCase) ? "OWNER" : "CUSTOMER";
+        var role = (await _identityRepository.ListRolesAsync()).FirstOrDefault(x => x.RoleCode == roleCode);
+        if (role is null) return (false, "Requested role is not configured.");
+
+        var fullName = string.Join(' ', new[] { request.FirstName, request.LastName }.Where(x => !string.IsNullOrWhiteSpace(x))).Trim();
+        if (string.IsNullOrWhiteSpace(fullName)) fullName = request.Email;
+
+        var userId = await _identityRepository.SaveUserAsync(new SecurityUserSaveCommand
         {
-            UserId       = Guid.NewGuid(),
-            FirstName    = request.FirstName,
-            LastName     = request.LastName,
-            Email        = request.Email.ToLower(),
+            UserType = request.Role.Equals("Owner", StringComparison.OrdinalIgnoreCase) ? "Owner" : "Customer",
+            UserName = request.Email,
+            Email = request.Email,
+            MobileNumber = request.Phone,
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password, workFactor: 12),
-            Phone        = request.Phone,
-            IsActive     = true
-        };
+            FullName = fullName,
+            FirstName = request.FirstName,
+            LastName = request.LastName,
+            Status = "Active"
+        });
+        await _identityRepository.SetUserRolesAsync(userId, [role.RoleId], null);
 
-        await _userRepo.CreateAsync(user);
-        await _userRepo.AssignRoleAsync(user.UserId, roleId);
-
-        _logger.LogInformation("User registered {UserId} with role {Role}", user.UserId, request.Role);
+        _logger.LogInformation("User registered {UserId} with role {Role}", userId, request.Role);
         return (true, null);
     }
 
-    public async Task<AuthResponse?> LoginAsync(LoginRequest request)
+    public async Task<AuthResponse?> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)
     {
-        var user = await _userRepo.GetByEmailAsync(request.Email);
-        if (user is null || !user.IsActive) return null;
-        if (!BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash)) return null;
-
-        var roles        = await _userRepo.GetRolesAsync(user.UserId);
-        var accessToken  = _jwtService.GenerateJwtToken(user, roles);
-        var refreshToken = _jwtService.GenerateRefreshToken();
-
-        await _refreshTokenRepo.CreateAsync(new RefreshToken
+        var identifier = request.Email.Trim();
+        var user = await _identityRepository.GetUserByIdentifierAsync(identifier, cancellationToken);
+        if (user is null)
         {
-            RefreshTokenId = Guid.NewGuid(),
-            UserId         = user.UserId,
-            Token          = refreshToken,
-            ExpiresAt      = DateTime.UtcNow.AddDays(int.Parse(_config["Jwt:RefreshTokenDays"] ?? "7")),
-            CreatedAt      = DateTime.UtcNow
-        });
+            await RecordLoginAsync(null, identifier, request, "Failed", "Invalid credentials.", cancellationToken);
+            return null;
+        }
 
-        return new AuthResponse
+        if (!CanAttemptPasswordLogin(user))
         {
-            AccessToken  = accessToken,
-            RefreshToken = refreshToken,
-            User = new UserDto
-            {
-                UserId    = user.UserId,
-                FirstName = user.FirstName,
-                LastName  = user.LastName,
-                Email     = user.Email,
-                Roles     = roles
-            }
-        };
+            await RecordLoginAsync(user.UserId, identifier, request, user.Status == "Locked" ? "Locked" : "Blocked", $"User status is {user.Status}.", cancellationToken);
+            return null;
+        }
+
+        if (!CanUseStaffPortal(user))
+        {
+            await RecordLoginAsync(user.UserId, identifier, request, "Blocked", $"User type {user.UserType} cannot use staff login.", cancellationToken);
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(user.PasswordHash) || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+        {
+            await _identityRepository.RecordFailedLoginAsync(user.UserId, ReadInt("Identity:LockoutThreshold", 5), ReadInt("Identity:LockoutMinutes", 15), cancellationToken);
+            await RecordLoginAsync(user.UserId, identifier, request, "Failed", "Invalid credentials.", cancellationToken);
+            return null;
+        }
+
+        await _identityRepository.RecordSuccessfulLoginAsync(user.UserId, cancellationToken);
+        await RecordLoginAsync(user.UserId, identifier, request, "Success", null, cancellationToken);
+        return await IssueAuthResponseAsync(user.UserId, request, "AdminWeb", null, cancellationToken);
     }
 
-    public async Task<AuthResponse?> RefreshAsync(string? refreshToken)
+    public async Task<AuthResponse?> RefreshAsync(string? refreshToken, LoginRequest? context = null, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(refreshToken)) return null;
 
-        var stored = await _refreshTokenRepo.GetByTokenAsync(refreshToken);
-        if (stored is null || !stored.IsActive) return null;
+        var tokenHash = SecurityTokenHasher.Hash(refreshToken);
+        var stored = await _identityRepository.GetRefreshTokenAsync(tokenHash, cancellationToken)
+            ?? await _identityRepository.GetRefreshTokenAsync(refreshToken, cancellationToken);
 
-        var user  = await _userRepo.GetByIdAsync(stored.UserId);
-        if (user is null || !user.IsActive) return null;
+        if (stored is null || !stored.IsActive || stored.UserId is null) return null;
 
-        var roles       = await _userRepo.GetRolesAsync(user.UserId);
-        var newAccess   = _jwtService.GenerateJwtToken(user, roles);
-        var newRefresh  = _jwtService.GenerateRefreshToken();
+        var user = await _identityRepository.GetUserByIdAsync(stored.UserId.Value, cancellationToken);
+        if (user is null || !CanAttemptPasswordLogin(user) || !CanUseStaffPortal(user)) return null;
 
-        // Rotate: revoke old, issue new
-        await _refreshTokenRepo.RevokeAsync(refreshToken, newRefresh);
-        await _refreshTokenRepo.CreateAsync(new RefreshToken
+        var requestContext = context ?? new LoginRequest();
+        var newRawRefresh = _jwtService.GenerateRefreshToken();
+        var newHash = SecurityTokenHasher.Hash(newRawRefresh);
+        await _identityRepository.RevokeRefreshTokenAsync(stored.TokenHash, newHash, cancellationToken);
+        await _identityRepository.CreateRefreshTokenAsync(new RefreshTokenCreateCommand
         {
-            RefreshTokenId = Guid.NewGuid(),
-            UserId         = user.UserId,
-            Token          = newRefresh,
-            ExpiresAt      = DateTime.UtcNow.AddDays(int.Parse(_config["Jwt:RefreshTokenDays"] ?? "7")),
-            CreatedAt      = DateTime.UtcNow
-        });
+            UserId = user.UserId,
+            TokenHash = newHash,
+            DeviceId = requestContext.DeviceId,
+            DeviceName = requestContext.DeviceName,
+            IpAddress = requestContext.IpAddress(),
+            UserAgent = requestContext.UserAgent(),
+            ExpiresOnUtc = DateTime.UtcNow.AddDays(ReadInt("Jwt:RefreshTokenDays", 7))
+        }, cancellationToken);
 
-        return new AuthResponse
+        await _identityRepository.RecordLoginActivityAsync(new LoginActivityCreateCommand
         {
-            AccessToken  = newAccess,
-            RefreshToken = newRefresh,
-            User = new UserDto
+            UserId = user.UserId,
+            LoginType = "RefreshToken",
+            LoginIdentifier = user.Email,
+            LoginStatus = "Success",
+            IpAddress = requestContext.IpAddress(),
+            UserAgent = requestContext.UserAgent(),
+            DeviceId = requestContext.DeviceId
+        }, cancellationToken);
+
+        return await BuildAuthResponseAsync(user.UserId, newRawRefresh, null, cancellationToken);
+    }
+
+    public async Task RevokeTokenAsync(string? refreshToken, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(refreshToken)) return;
+        var tokenHash = SecurityTokenHasher.Hash(refreshToken);
+        var stored = await _identityRepository.GetRefreshTokenAsync(tokenHash, cancellationToken)
+            ?? await _identityRepository.GetRefreshTokenAsync(refreshToken, cancellationToken);
+        if (stored is null) return;
+
+        await _identityRepository.RevokeRefreshTokenAsync(stored.TokenHash, null, cancellationToken);
+        if (stored.UserId is not null)
+        {
+            await _identityRepository.RecordLoginActivityAsync(new LoginActivityCreateCommand
             {
-                UserId    = user.UserId,
-                FirstName = user.FirstName,
-                LastName  = user.LastName,
-                Email     = user.Email,
-                Roles     = roles
-            }
+                UserId = stored.UserId,
+                LoginType = "RefreshToken",
+                LoginIdentifier = "logout",
+                LoginStatus = "Success"
+            }, cancellationToken);
+        }
+    }
+
+    public async Task<UserDto?> GetMeAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var context = await _identityRepository.GetContextAsync(userId, cancellationToken);
+        return context is null ? null : MapUser(context);
+    }
+
+    public async Task<PasswordResetRequestResponse> RequestPasswordResetAsync(PasswordResetRequestDto request, CancellationToken cancellationToken = default)
+    {
+        var user = await _identityRepository.GetUserByIdentifierAsync(request.Identifier, cancellationToken);
+        if (user is null)
+        {
+            return new PasswordResetRequestResponse { DeliveryStatus = "Queued" };
+        }
+
+        var rawToken = _jwtService.GenerateRefreshToken();
+        var expires = DateTime.UtcNow.AddMinutes(ReadInt("Identity:PasswordResetMinutes", 30));
+        var created = await _identityRepository.CreatePasswordResetAsync(new PasswordResetCreateCommand
+        {
+            UserId = user.UserId,
+            TokenHash = SecurityTokenHasher.Hash(rawToken),
+            ExpiresOnUtc = expires,
+            IpAddress = request.IpAddress(),
+            UserAgent = request.UserAgent()
+        }, cancellationToken);
+
+        return new PasswordResetRequestResponse
+        {
+            PasswordResetTokenId = created.PasswordResetTokenId,
+            ExpiresOnUtc = created.ExpiresOnUtc,
+            DeliveryStatus = "Queued",
+            DevelopmentResetToken = ReadBool("Identity:ExposeDevelopmentSecrets", false) ? rawToken : null
         };
     }
 
-    public async Task RevokeTokenAsync(string? refreshToken)
+    public async Task<bool> ResetPasswordAsync(PasswordResetConfirmRequest request, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(refreshToken)) return;
-        await _refreshTokenRepo.RevokeAsync(refreshToken);
+        if (request.NewPassword.Length < 10) return false;
+        var tokenHash = SecurityTokenHasher.Hash(request.Token);
+        var token = await _identityRepository.GetPasswordResetAsync(tokenHash, cancellationToken);
+        if (token is null || !token.IsActive) return false;
+
+        await _identityRepository.UpdatePasswordAsync(new PasswordUpdateCommand
+        {
+            UserId = token.UserId,
+            TokenHash = tokenHash,
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword, workFactor: 12)
+        }, cancellationToken);
+
+        return true;
     }
+
+    public async Task<bool> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken cancellationToken = default)
+    {
+        if (request.NewPassword.Length < 10) return false;
+        var user = await _identityRepository.GetUserByIdAsync(userId, cancellationToken);
+        if (user is null || !BCrypt.Net.BCrypt.Verify(request.CurrentPassword, user.PasswordHash)) return false;
+
+        await _identityRepository.UpdatePasswordAsync(new PasswordUpdateCommand
+        {
+            UserId = userId,
+            ActorUserId = userId,
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword, workFactor: 12)
+        }, cancellationToken);
+
+        return true;
+    }
+
+    private async Task<AuthResponse?> IssueAuthResponseAsync(Guid userId, LoginRequest request, string sessionType, Guid? customerAccountId, CancellationToken cancellationToken)
+    {
+        var rawRefresh = _jwtService.GenerateRefreshToken();
+        var tokenHash = SecurityTokenHasher.Hash(rawRefresh);
+        var refreshExpires = DateTime.UtcNow.AddDays(ReadInt("Jwt:RefreshTokenDays", 7));
+
+        await _identityRepository.CreateRefreshTokenAsync(new RefreshTokenCreateCommand
+        {
+            UserId = userId,
+            CustomerAccountId = customerAccountId,
+            TokenHash = tokenHash,
+            DeviceId = request.DeviceId,
+            DeviceName = request.DeviceName,
+            IpAddress = request.IpAddress(),
+            UserAgent = request.UserAgent(),
+            ExpiresOnUtc = refreshExpires
+        }, cancellationToken);
+
+        await _identityRepository.CreateSessionAsync(new UserSessionCreateCommand
+        {
+            UserId = userId,
+            CustomerAccountId = customerAccountId,
+            SessionType = sessionType,
+            IpAddress = request.IpAddress(),
+            UserAgent = request.UserAgent(),
+            DeviceId = request.DeviceId,
+            ExpiresOnUtc = refreshExpires
+        }, cancellationToken);
+
+        return await BuildAuthResponseAsync(userId, rawRefresh, customerAccountId, cancellationToken);
+    }
+
+    private async Task<AuthResponse?> BuildAuthResponseAsync(Guid userId, string refreshToken, Guid? customerAccountId, CancellationToken cancellationToken)
+    {
+        var context = await _identityRepository.GetContextAsync(userId, cancellationToken);
+        if (context is null) return null;
+
+        var user = ToEntity(context.User);
+        var roles = context.Roles.Select(x => x.RoleName).ToList();
+        var permissions = context.Permissions.Select(x => x.PermissionCode).ToList();
+        var accessToken = _jwtService.GenerateJwtToken(user, roles, permissions, context.User.UserType, customerAccountId);
+
+        return new AuthResponse
+        {
+            AccessToken = accessToken,
+            RefreshToken = refreshToken,
+            User = MapUser(context),
+            MfaRequired = false
+        };
+    }
+
+    private async Task RecordLoginAsync(Guid? userId, string identifier, LoginRequest request, string status, string? failureReason, CancellationToken cancellationToken)
+    {
+        await _identityRepository.RecordLoginActivityAsync(new LoginActivityCreateCommand
+        {
+            UserId = userId,
+            LoginType = "StaffPassword",
+            LoginIdentifier = identifier,
+            IpAddress = request.IpAddress(),
+            UserAgent = request.UserAgent(),
+            DeviceId = request.DeviceId,
+            LoginStatus = status,
+            FailureReason = failureReason
+        }, cancellationToken);
+    }
+
+    private static bool CanAttemptPasswordLogin(IdentityUserRecord user)
+    {
+        if (user.IsDeleted) return false;
+        if (user.Status is "Blocked" or "Inactive" or "Pending") return false;
+        if (user.Status == "Locked" && user.LockoutEndUtc is not null && user.LockoutEndUtc > DateTime.UtcNow) return false;
+        return user.IsActive || user.Status == "Locked";
+    }
+
+    private static bool CanUseStaffPortal(IdentityUserRecord user)
+    {
+        var userType = user.UserType.Trim();
+        return userType.Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase)
+            || userType.Equals("Owner", StringComparison.OrdinalIgnoreCase)
+            || userType.Equals("HotelAdmin", StringComparison.OrdinalIgnoreCase)
+            || userType.Equals("Manager", StringComparison.OrdinalIgnoreCase)
+            || userType.Equals("Staff", StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static UserDto MapUser(IdentityContextRecord context)
+    {
+        var menuDtos = context.Menus.Select(MapMenu).ToList();
+        var byParent = menuDtos.Where(x => x.ParentMenuId is not null).GroupBy(x => x.ParentMenuId!.Value).ToDictionary(x => x.Key, x => x.ToList());
+
+        foreach (var menu in menuDtos)
+        {
+            if (byParent.TryGetValue(menu.MenuId, out var children))
+            {
+                menu.Children = children.OrderBy(x => x.DisplayOrder).ThenBy(x => x.MenuName).ToList();
+            }
+        }
+
+        return new UserDto
+        {
+            UserId = context.User.UserId,
+            FirstName = context.User.FirstName,
+            LastName = context.User.LastName,
+            FullName = context.User.FullName,
+            Email = context.User.Email,
+            MobileNumber = context.User.MobileNumber,
+            UserType = context.User.UserType,
+            Roles = context.Roles.Select(x => x.RoleName).ToList(),
+            RoleCodes = context.Roles.Select(x => x.RoleCode).ToList(),
+            Permissions = context.Permissions.Select(x => x.PermissionCode).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToList(),
+            Hotels = context.Hotels.Select(x => new UserHotelDto
+            {
+                HotelId = x.HotelId,
+                HotelName = x.HotelName,
+                IsPrimaryHotel = x.IsPrimaryHotel,
+                CanAccessHotel = x.CanAccessHotel,
+                DepartmentId = x.DepartmentId,
+                DepartmentName = x.DepartmentName,
+                EmployeeId = x.EmployeeId,
+                Designation = x.Designation
+            }).ToList(),
+            Menus = menuDtos.Where(x => x.ParentMenuId is null).OrderBy(x => x.DisplayOrder).ThenBy(x => x.MenuName).ToList()
+        };
+    }
+
+    private static UserMenuDto MapMenu(MenuPermissionRecord menu) => new()
+    {
+        MenuId = menu.MenuId,
+        ParentMenuId = menu.ParentMenuId,
+        MenuCode = menu.MenuCode,
+        MenuName = menu.MenuName,
+        RoutePath = menu.RoutePath,
+        Icon = menu.Icon,
+        ModuleName = menu.ModuleName,
+        DisplayOrder = menu.DisplayOrder,
+        CanView = menu.CanView,
+        CanAdd = menu.CanAdd,
+        CanEdit = menu.CanEdit,
+        CanDelete = menu.CanDelete,
+        CanApprove = menu.CanApprove,
+        CanExport = menu.CanExport
+    };
+
+    private static User ToEntity(IdentityUserRecord user) => new()
+    {
+        UserId = user.UserId,
+        FirstName = user.FirstName,
+        LastName = user.LastName,
+        Email = user.Email,
+        Phone = user.Phone,
+        PasswordHash = user.PasswordHash,
+        IsActive = user.IsActive
+    };
+
+    private int ReadInt(string key, int fallback) => int.TryParse(_config[key], out var value) ? value : fallback;
+    private bool ReadBool(string key, bool fallback) => bool.TryParse(_config[key], out var value) ? value : fallback;
+}
+
+public static class SecurityTokenHasher
+{
+    public static string Hash(string value)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(value));
+        return Convert.ToBase64String(bytes);
+    }
+}
+
+public static class IdentityRequestMetadataExtensions
+{
+    private const string IpAddressKey = "__ipAddress";
+    private const string UserAgentKey = "__userAgent";
+
+    public static void SetRequestMetadata(this LoginRequest request, string? ipAddress, string? userAgent)
+    {
+        request.Metadata[IpAddressKey] = ipAddress;
+        request.Metadata[UserAgentKey] = userAgent;
+    }
+
+    public static string? IpAddress(this LoginRequest request) =>
+        request.Metadata.TryGetValue(IpAddressKey, out var value) ? value : null;
+
+    public static string? UserAgent(this LoginRequest request) =>
+        request.Metadata.TryGetValue(UserAgentKey, out var value) ? value : null;
+
+    public static void SetRequestMetadata(this PasswordResetRequestDto request, string? ipAddress, string? userAgent)
+    {
+        request.Metadata[IpAddressKey] = ipAddress;
+        request.Metadata[UserAgentKey] = userAgent;
+    }
+
+    public static string? IpAddress(this PasswordResetRequestDto request) =>
+        request.Metadata.TryGetValue(IpAddressKey, out var value) ? value : null;
+
+    public static string? UserAgent(this PasswordResetRequestDto request) =>
+        request.Metadata.TryGetValue(UserAgentKey, out var value) ? value : null;
 }

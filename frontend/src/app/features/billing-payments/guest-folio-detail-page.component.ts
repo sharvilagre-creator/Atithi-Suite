@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { GuestFolioService } from '../../core/services/guest-folio.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import type { GuestFolioDetail } from '../../core/models/guest-folio.model';
 
@@ -12,45 +13,45 @@ import type { GuestFolioDetail } from '../../core/models/guest-folio.model';
   template: `
     <section class="amenity-panel folio-detail-panel">
       @if (errorMessage) {
-        <app-amenity-empty-state title="Unable to load guest folio" [message]="errorMessage" />
+        <app-amenity-empty-state [title]="t('billingPayments.guestFolio.unableToLoad', 'Unable to load guest folio')" [message]="errorMessage" />
       } @else if (!folio) {
-        <app-amenity-empty-state title="Loading guest folio" message="Fetching booking folio details." />
+        <app-amenity-empty-state [title]="t('billingPayments.guestFolio.loading', 'Loading guest folio')" [message]="t('billingPayments.guestFolio.fetchingDetails', 'Fetching booking folio details.')" />
       } @else {
         <header class="amenity-panel-toolbar folio-detail-toolbar">
           <section class="folio-title-block">
-            <strong>Guest Folio: {{ folio.bookingNumber }}</strong>
-            <span>{{ folio.guestName }} | {{ folio.roomNumber || 'Unassigned room' }} | {{ folio.folioStatus }}</span>
+            <strong>{{ t('billingPayments.guestFolio.titleWithBooking', 'Guest Folio: {bookingNumber}', { bookingNumber: folio.bookingNumber }) }}</strong>
+            <span>{{ folio.guestName }} | {{ folio.roomNumber || t('billingPayments.unassignedRoom', 'Unassigned room') }} | {{ statusLabel(folio.folioStatus, 'invoice') }}</span>
           </section>
           <section class="toolbar-actions">
-            <a class="amenity-primary-button" [routerLink]="['../../post-charges']" [queryParams]="{ bookingId: folio.bookingId }">Post Charge</a>
-            <button class="amenity-primary-button" type="button" (click)="print()">Print Statement</button>
+            <a class="amenity-primary-button" [routerLink]="['../../post-charges']" [queryParams]="{ bookingId: folio.bookingId }">{{ t('billingPayments.postCharge', 'Post Charge') }}</a>
+            <button class="amenity-primary-button" type="button" (click)="print()">{{ t('billingPayments.printStatement', 'Print Statement') }}</button>
           </section>
         </header>
 
         <section class="summary-grid">
-          <div><span>Room Charges</span><strong>{{ folio.summary.roomCharges | currency: folio.currencyCode }}</strong></div>
-          <div><span>Extra Charges</span><strong>{{ folio.summary.extraCharges | currency: folio.currencyCode }}</strong></div>
-          <div><span>Tax</span><strong>{{ folio.summary.taxAmount | currency: folio.currencyCode }}</strong></div>
-          <div><span>Discount</span><strong>{{ folio.summary.discountAmount | currency: folio.currencyCode }}</strong></div>
-          <div><span>Total Charges</span><strong>{{ folio.summary.totalCharges | currency: folio.currencyCode }}</strong></div>
-          <div><span>Payments</span><strong>{{ folio.summary.payments | currency: folio.currencyCode }}</strong></div>
-          <div><span>Balance</span><strong>{{ folio.summary.balance | currency: folio.currencyCode }}</strong></div>
+          <div><span>{{ t('frontOffice.common.roomCharges', 'Room Charges') }}</span><strong>{{ folio.summary.roomCharges | currency: folio.currencyCode }}</strong></div>
+          <div><span>{{ t('billingPayments.extraCharges', 'Extra Charges') }}</span><strong>{{ folio.summary.extraCharges | currency: folio.currencyCode }}</strong></div>
+          <div><span>{{ t('frontOffice.common.tax', 'Tax') }}</span><strong>{{ folio.summary.taxAmount | currency: folio.currencyCode }}</strong></div>
+          <div><span>{{ t('frontOffice.common.discount', 'Discount') }}</span><strong>{{ folio.summary.discountAmount | currency: folio.currencyCode }}</strong></div>
+          <div><span>{{ t('billingPayments.totalCharges', 'Total Charges') }}</span><strong>{{ folio.summary.totalCharges | currency: folio.currencyCode }}</strong></div>
+          <div><span>{{ t('billingPayments.payments', 'Payments') }}</span><strong>{{ folio.summary.payments | currency: folio.currencyCode }}</strong></div>
+          <div><span>{{ t('frontOffice.common.balance', 'Balance') }}</span><strong>{{ folio.summary.balance | currency: folio.currencyCode }}</strong></div>
         </section>
 
-        <h2>Charges</h2>
+        <h2>{{ t('billingPayments.charges', 'Charges') }}</h2>
         <section class="amenity-table-wrap">
           <section class="folio-table-scroll">
             <table class="amenity-grid folio-charge-grid">
               <thead>
                 <tr>
-                  <th>Date</th>
-                  <th>Charge Type</th>
-                  <th>Description</th>
-                  <th class="amount">Qty</th>
-                  <th class="amount">Unit</th>
-                  <th class="amount">Tax</th>
-                  <th class="amount">Net</th>
-                  <th>Status</th>
+                  <th>{{ t('frontOffice.common.date', 'Date') }}</th>
+                  <th>{{ t('billingPayments.chargeType', 'Charge Type') }}</th>
+                  <th>{{ t('common.description', 'Description') }}</th>
+                  <th class="amount">{{ t('billingPayments.qty', 'Qty') }}</th>
+                  <th class="amount">{{ t('billingPayments.unit', 'Unit') }}</th>
+                  <th class="amount">{{ t('frontOffice.common.tax', 'Tax') }}</th>
+                  <th class="amount">{{ t('billingPayments.net', 'Net') }}</th>
+                  <th>{{ t('common.status', 'Status') }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -62,29 +63,29 @@ import type { GuestFolioDetail } from '../../core/models/guest-folio.model';
                   <td class="amount">{{ charge.unitAmount | currency: folio.currencyCode }}</td>
                   <td class="amount">{{ charge.taxAmount | currency: folio.currencyCode }}</td>
                   <td class="amount">{{ charge.netAmount | currency: folio.currencyCode }}</td>
-                  <td>{{ charge.chargeStatus }}</td>
+                  <td>{{ statusLabel(charge.chargeStatus, 'charge') }}</td>
                 </tr>
-                <tr *ngIf="!folio.charges.length"><td colspan="8" class="empty">No extra charges posted.</td></tr>
+                <tr *ngIf="!folio.charges.length"><td colspan="8" class="empty">{{ t('billingPayments.guestFolio.noCharges', 'No extra charges posted.') }}</td></tr>
               </tbody>
             </table>
           </section>
         </section>
 
-        <h2>Payments</h2>
+        <h2>{{ t('billingPayments.payments', 'Payments') }}</h2>
         <section class="amenity-table-wrap">
           <section class="folio-table-scroll">
             <table class="amenity-grid folio-payment-grid">
-              <thead><tr><th>Receipt</th><th>Type</th><th>Direction</th><th>Status</th><th class="amount">Amount</th><th>Paid On</th></tr></thead>
+              <thead><tr><th>{{ t('billingPayments.receipt', 'Receipt') }}</th><th>{{ t('frontOffice.common.type', 'Type') }}</th><th>{{ t('billingPayments.direction', 'Direction') }}</th><th>{{ t('common.status', 'Status') }}</th><th class="amount">{{ t('billingPayments.amount', 'Amount') }}</th><th>{{ t('billingPayments.paidOn', 'Paid On') }}</th></tr></thead>
               <tbody>
                 <tr *ngFor="let payment of folio.payments">
                   <td>{{ payment.receiptNumber || '-' }}</td>
-                  <td>{{ payment.paymentType }}</td>
-                  <td>{{ payment.paymentDirection }}</td>
-                  <td>{{ payment.paymentStatus }}</td>
+                  <td>{{ paymentTypeLabel(payment.paymentType) }}</td>
+                  <td>{{ paymentDirectionLabel(payment.paymentDirection) }}</td>
+                  <td>{{ statusLabel(payment.paymentStatus, 'payment') }}</td>
                   <td class="amount">{{ payment.amount | currency: folio.currencyCode }}</td>
                   <td>{{ payment.paidOnUtc | date }}</td>
                 </tr>
-                <tr *ngIf="!folio.payments.length"><td colspan="6" class="empty">No payments recorded.</td></tr>
+                <tr *ngIf="!folio.payments.length"><td colspan="6" class="empty">{{ t('billingPayments.guestFolio.noPayments', 'No payments recorded.') }}</td></tr>
               </tbody>
             </table>
           </section>
@@ -142,6 +143,7 @@ import type { GuestFolioDetail } from '../../core/models/guest-folio.model';
 export class GuestFolioDetailPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly folioService = inject(GuestFolioService);
+  private readonly translations = inject(TranslationService);
 
   folio: GuestFolioDetail | null = null;
   errorMessage = '';
@@ -151,7 +153,7 @@ export class GuestFolioDetailPageComponent implements OnInit {
     if (bookingId) {
       this.folioService.folio(bookingId).subscribe({
         next: folio => this.folio = folio,
-        error: () => this.errorMessage = 'Unable to load this booking folio.',
+        error: () => this.errorMessage = this.t('billingPayments.guestFolio.detailLoadError', 'Unable to load this booking folio.'),
       });
     }
   }
@@ -159,4 +161,36 @@ export class GuestFolioDetailPageComponent implements OnInit {
   print() {
     window.print();
   }
+
+  statusLabel(value: string | null | undefined, group: 'payment' | 'booking' | 'invoice' | 'charge') {
+    if (!value) {
+      return '--';
+    }
+
+    return this.t(`status.${group}.${enumKey(value)}`, value);
+  }
+
+  paymentTypeLabel(value: string | null | undefined) {
+    if (!value) {
+      return '--';
+    }
+
+    return this.t(`billingPayments.paymentType.${enumKey(value)}`, value);
+  }
+
+  paymentDirectionLabel(value: string | null | undefined) {
+    if (!value) {
+      return '--';
+    }
+
+    return this.t(`billingPayments.paymentDirection.${enumKey(value)}`, value);
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
+  }
+}
+
+function enumKey(value: string) {
+  return value ? value.charAt(0).toLowerCase() + value.slice(1) : value;
 }

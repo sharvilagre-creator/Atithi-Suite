@@ -9,7 +9,7 @@ namespace AtithiSuite.API.Controllers;
 
 [ApiController]
 [Route("api/v1")]
-[Authorize(Roles = "Admin,Manager,Staff,Accounts")]
+[Authorize(Roles = "Admin,Owner,Manager,Staff,Accounts")]
 public sealed class ReportsDashboardController : ControllerBase
 {
     private readonly IReportsDashboardService _service;

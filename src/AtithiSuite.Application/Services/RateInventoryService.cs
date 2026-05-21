@@ -1,4 +1,6 @@
+using System.Globalization;
 using AtithiSuite.Application.DTOs.RateInventory;
+using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -47,8 +49,13 @@ public sealed class RateInventoryService : IRateInventoryService
     private static readonly string[] ApplicableOnValues = ["RoomAmount", "ExtraCharges", "TotalAmount", "ServiceAmount"];
 
     private readonly IRateInventoryRepository _repo;
+    private readonly IMasterDataTranslationService _translations;
 
-    public RateInventoryService(IRateInventoryRepository repo) => _repo = repo;
+    public RateInventoryService(IRateInventoryRepository repo, IMasterDataTranslationService translations)
+    {
+        _repo = repo;
+        _translations = translations;
+    }
 
     public async Task<RateInventoryPagedResult<MealPlanDto>> GetMealPlansAsync(RateInventoryListQuery query, CancellationToken cancellationToken = default)
     {
@@ -69,7 +76,7 @@ public sealed class RateInventoryService : IRateInventoryService
         }
 
         mealPlans = mealPlans.OrderBy(x => x.DisplayOrder).ThenBy(x => x.MealPlanCode);
-        return await ToPagedResultAsync(mealPlans.Select(x => new MealPlanDto
+        var result = await ToPagedResultAsync(mealPlans.Select(x => new MealPlanDto
         {
             Id = x.Id,
             MealPlanCode = x.MealPlanCode,
@@ -78,6 +85,8 @@ public sealed class RateInventoryService : IRateInventoryService
             DisplayOrder = x.DisplayOrder,
             Status = x.Status
         }), query, cancellationToken);
+        await LocalizeMealPlansAsync(result.Items, cancellationToken);
+        return result;
     }
 
     public async Task<MealPlanDto> CreateMealPlanAsync(UpsertMealPlanRequest request, CancellationToken cancellationToken = default)
@@ -156,7 +165,7 @@ public sealed class RateInventoryService : IRateInventoryService
         }
 
         policies = policies.OrderBy(x => x.DisplayOrder ?? 0).ThenBy(x => x.PolicyCode);
-        return await ToPagedResultAsync(policies.Select(x => new CancellationPolicyDto
+        var result = await ToPagedResultAsync(policies.Select(x => new CancellationPolicyDto
         {
             Id = x.Id,
             PolicyCode = x.PolicyCode,
@@ -172,6 +181,8 @@ public sealed class RateInventoryService : IRateInventoryService
             DisplayOrder = x.DisplayOrder ?? 0,
             Status = x.Status
         }), query, cancellationToken);
+        await LocalizeCancellationPoliciesAsync(result.Items, cancellationToken);
+        return result;
     }
 
     public async Task<CancellationPolicyDto> CreateCancellationPolicyAsync(UpsertCancellationPolicyRequest request, CancellationToken cancellationToken = default)
@@ -247,7 +258,9 @@ public sealed class RateInventoryService : IRateInventoryService
         }
 
         ratePlans = ratePlans.OrderBy(x => x.Hotel.Name).ThenBy(x => x.DisplayOrder).ThenBy(x => x.RatePlanCode);
-        return await ToPagedResultAsync(ratePlans.Select(ToRatePlanDtoExpression()), query, cancellationToken);
+        var result = await ToPagedResultAsync(ratePlans.Select(ToRatePlanDtoExpression()), query, cancellationToken);
+        await LocalizeRatePlansAsync(result.Items, cancellationToken);
+        return result;
     }
 
     public async Task<RatePlanDto> CreateRatePlanAsync(UpsertRatePlanRequest request, CancellationToken cancellationToken = default)
@@ -309,7 +322,7 @@ public sealed class RateInventoryService : IRateInventoryService
         }
 
         taxProfiles = taxProfiles.OrderBy(x => x.DisplayOrder ?? 0).ThenBy(x => x.TaxProfileCode);
-        return await ToPagedResultAsync(taxProfiles.Select(x => new TaxProfileDto
+        var result = await ToPagedResultAsync(taxProfiles.Select(x => new TaxProfileDto
         {
             Id = x.Id,
             TaxProfileCode = x.TaxProfileCode,
@@ -322,6 +335,8 @@ public sealed class RateInventoryService : IRateInventoryService
             DisplayOrder = x.DisplayOrder ?? 0,
             Status = x.Status
         }), query, cancellationToken);
+        await LocalizeTaxProfilesAsync(result.Items, cancellationToken);
+        return result;
     }
 
     public async Task<TaxProfileDto> CreateTaxProfileAsync(UpsertTaxProfileRequest request, CancellationToken cancellationToken = default)
@@ -375,7 +390,9 @@ public sealed class RateInventoryService : IRateInventoryService
             .AsQueryable();
         calendars = ApplyCalendarFilters(calendars, query);
         calendars = calendars.OrderByDescending(x => x.RateDate).ThenBy(x => x.Hotel.Name).ThenBy(x => x.RoomType.RoomTypeName);
-        return await ToPagedResultAsync(calendars.Select(ToRoomRateDtoExpression()), query, cancellationToken);
+        var result = await ToPagedResultAsync(calendars.Select(ToRoomRateDtoExpression()), query, cancellationToken);
+        await LocalizeRoomRateCalendarsAsync(result.Items, cancellationToken);
+        return result;
     }
 
     public async Task<IReadOnlyList<RoomRateCalendarDto>> UpsertRoomRateCalendarRangeAsync(UpsertRoomRateCalendarRequest request, CancellationToken cancellationToken = default)
@@ -449,7 +466,9 @@ public sealed class RateInventoryService : IRateInventoryService
             .AsQueryable();
         inventories = ApplyInventoryFilters(inventories, query);
         inventories = inventories.OrderByDescending(x => x.InventoryDate).ThenBy(x => x.Hotel.Name).ThenBy(x => x.RoomType.RoomTypeName);
-        return await ToPagedResultAsync(inventories.Select(ToRoomInventoryDtoExpression()), query, cancellationToken);
+        var result = await ToPagedResultAsync(inventories.Select(ToRoomInventoryDtoExpression()), query, cancellationToken);
+        await LocalizeRoomInventoriesAsync(result.Items, cancellationToken);
+        return result;
     }
 
     public async Task<IReadOnlyList<RoomInventoryDto>> UpsertRoomInventoryRangeAsync(UpsertRoomInventoryRequest request, CancellationToken cancellationToken = default)
@@ -519,8 +538,9 @@ public sealed class RateInventoryService : IRateInventoryService
         return true;
     }
 
-    public async Task<IReadOnlyList<RateInventoryLookupDto>> GetHotelsAsync(CancellationToken cancellationToken = default) =>
-        await _repo.Hotels
+    public async Task<IReadOnlyList<RateInventoryLookupDto>> GetHotelsAsync(CancellationToken cancellationToken = default)
+    {
+        var items = await _repo.Hotels
             .Where(x => !x.IsDeleted)
             .OrderBy(x => x.DisplayOrder)
             .ThenBy(x => x.Name)
@@ -532,13 +552,16 @@ public sealed class RateInventoryService : IRateInventoryService
                 Status = x.Status
             })
             .ToListAsync(cancellationToken);
+        await LocalizeLookupNamesAsync(items, "Hotels", "DisplayName", cancellationToken);
+        return items;
+    }
 
     public async Task<IReadOnlyList<RateInventoryLookupDto>> GetRoomTypesAsync(Guid? hotelId, CancellationToken cancellationToken = default)
     {
         var roomTypes = _repo.RoomTypes.Where(x => !x.IsDeleted);
         if (hotelId is { } id && id != Guid.Empty) roomTypes = roomTypes.Where(x => x.HotelId == id);
 
-        return await roomTypes
+        var items = await roomTypes
             .OrderBy(x => x.DisplayOrder)
             .ThenBy(x => x.RoomTypeName)
             .Select(x => new RateInventoryLookupDto
@@ -550,6 +573,69 @@ public sealed class RateInventoryService : IRateInventoryService
                 Status = x.Status
             })
             .ToListAsync(cancellationToken);
+
+        if (items.Count == 0)
+        {
+            return items;
+        }
+
+        var roomTypeIds = items
+            .Select(x => Guid.TryParse(x.Id, out var roomTypeId) ? roomTypeId : Guid.Empty)
+            .Where(x => x != Guid.Empty)
+            .ToArray();
+
+        var bedTypeRows = await _repo.Rooms
+            .Where(room => !room.IsDeleted && room.BedTypeId.HasValue && roomTypeIds.Contains(room.RoomTypeId))
+            .Join(
+                _repo.BedTypes.Where(bedType => !bedType.IsDeleted && bedType.Status == "Active"),
+                room => room.BedTypeId,
+                bedType => (long?)bedType.Id,
+                (room, bedType) => new { room.RoomTypeId, bedType.Id, bedType.BedTypeName, bedType.DisplayOrder })
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
+        var languageCode = CurrentLanguageCode();
+        var localizedBedTypeRows = new List<(Guid RoomTypeId, string BedTypeName, int DisplayOrder)>();
+        foreach (var row in bedTypeRows)
+        {
+            localizedBedTypeRows.Add((row.RoomTypeId, await _translations.TranslateOrDefaultAsync(
+                "BedTypes",
+                row.Id.ToString(CultureInfo.InvariantCulture),
+                "BedTypeName",
+                row.BedTypeName,
+                languageCode,
+                cancellationToken), row.DisplayOrder));
+        }
+
+        var bedTypesByRoomType = bedTypeRows
+            .Select((row, index) => localizedBedTypeRows[index])
+            .GroupBy(x => x.RoomTypeId)
+            .ToDictionary(
+                group => group.Key,
+                group => string.Join(" / ", group
+                    .OrderBy(x => x.DisplayOrder)
+                    .ThenBy(x => x.BedTypeName)
+                    .Select(x => x.BedTypeName)
+                    .Where(x => !string.IsNullOrWhiteSpace(x))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)));
+
+        foreach (var item in items)
+        {
+            item.Name = await _translations.TranslateOrDefaultAsync(
+                "RoomTypes",
+                item.Id,
+                "RoomTypeName",
+                item.Name,
+                languageCode,
+                cancellationToken);
+
+            if (Guid.TryParse(item.Id, out var roomTypeId) && bedTypesByRoomType.TryGetValue(roomTypeId, out var bedTypeName))
+            {
+                item.BedTypeName = bedTypeName;
+            }
+        }
+
+        return items;
     }
 
     public async Task<IReadOnlyList<RateInventoryLookupDto>> GetRatePlanLookupsAsync(Guid? hotelId, CancellationToken cancellationToken = default)
@@ -557,7 +643,7 @@ public sealed class RateInventoryService : IRateInventoryService
         var ratePlans = _repo.RatePlans.Where(x => !x.IsDeleted);
         if (hotelId is { } id && id != Guid.Empty) ratePlans = ratePlans.Where(x => x.HotelId == id);
 
-        return await ratePlans
+        var items = await ratePlans
             .OrderBy(x => x.DisplayOrder)
             .ThenBy(x => x.RatePlanName)
             .Select(x => new RateInventoryLookupDto
@@ -569,10 +655,13 @@ public sealed class RateInventoryService : IRateInventoryService
                 Status = x.Status
             })
             .ToListAsync(cancellationToken);
+        await LocalizeLookupNamesAsync(items, "RatePlans", "RatePlanName", cancellationToken);
+        return items;
     }
 
-    public async Task<IReadOnlyList<RateInventoryLookupDto>> GetMealPlanLookupsAsync(CancellationToken cancellationToken = default) =>
-        await _repo.MealPlans
+    public async Task<IReadOnlyList<RateInventoryLookupDto>> GetMealPlanLookupsAsync(CancellationToken cancellationToken = default)
+    {
+        var items = await _repo.MealPlans
             .Where(x => !x.IsDeleted)
             .OrderBy(x => x.DisplayOrder)
             .ThenBy(x => x.MealPlanName)
@@ -584,6 +673,9 @@ public sealed class RateInventoryService : IRateInventoryService
                 Status = x.Status
             })
             .ToListAsync(cancellationToken);
+        await LocalizeLookupNamesAsync(items, "MealPlans", "MealPlanName", cancellationToken);
+        return items;
+    }
 
     public async Task<IReadOnlyList<RateInventoryLookupDto>> GetCancellationPolicyLookupsAsync(string? policyType, CancellationToken cancellationToken = default)
     {
@@ -594,7 +686,7 @@ public sealed class RateInventoryService : IRateInventoryService
             policies = policies.Where(x => (x.PolicyType ?? "Both") == normalized || (x.PolicyType ?? "Both") == "Both");
         }
 
-        return await policies
+        var items = await policies
             .OrderBy(x => x.DisplayOrder ?? 0)
             .ThenBy(x => x.PolicyName)
             .Select(x => new RateInventoryLookupDto
@@ -605,7 +697,95 @@ public sealed class RateInventoryService : IRateInventoryService
                 Status = x.Status
             })
             .ToListAsync(cancellationToken);
+        await LocalizeLookupNamesAsync(items, "CancellationPolicies", "PolicyName", cancellationToken);
+        return items;
     }
+
+    private async Task LocalizeMealPlansAsync(IEnumerable<MealPlanDto> items, CancellationToken cancellationToken)
+    {
+        var languageCode = CurrentLanguageCode();
+        foreach (var item in items)
+        {
+            var entityId = item.Id.ToString(CultureInfo.InvariantCulture);
+            item.MealPlanName = await _translations.TranslateOrDefaultAsync("MealPlans", entityId, "MealPlanName", item.MealPlanName, languageCode, cancellationToken);
+            item.Description = await _translations.TranslateOrDefaultAsync("MealPlans", entityId, "Description", item.Description, languageCode, cancellationToken);
+        }
+    }
+
+    private async Task LocalizeCancellationPoliciesAsync(IEnumerable<CancellationPolicyDto> items, CancellationToken cancellationToken)
+    {
+        var languageCode = CurrentLanguageCode();
+        foreach (var item in items)
+        {
+            var entityId = item.Id.ToString(CultureInfo.InvariantCulture);
+            item.PolicyName = await _translations.TranslateOrDefaultAsync("CancellationPolicies", entityId, "PolicyName", item.PolicyName, languageCode, cancellationToken);
+            item.Description = await _translations.TranslateOrDefaultAsync("CancellationPolicies", entityId, "Description", item.Description, languageCode, cancellationToken);
+        }
+    }
+
+    private async Task LocalizeRatePlansAsync(IEnumerable<RatePlanDto> items, CancellationToken cancellationToken)
+    {
+        var languageCode = CurrentLanguageCode();
+        foreach (var item in items)
+        {
+            item.RatePlanName = await _translations.TranslateOrDefaultAsync("RatePlans", item.Id.ToString(), "RatePlanName", item.RatePlanName, languageCode, cancellationToken);
+            item.Description = await _translations.TranslateOrDefaultAsync("RatePlans", item.Id.ToString(), "Description", item.Description, languageCode, cancellationToken);
+            if (item.MealPlanId is { } mealPlanId)
+            {
+                item.MealPlanName = await _translations.TranslateOrDefaultAsync("MealPlans", mealPlanId.ToString(CultureInfo.InvariantCulture), "MealPlanName", item.MealPlanName, languageCode, cancellationToken);
+            }
+            if (item.CancellationPolicyId is { } cancellationPolicyId)
+            {
+                item.CancellationPolicyName = await _translations.TranslateOrDefaultAsync("CancellationPolicies", cancellationPolicyId.ToString(CultureInfo.InvariantCulture), "PolicyName", item.CancellationPolicyName, languageCode, cancellationToken);
+            }
+            if (item.NoShowPolicyId is { } noShowPolicyId)
+            {
+                item.NoShowPolicyName = await _translations.TranslateOrDefaultAsync("CancellationPolicies", noShowPolicyId.ToString(CultureInfo.InvariantCulture), "PolicyName", item.NoShowPolicyName, languageCode, cancellationToken);
+            }
+        }
+    }
+
+    private async Task LocalizeTaxProfilesAsync(IEnumerable<TaxProfileDto> items, CancellationToken cancellationToken)
+    {
+        var languageCode = CurrentLanguageCode();
+        foreach (var item in items)
+        {
+            item.TaxProfileName = await _translations.TranslateOrDefaultAsync("TaxProfiles", item.Id.ToString(CultureInfo.InvariantCulture), "TaxProfileName", item.TaxProfileName, languageCode, cancellationToken);
+        }
+    }
+
+    private async Task LocalizeRoomRateCalendarsAsync(IEnumerable<RoomRateCalendarDto> items, CancellationToken cancellationToken)
+    {
+        var languageCode = CurrentLanguageCode();
+        foreach (var item in items)
+        {
+            item.HotelName = await _translations.TranslateOrDefaultAsync("Hotels", item.HotelId.ToString(), "DisplayName", item.HotelName, languageCode, cancellationToken);
+            item.RoomTypeName = await _translations.TranslateOrDefaultAsync("RoomTypes", item.RoomTypeId.ToString(), "RoomTypeName", item.RoomTypeName, languageCode, cancellationToken);
+            item.RatePlanName = await _translations.TranslateOrDefaultAsync("RatePlans", item.RatePlanId.ToString(), "RatePlanName", item.RatePlanName, languageCode, cancellationToken);
+        }
+    }
+
+    private async Task LocalizeRoomInventoriesAsync(IEnumerable<RoomInventoryDto> items, CancellationToken cancellationToken)
+    {
+        var languageCode = CurrentLanguageCode();
+        foreach (var item in items)
+        {
+            item.HotelName = await _translations.TranslateOrDefaultAsync("Hotels", item.HotelId.ToString(), "DisplayName", item.HotelName, languageCode, cancellationToken);
+            item.RoomTypeName = await _translations.TranslateOrDefaultAsync("RoomTypes", item.RoomTypeId.ToString(), "RoomTypeName", item.RoomTypeName, languageCode, cancellationToken);
+        }
+    }
+
+    private async Task LocalizeLookupNamesAsync(IEnumerable<RateInventoryLookupDto> items, string entityType, string fieldName, CancellationToken cancellationToken)
+    {
+        var languageCode = CurrentLanguageCode();
+        foreach (var item in items)
+        {
+            item.Name = await _translations.TranslateOrDefaultAsync(entityType, item.Id, fieldName, item.Name, languageCode, cancellationToken);
+        }
+    }
+
+    private static string CurrentLanguageCode() =>
+        LocalizationService.NormalizeLanguageCode(CultureInfo.CurrentUICulture.Name);
 
     private static IQueryable<RoomRateCalendar> ApplyCalendarFilters(IQueryable<RoomRateCalendar> query, RateInventoryListQuery filters)
     {

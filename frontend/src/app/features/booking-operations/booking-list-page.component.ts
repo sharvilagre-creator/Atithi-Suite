@@ -11,6 +11,7 @@ import { BookingOperationsService } from '../../core/services/booking-operations
 import { GuestCustomerService } from '../../core/services/guest-customer.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { SourceChannelService } from '../../core/services/source-channel.service';
+import { TranslationService } from '../../core/services/translation.service';
 
 type QuickFilter =
   | 'today'
@@ -34,123 +35,123 @@ type QuickFilter =
     <section class="ops-page">
       <header class="ops-header">
         <div>
-          <h1>Booking List</h1>
-          <p>Search reservations, arrivals, departures, in-house stays, and unpaid bookings.</p>
+          <h1>{{ pageTitle() }}</h1>
+          <p>{{ t('frontOffice.bookingList.subtitle', 'Search reservations, arrivals, departures, in-house stays, and unpaid bookings.') }}</p>
         </div>
         <div class="header-actions">
-          <button type="button" class="secondary-btn" (click)="goNewReservation()">New Reservation</button>
-          <button type="button" class="secondary-btn" (click)="goWalkIn()">Walk-in Booking</button>
-          <button type="button" class="secondary-btn" disabled>Export</button>
-          <button type="button" class="primary-btn" (click)="load()" [disabled]="loading || !hotelId">Refresh</button>
+          <button type="button" class="secondary-btn" (click)="goNewReservation()">{{ t('frontOffice.common.newReservation', 'New Reservation') }}</button>
+          <button type="button" class="secondary-btn" (click)="goWalkIn()">{{ t('frontOffice.common.walkInBooking', 'Walk-in Booking') }}</button>
+          <button type="button" class="secondary-btn" disabled>{{ t('frontOffice.common.export', 'Export') }}</button>
+          <button type="button" class="primary-btn" (click)="load()" [disabled]="loading || !hotelId">{{ t('frontOffice.common.refresh', 'Refresh') }}</button>
         </div>
       </header>
 
       <section class="filters">
         <label>
-          <span>Hotel</span>
+          <span>{{ t('master.hotel', 'Hotel') }}</span>
           <select [(ngModel)]="hotelId" name="hotelId" (ngModelChange)="hotelChanged($event)" [disabled]="loadingLookups">
-            <option value="">Select hotel</option>
+            <option value="">{{ t('master.selectHotel', 'Select hotel') }}</option>
             @for (hotel of hotels; track hotel.id) {
               <option [value]="hotel.id">{{ hotel.name }}</option>
             }
           </select>
         </label>
         <label>
-          <span>Date Type</span>
+          <span>{{ t('frontOffice.bookingList.dateType', 'Date Type') }}</span>
           <select [(ngModel)]="filters.dateType" name="dateType">
-            <option value="CheckIn">Check-in Date</option>
-            <option value="Checkout">Checkout Date</option>
-            <option value="Created">Created Date</option>
-            <option value="Stay">Stay Date</option>
-            <option value="Cancelled">Cancelled Date</option>
-            <option value="NoShow">No-show Date</option>
+            <option value="CheckIn">{{ t('frontOffice.dateType.checkIn', 'Check-in Date') }}</option>
+            <option value="Checkout">{{ t('frontOffice.dateType.checkout', 'Checkout Date') }}</option>
+            <option value="Created">{{ t('frontOffice.dateType.created', 'Created Date') }}</option>
+            <option value="Stay">{{ t('frontOffice.dateType.stay', 'Stay Date') }}</option>
+            <option value="Cancelled">{{ t('frontOffice.dateType.cancelled', 'Cancelled Date') }}</option>
+            <option value="NoShow">{{ t('frontOffice.dateType.noShow', 'No-show Date') }}</option>
           </select>
         </label>
         <label>
-          <span>From Date</span>
+          <span>{{ t('common.fromDate', 'From Date') }}</span>
           <input type="date" [(ngModel)]="filters.fromDate" name="fromDate" />
         </label>
         <label>
-          <span>To Date</span>
+          <span>{{ t('common.toDate', 'To Date') }}</span>
           <input type="date" [(ngModel)]="filters.toDate" name="toDate" />
         </label>
         <label>
-          <span>Booking Status</span>
+          <span>{{ t('frontOffice.common.bookingStatus', 'Booking Status') }}</span>
           <select [(ngModel)]="filters.bookingStatus" name="bookingStatus">
-            <option [ngValue]="null">All</option>
+            <option [ngValue]="null">{{ t('common.all', 'All') }}</option>
             @for (status of bookingStatuses; track status) {
               <option [value]="status">{{ label(status) }}</option>
             }
           </select>
         </label>
         <label>
-          <span>Payment Status</span>
+          <span>{{ t('payment.status', 'Payment Status') }}</span>
           <select [(ngModel)]="filters.paymentStatus" name="paymentStatus">
-            <option [ngValue]="null">All</option>
+            <option [ngValue]="null">{{ t('common.all', 'All') }}</option>
             @for (status of paymentStatuses; track status) {
               <option [value]="status">{{ label(status) }}</option>
             }
           </select>
         </label>
         <label>
-          <span>Booking Source</span>
+          <span>{{ t('frontOffice.common.bookingSource', 'Booking Source') }}</span>
           <select [(ngModel)]="filters.bookingSourceId" name="bookingSourceId">
-            <option [ngValue]="null">All</option>
+            <option [ngValue]="null">{{ t('common.all', 'All') }}</option>
             @for (source of bookingSources; track source.id) {
               <option [ngValue]="source.id">{{ source.bookingSourceName }}</option>
             }
           </select>
         </label>
         <label>
-          <span>Room Type</span>
+          <span>{{ t('master.roomType', 'Room Type') }}</span>
           <select [(ngModel)]="filters.roomTypeId" name="roomTypeId" [disabled]="loadingRoomTypes">
-            <option [ngValue]="null">All</option>
+            <option [ngValue]="null">{{ t('common.all', 'All') }}</option>
             @for (roomType of roomTypes; track roomType.id) {
               <option [ngValue]="roomType.id">{{ roomType.name }}</option>
             }
           </select>
         </label>
         <label>
-          <span>Customer Type</span>
+          <span>{{ t('frontOffice.common.customerType', 'Customer Type') }}</span>
           <select [(ngModel)]="filters.customerTypeId" name="customerTypeId">
-            <option [ngValue]="null">All</option>
+            <option [ngValue]="null">{{ t('common.all', 'All') }}</option>
             @for (type of customerTypes; track type.id) {
               <option [ngValue]="type.id">{{ type.customerTypeName }}</option>
             }
           </select>
         </label>
         <label>
-          <span>Booking Type</span>
+          <span>{{ t('frontOffice.common.bookingType', 'Booking Type') }}</span>
           <select [(ngModel)]="filters.bookingType" name="bookingType">
-            <option [ngValue]="null">All</option>
-            <option value="Online">Online</option>
-            <option value="WalkIn">Walk-in</option>
-            <option value="Phone">Phone</option>
-            <option value="Corporate">Corporate</option>
-            <option value="TravelAgent">Travel Agent</option>
-            <option value="OTA">OTA</option>
-            <option value="StaffBooking">Staff Booking</option>
+            <option [ngValue]="null">{{ t('common.all', 'All') }}</option>
+            <option value="Online">{{ t('frontOffice.bookingType.online', 'Online') }}</option>
+            <option value="WalkIn">{{ t('frontOffice.bookingType.walkIn', 'Walk-in') }}</option>
+            <option value="Phone">{{ t('frontOffice.bookingType.phone', 'Phone') }}</option>
+            <option value="Corporate">{{ t('frontOffice.bookingType.corporate', 'Corporate') }}</option>
+            <option value="TravelAgent">{{ t('frontOffice.bookingType.travelAgent', 'Travel Agent') }}</option>
+            <option value="OTA">{{ t('frontOffice.bookingType.ota', 'OTA') }}</option>
+            <option value="StaffBooking">{{ t('frontOffice.bookingType.staffBooking', 'Staff Booking') }}</option>
           </select>
         </label>
         <label class="search-field">
-          <span>Search</span>
+          <span>{{ t('common.search', 'Search') }}</span>
           <input
             type="search"
             [(ngModel)]="filters.search"
             name="search"
-            placeholder="Booking No / Guest / Mobile / Email"
+            [placeholder]="t('frontOffice.bookingList.searchPlaceholder', 'Booking No / Guest / Mobile / Email')"
             (keyup.enter)="search()"
           />
         </label>
         <div class="filter-actions">
-          <button type="button" class="primary-btn" (click)="search()" [disabled]="loading || !hotelId">Search</button>
-          <button type="button" class="secondary-btn" (click)="reset()">Reset</button>
+          <button type="button" class="primary-btn" (click)="search()" [disabled]="loading || !hotelId">{{ t('common.search', 'Search') }}</button>
+          <button type="button" class="secondary-btn" (click)="reset()">{{ t('frontOffice.common.reset', 'Reset') }}</button>
         </div>
       </section>
 
-      <section class="quick-filters" aria-label="Quick filters">
+      <section class="quick-filters" [attr.aria-label]="t('frontOffice.bookingList.quickFilters', 'Quick filters')">
         @for (quick of quickFilters; track quick.key) {
-          <button type="button" class="quick-btn" (click)="applyQuickFilter(quick.key)">{{ quick.label }}</button>
+          <button type="button" class="quick-btn" (click)="applyQuickFilter(quick.key)">{{ t('frontOffice.quick.' + quick.key, quick.label) }}</button>
         }
       </section>
 
@@ -159,16 +160,16 @@ type QuickFilter =
       }
 
       <section class="summary-grid">
-        <div><span>Total Bookings</span><strong>{{ response.summary.totalBookings }}</strong></div>
-        <div><span>Confirmed</span><strong>{{ response.summary.confirmed }}</strong></div>
-        <div><span>Checked-in</span><strong>{{ response.summary.checkedIn }}</strong></div>
-        <div><span>Cancelled</span><strong>{{ response.summary.cancelled }}</strong></div>
-        <div><span>No-show</span><strong>{{ response.summary.noShow }}</strong></div>
-        <div><span>Unpaid</span><strong>{{ response.summary.unpaid }}</strong></div>
-        <div><span>Partially Paid</span><strong>{{ response.summary.partiallyPaid }}</strong></div>
-        <div><span>Revenue</span><strong>{{ money(response.summary.totalRevenue) }}</strong></div>
-        <div><span>Paid</span><strong>{{ money(response.summary.totalPaid) }}</strong></div>
-        <div><span>Balance</span><strong>{{ money(response.summary.totalBalance) }}</strong></div>
+        <div><span>{{ t('frontOffice.bookingList.totalBookings', 'Total Bookings') }}</span><strong>{{ response.summary.totalBookings }}</strong></div>
+        <div><span>{{ t('status.booking.confirmed', 'Confirmed') }}</span><strong>{{ response.summary.confirmed }}</strong></div>
+        <div><span>{{ t('status.booking.checkedIn', 'Checked-in') }}</span><strong>{{ response.summary.checkedIn }}</strong></div>
+        <div><span>{{ t('status.booking.cancelled', 'Cancelled') }}</span><strong>{{ response.summary.cancelled }}</strong></div>
+        <div><span>{{ t('status.booking.noShow', 'No-show') }}</span><strong>{{ response.summary.noShow }}</strong></div>
+        <div><span>{{ t('status.payment.unpaid', 'Unpaid') }}</span><strong>{{ response.summary.unpaid }}</strong></div>
+        <div><span>{{ t('status.payment.partiallyPaid', 'Partially Paid') }}</span><strong>{{ response.summary.partiallyPaid }}</strong></div>
+        <div><span>{{ t('frontOffice.common.revenue', 'Revenue') }}</span><strong>{{ money(response.summary.totalRevenue) }}</strong></div>
+        <div><span>{{ t('status.payment.paid', 'Paid') }}</span><strong>{{ money(response.summary.totalPaid) }}</strong></div>
+        <div><span>{{ t('frontOffice.common.balance', 'Balance') }}</span><strong>{{ money(response.summary.totalBalance) }}</strong></div>
       </section>
 
       <section class="grid-panel">
@@ -176,64 +177,64 @@ type QuickFilter =
           <div class="loading-row"><span></span></div>
         } @else if (!response.items.length) {
           <div class="empty-state">
-            <h2>No bookings found</h2>
-            <p>Adjust the hotel, date range, status, or search value.</p>
+            <h2>{{ t('frontOffice.bookingList.emptyTitle', 'No bookings found') }}</h2>
+            <p>{{ t('frontOffice.bookingList.emptyMessage', 'Adjust the hotel, date range, status, or search value.') }}</p>
           </div>
         } @else {
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th><button type="button" (click)="sort('BookingNumber')">Booking No</button></th>
-                  <th><button type="button" (click)="sort('PrimaryGuestName')">Guest</button></th>
-                  <th>Mobile</th>
-                  <th>Hotel</th>
-                  <th><button type="button" (click)="sort('CheckInDate')">Check-in</button></th>
-                  <th><button type="button" (click)="sort('CheckoutDate')">Checkout</button></th>
-                  <th>Nights</th>
-                  <th>Room Type</th>
-                  <th>Rooms</th>
-                  <th>Adults / Children</th>
-                  <th><button type="button" (click)="sort('GrandTotalAmount')">Grand Total</button></th>
-                  <th>Paid</th>
-                  <th><button type="button" (click)="sort('BalanceAmount')">Balance</button></th>
-                  <th>Source</th>
-                  <th>Type</th>
-                  <th><button type="button" (click)="sort('BookingStatus')">Booking Status</button></th>
-                  <th><button type="button" (click)="sort('PaymentStatus')">Payment Status</button></th>
-                  <th><button type="button" (click)="sort('CreatedOnUtc')">Created</button></th>
-                  <th>Actions</th>
+                  <th><button type="button" (click)="sort('BookingNumber')">{{ t('frontOffice.common.bookingNo', 'Booking No') }}</button></th>
+                  <th><button type="button" (click)="sort('PrimaryGuestName')">{{ t('frontOffice.common.guest', 'Guest') }}</button></th>
+                  <th>{{ t('frontOffice.common.mobile', 'Mobile') }}</th>
+                  <th>{{ t('master.hotel', 'Hotel') }}</th>
+                  <th><button type="button" (click)="sort('CheckInDate')">{{ t('frontOffice.common.checkIn', 'Check-in') }}</button></th>
+                  <th><button type="button" (click)="sort('CheckoutDate')">{{ t('frontOffice.common.checkout', 'Checkout') }}</button></th>
+                  <th>{{ t('frontOffice.common.nights', 'Nights') }}</th>
+                  <th>{{ t('master.roomType', 'Room Type') }}</th>
+                  <th>{{ t('frontOffice.common.rooms', 'Rooms') }}</th>
+                  <th>{{ t('frontOffice.common.adultsChildren', 'Adults / Children') }}</th>
+                  <th><button type="button" (click)="sort('GrandTotalAmount')">{{ t('frontOffice.common.grandTotal', 'Grand Total') }}</button></th>
+                  <th>{{ t('status.payment.paid', 'Paid') }}</th>
+                  <th><button type="button" (click)="sort('BalanceAmount')">{{ t('frontOffice.common.balance', 'Balance') }}</button></th>
+                  <th>{{ t('frontOffice.common.source', 'Source') }}</th>
+                  <th>{{ t('frontOffice.common.type', 'Type') }}</th>
+                  <th><button type="button" (click)="sort('BookingStatus')">{{ t('frontOffice.common.bookingStatus', 'Booking Status') }}</button></th>
+                  <th><button type="button" (click)="sort('PaymentStatus')">{{ t('payment.status', 'Payment Status') }}</button></th>
+                  <th><button type="button" (click)="sort('CreatedOnUtc')">{{ t('frontOffice.common.created', 'Created') }}</button></th>
+                  <th>{{ t('common.actions', 'Actions') }}</th>
                 </tr>
               </thead>
               <tbody>
                 @for (booking of response.items; track booking.bookingId) {
                   <tr (click)="openQuickView(booking)" [class.selected]="quickView?.bookingId === booking.bookingId">
-                    <td data-label="Booking No"><button type="button" class="link-btn" (click)="view(booking); $event.stopPropagation()">{{ booking.bookingNumber }}</button></td>
-                    <td data-label="Guest">{{ booking.primaryGuestName || '--' }}</td>
-                    <td data-label="Mobile">{{ booking.mobileNumber || '--' }}</td>
-                    <td data-label="Hotel">{{ booking.hotelName }}</td>
-                    <td data-label="Check-in">{{ booking.checkInDate }}</td>
-                    <td data-label="Checkout">{{ booking.checkoutDate }}</td>
-                    <td data-label="Nights">{{ booking.totalNights }}</td>
-                    <td data-label="Room Type">{{ booking.roomTypeSummary || booking.roomSummary }}</td>
-                    <td data-label="Rooms">{{ booking.rooms }}</td>
-                    <td data-label="Adults / Children">{{ booking.adults }}/{{ booking.children }}</td>
-                    <td data-label="Grand Total">{{ money(booking.grandTotalAmount) }}</td>
-                    <td data-label="Paid">{{ money(booking.paidAmount) }}</td>
-                    <td data-label="Balance">{{ money(booking.balanceAmount) }}</td>
-                    <td data-label="Source">{{ booking.bookingSourceName || '--' }}</td>
-                    <td data-label="Type">{{ label(booking.bookingType) }}</td>
-                    <td data-label="Booking Status"><span class="badge booking">{{ label(booking.bookingStatus) }}</span></td>
-                    <td data-label="Payment Status"><span class="badge payment">{{ label(booking.paymentStatus) }}</span></td>
-                    <td data-label="Created">{{ booking.createdOnUtc | date: 'dd-MMM-yyyy HH:mm' }}</td>
-                    <td data-label="Actions" class="actions">
-                      <button type="button" class="secondary-btn small" (click)="view(booking); $event.stopPropagation()">View</button>
-                      <button type="button" class="secondary-btn small" (click)="edit(booking); $event.stopPropagation()">Edit</button>
+                    <td [attr.data-label]="t('frontOffice.common.bookingNo', 'Booking No')"><button type="button" class="link-btn" (click)="view(booking); $event.stopPropagation()">{{ booking.bookingNumber }}</button></td>
+                    <td [attr.data-label]="t('frontOffice.common.guest', 'Guest')">{{ booking.primaryGuestName || '--' }}</td>
+                    <td [attr.data-label]="t('frontOffice.common.mobile', 'Mobile')">{{ booking.mobileNumber || '--' }}</td>
+                    <td [attr.data-label]="t('master.hotel', 'Hotel')">{{ booking.hotelName }}</td>
+                    <td [attr.data-label]="t('frontOffice.common.checkIn', 'Check-in')">{{ booking.checkInDate }}</td>
+                    <td [attr.data-label]="t('frontOffice.common.checkout', 'Checkout')">{{ booking.checkoutDate }}</td>
+                    <td [attr.data-label]="t('frontOffice.common.nights', 'Nights')">{{ booking.totalNights }}</td>
+                    <td [attr.data-label]="t('master.roomType', 'Room Type')">{{ booking.roomTypeSummary || booking.roomSummary }}</td>
+                    <td [attr.data-label]="t('frontOffice.common.rooms', 'Rooms')">{{ booking.rooms }}</td>
+                    <td [attr.data-label]="t('frontOffice.common.adultsChildren', 'Adults / Children')">{{ booking.adults }}/{{ booking.children }}</td>
+                    <td [attr.data-label]="t('frontOffice.common.grandTotal', 'Grand Total')">{{ money(booking.grandTotalAmount) }}</td>
+                    <td [attr.data-label]="t('status.payment.paid', 'Paid')">{{ money(booking.paidAmount) }}</td>
+                    <td [attr.data-label]="t('frontOffice.common.balance', 'Balance')">{{ money(booking.balanceAmount) }}</td>
+                    <td [attr.data-label]="t('frontOffice.common.source', 'Source')">{{ booking.bookingSourceName || '--' }}</td>
+                    <td [attr.data-label]="t('frontOffice.common.type', 'Type')">{{ label(booking.bookingType) }}</td>
+                    <td [attr.data-label]="t('frontOffice.common.bookingStatus', 'Booking Status')"><span class="badge booking">{{ label(booking.bookingStatus) }}</span></td>
+                    <td [attr.data-label]="t('payment.status', 'Payment Status')"><span class="badge payment">{{ label(booking.paymentStatus) }}</span></td>
+                    <td [attr.data-label]="t('frontOffice.common.created', 'Created')">{{ booking.createdOnUtc | date: 'dd-MMM-yyyy HH:mm' }}</td>
+                    <td [attr.data-label]="t('common.actions', 'Actions')" class="actions">
+                      <button type="button" class="secondary-btn small" (click)="view(booking); $event.stopPropagation()">{{ t('common.view', 'View') }}</button>
+                      <button type="button" class="secondary-btn small" (click)="edit(booking); $event.stopPropagation()">{{ t('common.edit', 'Edit') }}</button>
                       @if (canCancel(booking)) {
-                        <button type="button" class="secondary-btn small" (click)="view(booking); $event.stopPropagation()">Cancel</button>
+                        <button type="button" class="secondary-btn small" (click)="view(booking); $event.stopPropagation()">{{ t('common.cancel', 'Cancel') }}</button>
                       }
                       @if (canMarkNoShow(booking)) {
-                        <button type="button" class="secondary-btn small" (click)="view(booking); $event.stopPropagation()">No-show</button>
+                        <button type="button" class="secondary-btn small" (click)="view(booking); $event.stopPropagation()">{{ t('status.booking.noShow', 'No-show') }}</button>
                       }
                     </td>
                   </tr>
@@ -243,40 +244,40 @@ type QuickFilter =
           </div>
         }
         <footer class="pager">
-          <span>Page {{ response.pageNumber }} of {{ totalPages() }} - {{ response.totalRecords }} records</span>
+          <span>{{ t('frontOffice.common.page', 'Page') }} {{ response.pageNumber }} {{ t('common.of', 'of') }} {{ totalPages() }} - {{ response.totalRecords }} {{ t('frontOffice.common.records', 'records') }}</span>
           <div>
-            <button type="button" class="secondary-btn" (click)="page(-1)" [disabled]="loading || currentPage() <= 1">Previous</button>
-            <button type="button" class="secondary-btn" (click)="page(1)" [disabled]="loading || currentPage() >= totalPages()">Next</button>
+            <button type="button" class="secondary-btn" (click)="page(-1)" [disabled]="loading || currentPage() <= 1">{{ t('common.previous', 'Previous') }}</button>
+            <button type="button" class="secondary-btn" (click)="page(1)" [disabled]="loading || currentPage() >= totalPages()">{{ t('common.next', 'Next') }}</button>
           </div>
         </footer>
       </section>
 
       @if (quickView) {
-        <aside class="drawer" aria-label="Booking quick view">
+        <aside class="drawer" [attr.aria-label]="t('frontOffice.bookingList.quickView', 'Booking quick view')">
           <div class="drawer-panel">
             <header>
               <div>
                 <h2>{{ quickView.bookingNumber }}</h2>
                 <p>{{ quickView.primaryGuestName || '--' }}</p>
               </div>
-              <button type="button" class="icon-btn" (click)="quickView = null">x</button>
+              <button type="button" class="icon-btn" (click)="quickView = null">{{ t('frontOffice.common.close', 'x') }}</button>
             </header>
             <dl>
-              <div><dt>Mobile</dt><dd>{{ quickView.mobileNumber || '--' }}</dd></div>
-              <div><dt>Stay</dt><dd>{{ quickView.checkInDate }} to {{ quickView.checkoutDate }}</dd></div>
-              <div><dt>Room</dt><dd>{{ quickView.roomSummary }}</dd></div>
-              <div><dt>Booking Status</dt><dd>{{ label(quickView.bookingStatus) }}</dd></div>
-              <div><dt>Payment Status</dt><dd>{{ label(quickView.paymentStatus) }}</dd></div>
-              <div><dt>Grand Total</dt><dd>{{ money(quickView.grandTotalAmount) }}</dd></div>
-              <div><dt>Paid</dt><dd>{{ money(quickView.paidAmount) }}</dd></div>
-              <div><dt>Balance</dt><dd>{{ money(quickView.balanceAmount) }}</dd></div>
-              <div><dt>Request</dt><dd>{{ quickView.specialRequest || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.mobile', 'Mobile') }}</dt><dd>{{ quickView.mobileNumber || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.stay', 'Stay') }}</dt><dd>{{ quickView.checkInDate }} {{ t('common.to', 'to') }} {{ quickView.checkoutDate }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.room', 'Room') }}</dt><dd>{{ quickView.roomSummary }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.bookingStatus', 'Booking Status') }}</dt><dd>{{ label(quickView.bookingStatus) }}</dd></div>
+              <div><dt>{{ t('payment.status', 'Payment Status') }}</dt><dd>{{ label(quickView.paymentStatus) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.grandTotal', 'Grand Total') }}</dt><dd>{{ money(quickView.grandTotalAmount) }}</dd></div>
+              <div><dt>{{ t('status.payment.paid', 'Paid') }}</dt><dd>{{ money(quickView.paidAmount) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.balance', 'Balance') }}</dt><dd>{{ money(quickView.balanceAmount) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.request', 'Request') }}</dt><dd>{{ quickView.specialRequest || '--' }}</dd></div>
             </dl>
             <div class="drawer-actions">
-              <button type="button" class="primary-btn" (click)="view(quickView)">View Full Booking</button>
-              <button type="button" class="secondary-btn" (click)="edit(quickView)">Edit Booking</button>
-              <button type="button" class="secondary-btn" disabled>Print Voucher</button>
-              <button type="button" class="secondary-btn" disabled>Send Confirmation</button>
+              <button type="button" class="primary-btn" (click)="view(quickView)">{{ t('frontOffice.bookingList.viewFullBooking', 'View Full Booking') }}</button>
+              <button type="button" class="secondary-btn" (click)="edit(quickView)">{{ t('frontOffice.bookingList.editBooking', 'Edit Booking') }}</button>
+              <button type="button" class="secondary-btn" disabled>{{ t('frontOffice.bookingList.printVoucher', 'Print Voucher') }}</button>
+              <button type="button" class="secondary-btn" disabled>{{ t('frontOffice.bookingList.sendConfirmation', 'Send Confirmation') }}</button>
             </div>
           </div>
         </aside>
@@ -391,6 +392,7 @@ export class BookingListPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly sourceChannelApi = inject(SourceChannelService);
+  private readonly translations = inject(TranslationService);
 
   readonly bookingStatuses = ['Draft', 'PendingPayment', 'Hold', 'Confirmed', 'Cancelled', 'CheckedIn', 'CheckedOut', 'NoShow', 'Failed', 'Expired'];
   readonly paymentStatuses = ['Unpaid', 'PartiallyPaid', 'Paid', 'RefundDue', 'Refunded', 'Failed'];
@@ -442,7 +444,7 @@ export class BookingListPageComponent implements OnInit {
 
   load() {
     if (!this.hotelId) {
-      this.errorMessage = 'Hotel is required.';
+      this.errorMessage = this.t('validation.hotelRequired', 'Hotel is required.');
       return;
     }
     this.errorMessage = '';
@@ -455,7 +457,7 @@ export class BookingListPageComponent implements OnInit {
         this.loading = false;
       },
       error: error => {
-        this.errorMessage = apiMessage(error, 'Unable to load bookings.');
+        this.errorMessage = apiMessage(error, this.t('frontOffice.bookingList.loadFailed', 'Unable to load bookings.'));
         this.loading = false;
       },
     });
@@ -476,7 +478,7 @@ export class BookingListPageComponent implements OnInit {
       this.search();
     } else {
       this.response = emptyResponse();
-      this.errorMessage = 'Hotel is required.';
+      this.errorMessage = this.t('validation.hotelRequired', 'Hotel is required.');
     }
   }
 
@@ -563,7 +565,38 @@ export class BookingListPageComponent implements OnInit {
   }
 
   label(value?: string | null) {
-    return (value || '--').replace(/([a-z])([A-Z])/g, '$1 $2');
+    if (!value) {
+      return '--';
+    }
+
+    const key = enumKey(value);
+    const booking = this.translations.translateOrDefault(`status.booking.${key}`, '');
+    if (booking) {
+      return booking;
+    }
+
+    const payment = this.translations.translateOrDefault(`status.payment.${key}`, '');
+    if (payment) {
+      return payment;
+    }
+
+    return this.translations.translateOrDefault(`frontOffice.bookingType.${key}`, value.replace(/([a-z])([A-Z])/g, '$1 $2'));
+  }
+
+  pageTitle() {
+    if (this.router.url.includes('/front-office/cancelled-bookings')) {
+      return this.t('frontOffice.bookingList.cancelledTitle', 'Cancelled Bookings');
+    }
+
+    if (this.router.url.includes('/front-office/no-show-bookings')) {
+      return this.t('frontOffice.bookingList.noShowTitle', 'No-show Bookings');
+    }
+
+    return this.t('frontOffice.bookingList.title', 'Booking List');
+  }
+
+  t(key: string, fallback: string) {
+    return this.translations.translateOrDefault(key, fallback);
   }
 
   private setDate(dateType: BookingOperationsListQuery['dateType'], from: Date, to: Date) {
@@ -596,11 +629,11 @@ export class BookingListPageComponent implements OnInit {
         if (this.hotelId) {
           this.load();
         } else {
-          this.errorMessage = 'Hotel is required.';
+          this.errorMessage = this.t('validation.hotelRequired', 'Hotel is required.');
         }
       },
       error: () => {
-        this.errorMessage = 'Unable to load booking filters.';
+        this.errorMessage = this.t('frontOffice.bookingList.filterLoadFailed', 'Unable to load booking filters.');
       },
       complete: () => {
         this.loadingLookups = false;
@@ -672,6 +705,11 @@ function toDateInput(date: Date) {
   const month = `${date.getMonth() + 1}`.padStart(2, '0');
   const day = `${date.getDate()}`.padStart(2, '0');
   return `${date.getFullYear()}-${month}-${day}`;
+}
+
+function enumKey(value: string) {
+  const normalized = value.charAt(0).toLowerCase() + value.slice(1);
+  return normalized.replace(/[^a-zA-Z0-9]+(.)/g, (_, char: string) => char.toUpperCase());
 }
 
 function addDays(date: Date, days: number) {

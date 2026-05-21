@@ -1,14 +1,23 @@
 export interface AuthState {
   userId: string;
-  email: string;
+  email?: string;
   name: string;
-  role: 'Customer' | 'Owner' | 'Admin';
+  role: string;
+  roles: string[];
+  roleCodes: string[];
+  userType: string;
+  permissions: string[];
+  hotels: UserHotel[];
+  menus: UserMenu[];
+  selectedHotelId?: string;
   accessToken: string;
 }
 
 export interface LoginRequest {
   email: string;
   password: string;
+  deviceId?: string;
+  deviceName?: string;
 }
 
 export interface RegisterRequest {
@@ -22,16 +31,83 @@ export interface RegisterRequest {
 
 export interface AuthResponse {
   accessToken: string;
-  user: {
-    userId: string;
-    firstName: string;
-    lastName: string;
-    email: string;
-    roles: Array<'Customer' | 'Owner' | 'Admin'>;
-  };
+  mfaRequired?: boolean;
+  user: AuthUser;
 }
 
 export interface RefreshTokenResponse {
   accessToken: string;
-  user?: AuthResponse['user'];
+  user?: AuthUser;
+}
+
+export interface AuthUser {
+  userId: string;
+  firstName?: string;
+  lastName?: string | null;
+  fullName?: string;
+  email?: string;
+  mobileNumber?: string | null;
+  userType?: string;
+  roles?: string[];
+  roleCodes?: string[];
+  permissions?: string[];
+  hotels?: UserHotel[];
+  menus?: UserMenu[];
+}
+
+export interface UserHotel {
+  hotelId: string;
+  hotelName: string;
+  isPrimaryHotel: boolean;
+  canAccessHotel: boolean;
+  departmentId?: string | null;
+  departmentName?: string | null;
+  employeeId?: string | null;
+  designation?: string | null;
+}
+
+export interface UserMenu {
+  menuId: string;
+  parentMenuId?: string | null;
+  menuCode: string;
+  menuName: string;
+  routePath?: string | null;
+  icon?: string | null;
+  moduleName?: string | null;
+  displayOrder: number;
+  canView: boolean;
+  canAdd: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  canApprove: boolean;
+  canExport: boolean;
+  children?: UserMenu[];
+}
+
+export interface MeResponse {
+  user: AuthUser;
+  roles?: string[];
+  permissions?: string[];
+  hotels?: UserHotel[];
+  menus?: UserMenu[];
+}
+
+export interface CustomerOtpRequest {
+  mobileNumber?: string;
+  email?: string;
+  purpose: 'Login' | 'BookingLookup' | 'Payment' | 'Cancellation';
+}
+
+export interface CustomerOtpResponse {
+  otpRequestId: string;
+  expiresOnUtc: string;
+  deliveryStatus: string;
+  developmentOtp?: string | null;
+}
+
+export interface CustomerOtpVerifyRequest {
+  otpRequestId: string;
+  otp: string;
+  deviceId?: string;
+  deviceName?: string;
 }

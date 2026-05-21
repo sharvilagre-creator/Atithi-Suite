@@ -15,6 +15,7 @@ public interface IReportsDashboardRepository
 public sealed class DashboardDateRangeCommand
 {
     public Guid HotelId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
     public DateOnly FromDate { get; set; }
     public DateOnly ToDate { get; set; }
     public string GroupBy { get; set; } = "day";
@@ -23,6 +24,7 @@ public sealed class DashboardDateRangeCommand
 public sealed class FrontDeskDashboardCommand
 {
     public Guid HotelId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
     public DateOnly BusinessDate { get; set; }
 }
 
@@ -192,6 +194,7 @@ public sealed class DashboardPanelItemResult
 
 public sealed class ReportDefinitionsCommand
 {
+    public string LanguageCode { get; set; } = "en-IN";
     public string? Category { get; set; }
     public bool ActiveOnly { get; set; } = true;
 }
@@ -214,6 +217,7 @@ public sealed class ReportDefinitionResult
 public sealed class ReportCommand
 {
     public string ReportCode { get; set; } = string.Empty;
+    public string LanguageCode { get; set; } = "en-IN";
     public Guid? HotelId { get; set; }
     public DateOnly? FromDate { get; set; }
     public DateOnly? ToDate { get; set; }

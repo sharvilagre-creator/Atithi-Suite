@@ -13,7 +13,6 @@ const REVISED_GROUP_LABELS = [
   'Guest & Customer',
   'Source & Channels',
   'Billing & Promotions',
-  'Menu Settings',
 ];
 
 const REVISED_ITEM_LABELS = [
@@ -40,7 +39,6 @@ const REVISED_ITEM_LABELS = [
   'Travel Agents / OTA',
   'Payment Methods',
   'Promo Codes / Discounts',
-  'Theme Master',
 ];
 
 @Component({
@@ -76,6 +74,7 @@ describe('OwnerLayoutComponent', () => {
           { path: 'owner/property/communication/manual-send', component: TestRouteComponent },
           { path: 'owner/property/communication/provider-settings', component: TestRouteComponent },
           { path: 'owner/property/communication/rules', component: TestRouteComponent },
+          { path: 'owner/property/theme-master/themes', component: TestRouteComponent },
         ]),
         {
           provide: AuthService,
@@ -108,14 +107,14 @@ describe('OwnerLayoutComponent', () => {
     }
   });
 
-  it('renders all 24 revised master form items', () => {
+  it('renders all 23 revised master form items', () => {
     const fixture = TestBed.createComponent(OwnerLayoutComponent);
     fixture.detectChanges();
 
     const text = fixture.nativeElement.textContent as string;
     const itemNodes = fixture.nativeElement.querySelectorAll('[data-access-scope*="menu.masters-setup."]');
 
-    expect(itemNodes.length).toBe(24);
+    expect(itemNodes.length).toBe(23);
     for (const label of REVISED_ITEM_LABELS) {
       expect(text).toContain(label);
     }
@@ -147,7 +146,7 @@ describe('OwnerLayoutComponent', () => {
     const menuText = Array.from(fixture.nativeElement.querySelectorAll('.navigation > ul > li > a'))
       .map(item => (item as HTMLElement).textContent?.trim());
 
-    expect(settings.getAttribute('href')).toBe('/owner/property/hotels/operational-settings');
+    expect(settings.textContent?.trim()).toBe('Settings');
     expect(dashboard.getAttribute('href')).toBe('/owner/hotel-dashboard');
     expect(menuText).toEqual([
       'Home',
@@ -231,13 +230,14 @@ describe('OwnerLayoutComponent', () => {
     expect(rules.getAttribute('href')).toBe('/owner/property/communication/rules');
   });
 
-  it('links implemented Menu Settings items to available Owner routes', () => {
+  it('links implemented Settings items to available Owner routes', () => {
     const fixture = TestBed.createComponent(OwnerLayoutComponent);
     fixture.detectChanges();
 
     const themeMaster = fixture.nativeElement.querySelector('[data-menu-id="theme-master"]') as HTMLAnchorElement;
 
     expect(themeMaster.getAttribute('href')).toBe('/owner/property/theme-master/themes');
+    expect(themeMaster.getAttribute('data-access-scope')).toBe('menu.settings.theme-master');
   });
 
   it('loads the current theme when the Owner shell initializes', () => {
@@ -261,6 +261,11 @@ describe('OwnerLayoutComponent', () => {
     expect(component.isNodeOpen('room-setup')).toBe(true);
     component.toggleNode('room-setup');
     expect(component.isNodeOpen('room-setup')).toBe(false);
+
+    component.toggleNode('settings');
+    expect(component.isNodeOpen('settings')).toBe(true);
+    component.toggleNode('settings');
+    expect(component.isNodeOpen('settings')).toBe(false);
   });
 
   it('toggles and closes the responsive navigation drawer', () => {
@@ -316,5 +321,18 @@ describe('OwnerLayoutComponent', () => {
     expect(component.isNodeOpen('masters-setup')).toBe(true);
     expect(component.isNodeOpen('property-setup')).toBe(true);
     expect(component.isItemActive(hotelSettings!)).toBe(true);
+  });
+
+  it('highlights Theme Master under Settings for direct route visits', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/owner/property/theme-master/themes');
+
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    const themeMaster = component.settingsMenu.children?.find(item => item.id === 'theme-master');
+
+    expect(component.isNodeOpen('settings')).toBe(true);
+    expect(component.isItemActive(themeMaster!)).toBe(true);
   });
 });

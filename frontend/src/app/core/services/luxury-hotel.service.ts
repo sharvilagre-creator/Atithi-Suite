@@ -1,6 +1,13 @@
-import { Injectable } from '@angular/core';
-import { delay, of } from 'rxjs';
+import { Injectable, inject } from '@angular/core';
+import { catchError, delay, map, of, switchMap } from 'rxjs';
 import type { BookingDraft } from '../models/booking.model';
+import type {
+  CustomerAvailabilityOption,
+  CustomerBookingResponse,
+  PublicHotelDetail,
+  PublicHotelSummary,
+  PublicRoomType,
+} from '../models/customer-api.model';
 import type {
   Amenity,
   Booking,
@@ -14,22 +21,23 @@ import type {
   Room,
   StoryFeature,
 } from '../models/customer-hotel.model';
+import { CustomerBookingApiService } from './customer-booking-api.service';
 
 const today = new Date();
 const defaultCheckIn = toDateInput(addDays(today, 7));
 const defaultCheckOut = toDateInput(addDays(today, 10));
 
 const hotel: Hotel = {
-  id: 'sun-n-sand-mumbai',
-  name: 'Sun-N-Sand Hotel',
-  shortName: 'Sun-N-Sand',
+  id: 'sai-dwarka-ashirwad-mumbai',
+  name: 'Sai Dwarka Ashirwad',
+  shortName: 'Sai Dwarka Ashirwad',
   location: 'Juhu Beach, Mumbai',
   city: 'Mumbai',
   address: '39 Juhu Beach, Juhu, Mumbai, Maharashtra 400049',
   phone: '+91 22 2620 1811',
-  email: 'reservations@sunnsand.example',
+  email: 'reservations@saidwarkaashirwad.example',
   established: '1962',
-  logoText: 'SUN-N-SAND',
+  logoText: 'Sai Dwarka Ashirwad',
   tagline: 'Small enough to listen, big enough to serve',
   heroImageUrl:
     'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=2400&q=88',
@@ -45,6 +53,23 @@ const hotel: Hotel = {
     amenity('spa', 'Spa', 'Organic therapies, rituals, and couple treatments.', 'SP'),
     amenity('parking', 'Parking', 'Valet parking and airport transfer coordination.', 'PA'),
   ],
+};
+
+const publicWebsiteHotelByDestination: Record<string, PublicHotelSummary> = {
+  mumbai: {
+    hotelId: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+    hotelName: hotel.name,
+    description: hotel.description,
+    city: hotel.city,
+    state: 'Maharashtra',
+    country: 'India',
+    currencyCode: 'INR',
+    lowestPricePerNight: 9800,
+    imageUrls: [hotel.heroImageUrl],
+    amenities: hotel.amenities.map(item => item.label),
+    payAtHotelAvailable: true,
+    onlinePaymentAvailable: true,
+  },
 };
 
 const roomGallery = [
@@ -282,6 +307,7 @@ const initialBookings: Booking[] = [];
 
 @Injectable({ providedIn: 'root' })
 export class LuxuryHotelService {
+  private readonly customerApi = inject(CustomerBookingApiService);
   private readonly bookings = [...initialBookings];
 
   getDefaultSearch(): BookingSearchQuery {
@@ -300,25 +326,28 @@ export class LuxuryHotelService {
   }
 
   getRooms() {
-    return of(rooms).pipe(delay(260));
+    return this.loadApiRooms(this.getDefaultSearch()).pipe(
+      switchMap(items => items.length ? of(items) : of(rooms).pipe(delay(260))),
+      catchError(() => of(rooms).pipe(delay(260)))
+    );
   }
 
   getFeaturedRooms() {
-    return of(rooms.slice(0, 3)).pipe(delay(260));
+    return this.getRooms().pipe(map(items => items.slice(0, 3)));
   }
 
   searchRooms(query: BookingSearchQuery) {
-    const destination = query.destination.trim().toLowerCase();
-    const isKnownDestination = hotel.locations.some(location => location.toLowerCase() === destination);
-    const availableRooms = isKnownDestination
-      ? rooms.filter(roomType => roomType.maxGuests >= Math.ceil(query.guests / Math.max(1, query.rooms)))
-      : [];
-
-    return of(availableRooms).pipe(delay(320));
+    return this.loadAvailableApiRooms(query).pipe(
+      switchMap(items => items.length ? of(items) : this.loadLocalSearchRooms(query)),
+      catchError(() => this.loadLocalSearchRooms(query))
+    );
   }
 
   getRoom(roomId: string) {
-    return of(rooms.find(roomType => roomType.roomTypeId === roomId || roomType.slug === roomId) ?? null).pipe(delay(220));
+    return this.getRooms().pipe(
+      map(items => items.find(roomType => roomType.roomTypeId === roomId || roomType.slug === roomId) ?? null),
+      catchError(() => of(rooms.find(roomType => roomType.roomTypeId === roomId || roomType.slug === roomId) ?? null).pipe(delay(220)))
+    );
   }
 
   getDiningVenues() {
@@ -345,21 +374,34 @@ export class LuxuryHotelService {
   createDraft(roomType: Room, search: Partial<BookingSearchQuery> = {}): BookingDraft {
     const query = { ...this.getDefaultSearch(), ...search };
     return {
-      hotelId: hotel.id,
-      hotelName: `${hotel.name}, ${hotel.city}`,
+      hotelId: roomType.hotelId || hotel.id,
+      hotelName: roomType.hotelName ?? `${hotel.name}, ${hotel.city}`,
       roomTypeId: roomType.roomTypeId,
       roomTypeName: roomType.name,
+      ratePlanId: roomType.ratePlanId,
+      ratePlanName: roomType.ratePlanName,
       checkIn: query.checkIn,
       checkOut: query.checkOut,
       guestCount: query.guests,
       rooms: query.rooms,
       children: 0,
       basePricePerNight: roomType.basePricePerNight,
-      hotelImageUrl: hotel.heroImageUrl,
+      baseRate: roomType.baseRate,
+      tax: roomType.tax,
+      discount: roomType.discount,
+      totalAmount: roomType.totalAmount,
+      currencyCode: roomType.currencyCode,
+      availabilityOptionId: roomType.availabilityOptionId,
+      quoteId: roomType.quoteId,
+      roomCharges: roomType.roomCharges,
+      advanceRequiredAmount: roomType.advanceRequiredAmount,
+      balanceAmount: roomType.balanceAmount,
+      hotelImageUrl: roomType.hotelImageUrl ?? hotel.heroImageUrl,
       roomImageUrl: roomType.imageUrls[0],
-      location: hotel.location,
+      location: roomType.hotelLocation ?? hotel.location,
       promoCode: query.promoCode,
-      cancellationPolicySummary: roomType.policies[0],
+      cancellationPolicySummary: roomType.cancellationPolicySummary ?? roomType.policies[0],
+      noShowPolicySummary: roomType.noShowPolicySummary,
     };
   }
 
@@ -370,11 +412,51 @@ export class LuxuryHotelService {
     selectedAddOns: BookingAddOn[],
     promoCode: string
   ) {
+    if (draft.ratePlanId) {
+      return this.customerApi.createBooking({
+        hotelId: draft.hotelId,
+        roomTypeId: draft.roomTypeId,
+        ratePlanId: draft.ratePlanId,
+        availabilityOptionId: draft.availabilityOptionId,
+        quoteToken: draft.quoteId,
+        checkInDate: draft.checkIn,
+        checkoutDate: draft.checkOut,
+        adults: Math.max(1, draft.guestCount - (draft.children ?? 0)),
+        children: draft.children ?? 0,
+        infants: 0,
+        rooms: draft.rooms ?? 1,
+        extraBeds: draft.extraBeds ?? 0,
+        promoCode: promoCode || draft.promoCode || null,
+        paymentOption: paymentMethod === 'Pay at hotel' ? 'PayAtHotel' : 'PayNow',
+        guest: {
+          firstName: guest.firstName,
+          lastName: guest.lastName,
+          email: guest.email,
+          mobileNumber: guest.phone,
+        },
+        specialRequests: guest.specialRequests,
+        sendEmail: true,
+      }).pipe(
+        map(response => mapApiBooking(response, draft, guest, paymentMethod, selectedAddOns)),
+        catchError(() => of(this.createLocalBooking(draft, guest, paymentMethod, selectedAddOns, promoCode)).pipe(delay(520)))
+      );
+    }
+
+    return of(this.createLocalBooking(draft, guest, paymentMethod, selectedAddOns, promoCode)).pipe(delay(520));
+  }
+
+  private createLocalBooking(
+    draft: BookingDraft,
+    guest: Guest,
+    paymentMethod: string,
+    selectedAddOns: BookingAddOn[],
+    promoCode: string
+  ) {
     const price = this.calculatePrice(draft, selectedAddOns, promoCode);
-    const bookingId = `SNS-${Math.floor(100000 + Math.random() * 899999)}`;
+    const bookingId = `SDA-${Math.floor(100000 + Math.random() * 899999)}`;
     const booking: Booking = {
       bookingId,
-      bookingReference: `${hotel.shortName.toUpperCase().replace(/[^A-Z]/g, '')}-${bookingId.replace('SNS-', '')}`,
+      bookingReference: `${hotel.shortName.toUpperCase().replace(/[^A-Z]/g, '')}-${bookingId.replace('SDA-', '')}`,
       hotelName: draft.hotelName,
       roomId: draft.roomTypeId,
       roomName: draft.roomTypeName,
@@ -397,7 +479,7 @@ export class LuxuryHotelService {
     };
 
     this.bookings.unshift(booking);
-    return of(booking).pipe(delay(520));
+    return booking;
   }
 
   getBooking(id: string) {
@@ -426,6 +508,219 @@ export class LuxuryHotelService {
       totalAmount,
     };
   }
+
+  private loadApiRooms(query: BookingSearchQuery) {
+    return this.customerApi.searchHotels({
+      destination: query.destination,
+      checkInDate: query.checkIn,
+      checkoutDate: query.checkOut,
+      adults: Math.max(1, query.guests),
+      rooms: query.rooms,
+      page: 1,
+      pageSize: 1,
+    }).pipe(
+      switchMap(result => {
+        const firstHotel = result.items[0];
+        return firstHotel ? this.customerApi.getHotel(firstHotel.hotelId) : of(null);
+      }),
+      map(detail => detail ? detail.roomTypes.map(roomType => mapApiRoom(detail, roomType)) : [])
+    );
+  }
+
+  private loadAvailableApiRooms(query: BookingSearchQuery) {
+    return this.resolvePublicHotel(query).pipe(
+      switchMap(firstHotel => {
+        if (!firstHotel) return of([] as Room[]);
+        return this.customerApi.searchAvailability({
+          hotelId: firstHotel.hotelId,
+          checkInDate: query.checkIn,
+          checkoutDate: query.checkOut,
+          adults: Math.max(1, query.guests),
+          children: 0,
+          rooms: Math.max(1, query.rooms),
+          promoCode: query.promoCode || null,
+        }).pipe(
+          switchMap(response => {
+            if (!response.options.length) return of([] as Room[]);
+            return this.customerApi.getHotel(firstHotel.hotelId).pipe(
+              catchError(() => of(localPublicHotelDetail(firstHotel))),
+              map(detail => response.options.map(option => mapAvailabilityRoom(detail, option)))
+            );
+          })
+        );
+      })
+    );
+  }
+
+  private resolvePublicHotel(query: BookingSearchQuery) {
+    const localHotel = localPublicHotelForDestination(query.destination);
+    return this.customerApi.searchHotels({
+      destination: query.destination,
+      checkInDate: query.checkIn,
+      checkoutDate: query.checkOut,
+      adults: Math.max(1, query.guests),
+      rooms: Math.max(1, query.rooms),
+      page: 1,
+      pageSize: 1,
+    }).pipe(
+      map(result => result.items?.[0] ?? localHotel),
+      catchError(() => of(localHotel))
+    );
+  }
+
+  private loadLocalSearchRooms(query: BookingSearchQuery) {
+    const destination = query.destination.trim().toLowerCase();
+    const isKnownDestination = hotel.locations.some(location => location.toLowerCase() === destination);
+    const guestsPerRoom = Math.ceil(query.guests / Math.max(1, query.rooms));
+    const availableRooms = isKnownDestination
+      ? rooms.filter(roomType => roomType.maxGuests >= guestsPerRoom)
+      : [];
+
+    return of(availableRooms);
+  }
+}
+
+function mapApiRoom(detail: PublicHotelDetail, roomType: PublicRoomType): Room {
+  const ratePlan = roomType.ratePlans[0];
+  const imageUrls = roomType.imageUrls.length > 0 ? roomType.imageUrls : roomGallery;
+  const cityState = [detail.city, detail.state].filter(Boolean).join(', ');
+  return {
+    roomTypeId: roomType.roomTypeId,
+    hotelId: detail.hotelId,
+    hotelName: detail.hotelName,
+    hotelLocation: cityState || detail.city || hotel.location,
+    hotelImageUrl: detail.imageUrls[0] ?? hotel.heroImageUrl,
+    slug: roomType.roomTypeId,
+    name: roomType.roomTypeName,
+    description: roomType.description ?? `${roomType.roomTypeName} at ${detail.hotelName}`,
+    maxGuests: roomType.maxOccupancy || roomType.maxAdults || 2,
+    basePricePerNight: roomType.baseRate,
+    imageUrls,
+    isActive: true,
+    ratePlanId: ratePlan?.ratePlanId,
+    ratePlanName: ratePlan?.ratePlanName,
+    sizeSqFt: 320,
+    bedType: 'Hotel-selected bedding',
+    availableRooms: roomType.availableRooms,
+    features: roomType.amenities,
+    refundable: ratePlan?.isRefundable ?? true,
+    breakfastIncluded: roomType.amenities.some(item => item.toLowerCase().includes('breakfast')),
+    longDescription: roomType.description ?? `${roomType.roomTypeName} with customer-safe rates and booking policies.`,
+    capacityLabel: `Up to ${roomType.maxOccupancy || roomType.maxAdults || 2} guests`,
+    policies: [
+      ratePlan?.cancellationPolicy?.summary || 'Cancellation rules are shown during booking.',
+      ratePlan?.payAtHotelAllowed ? 'Pay at hotel available on this rate.' : 'Online payment may be required.',
+      `Check-in from ${detail.checkInTime} and check-out by ${detail.checkOutTime}.`,
+    ],
+    gallery: imageUrls,
+  };
+}
+
+function localPublicHotelForDestination(destination: string): PublicHotelSummary | null {
+  return publicWebsiteHotelByDestination[normalizeKey(destination)] ?? null;
+}
+
+function localPublicHotelDetail(summary: PublicHotelSummary): PublicHotelDetail {
+  return {
+    ...summary,
+    address: {
+      addressLine1: hotel.address,
+      city: summary.city,
+      state: summary.state,
+      country: summary.country,
+      postalCode: '400049',
+    },
+    checkInTime: '14:00',
+    checkOutTime: '11:00',
+    roomTypes: [],
+    policies: [
+      'Pay at hotel available on eligible rates.',
+      'Government-issued ID is required at check-in.',
+    ],
+  };
+}
+
+function mapAvailabilityRoom(detail: PublicHotelDetail, option: CustomerAvailabilityOption): Room {
+  const sourceRoom = detail.roomTypes.find(roomType => roomType.roomTypeId === option.roomTypeId);
+  const localRoom = rooms.find(roomType =>
+    normalizeKey(roomType.roomTypeId) === normalizeKey(option.roomTypeId) ||
+    normalizeKey(roomType.name) === normalizeKey(option.roomTypeName)
+  );
+  const baseRoom = sourceRoom
+    ? mapApiRoom(detail, sourceRoom)
+    : {
+        ...(localRoom ?? rooms[0]),
+        hotelId: option.hotelId,
+        hotelName: detail.hotelName,
+      };
+  const basePricePerNight = nightlyRoomRate(option.roomCharges, option.nights, option.rooms) || baseRoom.basePricePerNight;
+  const policyLines = [
+    option.cancellationPolicy?.summary || baseRoom.policies[0],
+    option.advanceRequiredAmount > 0
+      ? `Advance required: ${option.currencyCode} ${option.advanceRequiredAmount}.`
+      : 'No advance required before arrival.',
+    option.noShowPolicy?.summary || baseRoom.policies[2],
+  ].filter((line): line is string => Boolean(line));
+
+  return {
+    ...baseRoom,
+    hotelId: option.hotelId,
+    hotelName: detail.hotelName,
+    roomTypeId: option.roomTypeId,
+    slug: option.roomTypeId,
+    name: option.roomTypeName || baseRoom.name,
+    ratePlanId: option.ratePlanId,
+    ratePlanName: option.ratePlanName,
+    availabilityOptionId: option.optionId,
+    quoteId: option.quoteId,
+    availableRooms: option.availableRooms,
+    basePricePerNight,
+    baseRate: option.roomCharges,
+    roomCharges: option.roomCharges,
+    tax: option.taxAmount,
+    discount: option.discountAmount,
+    totalAmount: option.grandTotalAmount,
+    currencyCode: option.currencyCode,
+    advanceRequiredAmount: option.advanceRequiredAmount,
+    balanceAmount: option.balanceAmount,
+    cancellationPolicySummary: option.cancellationPolicy?.summary,
+    noShowPolicySummary: option.noShowPolicy?.summary,
+    refundable: option.cancellationPolicy?.refundAllowed ?? baseRoom.refundable,
+    policies: policyLines,
+  };
+}
+
+function mapApiBooking(
+  response: CustomerBookingResponse,
+  draft: BookingDraft,
+  guest: Guest,
+  paymentMethod: string,
+  selectedAddOns: BookingAddOn[]
+): Booking {
+  const total = response.grandTotalAmount ?? draft.totalAmount ?? 0;
+  return {
+    bookingId: response.bookingId,
+    bookingReference: response.bookingNumber,
+    hotelName: draft.hotelName,
+    roomId: draft.roomTypeId,
+    roomName: draft.roomTypeName,
+    roomImageUrl: draft.roomImageUrl ?? '',
+    checkIn: response.checkInDate ?? draft.checkIn,
+    checkOut: response.checkoutDate ?? draft.checkOut,
+    nights: draft.checkIn && draft.checkOut ? nightsBetween(draft.checkIn, draft.checkOut) : 1,
+    guests: draft.guestCount,
+    rooms: draft.rooms ?? 1,
+    guest,
+    addOns: selectedAddOns,
+    paymentMethod,
+    baseAmount: draft.roomCharges ?? draft.basePricePerNight,
+    discountAmount: draft.discount ?? 0,
+    taxAmount: draft.tax ?? 0,
+    serviceFee: 0,
+    totalAmount: total,
+    status: 'Confirmed',
+    createdAt: toDateInput(new Date()),
+  };
 }
 
 function amenity(id: string, label: string, description: string, icon: string): Amenity {
@@ -487,6 +782,15 @@ function promoDiscount(code: string, baseAmount: number) {
   if (normalized === 'SUNSET10') return Math.round(baseAmount * 0.1);
   if (normalized === 'WEDDING15' && baseAmount >= 30000) return Math.round(baseAmount * 0.15);
   return 0;
+}
+
+function nightlyRoomRate(roomCharges: number, nights: number, roomCount: number) {
+  const divisor = Math.max(1, nights) * Math.max(1, roomCount);
+  return Math.round(Number(roomCharges || 0) / divisor);
+}
+
+function normalizeKey(value: string) {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
 function nightsBetween(checkIn: string, checkOut: string) {

@@ -2,6 +2,7 @@ import {
   buildAdminOperationMenus,
   buildCommunicationMenu,
   buildMastersSetupMenu,
+  buildSettingsMenu,
   filterMenuByAccess,
   findActiveMenuGroup,
   findActiveMenuItem,
@@ -17,7 +18,6 @@ const EXPECTED_GROUP_LABELS = [
   'Guest & Customer',
   'Source & Channels',
   'Billing & Promotions',
-  'Menu Settings',
 ];
 
 const EXPECTED_ITEM_LABELS = [
@@ -44,7 +44,6 @@ const EXPECTED_ITEM_LABELS = [
   'Travel Agents / OTA',
   'Payment Methods',
   'Promo Codes / Discounts',
-  'Theme Master',
 ];
 
 const EXPECTED_ITEM_IDS = [
@@ -71,11 +70,33 @@ const EXPECTED_ITEM_IDS = [
   'travel-agents-ota',
   'payment-methods',
   'promo-codes-discounts',
-  'theme-master',
 ];
 
-const EXPECTED_COMMUNICATION_ITEM_LABELS = ['Notification Templates', 'Notification Queue', 'Notification Logs'];
-const EXPECTED_COMMUNICATION_ITEM_IDS = ['notification-templates', 'notification-queue', 'notification-logs'];
+const EXPECTED_SETTINGS_ITEM_LABELS = ['Theme Master'];
+const EXPECTED_SETTINGS_ITEM_IDS = ['theme-master'];
+
+const EXPECTED_COMMUNICATION_ITEM_LABELS = [
+  'Dashboard',
+  'Templates',
+  'Reminders',
+  'In-app Notifications',
+  'Queue',
+  'Logs',
+  'Manual Send',
+  'Provider Settings',
+  'Rules',
+];
+const EXPECTED_COMMUNICATION_ITEM_IDS = [
+  'communication-dashboard',
+  'notification-templates',
+  'notification-reminders',
+  'in-app-notifications',
+  'notification-queue',
+  'notification-logs',
+  'manual-send',
+  'provider-settings',
+  'notification-rules',
+];
 
 const EXPECTED_OPERATION_MENU_LABELS = ['Dashboard', 'Front Office', 'Billing & Payments', 'Housekeeping & Maintenance', 'Reports'];
 
@@ -138,15 +159,15 @@ describe('masters setup menu catalog', () => {
     expect(menu.label).toBe('Masters / Setup');
     expect(menu.id).toBe('masters-setup');
     expect(menu.children?.map(group => group.label)).toEqual(EXPECTED_GROUP_LABELS);
-    expect(menu.children?.map(group => group.sequence)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(menu.children?.map(group => group.sequence)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
-  it('contains exactly 24 revised items with global sequences 1 through 24', () => {
+  it('contains exactly 23 revised items with global sequences 1 through 23', () => {
     const items = flattenMenuItems(buildMastersSetupMenu('admin'));
 
-    expect(items).toHaveLength(24);
+    expect(items).toHaveLength(23);
     expect(items.map(item => item.sequence).sort((left, right) => left - right)).toEqual(
-      Array.from({ length: 24 }, (_, index) => index + 1)
+      Array.from({ length: 23 }, (_, index) => index + 1)
     );
     expect(items.map(item => item.label)).toEqual(EXPECTED_ITEM_LABELS);
     expect(items.map(item => item.id)).toEqual(EXPECTED_ITEM_IDS);
@@ -157,10 +178,25 @@ describe('masters setup menu catalog', () => {
     const ids = new Set(nodes.map(node => node.id));
     const accessScopes = new Set(nodes.map(node => node.accessScope));
 
-    expect(nodes).toHaveLength(32);
+    expect(nodes).toHaveLength(30);
     expect(ids.size).toBe(nodes.length);
     expect(accessScopes.size).toBe(nodes.length);
     expect(nodes.every(node => Boolean(node.id && node.label && node.accessScope))).toBe(true);
+  });
+
+  it('keeps Theme Master directly under the Settings menu', () => {
+    const menu = buildSettingsMenu('admin');
+    const items = flattenMenuItems(menu);
+
+    expect(menu.label).toBe('Settings');
+    expect(menu.id).toBe('settings');
+    expect(menu.iconClass).toBe('settings');
+    expect(menu.accessScope).toBe('menu.settings');
+    expect(menu.children?.map(item => item.label)).toEqual(EXPECTED_SETTINGS_ITEM_LABELS);
+    expect(menu.children?.every(item => item.level === 'item')).toBe(true);
+    expect(items.map(item => item.label)).toEqual(EXPECTED_SETTINGS_ITEM_LABELS);
+    expect(items.map(item => item.id)).toEqual(EXPECTED_SETTINGS_ITEM_IDS);
+    expect(items.map(item => item.accessScope)).toEqual(['menu.settings.theme-master']);
   });
 
   it('maps available Admin and Owner routes with their route prefixes', () => {
@@ -239,23 +275,32 @@ describe('masters setup menu catalog', () => {
     expect(buildCommunicationMenu('admin').label).toBe('Communication');
     expect(adminItems.map(item => item.label)).toEqual(EXPECTED_COMMUNICATION_ITEM_LABELS);
     expect(adminItems.map(item => item.id)).toEqual(EXPECTED_COMMUNICATION_ITEM_IDS);
+    expect(adminItems.find(item => item.id === 'communication-dashboard')?.route).toBe(
+      '/admin/property/communication/dashboard'
+    );
     expect(adminItems.find(item => item.id === 'notification-templates')?.route).toBe(
-      '/admin/property/communication/notification-templates'
+      '/admin/property/communication/templates'
+    );
+    expect(adminItems.find(item => item.id === 'notification-reminders')?.route).toBe(
+      '/admin/property/communication/reminders'
+    );
+    expect(adminItems.find(item => item.id === 'in-app-notifications')?.route).toBe(
+      '/admin/property/communication/in-app-notifications'
     );
     expect(ownerItems.find(item => item.id === 'notification-templates')?.route).toBe(
-      '/owner/property/communication/notification-templates'
+      '/owner/property/communication/templates'
     );
     expect(ownerItems.find(item => item.id === 'notification-queue')?.route).toBe(
-      '/owner/property/communication/notification-queue'
+      '/owner/property/communication/queue'
     );
     expect(ownerItems.find(item => item.id === 'notification-logs')?.route).toBe(
-      '/owner/property/communication/notification-logs'
+      '/owner/property/communication/logs'
     );
   });
 
-  it('maps the available Menu Settings routes after Theme Master is implemented', () => {
-    const adminItems = flattenMenuItems(buildMastersSetupMenu('admin'));
-    const ownerItems = flattenMenuItems(buildMastersSetupMenu('owner'));
+  it('maps the available Settings routes after Theme Master is implemented', () => {
+    const adminItems = flattenMenuItems(buildSettingsMenu('admin'));
+    const ownerItems = flattenMenuItems(buildSettingsMenu('owner'));
 
     expect(adminItems.find(item => item.id === 'theme-master')?.route).toBe('/admin/property/theme-master/themes');
     expect(ownerItems.find(item => item.id === 'theme-master')?.route).toBe('/owner/property/theme-master/themes');
@@ -270,17 +315,24 @@ describe('masters setup menu catalog', () => {
     expect(findActiveMenuGroup(menu, '/admin/property/source-channels/booking-sources')?.id).toBe('source-channels');
     expect(findActiveMenuItem(menu, '/admin/property/billing-promotions/payment-methods')?.id).toBe('payment-methods');
     expect(findActiveMenuGroup(menu, '/admin/property/billing-promotions/payment-methods')?.id).toBe('billing-promotions');
+    expect(findActiveMenuItem(menu, '/admin/property/theme-master/themes')).toBeUndefined();
+    expect(findActiveMenuGroup(menu, '/admin/property/theme-master/themes')).toBeUndefined();
+  });
+
+  it('finds the active Settings item from direct routes', () => {
+    const menu = buildSettingsMenu('admin');
+
     expect(findActiveMenuItem(menu, '/admin/property/theme-master/themes')?.id).toBe('theme-master');
-    expect(findActiveMenuGroup(menu, '/admin/property/theme-master/themes')?.id).toBe('menu-settings');
+    expect(findActiveMenuGroup(menu, '/admin/property/theme-master/themes')).toBeUndefined();
   });
 
   it('finds active Communication items from direct routes', () => {
     const menu = buildCommunicationMenu('admin');
 
-    expect(findActiveMenuItem(menu, '/admin/property/communication/notification-templates')?.id).toBe('notification-templates');
-    expect(findActiveMenuItem(menu, '/admin/property/communication/notification-queue')?.id).toBe('notification-queue');
-    expect(findActiveMenuItem(menu, '/admin/property/communication/notification-logs')?.id).toBe('notification-logs');
-    expect(findActiveMenuGroup(menu, '/admin/property/communication/notification-templates')).toBeUndefined();
+    expect(findActiveMenuItem(menu, '/admin/property/communication/templates')?.id).toBe('notification-templates');
+    expect(findActiveMenuItem(menu, '/admin/property/communication/queue')?.id).toBe('notification-queue');
+    expect(findActiveMenuItem(menu, '/admin/property/communication/logs')?.id).toBe('notification-logs');
+    expect(findActiveMenuGroup(menu, '/admin/property/communication/templates')).toBeUndefined();
   });
 
   it('uses active match routes for the consolidated Hotel Settings item', () => {

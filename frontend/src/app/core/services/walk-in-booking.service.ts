@@ -54,6 +54,7 @@ function normalizeAvailability(request: WalkInAvailabilityRequest): WalkInAvaila
     adults: Number(request.adults || 1),
     children: Number(request.children || 0),
     infants: Number(request.infants || 0),
+    ratePlanId: request.ratePlanId || null,
   };
 }
 

@@ -1,21 +1,22 @@
 import { Component } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 
 @Component({
   selector: 'app-amenities-master-shell',
   standalone: true,
-  imports: [RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, TranslatePipe],
   template: `
     <section class="mainTable-right amenities-master-surface">
       <section class="legacy-client-title-row amenities-master-title-row">
-        <h3>AMENITIES MASTER</h3>
-        <span>Manage amenity categories, master amenities, and assignment setup.</span>
+        <h3>{{ 'amenitiesMaster.title' | t }}</h3>
+        <span>{{ 'amenitiesMaster.description' | t }}</span>
       </section>
 
       <section class="legacy-client-panel amenities-master-panel">
         <nav class="amenities-master-tabs" aria-label="Amenities Master">
           @for (item of navItems; track item.path) {
-            <a [routerLink]="item.path" routerLinkActive="active">{{ item.label }}</a>
+            <a [routerLink]="item.path" routerLinkActive="active">{{ item.labelKey | t }}</a>
           }
         </nav>
 
@@ -29,10 +30,10 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 })
 export class AmenitiesMasterShellComponent {
   readonly navItems = [
-    { path: 'categories', label: 'Amenity Categories' },
-    { path: 'amenities', label: 'Amenities' },
-    { path: 'hotel-amenities', label: 'Hotel Amenities' },
-    { path: 'room-type-amenities', label: 'Room Type Amenities' },
-    { path: 'room-amenities', label: 'Room Amenities' },
+    { path: 'categories', labelKey: 'amenitiesMaster.categories' },
+    { path: 'amenities', labelKey: 'amenitiesMaster.amenities' },
+    { path: 'hotel-amenities', labelKey: 'amenitiesMaster.hotelAmenities' },
+    { path: 'room-type-amenities', labelKey: 'amenitiesMaster.roomTypeAmenities' },
+    { path: 'room-amenities', labelKey: 'amenitiesMaster.roomAmenities' },
   ];
 }

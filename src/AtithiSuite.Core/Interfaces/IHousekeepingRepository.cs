@@ -16,6 +16,7 @@ public interface IHousekeepingRepository
 public sealed class HousekeepingDashboardCommand
 {
     public Guid HotelId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
     public int? BuildingId { get; set; }
     public int? FloorId { get; set; }
     public Guid? RoomTypeId { get; set; }
@@ -71,6 +72,7 @@ public sealed class HousekeepingDashboardRoomResult
 public sealed class HousekeepingTaskListCommand
 {
     public Guid HotelId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
     public DateOnly? TaskDate { get; set; }
     public string? TaskType { get; set; }
     public string? TaskStatus { get; set; }
@@ -93,6 +95,7 @@ public sealed class HousekeepingTaskListResult
 public sealed class CreateHousekeepingTaskCommand
 {
     public Guid HotelId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
     public Guid RoomId { get; set; }
     public Guid? BookingId { get; set; }
     public Guid? CheckOutRecordId { get; set; }
@@ -108,6 +111,7 @@ public sealed class CreateHousekeepingTaskCommand
 public sealed class AssignHousekeepingTaskCommand
 {
     public Guid TaskId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
     public Guid AssignedTo { get; set; }
     public byte[]? TaskRowVersion { get; set; }
     public Guid ActorUserId { get; set; }
@@ -117,6 +121,7 @@ public sealed class AssignHousekeepingTaskCommand
 public class HousekeepingTaskActionCommand
 {
     public Guid TaskId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
     public byte[]? TaskRowVersion { get; set; }
     public Guid ActorUserId { get; set; }
     public string? Remarks { get; set; }

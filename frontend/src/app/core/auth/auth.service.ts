@@ -2,7 +2,18 @@ import { Injectable, inject, signal, computed } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { tap } from 'rxjs/operators';
-import type { AuthState, LoginRequest, RegisterRequest, AuthResponse } from '../models/auth.model';
+import type {
+  AuthState,
+  LoginRequest,
+  RegisterRequest,
+  AuthResponse,
+  AuthUser,
+  CustomerOtpRequest,
+  CustomerOtpResponse,
+  CustomerOtpVerifyRequest,
+  MeResponse,
+  RefreshTokenResponse,
+} from '../models/auth.model';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -11,13 +22,13 @@ export class AuthService {
 
   readonly currentUser = signal<AuthState | null>(null);
   readonly isAuthenticated = computed(() => this.currentUser() !== null);
-  readonly isOwner = computed(() => this.currentUser()?.role === 'Owner');
-  readonly isAdmin = computed(() => this.currentUser()?.role === 'Admin');
-  readonly isCustomer = computed(() => this.currentUser()?.role === 'Customer');
+  readonly isOwner = computed(() => this.hasPortalRole('Owner'));
+  readonly isAdmin = computed(() => this.hasPortalRole('Admin'));
+  readonly isCustomer = computed(() => this.currentUser()?.userType === 'Customer' || this.hasRoleCode('CUSTOMER'));
   readonly accessToken = computed(() => this.currentUser()?.accessToken ?? null);
 
   login(body: LoginRequest) {
-    return this.http.post<AuthResponse>('/api/auth/login', body).pipe(
+    return this.http.post<AuthResponse>('/api/v1/auth/staff/login', body, { withCredentials: true }).pipe(
       tap(res => this.currentUser.set(this.toAuthState(res)))
     );
   }
@@ -27,13 +38,15 @@ export class AuthService {
   }
 
   refresh() {
-    return this.http.post<{ accessToken: string }>('/api/auth/refresh', {}, { withCredentials: true }).pipe(
-      tap(res => this.currentUser.update(u => u ? { ...u, accessToken: res.accessToken } : null))
+    const endpoint = this.isCustomer() ? '/api/v1/customer/auth/refresh' : '/api/v1/auth/staff/refresh';
+    return this.http.post<RefreshTokenResponse>(endpoint, {}, { withCredentials: true }).pipe(
+      tap(res => this.currentUser.update(u => this.mergeAuthState(u, res)))
     );
   }
 
   logout() {
-    return this.http.post<void>('/api/auth/logout', {}).pipe(
+    const endpoint = this.isCustomer() ? '/api/v1/customer/auth/logout' : '/api/v1/auth/staff/logout';
+    return this.http.post<void>(endpoint, {}, { withCredentials: true }).pipe(
       tap(() => {
         this.currentUser.set(null);
         this.router.navigate(['/']);
@@ -41,33 +54,144 @@ export class AuthService {
     );
   }
 
-  defaultAuthenticatedUrl() {
-    const role = this.currentUser()?.role;
+  loadMe() {
+    const endpoint = this.isCustomer() ? '/api/v1/customer/me' : '/api/v1/auth/me';
+    return this.http.get<MeResponse>(endpoint).pipe(
+      tap(res => this.currentUser.update(current => {
+        if (!current) return current;
+        return this.toAuthState({ accessToken: current.accessToken, user: this.mergeMeUser(res) });
+      }))
+    );
+  }
 
-    if (role === 'Admin') return '/admin/overview';
-    if (role === 'Owner') return '/owner/dashboard';
-    if (role === 'Customer') return '/bookings/my';
+  requestCustomerOtp(body: CustomerOtpRequest) {
+    return this.http.post<CustomerOtpResponse>('/api/v1/customer/auth/request-otp', body);
+  }
+
+  verifyCustomerOtp(body: CustomerOtpVerifyRequest) {
+    return this.http.post<AuthResponse>('/api/v1/customer/auth/verify-otp', body, { withCredentials: true }).pipe(
+      tap(res => this.currentUser.set(this.toAuthState(res)))
+    );
+  }
+
+  defaultAuthenticatedUrl() {
+    const user = this.currentUser();
+
+    if (!user) return '/';
+    if (this.hasPortalRole('Owner')) return '/owner/dashboard';
+    if (this.hasPortalRole('Admin')) return '/admin/overview';
+    if (this.isCustomer()) return '/bookings/my';
 
     return '/';
   }
 
+  hasPermission(permission: string) {
+    const normalized = permission.trim().toLowerCase();
+    if (!normalized) return true;
+
+    return this.currentUser()?.permissions.some(item => item.toLowerCase() === normalized) ?? false;
+  }
+
+  hasAnyPermission(permissions: string | readonly string[]) {
+    const values = Array.isArray(permissions) ? permissions : [permissions];
+    if (values.length === 0) return true;
+    return values.some(permission => this.hasPermission(permission));
+  }
+
+  hasRoleCode(roleCode: string) {
+    const normalized = roleCode.trim().toUpperCase();
+    return this.currentUser()?.roleCodes.some(item => item.toUpperCase() === normalized) ?? false;
+  }
+
+  hasPortalRole(requiredRole: 'Owner' | 'Admin') {
+    const user = this.currentUser();
+    if (!user) return false;
+
+    if (requiredRole === 'Owner') {
+      return user.role === 'Owner' || this.hasRoleCode('OWNER') || user.userType === 'Owner';
+    }
+
+    const adminUserTypes = ['SuperAdmin', 'HotelAdmin', 'Manager', 'Staff', 'ApiClient'];
+    const adminRoleCodes = [
+      'SUPER_ADMIN',
+      'HOTEL_ADMIN',
+      'GENERAL_MANAGER',
+      'FRONT_DESK',
+      'RESERVATION_STAFF',
+      'ACCOUNTANT',
+      'HOUSEKEEPING_SUPERVISOR',
+      'HOUSEKEEPING_STAFF',
+      'MAINTENANCE_SUPERVISOR',
+      'MAINTENANCE_STAFF',
+      'STAFF',
+    ];
+
+    return user.role === 'Admin' ||
+      this.hasRoleCode('OWNER') ||
+      user.userType === 'Owner' ||
+      user.roles.some(role => role === 'Admin' || role.endsWith('Manager') || role.includes('Staff')) ||
+      adminUserTypes.includes(user.userType) ||
+      user.roleCodes.some(code => adminRoleCodes.includes(code));
+  }
+
+  canAccessHotel(hotelId: string) {
+    return this.currentUser()?.hotels.some(hotel => hotel.hotelId === hotelId && hotel.canAccessHotel) ?? false;
+  }
+
   private toAuthState(res: AuthResponse): AuthState {
-    const role = this.pickPrimaryRole(res.user.roles);
-    const name = [res.user.firstName, res.user.lastName].filter(Boolean).join(' ');
+    const user = res.user;
+    const roles = user.roles ?? [];
+    const roleCodes = user.roleCodes ?? [];
+    const permissions = user.permissions ?? [];
+    const hotels = user.hotels ?? [];
+    const menus = user.menus ?? [];
+    const role = this.pickPrimaryRole(user);
+    const name = user.fullName || [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email || user.mobileNumber || 'User';
+    const primaryHotel = hotels.find(hotel => hotel.isPrimaryHotel && hotel.canAccessHotel) ?? hotels.find(hotel => hotel.canAccessHotel);
 
     return {
-      userId: res.user.userId,
-      email: res.user.email,
-      name: name || res.user.email,
+      userId: user.userId,
+      email: user.email,
+      name,
       role,
+      roles,
+      roleCodes,
+      userType: user.userType ?? role,
+      permissions,
+      hotels,
+      menus,
+      selectedHotelId: primaryHotel?.hotelId,
       accessToken: res.accessToken,
     };
   }
 
-  private pickPrimaryRole(roles: AuthResponse['user']['roles']): AuthState['role'] {
-    if (roles.includes('Admin')) return 'Admin';
-    if (roles.includes('Owner')) return 'Owner';
+  private mergeAuthState(current: AuthState | null, res: RefreshTokenResponse) {
+    if (res.user) {
+      return this.toAuthState({ accessToken: res.accessToken, user: res.user });
+    }
 
-    return 'Customer';
+    return current ? { ...current, accessToken: res.accessToken } : null;
+  }
+
+  private mergeMeUser(res: MeResponse): AuthUser {
+    return {
+      ...res.user,
+      roles: res.user.roles ?? res.roles ?? [],
+      permissions: res.user.permissions ?? res.permissions ?? [],
+      hotels: res.user.hotels ?? res.hotels ?? [],
+      menus: res.user.menus ?? res.menus ?? [],
+    };
+  }
+
+  private pickPrimaryRole(user: AuthUser): string {
+    const roles = user.roles ?? [];
+    const roleCodes = user.roleCodes ?? [];
+    if (roles.includes('Admin') || roleCodes.includes('SUPER_ADMIN')) return 'Admin';
+    if (roles.includes('Owner') || roleCodes.includes('OWNER')) return 'Owner';
+    if (user.userType === 'Customer' || roles.includes('Customer') || roleCodes.includes('CUSTOMER')) return 'Customer';
+    if (['SuperAdmin', 'HotelAdmin', 'Manager', 'Staff', 'ApiClient'].includes(user.userType ?? '')) return 'Admin';
+    if (roleCodes.some(code => code !== 'CUSTOMER')) return 'Admin';
+
+    return roles[0] ?? 'Customer';
   }
 }

@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import type { BookingBasicEditRequest, BookingOperationsDetail } from '../../core/models/booking-operations.model';
 import { BookingOperationsService } from '../../core/services/booking-operations.service';
+import { TranslationService } from '../../core/services/translation.service';
 
 type EditTab = 'notes' | 'customer' | 'guests' | 'stay' | 'price' | 'payment';
 
@@ -20,18 +21,18 @@ type EditTab = 'notes' | 'customer' | 'guests' | 'stay' | 'price' | 'payment';
       } @else if (detail) {
         <header class="edit-header">
           <div>
-            <h1>Edit Booking: {{ detail.booking.bookingNumber }}</h1>
+            <h1>{{ t('frontOffice.bookingEdit.title', 'Edit Booking') }}: {{ detail.booking.bookingNumber }}</h1>
             <p>
               <span class="badge booking">{{ label(detail.booking.bookingStatus) }}</span>
-              <span class="badge payment">{{ label(detail.booking.paymentStatus) }}</span>
+              <span class="badge payment">{{ label(detail.booking.paymentStatus, 'payment') }}</span>
             </p>
           </div>
           <div class="header-actions">
-            <button type="button" class="primary-btn" (click)="saveBasic()" [disabled]="saving || !canEditBasic()">Save Changes</button>
-            <button type="button" class="secondary-btn" disabled>Recalculate Price</button>
-            <button type="button" class="secondary-btn" disabled>Check Availability</button>
-            <button type="button" class="secondary-btn" (click)="cancel()">Cancel Edit</button>
-            <button type="button" class="secondary-btn" (click)="view()">Back to View</button>
+            <button type="button" class="primary-btn" (click)="saveBasic()" [disabled]="saving || !canEditBasic()">{{ t('frontOffice.bookingEdit.saveChanges', 'Save Changes') }}</button>
+            <button type="button" class="secondary-btn" disabled>{{ t('frontOffice.common.recalculatePrice', 'Recalculate Price') }}</button>
+            <button type="button" class="secondary-btn" disabled>{{ t('frontOffice.common.checkAvailability', 'Check Availability') }}</button>
+            <button type="button" class="secondary-btn" (click)="cancel()">{{ t('frontOffice.bookingEdit.cancelEdit', 'Cancel Edit') }}</button>
+            <button type="button" class="secondary-btn" (click)="view()">{{ t('frontOffice.bookingEdit.backToView', 'Back to View') }}</button>
           </div>
         </header>
 
@@ -44,7 +45,7 @@ type EditTab = 'notes' | 'customer' | 'guests' | 'stay' | 'price' | 'payment';
 
         <nav class="tabs">
           @for (tab of tabs; track tab.key) {
-            <button type="button" [class.active]="activeTab === tab.key" (click)="activeTab = tab.key">{{ tab.label }}</button>
+            <button type="button" [class.active]="activeTab === tab.key" (click)="activeTab = tab.key">{{ tabLabel(tab) }}</button>
           }
         </nav>
 
@@ -52,46 +53,46 @@ type EditTab = 'notes' | 'customer' | 'guests' | 'stay' | 'price' | 'payment';
           @if (activeTab === 'notes') {
             <div class="form-grid">
               <label>
-                <span>Source Reference Number</span>
+                <span>{{ t('frontOffice.newReservation.sourceReferenceNumber', 'Source Reference Number') }}</span>
                 <input type="text" [(ngModel)]="basic.sourceReferenceNumber" name="sourceReferenceNumber" [disabled]="!canEditBasic()" />
               </label>
               <label>
-                <span>Expected Arrival Time</span>
+                <span>{{ t('frontOffice.common.expectedArrivalTime', 'Expected Arrival Time') }}</span>
                 <input type="time" [(ngModel)]="basic.expectedArrivalTime" name="expectedArrivalTime" [disabled]="!canEditBasic()" />
               </label>
               <label class="wide">
-                <span>Special Request</span>
+                <span>{{ t('frontOffice.common.specialRequest', 'Special Request') }}</span>
                 <textarea rows="4" [(ngModel)]="basic.specialRequest" name="specialRequest" [disabled]="!canEditBasic()"></textarea>
               </label>
               <label class="wide">
-                <span>Internal Remarks</span>
+                <span>{{ t('frontOffice.common.internalRemarks', 'Internal Remarks') }}</span>
                 <textarea rows="4" [(ngModel)]="basic.remarks" name="remarks" [disabled]="!canEditBasic()"></textarea>
               </label>
             </div>
           }
 
           @if (activeTab === 'customer') {
-            <h2>Customer</h2>
-            <p class="muted">Customer editing is reserved for the safe-edit implementation slice. Current details are readonly.</p>
+            <h2>{{ t('frontOffice.bookingEdit.tab.customer', 'Customer') }}</h2>
+            <p class="muted">{{ t('frontOffice.bookingEdit.customerReadonly', 'Customer editing is reserved for the safe-edit implementation slice. Current details are readonly.') }}</p>
             @if (detail.customer) {
               <dl>
-                <div><dt>Name</dt><dd>{{ fullName(detail.customer.firstName, detail.customer.lastName) || detail.customer.companyName || '--' }}</dd></div>
-                <div><dt>Mobile</dt><dd>{{ detail.customer.mobileNumber || '--' }}</dd></div>
-                <div><dt>Email</dt><dd>{{ detail.customer.email || '--' }}</dd></div>
-                <div><dt>Billing</dt><dd>{{ detail.customer.billingName || '--' }}</dd></div>
+                <div><dt>{{ t('frontOffice.common.name', 'Name') }}</dt><dd>{{ fullName(detail.customer.firstName, detail.customer.lastName) || detail.customer.companyName || '--' }}</dd></div>
+                <div><dt>{{ t('frontOffice.common.mobile', 'Mobile') }}</dt><dd>{{ detail.customer.mobileNumber || '--' }}</dd></div>
+                <div><dt>{{ t('frontOffice.common.email', 'Email') }}</dt><dd>{{ detail.customer.email || '--' }}</dd></div>
+                <div><dt>{{ t('frontOffice.common.billing', 'Billing') }}</dt><dd>{{ detail.customer.billingName || '--' }}</dd></div>
               </dl>
             }
           }
 
           @if (activeTab === 'guests') {
-            <h2>Guests</h2>
-            <p class="muted">Guest editing is reserved for the safe-edit implementation slice. Current guests are readonly.</p>
+            <h2>{{ t('frontOffice.bookingEdit.tab.guests', 'Guests') }}</h2>
+            <p class="muted">{{ t('frontOffice.bookingEdit.guestsReadonly', 'Guest editing is reserved for the safe-edit implementation slice. Current guests are readonly.') }}</p>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Name</th><th>Mobile</th><th>Primary</th><th>Identity Verified</th><th>Status</th></tr></thead>
+                <thead><tr><th>{{ t('frontOffice.common.name', 'Name') }}</th><th>{{ t('frontOffice.common.mobile', 'Mobile') }}</th><th>{{ t('frontOffice.common.primary', 'Primary') }}</th><th>{{ t('frontOffice.common.identityVerified', 'Identity Verified') }}</th><th>{{ t('frontOffice.common.status', 'Status') }}</th></tr></thead>
                 <tbody>
                   @for (guest of detail.guests; track guest.bookingGuestId) {
-                    <tr><td>{{ guest.guestName }}</td><td>{{ guest.mobileNumber || '--' }}</td><td>{{ guest.isPrimaryGuest ? 'Yes' : 'No' }}</td><td>{{ guest.identityVerified ? 'Yes' : 'No' }}</td><td>{{ guest.status }}</td></tr>
+                    <tr><td>{{ guest.guestName }}</td><td>{{ guest.mobileNumber || '--' }}</td><td>{{ yesNo(guest.isPrimaryGuest) }}</td><td>{{ yesNo(guest.identityVerified) }}</td><td>{{ guest.status }}</td></tr>
                   }
                 </tbody>
               </table>
@@ -99,33 +100,33 @@ type EditTab = 'notes' | 'customer' | 'guests' | 'stay' | 'price' | 'payment';
           }
 
           @if (activeTab === 'stay') {
-            <h2>Stay & Rooms</h2>
-            <p class="muted">Dates, room type, room count, and rate plan are readonly in MVP. Use modification quote in a later slice.</p>
+            <h2>{{ t('frontOffice.bookingEdit.tab.stay', 'Stay & Rooms') }}</h2>
+            <p class="muted">{{ t('frontOffice.bookingEdit.stayReadonly', 'Dates, room type, room count, and rate plan are readonly in MVP. Use modification quote in a later slice.') }}</p>
             <dl>
-              <div><dt>Check-in</dt><dd>{{ detail.booking.checkInDate }}</dd></div>
-              <div><dt>Checkout</dt><dd>{{ detail.booking.checkoutDate }}</dd></div>
-              <div><dt>Nights</dt><dd>{{ detail.booking.totalNights }}</dd></div>
-              <div><dt>Room Summary</dt><dd>{{ detail.booking.roomSummary }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.checkIn', 'Check-in') }}</dt><dd>{{ detail.booking.checkInDate }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.checkout', 'Checkout') }}</dt><dd>{{ detail.booking.checkoutDate }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.nights', 'Nights') }}</dt><dd>{{ detail.booking.totalNights }}</dd></div>
+              <div><dt>{{ t('frontOffice.bookingEdit.roomSummary', 'Room Summary') }}</dt><dd>{{ detail.booking.roomSummary }}</dd></div>
             </dl>
           }
 
           @if (activeTab === 'price') {
-            <h2>Price & Policy</h2>
-            <p class="muted">Financial fields are readonly. Backend recalculation is required for major modifications.</p>
+            <h2>{{ t('frontOffice.bookingEdit.tab.price', 'Price & Policy') }}</h2>
+            <p class="muted">{{ t('frontOffice.bookingEdit.priceReadonly', 'Financial fields are readonly. Backend recalculation is required for major modifications.') }}</p>
             <dl>
-              <div><dt>Grand Total</dt><dd>{{ money(detail.booking.grandTotalAmount) }}</dd></div>
-              <div><dt>Paid</dt><dd>{{ money(detail.booking.paidAmount) }}</dd></div>
-              <div><dt>Balance</dt><dd>{{ money(detail.booking.balanceAmount) }}</dd></div>
-              <div><dt>Refund Due</dt><dd>{{ money(detail.booking.refundDueAmount) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.grandTotal', 'Grand Total') }}</dt><dd>{{ money(detail.booking.grandTotalAmount) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.paid', 'Paid') }}</dt><dd>{{ money(detail.booking.paidAmount) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.balance', 'Balance') }}</dt><dd>{{ money(detail.booking.balanceAmount) }}</dd></div>
+              <div><dt>{{ t('frontOffice.noShowPending.refundDue', 'Refund Due') }}</dt><dd>{{ money(detail.booking.refundDueAmount) }}</dd></div>
             </dl>
           }
 
           @if (activeTab === 'payment') {
-            <h2>Payment Option</h2>
-            <p class="muted">Payment collection and refund actions are outside this MVP.</p>
+            <h2>{{ t('frontOffice.bookingEdit.tab.payment', 'Payment Option') }}</h2>
+            <p class="muted">{{ t('frontOffice.bookingEdit.paymentReadonly', 'Payment collection and refund actions are outside this MVP.') }}</p>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Receipt</th><th>Mode</th><th>Amount</th><th>Status</th></tr></thead>
+                <thead><tr><th>{{ t('frontOffice.common.receipt', 'Receipt') }}</th><th>{{ t('frontOffice.common.mode', 'Mode') }}</th><th>{{ t('frontOffice.common.amount', 'Amount') }}</th><th>{{ t('frontOffice.common.status', 'Status') }}</th></tr></thead>
                 <tbody>
                   @for (payment of detail.payments; track payment.paymentId) {
                     <tr><td>{{ payment.receiptNumber || '--' }}</td><td>{{ payment.paymentMode }}</td><td>{{ money(payment.paymentAmount) }}</td><td>{{ payment.paymentStatus }}</td></tr>
@@ -180,6 +181,7 @@ export class BookingEditPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly bookingApi = inject(BookingOperationsService);
+  private readonly translations = inject(TranslationService);
 
   detail: BookingOperationsDetail | null = null;
   basic: BookingBasicEditRequest = { rowVersion: '' };
@@ -200,7 +202,7 @@ export class BookingEditPageComponent implements OnInit {
   ngOnInit() {
     const bookingId = this.route.snapshot.paramMap.get('bookingId');
     if (!bookingId) {
-      this.errorMessage = 'Booking id is required.';
+      this.errorMessage = this.t('validation.bookingIdRequired', 'Booking id is required.');
       this.loading = false;
       return;
     }
@@ -210,7 +212,7 @@ export class BookingEditPageComponent implements OnInit {
         this.loading = false;
       },
       error: error => {
-        this.errorMessage = apiMessage(error, 'Unable to load booking.');
+        this.errorMessage = apiMessage(error, this.t('frontOffice.bookingDetail.loadFailed', 'Unable to load booking.'));
         this.loading = false;
       },
     });
@@ -224,11 +226,11 @@ export class BookingEditPageComponent implements OnInit {
     this.bookingApi.updateBasic(this.detail.booking.bookingId, this.basic).subscribe({
       next: detail => {
         this.setDetail(detail);
-        this.successMessage = 'Booking changes saved.';
+        this.successMessage = this.t('frontOffice.bookingEdit.saved', 'Booking changes saved.');
         this.saving = false;
       },
       error: error => {
-        this.errorMessage = apiMessage(error, 'Booking could not be saved.');
+        this.errorMessage = apiMessage(error, this.t('frontOffice.bookingEdit.saveFailed', 'Booking could not be saved.'));
         this.saving = false;
       },
     });
@@ -251,8 +253,23 @@ export class BookingEditPageComponent implements OnInit {
     return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(value ?? 0);
   }
 
-  label(value?: string | null) {
-    return (value || '--').replace(/([a-z])([A-Z])/g, '$1 $2');
+  label(value?: string | null, group: 'booking' | 'payment' = 'booking') {
+    if (!value) {
+      return '--';
+    }
+    return this.t(`status.${group}.${enumKey(value)}`, value.replace(/([a-z])([A-Z])/g, '$1 $2'));
+  }
+
+  tabLabel(tab: { key: EditTab; label: string }) {
+    return this.t(`frontOffice.bookingEdit.tab.${tab.key}`, tab.label);
+  }
+
+  yesNo(value: boolean) {
+    return value ? this.t('common.yes', 'Yes') : this.t('common.no', 'No');
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 
   fullName(first?: string | null, last?: string | null) {
@@ -276,4 +293,11 @@ function apiMessage(error: unknown, fallback: string) {
   const body = response.error;
   const errors = body?.errors ? Object.values(body.errors).flat().filter(Boolean) : [];
   return errors[0]?.toString() || body?.message || body?.detail || body?.title || fallback;
+}
+
+function enumKey(value: string) {
+  return value
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/[^a-zA-Z0-9]+(.)/g, (_, char: string) => char.toUpperCase())
+    .replace(/^./, char => char.toLowerCase());
 }

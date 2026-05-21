@@ -9,6 +9,7 @@ public interface IRoomStatusRepository
 public sealed class RoomStatusBoardCommand
 {
     public Guid HotelId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
     public int? BuildingId { get; set; }
     public int? FloorId { get; set; }
     public Guid? RoomTypeId { get; set; }

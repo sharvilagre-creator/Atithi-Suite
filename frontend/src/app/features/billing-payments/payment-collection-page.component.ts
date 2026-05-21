@@ -5,6 +5,7 @@ import type { BookingPaymentDueItem, PaymentReceipt, PaymentSummary } from '../.
 import type { RateInventoryLookup } from '../../core/models/rate-inventory.model';
 import { BookingPaymentService } from '../../core/services/booking-payment.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import { CollectPaymentDialogComponent } from './collect-payment-dialog.component';
@@ -18,43 +19,43 @@ import { PaymentReceiptDialogComponent } from './payment-receipt-dialog.componen
     <section class="amenity-panel payment-collection-panel">
       <header class="amenity-panel-toolbar payment-collection-toolbar">
         <label class="amenity-toolbar-field">
-          <span>Hotel</span>
+          <span>{{ t('master.hotel', 'Hotel') }}</span>
           <select [(ngModel)]="hotelId" (ngModelChange)="hotelChanged($event)" [disabled]="loadingLookups">
-            <option value="">Select hotel</option>
+            <option value="">{{ t('master.selectHotel', 'Select hotel') }}</option>
             @for (hotel of hotels; track hotel.id) {
               <option [value]="hotel.id">{{ hotel.name }}{{ hotel.code ? ' (' + hotel.code + ')' : '' }}</option>
             }
           </select>
         </label>
         <label class="amenity-toolbar-field">
-          <span>Status</span>
+          <span>{{ t('common.status', 'Status') }}</span>
           <select [(ngModel)]="paymentStatus">
-            <option value="">All payment status</option>
-            <option value="Unpaid">Unpaid</option>
-            <option value="PartiallyPaid">Partially Paid</option>
-            <option value="RefundDue">Refund Due</option>
+            <option value="">{{ t('billingPayments.allPaymentStatus', 'All payment status') }}</option>
+            <option value="Unpaid">{{ statusLabel('Unpaid', 'payment') }}</option>
+            <option value="PartiallyPaid">{{ statusLabel('PartiallyPaid', 'payment') }}</option>
+            <option value="RefundDue">{{ statusLabel('RefundDue', 'payment') }}</option>
           </select>
         </label>
         <label class="amenity-toolbar-field">
-          <input class="amenity-input" [(ngModel)]="search" placeholder="Booking, guest, mobile" (keyup.enter)="applySearch()" />
+          <input class="amenity-input" [(ngModel)]="search" [placeholder]="t('frontOffice.common.searchBookingGuestMobile', 'Booking, guest, mobile')" (keyup.enter)="applySearch()" />
         </label>
         <section class="toolbar-actions">
-          <button type="button" class="amenity-primary-button" (click)="applySearch()" [disabled]="!hotelId">Search</button>
+          <button type="button" class="amenity-primary-button" (click)="applySearch()" [disabled]="!hotelId">{{ t('common.search', 'Search') }}</button>
         </section>
       </header>
 
       @if (errorMessage) {
-        <app-amenity-empty-state title="Unable to load payment collection" [message]="errorMessage" />
+        <app-amenity-empty-state [title]="t('billingPayments.paymentCollection.unableToLoad', 'Unable to load payment collection')" [message]="errorMessage" />
       } @else if (!rows.length) {
-        <app-amenity-empty-state title="No balance-due bookings found" message="Adjust the filters or create a booking with pending payment." />
+        <app-amenity-empty-state [title]="t('billingPayments.paymentCollection.noRows', 'No balance-due bookings found')" [message]="t('billingPayments.paymentCollection.empty', 'Adjust the filters or create a booking with pending payment.')" />
       } @else {
         <section class="amenity-table-wrap">
           <section class="payment-collection-table-scroll">
             <table class="amenity-grid payment-collection-grid">
               <thead>
                 <tr>
-                  <th>Booking No</th><th>Guest</th><th>Mobile</th><th>Check-in</th><th>Checkout</th>
-                  <th>Grand Total</th><th>Paid</th><th>Balance</th><th>Status</th><th>Action</th>
+                  <th>{{ t('frontOffice.common.bookingNo', 'Booking No') }}</th><th>{{ t('frontOffice.common.guest', 'Guest') }}</th><th>{{ t('frontOffice.common.mobile', 'Mobile') }}</th><th>{{ t('frontOffice.common.checkIn', 'Check-in') }}</th><th>{{ t('frontOffice.common.checkout', 'Checkout') }}</th>
+                  <th>{{ t('frontOffice.common.grandTotal', 'Grand Total') }}</th><th>{{ t('billingPayments.common.paid', 'Paid') }}</th><th>{{ t('frontOffice.common.balance', 'Balance') }}</th><th>{{ t('common.status', 'Status') }}</th><th>{{ t('billingPayments.common.action', 'Action') }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -68,8 +69,8 @@ import { PaymentReceiptDialogComponent } from './payment-receipt-dialog.componen
                     <td>{{ money(row.grandTotalAmount) }}</td>
                     <td>{{ money(row.paidAmount) }}</td>
                     <td>{{ money(row.balanceAmount) }}</td>
-                    <td>{{ row.paymentStatus }}</td>
-                    <td class="amenity-actions"><button type="button" class="amenity-row-action" (click)="open(row)">Collect</button></td>
+                    <td>{{ statusLabel(row.paymentStatus, 'payment') }}</td>
+                    <td class="amenity-actions"><button type="button" class="amenity-row-action" (click)="open(row)">{{ t('billingPayments.collect', 'Collect') }}</button></td>
                   </tr>
                 }
               </tbody>
@@ -126,6 +127,7 @@ import { PaymentReceiptDialogComponent } from './payment-receipt-dialog.componen
 export class PaymentCollectionPageComponent implements OnInit {
   private readonly api = inject(BookingPaymentService);
   private readonly rateInventoryApi = inject(RateInventoryService);
+  private readonly translations = inject(TranslationService);
 
   hotels: RateInventoryLookup[] = [];
   hotelId = '';
@@ -147,7 +149,7 @@ export class PaymentCollectionPageComponent implements OnInit {
   load() {
     if (!this.hotelId) {
       this.rows = [];
-      this.errorMessage = 'Hotel is required.';
+      this.errorMessage = this.t('validation.hotelRequired', 'Hotel is required.');
       return;
     }
 
@@ -157,7 +159,7 @@ export class PaymentCollectionPageComponent implements OnInit {
         this.rows = result.items;
         this.totalCount = result.totalCount ?? result.items.length;
       },
-      error: error => this.errorMessage = apiMessage(error, 'Unable to load payment collection list.'),
+      error: error => this.errorMessage = apiMessage(error, this.t('billingPayments.paymentCollection.loadError', 'Unable to load payment collection list.')),
     });
   }
 
@@ -179,7 +181,7 @@ export class PaymentCollectionPageComponent implements OnInit {
     if (this.hotelId) {
       this.load();
     } else {
-      this.errorMessage = 'Hotel is required.';
+      this.errorMessage = this.t('validation.hotelRequired', 'Hotel is required.');
     }
   }
 
@@ -187,7 +189,7 @@ export class PaymentCollectionPageComponent implements OnInit {
     this.errorMessage = '';
     this.api.summary(row.bookingId).subscribe({
       next: summary => this.selectedSummary = summary,
-      error: error => this.errorMessage = apiMessage(error, 'Unable to open payment collection.'),
+      error: error => this.errorMessage = apiMessage(error, this.t('billingPayments.paymentCollection.openError', 'Unable to open payment collection.')),
     });
   }
 
@@ -196,12 +198,24 @@ export class PaymentCollectionPageComponent implements OnInit {
     this.load();
     this.api.receipt(paymentId).subscribe({
       next: receipt => this.receipt = receipt,
-      error: error => this.errorMessage = apiMessage(error, 'Payment collected, but receipt could not be loaded.'),
+      error: error => this.errorMessage = apiMessage(error, this.t('billingPayments.paymentCollection.receiptLoadError', 'Payment collected, but receipt could not be loaded.')),
     });
   }
 
   money(value: number) {
-    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(value ?? 0);
+    return new Intl.NumberFormat(this.translations.activeLanguage(), { style: 'currency', currency: 'INR' }).format(value ?? 0);
+  }
+
+  statusLabel(value: string | null | undefined, group: 'payment' | 'booking' | 'invoice') {
+    if (!value) {
+      return '--';
+    }
+
+    return this.t(`status.${group}.${enumKey(value)}`, value);
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 
   private loadHotels() {
@@ -211,10 +225,10 @@ export class PaymentCollectionPageComponent implements OnInit {
         this.hotels = hotels;
         this.hotelId = hotels[0]?.id ?? '';
         if (this.hotelId) this.load();
-        else this.errorMessage = 'No active hotels are available.';
+        else this.errorMessage = this.t('billingPayments.noActiveHotels', 'No active hotels are available.');
       },
       error: () => {
-        this.errorMessage = 'Unable to load hotels.';
+        this.errorMessage = this.t('frontOffice.common.hotelsLoadFailed', 'Unable to load hotels.');
       },
       complete: () => {
         this.loadingLookups = false;
@@ -226,4 +240,8 @@ export class PaymentCollectionPageComponent implements OnInit {
 function apiMessage(error: unknown, fallback: string) {
   const response = error as { error?: { message?: string; detail?: string; title?: string } };
   return response.error?.message || response.error?.detail || response.error?.title || fallback;
+}
+
+function enumKey(value: string) {
+  return value ? value.charAt(0).toLowerCase() + value.slice(1) : value;
 }

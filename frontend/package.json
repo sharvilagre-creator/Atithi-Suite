@@ -15,6 +15,7 @@
   "packageManager": "npm@11.12.1",
   "dependencies": {
     "@angular/animations": "^21.2.11",
+    "@angular/cdk": "^21.2.11",
     "@angular/common": "^21.2.0",
     "@angular/compiler": "^21.2.0",
     "@angular/core": "^21.2.0",

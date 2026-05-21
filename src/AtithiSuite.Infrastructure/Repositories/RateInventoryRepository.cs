@@ -12,6 +12,8 @@ public sealed class RateInventoryRepository : IRateInventoryRepository
 
     public IQueryable<Hotel> Hotels => _context.Hotels;
     public IQueryable<RoomType> RoomTypes => _context.RoomTypes;
+    public IQueryable<Room> Rooms => _context.Rooms;
+    public IQueryable<BedType> BedTypes => _context.BedTypes;
     public IQueryable<MealPlan> MealPlans => _context.MealPlans;
     public IQueryable<CancellationPolicy> CancellationPolicies => _context.CancellationPolicies;
     public IQueryable<RatePlan> RatePlans => _context.RatePlans;

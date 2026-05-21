@@ -7,7 +7,7 @@ export const roleGuard = (requiredRole: 'Owner' | 'Admin'): CanActivateFn =>
     const auth = inject(AuthService);
     const router = inject(Router);
 
-    if (auth.currentUser()?.role === requiredRole) return true;
+    if (auth.hasPortalRole(requiredRole)) return true;
 
     return router.createUrlTree(['/']);
   };

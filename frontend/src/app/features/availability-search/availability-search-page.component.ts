@@ -12,6 +12,7 @@ import type {
 import { AvailabilitySearchService } from '../../core/services/availability-search.service';
 import { BookingDraftService } from '../../core/services/booking-draft.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 
 @Component({
@@ -22,18 +23,18 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
     <section class="availability-page">
       <header class="availability-page-header">
         <section>
-          <h1>Availability Search</h1>
+          <h1>{{ t('frontOffice.availability.title', 'Availability Search') }}</h1>
         </section>
-        <p>Front office availability, rate, and room count lookup</p>
+        <p>{{ t('frontOffice.availability.subtitle', 'Front office availability, rate, and room count lookup') }}</p>
       </header>
 
       <section class="amenity-panel availability-panel">
-        <section class="availability-control-panel" aria-label="Availability search filters">
+        <section class="availability-control-panel" [attr.aria-label]="t('frontOffice.availability.filters', 'Availability search filters')">
           <header class="amenity-panel-toolbar availability-toolbar">
             <label class="amenity-toolbar-field availability-hotel-field">
-              <span>Hotel <b>*</b></span>
+              <span>{{ t('master.hotel', 'Hotel') }} <b>*</b></span>
               <select class="amenity-select" [(ngModel)]="request.hotelId" name="hotelId" (ngModelChange)="hotelChanged()">
-                <option value="">Select Hotel</option>
+                <option value="">{{ t('master.selectHotel', 'Select Hotel') }}</option>
                 @for (hotel of hotels; track hotel.id) {
                   <option [value]="hotel.id">{{ hotel.name }}</option>
                 }
@@ -41,34 +42,34 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
             </label>
 
             <label class="amenity-toolbar-field availability-date-field">
-              <span>Check-in Date <b>*</b></span>
+              <span>{{ t('frontOffice.common.checkInDate', 'Check-in Date') }} <b>*</b></span>
               <input class="amenity-input" type="date" [(ngModel)]="request.checkInDate" name="checkInDate" />
             </label>
 
             <label class="amenity-toolbar-field availability-date-field">
-              <span>Checkout Date <b>*</b></span>
+              <span>{{ t('frontOffice.common.checkoutDate', 'Checkout Date') }} <b>*</b></span>
               <input class="amenity-input" type="date" [(ngModel)]="request.checkoutDate" name="checkoutDate" />
             </label>
 
             <label class="amenity-toolbar-field availability-small-field">
-              <span>Adults <b>*</b></span>
+              <span>{{ t('frontOffice.common.adults', 'Adults') }} <b>*</b></span>
               <input class="amenity-input" type="number" min="1" [(ngModel)]="request.adults" name="adults" />
             </label>
 
             <label class="amenity-toolbar-field availability-small-field">
-              <span>Children</span>
+              <span>{{ t('frontOffice.common.children', 'Children') }}</span>
               <input class="amenity-input" type="number" min="0" [(ngModel)]="request.children" name="children" />
             </label>
 
             <label class="amenity-toolbar-field availability-small-field">
-              <span>Rooms <b>*</b></span>
+              <span>{{ t('frontOffice.common.rooms', 'Rooms') }} <b>*</b></span>
               <input class="amenity-input" type="number" min="1" [(ngModel)]="request.rooms" name="rooms" />
             </label>
 
             <label class="amenity-toolbar-field availability-filter-field">
-              <span>Room Type</span>
+              <span>{{ t('master.roomType', 'Room Type') }}</span>
               <select class="amenity-select" [(ngModel)]="request.roomTypeId" name="roomTypeId">
-                <option value="">All Room Types</option>
+                <option value="">{{ t('master.allRoomTypes', 'All Room Types') }}</option>
                 @for (roomType of roomTypes; track roomType.id) {
                   <option [value]="roomType.id">{{ roomType.name }}</option>
                 }
@@ -76,9 +77,9 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
             </label>
 
             <label class="amenity-toolbar-field availability-filter-field">
-              <span>Rate Plan</span>
+              <span>{{ t('master.ratePlan', 'Rate Plan') }}</span>
               <select class="amenity-select" [(ngModel)]="request.ratePlanId" name="ratePlanId">
-                <option value="">All Rate Plans</option>
+                <option value="">{{ t('master.allRatePlans', 'All Rate Plans') }}</option>
                 @for (ratePlan of ratePlans; track ratePlan.id) {
                   <option [value]="ratePlan.id">{{ ratePlan.name }}</option>
                 }
@@ -86,13 +87,13 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
             </label>
 
             <label class="amenity-toolbar-field availability-promo-field">
-              <span>Promo Code</span>
+              <span>{{ t('frontOffice.common.promoCode', 'Promo Code') }}</span>
               <input class="amenity-input" type="text" [(ngModel)]="request.promoCode" name="promoCode" />
             </label>
 
             <section class="toolbar-actions">
-              <button class="amenity-primary-button" type="button" (click)="search()" [disabled]="loading">Search</button>
-              <button class="amenity-primary-button secondary" type="button" (click)="clear()">Clear</button>
+              <button class="amenity-primary-button" type="button" (click)="search()" [disabled]="loading">{{ t('common.search', 'Search') }}</button>
+              <button class="amenity-primary-button secondary" type="button" (click)="clear()">{{ t('frontOffice.common.clear', 'Clear') }}</button>
             </section>
           </header>
         </section>
@@ -110,26 +111,26 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
         }
 
         @if (loading) {
-          <section class="amenity-loading"><span class="amenity-spinner" aria-label="Loading"></span></section>
+          <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="t('common.loading', 'Loading')"></span></section>
         } @else if (error) {
-          <app-amenity-empty-state title="Unable to search availability" [message]="error" />
+          <app-amenity-empty-state [title]="t('frontOffice.availability.unableToSearch', 'Unable to search availability')" [message]="error" />
         } @else if (response && response.items.length === 0) {
-          <app-amenity-empty-state title="No availability found" [message]="response.message" />
+          <app-amenity-empty-state [title]="t('frontOffice.availability.noAvailability', 'No availability found')" [message]="response.message" />
         } @else if (response) {
           <section class="amenity-table-wrap">
             <section class="amenity-table-scroll availability-table-scroll">
               <table class="amenity-grid room-setup-grid availability-grid">
                 <thead>
                   <tr>
-                    <th>Room Type</th>
-                    <th>Rate Plan</th>
-                    <th>Available Rooms</th>
-                    <th>Base Rate</th>
-                    <th>Tax</th>
-                    <th>Discount</th>
-                    <th>Total Amount</th>
-                    <th>Cancellation Policy</th>
-                    <th>Quote</th>
+                    <th>{{ t('master.roomType', 'Room Type') }}</th>
+                    <th>{{ t('master.ratePlan', 'Rate Plan') }}</th>
+                    <th>{{ t('frontOffice.common.availableRooms', 'Available Rooms') }}</th>
+                    <th>{{ t('frontOffice.common.baseRate', 'Base Rate') }}</th>
+                    <th>{{ t('frontOffice.common.tax', 'Tax') }}</th>
+                    <th>{{ t('frontOffice.common.discount', 'Discount') }}</th>
+                    <th>{{ t('frontOffice.common.totalAmount', 'Total Amount') }}</th>
+                    <th>{{ t('frontOffice.common.cancellationPolicy', 'Cancellation Policy') }}</th>
+                    <th>{{ t('frontOffice.common.quote', 'Quote') }}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -143,11 +144,11 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
                       <td>{{ money(item.discount, item.currencyCode) }}</td>
                       <td>{{ money(item.totalAmount, item.currencyCode) }}</td>
                       <td>
-                        <strong>{{ item.cancellationPolicy?.name || 'Policy unavailable' }}</strong>
+                        <strong>{{ item.cancellationPolicy?.name || t('frontOffice.common.policyUnavailable', 'Policy unavailable') }}</strong>
                         <span class="availability-policy">{{ item.cancellationPolicy?.summary || '' }}</span>
                       </td>
                       <td>
-                        <button class="amenity-row-action" type="button" (click)="select(item)">Quote</button>
+                        <button class="amenity-row-action" type="button" (click)="select(item)">{{ t('frontOffice.common.quote', 'Quote') }}</button>
                       </td>
                     </tr>
                   }
@@ -313,6 +314,7 @@ export class AvailabilitySearchPageComponent implements OnInit {
   private readonly rateInventoryApi = inject(RateInventoryService);
   private readonly bookingDraft = inject(BookingDraftService);
   private readonly router = inject(Router);
+  private readonly translations = inject(TranslationService);
 
   hotels: AvailabilityLookup[] = [];
   roomTypes: AvailabilityLookup[] = [];
@@ -344,7 +346,7 @@ export class AvailabilitySearchPageComponent implements OnInit {
       },
       error: err => {
         this.validationMessages = Object.values(err?.error?.errors ?? {}).flat() as string[];
-        this.error = this.validationMessages.length > 0 ? '' : err?.error?.message ?? 'Availability search failed.';
+        this.error = this.validationMessages.length > 0 ? '' : err?.error?.message ?? this.t('frontOffice.availability.searchFailed', 'Availability search failed.');
         this.loading = false;
       },
     });
@@ -379,6 +381,10 @@ export class AvailabilitySearchPageComponent implements OnInit {
     return new Intl.NumberFormat('en-IN', { style: 'currency', currency: currencyCode }).format(value ?? 0);
   }
 
+  t(key: string, fallback: string) {
+    return this.translations.translateOrDefault(key, fallback);
+  }
+
   private loadLookups(hotelId?: string) {
     forkJoin({
       hotels: this.rateInventoryApi.listHotels(),
@@ -391,22 +397,22 @@ export class AvailabilitySearchPageComponent implements OnInit {
         this.ratePlans = result.ratePlans;
       },
       error: () => {
-        this.error = 'Unable to load search lookups.';
+        this.error = this.t('frontOffice.availability.lookupLoadFailed', 'Unable to load search lookups.');
       },
     });
   }
 
   private localValidation() {
     const messages: string[] = [];
-    if (!this.request.hotelId) messages.push('Hotel is required.');
-    if (!this.request.checkInDate) messages.push('Check-in date is required.');
-    if (!this.request.checkoutDate) messages.push('Checkout date is required.');
+    if (!this.request.hotelId) messages.push(this.t('validation.hotelRequired', 'Hotel is required.'));
+    if (!this.request.checkInDate) messages.push(this.t('validation.checkInRequired', 'Check-in date is required.'));
+    if (!this.request.checkoutDate) messages.push(this.t('validation.checkoutRequired', 'Checkout date is required.'));
     if (this.request.checkInDate && this.request.checkoutDate && this.request.checkoutDate <= this.request.checkInDate) {
-      messages.push('Checkout date must be after check-in date.');
+      messages.push(this.t('validation.checkoutAfterCheckin', 'Checkout date must be after check-in date.'));
     }
-    if (Number(this.request.adults) <= 0) messages.push('Adults must be greater than zero.');
-    if (Number(this.request.children ?? 0) < 0) messages.push('Children cannot be negative.');
-    if (Number(this.request.rooms) <= 0) messages.push('Rooms must be greater than zero.');
+    if (Number(this.request.adults) <= 0) messages.push(this.t('validation.adultsGreaterThanZero', 'Adults must be greater than zero.'));
+    if (Number(this.request.children ?? 0) < 0) messages.push(this.t('validation.childrenNotNegative', 'Children cannot be negative.'));
+    if (Number(this.request.rooms) <= 0) messages.push(this.t('validation.roomsGreaterThanZero', 'Rooms must be greater than zero.'));
     return messages;
   }
 

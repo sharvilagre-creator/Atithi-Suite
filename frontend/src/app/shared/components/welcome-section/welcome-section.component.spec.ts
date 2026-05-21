@@ -13,8 +13,8 @@ describe('WelcomeSectionComponent', () => {
     fixture = TestBed.createComponent(WelcomeSectionComponent);
     fixture.componentRef.setInput('hotel', {
       id: 'hotel-1',
-      name: 'Sun-N-Sand Hotel',
-      shortName: 'Sun-N-Sand',
+      name: 'Sai Dwarka Ashirwad',
+      shortName: 'Sai Dwarka Ashirwad',
       location: 'Juhu Beach, Mumbai',
       city: 'Mumbai',
       address: 'Juhu',
@@ -22,7 +22,7 @@ describe('WelcomeSectionComponent', () => {
       email: 'hotel@example.com',
       established: '1962',
       heroImageUrl: 'hero.jpg',
-      logoText: 'SUN-N-SAND',
+      logoText: 'Sai Dwarka Ashirwad',
       tagline: 'Small enough to listen, big enough to serve',
       description: 'A premium beachfront hotel.',
       locations: ['Mumbai', 'Shirdi'],
@@ -34,7 +34,7 @@ describe('WelcomeSectionComponent', () => {
   it('renders welcome typography and hotel introduction', () => {
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain('Welcome');
-    expect(text).toContain('Sun-N-Sand Hotel');
+    expect(text).toContain('Sai Dwarka Ashirwad');
     expect(text).toContain('Juhu, Mumbai');
     expect(text).toContain('A premium beachfront hotel.');
   });

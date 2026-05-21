@@ -49,6 +49,7 @@ public sealed class MaintenanceService : IMaintenanceService
         var result = await _repository.GetRequestsAsync(new MaintenanceRequestListCommand
         {
             HotelId = hotelId,
+            LanguageCode = HousekeepingService.CurrentLanguageCode(),
             RoomNumber = HousekeepingService.NormalizeOptional(query.RoomNumber),
             IssueType = HousekeepingService.NormalizeOptional(query.IssueType),
             Priority = HousekeepingService.NormalizeOptional(query.Priority),
@@ -94,6 +95,7 @@ public sealed class MaintenanceService : IMaintenanceService
         var result = await _repository.CreateRequestAsync(new CreateMaintenanceRequestCommand
         {
             HotelId = request.HotelId,
+            LanguageCode = HousekeepingService.CurrentLanguageCode(),
             RoomId = request.RoomId,
             IssueType = HousekeepingService.Normalize(request.IssueType),
             Priority = HousekeepingService.Normalize(request.Priority, "Normal"),
@@ -121,6 +123,7 @@ public sealed class MaintenanceService : IMaintenanceService
         var result = await _repository.AssignRequestAsync(new AssignMaintenanceRequestCommand
         {
             RequestId = requestId,
+            LanguageCode = HousekeepingService.CurrentLanguageCode(),
             AssignedTo = request.AssignedTo,
             RequestRowVersion = rowVersion,
             ActorUserId = actorId,
@@ -157,6 +160,7 @@ public sealed class MaintenanceService : IMaintenanceService
         var result = await action(new MaintenanceRequestActionCommand
         {
             RequestId = requestId,
+            LanguageCode = HousekeepingService.CurrentLanguageCode(),
             RequestRowVersion = rowVersion,
             ActorUserId = actorId,
             Remarks = HousekeepingService.NormalizeOptional(request.Remarks),

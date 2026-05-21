@@ -88,8 +88,8 @@ public sealed class ThemeMasterController : ControllerBase
 
     [HttpGet("themes/current")]
     [AllowAnonymous]
-    public Task<CurrentThemeDto> GetCurrentTheme(CancellationToken cancellationToken) =>
-        _service.GetCurrentThemeAsync(cancellationToken);
+    public Task<CurrentThemeDto> GetCurrentTheme() =>
+        _service.GetCurrentThemeAsync(CancellationToken.None);
 
     [HttpGet("themes/{id:guid}/preview")]
     public async Task<IActionResult> GetThemePreview(Guid id, CancellationToken cancellationToken)

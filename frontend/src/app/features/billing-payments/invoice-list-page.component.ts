@@ -6,6 +6,7 @@ import type { InvoiceListItem } from '../../core/models/checkout-invoice.model';
 import type { RateInventoryLookup } from '../../core/models/rate-inventory.model';
 import { CheckoutInvoiceService } from '../../core/services/checkout-invoice.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 
 @Component({
@@ -16,65 +17,65 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
     <section class="amenity-panel invoice-list-panel">
       <header class="amenity-panel-toolbar invoice-toolbar">
         <label class="amenity-toolbar-field">
-          <span>Hotel</span>
+          <span>{{ t('master.hotel', 'Hotel') }}</span>
           <select class="amenity-select" name="hotelId" [(ngModel)]="hotelId" (ngModelChange)="load()">
-            <option value="">Select hotel</option>
+            <option value="">{{ t('master.selectHotel', 'Select hotel') }}</option>
             @for (hotel of hotels; track hotel.id) {
               <option [value]="hotel.id">{{ hotel.name }}</option>
             }
           </select>
         </label>
         <label class="amenity-toolbar-field">
-          <span>From</span>
+          <span>{{ t('common.from', 'From') }}</span>
           <input class="amenity-input" name="fromDate" type="date" [(ngModel)]="fromDate" />
         </label>
         <label class="amenity-toolbar-field">
-          <span>To</span>
+          <span>{{ t('common.to', 'To') }}</span>
           <input class="amenity-input" name="toDate" type="date" [(ngModel)]="toDate" />
         </label>
         <label class="amenity-toolbar-field">
-          <span>Status</span>
+          <span>{{ t('common.status', 'Status') }}</span>
           <select class="amenity-select" name="invoiceStatus" [(ngModel)]="invoiceStatus">
-            <option value="">All</option>
-            <option value="Issued">Issued</option>
-            <option value="Paid">Paid</option>
-            <option value="PartiallyPaid">Partially Paid</option>
-            <option value="Cancelled">Cancelled</option>
-            <option value="Voided">Voided</option>
+            <option value="">{{ t('common.all', 'All') }}</option>
+            <option value="Issued">{{ statusLabel('Issued', 'invoice') }}</option>
+            <option value="Paid">{{ statusLabel('Paid', 'invoice') }}</option>
+            <option value="PartiallyPaid">{{ statusLabel('PartiallyPaid', 'invoice') }}</option>
+            <option value="Cancelled">{{ statusLabel('Cancelled', 'invoice') }}</option>
+            <option value="Voided">{{ statusLabel('Voided', 'invoice') }}</option>
           </select>
         </label>
         <label class="amenity-toolbar-field">
-          <span>Billing To</span>
+          <span>{{ t('frontOffice.checkout.billingTo', 'Billing To') }}</span>
           <select class="amenity-select" name="billingTo" [(ngModel)]="billingTo">
-            <option value="">All</option>
-            <option value="Guest">Guest</option>
-            <option value="Corporate">Corporate</option>
-            <option value="TravelAgent">Travel Agent</option>
-            <option value="OTA">OTA</option>
-            <option value="Company">Company</option>
+            <option value="">{{ t('common.all', 'All') }}</option>
+            <option value="Guest">{{ billingToLabel('Guest') }}</option>
+            <option value="Corporate">{{ billingToLabel('Corporate') }}</option>
+            <option value="TravelAgent">{{ billingToLabel('TravelAgent') }}</option>
+            <option value="OTA">{{ billingToLabel('OTA') }}</option>
+            <option value="Company">{{ billingToLabel('Company') }}</option>
           </select>
         </label>
         <label class="amenity-toolbar-field">
-          <span>Search</span>
-          <input class="amenity-input" name="search" [(ngModel)]="search" placeholder="Invoice, booking, guest, mobile, tax no." (keyup.enter)="load()" />
+          <span>{{ t('common.search', 'Search') }}</span>
+          <input class="amenity-input" name="search" [(ngModel)]="search" [placeholder]="t('billingPayments.invoice.searchPlaceholder', 'Invoice, booking, guest, mobile, tax no.')" (keyup.enter)="load()" />
         </label>
         <section class="toolbar-actions">
-          <button class="amenity-primary-button" type="button" (click)="load()" [disabled]="!hotelId">Search</button>
+          <button class="amenity-primary-button" type="button" (click)="load()" [disabled]="!hotelId">{{ t('common.search', 'Search') }}</button>
         </section>
       </header>
 
       @if (errorMessage) {
-        <app-amenity-empty-state title="Unable to load invoices" [message]="errorMessage" />
+        <app-amenity-empty-state [title]="t('billingPayments.invoice.unableToLoad', 'Unable to load invoices')" [message]="errorMessage" />
       } @else if (loading) {
         <section class="amenity-loading"><span class="amenity-spinner"></span></section>
       } @else if (!rows.length) {
-        <app-amenity-empty-state title="No invoices found" message="Issued checkout invoices for the selected filters will appear here." />
+        <app-amenity-empty-state [title]="t('billingPayments.invoice.noRows', 'No invoices found')" [message]="t('billingPayments.invoice.empty', 'Issued checkout invoices for the selected filters will appear here.')" />
       } @else {
         <section class="invoice-summary">
-          <div><span>Visible</span><strong>{{ rows.length }}</strong></div>
-          <div><span>Total</span><strong>{{ totalCount }}</strong></div>
-          <div><span>Grand Total</span><strong>{{ money(totalGrand(), rows[0].currencyCode) }}</strong></div>
-          <div><span>Balance</span><strong>{{ money(totalBalance(), rows[0].currencyCode) }}</strong></div>
+          <div><span>{{ t('frontOffice.common.visible', 'Visible') }}</span><strong>{{ rows.length }}</strong></div>
+          <div><span>{{ t('frontOffice.common.total', 'Total') }}</span><strong>{{ totalCount }}</strong></div>
+          <div><span>{{ t('frontOffice.common.grandTotal', 'Grand Total') }}</span><strong>{{ money(totalGrand(), rows[0].currencyCode) }}</strong></div>
+          <div><span>{{ t('frontOffice.common.balance', 'Balance') }}</span><strong>{{ money(totalBalance(), rows[0].currencyCode) }}</strong></div>
         </section>
 
         <section class="amenity-table-wrap">
@@ -82,16 +83,16 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
             <table class="amenity-grid invoice-grid">
               <thead>
                 <tr>
-                  <th>Invoice Number</th>
-                  <th>Booking Number</th>
-                  <th>Guest / Billing Name</th>
-                  <th>Invoice Date</th>
-                  <th>Billing To</th>
-                  <th>Grand Total</th>
-                  <th>Paid</th>
-                  <th>Balance</th>
-                  <th>Status</th>
-                  <th>Actions</th>
+                  <th>{{ t('billingPayments.invoiceNumber', 'Invoice Number') }}</th>
+                  <th>{{ t('frontOffice.common.bookingNumber', 'Booking Number') }}</th>
+                  <th>{{ t('billingPayments.invoice.guestBillingName', 'Guest / Billing Name') }}</th>
+                  <th>{{ t('billingPayments.invoiceDate', 'Invoice Date') }}</th>
+                  <th>{{ t('frontOffice.checkout.billingTo', 'Billing To') }}</th>
+                  <th>{{ t('frontOffice.common.grandTotal', 'Grand Total') }}</th>
+                  <th>{{ t('billingPayments.common.paid', 'Paid') }}</th>
+                  <th>{{ t('frontOffice.common.balance', 'Balance') }}</th>
+                  <th>{{ t('common.status', 'Status') }}</th>
+                  <th>{{ t('common.actions', 'Actions') }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -101,15 +102,15 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
                     <td>{{ row.bookingNumber }}</td>
                     <td><strong>{{ row.billingName || row.guestName }}</strong><span>{{ row.guestName }}</span></td>
                     <td>{{ row.invoiceDateUtc | date: 'mediumDate' }}</td>
-                    <td>{{ row.billingTo }}</td>
+                    <td>{{ billingToLabel(row.billingTo) }}</td>
                     <td>{{ money(row.grandTotalAmount, row.currencyCode) }}</td>
                     <td>{{ money(row.paidAmount, row.currencyCode) }}</td>
                     <td [class.amount-due]="row.balanceAmount > 0">{{ money(row.balanceAmount, row.currencyCode) }}</td>
-                    <td>{{ row.invoiceStatus }}</td>
+                    <td>{{ statusLabel(row.invoiceStatus, 'invoice') }}</td>
                     <td class="amenity-actions">
-                      <a class="amenity-row-action" [routerLink]="['./', row.invoiceId, 'view']">View</a>
-                      <a class="amenity-row-action" [routerLink]="['./', row.invoiceId, 'view']">Print</a>
-                      <a class="amenity-row-action" [routerLink]="['./', row.invoiceId, 'view']">Download PDF</a>
+                      <a class="amenity-row-action" [routerLink]="['./', row.invoiceId, 'view']">{{ t('common.view', 'View') }}</a>
+                      <a class="amenity-row-action" [routerLink]="['./', row.invoiceId, 'view']">{{ t('billingPayments.print', 'Print') }}</a>
+                      <a class="amenity-row-action" [routerLink]="['./', row.invoiceId, 'view']">{{ t('billingPayments.downloadPdf', 'Download PDF') }}</a>
                     </td>
                   </tr>
                 }
@@ -139,6 +140,7 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
 export class InvoiceListPageComponent implements OnInit {
   private readonly invoiceApi = inject(CheckoutInvoiceService);
   private readonly rateInventoryApi = inject(RateInventoryService);
+  private readonly translations = inject(TranslationService);
 
   hotels: RateInventoryLookup[] = [];
   hotelId = '';
@@ -159,7 +161,7 @@ export class InvoiceListPageComponent implements OnInit {
         this.hotelId = hotels[0]?.id ?? '';
         if (this.hotelId) this.load();
       },
-      error: () => this.errorMessage = 'Unable to load hotels.',
+      error: () => this.errorMessage = this.t('frontOffice.common.hotelsLoadFailed', 'Unable to load hotels.'),
     });
   }
 
@@ -187,7 +189,7 @@ export class InvoiceListPageComponent implements OnInit {
         this.loading = false;
       },
       error: error => {
-        this.errorMessage = apiMessage(error, 'Unable to load invoices.');
+        this.errorMessage = apiMessage(error, this.t('billingPayments.invoice.loadError', 'Unable to load invoices.'));
         this.loading = false;
       },
     });
@@ -202,7 +204,27 @@ export class InvoiceListPageComponent implements OnInit {
   }
 
   money(value: number, currencyCode = 'INR') {
-    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: currencyCode || 'INR' }).format(value ?? 0);
+    return new Intl.NumberFormat(this.translations.activeLanguage(), { style: 'currency', currency: currencyCode || 'INR' }).format(value ?? 0);
+  }
+
+  statusLabel(value: string | null | undefined, group: 'payment' | 'booking' | 'invoice') {
+    if (!value) {
+      return '--';
+    }
+
+    return this.t(`status.${group}.${enumKey(value)}`, value);
+  }
+
+  billingToLabel(value: string | null | undefined) {
+    if (!value) {
+      return '--';
+    }
+
+    return this.t(`frontOffice.checkout.billingTo.${enumKey(value)}`, value);
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 }
 
@@ -219,4 +241,8 @@ function apiMessage(error: unknown, fallback: string) {
   const response = error as { error?: { message?: string; detail?: string; title?: string; errors?: Record<string, string[] | string> } };
   const errors = response.error?.errors ? Object.values(response.error.errors).flat().filter(Boolean) : [];
   return errors[0]?.toString() || response.error?.message || response.error?.detail || response.error?.title || fallback;
+}
+
+function enumKey(value: string) {
+  return value ? value.charAt(0).toLowerCase() + value.slice(1) : value;
 }

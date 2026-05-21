@@ -14,6 +14,7 @@ public interface IMaintenanceRepository
 public sealed class MaintenanceRequestListCommand
 {
     public Guid HotelId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
     public string? RoomNumber { get; set; }
     public string? IssueType { get; set; }
     public string? Priority { get; set; }
@@ -35,6 +36,7 @@ public sealed class MaintenanceRequestListResult
 public sealed class CreateMaintenanceRequestCommand
 {
     public Guid HotelId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
     public Guid RoomId { get; set; }
     public string IssueType { get; set; } = string.Empty;
     public string Priority { get; set; } = "Normal";
@@ -52,6 +54,7 @@ public sealed class CreateMaintenanceRequestCommand
 public sealed class AssignMaintenanceRequestCommand
 {
     public Guid RequestId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
     public Guid AssignedTo { get; set; }
     public byte[]? RequestRowVersion { get; set; }
     public Guid ActorUserId { get; set; }
@@ -61,6 +64,7 @@ public sealed class AssignMaintenanceRequestCommand
 public sealed class MaintenanceRequestActionCommand
 {
     public Guid RequestId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
     public byte[]? RequestRowVersion { get; set; }
     public Guid ActorUserId { get; set; }
     public string? Remarks { get; set; }

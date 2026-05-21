@@ -27,6 +27,23 @@ export interface Hotel {
 
 export interface Room extends RoomType {
   slug: string;
+  hotelName?: string;
+  hotelLocation?: string;
+  hotelImageUrl?: string;
+  ratePlanId?: string;
+  ratePlanName?: string;
+  availabilityOptionId?: string;
+  quoteId?: string;
+  baseRate?: number;
+  roomCharges?: number;
+  tax?: number;
+  discount?: number;
+  totalAmount?: number;
+  currencyCode?: string;
+  advanceRequiredAmount?: number;
+  balanceAmount?: number;
+  cancellationPolicySummary?: string;
+  noShowPolicySummary?: string;
   sizeSqFt: number;
   bedType: string;
   availableRooms: number;

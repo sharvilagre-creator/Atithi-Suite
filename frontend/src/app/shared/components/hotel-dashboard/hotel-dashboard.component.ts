@@ -20,19 +20,27 @@ import type {
 } from '../../../core/models/reports-dashboard.model';
 import { RateInventoryService } from '../../../core/services/rate-inventory.service';
 import { ReportsDashboardService } from '../../../core/services/reports-dashboard.service';
+import { LanguageService } from '../../../core/services/language.service';
+import { TranslationService } from '../../../core/services/translation.service';
 
 interface SummaryCard {
-  title: string;
-  value: string;
-  delta: string;
-  period: string;
+  titleKey: string;
+  titleFallback: string;
+  value: number;
+  valueKind?: 'number' | 'money';
+  deltaKey: string;
+  deltaFallback: string;
+  deltaParams?: Record<string, string | number>;
+  periodKey: string;
+  periodFallback: string;
   icon: string;
   tone: 'up' | 'down';
   reportCode: string;
 }
 
 interface RoomStatus {
-  label: string;
+  labelKey: string;
+  labelFallback: string;
   value: number;
   percent: number;
   color: string;
@@ -63,7 +71,7 @@ interface BookingRow {
   guest: string;
   roomType: string;
   roomNumber: string;
-  duration: string;
+  nights: number;
   checkIn: string;
   checkOut: string;
   status: string;
@@ -71,6 +79,8 @@ interface BookingRow {
 
 interface TaskItem {
   title: string;
+  titleKey?: string;
+  titleParams?: Record<string, string | number>;
   date: string;
   time: string;
   status: string;
@@ -80,7 +90,10 @@ interface TaskItem {
 
 interface ActivityItem {
   title: string;
+  titleKey?: string;
   description: string;
+  descriptionKey?: string;
+  descriptionParams?: Record<string, string | number>;
   time: string;
   icon: string;
 }
@@ -887,21 +900,21 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
   template: `
     <section class="hotel-dashboard">
       <section class="dashboard-topbar">
-        <h1 class="dashboard-title">Dashboard</h1>
-        <input class="dashboard-search" type="search" placeholder="Search room, guest, booking" [(ngModel)]="searchText" />
-        <select class="dashboard-select" [(ngModel)]="hotelId" (ngModelChange)="loadDashboard()" aria-label="Hotel">
+        <h1 class="dashboard-title">{{ t('legacyDashboard.title', 'Dashboard') }}</h1>
+        <input class="dashboard-search" type="search" [placeholder]="t('legacyDashboard.searchPlaceholder', 'Search room, guest, booking')" [(ngModel)]="searchText" />
+        <select class="dashboard-select" [(ngModel)]="hotelId" (ngModelChange)="loadDashboard()" [attr.aria-label]="t('master.hotel', 'Hotel')">
           @for (hotel of hotels; track hotel.id) {
             <option [value]="hotel.id">{{ hotel.name }}</option>
           }
         </select>
-        <section class="profile-chip" aria-label="Logged in user">
+        <section class="profile-chip" [attr.aria-label]="t('legacyDashboard.loggedInUser', 'Logged in user')">
           <span class="avatar">{{ profileInitials }}</span>
           <span>
             <span class="profile-name">{{ profileName }}</span>
             <span class="profile-role">{{ profileRole }}</span>
           </span>
         </section>
-        <button type="button" class="icon-button" aria-label="Refresh dashboard" title="Refresh" (click)="refresh()">
+        <button type="button" class="icon-button" [attr.aria-label]="t('legacyDashboard.refreshDashboard', 'Refresh dashboard')" [title]="t('common.refresh', 'Refresh')" (click)="refresh()">
           {{ loading ? '...' : 'R' }}
         </button>
       </section>
@@ -913,21 +926,21 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
       <section class="dashboard-shell">
         <section class="dashboard-main">
           <section class="summary-grid">
-            @for (card of summaryCards; track card.title; let first = $first) {
+            @for (card of summaryCards; track card.titleKey; let first = $first) {
               <a
                 class="metric-card"
                 [class.featured]="first"
                 [routerLink]="['/admin/reports', card.reportCode]"
-                [attr.aria-label]="'Open ' + card.title + ' report'"
+                [attr.aria-label]="openReportLabel(card)"
               >
                 <section class="metric-head">
-                  <span>{{ card.title }}</span>
+                  <span>{{ t(card.titleKey, card.titleFallback) }}</span>
                   <span class="metric-icon">{{ card.icon }}</span>
                 </section>
-                <p class="metric-value">{{ card.value }}</p>
+                <p class="metric-value">{{ cardValue(card) }}</p>
                 <span>
-                  <span class="metric-delta" [class.down]="card.tone === 'down'">{{ card.delta }}</span>
-                  <span class="metric-period">{{ card.period }}</span>
+                  <span class="metric-delta" [class.down]="card.tone === 'down'">{{ summaryDelta(card) }}</span>
+                  <span class="metric-period">{{ t(card.periodKey, card.periodFallback) }}</span>
                 </span>
               </a>
             }
@@ -936,20 +949,20 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
           <section class="dashboard-grid">
             <article class="dashboard-card">
               <section class="card-title-row">
-                <h2 class="card-title">Room Availability</h2>
+                <h2 class="card-title">{{ t('legacyDashboard.roomAvailability', 'Room Availability') }}</h2>
                 <span class="subtle-text">{{ selectedHotelName }}</span>
               </section>
-              <section class="availability-bar" aria-label="Room status distribution">
-                @for (status of roomAvailability; track status.label) {
+              <section class="availability-bar" [attr.aria-label]="t('legacyDashboard.roomStatusDistribution', 'Room status distribution')">
+                @for (status of roomAvailability; track status.labelKey) {
                   <span [style.width.%]="status.percent" [style.background]="status.color"></span>
                 }
               </section>
               <section class="availability-stats">
-                @for (status of roomAvailability; track status.label) {
+                @for (status of roomAvailability; track status.labelKey) {
                   <section class="availability-stat">
                     <span class="availability-mark" [style.background]="status.color"></span>
                     <span>
-                      <span class="stat-label">{{ status.label }}</span>
+                      <span class="stat-label">{{ t(status.labelKey, status.labelFallback) }}</span>
                       <span class="stat-value">{{ status.value }}</span>
                     </span>
                   </section>
@@ -959,15 +972,15 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
 
             <article class="dashboard-card">
               <section class="card-title-row">
-                <h2 class="card-title">Revenue</h2>
+                <h2 class="card-title">{{ t('legacyDashboard.revenue', 'Revenue') }}</h2>
                 <select class="dashboard-select" [(ngModel)]="rangePreset" (ngModelChange)="rangeChanged($event)">
-                  <option value="7">Last 7 Days</option>
-                  <option value="30">Last 30 Days</option>
-                  <option value="month">This Month</option>
+                  <option value="7">{{ t('legacyDashboard.last7Days', 'Last 7 Days') }}</option>
+                  <option value="30">{{ t('legacyDashboard.last30Days', 'Last 30 Days') }}</option>
+                  <option value="month">{{ t('legacyDashboard.thisMonth', 'This Month') }}</option>
                 </select>
               </section>
               <section class="chart-frame">
-                <svg class="revenue-chart" viewBox="0 0 640 238" role="img" aria-label="Revenue trend line chart">
+                <svg class="revenue-chart" viewBox="0 0 640 238" role="img" [attr.aria-label]="t('legacyDashboard.revenueTrendChart', 'Revenue trend line chart')">
                   <defs>
                     <linearGradient id="hotelDashboardRevenueFill" x1="0" x2="0" y1="0" y2="1">
                       <stop offset="0%" stop-color="#d9a441" stop-opacity="0.35" />
@@ -980,7 +993,7 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
                   <path [attr.d]="revenuePeakGuidePath" stroke="#d9a441" stroke-dasharray="4 4" />
                   <circle [attr.cx]="revenuePeak.x" [attr.cy]="revenuePeak.y" r="7" fill="#fff" stroke="#d9a441" stroke-width="3" />
                   <rect [attr.x]="revenuePeak.labelX" y="18" width="112" height="44" rx="7" fill="#fff3d6" />
-                  <text [attr.x]="revenuePeak.labelX + 10" y="35" fill="#062c55" font-size="10" font-weight="700">Total Revenue</text>
+                  <text [attr.x]="revenuePeak.labelX + 10" y="35" fill="#062c55" font-size="10" font-weight="700">{{ t('legacyDashboard.totalRevenue', 'Total Revenue') }}</text>
                   <text [attr.x]="revenuePeak.labelX + 10" y="51" fill="#062c55" font-size="12" font-weight="900">{{ revenuePeak.label }}</text>
                   @for (axis of revenueAxisLabels; track axis.text) {
                     <text [attr.x]="axis.x" y="210" fill="#6f7c8b" font-size="11">{{ axis.text }}</text>
@@ -991,12 +1004,12 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
 
             <article class="dashboard-card">
               <section class="card-title-row">
-                <h2 class="card-title">Occupancy Trend</h2>
-                <span class="subtle-text">Booked / blocked rooms</span>
+                <h2 class="card-title">{{ t('legacyDashboard.occupancyTrend', 'Occupancy Trend') }}</h2>
+                <span class="subtle-text">{{ t('legacyDashboard.bookedBlockedRooms', 'Booked / blocked rooms') }}</span>
               </section>
-              <section class="reservation-chart" aria-label="Booked and blocked rooms">
+              <section class="reservation-chart" [attr.aria-label]="t('legacyDashboard.bookedAndBlockedRooms', 'Booked and blocked rooms')">
                 @for (bar of reservationBars; track bar.day) {
-                  <section class="reservation-bar" [title]="bar.booked + ' booked, ' + bar.blocked + ' blocked'">
+                  <section class="reservation-bar" [title]="reservationBarTitle(bar)">
                     <span [style.height.px]="bar.blockedHeight"></span>
                     <span [style.height.px]="bar.bookedHeight"></span>
                   </section>
@@ -1004,22 +1017,22 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
               </section>
               <section class="reservation-labels">
                 @for (bar of reservationBars; track bar.day) {
-                  <span>{{ bar.day }}</span>
+                  <span>{{ axisLabel(bar.day) }}</span>
                 }
               </section>
               <section class="reservation-legend">
-                <span class="legend-dot" style="background:#0f5f94"></span> Booked
-                <span class="legend-dot" style="background:#d9a441"></span> Blocked
+                <span class="legend-dot" style="background:#0f5f94"></span> {{ t('legacyDashboard.booked', 'Booked') }}
+                <span class="legend-dot" style="background:#d9a441"></span> {{ t('legacyDashboard.blocked', 'Blocked') }}
               </section>
             </article>
 
             <article class="dashboard-card">
               <section class="card-title-row">
-                <h2 class="card-title">Booking by Source</h2>
-                <span class="subtle-text">{{ platformTotal }} bookings</span>
+                <h2 class="card-title">{{ t('legacyDashboard.bookingBySource', 'Booking by Source') }}</h2>
+                <span class="subtle-text">{{ t('legacyDashboard.bookingCount', '{count} bookings', { count: platformTotal }) }}</span>
               </section>
               <section class="platform-layout">
-                <section class="donut" aria-label="Booking by source donut chart" [style.background]="platformGradient"></section>
+                <section class="donut" [attr.aria-label]="t('legacyDashboard.bookingBySourceChart', 'Booking by source donut chart')" [style.background]="platformGradient"></section>
                 <section class="platform-list">
                   @for (platform of platforms; track platform.name) {
                     <section class="platform-row">
@@ -1028,7 +1041,7 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
                       <span>{{ platform.name }}</span>
                     </section>
                   } @empty {
-                    <section class="subtle-text">No booking source data available.</section>
+                    <section class="subtle-text">{{ t('legacyDashboard.noBookingSourceData', 'No booking source data available.') }}</section>
                   }
                 </section>
               </section>
@@ -1036,17 +1049,17 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
 
             <article class="dashboard-card wide-card">
               <section class="card-title-row">
-                <h2 class="card-title">Booking List</h2>
+                <h2 class="card-title">{{ t('legacyDashboard.bookingList', 'Booking List') }}</h2>
                 <section class="booking-toolbar">
                   <input
                     class="booking-search"
                     type="search"
-                    placeholder="Search guest, status, booking"
+                    [placeholder]="t('legacyDashboard.bookingSearchPlaceholder', 'Search guest, status, booking')"
                     [(ngModel)]="searchText"
                   />
                   <select class="dashboard-select" [(ngModel)]="statusFilter">
                     @for (status of bookingStatuses; track status) {
-                      <option [value]="status">{{ status }}</option>
+                      <option [value]="status">{{ statusLabel(status) }}</option>
                     }
                   </select>
                 </section>
@@ -1058,7 +1071,7 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
                       @for (column of bookingColumns; track column.key) {
                         <th>
                           <button type="button" class="sort-button">
-                            {{ column.label }} <span>^</span>
+                            {{ t(column.labelKey, column.labelFallback) }} <span>^</span>
                           </button>
                         </th>
                       }
@@ -1071,13 +1084,13 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
                         <td>{{ row.guest }}</td>
                         <td><span class="pill room-pill">{{ row.roomType }}</span></td>
                         <td>{{ row.roomNumber }}</td>
-                        <td>{{ row.duration }}</td>
-                        <td>{{ row.checkIn }} - {{ row.checkOut }}</td>
-                        <td><span class="pill {{ statusClass(row.status) }}">{{ row.status }}</span></td>
+                        <td>{{ bookingDuration(row) }}</td>
+                        <td>{{ formatDate(row.checkIn) }} - {{ formatDate(row.checkOut) }}</td>
+                        <td><span class="pill {{ statusClass(row.status) }}">{{ statusLabel(row.status) }}</span></td>
                       </tr>
                     } @empty {
                       <tr>
-                        <td class="empty-row" colspan="7">No bookings match the selected search or status.</td>
+                        <td class="empty-row" colspan="7">{{ t('legacyDashboard.noBookingsMatch', 'No bookings match the selected search or status.') }}</td>
                       </tr>
                     }
                   </tbody>
@@ -1090,19 +1103,19 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
         <aside class="dashboard-side">
           <article class="dashboard-card">
             <section class="card-title-row">
-              <h2 class="card-title">Overall Rating</h2>
-              <span class="subtle-text">Guest feedback</span>
+              <h2 class="card-title">{{ t('legacyDashboard.overallRating', 'Overall Rating') }}</h2>
+              <span class="subtle-text">{{ t('legacyDashboard.guestFeedback', 'Guest feedback') }}</span>
             </section>
             <section class="rating-head">
               <span class="rating-score">4.6</span>
               <span>
-                <span class="rating-label">Impressive</span>
-                <span class="rating-count">from 254 reviews</span>
+                <span class="rating-label">{{ t('legacyDashboard.impressive', 'Impressive') }}</span>
+                <span class="rating-count">{{ t('legacyDashboard.reviewCount', 'from {count} reviews', { count: 254 }) }}</span>
               </span>
             </section>
-            @for (rating of ratings; track rating.label) {
+            @for (rating of ratings; track rating.labelKey) {
               <section class="rating-row">
-                <span>{{ rating.label }}</span>
+                <span>{{ t(rating.labelKey, rating.labelFallback) }}</span>
                 <span class="rating-line"><span [style.width.%]="rating.value * 20"></span></span>
                 <strong>{{ rating.value }}</strong>
               </section>
@@ -1111,17 +1124,17 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
 
           <article class="dashboard-card">
             <section class="card-title-row">
-              <h2 class="card-title">Tasks</h2>
-              <button type="button" class="muted-button" aria-label="Add new task">+</button>
+              <h2 class="card-title">{{ t('legacyDashboard.tasks', 'Tasks') }}</h2>
+              <button type="button" class="muted-button" [attr.aria-label]="t('legacyDashboard.addNewTask', 'Add new task')">+</button>
             </section>
             <section class="task-list">
               @for (task of tasks; track task.title) {
                 <section class="task">
                   <span class="task-check" aria-hidden="true"></span>
                   <span>
-                    <span class="task-date">{{ task.date }} - {{ task.time }}</span>
-                    <p class="task-title">{{ task.title }}</p>
-                    <span class="task-meta">{{ task.status }} - {{ task.priority }} - {{ task.assignee }}</span>
+                    <span class="task-date">{{ formatDate(task.date) }} - {{ relativeTimeLabel(task.time) }}</span>
+                    <p class="task-title">{{ taskTitle(task) }}</p>
+                    <span class="task-meta">{{ taskStatusLabel(task.status) }} - {{ taskPriorityLabel(task.priority) }} - {{ taskAssigneeLabel(task.assignee) }}</span>
                   </span>
                 </section>
               }
@@ -1130,17 +1143,17 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
 
           <article class="dashboard-card">
             <section class="card-title-row">
-              <h2 class="card-title">Recent Activities</h2>
-              <span class="subtle-text">Today</span>
+              <h2 class="card-title">{{ t('legacyDashboard.recentActivities', 'Recent Activities') }}</h2>
+              <span class="subtle-text">{{ t('legacyDashboard.today', 'Today') }}</span>
             </section>
             <section class="activity-list">
               @for (activity of activities; track activity.title) {
                 <section class="activity">
                   <span class="activity-icon">{{ activity.icon }}</span>
                   <span>
-                    <span class="activity-time">{{ activity.time }}</span>
-                    <p class="activity-title">{{ activity.title }}</p>
-                    <span class="activity-desc">{{ activity.description }}</span>
+                    <span class="activity-time">{{ relativeDateLabel(activity.time) }}</span>
+                    <p class="activity-title">{{ activityTitle(activity) }}</p>
+                    <span class="activity-desc">{{ activityDescription(activity) }}</span>
                   </span>
                 </section>
               }
@@ -1155,6 +1168,8 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
   private readonly hotelsApi = inject(RateInventoryService);
   private readonly dashboardApi = inject(ReportsDashboardService);
   private readonly auth = inject(AuthService);
+  private readonly languageService = inject(LanguageService);
+  private readonly translations = inject(TranslationService);
   private readonly subscriptions = new Subscription();
 
   hotels: RateInventoryLookup[] = [];
@@ -1168,12 +1183,7 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
   searchText = '';
   statusFilter = 'All Status';
 
-  summaryCards: SummaryCard[] = [
-    { title: 'New Bookings', value: '0', delta: '0 confirmed', period: 'this period', icon: 'B', tone: 'up', reportCode: 'booking-report' },
-    { title: 'Check-In', value: '0', delta: '0 pending', period: 'today', icon: 'IN', tone: 'up', reportCode: 'arrival-report' },
-    { title: 'Check-Out', value: '0', delta: '0 pending', period: 'today', icon: 'OUT', tone: 'up', reportCode: 'departure-report' },
-    { title: 'Total Revenue', value: money(0), delta: '0% collected', period: 'this period', icon: '$', tone: 'up', reportCode: 'invoice-report' },
-  ];
+  summaryCards: SummaryCard[] = this.emptySummaryCards();
 
   roomAvailability: RoomStatus[] = roomStatuses(0, 0, 0, 0);
   revenueSeries: RevenueChartPoint[] = [{ label: 'Today', value: 0 }];
@@ -1184,23 +1194,23 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
   activities: ActivityItem[] = [];
 
   readonly ratings = [
-    { label: 'Facilities', value: 4.4 },
-    { label: 'Cleanliness', value: 4.7 },
-    { label: 'Services', value: 4.6 },
-    { label: 'Comfort', value: 4.8 },
-    { label: 'Location', value: 4.5 },
+    { labelKey: 'legacyDashboard.rating.facilities', labelFallback: 'Facilities', value: 4.4 },
+    { labelKey: 'legacyDashboard.rating.cleanliness', labelFallback: 'Cleanliness', value: 4.7 },
+    { labelKey: 'legacyDashboard.rating.services', labelFallback: 'Services', value: 4.6 },
+    { labelKey: 'legacyDashboard.rating.comfort', labelFallback: 'Comfort', value: 4.8 },
+    { labelKey: 'legacyDashboard.rating.location', labelFallback: 'Location', value: 4.5 },
   ];
 
   readonly bookingStatuses = ['All Status', 'Checked-In', 'Pending', 'Checked-Out', 'Cancelled', 'Confirmed', 'No-Show'];
 
-  readonly bookingColumns: { key: keyof BookingRow; label: string }[] = [
-    { key: 'id', label: 'Booking ID' },
-    { key: 'guest', label: 'Guest Name' },
-    { key: 'roomType', label: 'Room Type' },
-    { key: 'roomNumber', label: 'Room Number' },
-    { key: 'duration', label: 'Duration' },
-    { key: 'checkIn', label: 'Check-In & Check-Out' },
-    { key: 'status', label: 'Status' },
+  readonly bookingColumns: { key: keyof BookingRow; labelKey: string; labelFallback: string }[] = [
+    { key: 'id', labelKey: 'legacyDashboard.bookingId', labelFallback: 'Booking ID' },
+    { key: 'guest', labelKey: 'frontOffice.common.guestName', labelFallback: 'Guest Name' },
+    { key: 'roomType', labelKey: 'master.roomType', labelFallback: 'Room Type' },
+    { key: 'roomNumber', labelKey: 'legacyDashboard.roomNumber', labelFallback: 'Room Number' },
+    { key: 'nights', labelKey: 'legacyDashboard.duration', labelFallback: 'Duration' },
+    { key: 'checkIn', labelKey: 'legacyDashboard.checkInOut', labelFallback: 'Check-In & Check-Out' },
+    { key: 'status', labelKey: 'common.status', labelFallback: 'Status' },
   ];
 
   get profileName() {
@@ -1208,7 +1218,8 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
   }
 
   get profileRole() {
-    return this.auth.currentUser()?.role || 'Admin';
+    const role = this.auth.currentUser()?.role || 'Admin';
+    return this.t(`legacyDashboard.role.${role.toLowerCase()}`, role);
   }
 
   get profileInitials() {
@@ -1223,7 +1234,7 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
   }
 
   get selectedHotelName() {
-    return this.hotels.find(hotel => hotel.id === this.hotelId)?.name ?? 'Hotel';
+    return this.hotels.find(hotel => hotel.id === this.hotelId)?.name ?? this.t('master.hotel', 'Hotel');
   }
 
   get filteredBookings() {
@@ -1251,7 +1262,7 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
     const peak = points.reduce((current, item) => item.value > current.value ? item : current, points[0] ?? { x: 34, y: 190, value: 0 });
     return {
       ...peak,
-      label: money(peak.value),
+      label: this.money(peak.value),
       labelX: Math.min(504, Math.max(24, peak.x - 56)),
     };
   }
@@ -1262,9 +1273,9 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
 
   get revenueAxisLabels() {
     const points = this.chartPoints();
-    if (points.length <= 6) return points.map(point => ({ x: point.x - 18, text: point.label }));
+    if (points.length <= 6) return points.map(point => ({ x: point.x - 18, text: this.axisLabel(point.label) }));
     const indexes = [0, Math.floor(points.length / 4), Math.floor(points.length / 2), Math.floor(points.length * 0.75), points.length - 1];
-    return Array.from(new Set(indexes)).map(index => ({ x: points[index].x - 18, text: points[index].label }));
+    return Array.from(new Set(indexes)).map(index => ({ x: points[index].x - 18, text: this.axisLabel(points[index].label) }));
   }
 
   get platformTotal() {
@@ -1289,6 +1300,94 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     this.subscriptions.unsubscribe();
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    const value = this.translations.translateOrDefault(key, fallback);
+    return params
+      ? Object.entries(params).reduce((message, [name, replacement]) => {
+        const displayValue = typeof replacement === 'number' ? this.number(replacement) : replacement;
+        return message.replaceAll(`{${name}}`, String(displayValue));
+      }, value)
+      : value;
+  }
+
+  openReportLabel(card: SummaryCard) {
+    return this.t('legacyDashboard.openReport', 'Open {name} report', {
+      name: this.t(card.titleKey, card.titleFallback),
+    });
+  }
+
+  cardValue(card: SummaryCard) {
+    return card.valueKind === 'money' ? this.money(card.value) : this.number(card.value);
+  }
+
+  summaryDelta(card: SummaryCard) {
+    const params = card.deltaParams
+      ? Object.fromEntries(Object.entries(card.deltaParams).map(([key, value]) => [
+        key,
+        typeof value === 'number' ? this.number(value) : value,
+      ]))
+      : undefined;
+    return this.t(card.deltaKey, card.deltaFallback, params);
+  }
+
+  reservationBarTitle(bar: ReservationBar) {
+    return this.t('legacyDashboard.reservationBarTitle', '{booked} booked, {blocked} blocked', {
+      booked: bar.booked,
+      blocked: bar.blocked,
+    });
+  }
+
+  statusLabel(status: string) {
+    if (status === 'All Status') return this.t('master.allStatus', 'All Status');
+    return this.t(statusTranslationKey(status), status);
+  }
+
+  bookingDuration(row: BookingRow) {
+    return this.t(row.nights === 1 ? 'legacyDashboard.oneNight' : 'legacyDashboard.nights', row.nights === 1 ? '{count} night' : '{count} nights', {
+      count: row.nights || 0,
+    });
+  }
+
+  taskTitle(task: TaskItem) {
+    return task.titleKey ? this.t(task.titleKey, task.title, task.titleParams) : task.title;
+  }
+
+  taskStatusLabel(status: string) {
+    return this.t(taskStatusTranslationKey(status), status);
+  }
+
+  taskPriorityLabel(priority: string) {
+    return this.t(taskPriorityTranslationKey(priority), priority);
+  }
+
+  taskAssigneeLabel(assignee: string) {
+    return this.t(taskAssigneeTranslationKey(assignee), assignee);
+  }
+
+  activityTitle(activity: ActivityItem) {
+    return activity.titleKey ? this.t(activity.titleKey, activity.title) : activity.title;
+  }
+
+  activityDescription(activity: ActivityItem) {
+    return activity.descriptionKey ? this.t(activity.descriptionKey, activity.description, activity.descriptionParams) : activity.description;
+  }
+
+  relativeTimeLabel(value: string) {
+    return value === 'Today' ? this.t('legacyDashboard.today', 'Today') : value;
+  }
+
+  relativeDateLabel(value: string) {
+    return value === 'Today' ? this.t('legacyDashboard.today', 'Today') : this.formatDate(value);
+  }
+
+  axisLabel(value: string) {
+    return value === 'Today' ? this.t('legacyDashboard.today', 'Today') : value;
+  }
+
+  formatDate(value: string) {
+    return formatDate(value, this.locale());
   }
 
   refresh() {
@@ -1334,7 +1433,7 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
     this.subscriptions.add(request.pipe(finalize(() => this.loading = false)).subscribe(payload => {
       const hasLiveData = payload.management || payload.frontDesk || payload.revenue || payload.housekeeping || payload.maintenance;
       if (!hasLiveData) {
-        this.errorMessage = 'Live dashboard data is unavailable. Showing an empty operational view.';
+        this.errorMessage = this.t('legacyDashboard.liveDataUnavailable', 'Live dashboard data is unavailable. Showing an empty operational view.');
       }
 
       this.applyPayload(payload);
@@ -1345,6 +1444,76 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
     return `status-${status.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
   }
 
+  private money(value: number) {
+    return money(value, this.locale());
+  }
+
+  private number(value: number) {
+    return number(value, this.locale());
+  }
+
+  private locale() {
+    return this.languageService.currentLanguage;
+  }
+
+  private emptySummaryCards(): SummaryCard[] {
+    return [
+      {
+        titleKey: 'legacyDashboard.newBookings',
+        titleFallback: 'New Bookings',
+        value: 0,
+        deltaKey: 'legacyDashboard.confirmedCount',
+        deltaFallback: '{count} confirmed',
+        deltaParams: { count: 0 },
+        periodKey: 'legacyDashboard.thisPeriod',
+        periodFallback: 'this period',
+        icon: 'B',
+        tone: 'up',
+        reportCode: 'booking-report',
+      },
+      {
+        titleKey: 'legacyDashboard.checkIn',
+        titleFallback: 'Check-In',
+        value: 0,
+        deltaKey: 'legacyDashboard.pendingCount',
+        deltaFallback: '{count} pending',
+        deltaParams: { count: 0 },
+        periodKey: 'legacyDashboard.today',
+        periodFallback: 'today',
+        icon: 'IN',
+        tone: 'up',
+        reportCode: 'arrival-report',
+      },
+      {
+        titleKey: 'legacyDashboard.checkOut',
+        titleFallback: 'Check-Out',
+        value: 0,
+        deltaKey: 'legacyDashboard.pendingCount',
+        deltaFallback: '{count} pending',
+        deltaParams: { count: 0 },
+        periodKey: 'legacyDashboard.today',
+        periodFallback: 'today',
+        icon: 'OUT',
+        tone: 'up',
+        reportCode: 'departure-report',
+      },
+      {
+        titleKey: 'legacyDashboard.totalRevenue',
+        titleFallback: 'Total Revenue',
+        value: 0,
+        valueKind: 'money',
+        deltaKey: 'legacyDashboard.collectedPercent',
+        deltaFallback: '{percent}% collected',
+        deltaParams: { percent: 0 },
+        periodKey: 'legacyDashboard.thisPeriod',
+        periodFallback: 'this period',
+        icon: '$',
+        tone: 'up',
+        reportCode: 'invoice-report',
+      },
+    ];
+  }
+
   private loadHotels() {
     this.loading = true;
     this.subscriptions.add(this.hotelsApi.listHotels().subscribe({
@@ -1353,7 +1522,7 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
         this.hotelId = hotels[0]?.id ?? '';
         if (!this.hotelId) {
           this.loading = false;
-          this.errorMessage = 'No active hotels are available for dashboard reporting.';
+          this.errorMessage = this.t('legacyDashboard.noActiveHotels', 'No active hotels are available for dashboard reporting.');
           return;
         }
 
@@ -1361,7 +1530,7 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
       },
       error: () => {
         this.loading = false;
-        this.errorMessage = 'Unable to load hotel list for dashboard reporting.';
+        this.errorMessage = this.t('legacyDashboard.hotelListLoadError', 'Unable to load hotel list for dashboard reporting.');
       },
     }));
   }
@@ -1384,37 +1553,54 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
 
     this.summaryCards = [
       {
-        title: 'New Bookings',
-        value: number(totalBookings),
-        delta: `${number(management?.confirmedBookings ?? 0)} confirmed`,
-        period: 'this period',
+        titleKey: 'legacyDashboard.newBookings',
+        titleFallback: 'New Bookings',
+        value: totalBookings,
+        deltaKey: 'legacyDashboard.confirmedCount',
+        deltaFallback: '{count} confirmed',
+        deltaParams: { count: management?.confirmedBookings ?? 0 },
+        periodKey: 'legacyDashboard.thisPeriod',
+        periodFallback: 'this period',
         icon: 'B',
         tone: 'up',
         reportCode: 'booking-report',
       },
       {
-        title: 'Check-In',
-        value: number(front?.arrivals ?? management?.checkedInBookings ?? 0),
-        delta: `${number(front?.pendingCheckIns ?? 0)} pending`,
-        period: 'today',
+        titleKey: 'legacyDashboard.checkIn',
+        titleFallback: 'Check-In',
+        value: front?.arrivals ?? management?.checkedInBookings ?? 0,
+        deltaKey: 'legacyDashboard.pendingCount',
+        deltaFallback: '{count} pending',
+        deltaParams: { count: front?.pendingCheckIns ?? 0 },
+        periodKey: 'legacyDashboard.today',
+        periodFallback: 'today',
         icon: 'IN',
         tone: (front?.pendingCheckIns ?? 0) > 0 ? 'down' : 'up',
         reportCode: 'arrival-report',
       },
       {
-        title: 'Check-Out',
-        value: number(front?.departures ?? management?.checkedOutBookings ?? 0),
-        delta: `${number(front?.pendingCheckouts ?? 0)} pending`,
-        period: 'today',
+        titleKey: 'legacyDashboard.checkOut',
+        titleFallback: 'Check-Out',
+        value: front?.departures ?? management?.checkedOutBookings ?? 0,
+        deltaKey: 'legacyDashboard.pendingCount',
+        deltaFallback: '{count} pending',
+        deltaParams: { count: front?.pendingCheckouts ?? 0 },
+        periodKey: 'legacyDashboard.today',
+        periodFallback: 'today',
         icon: 'OUT',
         tone: (front?.pendingCheckouts ?? 0) > 0 ? 'down' : 'up',
         reportCode: 'departure-report',
       },
       {
-        title: 'Total Revenue',
-        value: money(totalRevenue),
-        delta: `${collectionPercentage}% collected`,
-        period: 'this period',
+        titleKey: 'legacyDashboard.totalRevenue',
+        titleFallback: 'Total Revenue',
+        value: totalRevenue,
+        valueKind: 'money',
+        deltaKey: 'legacyDashboard.collectedPercent',
+        deltaFallback: '{percent}% collected',
+        deltaParams: { percent: collectionPercentage },
+        periodKey: 'legacyDashboard.thisPeriod',
+        periodFallback: 'this period',
         icon: '$',
         tone: collectionPercentage >= 80 || totalRevenue === 0 ? 'up' : 'down',
         reportCode: 'invoice-report',
@@ -1427,8 +1613,8 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
     const notReady = (housekeeping?.dirtyRooms ?? 0) + (maintenance?.outOfOrderRooms ?? 0) + (maintenance?.outOfServiceRooms ?? 0);
     this.roomAvailability = roomStatuses(occupied, reserved, available, notReady);
 
-    this.revenueSeries = toRevenueSeries(payload.revenue?.revenueTrend?.length ? payload.revenue.revenueTrend : payload.management?.revenueTrend);
-    this.reservationBars = toReservationBars(payload.management?.occupancyTrend ?? []);
+    this.revenueSeries = toRevenueSeries(payload.revenue?.revenueTrend?.length ? payload.revenue.revenueTrend : payload.management?.revenueTrend, this.locale());
+    this.reservationBars = toReservationBars(payload.management?.occupancyTrend ?? [], this.locale());
     this.platforms = toPlatforms(payload.management?.bookingSourceBreakdown ?? []);
     this.bookings = toBookings(payload.bookingReport?.rows ?? []);
     this.tasks = toTasks(payload.frontDesk, housekeeping, maintenance, this.businessDate);
@@ -1450,19 +1636,19 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
   }
 }
 
-function toRevenueSeries(trend: RevenueTrend[] | undefined): RevenueChartPoint[] {
+function toRevenueSeries(trend: RevenueTrend[] | undefined, locale: string): RevenueChartPoint[] {
   if (!trend?.length) return [{ label: 'Today', value: 0 }];
   return trend.slice(-12).map(item => ({
-    label: item.label || shortDate(item.businessDate),
+    label: item.label || shortDate(item.businessDate, locale),
     value: item.totalRevenue || 0,
   }));
 }
 
-function toReservationBars(trend: OccupancyTrend[]): ReservationBar[] {
+function toReservationBars(trend: OccupancyTrend[], locale: string): ReservationBar[] {
   const rows = trend.length ? trend.slice(-7) : [{ label: 'Today', bookedRooms: 0, blockedRooms: 0 } as OccupancyTrend];
   const max = Math.max(...rows.map(row => Math.max(row.bookedRooms || 0, row.blockedRooms || 0)), 1);
   return rows.map(row => ({
-    day: row.label || shortDate(row.businessDate),
+    day: row.label || shortDate(row.businessDate, locale),
     booked: row.bookedRooms || 0,
     blocked: row.blockedRooms || 0,
     bookedHeight: scaleHeight(row.bookedRooms || 0, max, 18, 130),
@@ -1492,9 +1678,9 @@ function toBookings(rows: ReportRow[]): BookingRow[] {
       guest: rowText(row, 'guestName') || 'Guest',
       roomType: rowText(row, 'roomType') || 'Room',
       roomNumber: rowText(row, 'roomNumber') || '--',
-      duration: `${nights || 0} ${nights === 1 ? 'night' : 'nights'}`,
-      checkIn: formatDate(checkIn),
-      checkOut: formatDate(checkout),
+      nights: nights || 0,
+      checkIn,
+      checkOut: checkout,
       status: displayStatus(rowText(row, 'bookingStatus') || 'Pending'),
     };
   });
@@ -1514,7 +1700,9 @@ function toTasks(
   if ((housekeeping?.pendingTasks ?? 0) > 0) {
     tasks.push({
       title: `${housekeeping?.pendingTasks ?? 0} housekeeping tasks pending`,
-      date: formatDate(businessDate),
+      titleKey: 'legacyDashboard.task.housekeepingPending',
+      titleParams: { count: housekeeping?.pendingTasks ?? 0 },
+      date: businessDate,
       time: 'Today',
       status: 'Open',
       priority: 'Medium',
@@ -1525,7 +1713,9 @@ function toTasks(
   if ((maintenance?.urgentRequests ?? 0) > 0) {
     tasks.push({
       title: `${maintenance?.urgentRequests ?? 0} urgent maintenance requests`,
-      date: formatDate(businessDate),
+      titleKey: 'legacyDashboard.task.urgentMaintenance',
+      titleParams: { count: maintenance?.urgentRequests ?? 0 },
+      date: businessDate,
       time: 'Today',
       status: 'Open',
       priority: 'High',
@@ -1547,7 +1737,11 @@ function toActivities(frontDesk: FrontDeskDashboardResponse | null): ActivityIte
 function panelTasks(items: DashboardPanelItem[], verb: string, assignee: string, priority: string, businessDate: string): TaskItem[] {
   return items.slice(0, 2).map(item => ({
     title: `${verb} ${item.primaryText}${item.secondaryText ? ` - ${item.secondaryText}` : ''}`,
-    date: formatDate(item.businessDate || businessDate),
+    titleKey: taskTitleTranslationKey(verb),
+    titleParams: {
+      item: `${item.primaryText}${item.secondaryText ? ` - ${item.secondaryText}` : ''}`,
+    },
+    date: item.businessDate || businessDate,
     time: 'Today',
     status: item.status || 'Open',
     priority,
@@ -1558,24 +1752,85 @@ function panelTasks(items: DashboardPanelItem[], verb: string, assignee: string,
 function panelActivities(items: DashboardPanelItem[], title: string, fallback: string, icon: string): ActivityItem[] {
   return items.slice(0, 2).map(item => ({
     title,
+    titleKey: activityTitleTranslationKey(title),
     description: `${item.primaryText}${item.secondaryText ? ` - ${item.secondaryText}` : ` - ${fallback}`}`,
-    time: item.businessDate ? formatDate(item.businessDate) : 'Today',
+    descriptionKey: item.secondaryText ? 'legacyDashboard.activity.itemWithDetail' : activityDescriptionTranslationKey(title),
+    descriptionParams: {
+      item: item.primaryText,
+      detail: item.secondaryText || fallback,
+    },
+    time: item.businessDate || 'Today',
     icon,
   }));
 }
 
 function roomStatuses(occupied: number, reserved: number, available: number, notReady: number): RoomStatus[] {
   const rows = [
-    { label: 'Occupied', value: occupied, color: '#0f5f94' },
-    { label: 'Reserved', value: reserved, color: '#d9a441' },
-    { label: 'Available', value: available, color: '#78a6c7' },
-    { label: 'Not Ready', value: notReady, color: '#b98422' },
+    { labelKey: 'legacyDashboard.roomStatus.occupied', labelFallback: 'Occupied', value: occupied, color: '#0f5f94' },
+    { labelKey: 'legacyDashboard.roomStatus.reserved', labelFallback: 'Reserved', value: reserved, color: '#d9a441' },
+    { labelKey: 'legacyDashboard.roomStatus.available', labelFallback: 'Available', value: available, color: '#78a6c7' },
+    { labelKey: 'legacyDashboard.roomStatus.notReady', labelFallback: 'Not Ready', value: notReady, color: '#b98422' },
   ];
   const total = rows.reduce((sum, item) => sum + item.value, 0);
   return rows.map(item => ({
     ...item,
     percent: total > 0 ? (item.value / total) * 100 : 0,
   }));
+}
+
+function statusTranslationKey(status: string) {
+  const compact = status.toLowerCase().replace(/[^a-z0-9]+/g, '');
+  const keys: Record<string, string> = {
+    checkedin: 'status.booking.checkedIn',
+    checkedout: 'status.booking.checkedOut',
+    noshow: 'status.booking.noShow',
+    cancelled: 'status.booking.cancelled',
+    confirmed: 'status.booking.confirmed',
+    pending: 'legacyDashboard.status.pending',
+  };
+  return keys[compact] ?? `legacyDashboard.status.${compact}`;
+}
+
+function taskTitleTranslationKey(verb: string) {
+  const keys: Record<string, string> = {
+    Clean: 'legacyDashboard.task.clean',
+    Resolve: 'legacyDashboard.task.resolve',
+    'Collect balance for': 'legacyDashboard.task.collectBalance',
+  };
+  return keys[verb] ?? 'legacyDashboard.task.generic';
+}
+
+function activityTitleTranslationKey(title: string) {
+  const keys: Record<string, string> = {
+    'Arrival Expected': 'legacyDashboard.activity.arrivalExpected',
+    'Departure Expected': 'legacyDashboard.activity.departureExpected',
+    'In-house Guest': 'legacyDashboard.activity.inHouseGuest',
+  };
+  return keys[title] ?? 'legacyDashboard.activity.generic';
+}
+
+function activityDescriptionTranslationKey(title: string) {
+  const keys: Record<string, string> = {
+    'Arrival Expected': 'legacyDashboard.activity.arrivalDescription',
+    'Departure Expected': 'legacyDashboard.activity.departureDescription',
+    'In-house Guest': 'legacyDashboard.activity.inHouseDescription',
+  };
+  return keys[title] ?? 'legacyDashboard.activity.itemWithDetail';
+}
+
+function taskStatusTranslationKey(status: string) {
+  const compact = status.toLowerCase().replace(/[^a-z0-9]+/g, '');
+  return `legacyDashboard.taskStatus.${compact || 'open'}`;
+}
+
+function taskPriorityTranslationKey(priority: string) {
+  const compact = priority.toLowerCase().replace(/[^a-z0-9]+/g, '');
+  return `legacyDashboard.priority.${compact || 'medium'}`;
+}
+
+function taskAssigneeTranslationKey(assignee: string) {
+  const compact = assignee.toLowerCase().replace(/[^a-z0-9]+/g, '');
+  return `legacyDashboard.assignee.${compact || 'staff'}`;
 }
 
 function displayStatus(value: string) {
@@ -1608,26 +1863,26 @@ function nightsBetween(checkIn: string, checkout: string) {
   return Math.round((end - start) / 86_400_000);
 }
 
-function formatDate(value: string) {
+function formatDate(value: string, locale = 'en-IN') {
   if (!value) return '--';
   const date = new Date(`${value.slice(0, 10)}T00:00:00`);
   if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).format(date);
+  return new Intl.DateTimeFormat(locale, { day: '2-digit', month: 'short', year: 'numeric' }).format(date);
 }
 
-function shortDate(value: string) {
+function shortDate(value: string, locale = 'en-IN') {
   if (!value) return 'Today';
   const date = new Date(`${value.slice(0, 10)}T00:00:00`);
   if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short' }).format(date);
+  return new Intl.DateTimeFormat(locale, { day: '2-digit', month: 'short' }).format(date);
 }
 
-function money(value: number) {
-  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value || 0);
+function money(value: number, locale = 'en-IN') {
+  return new Intl.NumberFormat(locale, { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value || 0);
 }
 
-function number(value: number) {
-  return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(value || 0);
+function number(value: number, locale = 'en-IN') {
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(value || 0);
 }
 
 function today() {

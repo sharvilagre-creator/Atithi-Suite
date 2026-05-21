@@ -27,6 +27,12 @@ export class RegisterComponent {
       email: value.email,
       name: [firstName, ...rest].join(' '),
       role: 'Customer',
+      roles: ['Customer'],
+      roleCodes: ['CUSTOMER'],
+      userType: 'Customer',
+      permissions: [],
+      hotels: [],
+      menus: [],
       accessToken: 'mock-token',
     });
     this.router.navigate(['/bookings/my']);

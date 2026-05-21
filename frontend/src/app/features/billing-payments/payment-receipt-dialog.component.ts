@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, EventEmitter, Input, Output, inject } from '@angular/core';
 import type { PaymentReceipt } from '../../core/models/booking-payment.model';
+import { TranslationService } from '../../core/services/translation.service';
 
 @Component({
   selector: 'app-payment-receipt-dialog',
@@ -10,23 +11,23 @@ import type { PaymentReceipt } from '../../core/models/booking-payment.model';
     <section class="modal-backdrop">
       <article class="dialog">
         <header>
-          <h2>{{ receipt?.receiptType || 'Payment Receipt' }}</h2>
-          <button type="button" (click)="close.emit()">Close</button>
+          <h2>{{ receiptTypeLabel(receipt?.receiptType) }}</h2>
+          <button type="button" (click)="close.emit()">{{ t('frontOffice.common.close', 'Close') }}</button>
         </header>
         @if (receipt) {
           <dl>
-            <div><dt>Receipt Number</dt><dd>{{ receipt.receiptNumber }}</dd></div>
-            <div><dt>Booking Number</dt><dd>{{ receipt.bookingNumber }}</dd></div>
-            <div><dt>Guest</dt><dd>{{ receipt.guestName }}</dd></div>
-            <div><dt>Hotel</dt><dd>{{ receipt.hotelName }}</dd></div>
-            <div><dt>Amount</dt><dd>{{ money(receipt.amount, receipt.currencyCode) }}</dd></div>
-            <div><dt>Method</dt><dd>{{ receipt.paymentMethodName || receipt.paymentMode }}</dd></div>
-            <div><dt>Reference</dt><dd>{{ receipt.transactionReference || '--' }}</dd></div>
-            <div><dt>Paid On</dt><dd>{{ receipt.paidOnUtc | date: 'dd-MMM-yyyy HH:mm' }}</dd></div>
+            <div><dt>{{ t('billingPayments.receiptNumber', 'Receipt Number') }}</dt><dd>{{ receipt.receiptNumber }}</dd></div>
+            <div><dt>{{ t('frontOffice.common.bookingNumber', 'Booking Number') }}</dt><dd>{{ receipt.bookingNumber }}</dd></div>
+            <div><dt>{{ t('frontOffice.common.guest', 'Guest') }}</dt><dd>{{ receipt.guestName }}</dd></div>
+            <div><dt>{{ t('master.hotel', 'Hotel') }}</dt><dd>{{ receipt.hotelName }}</dd></div>
+            <div><dt>{{ t('billingPayments.amount', 'Amount') }}</dt><dd>{{ money(receipt.amount, receipt.currencyCode) }}</dd></div>
+            <div><dt>{{ t('billingPayments.method', 'Method') }}</dt><dd>{{ receipt.paymentMethodName || paymentModeLabel(receipt.paymentMode) }}</dd></div>
+            <div><dt>{{ t('billingPayments.reference', 'Reference') }}</dt><dd>{{ receipt.transactionReference || '--' }}</dd></div>
+            <div><dt>{{ t('billingPayments.paidOn', 'Paid On') }}</dt><dd>{{ receipt.paidOnUtc | date: 'dd-MMM-yyyy HH:mm' }}</dd></div>
           </dl>
           <footer>
-            <button type="button" class="primary-btn" (click)="print()">Print Receipt</button>
-            <button type="button" class="secondary-btn" (click)="download()">Download PDF</button>
+            <button type="button" class="primary-btn" (click)="print()">{{ t('billingPayments.printReceipt', 'Print Receipt') }}</button>
+            <button type="button" class="secondary-btn" (click)="download()">{{ t('billingPayments.downloadPdf', 'Download PDF') }}</button>
           </footer>
         }
       </article>
@@ -47,6 +48,8 @@ import type { PaymentReceipt } from '../../core/models/booking-payment.model';
   `],
 })
 export class PaymentReceiptDialogComponent {
+  private readonly translations = inject(TranslationService);
+
   @Input() receipt: PaymentReceipt | null = null;
   @Output() close = new EventEmitter<void>();
 
@@ -59,6 +62,30 @@ export class PaymentReceiptDialogComponent {
   }
 
   money(value: number, currencyCode: string) {
-    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: currencyCode || 'INR' }).format(value ?? 0);
+    return new Intl.NumberFormat(this.translations.activeLanguage(), { style: 'currency', currency: currencyCode || 'INR' }).format(value ?? 0);
   }
+
+  receiptTypeLabel(value: string | null | undefined) {
+    if (!value) {
+      return this.t('billingPayments.paymentReceipt', 'Payment Receipt');
+    }
+
+    return this.t(`billingPayments.receiptType.${enumKey(value)}`, value);
+  }
+
+  paymentModeLabel(value: string | null | undefined) {
+    if (!value) {
+      return '--';
+    }
+
+    return this.t(`billingPayments.paymentMode.${enumKey(value)}`, value);
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
+  }
+}
+
+function enumKey(value: string) {
+  return value ? value.charAt(0).toLowerCase() + value.slice(1) : value;
 }

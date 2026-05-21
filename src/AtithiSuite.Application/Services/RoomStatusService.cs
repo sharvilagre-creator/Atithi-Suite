@@ -50,6 +50,7 @@ public sealed class RoomStatusService : IRoomStatusService
         var result = await _repository.GetBoardAsync(new RoomStatusBoardCommand
         {
             HotelId = hotelId,
+            LanguageCode = HousekeepingService.CurrentLanguageCode(),
             BuildingId = query.BuildingId,
             FloorId = query.FloorId,
             RoomTypeId = query.RoomTypeId,

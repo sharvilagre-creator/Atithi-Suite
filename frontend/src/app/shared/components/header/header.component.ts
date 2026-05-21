@@ -1,5 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
+import { LanguageSelectorComponent } from '../language-selector/language-selector.component';
 
 interface NavItem {
   label: string;
@@ -11,7 +12,7 @@ interface NavItem {
 @Component({
   selector: 'app-header',
   standalone: true,
-  imports: [RouterLink, RouterLinkActive],
+  imports: [RouterLink, RouterLinkActive, LanguageSelectorComponent],
   template: `
     <header class="fixed inset-x-0 top-0 z-50 border-b border-white/10 bg-[#090706]/55 text-white shadow-[0_10px_40px_rgba(0,0,0,.22)] backdrop-blur-md">
       <div class="mx-auto grid h-20 max-w-[1500px] grid-cols-[48px_1fr_auto] items-center gap-3 px-5 sm:px-8 xl:hidden">
@@ -23,8 +24,8 @@ interface NavItem {
           </span>
         </button>
 
-        <a routerLink="/" class="justify-self-center text-center" aria-label="Sun-N-Sand home">
-          <span class="block text-2xl font-black uppercase leading-none sm:text-3xl">Sun-N-Sand</span>
+        <a routerLink="/" class="justify-self-center text-center" aria-label="Sai Dwarka Ashirwad home">
+          <span class="block text-2xl font-black uppercase leading-none sm:text-3xl">Sai Dwarka Ashirwad shirdi</span>
           <span class="mt-1 block text-[10px] font-bold uppercase text-white/70">Juhu Beach Mumbai</span>
         </a>
 
@@ -33,8 +34,8 @@ interface NavItem {
         </a>
       </div>
 
-      <div class="mx-auto hidden h-[76px] max-w-[1900px] items-center justify-center gap-5 px-10 xl:flex 2xl:gap-7">
-        <nav class="flex min-w-0 items-center justify-end gap-3 text-[10px] font-black uppercase 2xl:gap-5 2xl:text-xs">
+      <div class="mx-auto hidden h-[76px] max-w-[1900px] items-center justify-center gap-4 px-6 xl:flex 2xl:gap-7 2xl:px-10">
+        <nav class="flex min-w-0 items-center justify-end gap-3 text-[9px] font-black uppercase 2xl:gap-5 2xl:text-xs">
           @for (item of leftNav; track item.label) {
             <a
               [routerLink]="item.routerLink"
@@ -48,12 +49,12 @@ interface NavItem {
           }
         </nav>
 
-        <a routerLink="/" class="shrink-0 text-center xl:min-w-44" aria-label="Sun-N-Sand home">
-          <span class="block text-[32px] font-black uppercase leading-none">Sun-N-Sand</span>
+        <a routerLink="/" class="shrink-0 text-center" aria-label="Sai Dwarka Ashirwad home">
+          <span class="block whitespace-nowrap text-[26px] font-black uppercase leading-none 2xl:text-[32px]">Sai Dwarka Ashirwad</span>
           <span class="mt-1 block text-[10px] font-bold uppercase text-white/70">Juhu Beach Mumbai</span>
         </a>
 
-        <nav class="flex min-w-0 items-center gap-3 text-[10px] font-black uppercase 2xl:gap-5 2xl:text-xs">
+        <nav class="flex min-w-0 items-center gap-3 text-[9px] font-black uppercase 2xl:gap-5 2xl:text-xs">
           @for (item of rightNav; track item.label) {
             <a
               [routerLink]="item.routerLink"
@@ -69,6 +70,7 @@ interface NavItem {
         <a routerLink="/booking-search" class="shrink-0 bg-[#ff8a2a] px-5 py-3 text-xs font-black uppercase text-black shadow-[0_14px_34px_rgba(255,138,42,.2)] transition hover:-translate-y-0.5 hover:bg-[#ffa051] 2xl:px-6">
           Book Online
         </a>
+        <app-language-selector class="text-white" />
       </div>
 
       @if (menuOpen()) {

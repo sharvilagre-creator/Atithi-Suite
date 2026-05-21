@@ -26,7 +26,7 @@ import { LocationSelectorComponent } from '../location-selector/location-selecto
             (selectedChange)="selectedLocationChange.emit($event)"
           />
           <p class="mt-7 text-sm font-bold uppercase text-[#ffb06a]">{{ hotel().location }}</p>
-          <h1 class="mx-auto mt-4 max-w-4xl text-balance text-5xl font-black uppercase leading-[0.9] sm:text-7xl xl:text-[5.8rem] 2xl:text-8xl">
+          <h1 class="mx-auto mt-4 max-w-5xl text-balance text-5xl font-black uppercase leading-[0.9] sm:text-6xl xl:text-[4.65rem] 2xl:text-8xl">
             {{ hotel().logoText }}
           </h1>
           <p class="mx-auto mt-4 max-w-2xl text-balance text-xl font-medium leading-8 text-white/90 sm:text-2xl">
@@ -51,7 +51,7 @@ import { LocationSelectorComponent } from '../location-selector/location-selecto
         <a
           href="#welcome"
           aria-label="Scroll to welcome section"
-          class="absolute bottom-8 left-1/2 grid -translate-x-1/2 place-items-center gap-2 text-xs font-black uppercase text-white/70"
+          class="absolute bottom-8 left-1/2 grid -translate-x-1/2 place-items-center gap-2 text-xs font-black uppercase text-white/70 [@media(max-height:720px)]:hidden"
         >
           <span>Scroll</span>
           <span class="h-10 w-px animate-pulse bg-[#ff8a2a]"></span>

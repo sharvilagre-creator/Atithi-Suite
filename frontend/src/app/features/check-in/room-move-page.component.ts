@@ -8,6 +8,7 @@ import type { RoomMoveHistoryItem, RoomMoveOptions } from '../../core/models/roo
 import { CheckInService } from '../../core/services/check-in.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { RoomMoveService } from '../../core/services/room-move.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 
 @Component({
@@ -18,21 +19,21 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
     <section class="ops-page">
       <header class="ops-header">
         <div>
-          <h1>Room Move</h1>
-          <p>Move a checked-in guest from one physical room to another.</p>
+          <h1>{{ t('frontOffice.roomMove.title', 'Room Move') }}</h1>
+          <p>{{ t('frontOffice.roomMove.subtitle', 'Move a checked-in guest from one physical room to another.') }}</p>
         </div>
       </header>
 
       <section class="lookup">
         <label>
-          <span>Booking Id</span>
-          <input [(ngModel)]="bookingId" name="bookingId" placeholder="Booking guid" />
+          <span>{{ t('frontOffice.roomMove.bookingId', 'Booking Id') }}</span>
+          <input [(ngModel)]="bookingId" name="bookingId" [placeholder]="t('frontOffice.roomMove.bookingGuid', 'Booking guid')" />
         </label>
         <label>
-          <span>Room search</span>
-          <input [(ngModel)]="search" name="search" placeholder="Room number" (keyup.enter)="load()" />
+          <span>{{ t('frontOffice.roomMove.roomSearch', 'Room search') }}</span>
+          <input [(ngModel)]="search" name="search" [placeholder]="t('frontOffice.roomMove.roomNumber', 'Room number')" (keyup.enter)="load()" />
         </label>
-        <button type="button" class="primary-btn" (click)="load()" [disabled]="loading || !bookingId">Load</button>
+        <button type="button" class="primary-btn" (click)="load()" [disabled]="loading || !bookingId">{{ t('frontOffice.common.load', 'Load') }}</button>
       </section>
 
       @if (errorMessage) {
@@ -46,56 +47,56 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
         <section class="guest-picker">
           <header>
             <div>
-              <h2>Select In-house Guest</h2>
-              <p>Choose a checked-in guest, then confirm the new room.</p>
+              <h2>{{ t('frontOffice.roomMove.selectGuest', 'Select In-house Guest') }}</h2>
+              <p>{{ t('frontOffice.roomMove.selectGuestMessage', 'Choose a checked-in guest, then confirm the new room.') }}</p>
             </div>
             <div class="ops-counts">
-              <span>{{ inHouseGuests.length }} visible</span>
-              <strong>{{ inHouseTotalCount }} total</strong>
+              <span>{{ inHouseGuests.length }} {{ t('frontOffice.common.visible', 'visible') }}</span>
+              <strong>{{ inHouseTotalCount }} {{ t('frontOffice.common.total', 'total') }}</strong>
             </div>
           </header>
 
           <div class="guest-filters">
             <label>
-              <span>Hotel</span>
+              <span>{{ t('master.hotel', 'Hotel') }}</span>
               <select [(ngModel)]="hotelId" name="hotelId" (ngModelChange)="loadInHouseGuests()">
-                <option value="">Select hotel</option>
+                <option value="">{{ t('master.selectHotel', 'Select hotel') }}</option>
                 @for (hotel of hotels; track hotel.id) {
                   <option [value]="hotel.id">{{ hotel.name }}</option>
                 }
               </select>
             </label>
             <label>
-              <span>Date</span>
+              <span>{{ t('frontOffice.common.date', 'Date') }}</span>
               <input type="date" [(ngModel)]="inHouseDate" name="inHouseDate" (ngModelChange)="loadInHouseGuests()" />
             </label>
             <label>
-              <span>Guest search</span>
+              <span>{{ t('frontOffice.roomMove.guestSearch', 'Guest search') }}</span>
               <input
                 type="search"
                 [(ngModel)]="guestSearch"
                 name="guestSearch"
-                placeholder="Booking, guest, mobile"
+                [placeholder]="t('frontOffice.common.searchBookingGuestMobile', 'Booking, guest, mobile')"
                 (keyup.enter)="loadInHouseGuests()"
               />
             </label>
-            <button type="button" class="primary-btn" (click)="loadInHouseGuests()" [disabled]="guestLoading || !hotelId">Search</button>
+            <button type="button" class="primary-btn" (click)="loadInHouseGuests()" [disabled]="guestLoading || !hotelId">{{ t('common.search', 'Search') }}</button>
           </div>
 
           @if (guestLoading) {
-            <p class="muted">Loading in-house guests...</p>
+            <p class="muted">{{ t('frontOffice.inHouse.loading', 'Loading in-house guests...') }}</p>
           } @else if (inHouseGuests.length === 0) {
-            <app-amenity-empty-state title="No in-house guests found" message="Checked-in guests for the selected hotel and date will appear here." />
+            <app-amenity-empty-state [title]="t('frontOffice.inHouse.emptyTitle', 'No in-house guests found')" [message]="t('frontOffice.roomMove.emptyGuestsMessage', 'Checked-in guests for the selected hotel and date will appear here.')" />
           } @else {
             <div class="guest-table-wrap">
               <table>
                 <thead>
                   <tr>
-                    <th>Booking</th>
-                    <th>Guest</th>
-                    <th>Current Room</th>
-                    <th>Room Type</th>
-                    <th>Checkout</th>
+                    <th>{{ t('frontOffice.common.booking', 'Booking') }}</th>
+                    <th>{{ t('frontOffice.common.guest', 'Guest') }}</th>
+                    <th>{{ t('frontOffice.roomMove.currentRoom', 'Current Room') }}</th>
+                    <th>{{ t('master.roomType', 'Room Type') }}</th>
+                    <th>{{ t('frontOffice.common.checkout', 'Checkout') }}</th>
                     <th></th>
                   </tr>
                 </thead>
@@ -105,14 +106,14 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
                       <td>{{ guest.bookingNumber }}</td>
                       <td>
                         <strong>{{ guest.guestName }}</strong>
-                        <span>{{ guest.mobileNumber || 'No mobile' }}</span>
+                        <span>{{ guest.mobileNumber || t('frontOffice.common.noMobile', 'No mobile') }}</span>
                       </td>
                       <td>{{ guest.roomNumbers || '--' }}</td>
                       <td>{{ guest.roomTypeNames || '--' }}</td>
                       <td>{{ guest.checkoutDate | date: 'mediumDate' }}</td>
                       <td>
                         <button type="button" class="secondary-btn" (click)="selectGuest(guest)" [disabled]="!guest.canRoomMove">
-                          Move Room
+                          {{ t('frontOffice.common.roomMove', 'Move Room') }}
                         </button>
                       </td>
                     </tr>
@@ -125,24 +126,24 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
       }
 
       @if (options) {
-        <button type="button" class="secondary-btn change-booking-btn" (click)="clearSelection()">Change Booking</button>
+        <button type="button" class="secondary-btn change-booking-btn" (click)="clearSelection()">{{ t('frontOffice.roomMove.changeBooking', 'Change Booking') }}</button>
         <section class="move-grid">
           <div class="summary">
             <h2>{{ options.bookingNumber }}</h2>
             <dl>
-              <div><dt>Guest</dt><dd>{{ options.guestName || '--' }}</dd></div>
-              <div><dt>Status</dt><dd>{{ options.bookingStatus }}</dd></div>
-              <div><dt>Current Room</dt><dd>{{ options.currentAssignment.roomNumber }} - {{ options.currentAssignment.roomTypeName }}</dd></div>
-              <div><dt>Current Floor</dt><dd>{{ options.currentAssignment.floorName || '--' }}</dd></div>
-              <div><dt>Rate Plan</dt><dd>{{ options.currentAssignment.ratePlanName || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.guest', 'Guest') }}</dt><dd>{{ options.guestName || '--' }}</dd></div>
+              <div><dt>{{ t('common.status', 'Status') }}</dt><dd>{{ label(options.bookingStatus, 'booking') }}</dd></div>
+              <div><dt>{{ t('frontOffice.roomMove.currentRoom', 'Current Room') }}</dt><dd>{{ options.currentAssignment.roomNumber }} - {{ options.currentAssignment.roomTypeName }}</dd></div>
+              <div><dt>{{ t('frontOffice.roomMove.currentFloor', 'Current Floor') }}</dt><dd>{{ options.currentAssignment.floorName || '--' }}</dd></div>
+              <div><dt>{{ t('master.ratePlan', 'Rate Plan') }}</dt><dd>{{ options.currentAssignment.ratePlanName || '--' }}</dd></div>
             </dl>
           </div>
 
           <form class="form" (ngSubmit)="confirmMove()">
             <label>
-              <span>Available New Room</span>
+              <span>{{ t('frontOffice.roomMove.availableNewRoom', 'Available New Room') }}</span>
               <select [(ngModel)]="newRoomId" name="newRoomId" required>
-                <option value="">Select room</option>
+                <option value="">{{ t('frontOffice.roomMove.selectRoom', 'Select room') }}</option>
                 @for (room of options.availableRooms; track room.roomId) {
                   <option [value]="room.roomId" [disabled]="!room.isEligible">
                     {{ room.roomNumber }} - {{ room.roomTypeName }} - {{ room.housekeepingStatus }}{{ room.blockedReason ? ' - ' + room.blockedReason : '' }}
@@ -152,9 +153,9 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
             </label>
 
             <label>
-              <span>Move Reason *</span>
+              <span>{{ t('frontOffice.roomMove.moveReason', 'Move Reason') }} *</span>
               <select [(ngModel)]="moveReason" name="moveReason" required>
-                <option value="">Select reason</option>
+                <option value="">{{ t('frontOffice.roomMove.selectReason', 'Select reason') }}</option>
                 @for (reason of options.allowedReasons; track reason) {
                   <option [value]="reason">{{ reason }}</option>
                 }
@@ -162,41 +163,41 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
             </label>
 
             <label>
-              <span>Move Date Time</span>
+              <span>{{ t('frontOffice.roomMove.moveDateTime', 'Move Date Time') }}</span>
               <input type="datetime-local" [(ngModel)]="moveDateTimeLocal" name="moveDateTimeLocal" />
             </label>
 
             <div class="amounts">
-              <label><span>Rate Difference</span><input type="number" min="0" step="0.01" [(ngModel)]="rateDifferenceAmount" name="rateDifferenceAmount" /></label>
-              <label><span>Charge Difference</span><input type="number" min="0" step="0.01" [(ngModel)]="chargeAmount" name="chargeAmount" /></label>
-              <label><span>Refund Difference</span><input type="number" min="0" step="0.01" [(ngModel)]="refundAmount" name="refundAmount" /></label>
+              <label><span>{{ t('frontOffice.roomMove.rateDifference', 'Rate Difference') }}</span><input type="number" min="0" step="0.01" [(ngModel)]="rateDifferenceAmount" name="rateDifferenceAmount" /></label>
+              <label><span>{{ t('frontOffice.roomMove.chargeDifference', 'Charge Difference') }}</span><input type="number" min="0" step="0.01" [(ngModel)]="chargeAmount" name="chargeAmount" /></label>
+              <label><span>{{ t('frontOffice.roomMove.refundDifference', 'Refund Difference') }}</span><input type="number" min="0" step="0.01" [(ngModel)]="refundAmount" name="refundAmount" /></label>
             </div>
 
             <label class="wide">
-              <span>Remarks</span>
+              <span>{{ t('master.remarks', 'Remarks') }}</span>
               <textarea [(ngModel)]="moveRemarks" name="moveRemarks" rows="3"></textarea>
             </label>
 
             <div class="flags">
-              <label><input type="checkbox" [(ngModel)]="markOldRoomDirty" name="markOldRoomDirty" /> Mark old room as Dirty</label>
-              <label><input type="checkbox" [(ngModel)]="notifyHousekeeping" name="notifyHousekeeping" /> Notify Housekeeping</label>
-              <label><input type="checkbox" [(ngModel)]="createMaintenanceRequest" name="createMaintenanceRequest" /> Create Maintenance Request</label>
+              <label><input type="checkbox" [(ngModel)]="markOldRoomDirty" name="markOldRoomDirty" /> {{ t('frontOffice.roomMove.markOldDirty', 'Mark old room as Dirty') }}</label>
+              <label><input type="checkbox" [(ngModel)]="notifyHousekeeping" name="notifyHousekeeping" /> {{ t('frontOffice.roomMove.notifyHousekeeping', 'Notify Housekeeping') }}</label>
+              <label><input type="checkbox" [(ngModel)]="createMaintenanceRequest" name="createMaintenanceRequest" /> {{ t('frontOffice.roomMove.createMaintenanceRequest', 'Create Maintenance Request') }}</label>
             </div>
 
             <div class="actions">
-              <button type="submit" class="primary-btn" [disabled]="submitting || !canSubmit()">Confirm Room Move</button>
-              <button type="button" class="secondary-btn" (click)="clearSelection()">Cancel</button>
+              <button type="submit" class="primary-btn" [disabled]="submitting || !canSubmit()">{{ t('frontOffice.roomMove.confirmRoomMove', 'Confirm Room Move') }}</button>
+              <button type="button" class="secondary-btn" (click)="clearSelection()">{{ t('common.cancel', 'Cancel') }}</button>
             </div>
           </form>
         </section>
 
         <section class="history">
-          <h2>Room Move History</h2>
+          <h2>{{ t('frontOffice.roomMove.history', 'Room Move History') }}</h2>
           @if (history.length === 0) {
-            <p class="muted">No room moves recorded.</p>
+            <p class="muted">{{ t('frontOffice.roomMove.noHistory', 'No room moves recorded.') }}</p>
           } @else {
             <table>
-              <thead><tr><th>Old Room</th><th>New Room</th><th>Reason</th><th>Moved By</th><th>Moved On</th><th>Charge</th><th>Refund</th></tr></thead>
+              <thead><tr><th>{{ t('frontOffice.roomMove.oldRoom', 'Old Room') }}</th><th>{{ t('frontOffice.roomMove.newRoom', 'New Room') }}</th><th>{{ t('frontOffice.roomMove.reason', 'Reason') }}</th><th>{{ t('frontOffice.roomMove.movedBy', 'Moved By') }}</th><th>{{ t('frontOffice.roomMove.movedOn', 'Moved On') }}</th><th>{{ t('frontOffice.roomMove.charge', 'Charge') }}</th><th>{{ t('frontOffice.roomMove.refund', 'Refund') }}</th></tr></thead>
               <tbody>
                 @for (item of history; track item.roomMoveHistoryId) {
                   <tr><td>{{ item.oldRoomNumber }}</td><td>{{ item.newRoomNumber }}</td><td>{{ item.moveReason }}</td><td>{{ item.movedByUserName || '--' }}</td><td>{{ item.movedOnUtc | date: 'short' }}</td><td>{{ item.chargeAmount | currency: item.currencyCode }}</td><td>{{ item.refundAmount | currency: item.currencyCode }}</td></tr>
@@ -251,6 +252,7 @@ export class RoomMovePageComponent implements OnInit {
   private readonly checkInService = inject(CheckInService);
   private readonly rateInventory = inject(RateInventoryService);
   private readonly roomMove = inject(RoomMoveService);
+  private readonly translations = inject(TranslationService);
 
   hotels: RateInventoryLookup[] = [];
   inHouseGuests: InHouseGuest[] = [];
@@ -292,7 +294,7 @@ export class RoomMovePageComponent implements OnInit {
         if (!this.bookingId) this.loadInHouseGuests();
       },
       error: () => {
-        if (!this.bookingId) this.errorMessage = 'Unable to load hotels.';
+        if (!this.bookingId) this.errorMessage = this.t('frontOffice.common.hotelsLoadFailed', 'Unable to load hotels.');
       },
     });
   }
@@ -318,7 +320,7 @@ export class RoomMovePageComponent implements OnInit {
         this.guestLoading = false;
       },
       error: () => {
-        this.errorMessage = 'Unable to load in-house guests.';
+        this.errorMessage = this.t('frontOffice.inHouse.loadFailed', 'Unable to load in-house guests.');
         this.guestLoading = false;
       },
     });
@@ -351,7 +353,7 @@ export class RoomMovePageComponent implements OnInit {
         this.loadHistory();
       },
       error: error => {
-        this.errorMessage = apiMessage(error, 'Unable to load room move options.');
+        this.errorMessage = apiMessage(error, this.t('frontOffice.roomMove.optionsLoadFailed', 'Unable to load room move options.'));
         this.loading = false;
       },
     });
@@ -393,12 +395,12 @@ export class RoomMovePageComponent implements OnInit {
       bookingRowVersion: this.options.rowVersion || null,
     }).subscribe({
       next: response => {
-        this.successMessage = response.message || 'Room moved successfully.';
+        this.successMessage = response.message || this.t('frontOffice.roomMove.moveSuccess', 'Room moved successfully.');
         this.submitting = false;
         this.load();
       },
       error: error => {
-        this.errorMessage = apiMessage(error, 'Unable to move room.');
+        this.errorMessage = apiMessage(error, this.t('frontOffice.roomMove.moveFailed', 'Unable to move room.'));
         this.submitting = false;
       },
     });
@@ -417,6 +419,23 @@ export class RoomMovePageComponent implements OnInit {
     this.router.navigate(['/admin/front-office/room-move']);
     this.loadInHouseGuests();
   }
+
+  label(value?: string | null, group: 'booking' | 'payment' | 'invoice' = 'booking') {
+    if (!value) {
+      return '--';
+    }
+
+    return this.translations.translateOrDefault(`status.${group}.${enumKey(value)}`, value.replace(/([a-z])([A-Z])/g, '$1 $2'));
+  }
+
+  t(key: string, fallback: string) {
+    return this.translations.translateOrDefault(key, fallback);
+  }
+}
+
+function enumKey(value: string) {
+  const normalized = value.charAt(0).toLowerCase() + value.slice(1);
+  return normalized.replace(/[^a-zA-Z0-9]+(.)/g, (_, char: string) => char.toUpperCase());
 }
 
 function toLocalInput(value: string) {

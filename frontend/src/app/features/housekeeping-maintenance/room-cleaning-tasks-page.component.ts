@@ -8,30 +8,32 @@ import type { RoomMaster } from '../../core/models/room-setup.model';
 import { HotelPropertyService } from '../../core/services/hotel-property.service';
 import { HousekeepingMaintenanceService } from '../../core/services/housekeeping-maintenance.service';
 import { RoomApiService } from '../../core/services/room-api.service';
+import { TranslationService } from '../../core/services/translation.service';
+import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 
 @Component({
   selector: 'app-room-cleaning-tasks-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe],
   template: `
     <section class="hm-page">
       <header class="hm-heading">
         <section>
-          <p>Housekeeping & Maintenance</p>
-          <h1>Room Cleaning Tasks</h1>
-          <span>{{ selectedHotelName }} | {{ taskDate || 'All dates' }} | {{ selectedRoomLabel }}</span>
+          <p>{{ 'housekeeping.module' | t }}</p>
+          <h1>{{ 'housekeeping.tasks.title' | t }}</h1>
+          <span>{{ selectedHotelName }} | {{ taskDate || ('housekeeping.allDates' | t) }} | {{ selectedRoomLabel }}</span>
         </section>
-        <section class="hm-heading-metrics" aria-label="Task metrics">
+        <section class="hm-heading-metrics" [attr.aria-label]="'housekeeping.tasks.metrics' | t">
           <article>
-            <span>Total Tasks</span>
+            <span>{{ 'housekeeping.totalTasks' | t }}</span>
             <strong>{{ rows.length }}</strong>
           </article>
           <article>
-            <span>Active Work</span>
+            <span>{{ 'housekeeping.activeWork' | t }}</span>
             <strong>{{ activeWorkCount }}</strong>
           </article>
           <article>
-            <span>Needs Review</span>
+            <span>{{ 'housekeeping.needsReview' | t }}</span>
             <strong>{{ reviewCount }}</strong>
           </article>
         </section>
@@ -43,61 +45,61 @@ import { RoomApiService } from '../../core/services/room-api.service';
 
       <section class="hm-toolbar">
         <label>
-          <span>Hotel</span>
+          <span>{{ 'master.hotel' | t }}</span>
           <select [ngModel]="hotelId" (ngModelChange)="changeHotel($event)">
-            <option value="">Select Hotel</option>
+            <option value="">{{ 'master.selectHotel' | t }}</option>
             @for (hotel of hotels; track hotel.hotelId) {
               <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
             }
           </select>
         </label>
         <label>
-          <span>Room</span>
+          <span>{{ 'housekeeping.room' | t }}</span>
           <select [(ngModel)]="roomId">
-            <option value="">All Rooms</option>
+            <option value="">{{ 'housekeeping.allRooms' | t }}</option>
             @for (room of rooms; track room.roomId) {
               <option [value]="room.roomId">{{ room.roomNumber }} - {{ room.roomTypeName }}</option>
             }
           </select>
         </label>
         <label>
-          <span>Task Date</span>
+          <span>{{ 'housekeeping.taskDate' | t }}</span>
           <input type="date" [(ngModel)]="taskDate" />
         </label>
         <label>
-          <span>Task Type</span>
+          <span>{{ 'housekeeping.taskType' | t }}</span>
           <select [(ngModel)]="taskType">
-            <option value="">All</option>
+            <option value="">{{ 'common.all' | t }}</option>
             @for (type of taskTypes; track type) { <option [value]="type">{{ taskTypeLabel(type) }}</option> }
           </select>
         </label>
         <label>
-          <span>Status</span>
+          <span>{{ 'common.status' | t }}</span>
           <select [(ngModel)]="taskStatus">
-            <option value="">All</option>
+            <option value="">{{ 'common.all' | t }}</option>
             @for (status of taskStatuses; track status) { <option [value]="status">{{ statusLabel(status) }}</option> }
           </select>
         </label>
         <label>
-          <span>Priority</span>
+          <span>{{ 'housekeeping.priority' | t }}</span>
           <select [(ngModel)]="priority">
-            <option value="">All</option>
-            @for (item of priorities; track item) { <option [value]="item">{{ item }}</option> }
+            <option value="">{{ 'common.all' | t }}</option>
+            @for (item of priorities; track item) { <option [value]="item">{{ priorityLabel(item) }}</option> }
           </select>
         </label>
         <label>
-          <span>Search</span>
-          <input [(ngModel)]="search" placeholder="Room or task" />
+          <span>{{ 'common.search' | t }}</span>
+          <input [(ngModel)]="search" [placeholder]="'housekeeping.searchRoomOrTask' | t" />
         </label>
         <button class="hm-primary" type="button" (click)="load()" [disabled]="!hotelId || loading">
-          {{ loading ? 'Searching' : 'Search' }}
+          {{ loading ? ('common.searching' | t) : ('common.search' | t) }}
         </button>
       </section>
 
       <section class="hm-summary">
-        @for (card of taskCards; track card.label) {
+        @for (card of taskCards; track card.labelKey) {
           <article [ngClass]="card.tone">
-            <span>{{ card.label }}</span>
+            <span>{{ card.labelKey | t }}</span>
             <strong>{{ card.value }}</strong>
           </article>
         }
@@ -106,12 +108,12 @@ import { RoomApiService } from '../../core/services/room-api.service';
       <section class="hm-board">
         <header>
           <section>
-            <h2>Cleaning Work Queue</h2>
+            <h2>{{ 'housekeeping.tasks.workQueue' | t }}</h2>
             <span>{{ selectedFilterLabel }}</span>
           </section>
           <section class="hm-board-links">
-            <a [routerLink]="['/admin/housekeeping-maintenance/dashboard']" [queryParams]="{ hotelId: hotelId }">Dashboard</a>
-            <a [routerLink]="['/admin/housekeeping-maintenance/room-status-board']" [queryParams]="{ hotelId: hotelId }">Board</a>
+            <a [routerLink]="['/admin/housekeeping-maintenance/dashboard']" [queryParams]="{ hotelId: hotelId }">{{ 'housekeeping.dashboard.shortTitle' | t }}</a>
+            <a [routerLink]="['/admin/housekeeping-maintenance/room-status-board']" [queryParams]="{ hotelId: hotelId }">{{ 'housekeeping.board.shortTitle' | t }}</a>
           </section>
         </header>
 
@@ -119,16 +121,16 @@ import { RoomApiService } from '../../core/services/room-api.service';
           <table>
             <thead>
               <tr>
-                <th>Task Number</th>
-                <th>Room</th>
-                <th>Type</th>
-                <th>Priority</th>
-                <th>Assigned To</th>
-                <th>Status</th>
-                <th>Scheduled</th>
-                <th>Started</th>
-                <th>Completed</th>
-                <th>Actions</th>
+                <th>{{ 'housekeeping.taskNumber' | t }}</th>
+                <th>{{ 'housekeeping.room' | t }}</th>
+                <th>{{ 'housekeeping.type' | t }}</th>
+                <th>{{ 'housekeeping.priority' | t }}</th>
+                <th>{{ 'housekeeping.assignedTo' | t }}</th>
+                <th>{{ 'common.status' | t }}</th>
+                <th>{{ 'housekeeping.scheduled' | t }}</th>
+                <th>{{ 'housekeeping.started' | t }}</th>
+                <th>{{ 'housekeeping.completed' | t }}</th>
+                <th>{{ 'common.actions' | t }}</th>
               </tr>
             </thead>
             <tbody>
@@ -137,23 +139,23 @@ import { RoomApiService } from '../../core/services/room-api.service';
                   <td><strong class="hm-task-number">{{ task.taskNumber }}</strong></td>
                   <td><strong>{{ task.roomNumber }}</strong><span>{{ task.roomTypeName }}</span></td>
                   <td>{{ taskTypeLabel(task.taskType) }}</td>
-                  <td><span class="hm-priority" [ngClass]="priorityClass(task.priority)">{{ task.priority }}</span></td>
+                  <td><span class="hm-priority" [ngClass]="priorityClass(task.priority)">{{ priorityLabel(task.priority) }}</span></td>
                   <td>{{ task.assignedStaffName || '--' }}</td>
                   <td><span class="hm-pill" [ngClass]="statusClass(task.taskStatus)">{{ statusLabel(task.taskStatus) }}</span></td>
                   <td>{{ task.scheduledDate || '--' }}</td>
                   <td>{{ task.startedOnUtc | date: 'short' }}</td>
                   <td>{{ task.completedOnUtc | date: 'short' }}</td>
                   <td class="hm-actions">
-                    <button type="button" (click)="assign(task)" [disabled]="task.taskStatus === 'Cancelled'">Assign</button>
-                    <button type="button" (click)="start(task)" [disabled]="!task.actions.canStartCleaning">Start</button>
-                    <button type="button" (click)="complete(task)" [disabled]="!task.actions.canMarkClean">Complete</button>
-                    <button type="button" (click)="inspect(task)" [disabled]="!task.actions.canInspect">Inspect</button>
-                    <button type="button" (click)="fail(task)" [disabled]="!task.actions.canFailInspection">Fail</button>
-                    <button type="button" (click)="cancel(task)" [disabled]="task.taskStatus === 'Cancelled'">Cancel</button>
+                    <button type="button" (click)="assign(task)" [disabled]="task.taskStatus === 'Cancelled'">{{ 'housekeeping.assign' | t }}</button>
+                    <button type="button" (click)="start(task)" [disabled]="!task.actions.canStartCleaning">{{ 'common.start' | t }}</button>
+                    <button type="button" (click)="complete(task)" [disabled]="!task.actions.canMarkClean">{{ 'common.complete' | t }}</button>
+                    <button type="button" (click)="inspect(task)" [disabled]="!task.actions.canInspect">{{ 'housekeeping.inspect' | t }}</button>
+                    <button type="button" (click)="fail(task)" [disabled]="!task.actions.canFailInspection">{{ 'housekeeping.fail' | t }}</button>
+                    <button type="button" (click)="cancel(task)" [disabled]="task.taskStatus === 'Cancelled'">{{ 'common.cancel' | t }}</button>
                   </td>
                 </tr>
               } @empty {
-                <tr><td colspan="10" class="hm-empty">{{ loading ? 'Loading tasks...' : 'No cleaning tasks found.' }}</td></tr>
+                <tr><td colspan="10" class="hm-empty">{{ loading ? ('housekeeping.loadingTasks' | t) : ('housekeeping.noCleaningTasksFound' | t) }}</td></tr>
               }
             </tbody>
           </table>
@@ -171,28 +173,28 @@ import { RoomApiService } from '../../core/services/room-api.service';
               </header>
               <section class="hm-card-status">
                 <span>{{ taskTypeLabel(task.taskType) }}</span>
-                <span class="hm-priority" [ngClass]="priorityClass(task.priority)">{{ task.priority }}</span>
-                <span>{{ task.assignedStaffName || 'Unassigned' }}</span>
+                <span class="hm-priority" [ngClass]="priorityClass(task.priority)">{{ priorityLabel(task.priority) }}</span>
+                <span>{{ task.assignedStaffName || ('housekeeping.unassigned' | t) }}</span>
               </section>
               <section class="hm-card-detail">
-                <span>Room Type</span>
+                <span>{{ 'master.roomType' | t }}</span>
                 <strong>{{ task.roomTypeName }}</strong>
-                <span>Scheduled</span>
+                <span>{{ 'housekeeping.scheduled' | t }}</span>
                 <strong>{{ task.scheduledDate || '--' }}</strong>
-                <span>Started</span>
+                <span>{{ 'housekeeping.started' | t }}</span>
                 <strong>{{ task.startedOnUtc ? (task.startedOnUtc | date: 'short') : '--' }}</strong>
               </section>
               <footer class="hm-actions">
-                <button type="button" (click)="assign(task)" [disabled]="task.taskStatus === 'Cancelled'">Assign</button>
-                <button type="button" (click)="start(task)" [disabled]="!task.actions.canStartCleaning">Start</button>
-                <button type="button" (click)="complete(task)" [disabled]="!task.actions.canMarkClean">Complete</button>
-                <button type="button" (click)="inspect(task)" [disabled]="!task.actions.canInspect">Inspect</button>
-                <button type="button" (click)="fail(task)" [disabled]="!task.actions.canFailInspection">Fail</button>
-                <button type="button" (click)="cancel(task)" [disabled]="task.taskStatus === 'Cancelled'">Cancel</button>
+                <button type="button" (click)="assign(task)" [disabled]="task.taskStatus === 'Cancelled'">{{ 'housekeeping.assign' | t }}</button>
+                <button type="button" (click)="start(task)" [disabled]="!task.actions.canStartCleaning">{{ 'common.start' | t }}</button>
+                <button type="button" (click)="complete(task)" [disabled]="!task.actions.canMarkClean">{{ 'common.complete' | t }}</button>
+                <button type="button" (click)="inspect(task)" [disabled]="!task.actions.canInspect">{{ 'housekeeping.inspect' | t }}</button>
+                <button type="button" (click)="fail(task)" [disabled]="!task.actions.canFailInspection">{{ 'housekeeping.fail' | t }}</button>
+                <button type="button" (click)="cancel(task)" [disabled]="task.taskStatus === 'Cancelled'">{{ 'common.cancel' | t }}</button>
               </footer>
             </article>
           } @empty {
-            <section class="hm-empty">{{ loading ? 'Loading tasks...' : 'No cleaning tasks found.' }}</section>
+            <section class="hm-empty">{{ loading ? ('housekeeping.loadingTasks' | t) : ('housekeeping.noCleaningTasksFound' | t) }}</section>
           }
         </section>
       </section>
@@ -307,6 +309,7 @@ export class RoomCleaningTasksPageComponent implements OnInit {
   private readonly roomApi = inject(RoomApiService);
   private readonly service = inject(HousekeepingMaintenanceService);
   private readonly route = inject(ActivatedRoute);
+  private readonly translations = inject(TranslationService);
   readonly taskTypes = HOUSEKEEPING_TASK_TYPES;
   readonly taskStatuses = HOUSEKEEPING_TASK_STATUSES;
   readonly priorities = TASK_PRIORITIES;
@@ -324,12 +327,12 @@ export class RoomCleaningTasksPageComponent implements OnInit {
   rows: HousekeepingTask[] = [];
 
   get selectedHotelName() {
-    return this.hotels.find(hotel => hotel.hotelId === this.hotelId)?.hotelName ?? 'Select a hotel';
+    return this.hotels.find(hotel => hotel.hotelId === this.hotelId)?.hotelName ?? this.t('master.selectHotel', 'Select Hotel');
   }
 
   get selectedRoomLabel() {
     const room = this.rooms.find(item => item.roomId === this.roomId);
-    return room ? `${room.roomNumber} - ${room.roomTypeName}` : 'All rooms';
+    return room ? `${room.roomNumber} - ${room.roomTypeName}` : this.t('housekeeping.allRooms', 'All Rooms');
   }
 
   get activeWorkCount() {
@@ -342,24 +345,24 @@ export class RoomCleaningTasksPageComponent implements OnInit {
 
   get taskCards() {
     return [
-      { label: 'Pending', value: this.countStatus('Pending') + this.countStatus('Assigned'), tone: 'pending' },
-      { label: 'In Progress', value: this.countStatus('InProgress'), tone: 'active' },
-      { label: 'Inspection Due', value: this.countStatus('InspectionPending'), tone: 'review' },
-      { label: 'Completed', value: this.countStatus('Completed') + this.countStatus('Inspected'), tone: 'done' },
-      { label: 'Failed Inspection', value: this.countStatus('FailedInspection'), tone: 'failed' },
-      { label: 'Urgent', value: this.rows.filter(task => task.priority === 'Urgent').length, tone: 'urgent' },
+      { labelKey: 'housekeeping.taskStatus.Pending', value: this.countStatus('Pending') + this.countStatus('Assigned'), tone: 'pending' },
+      { labelKey: 'housekeeping.taskStatus.InProgress', value: this.countStatus('InProgress'), tone: 'active' },
+      { labelKey: 'housekeeping.inspectionDue', value: this.countStatus('InspectionPending'), tone: 'review' },
+      { labelKey: 'housekeeping.taskStatus.Completed', value: this.countStatus('Completed') + this.countStatus('Inspected'), tone: 'done' },
+      { labelKey: 'housekeeping.taskStatus.FailedInspection', value: this.countStatus('FailedInspection'), tone: 'failed' },
+      { labelKey: 'housekeeping.priority.Urgent', value: this.rows.filter(task => task.priority === 'Urgent').length, tone: 'urgent' },
     ];
   }
 
   get selectedFilterLabel() {
     const filters = [
-      this.taskType && `Type: ${this.taskTypeLabel(this.taskType)}`,
-      this.taskStatus && `Status: ${this.statusLabel(this.taskStatus)}`,
-      this.priority && `Priority: ${this.priority}`,
-      this.roomId && `Room: ${this.selectedRoomLabel}`,
-      this.search && `Search: ${this.search}`,
+      this.taskType && `${this.t('housekeeping.type', 'Type')}: ${this.taskTypeLabel(this.taskType)}`,
+      this.taskStatus && `${this.t('common.status', 'Status')}: ${this.statusLabel(this.taskStatus)}`,
+      this.priority && `${this.t('housekeeping.priority', 'Priority')}: ${this.priorityLabel(this.priority)}`,
+      this.roomId && `${this.t('housekeeping.room', 'Room')}: ${this.selectedRoomLabel}`,
+      this.search && `${this.t('common.search', 'Search')}: ${this.search}`,
     ].filter(Boolean);
-    return filters.length ? filters.join(' | ') : 'All cleaning tasks';
+    return filters.length ? filters.join(' | ') : this.t('housekeeping.allCleaningTasks', 'All cleaning tasks');
   }
 
   ngOnInit() {
@@ -390,7 +393,7 @@ export class RoomCleaningTasksPageComponent implements OnInit {
         }
       },
       error: () => {
-        this.errorMessage = 'Unable to load hotels.';
+        this.errorMessage = this.t('housekeeping.error.loadHotels', 'Unable to load hotels.');
       },
     });
   }
@@ -403,7 +406,7 @@ export class RoomCleaningTasksPageComponent implements OnInit {
         if (loadTasks) this.load();
       },
       error: () => {
-        this.errorMessage = 'Unable to load rooms.';
+        this.errorMessage = this.t('housekeeping.error.loadRooms', 'Unable to load rooms.');
       },
     });
   }
@@ -428,14 +431,14 @@ export class RoomCleaningTasksPageComponent implements OnInit {
         this.loading = false;
       },
       error: () => {
-        this.errorMessage = 'Unable to load cleaning tasks.';
+        this.errorMessage = this.t('housekeeping.error.loadTasks', 'Unable to load cleaning tasks.');
         this.loading = false;
       },
     });
   }
 
   assign(task: HousekeepingTask) {
-    const assignedTo = window.prompt('Assign staff user id', task.assignedTo || '');
+    const assignedTo = window.prompt(this.t('housekeeping.prompt.assignStaffUserId', 'Assign staff user id'), task.assignedTo || '');
     if (!assignedTo) return;
     this.service.assignTask(task.id, { assignedTo, taskRowVersion: task.rowVersion }).subscribe(() => this.load());
   }
@@ -446,7 +449,7 @@ export class RoomCleaningTasksPageComponent implements OnInit {
   cancel(task: HousekeepingTask) { this.service.cancelTask(task.id, { taskRowVersion: task.rowVersion }).subscribe(() => this.load()); }
 
   fail(task: HousekeepingTask) {
-    const failureReason = window.prompt('Failure reason', task.failureReason || '');
+    const failureReason = window.prompt(this.t('housekeeping.prompt.failureReason', 'Failure reason'), task.failureReason || '');
     if (!failureReason) return;
     this.service.failInspection(task.id, { taskRowVersion: task.rowVersion, failureReason, createReCleaningTask: true }).subscribe(() => this.load());
   }
@@ -460,14 +463,26 @@ export class RoomCleaningTasksPageComponent implements OnInit {
   }
 
   statusLabel(status: string) {
-    return status.replace(/([a-z])([A-Z])/g, '$1 $2');
+    return this.t(`housekeeping.taskStatus.${status}`, this.splitEnumLabel(status));
   }
 
   taskTypeLabel(type: string) {
-    return type.replace(/([a-z])([A-Z])/g, '$1 $2');
+    return this.t(`housekeeping.taskType.${type}`, this.splitEnumLabel(type));
+  }
+
+  priorityLabel(priority: string) {
+    return this.t(`housekeeping.priority.${priority}`, priority);
   }
 
   private countStatus(status: string) {
     return this.rows.filter(task => task.taskStatus === status).length;
+  }
+
+  private splitEnumLabel(value: string) {
+    return value.replace(/([a-z])([A-Z])/g, '$1 $2');
+  }
+
+  private t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 }

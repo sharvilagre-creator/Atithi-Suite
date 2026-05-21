@@ -5,29 +5,32 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import type { RateInventoryLookup } from '../../core/models/rate-inventory.model';
 import type { ReportColumn, ReportDefinition, ReportExportFormat, ReportQuery, ReportResult, ReportRow } from '../../core/models/reports-dashboard.model';
+import { LanguageService } from '../../core/services/language.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { ReportsDashboardService } from '../../core/services/reports-dashboard.service';
+import { TranslationService } from '../../core/services/translation.service';
+import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 
 @Component({
   selector: 'app-report-workbench-page',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, TranslatePipe],
   template: `
     <section class="rw-page">
       <header class="rw-heading">
         <section class="rw-title">
-          <p>{{ report?.reportCategory || selectedDefinition?.reportCategory || 'Reports' }}</p>
-          <h1>{{ report?.reportName || selectedDefinition?.reportName || 'Report Workbench' }}</h1>
+          <p>{{ reportCategoryText }}</p>
+          <h1>{{ reportNameText }}</h1>
           <section class="rw-meta">
             <span>{{ selectedHotelName }}</span>
-            <span>{{ fromDate }} to {{ toDate }}</span>
-            <span>{{ totalCount }} records</span>
+            <span>{{ t('reports.meta.dateRange', '{from} to {to}', { from: fromDate, to: toDate }) }}</span>
+            <span>{{ t('reports.meta.records', '{count} records', { count: totalCount }) }}</span>
           </section>
         </section>
         <section class="rw-heading-actions">
-          <button class="rw-secondary" type="button" (click)="print()" [disabled]="!report">Print</button>
-          <button class="rw-secondary" type="button" (click)="export('Excel')" [disabled]="!report || exporting">Export Excel</button>
-          <button class="rw-secondary" type="button" (click)="export('Pdf')" [disabled]="!report || exporting">Export PDF</button>
+          <button class="rw-secondary" type="button" (click)="print()" [disabled]="!report">{{ 'reports.actions.print' | t }}</button>
+          <button class="rw-secondary" type="button" (click)="export('Excel')" [disabled]="!report || exporting">{{ 'reports.actions.exportExcel' | t }}</button>
+          <button class="rw-secondary" type="button" (click)="export('Pdf')" [disabled]="!report || exporting">{{ 'reports.actions.exportPdf' | t }}</button>
         </section>
       </header>
 
@@ -38,82 +41,82 @@ import { ReportsDashboardService } from '../../core/services/reports-dashboard.s
         <section class="rw-export">{{ exportMessage }}</section>
       }
 
-      <section class="rw-toolbar" aria-label="Report filters">
+      <section class="rw-toolbar" [attr.aria-label]="t('reports.filters.title', 'Report filters')">
         <label>
-          <span>Report</span>
+          <span>{{ 'reports.filters.report' | t }}</span>
           <select [(ngModel)]="reportCode" (ngModelChange)="reportChanged($event)">
             @for (definition of definitions; track definition.reportCode) {
-              <option [value]="definition.reportCode">{{ definition.reportName }}</option>
+              <option [value]="definition.reportCode">{{ reportTitle(definition.reportCode, definition.reportName) }}</option>
             }
           </select>
         </label>
         <label>
-          <span>Hotel</span>
+          <span>{{ 'reports.filters.hotel' | t }}</span>
           <select [(ngModel)]="hotelId">
-            <option value="">All hotels</option>
+            <option value="">{{ 'reports.filters.allHotels' | t }}</option>
             @for (hotel of hotels; track hotel.id) {
               <option [value]="hotel.id">{{ hotel.name }}</option>
             }
           </select>
         </label>
         <label>
-          <span>From Date</span>
+          <span>{{ 'reports.filters.fromDate' | t }}</span>
           <input type="date" [(ngModel)]="fromDate" />
         </label>
         <label>
-          <span>To Date</span>
+          <span>{{ 'reports.filters.toDate' | t }}</span>
           <input type="date" [(ngModel)]="toDate" />
         </label>
         <label>
-          <span>Booking Status</span>
+          <span>{{ 'reports.filters.bookingStatus' | t }}</span>
           <select [(ngModel)]="bookingStatus">
-            <option value="">All</option>
-            <option value="Confirmed">Confirmed</option>
-            <option value="CheckedIn">Checked In</option>
-            <option value="CheckedOut">Checked Out</option>
-            <option value="Cancelled">Cancelled</option>
-            <option value="NoShow">No-show</option>
-            <option value="Hold">Hold</option>
+            <option value="">{{ 'reports.filters.all' | t }}</option>
+            <option value="Confirmed">{{ 'status.booking.confirmed' | t }}</option>
+            <option value="CheckedIn">{{ 'status.booking.checkedIn' | t }}</option>
+            <option value="CheckedOut">{{ 'status.booking.checkedOut' | t }}</option>
+            <option value="Cancelled">{{ 'status.booking.cancelled' | t }}</option>
+            <option value="NoShow">{{ 'status.booking.noShow' | t }}</option>
+            <option value="Hold">{{ 'status.booking.hold' | t }}</option>
           </select>
         </label>
         <label>
-          <span>Payment Status</span>
+          <span>{{ 'reports.filters.paymentStatus' | t }}</span>
           <select [(ngModel)]="paymentStatus">
-            <option value="">All</option>
-            <option value="Unpaid">Unpaid</option>
-            <option value="PartiallyPaid">Partially Paid</option>
-            <option value="Paid">Paid</option>
-            <option value="RefundDue">Refund Due</option>
-            <option value="Refunded">Refunded</option>
+            <option value="">{{ 'reports.filters.all' | t }}</option>
+            <option value="Unpaid">{{ 'status.payment.unpaid' | t }}</option>
+            <option value="PartiallyPaid">{{ 'status.payment.partiallyPaid' | t }}</option>
+            <option value="Paid">{{ 'status.payment.paid' | t }}</option>
+            <option value="RefundDue">{{ 'status.payment.refundDue' | t }}</option>
+            <option value="Refunded">{{ 'status.payment.refunded' | t }}</option>
           </select>
         </label>
         <label class="search-field">
-          <span>Search</span>
-          <input type="search" [(ngModel)]="searchText" placeholder="Booking, guest, invoice, receipt" (keyup.enter)="viewReport()" />
+          <span>{{ 'reports.filters.search' | t }}</span>
+          <input type="search" [(ngModel)]="searchText" [placeholder]="t('reports.filters.searchPlaceholder', 'Booking, guest, invoice, receipt')" (keyup.enter)="viewReport()" />
         </label>
         <section class="rw-actions">
           <button class="rw-primary" type="button" (click)="viewReport()" [disabled]="loading || !reportCode">
-            {{ loading ? 'Loading' : 'View Report' }}
+            {{ loading ? ('reports.actions.loading' | t) : ('reports.actions.viewReport' | t) }}
           </button>
-          <button type="button" (click)="reset()">Reset</button>
+          <button type="button" (click)="reset()">{{ 'reports.actions.reset' | t }}</button>
         </section>
       </section>
 
       <section class="rw-summary">
         <article class="records">
-          <span>Total Records</span>
+          <span>{{ 'reports.summary.totalRecords' | t }}</span>
           <strong>{{ report?.summary?.totalRecords || 0 }}</strong>
         </article>
         <article class="amount">
-          <span>Total Amount</span>
+          <span>{{ 'reports.summary.totalAmount' | t }}</span>
           <strong>{{ money(report?.summary?.totalAmount || 0) }}</strong>
         </article>
         <article class="paid">
-          <span>Total Paid</span>
+          <span>{{ 'reports.summary.totalPaid' | t }}</span>
           <strong>{{ money(report?.summary?.totalPaid || 0) }}</strong>
         </article>
         <article class="balance">
-          <span>Total Balance</span>
+          <span>{{ 'reports.summary.totalBalance' | t }}</span>
           <strong>{{ money(report?.summary?.totalBalance || 0) }}</strong>
         </article>
       </section>
@@ -121,11 +124,11 @@ import { ReportsDashboardService } from '../../core/services/reports-dashboard.s
       <section class="rw-report">
         <header>
           <section>
-            <h2>{{ report?.reportCategory || selectedDefinition?.reportCategory || 'Report' }}</h2>
-            <span>{{ report?.reportName || selectedDefinition?.reportName || 'Report results' }}</span>
+            <h2>{{ reportCategoryText || ('reports.common.report' | t) }}</h2>
+            <span>{{ reportNameText || ('reports.common.reportResults' | t) }}</span>
           </section>
           <section class="rw-page-size">
-            <span>Page size</span>
+            <span>{{ 'reports.pagination.pageSize' | t }}</span>
             <select [(ngModel)]="pageSize" (ngModelChange)="pageSizeChanged($event)">
               <option [ngValue]="25">25</option>
               <option [ngValue]="50">50</option>
@@ -141,8 +144,8 @@ import { ReportsDashboardService } from '../../core/services/reports-dashboard.s
                 @for (column of columns; track column.key) {
                   <th [class.right]="column.align === 'right'">
                     <button type="button" (click)="sort(column.key)">
-                      {{ column.label }}
-                      @if (sortBy === column.key) { <span>{{ sortDirection === 'desc' ? 'DESC' : 'ASC' }}</span> }
+                      {{ columnLabel(column) }}
+                      @if (sortBy === column.key) { <span>{{ sortDirection === 'desc' ? ('reports.sort.desc' | t) : ('reports.sort.asc' | t) }}</span> }
                     </button>
                   </th>
                 }
@@ -152,20 +155,20 @@ import { ReportsDashboardService } from '../../core/services/reports-dashboard.s
               @for (row of rows; track rowKey(row, $index)) {
                 <tr>
                   @for (column of columns; track column.key) {
-                    <td [attr.data-label]="column.label" [class.right]="column.align === 'right'" [class.money-cell]="column.dataType === 'currency'">{{ format(row[column.key], column) }}</td>
+                    <td [attr.data-label]="columnLabel(column)" [class.right]="column.align === 'right'" [class.money-cell]="column.dataType === 'currency'">{{ format(row[column.key], column) }}</td>
                   }
                 </tr>
               } @empty {
-                <tr><td class="rw-empty" [attr.colspan]="columns.length || 1">{{ loading ? 'Loading report...' : 'No records found.' }}</td></tr>
+                <tr><td class="rw-empty" [attr.colspan]="columns.length || 1">{{ loading ? ('reports.loadingReport' | t) : ('reports.noRecordsFound' | t) }}</td></tr>
               }
             </tbody>
           </table>
         </section>
 
         <footer class="rw-pager">
-          <button type="button" (click)="previous()" [disabled]="pageNumber <= 1 || loading">Previous</button>
-          <span>Page {{ pageNumber }} of {{ totalPages }}</span>
-          <button type="button" (click)="next()" [disabled]="pageNumber >= totalPages || loading">Next</button>
+          <button type="button" (click)="previous()" [disabled]="pageNumber <= 1 || loading">{{ 'reports.pagination.previous' | t }}</button>
+          <span>{{ t('reports.pagination.pageOf', 'Page {page} of {total}', { page: pageNumber, total: totalPages }) }}</span>
+          <button type="button" (click)="next()" [disabled]="pageNumber >= totalPages || loading">{{ 'reports.pagination.next' | t }}</button>
         </footer>
       </section>
     </section>
@@ -282,6 +285,8 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly hotelsApi = inject(RateInventoryService);
   private readonly api = inject(ReportsDashboardService);
+  private readonly language = inject(LanguageService);
+  private readonly translations = inject(TranslationService);
   private readonly subscriptions = new Subscription();
 
   definitions: ReportDefinition[] = [];
@@ -308,7 +313,18 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
   }
 
   get selectedHotelName() {
-    return this.hotels.find(hotel => hotel.id === this.hotelId)?.name ?? 'All hotels';
+    return this.hotels.find(hotel => hotel.id === this.hotelId)?.name ?? this.t('reports.filters.allHotels', 'All hotels');
+  }
+
+  get reportNameText() {
+    const code = this.report?.reportCode || this.selectedDefinition?.reportCode || this.reportCode;
+    const fallback = this.report?.reportName || this.selectedDefinition?.reportName || this.t('reports.workbench.title', 'Report Workbench');
+    return this.reportTitle(code, fallback);
+  }
+
+  get reportCategoryText() {
+    const category = this.report?.reportCategory || this.selectedDefinition?.reportCategory;
+    return this.reportCategory(category, this.t('reports.common.reports', 'Reports'));
   }
 
   get columns(): ReportColumn[] {
@@ -325,6 +341,25 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
 
   get totalPages() {
     return Math.max(1, Math.ceil(this.totalCount / this.pageSize));
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
+  }
+
+  reportTitle(reportCode: string | undefined, fallback: string) {
+    return this.translations.translateOrDefault(reportCode ? `reports.report.${reportCode}.name` : undefined, fallback);
+  }
+
+  reportCategory(category: string | undefined | null, fallback: string) {
+    const key = REPORT_CATEGORY_KEYS[(category ?? '').trim().toLowerCase()];
+    return this.translations.translateOrDefault(key ? `reports.category.${key}` : undefined, category || fallback);
+  }
+
+  columnLabel(column: ReportColumn) {
+    const specificKey = `reports.report.${this.reportCode}.column.${column.key}`;
+    const generalFallback = this.translations.translateOrDefault(`reports.column.${column.key}`, column.label);
+    return this.translations.translateOrDefault(specificKey, generalFallback);
   }
 
   ngOnInit() {
@@ -356,7 +391,7 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
         this.loading = false;
       },
       error: error => {
-        this.errorMessage = apiMessage(error, 'Unable to load report.');
+        this.errorMessage = apiMessage(error, this.t('reports.error.loadReport', 'Unable to load report.'));
         this.report = null;
         this.loading = false;
       },
@@ -415,11 +450,14 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
       filters: this.query(),
     }).subscribe({
       next: response => {
-        this.exportMessage = `${response.fileName || response.reportCode} queued as ${response.exportFormat}.`;
+        this.exportMessage = this.t('reports.export.queued', '{fileName} queued as {format}.', {
+          fileName: response.fileName || response.reportCode,
+          format: response.exportFormat,
+        });
         this.exporting = false;
       },
       error: error => {
-        this.errorMessage = apiMessage(error, 'Unable to export report.');
+        this.errorMessage = apiMessage(error, this.t('reports.error.exportReport', 'Unable to export report.'));
         this.exporting = false;
       },
     });
@@ -436,13 +474,22 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
   format(value: unknown, column: ReportColumn) {
     if (value === null || value === undefined || value === '') return '--';
     if (column.dataType === 'currency') return this.money(Number(value));
-    if (column.dataType === 'number') return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(Number(value));
+    if (column.dataType === 'number') return new Intl.NumberFormat(this.language.currentLanguage, { maximumFractionDigits: 2 }).format(Number(value));
     if (column.dataType === 'date') return String(value).slice(0, 10);
-    return String(value);
+    return this.valueLabel(String(value), column.key);
   }
 
   money(value: number) {
-    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value ?? 0);
+    return new Intl.NumberFormat(this.language.currentLanguage, { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value ?? 0);
+  }
+
+  private valueLabel(value: string, columnKey: string) {
+    const prefix = valueTranslationPrefix(columnKey, this.reportCode);
+    if (!prefix) {
+      return value;
+    }
+
+    return this.translations.translateOrDefault(`${prefix}.${enumKey(value)}`, value);
   }
 
   private query(): ReportQuery {
@@ -467,7 +514,7 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
         this.hotelId = hotels[0]?.id ?? '';
         this.loadDefinitions();
       },
-      error: error => this.errorMessage = apiMessage(error, 'Unable to load hotels.'),
+      error: error => this.errorMessage = apiMessage(error, this.t('reports.error.loadHotels', 'Unable to load hotels.')),
     });
   }
 
@@ -480,9 +527,44 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
         }
         this.viewReport();
       },
-      error: error => this.errorMessage = apiMessage(error, 'Unable to load report definitions.'),
+      error: error => this.errorMessage = apiMessage(error, this.t('reports.error.loadDefinitions', 'Unable to load report definitions.')),
     });
   }
+}
+
+const REPORT_CATEGORY_KEYS: Record<string, string> = {
+  reservation: 'reservation',
+  occupancy: 'occupancy',
+  payment: 'payment',
+  invoice: 'invoice',
+  tax: 'tax',
+  housekeeping: 'housekeeping',
+  maintenance: 'maintenance',
+};
+
+function valueTranslationPrefix(columnKey: string, reportCode: string) {
+  if (columnKey === 'bookingStatus') return 'status.booking';
+  if (columnKey === 'paymentStatus' && reportCode === 'invoice-report') return 'status.invoice';
+  if (columnKey === 'paymentStatus') return 'status.payment';
+  if (columnKey === 'taskStatus' && reportCode === 'maintenance-request-report') return 'housekeeping.requestStatus';
+  if (columnKey === 'taskStatus') return 'housekeeping.taskStatus';
+  if (columnKey === 'priority') return 'housekeeping.priority';
+  if (columnKey === 'paymentDirection') return 'reports.paymentDirection';
+  if (columnKey === 'paymentType') return 'reports.paymentType';
+  return '';
+}
+
+function enumKey(value: string) {
+  const compact = value.replace(/[\s_-]+/g, '');
+  const overrides: Record<string, string> = {
+    CheckedIn: 'checkedIn',
+    CheckedOut: 'checkedOut',
+    NoShow: 'noShow',
+    PendingPayment: 'pendingPayment',
+    PartiallyPaid: 'partiallyPaid',
+    RefundDue: 'refundDue',
+  };
+  return overrides[compact] ?? (compact ? compact[0].toLowerCase() + compact.slice(1) : compact);
 }
 
 function today() {

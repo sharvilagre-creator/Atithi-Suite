@@ -46,7 +46,7 @@ describe('BookingComponent', () => {
     expect(fixture.componentInstance.selectedAddOns()).toEqual([addOn]);
     expect(hotelService.createBooking).toHaveBeenCalled();
     expect(draftService.clear).toHaveBeenCalled();
-    expect(router.navigate).toHaveBeenCalledWith(['/bookings/confirmation', 'SNS-100001']);
+    expect(router.navigate).toHaveBeenCalledWith(['/bookings/confirmation', 'SDA-100001']);
   });
 });
 
@@ -80,7 +80,7 @@ async function setup(initialDraft: BookingDraft | null) {
 function draft(): BookingDraft {
   return {
     hotelId: 'hotel-1',
-    hotelName: 'Sun-N-Sand Hotel, Mumbai',
+    hotelName: 'Sai Dwarka Ashirwad, Mumbai',
     roomTypeId: 'deluxe-room',
     roomTypeName: 'Deluxe Room',
     checkIn: '2026-06-01',
@@ -99,9 +99,9 @@ function addOns(): BookingAddOn[] {
 
 function booking(): Booking {
   return {
-    bookingId: 'SNS-100001',
-    bookingReference: 'SUNNSAND-100001',
-    hotelName: 'Sun-N-Sand Hotel, Mumbai',
+    bookingId: 'SDA-100001',
+    bookingReference: 'SAIDWARKAASHIRWAD-100001',
+    hotelName: 'Sai Dwarka Ashirwad, Mumbai',
     roomId: 'deluxe-room',
     roomName: 'Deluxe Room',
     roomImageUrl: 'room.jpg',

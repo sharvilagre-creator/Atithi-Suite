@@ -2,6 +2,7 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
+import { TranslationService } from '../../core/services/translation.service';
 import {
   buildMastersSetupMenu,
   findActiveMenuItem,
@@ -20,9 +21,9 @@ import {
       </section>
 
       <section class="legacy-client-panel room-setup-panel">
-        <nav class="room-setup-tabs" aria-label="Room Setup">
+        <nav class="room-setup-tabs" [attr.aria-label]="tabsAriaLabel()">
           @for (item of navItems; track item.path) {
-            <a [routerLink]="item.path" routerLinkActive="active">{{ item.label }}</a>
+            <a [routerLink]="item.path" routerLinkActive="active">{{ tabLabel(item) }}</a>
           }
         </nav>
 
@@ -37,16 +38,17 @@ import {
 export class RoomSetupShellComponent {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translations = inject(TranslationService);
   private readonly currentUrl = signal(this.router.url);
 
   readonly navItems = [
-    { path: 'room-types', label: '1. Room Type Master' },
-    { path: 'bed-types', label: '2. Bed Type Master' },
-    { path: 'room-view-types', label: '3. Room View Type Master' },
-    { path: 'rooms', label: '4. Room Master' },
-    { path: 'bulk-create', label: '5. Bulk Room Creation' },
-    { path: 'status-update', label: '6. Room Status Update' },
-    { path: 'photo-upload', label: '7. Room Photo Upload' },
+    { path: 'room-types', sequence: 1, label: 'Room Type Master', translationKey: 'roomSetup.roomTypeMaster' },
+    { path: 'bed-types', sequence: 2, label: 'Bed Type Master', translationKey: 'roomSetup.bedTypeMaster' },
+    { path: 'room-view-types', sequence: 3, label: 'Room View Type Master', translationKey: 'roomSetup.roomViewTypeMaster' },
+    { path: 'rooms', sequence: 4, label: 'Room Master', translationKey: 'roomSetup.roomMaster' },
+    { path: 'bulk-create', sequence: 5, label: 'Bulk Room Creation', translationKey: 'roomSetup.bulkRoomCreation' },
+    { path: 'status-update', sequence: 6, label: 'Room Status Update', translationKey: 'roomSetup.roomStatusUpdate' },
+    { path: 'photo-upload', sequence: 7, label: 'Room Photo Upload', translationKey: 'roomSetup.roomPhotoUpload' },
   ];
 
   private readonly activeMenuItem = computed(() => {
@@ -60,9 +62,30 @@ export class RoomSetupShellComponent {
     return this.navItems.find(item => url.endsWith(`/property/rooms/${item.path}`) || url.includes(`/property/rooms/${item.path}/`));
   });
 
-  readonly pageTitle = computed(() => this.activeMenuItem()?.label ?? this.tabTitle(this.activeTab()?.label) ?? 'Room Setup');
-  readonly pageDescription = computed(
-    () => this.activeMenuItem()?.purpose ?? 'Manage physical rooms, setup masters, status, photos, and reports.'
+  readonly pageTitle = computed(() => {
+    const activeMenuItem = this.activeMenuItem();
+    if (activeMenuItem) {
+      return this.translations.translateOrDefault(activeMenuItem.translationKey, activeMenuItem.label);
+    }
+
+    const activeTab = this.activeTab();
+    return activeTab
+      ? this.translations.translateOrDefault(activeTab.translationKey, activeTab.label)
+      : this.translations.translateOrDefault('roomSetup.title', 'Room Setup');
+  });
+  readonly pageDescription = computed(() => {
+    const activeMenuItem = this.activeMenuItem();
+    if (activeMenuItem) {
+      return this.translations.translateOrDefault(activeMenuItem.purposeTranslationKey, activeMenuItem.purpose ?? '');
+    }
+
+    return this.translations.translateOrDefault(
+      'roomSetup.description',
+      'Manage physical rooms, setup masters, status, photos, and reports.'
+    );
+  });
+  readonly tabsAriaLabel = computed(() =>
+    this.translations.translateOrDefault('roomSetup.title', 'Room Setup')
   );
 
   constructor() {
@@ -74,7 +97,7 @@ export class RoomSetupShellComponent {
       .subscribe(event => this.currentUrl.set(event.urlAfterRedirects));
   }
 
-  private tabTitle(label?: string) {
-    return label?.replace(/^\d+\.\s*/, '');
+  tabLabel(item: (typeof this.navItems)[number]) {
+    return `${item.sequence}. ${this.translations.translateOrDefault(item.translationKey, item.label)}`;
   }
 }

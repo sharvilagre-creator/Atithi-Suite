@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Text.Json;
 using AtithiSuite.Application.DTOs.Reports;
+using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.Extensions.Logging;
 
@@ -101,6 +103,7 @@ public sealed class ReportsDashboardService : IReportsDashboardService
 
         var definitions = await _repository.GetReportDefinitionsAsync(new ReportDefinitionsCommand
         {
+            LanguageCode = CurrentLanguageCode(),
             Category = category,
             ActiveOnly = query.ActiveOnly
         }, cancellationToken);
@@ -188,6 +191,7 @@ public sealed class ReportsDashboardService : IReportsDashboardService
         return new DashboardDateRangeCommand
         {
             HotelId = hotelId,
+            LanguageCode = CurrentLanguageCode(),
             FromDate = fromDate,
             ToDate = toDate,
             GroupBy = includeGroupBy ? groupBy : "day"
@@ -204,6 +208,7 @@ public sealed class ReportsDashboardService : IReportsDashboardService
         return new FrontDeskDashboardCommand
         {
             HotelId = hotelId,
+            LanguageCode = CurrentLanguageCode(),
             BusinessDate = query.BusinessDate ?? DateOnly.FromDateTime(DateTime.UtcNow)
         };
     }
@@ -226,6 +231,7 @@ public sealed class ReportsDashboardService : IReportsDashboardService
         return new ReportCommand
         {
             ReportCode = code,
+            LanguageCode = CurrentLanguageCode(),
             HotelId = query.HotelId,
             FromDate = query.FromDate,
             ToDate = query.ToDate,
@@ -260,6 +266,7 @@ public sealed class ReportsDashboardService : IReportsDashboardService
     private static int PageSize(int pageSize) => pageSize is < 1 or > 200 ? 25 : pageSize;
     private static string Normalize(string? value, string fallback = "") => string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
     private static string? NormalizeOptional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    private static string CurrentLanguageCode() => LocalizationService.NormalizeLanguageCode(CultureInfo.CurrentUICulture.Name);
     private static Dictionary<string, string[]> Error(string field, string message) => new() { [field] = [message] };
 
     private static ManagementDashboardResponse Map(ManagementDashboardResult result) => new()

@@ -43,8 +43,8 @@ public sealed class RoomStatusRepository : IRoomStatusRepository
                 SELECT
                     r.RoomId,
                     r.RoomNumber,
-                    ISNULL(rt.RoomTypeName, rt.Name) AS RoomTypeName,
-                    f.FloorName,
+                    COALESCE(NULLIF(rtt.RoomTypeName, N''), NULLIF(rt.RoomTypeName, N''), rt.Name) AS RoomTypeName,
+                    COALESCE(NULLIF(floorTranslation.TranslatedValue, N''), f.FloorName) AS FloorName,
                     ISNULL(r.OccupancyStatus, 'Vacant') AS OccupancyStatus,
                     ISNULL(r.HousekeepingStatus, 'Clean') AS HousekeepingStatus,
                     ISNULL(r.MaintenanceStatus, 'None') AS MaintenanceStatus,
@@ -58,6 +58,14 @@ public sealed class RoomStatusRepository : IRoomStatusRepository
                 FROM dbo.Rooms r
                 INNER JOIN dbo.RoomTypes rt ON rt.RoomTypeId = r.RoomTypeId
                 LEFT JOIN dbo.Floors f ON f.Id = r.FloorId
+                LEFT JOIN dbo.RoomTypeTranslations rtt
+                    ON rtt.RoomTypeId = r.RoomTypeId
+                   AND rtt.LanguageCode = @LanguageCode
+                LEFT JOIN dbo.EntityTranslations floorTranslation
+                    ON floorTranslation.EntityType = N'Floors'
+                   AND floorTranslation.EntityId = CONVERT(NVARCHAR(100), f.Id)
+                   AND floorTranslation.FieldName = N'FloorName'
+                   AND floorTranslation.LanguageCode = @LanguageCode
                 OUTER APPLY
                 (
                     SELECT TOP (1)

@@ -45,8 +45,10 @@ public sealed class AtithiSuiteApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<DbContextOptions<AppDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
             services.RemoveAll<INotificationRepository>();
+            services.RemoveAll<ILocalizationRepository>();
             services.AddDbContext<AppDbContext>(options => options.UseInMemoryDatabase(_databaseName));
             services.AddScoped<INotificationRepository, InMemoryNotificationRepository>();
+            services.AddSingleton<ILocalizationRepository, InMemoryLocalizationRepository>();
             services.AddAuthentication(options =>
                 {
                     options.DefaultAuthenticateScheme = TestAuthHandler.SchemeName;
@@ -65,6 +67,7 @@ public sealed class AtithiSuiteApiFactory : WebApplicationFactory<Program>
         await context.Database.EnsureCreatedAsync();
 
         AmenityTestData.SeedBase(context);
+        CustomerApiTestData.SeedCustomerUser(context);
         seed?.Invoke(context);
 
         await context.SaveChangesAsync();
@@ -76,12 +79,22 @@ public sealed class AtithiSuiteApiFactory : WebApplicationFactory<Program>
         client.DefaultRequestHeaders.Add(TestAuthHandler.RolesHeader, string.Join(",", roles.Length == 0 ? ["Admin"] : roles));
         return client;
     }
+
+    public HttpClient CreateCustomerClient(Guid? userId = null)
+    {
+        var client = CreateAuthorizedClient("Customer");
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserIdHeader, (userId ?? CustomerApiTestData.CustomerUserId).ToString());
+        client.DefaultRequestHeaders.Add(TestAuthHandler.CustomerAccountIdHeader, CustomerApiTestData.CustomerId.ToString());
+        return client;
+    }
 }
 
 public sealed class TestAuthHandler : AuthenticationHandler<AuthenticationSchemeOptions>
 {
     public const string SchemeName = "Test";
     public const string RolesHeader = "X-Test-Roles";
+    public const string UserIdHeader = "X-Test-UserId";
+    public const string CustomerAccountIdHeader = "X-Test-CustomerAccountId";
 
     public TestAuthHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
@@ -96,11 +109,20 @@ public sealed class TestAuthHandler : AuthenticationHandler<AuthenticationScheme
         var roles = Request.Headers.TryGetValue(RolesHeader, out var rawRoles)
             ? rawRoles.ToString().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             : ["Admin"];
+        var userId = Request.Headers.TryGetValue(UserIdHeader, out var rawUserId) && Guid.TryParse(rawUserId, out var parsedUserId)
+            ? parsedUserId
+            : AmenityTestData.OwnerId;
         var claims = new List<Claim>
         {
-            new(ClaimTypes.NameIdentifier, AmenityTestData.OwnerId.ToString()),
+            new(ClaimTypes.NameIdentifier, userId.ToString()),
             new(ClaimTypes.Name, "Test Owner")
         };
+        if (Request.Headers.TryGetValue(CustomerAccountIdHeader, out var rawCustomerAccountId) &&
+            Guid.TryParse(rawCustomerAccountId, out var customerAccountId))
+        {
+            claims.Add(new Claim("customer_account_id", customerAccountId.ToString()));
+        }
+
         claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
 
         var identity = new ClaimsIdentity(claims, SchemeName);

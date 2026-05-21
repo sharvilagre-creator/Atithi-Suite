@@ -6,30 +6,32 @@ import type { HotelPropertyListItem } from '../../core/models/hotel-property.mod
 import { HOUSEKEEPING_STATUSES, MAINTENANCE_STATUSES, OCCUPANCY_STATUSES, OPERATIONAL_STATUSES, type RoomStatusBoardRow } from '../../core/models/housekeeping-maintenance.model';
 import { HotelPropertyService } from '../../core/services/hotel-property.service';
 import { HousekeepingMaintenanceService } from '../../core/services/housekeeping-maintenance.service';
+import { TranslationService } from '../../core/services/translation.service';
+import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 
 @Component({
   selector: 'app-room-status-board-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe],
   template: `
     <section class="hm-page">
       <header class="hm-heading">
         <section>
-          <p>Housekeeping & Maintenance</p>
-          <h1>Room Status Board</h1>
-          <span>{{ selectedHotelName }} | {{ rows.length }} rooms in current view</span>
+          <p>{{ 'housekeeping.module' | t }}</p>
+          <h1>{{ 'housekeeping.board.title' | t }}</h1>
+          <span>{{ selectedHotelName }} | {{ 'housekeeping.roomsInCurrentView' | t:{ count: rows.length } }}</span>
         </section>
-        <section class="hm-heading-metrics" aria-label="Room status metrics">
+        <section class="hm-heading-metrics" [attr.aria-label]="'housekeeping.board.metrics' | t">
           <article>
-            <span>Assignable</span>
+            <span>{{ 'housekeeping.assignable' | t }}</span>
             <strong>{{ assignableRooms }}</strong>
           </article>
           <article>
-            <span>Occupied</span>
+            <span>{{ 'housekeeping.occupied' | t }}</span>
             <strong>{{ occupiedRooms }}</strong>
           </article>
           <article>
-            <span>Blocked</span>
+            <span>{{ 'housekeeping.blocked' | t }}</span>
             <strong>{{ blockedRooms }}</strong>
           </article>
         </section>
@@ -41,51 +43,51 @@ import { HousekeepingMaintenanceService } from '../../core/services/housekeeping
 
       <section class="hm-toolbar">
         <label>
-          <span>Hotel</span>
+          <span>{{ 'master.hotel' | t }}</span>
           <select [ngModel]="hotelId" (ngModelChange)="changeHotel($event)">
-            <option value="">Select Hotel</option>
+            <option value="">{{ 'master.selectHotel' | t }}</option>
             @for (hotel of hotels; track hotel.hotelId) {
               <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
             }
           </select>
         </label>
         <label>
-          <span>Occupancy</span>
+          <span>{{ 'roomMaster.occupancy' | t }}</span>
           <select [(ngModel)]="occupancyStatus">
-            <option value="">All</option>
-            @for (status of occupancyStatuses; track status) { <option [value]="status">{{ status }}</option> }
+            <option value="">{{ 'common.all' | t }}</option>
+            @for (status of occupancyStatuses; track status) { <option [value]="status">{{ statusTranslationKey('occupancy', status) | t }}</option> }
           </select>
         </label>
         <label>
-          <span>Housekeeping</span>
+          <span>{{ 'roomMaster.housekeeping' | t }}</span>
           <select [(ngModel)]="housekeepingStatus">
-            <option value="">All</option>
-            @for (status of housekeepingStatuses; track status) { <option [value]="status">{{ status }}</option> }
+            <option value="">{{ 'common.all' | t }}</option>
+            @for (status of housekeepingStatuses; track status) { <option [value]="status">{{ statusTranslationKey('housekeeping', status) | t }}</option> }
           </select>
         </label>
         <label>
-          <span>Maintenance</span>
+          <span>{{ 'roomMaster.maintenance' | t }}</span>
           <select [(ngModel)]="maintenanceStatus">
-            <option value="">All</option>
-            @for (status of maintenanceStatuses; track status) { <option [value]="status">{{ status }}</option> }
+            <option value="">{{ 'common.all' | t }}</option>
+            @for (status of maintenanceStatuses; track status) { <option [value]="status">{{ statusTranslationKey('maintenance', status) | t }}</option> }
           </select>
         </label>
         <label>
-          <span>Operational</span>
+          <span>{{ 'roomMaster.operational' | t }}</span>
           <select [(ngModel)]="operationalStatus">
-            <option value="">All</option>
-            @for (status of operationalStatuses; track status) { <option [value]="status">{{ status }}</option> }
+            <option value="">{{ 'common.all' | t }}</option>
+            @for (status of operationalStatuses; track status) { <option [value]="status">{{ statusTranslationKey('operational', status) | t }}</option> }
           </select>
         </label>
         <button class="hm-primary" type="button" (click)="load()" [disabled]="!hotelId || loading">
-          {{ loading ? 'Searching' : 'Search' }}
+          {{ loading ? ('common.searching' | t) : ('common.search' | t) }}
         </button>
       </section>
 
       <section class="hm-summary">
-        @for (card of boardCards; track card.label) {
+        @for (card of boardCards; track card.labelKey) {
           <article [ngClass]="card.tone">
-            <span>{{ card.label }}</span>
+            <span>{{ card.labelKey | t }}</span>
             <strong>{{ card.value }}</strong>
           </article>
         }
@@ -94,26 +96,26 @@ import { HousekeepingMaintenanceService } from '../../core/services/housekeeping
       <section class="hm-board">
         <header>
           <section>
-            <h2>Operational Room View</h2>
+            <h2>{{ 'housekeeping.board.operationalRoomView' | t }}</h2>
             <span>{{ selectedFilterLabel }}</span>
           </section>
-          <a [routerLink]="['/admin/housekeeping-maintenance/dashboard']" [queryParams]="{ hotelId: hotelId }">Dashboard</a>
+          <a [routerLink]="['/admin/housekeeping-maintenance/dashboard']" [queryParams]="{ hotelId: hotelId }">{{ 'housekeeping.dashboard.shortTitle' | t }}</a>
         </header>
 
         <section class="hm-table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Room</th>
-                <th>Room Type</th>
-                <th>Floor</th>
-                <th>Occupancy</th>
-                <th>Housekeeping</th>
-                <th>Maintenance</th>
-                <th>Operational</th>
-                <th>Current Guest</th>
-                <th>Next Arrival</th>
-                <th>Actions</th>
+                <th>{{ 'housekeeping.room' | t }}</th>
+                <th>{{ 'master.roomType' | t }}</th>
+                <th>{{ 'roomMaster.floor' | t }}</th>
+                <th>{{ 'roomMaster.occupancy' | t }}</th>
+                <th>{{ 'roomMaster.housekeeping' | t }}</th>
+                <th>{{ 'roomMaster.maintenance' | t }}</th>
+                <th>{{ 'roomMaster.operational' | t }}</th>
+                <th>{{ 'housekeeping.currentGuest' | t }}</th>
+                <th>{{ 'housekeeping.nextArrival' | t }}</th>
+                <th>{{ 'common.actions' | t }}</th>
               </tr>
             </thead>
             <tbody>
@@ -122,21 +124,21 @@ import { HousekeepingMaintenanceService } from '../../core/services/housekeeping
                   <td><strong class="hm-room-number">{{ row.roomNumber }}</strong></td>
                   <td>{{ row.roomTypeName }}</td>
                   <td>{{ row.floorName || '--' }}</td>
-                  <td><span class="hm-pill" [ngClass]="statusClass(row.occupancyStatus)">{{ row.occupancyStatus }}</span></td>
-                  <td><span class="hm-pill" [ngClass]="statusClass(row.housekeepingStatus)">{{ row.housekeepingStatus }}</span></td>
-                  <td><span class="hm-pill" [ngClass]="statusClass(row.maintenanceStatus)">{{ row.maintenanceStatus }}</span></td>
-                  <td><span class="hm-pill" [ngClass]="statusClass(row.operationalStatus)">{{ row.operationalStatus }}</span></td>
+                  <td><span class="hm-pill" [ngClass]="statusClass(row.occupancyStatus)">{{ statusTranslationKey('occupancy', row.occupancyStatus) | t }}</span></td>
+                  <td><span class="hm-pill" [ngClass]="statusClass(row.housekeepingStatus)">{{ statusTranslationKey('housekeeping', row.housekeepingStatus) | t }}</span></td>
+                  <td><span class="hm-pill" [ngClass]="statusClass(row.maintenanceStatus)">{{ statusTranslationKey('maintenance', row.maintenanceStatus) | t }}</span></td>
+                  <td><span class="hm-pill" [ngClass]="statusClass(row.operationalStatus)">{{ statusTranslationKey('operational', row.operationalStatus) | t }}</span></td>
                   <td>{{ row.currentGuest || '--' }}</td>
                   <td>{{ row.nextArrivalDate || '--' }}<span>{{ row.nextArrivalGuest || '' }}</span></td>
                   <td class="hm-actions">
-                    <a [routerLink]="['/admin/housekeeping-maintenance/tasks']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">Task</a>
-                    <a [routerLink]="['/admin/housekeeping-maintenance/maintenance-requests']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">Request</a>
-                    <a [routerLink]="['/admin/housekeeping-maintenance/out-of-service']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">Block</a>
-                    <a [routerLink]="['/admin/housekeeping-maintenance/status-history']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">History</a>
+                    <a [routerLink]="['/admin/housekeeping-maintenance/tasks']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.task' | t }}</a>
+                    <a [routerLink]="['/admin/housekeeping-maintenance/maintenance-requests']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.request' | t }}</a>
+                    <a [routerLink]="['/admin/housekeeping-maintenance/out-of-service']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.block' | t }}</a>
+                    <a [routerLink]="['/admin/housekeeping-maintenance/status-history']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.history' | t }}</a>
                   </td>
                 </tr>
               } @empty {
-                <tr><td colspan="10" class="hm-empty">{{ loading ? 'Loading rooms...' : 'No rooms found.' }}</td></tr>
+                <tr><td colspan="10" class="hm-empty">{{ loading ? ('housekeeping.loadingRooms' | t) : ('roomMaster.noRoomsFound' | t) }}</td></tr>
               }
             </tbody>
           </table>
@@ -148,30 +150,30 @@ import { HousekeepingMaintenanceService } from '../../core/services/housekeeping
               <header>
                 <section>
                   <strong>{{ row.roomNumber }}</strong>
-                  <span>{{ row.roomTypeName }} | {{ row.floorName || 'No floor' }}</span>
+                  <span>{{ row.roomTypeName }} | {{ row.floorName || ('housekeeping.noFloor' | t) }}</span>
                 </section>
-                <span class="hm-pill" [ngClass]="statusClass(row.operationalStatus)">{{ row.operationalStatus }}</span>
+                <span class="hm-pill" [ngClass]="statusClass(row.operationalStatus)">{{ statusTranslationKey('operational', row.operationalStatus) | t }}</span>
               </header>
               <section class="hm-card-status">
-                <span class="hm-pill" [ngClass]="statusClass(row.occupancyStatus)">{{ row.occupancyStatus }}</span>
-                <span class="hm-pill" [ngClass]="statusClass(row.housekeepingStatus)">{{ row.housekeepingStatus }}</span>
-                <span class="hm-pill" [ngClass]="statusClass(row.maintenanceStatus)">{{ row.maintenanceStatus }}</span>
+                <span class="hm-pill" [ngClass]="statusClass(row.occupancyStatus)">{{ statusTranslationKey('occupancy', row.occupancyStatus) | t }}</span>
+                <span class="hm-pill" [ngClass]="statusClass(row.housekeepingStatus)">{{ statusTranslationKey('housekeeping', row.housekeepingStatus) | t }}</span>
+                <span class="hm-pill" [ngClass]="statusClass(row.maintenanceStatus)">{{ statusTranslationKey('maintenance', row.maintenanceStatus) | t }}</span>
               </section>
               <section class="hm-card-detail">
-                <span>Guest</span>
+                <span>{{ 'housekeeping.guest' | t }}</span>
                 <strong>{{ row.currentGuest || '--' }}</strong>
-                <span>Next Arrival</span>
+                <span>{{ 'housekeeping.nextArrival' | t }}</span>
                 <strong>{{ row.nextArrivalDate || '--' }} {{ row.nextArrivalGuest || '' }}</strong>
               </section>
               <footer class="hm-actions">
-                <a [routerLink]="['/admin/housekeeping-maintenance/tasks']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">Task</a>
-                <a [routerLink]="['/admin/housekeeping-maintenance/maintenance-requests']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">Request</a>
-                <a [routerLink]="['/admin/housekeeping-maintenance/out-of-service']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">Block</a>
-                <a [routerLink]="['/admin/housekeeping-maintenance/status-history']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">History</a>
+                <a [routerLink]="['/admin/housekeeping-maintenance/tasks']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.task' | t }}</a>
+                <a [routerLink]="['/admin/housekeeping-maintenance/maintenance-requests']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.request' | t }}</a>
+                <a [routerLink]="['/admin/housekeeping-maintenance/out-of-service']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.block' | t }}</a>
+                <a [routerLink]="['/admin/housekeeping-maintenance/status-history']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.history' | t }}</a>
               </footer>
             </article>
           } @empty {
-            <section class="hm-empty">{{ loading ? 'Loading rooms...' : 'No rooms found.' }}</section>
+            <section class="hm-empty">{{ loading ? ('housekeeping.loadingRooms' | t) : ('roomMaster.noRoomsFound' | t) }}</section>
           }
         </section>
       </section>
@@ -270,6 +272,7 @@ import { HousekeepingMaintenanceService } from '../../core/services/housekeeping
 export class RoomStatusBoardPageComponent implements OnInit {
   private readonly hotelsApi = inject(HotelPropertyService);
   private readonly service = inject(HousekeepingMaintenanceService);
+  private readonly translations = inject(TranslationService);
   readonly occupancyStatuses = OCCUPANCY_STATUSES;
   readonly housekeepingStatuses = HOUSEKEEPING_STATUSES;
   readonly maintenanceStatuses = MAINTENANCE_STATUSES;
@@ -285,7 +288,7 @@ export class RoomStatusBoardPageComponent implements OnInit {
   rows: RoomStatusBoardRow[] = [];
 
   get selectedHotelName() {
-    return this.hotels.find(hotel => hotel.hotelId === this.hotelId)?.hotelName ?? 'Select a hotel';
+    return this.hotels.find(hotel => hotel.hotelId === this.hotelId)?.hotelName ?? this.t('master.selectHotel', 'Select Hotel');
   }
 
   get assignableRooms() {
@@ -315,23 +318,23 @@ export class RoomStatusBoardPageComponent implements OnInit {
 
   get boardCards() {
     return [
-      { label: 'Total Rooms', value: this.rows.length, tone: 'total' },
-      { label: 'Assignable', value: this.assignableRooms, tone: 'ready' },
-      { label: 'Occupied', value: this.occupiedRooms, tone: 'occupied' },
-      { label: 'Cleaning Attention', value: this.cleaningAttentionRooms, tone: 'attention' },
-      { label: 'Maintenance Blocked', value: this.blockedRooms, tone: 'blocked' },
-      { label: 'Inactive', value: this.inactiveRooms, tone: 'inactive' },
+      { labelKey: 'housekeeping.totalRooms', value: this.rows.length, tone: 'total' },
+      { labelKey: 'housekeeping.assignable', value: this.assignableRooms, tone: 'ready' },
+      { labelKey: 'housekeeping.occupied', value: this.occupiedRooms, tone: 'occupied' },
+      { labelKey: 'housekeeping.cleaningAttention', value: this.cleaningAttentionRooms, tone: 'attention' },
+      { labelKey: 'housekeeping.maintenanceBlocked', value: this.blockedRooms, tone: 'blocked' },
+      { labelKey: 'roomStatus.operational.Inactive', value: this.inactiveRooms, tone: 'inactive' },
     ];
   }
 
   get selectedFilterLabel() {
     const filters = [
-      this.occupancyStatus && `Occupancy: ${this.occupancyStatus}`,
-      this.housekeepingStatus && `Housekeeping: ${this.housekeepingStatus}`,
-      this.maintenanceStatus && `Maintenance: ${this.maintenanceStatus}`,
-      this.operationalStatus && `Operational: ${this.operationalStatus}`,
+      this.occupancyStatus && `${this.t('roomMaster.occupancy', 'Occupancy')}: ${this.statusLabel('occupancy', this.occupancyStatus)}`,
+      this.housekeepingStatus && `${this.t('roomMaster.housekeeping', 'Housekeeping')}: ${this.statusLabel('housekeeping', this.housekeepingStatus)}`,
+      this.maintenanceStatus && `${this.t('roomMaster.maintenance', 'Maintenance')}: ${this.statusLabel('maintenance', this.maintenanceStatus)}`,
+      this.operationalStatus && `${this.t('roomMaster.operational', 'Operational')}: ${this.statusLabel('operational', this.operationalStatus)}`,
     ].filter(Boolean);
-    return filters.length ? filters.join(' | ') : 'All statuses';
+    return filters.length ? filters.join(' | ') : this.t('housekeeping.allStatuses', 'All statuses');
   }
 
   ngOnInit() {
@@ -353,7 +356,7 @@ export class RoomStatusBoardPageComponent implements OnInit {
         }
       },
       error: () => {
-        this.errorMessage = 'Unable to load hotels.';
+        this.errorMessage = this.t('housekeeping.error.loadHotels', 'Unable to load hotels.');
       },
     });
   }
@@ -369,11 +372,23 @@ export class RoomStatusBoardPageComponent implements OnInit {
       operationalStatus: this.operationalStatus,
     }).subscribe({
       next: response => { this.rows = response.items ?? []; this.loading = false; },
-      error: () => { this.errorMessage = 'Unable to load room status board.'; this.loading = false; },
+      error: () => { this.errorMessage = this.t('housekeeping.error.loadBoard', 'Unable to load room status board.'); this.loading = false; },
     });
   }
 
   statusClass(status: string) {
     return status.toLowerCase().replace(/[^a-z0-9]/g, '');
+  }
+
+  statusTranslationKey(group: string, status: string) {
+    return `roomStatus.${group}.${status}`;
+  }
+
+  private statusLabel(group: string, status: string) {
+    return this.t(this.statusTranslationKey(group, status), status.replace(/([a-z])([A-Z])/g, '$1 $2'));
+  }
+
+  private t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 }

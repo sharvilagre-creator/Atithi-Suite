@@ -3,6 +3,7 @@ import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { GuestFolioService } from '../../core/services/guest-folio.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import type { ChargeSource, ChargeType, GuestFolioDetail } from '../../core/models/guest-folio.model';
 
@@ -14,78 +15,78 @@ import type { ChargeSource, ChargeType, GuestFolioDetail } from '../../core/mode
     <section class="amenity-panel post-charge-panel">
       <header class="amenity-panel-toolbar post-charge-toolbar">
         <label class="amenity-toolbar-field">
-          <input class="amenity-input" name="bookingId" [(ngModel)]="bookingId" placeholder="Search booking id" (keyup.enter)="loadFolio()" required />
+          <input class="amenity-input" name="bookingId" [(ngModel)]="bookingId" [placeholder]="t('billingPayments.postExtraCharge.searchBookingId', 'Search booking id')" (keyup.enter)="loadFolio()" required />
         </label>
         <section class="toolbar-actions">
-          <button class="amenity-primary-button" type="button" (click)="loadFolio()">Load Folio</button>
+          <button class="amenity-primary-button" type="button" (click)="loadFolio()">{{ t('billingPayments.loadFolio', 'Load Folio') }}</button>
         </section>
       </header>
 
       @if (errorMessage) {
-        <app-amenity-empty-state title="Unable to load folio" [message]="errorMessage" />
+        <app-amenity-empty-state [title]="t('billingPayments.unableToLoadFolio', 'Unable to load folio')" [message]="errorMessage" />
       } @else if (!folio) {
-        <app-amenity-empty-state title="Select a booking" message="Enter a booking id or open this screen from Guest Folio." />
+        <app-amenity-empty-state [title]="t('billingPayments.postExtraCharge.selectBooking', 'Select a booking')" [message]="t('billingPayments.postExtraCharge.selectBookingMessage', 'Enter a booking id or open this screen from Guest Folio.')" />
       } @else {
         <form class="charge-form" (ngSubmit)="post()">
           <section class="folio-context-grid">
-            <div><span>Booking Number</span><strong>{{ folio.bookingNumber }}</strong></div>
-            <div><span>Guest</span><strong>{{ folio.guestName }}</strong></div>
-            <div><span>Room</span><strong>{{ folio.roomNumber || 'Unassigned room' }}</strong></div>
-            <div><span>Balance</span><strong>{{ folio.summary.balance | currency: folio.currencyCode }}</strong></div>
+            <div><span>{{ t('frontOffice.common.bookingNumber', 'Booking Number') }}</span><strong>{{ folio.bookingNumber }}</strong></div>
+            <div><span>{{ t('frontOffice.common.guest', 'Guest') }}</span><strong>{{ folio.guestName }}</strong></div>
+            <div><span>{{ t('frontOffice.common.room', 'Room') }}</span><strong>{{ folio.roomNumber || t('frontOffice.common.notAssigned', 'Unassigned room') }}</strong></div>
+            <div><span>{{ t('frontOffice.common.balance', 'Balance') }}</span><strong>{{ folio.summary.balance | currency: folio.currencyCode }}</strong></div>
           </section>
 
           <label class="amenity-field">
-            <span>Charge Type <b>*</b></span>
+            <span>{{ t('billingPayments.chargeType', 'Charge Type') }} <b>*</b></span>
             <select name="chargeTypeId" [(ngModel)]="chargeTypeId" required>
-              <option [ngValue]="0">Select charge type</option>
+              <option [ngValue]="0">{{ t('billingPayments.selectChargeType', 'Select charge type') }}</option>
               <option *ngFor="let type of chargeTypes" [ngValue]="type.id">{{ type.chargeTypeName }}</option>
             </select>
           </label>
           <label class="amenity-field">
-            <span>Service Date <b>*</b></span>
+            <span>{{ t('billingPayments.serviceDate', 'Service Date') }} <b>*</b></span>
             <input class="amenity-input" name="serviceDate" type="date" [(ngModel)]="serviceDate" required />
           </label>
           <label class="amenity-field">
-            <span>Source</span>
+            <span>{{ t('frontOffice.common.source', 'Source') }}</span>
             <select name="chargeSource" [(ngModel)]="chargeSource">
-              <option value="Manual">Manual</option>
-              <option value="Laundry">Laundry</option>
-              <option value="Restaurant">Restaurant</option>
-              <option value="MiniBar">Mini Bar</option>
-              <option value="RoomService">Room Service</option>
-              <option value="Spa">Spa</option>
-              <option value="Transport">Transport</option>
-              <option value="System">System</option>
+              <option value="Manual">{{ chargeSourceLabel('Manual') }}</option>
+              <option value="Laundry">{{ chargeSourceLabel('Laundry') }}</option>
+              <option value="Restaurant">{{ chargeSourceLabel('Restaurant') }}</option>
+              <option value="MiniBar">{{ chargeSourceLabel('MiniBar') }}</option>
+              <option value="RoomService">{{ chargeSourceLabel('RoomService') }}</option>
+              <option value="Spa">{{ chargeSourceLabel('Spa') }}</option>
+              <option value="Transport">{{ chargeSourceLabel('Transport') }}</option>
+              <option value="System">{{ chargeSourceLabel('System') }}</option>
             </select>
           </label>
           <label class="amenity-field span-3">
-            <span>Description <b>*</b></span>
+            <span>{{ t('common.description', 'Description') }} <b>*</b></span>
             <input class="amenity-input" name="description" [(ngModel)]="description" required />
           </label>
           <label class="amenity-field">
-            <span>Quantity <b>*</b></span>
+            <span>{{ t('billingPayments.quantity', 'Quantity') }} <b>*</b></span>
             <input class="amenity-input" name="quantity" type="number" min="0.01" step="0.01" [(ngModel)]="quantity" required />
           </label>
           <label class="amenity-field">
-            <span>Unit Amount <b>*</b></span>
+            <span>{{ t('billingPayments.unitAmount', 'Unit Amount') }} <b>*</b></span>
             <input class="amenity-input" name="unitAmount" type="number" min="0" step="0.01" [(ngModel)]="unitAmount" required />
           </label>
           <label class="amenity-field">
-            <span>Discount</span>
+            <span>{{ t('frontOffice.common.discount', 'Discount') }}</span>
             <input class="amenity-input" name="discountAmount" type="number" min="0" step="0.01" [(ngModel)]="discountAmount" />
           </label>
           <label class="amenity-field">
-            <span>Reference</span>
+            <span>{{ t('billingPayments.reference', 'Reference') }}</span>
             <input class="amenity-input" name="sourceReferenceNumber" [(ngModel)]="sourceReferenceNumber" />
           </label>
           <label class="amenity-field span-3">
-            <span>Remarks</span>
+            <span>{{ t('billingPayments.remarks', 'Remarks') }}</span>
             <textarea class="amenity-input" name="remarks" [(ngModel)]="remarks" rows="3"></textarea>
           </label>
 
           <footer class="form-actions">
             <span class="status-message" *ngIf="message">{{ message }}</span>
-            <button class="amenity-primary-button" type="submit">Post Charge</button>
+            <button class="amenity-primary-button" type="submit">{{ t('billingPayments.postCharge', 'Post Charge') }}</button>
           </footer>
         </form>
       }
@@ -130,6 +131,7 @@ import type { ChargeSource, ChargeType, GuestFolioDetail } from '../../core/mode
 export class PostExtraChargePageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly folioService = inject(GuestFolioService);
+  private readonly translations = inject(TranslationService);
 
   bookingId = '';
   folio: GuestFolioDetail | null = null;
@@ -163,7 +165,7 @@ export class PostExtraChargePageComponent implements OnInit {
       error: () => {
         this.folio = null;
         this.chargeTypes = [];
-        this.errorMessage = 'Unable to load an open folio for this booking.';
+        this.errorMessage = this.t('billingPayments.postExtraCharge.openFolioError', 'Unable to load an open folio for this booking.');
       },
     });
   }
@@ -188,8 +190,20 @@ export class PostExtraChargePageComponent implements OnInit {
         this.message = response.message;
       },
       error: () => {
-        this.errorMessage = 'Unable to post this charge.';
+        this.errorMessage = this.t('billingPayments.postExtraCharge.postError', 'Unable to post this charge.');
       },
     });
   }
+
+  chargeSourceLabel(value: ChargeSource) {
+    return this.t(`billingPayments.chargeSource.${enumKey(value)}`, value);
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
+  }
+}
+
+function enumKey(value: string) {
+  return value ? value.charAt(0).toLowerCase() + value.slice(1) : value;
 }

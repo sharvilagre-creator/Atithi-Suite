@@ -18,8 +18,11 @@ import type {
   RevenueTrend,
   RoomTypePerformance,
 } from '../../core/models/reports-dashboard.model';
+import { LanguageService } from '../../core/services/language.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { ReportsDashboardService } from '../../core/services/reports-dashboard.service';
+import { TranslationService } from '../../core/services/translation.service';
+import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 
 type DashboardResponse =
   ManagementDashboardResponse |
@@ -30,7 +33,8 @@ type DashboardResponse =
   null;
 
 interface KpiCard {
-  label: string;
+  labelKey: string;
+  fallbackLabel: string;
   value: string;
   tone: string;
   reportCode?: string;
@@ -39,7 +43,7 @@ interface KpiCard {
 @Component({
   selector: 'app-reports-dashboard-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe],
   template: `
     <section class="rd-page">
       <header class="rd-heading">
@@ -49,12 +53,12 @@ interface KpiCard {
           <section class="rd-meta">
             <span>{{ selectedHotelName }}</span>
             <span>{{ dateLabel }}</span>
-            <span>{{ kpiCards.length }} KPIs</span>
+            <span>{{ t('reports.dashboard.kpiCount', '{count} KPIs', { count: kpiCards.length }) }}</span>
           </section>
         </section>
         <section class="rd-heading-actions">
-          <a class="rd-secondary" routerLink="/admin/reports/booking-report">Reports</a>
-          <button class="rd-secondary" type="button" (click)="exportSummary()" [disabled]="!dashboard">Export Summary</button>
+          <a class="rd-secondary" routerLink="/admin/reports/booking-report">{{ 'reports.common.reports' | t }}</a>
+          <button class="rd-secondary" type="button" (click)="exportSummary()" [disabled]="!dashboard">{{ 'reports.actions.exportSummary' | t }}</button>
         </section>
       </header>
 
@@ -62,11 +66,11 @@ interface KpiCard {
         <section class="rd-alert">{{ errorMessage }}</section>
       }
 
-      <section class="rd-toolbar" aria-label="Dashboard filters">
+      <section class="rd-toolbar" [attr.aria-label]="t('reports.dashboard.filters', 'Dashboard filters')">
         <label>
-          <span>Hotel</span>
+          <span>{{ 'reports.filters.hotel' | t }}</span>
           <select [(ngModel)]="hotelId" (ngModelChange)="hotelChanged($event)">
-            <option value="">Select hotel</option>
+            <option value="">{{ 'reports.filters.selectHotel' | t }}</option>
             @for (hotel of hotels; track hotel.id) {
               <option [value]="hotel.id">{{ hotel.name }}</option>
             }
@@ -75,39 +79,39 @@ interface KpiCard {
 
         @if (isRangeDashboard) {
           <label>
-            <span>From Date</span>
+            <span>{{ 'reports.filters.fromDate' | t }}</span>
             <input type="date" [(ngModel)]="fromDate" />
           </label>
           <label>
-            <span>To Date</span>
+            <span>{{ 'reports.filters.toDate' | t }}</span>
             <input type="date" [(ngModel)]="toDate" />
           </label>
           @if (dashboardType === 'revenue') {
             <label>
-              <span>Group By</span>
+              <span>{{ 'reports.filters.groupBy' | t }}</span>
               <select [(ngModel)]="groupBy">
-                <option value="day">Day</option>
-                <option value="week">Week</option>
-                <option value="month">Month</option>
+                <option value="day">{{ 'reports.groupBy.day' | t }}</option>
+                <option value="week">{{ 'reports.groupBy.week' | t }}</option>
+                <option value="month">{{ 'reports.groupBy.month' | t }}</option>
               </select>
             </label>
           }
         } @else {
           <label>
-            <span>Business Date</span>
+            <span>{{ 'reports.filters.businessDate' | t }}</span>
             <input type="date" [(ngModel)]="businessDate" />
           </label>
         }
 
         <button class="rd-primary" type="button" (click)="load()" [disabled]="!hotelId || loading">
-          {{ loading ? 'Refreshing' : 'Refresh' }}
+          {{ loading ? ('common.refreshing' | t) : ('common.refresh' | t) }}
         </button>
       </section>
 
       <section class="rd-kpis">
-        @for (card of kpiCards; track card.label) {
+        @for (card of kpiCards; track card.labelKey) {
           <a class="rd-kpi" [ngClass]="card.tone" [routerLink]="card.reportCode ? ['/admin/reports', card.reportCode] : null">
-            <span>{{ card.label }}</span>
+            <span>{{ kpiLabel(card) }}</span>
             <strong>{{ card.value }}</strong>
           </a>
         }
@@ -116,7 +120,7 @@ interface KpiCard {
       <section class="rd-grid">
         @if (revenueTrend.length) {
           <article class="rd-panel">
-            <header><h2>Revenue Trend</h2></header>
+            <header><h2>{{ 'reports.dashboard.revenueTrend' | t }}</h2></header>
             <section class="rd-bars">
               @for (item of revenueTrend; track item.label) {
                 <div class="rd-bar-row">
@@ -131,7 +135,7 @@ interface KpiCard {
 
         @if (occupancyTrend.length) {
           <article class="rd-panel">
-            <header><h2>Occupancy Trend</h2></header>
+            <header><h2>{{ 'reports.dashboard.occupancyTrend' | t }}</h2></header>
             <section class="rd-bars">
               @for (item of occupancyTrend; track item.label) {
                 <div class="rd-bar-row">
@@ -146,7 +150,7 @@ interface KpiCard {
 
         @if (bookingSourceBreakdown.length) {
           <article class="rd-panel">
-            <header><h2>Booking Sources</h2></header>
+            <header><h2>{{ 'reports.dashboard.bookingSources' | t }}</h2></header>
             <section class="rd-list">
               @for (item of bookingSourceBreakdown; track item.bookingSourceName) {
                 <div>
@@ -160,7 +164,7 @@ interface KpiCard {
 
         @if (paymentMethodSplit.length) {
           <article class="rd-panel">
-            <header><h2>Payment Split</h2></header>
+            <header><h2>{{ 'reports.dashboard.paymentSplit' | t }}</h2></header>
             <section class="rd-list">
               @for (item of paymentMethodSplit; track item.paymentMethodName + item.paymentMode) {
                 <div>
@@ -174,20 +178,26 @@ interface KpiCard {
 
         @if (roomTypePerformance.length) {
           <article class="rd-panel wide">
-            <header><h2>Room Type Performance</h2></header>
+            <header><h2>{{ 'reports.dashboard.roomTypePerformance' | t }}</h2></header>
             <section class="rd-table-wrap">
               <table>
                 <thead>
-                  <tr><th>Room Type</th><th>Sold</th><th>Revenue</th><th>ADR</th><th>RevPAR</th></tr>
+                  <tr>
+                    <th>{{ 'reports.dashboard.roomType' | t }}</th>
+                    <th>{{ 'reports.dashboard.sold' | t }}</th>
+                    <th>{{ 'reports.dashboard.revenue' | t }}</th>
+                    <th>{{ 'reports.dashboard.adr' | t }}</th>
+                    <th>{{ 'reports.dashboard.revPar' | t }}</th>
+                  </tr>
                 </thead>
                 <tbody>
                   @for (row of roomTypePerformance; track row.roomTypeName) {
                     <tr>
-                      <td data-label="Room Type">{{ row.roomTypeName }}</td>
-                      <td data-label="Sold">{{ row.roomsSold }}</td>
-                      <td data-label="Revenue">{{ money(row.roomRevenue) }}</td>
-                      <td data-label="ADR">{{ money(row.averageDailyRate) }}</td>
-                      <td data-label="RevPAR">{{ money(row.revenuePerAvailableRoom) }}</td>
+                      <td [attr.data-label]="t('reports.dashboard.roomType', 'Room Type')">{{ row.roomTypeName }}</td>
+                      <td [attr.data-label]="t('reports.dashboard.sold', 'Sold')">{{ row.roomsSold }}</td>
+                      <td [attr.data-label]="t('reports.dashboard.revenue', 'Revenue')">{{ money(row.roomRevenue) }}</td>
+                      <td [attr.data-label]="t('reports.dashboard.adr', 'ADR')">{{ money(row.averageDailyRate) }}</td>
+                      <td [attr.data-label]="t('reports.dashboard.revPar', 'RevPAR')">{{ money(row.revenuePerAvailableRoom) }}</td>
                     </tr>
                   }
                 </tbody>
@@ -199,9 +209,9 @@ interface KpiCard {
 
       @if (panelGroups.length) {
         <section class="rd-panels">
-          @for (group of panelGroups; track group.label) {
+          @for (group of panelGroups; track group.labelKey) {
             <article class="rd-panel">
-              <header><h2>{{ group.label }}</h2></header>
+              <header><h2>{{ t(group.labelKey, group.fallbackLabel) }}</h2></header>
               <section class="rd-list">
                 @for (item of group.items; track item.entityId || item.primaryText) {
                   <div>
@@ -212,7 +222,7 @@ interface KpiCard {
                     <strong>{{ item.amount !== null && item.amount !== undefined ? money(item.amount) : (item.businessDate || '') }}</strong>
                   </div>
                 } @empty {
-                  <p class="rd-empty">No records</p>
+                  <p class="rd-empty">{{ 'reports.noRecordsFound' | t }}</p>
                 }
               </section>
             </article>
@@ -331,6 +341,8 @@ export class ReportsDashboardPageComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly hotelsApi = inject(RateInventoryService);
   private readonly api = inject(ReportsDashboardService);
+  private readonly language = inject(LanguageService);
+  private readonly translations = inject(TranslationService);
   private readonly subscriptions = new Subscription();
 
   hotels: RateInventoryLookup[] = [];
@@ -345,21 +357,17 @@ export class ReportsDashboardPageComponent implements OnInit, OnDestroy {
   dashboard: DashboardResponse = null;
 
   get title() {
-    return ({
-      'front-desk': 'Front Desk Dashboard',
-      management: 'Management Dashboard',
-      revenue: 'Revenue Dashboard',
-      housekeeping: 'Housekeeping Dashboard',
-      maintenance: 'Maintenance Dashboard',
-    })[this.dashboardType];
+    return this.t(`reports.dashboard.${this.dashboardType}.title`, DASHBOARD_TITLE_FALLBACKS[this.dashboardType]);
   }
 
   get dashboardTypeLabel() {
-    return this.dashboardType === 'front-desk' ? 'Operational Dashboard' : 'Dashboard';
+    return this.dashboardType === 'front-desk'
+      ? this.t('reports.dashboard.operational', 'Operational Dashboard')
+      : this.t('reports.dashboard.label', 'Dashboard');
   }
 
   get selectedHotelName() {
-    return this.hotels.find(hotel => hotel.id === this.hotelId)?.name ?? 'Select hotel';
+    return this.hotels.find(hotel => hotel.id === this.hotelId)?.name ?? this.t('reports.filters.selectHotel', 'Select hotel');
   }
 
   get isRangeDashboard() {
@@ -409,17 +417,25 @@ export class ReportsDashboardPageComponent implements OnInit, OnDestroy {
     return Math.max(...this.revenueTrend.map(item => item.totalRevenue), 0);
   }
 
-  get panelGroups(): { label: string; items: DashboardPanelItem[] }[] {
+  get panelGroups(): { labelKey: string; fallbackLabel: string; items: DashboardPanelItem[] }[] {
     if (!this.dashboard || this.dashboardType !== 'front-desk') return [];
     const data = this.dashboard as FrontDeskDashboardResponse;
     return [
-      { label: 'Today Arrivals', items: data.arrivals },
-      { label: 'Today Departures', items: data.departures },
-      { label: 'In-house Guests', items: data.inHouseGuests },
-      { label: 'Dirty Rooms', items: data.dirtyRooms },
-      { label: 'Pending Payments', items: data.pendingPayments },
-      { label: 'Maintenance Alerts', items: data.maintenanceAlerts },
+      { labelKey: 'reports.dashboard.panel.todayArrivals', fallbackLabel: 'Today Arrivals', items: data.arrivals },
+      { labelKey: 'reports.dashboard.panel.todayDepartures', fallbackLabel: 'Today Departures', items: data.departures },
+      { labelKey: 'reports.dashboard.panel.inHouseGuests', fallbackLabel: 'In-house Guests', items: data.inHouseGuests },
+      { labelKey: 'reports.dashboard.panel.dirtyRooms', fallbackLabel: 'Dirty Rooms', items: data.dirtyRooms },
+      { labelKey: 'reports.dashboard.panel.pendingPayments', fallbackLabel: 'Pending Payments', items: data.pendingPayments },
+      { labelKey: 'reports.dashboard.panel.maintenanceAlerts', fallbackLabel: 'Maintenance Alerts', items: data.maintenanceAlerts },
     ];
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
+  }
+
+  kpiLabel(card: KpiCard) {
+    return this.t(card.labelKey, card.fallbackLabel);
   }
 
   ngOnInit() {
@@ -450,7 +466,7 @@ export class ReportsDashboardPageComponent implements OnInit, OnDestroy {
         this.loading = false;
       },
       error: (error: unknown) => {
-        this.errorMessage = apiMessage(error, 'Unable to load dashboard.');
+        this.errorMessage = apiMessage(error, this.t('reports.error.loadDashboard', 'Unable to load dashboard.'));
         this.loading = false;
       },
     };
@@ -478,11 +494,11 @@ export class ReportsDashboardPageComponent implements OnInit, OnDestroy {
   }
 
   money(value: number | null | undefined) {
-    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value ?? 0);
+    return new Intl.NumberFormat(this.language.currentLanguage, { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value ?? 0);
   }
 
   number(value: number | null | undefined) {
-    return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(value ?? 0);
+    return new Intl.NumberFormat(this.language.currentLanguage, { maximumFractionDigits: 2 }).format(value ?? 0);
   }
 
   private loadHotels() {
@@ -491,12 +507,20 @@ export class ReportsDashboardPageComponent implements OnInit, OnDestroy {
         this.hotels = hotels;
         this.hotelId = hotels[0]?.id ?? '';
         if (this.hotelId) this.load();
-        else this.errorMessage = 'No active hotels are available.';
+        else this.errorMessage = this.t('reports.error.noHotels', 'No active hotels are available.');
       },
-      error: error => this.errorMessage = apiMessage(error, 'Unable to load hotels.'),
+      error: error => this.errorMessage = apiMessage(error, this.t('reports.error.loadHotels', 'Unable to load hotels.')),
     });
   }
 }
+
+const DASHBOARD_TITLE_FALLBACKS: Record<DashboardType, string> = {
+  'front-desk': 'Front Desk Dashboard',
+  management: 'Management Dashboard',
+  revenue: 'Revenue Dashboard',
+  housekeeping: 'Housekeeping Dashboard',
+  maintenance: 'Maintenance Dashboard',
+};
 
 function normalizeDashboardType(value: string | null): DashboardType {
   return value === 'management' || value === 'revenue' || value === 'housekeeping' || value === 'maintenance'
@@ -519,69 +543,73 @@ function money(value: number) {
 
 function frontDeskCards(summary: FrontDeskDashboardResponse['summary']): KpiCard[] {
   return [
-    { label: 'Arrivals', value: String(summary.arrivals || 0), tone: 'good', reportCode: 'arrival-report' },
-    { label: 'Departures', value: String(summary.departures || 0), tone: 'good', reportCode: 'departure-report' },
-    { label: 'In-house', value: String(summary.inHouseGuests || 0), tone: 'good', reportCode: 'in-house-guest-report' },
-    { label: 'Pending Check-ins', value: String(summary.pendingCheckIns || 0), tone: 'warn', reportCode: 'arrival-report' },
-    { label: 'Pending Checkouts', value: String(summary.pendingCheckouts || 0), tone: 'warn', reportCode: 'departure-report' },
-    { label: 'Unassigned Rooms', value: String(summary.unassignedRooms || 0), tone: 'bad', reportCode: 'arrival-report' },
-    { label: 'Balance Due', value: money(summary.balanceDueAmount || 0), tone: 'money', reportCode: 'balance-due-report' },
-    { label: 'No-show Pending', value: String(summary.noShowPending || 0), tone: 'bad', reportCode: 'no-show-report' },
-    { label: 'Available Rooms', value: String(summary.availableRooms || 0), tone: 'good', reportCode: 'daily-occupancy-report' },
+    kpi('reports.kpi.arrivals', 'Arrivals', String(summary.arrivals || 0), 'good', 'arrival-report'),
+    kpi('reports.kpi.departures', 'Departures', String(summary.departures || 0), 'good', 'departure-report'),
+    kpi('reports.kpi.inHouse', 'In-house', String(summary.inHouseGuests || 0), 'good', 'in-house-guest-report'),
+    kpi('reports.kpi.pendingCheckIns', 'Pending Check-ins', String(summary.pendingCheckIns || 0), 'warn', 'arrival-report'),
+    kpi('reports.kpi.pendingCheckouts', 'Pending Checkouts', String(summary.pendingCheckouts || 0), 'warn', 'departure-report'),
+    kpi('reports.kpi.unassignedRooms', 'Unassigned Rooms', String(summary.unassignedRooms || 0), 'bad', 'arrival-report'),
+    kpi('reports.kpi.balanceDue', 'Balance Due', money(summary.balanceDueAmount || 0), 'money', 'balance-due-report'),
+    kpi('reports.kpi.noShowPending', 'No-show Pending', String(summary.noShowPending || 0), 'bad', 'no-show-report'),
+    kpi('reports.kpi.availableRooms', 'Available Rooms', String(summary.availableRooms || 0), 'good', 'daily-occupancy-report'),
   ];
 }
 
 function managementCards(summary: ManagementDashboardResponse['summary']): KpiCard[] {
   return [
-    { label: 'Bookings', value: String(summary.totalBookings || 0), tone: 'good', reportCode: 'booking-report' },
-    { label: 'Occupancy', value: `${summary.occupancyPercentage || 0}%`, tone: 'good', reportCode: 'daily-occupancy-report' },
-    { label: 'Room Revenue', value: money(summary.roomRevenue || 0), tone: 'money', reportCode: 'invoice-report' },
-    { label: 'Extra Revenue', value: money(summary.extraRevenue || 0), tone: 'money', reportCode: 'invoice-report' },
-    { label: 'Paid Amount', value: money(summary.paidAmount || 0), tone: 'money', reportCode: 'payment-collection-report' },
-    { label: 'Balance', value: money(summary.balanceAmount || 0), tone: 'warn', reportCode: 'balance-due-report' },
-    { label: 'Cancellations', value: String(summary.cancelledBookings || 0), tone: 'bad', reportCode: 'cancellation-report' },
-    { label: 'No-shows', value: String(summary.noShowBookings || 0), tone: 'bad', reportCode: 'no-show-report' },
-    { label: 'ADR', value: money(summary.averageDailyRate || 0), tone: 'money' },
-    { label: 'RevPAR', value: money(summary.revenuePerAvailableRoom || 0), tone: 'money' },
+    kpi('reports.kpi.bookings', 'Bookings', String(summary.totalBookings || 0), 'good', 'booking-report'),
+    kpi('reports.kpi.occupancy', 'Occupancy', `${summary.occupancyPercentage || 0}%`, 'good', 'daily-occupancy-report'),
+    kpi('reports.kpi.roomRevenue', 'Room Revenue', money(summary.roomRevenue || 0), 'money', 'invoice-report'),
+    kpi('reports.kpi.extraRevenue', 'Extra Revenue', money(summary.extraRevenue || 0), 'money', 'invoice-report'),
+    kpi('reports.kpi.paidAmount', 'Paid Amount', money(summary.paidAmount || 0), 'money', 'payment-collection-report'),
+    kpi('reports.kpi.balance', 'Balance', money(summary.balanceAmount || 0), 'warn', 'balance-due-report'),
+    kpi('reports.kpi.cancellations', 'Cancellations', String(summary.cancelledBookings || 0), 'bad', 'cancellation-report'),
+    kpi('reports.kpi.noShows', 'No-shows', String(summary.noShowBookings || 0), 'bad', 'no-show-report'),
+    kpi('reports.kpi.adr', 'ADR', money(summary.averageDailyRate || 0), 'money'),
+    kpi('reports.kpi.revPar', 'RevPAR', money(summary.revenuePerAvailableRoom || 0), 'money'),
   ];
 }
 
 function revenueCards(summary: RevenueDashboardResponse['summary']): KpiCard[] {
   return [
-    { label: 'Room Revenue', value: money(summary.roomRevenue || 0), tone: 'money', reportCode: 'invoice-report' },
-    { label: 'Extra Revenue', value: money(summary.extraRevenue || 0), tone: 'money', reportCode: 'invoice-report' },
-    { label: 'Invoice Revenue', value: money(summary.invoiceRevenue || 0), tone: 'money', reportCode: 'invoice-report' },
-    { label: 'Tax Amount', value: money(summary.taxAmount || 0), tone: 'money', reportCode: 'tax-report' },
-    { label: 'Collections', value: money(summary.paymentCollection || 0), tone: 'good', reportCode: 'payment-collection-report' },
-    { label: 'Refunds', value: money(summary.refundAmount || 0), tone: 'warn', reportCode: 'payment-collection-report' },
-    { label: 'Outstanding', value: money(summary.outstandingBalance || 0), tone: 'bad', reportCode: 'balance-due-report' },
+    kpi('reports.kpi.roomRevenue', 'Room Revenue', money(summary.roomRevenue || 0), 'money', 'invoice-report'),
+    kpi('reports.kpi.extraRevenue', 'Extra Revenue', money(summary.extraRevenue || 0), 'money', 'invoice-report'),
+    kpi('reports.kpi.invoiceRevenue', 'Invoice Revenue', money(summary.invoiceRevenue || 0), 'money', 'invoice-report'),
+    kpi('reports.kpi.taxAmount', 'Tax Amount', money(summary.taxAmount || 0), 'money', 'tax-report'),
+    kpi('reports.kpi.collections', 'Collections', money(summary.paymentCollection || 0), 'good', 'payment-collection-report'),
+    kpi('reports.kpi.refunds', 'Refunds', money(summary.refundAmount || 0), 'warn', 'payment-collection-report'),
+    kpi('reports.kpi.outstanding', 'Outstanding', money(summary.outstandingBalance || 0), 'bad', 'balance-due-report'),
   ];
 }
 
 function housekeepingCards(summary: HousekeepingDashboardSummaryResponse): KpiCard[] {
   return [
-    { label: 'Dirty Rooms', value: String(summary.dirtyRooms || 0), tone: 'warn', reportCode: 'housekeeping-task-report' },
-    { label: 'In Cleaning', value: String(summary.inCleaningRooms || 0), tone: 'warn', reportCode: 'housekeeping-task-report' },
-    { label: 'Clean Rooms', value: String(summary.cleanRooms || 0), tone: 'good' },
-    { label: 'Inspected Rooms', value: String(summary.inspectedRooms || 0), tone: 'good' },
-    { label: 'Pending Tasks', value: String(summary.pendingTasks || 0), tone: 'warn', reportCode: 'housekeeping-task-report' },
-    { label: 'Assigned Tasks', value: String(summary.assignedTasks || 0), tone: 'good', reportCode: 'housekeeping-task-report' },
-    { label: 'Completed Tasks', value: String(summary.completedTasks || 0), tone: 'good', reportCode: 'housekeeping-task-report' },
-    { label: 'Failed Inspections', value: String(summary.failedInspections || 0), tone: 'bad', reportCode: 'housekeeping-task-report' },
+    kpi('reports.kpi.dirtyRooms', 'Dirty Rooms', String(summary.dirtyRooms || 0), 'warn', 'housekeeping-task-report'),
+    kpi('reports.kpi.inCleaning', 'In Cleaning', String(summary.inCleaningRooms || 0), 'warn', 'housekeeping-task-report'),
+    kpi('reports.kpi.cleanRooms', 'Clean Rooms', String(summary.cleanRooms || 0), 'good'),
+    kpi('reports.kpi.inspectedRooms', 'Inspected Rooms', String(summary.inspectedRooms || 0), 'good'),
+    kpi('reports.kpi.pendingTasks', 'Pending Tasks', String(summary.pendingTasks || 0), 'warn', 'housekeeping-task-report'),
+    kpi('reports.kpi.assignedTasks', 'Assigned Tasks', String(summary.assignedTasks || 0), 'good', 'housekeeping-task-report'),
+    kpi('reports.kpi.completedTasks', 'Completed Tasks', String(summary.completedTasks || 0), 'good', 'housekeeping-task-report'),
+    kpi('reports.kpi.failedInspections', 'Failed Inspections', String(summary.failedInspections || 0), 'bad', 'housekeeping-task-report'),
   ];
 }
 
 function maintenanceCards(summary: MaintenanceDashboardSummaryResponse): KpiCard[] {
   return [
-    { label: 'Open Requests', value: String(summary.openRequests || 0), tone: 'warn', reportCode: 'maintenance-request-report' },
-    { label: 'Assigned', value: String(summary.assignedRequests || 0), tone: 'good', reportCode: 'maintenance-request-report' },
-    { label: 'In Progress', value: String(summary.inProgressRequests || 0), tone: 'warn', reportCode: 'maintenance-request-report' },
-    { label: 'Completed', value: String(summary.completedRequests || 0), tone: 'good', reportCode: 'maintenance-request-report' },
-    { label: 'Urgent', value: String(summary.urgentRequests || 0), tone: 'bad', reportCode: 'maintenance-request-report' },
-    { label: 'Out of Service', value: String(summary.outOfServiceRooms || 0), tone: 'bad' },
-    { label: 'Out of Order', value: String(summary.outOfOrderRooms || 0), tone: 'bad' },
-    { label: 'Avg Resolution', value: `${summary.averageResolutionHours || 0}h`, tone: 'good' },
+    kpi('reports.kpi.openRequests', 'Open Requests', String(summary.openRequests || 0), 'warn', 'maintenance-request-report'),
+    kpi('reports.kpi.assigned', 'Assigned', String(summary.assignedRequests || 0), 'good', 'maintenance-request-report'),
+    kpi('reports.kpi.inProgress', 'In Progress', String(summary.inProgressRequests || 0), 'warn', 'maintenance-request-report'),
+    kpi('reports.kpi.completed', 'Completed', String(summary.completedRequests || 0), 'good', 'maintenance-request-report'),
+    kpi('reports.kpi.urgent', 'Urgent', String(summary.urgentRequests || 0), 'bad', 'maintenance-request-report'),
+    kpi('reports.kpi.outOfService', 'Out of Service', String(summary.outOfServiceRooms || 0), 'bad'),
+    kpi('reports.kpi.outOfOrder', 'Out of Order', String(summary.outOfOrderRooms || 0), 'bad'),
+    kpi('reports.kpi.avgResolution', 'Avg Resolution', `${summary.averageResolutionHours || 0}h`, 'good'),
   ];
+}
+
+function kpi(labelKey: string, fallbackLabel: string, value: string, tone: string, reportCode?: string): KpiCard {
+  return { labelKey, fallbackLabel, value, tone, reportCode };
 }
 
 function apiMessage(error: unknown, fallback: string) {

@@ -55,6 +55,7 @@ public static class DependencyInjection
         services.AddScoped<IRateInventoryRepository, RateInventoryRepository>();
         services.AddScoped<IAvailabilitySearchRepository, AvailabilitySearchRepository>();
         services.AddScoped<IBookingQuoteRepository, BookingQuoteRepository>();
+        services.AddScoped<IBookingPlannerRepository, BookingPlannerRepository>();
         services.AddScoped<IBookingOperationsRepository, BookingOperationsRepository>();
         services.AddScoped<IBookingLifecycleRepository, BookingLifecycleRepository>();
         services.AddScoped<IBookingPaymentRepository, BookingPaymentRepository>();
@@ -66,6 +67,7 @@ public static class DependencyInjection
         services.AddScoped<IRoomStatusRepository, RoomStatusRepository>();
         services.AddScoped<IReportsDashboardRepository, ReportsDashboardRepository>();
         services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddScoped<ILocalizationRepository, LocalizationRepository>();
         services.AddScoped<INotificationProvider, EmailNotificationSender>();
         services.Configure<NotificationWorkerOptions>(options =>
         {
@@ -84,7 +86,10 @@ public static class DependencyInjection
         services.AddScoped<IRoomSetupRepository, RoomSetupRepository>();
         services.AddScoped<IBookingRepository, BookingRepository>();
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+        services.AddScoped<IIdentityAccessRepository, IdentityAccessRepository>();
         services.AddScoped<IReviewRepository, ReviewRepository>();
+        services.AddScoped<ICustomerBookingRepository, CustomerBookingRepository>();
+        services.AddScoped<ICustomerDocumentRepository, CustomerDocumentRepository>();
 
         return services;
     }

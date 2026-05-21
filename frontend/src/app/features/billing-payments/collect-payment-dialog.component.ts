@@ -5,6 +5,7 @@ import type { CollectPaymentRequest, CollectPaymentResponse, PaymentMode, Paymen
 import { BookingPaymentService } from '../../core/services/booking-payment.service';
 import type { PaymentMethodMaster } from '../../core/models/billing-promotions.model';
 import { BillingPromotionsService } from '../../core/services/billing-promotions.service';
+import { TranslationService } from '../../core/services/translation.service';
 
 @Component({
   selector: 'app-collect-payment-dialog',
@@ -13,25 +14,25 @@ import { BillingPromotionsService } from '../../core/services/billing-promotions
   template: `
     <section class="modal-backdrop">
       <article class="dialog">
-        <header><h2>Collect Payment</h2><button type="button" (click)="close.emit()">Close</button></header>
+        <header><h2>{{ t('billingPayments.collectPayment', 'Collect Payment') }}</h2><button type="button" (click)="close.emit()">{{ t('frontOffice.common.close', 'Close') }}</button></header>
         @if (summary) {
           <form (ngSubmit)="submit()">
             <div class="summary">
               <span>{{ summary.bookingNumber }}</span>
               <strong>{{ summary.guestName }}</strong>
-              <span>Balance {{ money(summary.balanceAmount) }}</span>
+              <span>{{ t('billingPayments.balanceAmount', 'Balance {amount}', { amount: money(summary.balanceAmount) }) }}</span>
             </div>
-            <label>Payment Type <select name="paymentType" [(ngModel)]="paymentType"><option>Advance</option><option>BookingPayment</option><option>BalancePayment</option><option>Deposit</option><option>Adjustment</option></select></label>
-            <label>Payment Method <select name="paymentMethodId" [(ngModel)]="paymentMethodId" (ngModelChange)="syncModeFromMethod()">
+            <label>{{ t('billingPayments.paymentTypeLabel', 'Payment Type') }} <select name="paymentType" [(ngModel)]="paymentType"><option value="Advance">{{ paymentTypeLabel('Advance') }}</option><option value="BookingPayment">{{ paymentTypeLabel('BookingPayment') }}</option><option value="BalancePayment">{{ paymentTypeLabel('BalancePayment') }}</option><option value="Deposit">{{ paymentTypeLabel('Deposit') }}</option><option value="Adjustment">{{ paymentTypeLabel('Adjustment') }}</option></select></label>
+            <label>{{ t('frontOffice.common.paymentMethod', 'Payment Method') }} <select name="paymentMethodId" [(ngModel)]="paymentMethodId" (ngModelChange)="syncModeFromMethod()">
               @for (method of paymentMethods; track method.id) {
-                <option [ngValue]="method.id">{{ method.paymentMethodName }}</option>
+                <option [ngValue]="method.id">{{ paymentMethodLabel(method) }}</option>
               }
             </select></label>
-            <label>Amount <input name="amount" type="number" min="0.01" step="0.01" [(ngModel)]="paymentAmount" /></label>
-            <label>Reference <input name="reference" [(ngModel)]="transactionReference" [required]="requiresReference" /></label>
-            <label>Remarks <textarea name="remarks" [(ngModel)]="remarks"></textarea></label>
+            <label>{{ t('billingPayments.amount', 'Amount') }} <input name="amount" type="number" min="0.01" step="0.01" [(ngModel)]="paymentAmount" /></label>
+            <label>{{ t('billingPayments.reference', 'Reference') }} <input name="reference" [(ngModel)]="transactionReference" [required]="requiresReference" /></label>
+            <label>{{ t('billingPayments.remarks', 'Remarks') }} <textarea name="remarks" [(ngModel)]="remarks"></textarea></label>
             @if (errorMessage) { <p class="error">{{ errorMessage }}</p> }
-            <footer><button type="submit" class="primary-btn">Collect Payment</button></footer>
+            <footer><button type="submit" class="primary-btn">{{ t('billingPayments.collectPayment', 'Collect Payment') }}</button></footer>
           </form>
         }
       </article>
@@ -56,6 +57,7 @@ import { BillingPromotionsService } from '../../core/services/billing-promotions
 export class CollectPaymentDialogComponent implements OnInit, OnChanges {
   private readonly api = inject(BookingPaymentService);
   private readonly billingApi = inject(BillingPromotionsService);
+  private readonly translations = inject(TranslationService);
 
   @Input() summary: PaymentSummary | null = null;
   @Output() close = new EventEmitter<void>();
@@ -110,7 +112,7 @@ export class CollectPaymentDialogComponent implements OnInit, OnChanges {
     if (!this.summary) return;
     this.syncModeFromMethod();
     if (this.requiresReference && !this.transactionReference.trim()) {
-      this.errorMessage = 'Transaction reference is required for this payment mode.';
+      this.errorMessage = this.t('billingPayments.collectPayment.referenceRequired', 'Transaction reference is required for this payment mode.');
       return;
     }
 
@@ -126,12 +128,24 @@ export class CollectPaymentDialogComponent implements OnInit, OnChanges {
       bookingRowVersion: this.summary.rowVersion,
     }).subscribe({
       next: result => this.completed.emit(result.data),
-      error: error => this.errorMessage = apiMessage(error, 'Unable to collect payment.'),
+      error: error => this.errorMessage = apiMessage(error, this.t('billingPayments.collectPayment.error', 'Unable to collect payment.')),
     });
   }
 
   money(value: number) {
-    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: this.summary?.currencyCode || 'INR' }).format(value ?? 0);
+    return new Intl.NumberFormat(this.translations.activeLanguage(), { style: 'currency', currency: this.summary?.currencyCode || 'INR' }).format(value ?? 0);
+  }
+
+  paymentTypeLabel(value: string) {
+    return this.t(`billingPayments.paymentType.${enumKey(value)}`, value);
+  }
+
+  paymentMethodLabel(method: PaymentMethodMaster) {
+    return this.t(`billingPayments.paymentMethod.${dashKey(method.paymentMethodCode)}`, method.paymentMethodName);
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 }
 
@@ -149,4 +163,12 @@ function modeFromMethod(method: PaymentMethodMaster): PaymentMode {
   if (code.includes('BANK') || code.includes('NETBANK') || name.includes('BANK')) return 'BankTransfer';
   if (code.includes('GATEWAY') || name.includes('GATEWAY')) return 'PaymentGateway';
   return 'Cash';
+}
+
+function enumKey(value: string) {
+  return value ? value.charAt(0).toLowerCase() + value.slice(1) : value;
+}
+
+function dashKey(value: string) {
+  return value.replace(/_/g, '-').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
 }

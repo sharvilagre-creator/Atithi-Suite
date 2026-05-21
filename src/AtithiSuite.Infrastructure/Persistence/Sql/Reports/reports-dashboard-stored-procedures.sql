@@ -141,6 +141,7 @@ IF OBJECT_ID(N'dbo.RoomInventories', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 
 GO
 
 CREATE OR ALTER PROCEDURE dbo.sp_Report_GetDefinitions
+    @LanguageCode NVARCHAR(10) = 'en-IN',
     @Category NVARCHAR(50) = NULL,
     @ActiveOnly BIT = 1
 AS
@@ -158,6 +159,7 @@ GO
 
 CREATE OR ALTER PROCEDURE dbo.sp_Dashboard_FrontDesk
     @HotelId UNIQUEIDENTIFIER,
+    @LanguageCode NVARCHAR(10) = 'en-IN',
     @BusinessDate DATE
 AS
 BEGIN
@@ -215,10 +217,11 @@ BEGIN
     ORDER BY b.CheckoutDate, b.BookingNumber;
 
     SELECT TOP (8) r.RoomId AS EntityId, r.RoomNumber AS PrimaryText,
-           ISNULL(rt.RoomTypeName, rt.Name) AS SecondaryText, r.HousekeepingStatus AS Status,
+           COALESCE(NULLIF(rtt.RoomTypeName, N''), NULLIF(rt.RoomTypeName, N''), rt.Name) AS SecondaryText, r.HousekeepingStatus AS Status,
            CAST(NULL AS decimal(18,2)) AS Amount, @BusinessDate AS BusinessDate
     FROM dbo.Rooms r
     LEFT JOIN dbo.RoomTypes rt ON rt.RoomTypeId = r.RoomTypeId
+    LEFT JOIN dbo.RoomTypeTranslations rtt ON rtt.RoomTypeId = r.RoomTypeId AND rtt.LanguageCode = @LanguageCode
     WHERE r.HotelId = @HotelId AND ISNULL(r.IsDeleted, 0) = 0 AND r.HousekeepingStatus = 'Dirty'
     ORDER BY r.RoomNumber;
 
@@ -241,6 +244,7 @@ GO
 
 CREATE OR ALTER PROCEDURE dbo.sp_Dashboard_Management
     @HotelId UNIQUEIDENTIFIER,
+    @LanguageCode NVARCHAR(10) = 'en-IN',
     @FromDate DATE,
     @ToDate DATE
 AS
@@ -315,16 +319,21 @@ BEGIN
     GROUP BY InventoryDate
     ORDER BY InventoryDate;
 
-    SELECT ISNULL(bs.BookingSourceName, 'Direct') AS BookingSourceName,
+    SELECT COALESCE(NULLIF(bst.TranslatedValue, N''), bs.BookingSourceName, CASE WHEN @LanguageCode = 'mr-IN' THEN N'थेट' ELSE N'Direct' END) AS BookingSourceName,
            COUNT(1) AS BookingCount,
            SUM(ISNULL(b.GrandTotalAmount, 0)) AS RevenueAmount
     FROM dbo.Bookings b
     LEFT JOIN dbo.BookingSources bs ON bs.Id = b.BookingSourceId
+    LEFT JOIN dbo.EntityTranslations bst
+        ON bst.EntityType = N'BookingSources'
+       AND bst.EntityId = CONVERT(nvarchar(100), bs.Id)
+       AND bst.FieldName = N'BookingSourceName'
+       AND bst.LanguageCode = @LanguageCode
     WHERE b.HotelId = @HotelId AND ISNULL(b.IsDeleted, 0) = 0 AND b.CheckInDate <= @ToDate AND b.CheckoutDate >= @FromDate
-    GROUP BY ISNULL(bs.BookingSourceName, 'Direct')
+    GROUP BY COALESCE(NULLIF(bst.TranslatedValue, N''), bs.BookingSourceName, CASE WHEN @LanguageCode = 'mr-IN' THEN N'थेट' ELSE N'Direct' END)
     ORDER BY BookingCount DESC;
 
-    SELECT brl.RoomTypeId, ISNULL(rt.RoomTypeName, ISNULL(brl.RoomTypeNameSnapshot, 'Room')) AS RoomTypeName,
+    SELECT brl.RoomTypeId, COALESCE(NULLIF(rtt.RoomTypeName, N''), NULLIF(rt.RoomTypeName, N''), brl.RoomTypeNameSnapshot, N'Room') AS RoomTypeName,
            SUM(ISNULL(brl.NumberOfRooms, 1)) AS RoomsSold,
            SUM(ISNULL(bdr.TotalAmount, brl.LineTotalAmount)) AS RoomRevenue,
            CAST(0 AS decimal(7,2)) AS OccupancyPercentage,
@@ -334,14 +343,16 @@ BEGIN
     INNER JOIN dbo.Bookings b ON b.BookingId = brl.BookingId
     LEFT JOIN dbo.BookingDailyRates bdr ON bdr.BookingRoomLineId = brl.Id
     LEFT JOIN dbo.RoomTypes rt ON rt.RoomTypeId = brl.RoomTypeId
+    LEFT JOIN dbo.RoomTypeTranslations rtt ON rtt.RoomTypeId = brl.RoomTypeId AND rtt.LanguageCode = @LanguageCode
     WHERE b.HotelId = @HotelId AND ISNULL(b.IsDeleted, 0) = 0 AND b.BookingStatus NOT IN ('Cancelled','NoShow') AND b.CheckInDate <= @ToDate AND b.CheckoutDate >= @FromDate
-    GROUP BY brl.RoomTypeId, ISNULL(rt.RoomTypeName, ISNULL(brl.RoomTypeNameSnapshot, 'Room'))
+    GROUP BY brl.RoomTypeId, COALESCE(NULLIF(rtt.RoomTypeName, N''), NULLIF(rt.RoomTypeName, N''), brl.RoomTypeNameSnapshot, N'Room')
     ORDER BY RoomRevenue DESC;
 END
 GO
 
 CREATE OR ALTER PROCEDURE dbo.sp_Dashboard_Revenue
     @HotelId UNIQUEIDENTIFIER,
+    @LanguageCode NVARCHAR(10) = 'en-IN',
     @FromDate DATE,
     @ToDate DATE,
     @GroupBy NVARCHAR(10) = 'day'
@@ -379,17 +390,22 @@ BEGIN
     GROUP BY CAST(i.InvoiceDateUtc AS date)
     ORDER BY BusinessDate;
 
-    SELECT ISNULL(pm.PaymentMethodName, bp.PaymentMode) AS PaymentMethodName,
+    SELECT COALESCE(NULLIF(pmt.TranslatedValue, N''), pm.PaymentMethodName, bp.PaymentMode) AS PaymentMethodName,
            bp.PaymentMode,
            SUM(bp.PaymentAmount) AS Amount,
            COUNT(1) AS PaymentCount
     FROM dbo.BookingPayments bp
     LEFT JOIN dbo.PaymentMethods pm ON pm.Id = bp.PaymentMethodId
+    LEFT JOIN dbo.EntityTranslations pmt
+        ON pmt.EntityType = N'PaymentMethods'
+       AND pmt.EntityId = CONVERT(nvarchar(100), pm.Id)
+       AND pmt.FieldName = N'PaymentMethodName'
+       AND pmt.LanguageCode = @LanguageCode
     WHERE bp.HotelId = @HotelId
       AND bp.PaymentStatus = 'Success'
       AND bp.PaymentDirection = 'In'
       AND CAST(ISNULL(bp.PaidOnUtc, bp.CreatedOnUtc) AS date) BETWEEN @FromDate AND @ToDate
-    GROUP BY ISNULL(pm.PaymentMethodName, bp.PaymentMode), bp.PaymentMode
+    GROUP BY COALESCE(NULLIF(pmt.TranslatedValue, N''), pm.PaymentMethodName, bp.PaymentMode), bp.PaymentMode
     ORDER BY Amount DESC;
 END
 GO
@@ -477,6 +493,7 @@ GO
 
 CREATE OR ALTER PROCEDURE dbo.sp_Report_Execute
     @ReportCode NVARCHAR(50),
+    @LanguageCode NVARCHAR(10) = 'en-IN',
     @HotelId UNIQUEIDENTIFIER = NULL,
     @FromDate DATE = NULL,
     @ToDate DATE = NULL,
@@ -598,7 +615,7 @@ BEGIN
                DATEDIFF(DAY, b.CheckInDate, b.CheckoutDate),
                rooms.RoomTypeNames,
                rooms.RoomNumbers,
-               ISNULL(bs.BookingSourceName, 'Direct'),
+               COALESCE(NULLIF(bst.TranslatedValue, N''), bs.BookingSourceName, CASE WHEN @LanguageCode = 'mr-IN' THEN N'थेट' ELSE N'Direct' END),
                b.BookingStatus,
                b.PaymentStatus,
                b.GrandTotalAmount,
@@ -608,12 +625,18 @@ BEGIN
         FROM dbo.Bookings b
         LEFT JOIN dbo.Guests g ON g.GuestId = b.PrimaryGuestId
         LEFT JOIN dbo.BookingSources bs ON bs.Id = b.BookingSourceId
+        LEFT JOIN dbo.EntityTranslations bst
+            ON bst.EntityType = N'BookingSources'
+           AND bst.EntityId = CONVERT(nvarchar(100), bs.Id)
+           AND bst.FieldName = N'BookingSourceName'
+           AND bst.LanguageCode = @LanguageCode
         OUTER APPLY
         (
-            SELECT STRING_AGG(ISNULL(rt.RoomTypeName, brl.RoomTypeNameSnapshot), ', ') AS RoomTypeNames,
+            SELECT STRING_AGG(COALESCE(NULLIF(rtt.RoomTypeName, N''), NULLIF(rt.RoomTypeName, N''), brl.RoomTypeNameSnapshot), ', ') AS RoomTypeNames,
                    STRING_AGG(r.RoomNumber, ', ') AS RoomNumbers
             FROM dbo.BookingRoomLines brl
             LEFT JOIN dbo.RoomTypes rt ON rt.RoomTypeId = brl.RoomTypeId
+            LEFT JOIN dbo.RoomTypeTranslations rtt ON rtt.RoomTypeId = brl.RoomTypeId AND rtt.LanguageCode = @LanguageCode
             LEFT JOIN dbo.BookingRoomAssignments bra ON bra.BookingRoomLineId = brl.Id AND bra.AssignmentStatus IN ('Active','Assigned','CheckedIn','CheckedOut')
             LEFT JOIN dbo.Rooms r ON r.RoomId = bra.RoomId
             WHERE brl.BookingId = b.BookingId AND ISNULL(brl.LineStatus, 'Active') <> 'Cancelled'
@@ -682,13 +705,14 @@ BEGIN
         ('occupancyPercentage','Occupancy %','number','right',7), ('averageDailyRate','ADR','currency','right',8), ('revenuePerAvailableRoom','RevPAR','currency','right',9);
 
         INSERT INTO #Rows (ReportDate, RoomType, TotalRooms, BookedRooms, BlockedRooms, AvailableRooms, OccupancyPercentage, AverageDailyRate, RevenuePerAvailableRoom, TotalAmount)
-        SELECT ri.InventoryDate, ISNULL(rt.RoomTypeName, rt.Name), SUM(ri.TotalRooms), SUM(ri.BookedRooms), SUM(ri.BlockedRooms), SUM(ri.AvailableRooms),
+        SELECT ri.InventoryDate, COALESCE(NULLIF(rtt.RoomTypeName, N''), NULLIF(rt.RoomTypeName, N''), rt.Name), SUM(ri.TotalRooms), SUM(ri.BookedRooms), SUM(ri.BlockedRooms), SUM(ri.AvailableRooms),
                CAST(CASE WHEN SUM(ri.TotalRooms - ri.BlockedRooms) = 0 THEN 0 ELSE SUM(ri.BookedRooms) * 100.0 / NULLIF(SUM(ri.TotalRooms - ri.BlockedRooms), 0) END AS decimal(7,2)),
                CAST(CASE WHEN SUM(ri.BookedRooms) = 0 THEN 0 ELSE ISNULL(revenue.RoomRevenue, 0) / NULLIF(SUM(ri.BookedRooms), 0) END AS decimal(18,2)),
                CAST(CASE WHEN SUM(ri.TotalRooms - ri.BlockedRooms) = 0 THEN 0 ELSE ISNULL(revenue.RoomRevenue, 0) / NULLIF(SUM(ri.TotalRooms - ri.BlockedRooms), 0) END AS decimal(18,2)),
                ISNULL(revenue.RoomRevenue, 0)
         FROM dbo.RoomInventories ri
         LEFT JOIN dbo.RoomTypes rt ON rt.RoomTypeId = ri.RoomTypeId
+        LEFT JOIN dbo.RoomTypeTranslations rtt ON rtt.RoomTypeId = ri.RoomTypeId AND rtt.LanguageCode = @LanguageCode
         OUTER APPLY
         (
             SELECT SUM(bdr.TotalAmount) AS RoomRevenue
@@ -699,7 +723,7 @@ BEGIN
         ) revenue
         WHERE (@HotelId IS NULL OR ri.HotelId = @HotelId) AND ri.InventoryDate BETWEEN @FromDate AND @ToDate AND ri.Status = 'Active'
           AND (@RoomTypeId IS NULL OR ri.RoomTypeId = @RoomTypeId)
-        GROUP BY ri.InventoryDate, ISNULL(rt.RoomTypeName, rt.Name), revenue.RoomRevenue
+        GROUP BY ri.InventoryDate, COALESCE(NULLIF(rtt.RoomTypeName, N''), NULLIF(rt.RoomTypeName, N''), rt.Name), revenue.RoomRevenue
         ORDER BY ri.InventoryDate;
     END
     ELSE IF @ReportCode = 'payment-collection-report'
@@ -712,11 +736,16 @@ BEGIN
         INSERT INTO #Rows (BookingId, BookingNumber, ReportDate, GuestName, PaymentType, PaymentMethod, PaymentDirection, PaidAmount, TotalAmount, PaymentStatus, ReceiptNumber, Remarks)
         SELECT b.BookingId, b.BookingNumber, CAST(ISNULL(bp.PaidOnUtc, bp.CreatedOnUtc) AS date),
                LTRIM(RTRIM(CONCAT(ISNULL(g.FirstName, ''), ' ', ISNULL(g.LastName, '')))),
-               bp.PaymentType, ISNULL(pm.PaymentMethodName, bp.PaymentMode), bp.PaymentDirection, bp.PaymentAmount, bp.PaymentAmount, bp.PaymentStatus, bp.ReceiptNumber, bp.TransactionReference
+               bp.PaymentType, COALESCE(NULLIF(pmt.TranslatedValue, N''), pm.PaymentMethodName, bp.PaymentMode), bp.PaymentDirection, bp.PaymentAmount, bp.PaymentAmount, bp.PaymentStatus, bp.ReceiptNumber, bp.TransactionReference
         FROM dbo.BookingPayments bp
         INNER JOIN dbo.Bookings b ON b.BookingId = bp.BookingId
         LEFT JOIN dbo.Guests g ON g.GuestId = b.PrimaryGuestId
         LEFT JOIN dbo.PaymentMethods pm ON pm.Id = bp.PaymentMethodId
+        LEFT JOIN dbo.EntityTranslations pmt
+            ON pmt.EntityType = N'PaymentMethods'
+           AND pmt.EntityId = CONVERT(nvarchar(100), pm.Id)
+           AND pmt.FieldName = N'PaymentMethodName'
+           AND pmt.LanguageCode = @LanguageCode
         WHERE (@HotelId IS NULL OR bp.HotelId = @HotelId) AND CAST(ISNULL(bp.PaidOnUtc, bp.CreatedOnUtc) AS date) BETWEEN @FromDate AND @ToDate
           AND bp.PaymentStatus = ISNULL(@PaymentStatus, bp.PaymentStatus)
           AND (@PaymentMethodId IS NULL OR bp.PaymentMethodId = @PaymentMethodId)
@@ -775,10 +804,11 @@ BEGIN
         ('reportDate','Task Date','date','left',4), ('priority','Priority','text','left',5), ('taskStatus','Task Status','text','left',6), ('remarks','Remarks','text','left',7);
 
         INSERT INTO #Rows (TaskNumber, RoomNumber, RoomType, ReportDate, Priority, TaskStatus, Remarks)
-        SELECT t.TaskNumber, r.RoomNumber, ISNULL(rt.RoomTypeName, rt.Name), t.ScheduledDate, t.Priority, t.TaskStatus, t.Remarks
+        SELECT t.TaskNumber, r.RoomNumber, COALESCE(NULLIF(rtt.RoomTypeName, N''), NULLIF(rt.RoomTypeName, N''), rt.Name), t.ScheduledDate, t.Priority, t.TaskStatus, t.Remarks
         FROM dbo.HousekeepingTasks t
         INNER JOIN dbo.Rooms r ON r.RoomId = t.RoomId
         LEFT JOIN dbo.RoomTypes rt ON rt.RoomTypeId = r.RoomTypeId
+        LEFT JOIN dbo.RoomTypeTranslations rtt ON rtt.RoomTypeId = r.RoomTypeId AND rtt.LanguageCode = @LanguageCode
         WHERE (@HotelId IS NULL OR t.HotelId = @HotelId) AND ISNULL(t.ScheduledDate, CAST(t.CreatedOnUtc AS date)) BETWEEN @FromDate AND @ToDate
           AND (@LikeSearch IS NULL OR t.TaskNumber LIKE @LikeSearch OR r.RoomNumber LIKE @LikeSearch);
     END
@@ -789,10 +819,11 @@ BEGIN
         ('reportDate','Reported On','date','left',4), ('priority','Priority','text','left',5), ('taskStatus','Status','text','left',6), ('remarks','Issue','text','left',7);
 
         INSERT INTO #Rows (RequestNumber, RoomNumber, RoomType, ReportDate, Priority, TaskStatus, Remarks)
-        SELECT mr.RequestNumber, r.RoomNumber, ISNULL(rt.RoomTypeName, rt.Name), CAST(mr.ReportedOnUtc AS date), mr.Priority, mr.RequestStatus, mr.Description
+        SELECT mr.RequestNumber, r.RoomNumber, COALESCE(NULLIF(rtt.RoomTypeName, N''), NULLIF(rt.RoomTypeName, N''), rt.Name), CAST(mr.ReportedOnUtc AS date), mr.Priority, mr.RequestStatus, mr.Description
         FROM dbo.MaintenanceRequests mr
         INNER JOIN dbo.Rooms r ON r.RoomId = mr.RoomId
         LEFT JOIN dbo.RoomTypes rt ON rt.RoomTypeId = r.RoomTypeId
+        LEFT JOIN dbo.RoomTypeTranslations rtt ON rtt.RoomTypeId = r.RoomTypeId AND rtt.LanguageCode = @LanguageCode
         WHERE (@HotelId IS NULL OR mr.HotelId = @HotelId) AND CAST(mr.ReportedOnUtc AS date) BETWEEN @FromDate AND @ToDate
           AND (@LikeSearch IS NULL OR mr.RequestNumber LIKE @LikeSearch OR r.RoomNumber LIKE @LikeSearch OR mr.Description LIKE @LikeSearch);
     END

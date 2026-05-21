@@ -6,7 +6,7 @@ describe('PriceBreakdownComponent', () => {
   let fixture: ComponentFixture<PriceBreakdownComponent>;
   const draft: BookingDraft = {
     hotelId: 'hotel-1',
-    hotelName: 'Sun-N-Sand Hotel',
+    hotelName: 'Sai Dwarka Ashirwad',
     roomTypeId: 'deluxe-room',
     roomTypeName: 'Deluxe Room',
     checkIn: '2026-06-01',

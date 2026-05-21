@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { GuestFolioService } from '../../core/services/guest-folio.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import type { GuestFolioListItem } from '../../core/models/guest-folio.model';
 import type { RateInventoryLookup } from '../../core/models/rate-inventory.model';
@@ -16,55 +17,55 @@ import type { RateInventoryLookup } from '../../core/models/rate-inventory.model
     <section class="amenity-panel billing-panel">
       <header class="amenity-panel-toolbar folio-toolbar">
         <label class="amenity-toolbar-field">
-          <input class="amenity-input" name="bookingNumber" [(ngModel)]="bookingNumber" placeholder="Search booking number" (keyup.enter)="load()" />
+          <input class="amenity-input" name="bookingNumber" [(ngModel)]="bookingNumber" [placeholder]="t('billingPayments.guestFolio.searchBookingNumber', 'Search booking number')" (keyup.enter)="load()" />
         </label>
         <label class="amenity-toolbar-field">
-          <span>Hotel</span>
+          <span>{{ t('master.hotel', 'Hotel') }}</span>
           <select name="hotelId" [(ngModel)]="hotelId" (ngModelChange)="load()" required>
-            <option value="">Select hotel</option>
+            <option value="">{{ t('master.selectHotel', 'Select hotel') }}</option>
             <option *ngFor="let hotel of hotels" [value]="hotel.id">{{ hotel.name }}</option>
           </select>
         </label>
         <label class="amenity-toolbar-field">
-          <span>Guest</span>
-          <input class="amenity-input" name="guestName" [(ngModel)]="guestName" placeholder="Guest name" />
+          <span>{{ t('frontOffice.common.guest', 'Guest') }}</span>
+          <input class="amenity-input" name="guestName" [(ngModel)]="guestName" [placeholder]="t('billingPayments.guestFolio.guestName', 'Guest name')" />
         </label>
         <label class="amenity-toolbar-field">
-          <span>Status</span>
+          <span>{{ t('common.status', 'Status') }}</span>
           <select name="folioStatus" [(ngModel)]="folioStatus">
-            <option value="">All</option>
-            <option value="Open">Open</option>
-            <option value="Closed">Closed</option>
+            <option value="">{{ t('common.all', 'All') }}</option>
+            <option value="Open">{{ statusLabel('Open', 'invoice') }}</option>
+            <option value="Closed">{{ statusLabel('Closed', 'invoice') }}</option>
           </select>
         </label>
         <section class="toolbar-actions">
-          <button class="amenity-primary-button" type="button" (click)="load()">Search</button>
-          <a class="amenity-primary-button" routerLink="../post-charges">Post Charge</a>
+          <button class="amenity-primary-button" type="button" (click)="load()">{{ t('common.search', 'Search') }}</button>
+          <a class="amenity-primary-button" routerLink="../post-charges">{{ t('billingPayments.postCharge', 'Post Charge') }}</a>
         </section>
       </header>
 
       @if (errorMessage) {
-        <app-amenity-empty-state title="Unable to load guest folios" [message]="errorMessage" />
+        <app-amenity-empty-state [title]="t('billingPayments.guestFolio.unableToLoad', 'Unable to load guest folios')" [message]="errorMessage" />
       } @else if (!items.length) {
-        <app-amenity-empty-state title="No guest folios found" [message]="emptyMessage" />
+        <app-amenity-empty-state [title]="t('billingPayments.guestFolio.noRows', 'No guest folios found')" [message]="emptyMessage" />
       } @else {
         <section class="amenity-table-wrap">
           <section class="billing-table-scroll">
             <table class="amenity-grid billing-grid">
               <thead>
                 <tr>
-                  <th>Folio Number</th>
-                  <th>Booking Number</th>
-                  <th>Guest Name</th>
-                  <th>Room Number</th>
-                  <th>Check-in</th>
-                  <th>Checkout</th>
-                  <th>Folio Status</th>
-                  <th>Room Charges</th>
-                  <th>Extra Charges</th>
-                  <th>Payments</th>
-                  <th>Balance</th>
-                  <th>Actions</th>
+                  <th>{{ t('billingPayments.folioNumber', 'Folio Number') }}</th>
+                  <th>{{ t('frontOffice.common.bookingNumber', 'Booking Number') }}</th>
+                  <th>{{ t('frontOffice.common.guestName', 'Guest Name') }}</th>
+                  <th>{{ t('billingPayments.roomNumber', 'Room Number') }}</th>
+                  <th>{{ t('frontOffice.common.checkIn', 'Check-in') }}</th>
+                  <th>{{ t('frontOffice.common.checkout', 'Checkout') }}</th>
+                  <th>{{ t('billingPayments.folioStatus', 'Folio Status') }}</th>
+                  <th>{{ t('frontOffice.common.roomCharges', 'Room Charges') }}</th>
+                  <th>{{ t('billingPayments.extraCharges', 'Extra Charges') }}</th>
+                  <th>{{ t('billingPayments.payments', 'Payments') }}</th>
+                  <th>{{ t('frontOffice.common.balance', 'Balance') }}</th>
+                  <th>{{ t('common.actions', 'Actions') }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -75,14 +76,14 @@ import type { RateInventoryLookup } from '../../core/models/rate-inventory.model
                   <td>{{ folio.roomNumber || '-' }}</td>
                   <td>{{ folio.checkInDate | date: 'mediumDate' }}</td>
                   <td>{{ folio.checkoutDate | date: 'mediumDate' }}</td>
-                  <td>{{ folio.folioStatus }}</td>
+                  <td>{{ statusLabel(folio.folioStatus, 'invoice') }}</td>
                   <td>{{ folio.roomCharges | currency: folio.currencyCode }}</td>
                   <td>{{ folio.extraCharges | currency: folio.currencyCode }}</td>
                   <td>{{ folio.payments | currency: folio.currencyCode }}</td>
                   <td>{{ folio.balance | currency: folio.currencyCode }}</td>
                   <td class="amenity-actions">
-                    <a class="amenity-row-action" [routerLink]="['./', folio.bookingId]">View</a>
-                    <a class="amenity-row-action" [routerLink]="['../post-charges']" [queryParams]="{ bookingId: folio.bookingId }">Post Charge</a>
+                    <a class="amenity-row-action" [routerLink]="['./', folio.bookingId]">{{ t('common.view', 'View') }}</a>
+                    <a class="amenity-row-action" [routerLink]="['../post-charges']" [queryParams]="{ bookingId: folio.bookingId }">{{ t('billingPayments.postCharge', 'Post Charge') }}</a>
                   </td>
                 </tr>
               </tbody>
@@ -134,6 +135,7 @@ import type { RateInventoryLookup } from '../../core/models/rate-inventory.model
 export class GuestFolioListPageComponent implements OnInit {
   private readonly folios = inject(GuestFolioService);
   private readonly rateInventory = inject(RateInventoryService);
+  private readonly translations = inject(TranslationService);
 
   hotels: RateInventoryLookup[] = [];
   hotelId = '';
@@ -142,19 +144,21 @@ export class GuestFolioListPageComponent implements OnInit {
   folioStatus = '';
   items: GuestFolioListItem[] = [];
   errorMessage = '';
-  emptyMessage = 'Loading hotels...';
+  emptyMessage = this.t('billingPayments.loadingHotels', 'Loading hotels...');
 
   ngOnInit() {
     this.rateInventory.listHotels().subscribe({
       next: hotels => {
         this.hotels = hotels;
         this.hotelId = hotels[0]?.id ?? '';
-        this.emptyMessage = this.hotelId ? 'No checked-in guest folios found.' : 'No hotels found.';
+        this.emptyMessage = this.hotelId
+          ? this.t('billingPayments.guestFolio.noCheckedInFolios', 'No checked-in guest folios found.')
+          : this.t('billingPayments.noHotelsFound', 'No hotels found.');
         this.load();
       },
       error: () => {
-        this.errorMessage = 'Unable to load hotels.';
-        this.emptyMessage = 'Hotel lookup failed.';
+        this.errorMessage = this.t('frontOffice.common.hotelsLoadFailed', 'Unable to load hotels.');
+        this.emptyMessage = this.t('billingPayments.hotelLookupFailed', 'Hotel lookup failed.');
       },
     });
   }
@@ -171,13 +175,29 @@ export class GuestFolioListPageComponent implements OnInit {
     }).subscribe({
       next: response => {
         this.items = response.items;
-        this.emptyMessage = 'No checked-in guest folios found for the selected filters.';
+        this.emptyMessage = this.t('billingPayments.guestFolio.noFilteredFolios', 'No checked-in guest folios found for the selected filters.');
       },
       error: () => {
         this.items = [];
-        this.errorMessage = 'Unable to load guest folios.';
-        this.emptyMessage = 'Folio loading failed.';
+        this.errorMessage = this.t('billingPayments.guestFolio.loadError', 'Unable to load guest folios.');
+        this.emptyMessage = this.t('billingPayments.guestFolio.loadingFailed', 'Folio loading failed.');
       },
     });
   }
+
+  statusLabel(value: string | null | undefined, group: 'payment' | 'booking' | 'invoice') {
+    if (!value) {
+      return '--';
+    }
+
+    return this.t(`status.${group}.${enumKey(value)}`, value);
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
+  }
+}
+
+function enumKey(value: string) {
+  return value ? value.charAt(0).toLowerCase() + value.slice(1) : value;
 }

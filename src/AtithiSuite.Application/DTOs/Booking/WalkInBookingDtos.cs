@@ -9,7 +9,7 @@ public sealed class WalkInAvailabilityRequest
     public int Children { get; set; }
     public int Infants { get; set; }
     public Guid RoomTypeId { get; set; }
-    public Guid RatePlanId { get; set; }
+    public Guid? RatePlanId { get; set; }
 }
 
 public sealed class WalkInAvailabilityResponse
@@ -19,7 +19,7 @@ public sealed class WalkInAvailabilityResponse
     public DateOnly CheckoutDate { get; set; }
     public int Nights { get; set; }
     public Guid RoomTypeId { get; set; }
-    public Guid RatePlanId { get; set; }
+    public Guid? RatePlanId { get; set; }
     public IReadOnlyList<WalkInAssignableRoomDto> AvailableRooms { get; set; } = Array.Empty<WalkInAssignableRoomDto>();
     public string Message { get; set; } = "Assignable rooms loaded successfully.";
 }
@@ -31,6 +31,7 @@ public sealed class WalkInAssignableRoomDto
     public string RoomNumber { get; set; } = string.Empty;
     public string RoomDisplayName { get; set; } = string.Empty;
     public string RoomTypeName { get; set; } = string.Empty;
+    public string? BedTypeName { get; set; }
     public string? FloorName { get; set; }
     public string? BuildingName { get; set; }
     public string OccupancyStatus { get; set; } = "Vacant";

@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { BillingPromotionsService } from '../../core/services/billing-promotions.service';
 import { GuestCustomerService } from '../../core/services/guest-customer.service';
@@ -37,7 +37,7 @@ describe('WalkInBookingPageComponent', () => {
     component.request.checkInDate = '2026-05-13';
     component.request.checkoutDate = '2026-05-14';
     component.request.roomTypeId = 'room-type-1';
-    component.request.ratePlanId = 'rate-plan-1';
+    component.request.ratePlanId = '';
     component.request.roomId = null;
     component.request.action = 'ConfirmAndCheckIn';
 
@@ -51,7 +51,7 @@ describe('WalkInBookingPageComponent', () => {
       children: 0,
       infants: 0,
       roomTypeId: 'room-type-1',
-      ratePlanId: 'rate-plan-1',
+      ratePlanId: null,
     });
     expect(component.errors).toEqual([]);
     expect(component.availableRooms).toEqual(assignableRooms());
@@ -110,6 +110,32 @@ describe('WalkInBookingPageComponent', () => {
     expect(component.errors).not.toContain('First name is required.');
     expect(component.errors).toContain('Mobile number is required.');
   });
+
+  it('unlocks room selection after an unavailable room type and clears stale availability when room type changes', () => {
+    const component = fixture.componentInstance;
+    component.request.hotelId = 'hotel-1';
+    component.request.checkInDate = '2026-05-13';
+    component.request.checkoutDate = '2026-05-14';
+    component.request.roomTypeId = 'room-type-1';
+    component.request.roomId = 'room-101';
+    component.availableRooms = assignableRooms();
+    walkInService.checkAvailability.mockReturnValueOnce(throwError(() => ({
+      error: { message: 'No assignable clean vacant rooms are available for the selected stay.' },
+    })));
+
+    component.checkAvailability();
+
+    expect(component.isLoading).toBe(false);
+    expect(component.availableRooms).toEqual([]);
+    expect(component.errors).toContain('No assignable clean vacant rooms are available for the selected stay.');
+
+    component.request.roomTypeId = 'room-type-2';
+    component.roomTypeChanged();
+
+    expect(component.errors).toEqual([]);
+    expect(component.request.roomId).toBeNull();
+    expect(component.availableRooms).toEqual([]);
+  });
 });
 
 function walkInBookingService() {
@@ -120,7 +146,7 @@ function walkInBookingService() {
       checkoutDate: '2026-05-14',
       nights: 1,
       roomTypeId: 'room-type-1',
-      ratePlanId: 'rate-plan-1',
+      ratePlanId: null,
       availableRooms: assignableRooms(),
       message: 'Assignable rooms loaded successfully.',
     })),
@@ -166,6 +192,7 @@ function assignableRooms() {
       roomNumber: '101',
       roomDisplayName: 'Suite Room 101',
       roomTypeName: 'Suite Room',
+      bedTypeName: 'King',
       floorName: 'First Floor',
       buildingName: 'Main',
       occupancyStatus: 'Vacant',

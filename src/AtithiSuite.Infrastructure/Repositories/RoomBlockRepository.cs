@@ -59,11 +59,14 @@ public sealed class RoomBlockRepository : IRoomBlockRepository
                     b.ReleaseRemarks,
                     b.RowVersion,
                     r.RoomNumber,
-                    ISNULL(rt.RoomTypeName, rt.Name) AS RoomTypeName,
+                    COALESCE(NULLIF(rtt.RoomTypeName, N''), NULLIF(rt.RoomTypeName, N''), rt.Name) AS RoomTypeName,
                     COUNT(1) OVER() AS TotalCount
                 FROM dbo.RoomMaintenanceBlocks b
                 INNER JOIN dbo.Rooms r ON r.RoomId = b.RoomId
                 INNER JOIN dbo.RoomTypes rt ON rt.RoomTypeId = r.RoomTypeId
+                LEFT JOIN dbo.RoomTypeTranslations rtt
+                    ON rtt.RoomTypeId = r.RoomTypeId
+                   AND rtt.LanguageCode = @LanguageCode
                 WHERE {string.Join(" AND ", where)}
             )
             SELECT *
@@ -142,7 +145,7 @@ public sealed class RoomBlockRepository : IRoomBlockRepository
             var newMaintenanceStatus = ToMaintenanceStatus(command.BlockType);
             await UpdateRoomStatusesAsync(connection, transaction, room, newMaintenanceStatus, "Blocked", "Room block created", command.Description, "RoomBlock", blockId, command.ActorUserId, cancellationToken);
 
-            var result = await LoadBlockAsync(connection, transaction, blockId, cancellationToken);
+            var result = await LoadBlockAsync(connection, transaction, blockId, command.LanguageCode, cancellationToken);
             transaction.Commit();
             return result;
         }
@@ -199,7 +202,7 @@ public sealed class RoomBlockRepository : IRoomBlockRepository
             await UpdateRoomStatusesAsync(connection, transaction, room, "None", "Dirty", "Room block released", command.ReleaseRemarks ?? command.Remarks, "RoomBlock", block.Id, command.ActorUserId, cancellationToken);
             await InsertReleaseCleaningTaskAsync(connection, transaction, block, command, cancellationToken);
 
-            var result = await LoadBlockAsync(connection, transaction, command.BlockId, cancellationToken);
+            var result = await LoadBlockAsync(connection, transaction, command.BlockId, command.LanguageCode, cancellationToken);
             transaction.Commit();
             return result;
         }
@@ -248,7 +251,7 @@ public sealed class RoomBlockRepository : IRoomBlockRepository
 
             await UpdateRoomStatusesAsync(connection, transaction, room, "None", null, "Room block cancelled", command.Remarks, "RoomBlock", block.Id, command.ActorUserId, cancellationToken);
 
-            var result = await LoadBlockAsync(connection, transaction, command.BlockId, cancellationToken);
+            var result = await LoadBlockAsync(connection, transaction, command.BlockId, command.LanguageCode, cancellationToken);
             transaction.Commit();
             return result;
         }
@@ -282,14 +285,6 @@ public sealed class RoomBlockRepository : IRoomBlockRepository
                       AND ISNULL(IsDeleted, 0) = 0
                       AND ISNULL(OperationalStatus, 'Active') = 'Active';
                 END;
-
-                UPDATE dbo.RoomInventories WITH (UPDLOCK, HOLDLOCK)
-                SET BlockedRooms = BlockedRooms + @Delta,
-                    ModifiedBy = @ActorUserId,
-                    ModifiedOnUtc = SYSUTCDATETIME()
-                WHERE HotelId = @HotelId
-                  AND RoomTypeId = @RoomTypeId
-                  AND InventoryDate = @InventoryDate;
                 """,
                 new
                 {
@@ -302,20 +297,59 @@ public sealed class RoomBlockRepository : IRoomBlockRepository
                 transaction,
                 cancellationToken: cancellationToken));
 
-            var invalid = await connection.QuerySingleAsync<InventoryValidationSqlRow>(new CommandDefinition(
+            var inventory = await connection.QuerySingleAsync<InventoryValidationSqlRow>(new CommandDefinition(
                 """
-                SELECT TotalRooms, BookedRooms, BlockedRooms
-                FROM dbo.RoomInventories WITH (UPDLOCK, HOLDLOCK)
-                WHERE HotelId = @HotelId AND RoomTypeId = @RoomTypeId AND InventoryDate = @InventoryDate;
+                SELECT
+                    ri.TotalRooms,
+                    ri.BookedRooms,
+                    ri.BlockedRooms,
+                    ActiveRoomCount =
+                    (
+                        SELECT COUNT(1)
+                        FROM dbo.Rooms r WITH (UPDLOCK, HOLDLOCK)
+                        WHERE r.HotelId = @HotelId
+                          AND r.RoomTypeId = @RoomTypeId
+                          AND ISNULL(r.IsDeleted, 0) = 0
+                          AND ISNULL(r.OperationalStatus, 'Active') = 'Active'
+                    )
+                FROM dbo.RoomInventories ri WITH (UPDLOCK, HOLDLOCK)
+                WHERE ri.HotelId = @HotelId
+                  AND ri.RoomTypeId = @RoomTypeId
+                  AND ri.InventoryDate = @InventoryDate;
                 """,
                 new { hotelId, roomTypeId, InventoryDate = date },
                 transaction,
                 cancellationToken: cancellationToken));
 
-            if (invalid.BlockedRooms < 0 || invalid.BookedRooms + invalid.BlockedRooms > invalid.TotalRooms)
+            var totalRooms = Math.Max(inventory.TotalRooms, inventory.ActiveRoomCount);
+            var blockedRooms = inventory.BlockedRooms + delta;
+            if (blockedRooms < 0 || inventory.BookedRooms + blockedRooms > totalRooms)
             {
                 throw new HousekeepingRepositoryException("Room block would make inventory unavailable count invalid.", isConflict: true);
             }
+
+            await connection.ExecuteAsync(new CommandDefinition(
+                """
+                UPDATE dbo.RoomInventories WITH (UPDLOCK, HOLDLOCK)
+                SET TotalRooms = @TotalRooms,
+                    BlockedRooms = @BlockedRooms,
+                    ModifiedBy = @ActorUserId,
+                    ModifiedOnUtc = SYSUTCDATETIME()
+                WHERE HotelId = @HotelId
+                  AND RoomTypeId = @RoomTypeId
+                  AND InventoryDate = @InventoryDate;
+                """,
+                new
+                {
+                    hotelId,
+                    roomTypeId,
+                    InventoryDate = date,
+                    TotalRooms = totalRooms,
+                    BlockedRooms = blockedRooms,
+                    actorUserId
+                },
+                transaction,
+                cancellationToken: cancellationToken));
         }
     }
 
@@ -461,7 +495,7 @@ public sealed class RoomBlockRepository : IRoomBlockRepository
             transaction,
             cancellationToken: cancellationToken));
 
-    private static async Task<RoomMaintenanceBlockResult?> LoadBlockAsync(IDbConnection connection, IDbTransaction transaction, Guid blockId, CancellationToken cancellationToken)
+    private static async Task<RoomMaintenanceBlockResult?> LoadBlockAsync(IDbConnection connection, IDbTransaction transaction, Guid blockId, string languageCode, CancellationToken cancellationToken)
     {
         var row = await connection.QuerySingleOrDefaultAsync<RoomBlockSqlRow>(new CommandDefinition(
             """
@@ -483,14 +517,17 @@ public sealed class RoomBlockRepository : IRoomBlockRepository
                 b.ReleaseRemarks,
                 b.RowVersion,
                 r.RoomNumber,
-                ISNULL(rt.RoomTypeName, rt.Name) AS RoomTypeName,
+                COALESCE(NULLIF(rtt.RoomTypeName, N''), NULLIF(rt.RoomTypeName, N''), rt.Name) AS RoomTypeName,
                 1 AS TotalCount
             FROM dbo.RoomMaintenanceBlocks b
             INNER JOIN dbo.Rooms r ON r.RoomId = b.RoomId
             INNER JOIN dbo.RoomTypes rt ON rt.RoomTypeId = r.RoomTypeId
+            LEFT JOIN dbo.RoomTypeTranslations rtt
+                ON rtt.RoomTypeId = r.RoomTypeId
+               AND rtt.LanguageCode = @LanguageCode
             WHERE b.Id = @BlockId;
             """,
-            new { blockId },
+            new { blockId, LanguageCode = languageCode },
             transaction,
             cancellationToken: cancellationToken));
 
@@ -570,5 +607,6 @@ public sealed class RoomBlockRepository : IRoomBlockRepository
         public int TotalRooms { get; set; }
         public int BookedRooms { get; set; }
         public int BlockedRooms { get; set; }
+        public int ActiveRoomCount { get; set; }
     }
 }

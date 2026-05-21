@@ -44,6 +44,12 @@ import type { RoomType } from '../../../core/models/room.model';
             <p class="text-xs font-black uppercase text-[#73685e]">From</p>
             <p class="mt-1 text-3xl font-black text-[#1d1a17]">{{ room().basePricePerNight | inrCurrency }}</p>
             <p class="text-xs font-bold text-[#73685e]">per night, taxes extra</p>
+            @if (room().ratePlanName) {
+              <p class="mt-3 text-xs font-black uppercase text-[#ff8a2a]">{{ room().ratePlanName }}</p>
+            }
+            @if (room().totalAmount) {
+              <p class="mt-1 text-xs font-bold text-[#73685e]">{{ room().totalAmount | inrCurrency }} stay total</p>
+            }
           </div>
           <button type="button" (click)="viewDetails.emit(room())" class="h-11 border border-[#1d1a17] px-4 text-sm font-black uppercase text-[#1d1a17] transition hover:bg-[#1d1a17] hover:text-white">
             View Details

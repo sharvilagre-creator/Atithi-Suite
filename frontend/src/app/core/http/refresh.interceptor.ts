@@ -6,6 +6,20 @@ import { AuthService } from '../auth/auth.service';
 import { Router } from '@angular/router';
 
 const isRefreshing$ = new BehaviorSubject<boolean>(false);
+const SKIP_REFRESH_URLS = [
+  '/api/auth/login',
+  '/api/auth/register',
+  '/api/auth/refresh',
+  '/api/v1/auth/staff/login',
+  '/api/v1/auth/staff/refresh',
+  '/api/v1/auth/staff/logout',
+  '/api/v1/auth/staff/forgot-password',
+  '/api/v1/auth/staff/reset-password',
+  '/api/v1/customer/auth/request-otp',
+  '/api/v1/customer/auth/verify-otp',
+  '/api/v1/customer/auth/refresh',
+  '/api/v1/customer/auth/logout',
+];
 
 export const refreshInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
@@ -16,7 +30,7 @@ export const refreshInterceptor: HttpInterceptorFn = (req, next) => {
       if (
         !(err instanceof HttpErrorResponse) ||
         err.status !== 401 ||
-        req.url.includes('/api/auth/refresh')
+        SKIP_REFRESH_URLS.some(url => req.url.includes(url))
       ) {
         return throwError(() => err);
       }
@@ -51,7 +65,10 @@ export const refreshInterceptor: HttpInterceptorFn = (req, next) => {
         catchError(refreshErr => {
           isRefreshing$.next(false);
           auth.currentUser.set(null);
-          router.navigate(['/auth/login'], {
+          const loginRoute = router.url.startsWith('/admin') || router.url.startsWith('/owner')
+            ? '/auth/admin-login'
+            : '/auth/login';
+          router.navigate([loginRoute], {
             queryParams: { returnUrl: router.url },
           });
           return throwError(() => refreshErr);

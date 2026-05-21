@@ -6,6 +6,7 @@ import type { NoShowCandidate, NoShowQuoteResponse } from '../../core/models/boo
 import type { RateInventoryLookup } from '../../core/models/rate-inventory.model';
 import { BookingLifecycleService } from '../../core/services/booking-lifecycle.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
+import { TranslationService } from '../../core/services/translation.service';
 
 @Component({
   selector: 'app-no-show-pending-page',
@@ -15,28 +16,28 @@ import { RateInventoryService } from '../../core/services/rate-inventory.service
     <section class="ops-page">
       <header class="ops-header">
         <div>
-          <h1>No-show Pending</h1>
-          <p>Confirmed bookings where the expected check-in date has passed and the guest has not checked in.</p>
+          <h1>{{ t('frontOffice.noShowPending.title', 'No-show Pending') }}</h1>
+          <p>{{ t('frontOffice.noShowPending.subtitle', 'Confirmed bookings where the expected check-in date has passed and the guest has not checked in.') }}</p>
         </div>
-        <button type="button" class="primary-btn" (click)="load()" [disabled]="loading || !hotelId">Refresh</button>
+        <button type="button" class="primary-btn" (click)="load()" [disabled]="loading || !hotelId">{{ t('frontOffice.common.refresh', 'Refresh') }}</button>
       </header>
 
       <section class="filters">
         <label>
-          <span>Hotel</span>
+          <span>{{ t('master.hotel', 'Hotel') }}</span>
           <select [(ngModel)]="hotelId" name="hotelId" (ngModelChange)="load()" [disabled]="loadingLookups">
-            <option value="">Select hotel</option>
+            <option value="">{{ t('master.selectHotel', 'Select hotel') }}</option>
             @for (hotel of hotels; track hotel.id) {
               <option [value]="hotel.id">{{ hotel.name }}</option>
             }
           </select>
         </label>
         <label>
-          <span>Date</span>
+          <span>{{ t('frontOffice.common.date', 'Date') }}</span>
           <input type="date" [(ngModel)]="selectedDate" name="selectedDate" />
         </label>
         <div class="filter-actions">
-          <button type="button" class="primary-btn" (click)="load()" [disabled]="loading || !hotelId">Search</button>
+          <button type="button" class="primary-btn" (click)="load()" [disabled]="loading || !hotelId">{{ t('common.search', 'Search') }}</button>
         </div>
       </section>
 
@@ -49,42 +50,42 @@ import { RateInventoryService } from '../../core/services/rate-inventory.service
           <div class="loading-row"><span></span></div>
         } @else if (!items.length) {
           <div class="empty-state">
-            <h2>No pending no-shows</h2>
-            <p>There are no confirmed arrivals pending no-show action for this date.</p>
+            <h2>{{ t('frontOffice.noShowPending.emptyTitle', 'No pending no-shows') }}</h2>
+            <p>{{ t('frontOffice.noShowPending.emptyMessage', 'There are no confirmed arrivals pending no-show action for this date.') }}</p>
           </div>
         } @else {
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Booking No</th>
-                  <th>Guest</th>
-                  <th>Mobile</th>
-                  <th>Check-in</th>
-                  <th>Checkout</th>
-                  <th>ETA</th>
-                  <th>Payment</th>
-                  <th>Status</th>
-                  <th>Paid</th>
-                  <th>Balance</th>
-                  <th>Action</th>
+                  <th>{{ t('frontOffice.common.bookingNo', 'Booking No') }}</th>
+                  <th>{{ t('frontOffice.common.guest', 'Guest') }}</th>
+                  <th>{{ t('frontOffice.common.mobile', 'Mobile') }}</th>
+                  <th>{{ t('frontOffice.common.checkIn', 'Check-in') }}</th>
+                  <th>{{ t('frontOffice.common.checkout', 'Checkout') }}</th>
+                  <th>{{ t('frontOffice.noShowPending.eta', 'ETA') }}</th>
+                  <th>{{ t('frontOffice.common.payment', 'Payment') }}</th>
+                  <th>{{ t('common.status', 'Status') }}</th>
+                  <th>{{ t('status.payment.paid', 'Paid') }}</th>
+                  <th>{{ t('frontOffice.common.balance', 'Balance') }}</th>
+                  <th>{{ t('common.actions', 'Action') }}</th>
                 </tr>
               </thead>
               <tbody>
                 @for (booking of items; track booking.bookingId) {
                   <tr>
-                    <td data-label="Booking No"><button type="button" class="link-btn" (click)="view(booking)">{{ booking.bookingNumber }}</button></td>
-                    <td data-label="Guest">{{ booking.guestName || '--' }}</td>
-                    <td data-label="Mobile">{{ booking.mobileNumber || '--' }}</td>
-                    <td data-label="Check-in">{{ booking.checkInDate }}</td>
-                    <td data-label="Checkout">{{ booking.checkoutDate }}</td>
-                    <td data-label="ETA">{{ booking.expectedArrivalTime || '--' }}</td>
-                    <td data-label="Payment"><span class="badge payment">{{ label(booking.paymentStatus) }}</span></td>
-                    <td data-label="Status"><span class="badge booking">{{ label(booking.bookingStatus) }}</span></td>
-                    <td data-label="Paid">{{ money(booking.paidAmount) }}</td>
-                    <td data-label="Balance">{{ money(booking.balanceAmount) }}</td>
-                    <td data-label="Action">
-                      <button type="button" class="secondary-btn small" (click)="openNoShow(booking)">Mark No-show</button>
+                    <td [attr.data-label]="t('frontOffice.common.bookingNo', 'Booking No')"><button type="button" class="link-btn" (click)="view(booking)">{{ booking.bookingNumber }}</button></td>
+                    <td [attr.data-label]="t('frontOffice.common.guest', 'Guest')">{{ booking.guestName || '--' }}</td>
+                    <td [attr.data-label]="t('frontOffice.common.mobile', 'Mobile')">{{ booking.mobileNumber || '--' }}</td>
+                    <td [attr.data-label]="t('frontOffice.common.checkIn', 'Check-in')">{{ booking.checkInDate }}</td>
+                    <td [attr.data-label]="t('frontOffice.common.checkout', 'Checkout')">{{ booking.checkoutDate }}</td>
+                    <td [attr.data-label]="t('frontOffice.noShowPending.eta', 'ETA')">{{ booking.expectedArrivalTime || '--' }}</td>
+                    <td [attr.data-label]="t('frontOffice.common.payment', 'Payment')"><span class="badge payment">{{ label(booking.paymentStatus, 'payment') }}</span></td>
+                    <td [attr.data-label]="t('common.status', 'Status')"><span class="badge booking">{{ label(booking.bookingStatus, 'booking') }}</span></td>
+                    <td [attr.data-label]="t('status.payment.paid', 'Paid')">{{ money(booking.paidAmount) }}</td>
+                    <td [attr.data-label]="t('frontOffice.common.balance', 'Balance')">{{ money(booking.balanceAmount) }}</td>
+                    <td [attr.data-label]="t('common.actions', 'Action')">
+                      <button type="button" class="secondary-btn small" (click)="openNoShow(booking)">{{ t('frontOffice.noShowPending.markNoShow', 'Mark No-show') }}</button>
                     </td>
                   </tr>
                 }
@@ -98,37 +99,37 @@ import { RateInventoryService } from '../../core/services/rate-inventory.service
         <section class="modal-backdrop" role="presentation">
           <form class="modal-panel" (ngSubmit)="confirmNoShow()">
             <header>
-              <h2>Mark as No-show</h2>
-              <button type="button" class="icon-btn" (click)="closeNoShow()" aria-label="Close">x</button>
+              <h2>{{ t('frontOffice.noShowPending.markAsNoShow', 'Mark as No-show') }}</h2>
+              <button type="button" class="icon-btn" (click)="closeNoShow()" [attr.aria-label]="t('frontOffice.common.close', 'Close')">x</button>
             </header>
             <dl>
-              <div><dt>Booking Number</dt><dd>{{ selected.bookingNumber }}</dd></div>
-              <div><dt>Guest</dt><dd>{{ selected.guestName || '--' }}</dd></div>
-              <div><dt>Check-in</dt><dd>{{ selected.checkInDate }}</dd></div>
-              <div><dt>Checkout</dt><dd>{{ selected.checkoutDate }}</dd></div>
-              <div><dt>Paid Amount</dt><dd>{{ money(selected.paidAmount) }}</dd></div>
-              <div><dt>Balance</dt><dd>{{ money(selected.balanceAmount) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.bookingNumber', 'Booking Number') }}</dt><dd>{{ selected.bookingNumber }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.guest', 'Guest') }}</dt><dd>{{ selected.guestName || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.checkIn', 'Check-in') }}</dt><dd>{{ selected.checkInDate }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.checkout', 'Checkout') }}</dt><dd>{{ selected.checkoutDate }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.paidAmount', 'Paid Amount') }}</dt><dd>{{ money(selected.paidAmount) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.balance', 'Balance') }}</dt><dd>{{ money(selected.balanceAmount) }}</dd></div>
             </dl>
             <label>
-              <span>Remarks *</span>
+              <span>{{ t('master.remarks', 'Remarks') }} *</span>
               <textarea [(ngModel)]="remarks" name="remarks" rows="3" required maxlength="500"></textarea>
             </label>
             @if (quote) {
               <section class="quote-grid">
-                <div><span>No-show Policy</span><strong>{{ quote.policyName }}</strong></div>
-                <div><span>No-show Charge</span><strong>{{ money(quote.noShowCharge) }}</strong></div>
-                <div><span>Refund Due</span><strong>{{ money(quote.refundDueAmount) }}</strong></div>
-                <div><span>Balance to Collect</span><strong>{{ money(quote.balanceToCollect) }}</strong></div>
-                <div><span>Inventory Release</span><strong>{{ quote.inventoryWillBeReleased ? 'Yes' : 'No' }}</strong></div>
+                <div><span>{{ t('frontOffice.common.noShowPolicy', 'No-show Policy') }}</span><strong>{{ quote.policyName }}</strong></div>
+                <div><span>{{ t('frontOffice.noShowPending.noShowCharge', 'No-show Charge') }}</span><strong>{{ money(quote.noShowCharge) }}</strong></div>
+                <div><span>{{ t('frontOffice.noShowPending.refundDue', 'Refund Due') }}</span><strong>{{ money(quote.refundDueAmount) }}</strong></div>
+                <div><span>{{ t('frontOffice.noShowPending.balanceToCollect', 'Balance to Collect') }}</span><strong>{{ money(quote.balanceToCollect) }}</strong></div>
+                <div><span>{{ t('frontOffice.noShowPending.inventoryRelease', 'Inventory Release') }}</span><strong>{{ quote.inventoryWillBeReleased ? t('common.yes', 'Yes') : t('common.no', 'No') }}</strong></div>
               </section>
             }
             @if (modalMessage) {
               <p class="alert" [class.error]="modalError">{{ modalMessage }}</p>
             }
             <footer>
-              <button type="button" class="secondary-btn" (click)="previewNoShow()" [disabled]="modalLoading || !remarks.trim()">Preview Charges</button>
-              <button type="submit" class="primary-btn" [disabled]="modalLoading || !quote || !remarks.trim()">Confirm No-show</button>
-              <button type="button" class="secondary-btn" (click)="closeNoShow()">Close</button>
+              <button type="button" class="secondary-btn" (click)="previewNoShow()" [disabled]="modalLoading || !remarks.trim()">{{ t('frontOffice.noShowPending.previewCharges', 'Preview Charges') }}</button>
+              <button type="submit" class="primary-btn" [disabled]="modalLoading || !quote || !remarks.trim()">{{ t('frontOffice.noShowPending.confirmNoShow', 'Confirm No-show') }}</button>
+              <button type="button" class="secondary-btn" (click)="closeNoShow()">{{ t('frontOffice.common.close', 'Close') }}</button>
             </footer>
           </form>
         </section>
@@ -207,6 +208,7 @@ export class NoShowPendingPageComponent implements OnInit {
   private readonly lifecycleApi = inject(BookingLifecycleService);
   private readonly rateInventoryApi = inject(RateInventoryService);
   private readonly router = inject(Router);
+  private readonly translations = inject(TranslationService);
 
   hotels: RateInventoryLookup[] = [];
   hotelId = '';
@@ -232,7 +234,7 @@ export class NoShowPendingPageComponent implements OnInit {
         if (this.hotelId) this.load();
       },
       error: () => {
-        this.errorMessage = 'Unable to load hotels.';
+        this.errorMessage = this.t('frontOffice.common.hotelsLoadFailed', 'Unable to load hotels.');
       },
       complete: () => {
         this.loadingLookups = false;
@@ -243,7 +245,7 @@ export class NoShowPendingPageComponent implements OnInit {
   load() {
     if (!this.hotelId) {
       this.items = [];
-      this.errorMessage = 'Hotel is required.';
+      this.errorMessage = this.t('validation.hotelRequired', 'Hotel is required.');
       return;
     }
 
@@ -255,7 +257,7 @@ export class NoShowPendingPageComponent implements OnInit {
         this.loading = false;
       },
       error: error => {
-        this.errorMessage = apiMessage(error, 'Unable to load no-show candidates.');
+        this.errorMessage = apiMessage(error, this.t('frontOffice.noShowPending.loadFailed', 'Unable to load no-show candidates.'));
         this.loading = false;
       },
     });
@@ -288,7 +290,7 @@ export class NoShowPendingPageComponent implements OnInit {
         this.modalLoading = false;
       },
       error: error => {
-        this.modalMessage = apiMessage(error, 'Unable to preview no-show charges.');
+        this.modalMessage = apiMessage(error, this.t('frontOffice.noShowPending.previewFailed', 'Unable to preview no-show charges.'));
         this.modalError = true;
         this.modalLoading = false;
       },
@@ -310,7 +312,7 @@ export class NoShowPendingPageComponent implements OnInit {
         this.load();
       },
       error: error => {
-        this.modalMessage = apiMessage(error, 'Unable to mark no-show.');
+        this.modalMessage = apiMessage(error, this.t('frontOffice.noShowPending.markFailed', 'Unable to mark no-show.'));
         this.modalError = true;
         this.modalLoading = false;
       },
@@ -325,9 +327,22 @@ export class NoShowPendingPageComponent implements OnInit {
     return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(value ?? 0);
   }
 
-  label(value?: string | null) {
-    return (value || '--').replace(/([a-z])([A-Z])/g, '$1 $2');
+  label(value?: string | null, group: 'booking' | 'payment' = 'booking') {
+    if (!value) {
+      return '--';
+    }
+
+    return this.translations.translateOrDefault(`status.${group}.${enumKey(value)}`, value.replace(/([a-z])([A-Z])/g, '$1 $2'));
   }
+
+  t(key: string, fallback: string) {
+    return this.translations.translateOrDefault(key, fallback);
+  }
+}
+
+function enumKey(value: string) {
+  const normalized = value.charAt(0).toLowerCase() + value.slice(1);
+  return normalized.replace(/[^a-zA-Z0-9]+(.)/g, (_, char: string) => char.toUpperCase());
 }
 
 function todayInput() {

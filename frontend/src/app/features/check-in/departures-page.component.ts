@@ -9,6 +9,7 @@ import { BookingPaymentService } from '../../core/services/booking-payment.servi
 import { CheckoutInvoiceService } from '../../core/services/checkout-invoice.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { RoomApiService } from '../../core/services/room-api.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { CollectPaymentDialogComponent } from '../billing-payments/collect-payment-dialog.component';
 import { PaymentReceiptDialogComponent } from '../billing-payments/payment-receipt-dialog.component';
@@ -28,66 +29,66 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
     <section class="amenity-panel departure-panel">
       <header class="amenity-panel-toolbar departure-toolbar">
         <label class="amenity-toolbar-field">
-          <span>Hotel</span>
+          <span>{{ t('master.hotel', 'Hotel') }}</span>
           <select class="amenity-select" name="hotelId" [(ngModel)]="hotelId" (ngModelChange)="load()">
-            <option value="">Select hotel</option>
+            <option value="">{{ t('master.selectHotel', 'Select hotel') }}</option>
             @for (hotel of hotels; track hotel.id) {
               <option [value]="hotel.id">{{ hotel.name }}</option>
             }
           </select>
         </label>
         <label class="amenity-toolbar-field">
-          <span>Departure Date</span>
+          <span>{{ t('frontOffice.departures.departureDate', 'Departure Date') }}</span>
           <input class="amenity-input" name="departureDate" type="date" [(ngModel)]="departureDate" (ngModelChange)="load()" />
         </label>
         <label class="amenity-toolbar-field">
-          <span>Payment Status</span>
+          <span>{{ t('payment.status', 'Payment Status') }}</span>
           <select class="amenity-select" name="paymentStatus" [(ngModel)]="paymentStatus">
-            <option value="">All</option>
-            <option value="Paid">Paid</option>
-            <option value="PartiallyPaid">Partially Paid</option>
-            <option value="Unpaid">Unpaid</option>
-            <option value="RefundDue">Refund Due</option>
+            <option value="">{{ t('common.all', 'All') }}</option>
+            <option value="Paid">{{ t('status.payment.paid', 'Paid') }}</option>
+            <option value="PartiallyPaid">{{ t('status.payment.partiallyPaid', 'Partially Paid') }}</option>
+            <option value="Unpaid">{{ t('status.payment.unpaid', 'Unpaid') }}</option>
+            <option value="RefundDue">{{ t('status.payment.refundDue', 'Refund Due') }}</option>
           </select>
         </label>
         <label class="amenity-toolbar-field">
-          <span>Balance</span>
+          <span>{{ t('frontOffice.common.balance', 'Balance') }}</span>
           <select class="amenity-select" name="balanceStatus" [(ngModel)]="balanceStatus">
-            <option value="">All</option>
-            <option value="Due">Pending Balance</option>
-            <option value="Ready">Ready for Checkout</option>
+            <option value="">{{ t('common.all', 'All') }}</option>
+            <option value="Due">{{ t('frontOffice.common.pendingBalance', 'Pending Balance') }}</option>
+            <option value="Ready">{{ t('frontOffice.departures.readyForCheckout', 'Ready for Checkout') }}</option>
           </select>
         </label>
         <label class="amenity-toolbar-field">
-          <span>Search</span>
-          <input class="amenity-input" name="search" [(ngModel)]="search" placeholder="Booking, guest, mobile, room" (keyup.enter)="applySearch()" />
+          <span>{{ t('common.search', 'Search') }}</span>
+          <input class="amenity-input" name="search" [(ngModel)]="search" [placeholder]="t('frontOffice.departures.searchPlaceholder', 'Booking, guest, mobile, room')" (keyup.enter)="applySearch()" />
         </label>
         <section class="toolbar-actions">
-          <button class="amenity-primary-button" type="button" (click)="applySearch()" [disabled]="!hotelId || loading">Search</button>
+          <button class="amenity-primary-button" type="button" (click)="applySearch()" [disabled]="!hotelId || loading">{{ t('common.search', 'Search') }}</button>
         </section>
       </header>
 
-      <section class="quick-row" aria-label="Departure quick filters">
-        <button type="button" class="amenity-row-action" (click)="setDate(0)">Today</button>
-        <button type="button" class="amenity-row-action" (click)="setDate(1)">Tomorrow</button>
-        <button type="button" class="amenity-row-action" (click)="setWeek()">This Week</button>
-        <button type="button" class="amenity-row-action" (click)="setBalance('Due')">Pending Balance</button>
-        <button type="button" class="amenity-row-action" (click)="setBalance('Ready')">Ready for Checkout</button>
-        <button type="button" class="amenity-row-action" (click)="showCheckedOut()">Already Checked Out</button>
+      <section class="quick-row" [attr.aria-label]="t('frontOffice.departures.quickFilters', 'Departure quick filters')">
+        <button type="button" class="amenity-row-action" (click)="setDate(0)">{{ t('frontOffice.quick.today', 'Today') }}</button>
+        <button type="button" class="amenity-row-action" (click)="setDate(1)">{{ t('frontOffice.quick.tomorrow', 'Tomorrow') }}</button>
+        <button type="button" class="amenity-row-action" (click)="setWeek()">{{ t('frontOffice.quick.thisWeek', 'This Week') }}</button>
+        <button type="button" class="amenity-row-action" (click)="setBalance('Due')">{{ t('frontOffice.common.pendingBalance', 'Pending Balance') }}</button>
+        <button type="button" class="amenity-row-action" (click)="setBalance('Ready')">{{ t('frontOffice.departures.readyForCheckout', 'Ready for Checkout') }}</button>
+        <button type="button" class="amenity-row-action" (click)="showCheckedOut()">{{ t('frontOffice.departures.alreadyCheckedOut', 'Already Checked Out') }}</button>
       </section>
 
       @if (errorMessage) {
-        <app-amenity-empty-state title="Unable to load departures" [message]="errorMessage" />
+        <app-amenity-empty-state [title]="t('frontOffice.departures.unableToLoad', 'Unable to load departures')" [message]="errorMessage" />
       } @else if (loading) {
         <section class="amenity-loading"><span class="amenity-spinner"></span></section>
       } @else if (!rows.length) {
-        <app-amenity-empty-state title="No departures found" message="Expected checkouts for the selected hotel and date will appear here." />
+        <app-amenity-empty-state [title]="t('frontOffice.departures.emptyTitle', 'No departures found')" [message]="t('frontOffice.departures.emptyMessage', 'Expected checkouts for the selected hotel and date will appear here.')" />
       } @else {
         <section class="departure-summary">
-          <div><span>Visible</span><strong>{{ rows.length }}</strong></div>
-          <div><span>Total</span><strong>{{ totalCount }}</strong></div>
-          <div><span>Pending Balance</span><strong>{{ money(pendingBalanceTotal(), rows[0].currencyCode) }}</strong></div>
-          <div><span>Ready</span><strong>{{ readyCount() }}</strong></div>
+          <div><span>{{ t('frontOffice.common.visible', 'Visible') }}</span><strong>{{ rows.length }}</strong></div>
+          <div><span>{{ t('frontOffice.common.total', 'Total') }}</span><strong>{{ totalCount }}</strong></div>
+          <div><span>{{ t('frontOffice.common.pendingBalance', 'Pending Balance') }}</span><strong>{{ money(pendingBalanceTotal(), rows[0].currencyCode) }}</strong></div>
+          <div><span>{{ t('frontOffice.common.ready', 'Ready') }}</span><strong>{{ readyCount() }}</strong></div>
         </section>
 
         <section class="amenity-table-wrap">
@@ -95,17 +96,17 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
             <table class="amenity-grid departure-grid">
               <thead>
                 <tr>
-                  <th>Booking Number</th>
-                  <th>Guest</th>
-                  <th>Room</th>
-                  <th>Stay</th>
-                  <th>Folio Total</th>
-                  <th>Paid</th>
-                  <th>Balance</th>
-                  <th>Payment</th>
-                  <th>Folio</th>
-                  <th>Booking</th>
-                  <th>Actions</th>
+                  <th>{{ t('frontOffice.common.bookingNumber', 'Booking Number') }}</th>
+                  <th>{{ t('frontOffice.common.guest', 'Guest') }}</th>
+                  <th>{{ t('frontOffice.common.room', 'Room') }}</th>
+                  <th>{{ t('frontOffice.common.stay', 'Stay') }}</th>
+                  <th>{{ t('frontOffice.departures.folioTotal', 'Folio Total') }}</th>
+                  <th>{{ t('status.payment.paid', 'Paid') }}</th>
+                  <th>{{ t('frontOffice.common.balance', 'Balance') }}</th>
+                  <th>{{ t('frontOffice.common.payment', 'Payment') }}</th>
+                  <th>{{ t('frontOffice.departures.folio', 'Folio') }}</th>
+                  <th>{{ t('frontOffice.common.booking', 'Booking') }}</th>
+                  <th>{{ t('common.actions', 'Actions') }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -114,22 +115,22 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
                     <td><strong>{{ row.bookingNumber }}</strong></td>
                     <td>
                       <strong>{{ row.guestName || '--' }}</strong>
-                      <span>{{ row.mobileNumber || 'No mobile' }}</span>
+                      <span>{{ row.mobileNumber || t('frontOffice.common.noMobile', 'No mobile') }}</span>
                     </td>
                     <td>{{ row.roomNumber || '--' }}<span>{{ roomDisplay(row) }}</span></td>
-                    <td>{{ row.checkInDate | date: 'mediumDate' }}<span>{{ row.checkoutDate | date: 'mediumDate' }} | {{ row.nights }} night{{ row.nights === 1 ? '' : 's' }}</span></td>
+                    <td>{{ row.checkInDate | date: 'mediumDate' }}<span>{{ row.checkoutDate | date: 'mediumDate' }} | {{ row.nights }} {{ row.nights === 1 ? t('frontOffice.common.night', 'night') : t('frontOffice.common.nightsLower', 'nights') }}</span></td>
                     <td>{{ money(row.folioTotal, row.currencyCode) }}</td>
                     <td>{{ money(row.paidAmount, row.currencyCode) }}</td>
                     <td [class.amount-due]="row.balanceAmount > 0">{{ money(row.balanceAmount, row.currencyCode) }}</td>
-                    <td>{{ row.paymentStatus }}</td>
-                    <td>{{ row.folioStatus }}</td>
-                    <td>{{ row.bookingStatus }}</td>
+                    <td>{{ label(row.paymentStatus, 'payment') }}</td>
+                    <td>{{ label(row.folioStatus, 'invoice') }}</td>
+                    <td>{{ label(row.bookingStatus, 'booking') }}</td>
                     <td class="amenity-actions">
-                      <a class="amenity-row-action" [routerLink]="['/admin/front-office/bookings', row.bookingId, 'view']">View</a>
-                      <a class="amenity-row-action" [routerLink]="['/admin/billing/folios', row.bookingId]">Folio</a>
-                      <a class="amenity-row-action" [routerLink]="['/admin/billing/post-charges']" [queryParams]="{ bookingId: row.bookingId }">Post Charge</a>
-                      <button type="button" class="amenity-row-action" (click)="collectPayment(row)" [disabled]="row.paymentStatus === 'Paid'">Collect</button>
-                      <a class="amenity-row-action" [class.warn]="row.balanceAmount > 0" [routerLink]="['/admin/front-office/bookings', row.bookingId, 'checkout']">Checkout</a>
+                      <a class="amenity-row-action" [routerLink]="['/admin/front-office/bookings', row.bookingId, 'view']">{{ t('common.view', 'View') }}</a>
+                      <a class="amenity-row-action" [routerLink]="['/admin/billing/folios', row.bookingId]">{{ t('frontOffice.departures.folio', 'Folio') }}</a>
+                      <a class="amenity-row-action" [routerLink]="['/admin/billing/post-charges']" [queryParams]="{ bookingId: row.bookingId }">{{ t('frontOffice.inHouse.postCharge', 'Post Charge') }}</a>
+                      <button type="button" class="amenity-row-action" (click)="collectPayment(row)" [disabled]="row.paymentStatus === 'Paid'">{{ t('frontOffice.departures.collect', 'Collect') }}</button>
+                      <a class="amenity-row-action" [class.warn]="row.balanceAmount > 0" [routerLink]="['/admin/front-office/bookings', row.bookingId, 'checkout']">{{ t('frontOffice.common.checkout', 'Checkout') }}</a>
                     </td>
                   </tr>
                 }
@@ -297,6 +298,7 @@ export class DeparturesPageComponent implements OnInit {
   private readonly paymentApi = inject(BookingPaymentService);
   private readonly rateInventoryApi = inject(RateInventoryService);
   private readonly roomApi = inject(RoomApiService);
+  private readonly translations = inject(TranslationService);
 
   hotels: RateInventoryLookup[] = [];
   hotelId = '';
@@ -320,7 +322,7 @@ export class DeparturesPageComponent implements OnInit {
         this.hotelId = hotels[0]?.id ?? '';
         if (this.hotelId) this.load();
       },
-      error: () => this.errorMessage = 'Unable to load hotels.',
+      error: () => this.errorMessage = this.t('frontOffice.common.hotelsLoadFailed', 'Unable to load hotels.'),
     });
   }
 
@@ -350,7 +352,7 @@ export class DeparturesPageComponent implements OnInit {
         this.enrichMissingBedTypes(response.items);
       },
       error: error => {
-        this.errorMessage = apiMessage(error, 'Unable to load departures.');
+        this.errorMessage = apiMessage(error, this.t('frontOffice.departures.loadFailed', 'Unable to load departures.'));
         this.loading = false;
       },
     });
@@ -388,7 +390,7 @@ export class DeparturesPageComponent implements OnInit {
     this.errorMessage = '';
     this.paymentApi.summary(row.bookingId).subscribe({
       next: summary => this.selectedSummary = summary,
-      error: error => this.errorMessage = apiMessage(error, 'Unable to open payment collection.'),
+      error: error => this.errorMessage = apiMessage(error, this.t('frontOffice.arrivals.paymentOpenFailed', 'Unable to open payment collection.')),
     });
   }
 
@@ -397,7 +399,7 @@ export class DeparturesPageComponent implements OnInit {
     this.load();
     this.paymentApi.receipt(paymentId).subscribe({
       next: receipt => this.receipt = receipt,
-      error: error => this.errorMessage = apiMessage(error, 'Payment collected, but receipt could not be loaded.'),
+      error: error => this.errorMessage = apiMessage(error, this.t('frontOffice.arrivals.receiptLoadFailed', 'Payment collected, but receipt could not be loaded.')),
     });
   }
 
@@ -441,6 +443,18 @@ export class DeparturesPageComponent implements OnInit {
   money(value: number, currencyCode = 'INR') {
     return new Intl.NumberFormat('en-IN', { style: 'currency', currency: currencyCode || 'INR' }).format(value ?? 0);
   }
+
+  label(value?: string | null, group: 'booking' | 'payment' | 'invoice' = 'booking') {
+    if (!value) {
+      return '--';
+    }
+
+    return this.translations.translateOrDefault(`status.${group}.${enumKey(value)}`, value.replace(/([a-z])([A-Z])/g, '$1 $2'));
+  }
+
+  t(key: string, fallback: string) {
+    return this.translations.translateOrDefault(key, fallback);
+  }
 }
 
 function addDays(date: Date, days: number) {
@@ -451,6 +465,11 @@ function addDays(date: Date, days: number) {
 
 function toDateInput(date: Date) {
   return date.toISOString().slice(0, 10);
+}
+
+function enumKey(value: string) {
+  const normalized = value.charAt(0).toLowerCase() + value.slice(1);
+  return normalized.replace(/[^a-zA-Z0-9]+(.)/g, (_, char: string) => char.toUpperCase());
 }
 
 function bedTypesForRooms(roomNumbers: string, bedTypesByRoom: Map<string, string>) {

@@ -22,6 +22,7 @@ export interface RateInventoryLookup {
   name: string;
   status: string;
   parentId?: string | null;
+  bedTypeName?: string | null;
 }
 
 export interface MealPlan {

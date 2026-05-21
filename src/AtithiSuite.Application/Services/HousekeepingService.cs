@@ -1,6 +1,8 @@
 using AtithiSuite.Application.DTOs.Housekeeping;
+using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.Extensions.Logging;
+using System.Globalization;
 
 namespace AtithiSuite.Application.Services;
 
@@ -71,6 +73,7 @@ public sealed class HousekeepingService : IHousekeepingService
         var result = await _repository.GetDashboardAsync(new HousekeepingDashboardCommand
         {
             HotelId = hotelId,
+            LanguageCode = CurrentLanguageCode(),
             BuildingId = query.BuildingId,
             FloorId = query.FloorId,
             RoomTypeId = query.RoomTypeId,
@@ -114,6 +117,7 @@ public sealed class HousekeepingService : IHousekeepingService
         var result = await _repository.GetTasksAsync(new HousekeepingTaskListCommand
         {
             HotelId = hotelId,
+            LanguageCode = CurrentLanguageCode(),
             TaskDate = query.TaskDate,
             TaskType = NormalizeOptional(query.TaskType),
             TaskStatus = NormalizeOptional(query.TaskStatus),
@@ -149,6 +153,7 @@ public sealed class HousekeepingService : IHousekeepingService
         var result = await _repository.CreateTaskAsync(new CreateHousekeepingTaskCommand
         {
             HotelId = request.HotelId,
+            LanguageCode = CurrentLanguageCode(),
             RoomId = request.RoomId,
             TaskType = Normalize(request.TaskType, "ManualCleaning"),
             Priority = Normalize(request.Priority, "Normal"),
@@ -172,6 +177,7 @@ public sealed class HousekeepingService : IHousekeepingService
         var result = await _repository.AssignTaskAsync(new AssignHousekeepingTaskCommand
         {
             TaskId = taskId,
+            LanguageCode = CurrentLanguageCode(),
             AssignedTo = request.AssignedTo,
             TaskRowVersion = rowVersion,
             ActorUserId = actorId,
@@ -200,6 +206,7 @@ public sealed class HousekeepingService : IHousekeepingService
         var result = await _repository.FailInspectionAsync(new FailInspectionCommand
         {
             TaskId = taskId,
+            LanguageCode = CurrentLanguageCode(),
             TaskRowVersion = rowVersion,
             ActorUserId = actorId,
             FailureReason = Normalize(request.FailureReason),
@@ -228,6 +235,7 @@ public sealed class HousekeepingService : IHousekeepingService
         var result = await action(new HousekeepingTaskActionCommand
         {
             TaskId = taskId,
+            LanguageCode = CurrentLanguageCode(),
             TaskRowVersion = rowVersion,
             ActorUserId = actorId,
             Remarks = NormalizeOptional(request.Remarks)
@@ -364,6 +372,9 @@ public sealed class HousekeepingService : IHousekeepingService
 
     internal static string? NormalizeOptional(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    internal static string CurrentLanguageCode() =>
+        LocalizationService.NormalizeLanguageCode(CultureInfo.CurrentUICulture.Name);
 
     internal static Dictionary<string, string[]> Error(string field, string message) => new() { [field] = [message] };
 

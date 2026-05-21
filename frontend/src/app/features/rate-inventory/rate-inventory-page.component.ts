@@ -21,6 +21,7 @@ import type {
   UpsertTaxProfileRequest,
 } from '../../core/models/rate-inventory.model';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
@@ -47,9 +48,9 @@ type RateInventoryRow = MealPlan | CancellationPolicy | RatePlan | TaxProfile | 
 
         @if (needsHotelFilter()) {
           <label class="amenity-toolbar-field">
-            <span>Hotel</span>
+            <span>{{ t('master.hotel', 'Hotel') }}</span>
             <select [(ngModel)]="hotelId" (ngModelChange)="hotelChanged()">
-              <option value="">All Hotels</option>
+              <option value="">{{ t('master.allHotels', 'All Hotels') }}</option>
               @for (hotel of hotels; track hotel.id) {
                 <option [value]="hotel.id">{{ hotel.name }}</option>
               }
@@ -59,9 +60,9 @@ type RateInventoryRow = MealPlan | CancellationPolicy | RatePlan | TaxProfile | 
 
         @if (isCalendar()) {
           <label class="amenity-toolbar-field">
-            <span>Room Type</span>
+            <span>{{ t('master.roomType', 'Room Type') }}</span>
             <select [(ngModel)]="roomTypeId">
-              <option value="">All Room Types</option>
+              <option value="">{{ t('master.allRoomTypes', 'All Room Types') }}</option>
               @for (roomType of filteredRoomTypes(); track roomType.id) {
                 <option [value]="roomType.id">{{ roomType.name }}</option>
               }
@@ -69,9 +70,9 @@ type RateInventoryRow = MealPlan | CancellationPolicy | RatePlan | TaxProfile | 
           </label>
           @if (kind === 'room-rate-calendar') {
             <label class="amenity-toolbar-field">
-              <span>Rate Plan</span>
+              <span>{{ t('master.ratePlan', 'Rate Plan') }}</span>
               <select [(ngModel)]="ratePlanId">
-                <option value="">All Rate Plans</option>
+                <option value="">{{ t('master.allRatePlans', 'All Rate Plans') }}</option>
                 @for (ratePlan of filteredRatePlans(); track ratePlan.id) {
                   <option [value]="ratePlan.id">{{ ratePlan.name }}</option>
                 }
@@ -79,44 +80,44 @@ type RateInventoryRow = MealPlan | CancellationPolicy | RatePlan | TaxProfile | 
             </label>
           }
           <label class="amenity-toolbar-field">
-            <span>From</span>
+            <span>{{ t('common.from', 'From') }}</span>
             <input class="amenity-input" type="date" [(ngModel)]="fromDate" />
           </label>
           <label class="amenity-toolbar-field">
-            <span>To</span>
+            <span>{{ t('common.to', 'To') }}</span>
             <input class="amenity-input" type="date" [(ngModel)]="toDate" />
           </label>
           <label class="amenity-toolbar-field">
-            <span>Stop Sell</span>
+            <span>{{ t('master.stopSell', 'Stop Sell') }}</span>
             <select [(ngModel)]="stopSell">
-              <option value="">All</option>
-              <option value="true">Yes</option>
-              <option value="false">No</option>
+              <option value="">{{ t('common.all', 'All') }}</option>
+              <option value="true">{{ t('common.yes', 'Yes') }}</option>
+              <option value="false">{{ t('common.no', 'No') }}</option>
             </select>
           </label>
         }
 
         <label class="amenity-toolbar-field">
-          <span>Status</span>
+          <span>{{ t('common.status', 'Status') }}</span>
           <select [(ngModel)]="status">
-            <option value="">All Status</option>
-            <option value="Active">Active</option>
-            <option value="Inactive">Inactive</option>
+            <option value="">{{ t('master.allStatus', 'All Status') }}</option>
+            <option value="Active">{{ displayValue('Active') }}</option>
+            <option value="Inactive">{{ displayValue('Inactive') }}</option>
           </select>
         </label>
 
         <section class="toolbar-actions">
-          <button class="amenity-primary-button" type="button" (click)="load()">Search</button>
-          <button class="amenity-primary-button" type="button" (click)="openDialog()">Add {{ addLabel() }}</button>
+          <button class="amenity-primary-button" type="button" (click)="load()">{{ t('common.search', 'Search') }}</button>
+          <button class="amenity-primary-button" type="button" (click)="openDialog()">{{ addButtonLabel() }}</button>
         </section>
       </header>
 
       @if (loading) {
-        <section class="amenity-loading"><span class="amenity-spinner" aria-label="Loading"></span></section>
+        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="t('common.loading', 'Loading')"></span></section>
       } @else if (error) {
-        <app-amenity-empty-state title="Unable to load records" [message]="error" />
+        <app-amenity-empty-state [title]="t('master.unableToLoadRecords', 'Unable to load records')" [message]="error" />
       } @else if (rows.length === 0) {
-        <app-amenity-empty-state [title]="'No ' + addLabel().toLowerCase() + ' records found'" message="Add a record or adjust the filters." />
+        <app-amenity-empty-state [title]="emptyTitle()" [message]="t('master.emptyMessage', 'Add a record or adjust the filters.')" />
       } @else {
         <section class="amenity-table-wrap">
           <section class="amenity-table-scroll rate-table-scroll">
@@ -124,22 +125,22 @@ type RateInventoryRow = MealPlan | CancellationPolicy | RatePlan | TaxProfile | 
               <thead>
                 @switch (kind) {
                   @case ('meal-plans') {
-                    <tr><th>Meal Plan Code</th><th>Meal Plan Name</th><th>Display Order</th><th>Status</th><th>Actions</th></tr>
+                    <tr><th>{{ t('rateInventory.mealPlanCode', 'Meal Plan Code') }}</th><th>{{ t('rateInventory.mealPlanName', 'Meal Plan Name') }}</th><th>{{ t('common.displayOrder', 'Display Order') }}</th><th>{{ t('common.status', 'Status') }}</th><th>{{ t('common.actions', 'Actions') }}</th></tr>
                   }
                   @case ('cancellation-policies') {
-                    <tr><th>Policy Code</th><th>Policy Name</th><th>Policy Type</th><th>Free Before Hours</th><th>Cancel Type</th><th>Cancel Value</th><th>No-show Type</th><th>No-show Value</th><th>Refund</th><th>Status</th><th>Actions</th></tr>
+                    <tr><th>{{ t('rateInventory.policyCode', 'Policy Code') }}</th><th>{{ t('rateInventory.policyName', 'Policy Name') }}</th><th>{{ t('rateInventory.policyType', 'Policy Type') }}</th><th>{{ t('rateInventory.freeBeforeHours', 'Free Before Hours') }}</th><th>{{ t('rateInventory.cancelType', 'Cancel Type') }}</th><th>{{ t('rateInventory.cancelValue', 'Cancel Value') }}</th><th>{{ t('rateInventory.noShowType', 'No-show Type') }}</th><th>{{ t('rateInventory.noShowValue', 'No-show Value') }}</th><th>{{ t('rateInventory.refund', 'Refund') }}</th><th>{{ t('common.status', 'Status') }}</th><th>{{ t('common.actions', 'Actions') }}</th></tr>
                   }
                   @case ('rate-plans') {
-                    <tr><th>Hotel Name</th><th>Rate Plan Code</th><th>Rate Plan Name</th><th>Meal Plan</th><th>Refundable</th><th>Pay at Hotel</th><th>Online Payment</th><th>Cancellation Policy</th><th>Status</th><th>Actions</th></tr>
+                    <tr><th>{{ t('master.hotelName', 'Hotel Name') }}</th><th>{{ t('rateInventory.ratePlanCode', 'Rate Plan Code') }}</th><th>{{ t('rateInventory.ratePlanName', 'Rate Plan Name') }}</th><th>{{ t('rateInventory.mealPlan', 'Meal Plan') }}</th><th>{{ t('rateInventory.refundable', 'Refundable') }}</th><th>{{ t('rateInventory.payAtHotel', 'Pay at Hotel') }}</th><th>{{ t('rateInventory.onlinePayment', 'Online Payment') }}</th><th>{{ t('rateInventory.cancellationPolicy', 'Cancellation Policy') }}</th><th>{{ t('common.status', 'Status') }}</th><th>{{ t('common.actions', 'Actions') }}</th></tr>
                   }
                   @case ('tax-profiles') {
-                    <tr><th>Tax Profile Code</th><th>Tax Profile Name</th><th>Tax Type</th><th>Tax %</th><th>Effective From</th><th>Effective To</th><th>Applicable On</th><th>Display Order</th><th>Status</th><th>Actions</th></tr>
+                    <tr><th>{{ t('rateInventory.taxProfileCode', 'Tax Profile Code') }}</th><th>{{ t('rateInventory.taxProfileName', 'Tax Profile Name') }}</th><th>{{ t('rateInventory.taxType', 'Tax Type') }}</th><th>{{ t('rateInventory.taxPercent', 'Tax %') }}</th><th>{{ t('rateInventory.effectiveFrom', 'Effective From') }}</th><th>{{ t('rateInventory.effectiveTo', 'Effective To') }}</th><th>{{ t('rateInventory.applicableOn', 'Applicable On') }}</th><th>{{ t('common.displayOrder', 'Display Order') }}</th><th>{{ t('common.status', 'Status') }}</th><th>{{ t('common.actions', 'Actions') }}</th></tr>
                   }
                   @case ('room-rate-calendar') {
-                    <tr><th>Hotel Name</th><th>Room Type</th><th>Rate Plan</th><th>From Date</th><th>To Date</th><th>Base Rate</th><th>Extra Adult</th><th>Extra Child</th><th>Extra Bed</th><th>Minimum Stay</th><th>Stop Sell</th><th>Status</th><th>Actions</th></tr>
+                    <tr><th>{{ t('master.hotelName', 'Hotel Name') }}</th><th>{{ t('master.roomType', 'Room Type') }}</th><th>{{ t('master.ratePlan', 'Rate Plan') }}</th><th>{{ t('common.fromDate', 'From Date') }}</th><th>{{ t('common.toDate', 'To Date') }}</th><th>{{ t('rateInventory.baseRate', 'Base Rate') }}</th><th>{{ t('rateInventory.extraAdult', 'Extra Adult') }}</th><th>{{ t('rateInventory.extraChild', 'Extra Child') }}</th><th>{{ t('rateInventory.extraBed', 'Extra Bed') }}</th><th>{{ t('rateInventory.minimumStay', 'Minimum Stay') }}</th><th>{{ t('master.stopSell', 'Stop Sell') }}</th><th>{{ t('common.status', 'Status') }}</th><th>{{ t('common.actions', 'Actions') }}</th></tr>
                   }
                   @case ('room-inventory-calendar') {
-                    <tr><th>Hotel Name</th><th>Room Type</th><th>Inventory Date</th><th>Total Rooms</th><th>Booked Rooms</th><th>Blocked Rooms</th><th>Available Rooms</th><th>Stop Sell</th><th>Status</th><th>Actions</th></tr>
+                    <tr><th>{{ t('master.hotelName', 'Hotel Name') }}</th><th>{{ t('master.roomType', 'Room Type') }}</th><th>{{ t('rateInventory.inventoryDate', 'Inventory Date') }}</th><th>{{ t('rateInventory.totalRooms', 'Total Rooms') }}</th><th>{{ t('rateInventory.bookedRooms', 'Booked Rooms') }}</th><th>{{ t('rateInventory.blockedRooms', 'Blocked Rooms') }}</th><th>{{ t('rateInventory.availableRooms', 'Available Rooms') }}</th><th>{{ t('master.stopSell', 'Stop Sell') }}</th><th>{{ t('common.status', 'Status') }}</th><th>{{ t('common.actions', 'Actions') }}</th></tr>
                   }
                 }
               </thead>
@@ -148,32 +149,32 @@ type RateInventoryRow = MealPlan | CancellationPolicy | RatePlan | TaxProfile | 
                   @switch (kind) {
                     @case ('meal-plans') {
                       <tr>
-                        <td>{{ asMealPlan(row).mealPlanCode }}</td><td>{{ asMealPlan(row).mealPlanName }}</td><td>{{ asMealPlan(row).displayOrder }}</td><td>{{ asMealPlan(row).status }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">Edit</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">Delete</button></td>
+                        <td>{{ asMealPlan(row).mealPlanCode }}</td><td>{{ asMealPlan(row).mealPlanName }}</td><td>{{ asMealPlan(row).displayOrder }}</td><td>{{ displayValue(asMealPlan(row).status) }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">{{ t('common.edit', 'Edit') }}</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">{{ t('common.delete', 'Delete') }}</button></td>
                       </tr>
                     }
                     @case ('cancellation-policies') {
                       <tr>
-                        <td>{{ asPolicy(row).policyCode }}</td><td>{{ asPolicy(row).policyName }}</td><td>{{ asPolicy(row).policyType }}</td><td>{{ asPolicy(row).freeCancellationBeforeHours }}</td><td>{{ asPolicy(row).cancellationChargeType }}</td><td>{{ asPolicy(row).cancellationChargeValue }}</td><td>{{ asPolicy(row).noShowChargeType }}</td><td>{{ asPolicy(row).noShowChargeValue }}</td><td>{{ yesNo(asPolicy(row).refundAllowed) }}</td><td>{{ asPolicy(row).status }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">Edit</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">Delete</button></td>
+                        <td>{{ asPolicy(row).policyCode }}</td><td>{{ asPolicy(row).policyName }}</td><td>{{ displayValue(asPolicy(row).policyType) }}</td><td>{{ asPolicy(row).freeCancellationBeforeHours }}</td><td>{{ displayValue(asPolicy(row).cancellationChargeType) }}</td><td>{{ asPolicy(row).cancellationChargeValue }}</td><td>{{ displayValue(asPolicy(row).noShowChargeType) }}</td><td>{{ asPolicy(row).noShowChargeValue }}</td><td>{{ yesNo(asPolicy(row).refundAllowed) }}</td><td>{{ displayValue(asPolicy(row).status) }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">{{ t('common.edit', 'Edit') }}</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">{{ t('common.delete', 'Delete') }}</button></td>
                       </tr>
                     }
                     @case ('rate-plans') {
                       <tr>
-                        <td>{{ asRatePlan(row).hotelName }}</td><td>{{ asRatePlan(row).ratePlanCode }}</td><td>{{ asRatePlan(row).ratePlanName }}</td><td>{{ asRatePlan(row).mealPlanName || '-' }}</td><td>{{ yesNo(asRatePlan(row).isRefundable) }}</td><td>{{ yesNo(asRatePlan(row).payAtHotelAllowed) }}</td><td>{{ yesNo(asRatePlan(row).onlinePaymentRequired) }}</td><td>{{ asRatePlan(row).cancellationPolicyName || '-' }}</td><td>{{ asRatePlan(row).status }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">Edit</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">Delete</button></td>
+                        <td>{{ asRatePlan(row).hotelName }}</td><td>{{ asRatePlan(row).ratePlanCode }}</td><td>{{ asRatePlan(row).ratePlanName }}</td><td>{{ asRatePlan(row).mealPlanName || '-' }}</td><td>{{ yesNo(asRatePlan(row).isRefundable) }}</td><td>{{ yesNo(asRatePlan(row).payAtHotelAllowed) }}</td><td>{{ yesNo(asRatePlan(row).onlinePaymentRequired) }}</td><td>{{ asRatePlan(row).cancellationPolicyName || '-' }}</td><td>{{ displayValue(asRatePlan(row).status) }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">{{ t('common.edit', 'Edit') }}</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">{{ t('common.delete', 'Delete') }}</button></td>
                       </tr>
                     }
                     @case ('tax-profiles') {
                       <tr>
-                        <td>{{ asTax(row).taxProfileCode }}</td><td>{{ asTax(row).taxProfileName }}</td><td>{{ asTax(row).taxType }}</td><td>{{ asTax(row).taxPercentage }}</td><td>{{ asTax(row).effectiveFrom }}</td><td>{{ asTax(row).effectiveTo || '-' }}</td><td>{{ asTax(row).applicableOn }}</td><td>{{ asTax(row).displayOrder }}</td><td>{{ asTax(row).status }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">Edit</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">Delete</button></td>
+                        <td>{{ asTax(row).taxProfileCode }}</td><td>{{ asTax(row).taxProfileName }}</td><td>{{ displayValue(asTax(row).taxType) }}</td><td>{{ asTax(row).taxPercentage }}</td><td>{{ asTax(row).effectiveFrom }}</td><td>{{ asTax(row).effectiveTo || '-' }}</td><td>{{ displayValue(asTax(row).applicableOn) }}</td><td>{{ asTax(row).displayOrder }}</td><td>{{ displayValue(asTax(row).status) }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">{{ t('common.edit', 'Edit') }}</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">{{ t('common.delete', 'Delete') }}</button></td>
                       </tr>
                     }
                     @case ('room-rate-calendar') {
                       <tr>
-                        <td>{{ asRateCalendar(row).hotelName }}</td><td>{{ asRateCalendar(row).roomTypeName }}</td><td>{{ asRateCalendar(row).ratePlanName }}</td><td>{{ asRateCalendar(row).fromDate }}</td><td>{{ asRateCalendar(row).toDate }}</td><td>{{ money(asRateCalendar(row).baseRate) }}</td><td>{{ money(asRateCalendar(row).extraAdultRate) }}</td><td>{{ money(asRateCalendar(row).extraChildRate) }}</td><td>{{ money(asRateCalendar(row).extraBedRate) }}</td><td>{{ asRateCalendar(row).minimumStayNights || '-' }}</td><td>{{ yesNo(asRateCalendar(row).stopSell) }}</td><td>{{ asRateCalendar(row).status }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">Edit</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">Delete</button></td>
+                        <td>{{ asRateCalendar(row).hotelName }}</td><td>{{ asRateCalendar(row).roomTypeName }}</td><td>{{ asRateCalendar(row).ratePlanName }}</td><td>{{ asRateCalendar(row).fromDate }}</td><td>{{ asRateCalendar(row).toDate }}</td><td>{{ money(asRateCalendar(row).baseRate) }}</td><td>{{ money(asRateCalendar(row).extraAdultRate) }}</td><td>{{ money(asRateCalendar(row).extraChildRate) }}</td><td>{{ money(asRateCalendar(row).extraBedRate) }}</td><td>{{ asRateCalendar(row).minimumStayNights || '-' }}</td><td>{{ yesNo(asRateCalendar(row).stopSell) }}</td><td>{{ displayValue(asRateCalendar(row).status) }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">{{ t('common.edit', 'Edit') }}</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">{{ t('common.delete', 'Delete') }}</button></td>
                       </tr>
                     }
                     @case ('room-inventory-calendar') {
                       <tr>
-                        <td>{{ asInventory(row).hotelName }}</td><td>{{ asInventory(row).roomTypeName }}</td><td>{{ asInventory(row).inventoryDate }}</td><td>{{ asInventory(row).totalRooms }}</td><td>{{ asInventory(row).bookedRooms }}</td><td>{{ asInventory(row).blockedRooms }}</td><td>{{ asInventory(row).availableRooms }}</td><td>{{ yesNo(asInventory(row).stopSell) }}</td><td>{{ asInventory(row).status }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">Edit</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">Delete</button></td>
+                        <td>{{ asInventory(row).hotelName }}</td><td>{{ asInventory(row).roomTypeName }}</td><td>{{ asInventory(row).inventoryDate }}</td><td>{{ asInventory(row).totalRooms }}</td><td>{{ asInventory(row).bookedRooms }}</td><td>{{ asInventory(row).blockedRooms }}</td><td>{{ asInventory(row).availableRooms }}</td><td>{{ yesNo(asInventory(row).stopSell) }}</td><td>{{ displayValue(asInventory(row).status) }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">{{ t('common.edit', 'Edit') }}</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">{{ t('common.delete', 'Delete') }}</button></td>
                       </tr>
                     }
                   }
@@ -188,89 +189,89 @@ type RateInventoryRow = MealPlan | CancellationPolicy | RatePlan | TaxProfile | 
       @if (dialogOpen) {
         <section class="amenity-modal-backdrop" role="presentation" (click)="closeDialog(true)">
           <section class="amenity-modal rate-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
-            <h3 class="amenity-modal-title">{{ editingRow ? 'Edit ' : 'Add ' }}{{ addLabel() }}</h3>
+            <h3 class="amenity-modal-title">{{ dialogTitle() }}</h3>
             <form class="amenity-dialog-form" #formRef="ngForm" (ngSubmit)="save()">
               <section class="amenity-modal-body rate-form-grid">
                 @switch (kind) {
                   @case ('meal-plans') {
-                    <label class="amenity-field"><span>Meal Plan Code <b>*</b></span><input class="amenity-input" required name="mealPlanCode" [(ngModel)]="draft.mealPlanCode" /></label>
-                    <label class="amenity-field"><span>Meal Plan Name <b>*</b></span><input class="amenity-input" required name="mealPlanName" [(ngModel)]="draft.mealPlanName" /></label>
-                    <label class="amenity-field span-2"><span>Description</span><textarea class="amenity-input" name="description" [(ngModel)]="draft.description"></textarea></label>
-                    <label class="amenity-field"><span>Display Order</span><input class="amenity-input" type="number" name="displayOrder" [(ngModel)]="draft.displayOrder" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.mealPlanCode', 'Meal Plan Code') }} <b>*</b></span><input class="amenity-input" required name="mealPlanCode" [(ngModel)]="draft.mealPlanCode" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.mealPlanName', 'Meal Plan Name') }} <b>*</b></span><input class="amenity-input" required name="mealPlanName" [(ngModel)]="draft.mealPlanName" /></label>
+                    <label class="amenity-field span-2"><span>{{ t('common.description', 'Description') }}</span><textarea class="amenity-input" name="description" [(ngModel)]="draft.description"></textarea></label>
+                    <label class="amenity-field"><span>{{ t('common.displayOrder', 'Display Order') }}</span><input class="amenity-input" type="number" name="displayOrder" [(ngModel)]="draft.displayOrder" /></label>
                     <ng-container *ngTemplateOutlet="statusField"></ng-container>
                   }
                   @case ('cancellation-policies') {
-                    <label class="amenity-field"><span>Policy Code <b>*</b></span><input class="amenity-input" required name="policyCode" [(ngModel)]="draft.policyCode" /></label>
-                    <label class="amenity-field"><span>Policy Name <b>*</b></span><input class="amenity-input" required name="policyName" [(ngModel)]="draft.policyName" /></label>
-                    <label class="amenity-field"><span>Policy Type <b>*</b></span><select class="amenity-select" name="policyType" [(ngModel)]="draft.policyType"><option>Cancellation</option><option>NoShow</option><option>Both</option></select></label>
-                    <label class="amenity-field"><span>Free Cancellation Before Hours</span><input class="amenity-input" type="number" min="0" name="freeCancellationBeforeHours" [(ngModel)]="draft.freeCancellationBeforeHours" /></label>
-                    <label class="amenity-field"><span>Cancellation Charge Type</span><select class="amenity-select" name="cancellationChargeType" [(ngModel)]="draft.cancellationChargeType"><option *ngFor="let value of chargeTypes">{{ value }}</option></select></label>
-                    <label class="amenity-field"><span>Cancellation Charge Value</span><input class="amenity-input" type="number" min="0" step="0.01" name="cancellationChargeValue" [(ngModel)]="draft.cancellationChargeValue" /></label>
-                    <label class="amenity-field"><span>No-show Charge Type</span><select class="amenity-select" name="noShowChargeType" [(ngModel)]="draft.noShowChargeType"><option *ngFor="let value of chargeTypes">{{ value }}</option></select></label>
-                    <label class="amenity-field"><span>No-show Charge Value</span><input class="amenity-input" type="number" min="0" step="0.01" name="noShowChargeValue" [(ngModel)]="draft.noShowChargeValue" /></label>
-                    <label class="amenity-field"><span>Refund Allowed</span><input type="checkbox" name="refundAllowed" [(ngModel)]="draft.refundAllowed" /></label>
-                    <label class="amenity-field"><span>Display Order</span><input class="amenity-input" type="number" name="displayOrder" [(ngModel)]="draft.displayOrder" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.policyCode', 'Policy Code') }} <b>*</b></span><input class="amenity-input" required name="policyCode" [(ngModel)]="draft.policyCode" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.policyName', 'Policy Name') }} <b>*</b></span><input class="amenity-input" required name="policyName" [(ngModel)]="draft.policyName" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.policyType', 'Policy Type') }} <b>*</b></span><select class="amenity-select" name="policyType" [(ngModel)]="draft.policyType"><option value="Cancellation">{{ displayValue('Cancellation') }}</option><option value="NoShow">{{ displayValue('NoShow') }}</option><option value="Both">{{ displayValue('Both') }}</option></select></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.freeCancellationBeforeHours', 'Free Cancellation Before Hours') }}</span><input class="amenity-input" type="number" min="0" name="freeCancellationBeforeHours" [(ngModel)]="draft.freeCancellationBeforeHours" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.cancellationChargeType', 'Cancellation Charge Type') }}</span><select class="amenity-select" name="cancellationChargeType" [(ngModel)]="draft.cancellationChargeType"><option *ngFor="let value of chargeTypes" [value]="value">{{ displayValue(value) }}</option></select></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.cancellationChargeValue', 'Cancellation Charge Value') }}</span><input class="amenity-input" type="number" min="0" step="0.01" name="cancellationChargeValue" [(ngModel)]="draft.cancellationChargeValue" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.noShowChargeType', 'No-show Charge Type') }}</span><select class="amenity-select" name="noShowChargeType" [(ngModel)]="draft.noShowChargeType"><option *ngFor="let value of chargeTypes" [value]="value">{{ displayValue(value) }}</option></select></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.noShowChargeValue', 'No-show Charge Value') }}</span><input class="amenity-input" type="number" min="0" step="0.01" name="noShowChargeValue" [(ngModel)]="draft.noShowChargeValue" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.refundAllowed', 'Refund Allowed') }}</span><input type="checkbox" name="refundAllowed" [(ngModel)]="draft.refundAllowed" /></label>
+                    <label class="amenity-field"><span>{{ t('common.displayOrder', 'Display Order') }}</span><input class="amenity-input" type="number" name="displayOrder" [(ngModel)]="draft.displayOrder" /></label>
                     <ng-container *ngTemplateOutlet="statusField"></ng-container>
-                    <label class="amenity-field span-2"><span>Description</span><textarea class="amenity-input" name="description" [(ngModel)]="draft.description"></textarea></label>
+                    <label class="amenity-field span-2"><span>{{ t('common.description', 'Description') }}</span><textarea class="amenity-input" name="description" [(ngModel)]="draft.description"></textarea></label>
                   }
                   @case ('rate-plans') {
                     <ng-container *ngTemplateOutlet="hotelField"></ng-container>
-                    <label class="amenity-field"><span>Rate Plan Code <b>*</b></span><input class="amenity-input" required name="ratePlanCode" [(ngModel)]="draft.ratePlanCode" /></label>
-                    <label class="amenity-field"><span>Rate Plan Name <b>*</b></span><input class="amenity-input" required name="ratePlanName" [(ngModel)]="draft.ratePlanName" /></label>
-                    <label class="amenity-field"><span>Meal Plan</span><select class="amenity-select" name="mealPlanId" [(ngModel)]="draft.mealPlanId"><option [ngValue]="null">Select Meal Plan</option><option *ngFor="let item of mealPlans" [ngValue]="numberId(item.id)">{{ item.name }}</option></select></label>
-                    <label class="amenity-field"><span>Cancellation Policy</span><select class="amenity-select" name="cancellationPolicyId" [(ngModel)]="draft.cancellationPolicyId"><option [ngValue]="null">Select Policy</option><option *ngFor="let item of cancellationPolicies" [ngValue]="numberId(item.id)">{{ item.name }}</option></select></label>
-                    <label class="amenity-field"><span>No-show Policy</span><select class="amenity-select" name="noShowPolicyId" [(ngModel)]="draft.noShowPolicyId"><option [ngValue]="null">Select Policy</option><option *ngFor="let item of noShowPolicies" [ngValue]="numberId(item.id)">{{ item.name }}</option></select></label>
-                    <label class="amenity-field"><span>Refundable</span><input type="checkbox" name="isRefundable" [(ngModel)]="draft.isRefundable" /></label>
-                    <label class="amenity-field"><span>Pay at Hotel Allowed</span><input type="checkbox" name="payAtHotelAllowed" [(ngModel)]="draft.payAtHotelAllowed" /></label>
-                    <label class="amenity-field"><span>Online Payment Required</span><input type="checkbox" name="onlinePaymentRequired" [(ngModel)]="draft.onlinePaymentRequired" /></label>
-                    <label class="amenity-field"><span>Minimum Stay Nights</span><input class="amenity-input" type="number" min="1" name="minimumStayNights" [(ngModel)]="draft.minimumStayNights" /></label>
-                    <label class="amenity-field"><span>Maximum Stay Nights</span><input class="amenity-input" type="number" min="1" name="maximumStayNights" [(ngModel)]="draft.maximumStayNights" /></label>
-                    <label class="amenity-field"><span>Display Order</span><input class="amenity-input" type="number" name="displayOrder" [(ngModel)]="draft.displayOrder" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.ratePlanCode', 'Rate Plan Code') }} <b>*</b></span><input class="amenity-input" required name="ratePlanCode" [(ngModel)]="draft.ratePlanCode" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.ratePlanName', 'Rate Plan Name') }} <b>*</b></span><input class="amenity-input" required name="ratePlanName" [(ngModel)]="draft.ratePlanName" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.mealPlan', 'Meal Plan') }}</span><select class="amenity-select" name="mealPlanId" [(ngModel)]="draft.mealPlanId"><option [ngValue]="null">{{ t('rateInventory.selectMealPlan', 'Select Meal Plan') }}</option><option *ngFor="let item of mealPlans" [ngValue]="numberId(item.id)">{{ item.name }}</option></select></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.cancellationPolicy', 'Cancellation Policy') }}</span><select class="amenity-select" name="cancellationPolicyId" [(ngModel)]="draft.cancellationPolicyId"><option [ngValue]="null">{{ t('rateInventory.selectPolicy', 'Select Policy') }}</option><option *ngFor="let item of cancellationPolicies" [ngValue]="numberId(item.id)">{{ item.name }}</option></select></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.noShowPolicy', 'No-show Policy') }}</span><select class="amenity-select" name="noShowPolicyId" [(ngModel)]="draft.noShowPolicyId"><option [ngValue]="null">{{ t('rateInventory.selectPolicy', 'Select Policy') }}</option><option *ngFor="let item of noShowPolicies" [ngValue]="numberId(item.id)">{{ item.name }}</option></select></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.refundable', 'Refundable') }}</span><input type="checkbox" name="isRefundable" [(ngModel)]="draft.isRefundable" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.payAtHotelAllowed', 'Pay at Hotel Allowed') }}</span><input type="checkbox" name="payAtHotelAllowed" [(ngModel)]="draft.payAtHotelAllowed" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.onlinePaymentRequired', 'Online Payment Required') }}</span><input type="checkbox" name="onlinePaymentRequired" [(ngModel)]="draft.onlinePaymentRequired" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.minimumStayNights', 'Minimum Stay Nights') }}</span><input class="amenity-input" type="number" min="1" name="minimumStayNights" [(ngModel)]="draft.minimumStayNights" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.maximumStayNights', 'Maximum Stay Nights') }}</span><input class="amenity-input" type="number" min="1" name="maximumStayNights" [(ngModel)]="draft.maximumStayNights" /></label>
+                    <label class="amenity-field"><span>{{ t('common.displayOrder', 'Display Order') }}</span><input class="amenity-input" type="number" name="displayOrder" [(ngModel)]="draft.displayOrder" /></label>
                     <ng-container *ngTemplateOutlet="statusField"></ng-container>
-                    <label class="amenity-field span-2"><span>Description</span><textarea class="amenity-input" name="description" [(ngModel)]="draft.description"></textarea></label>
+                    <label class="amenity-field span-2"><span>{{ t('common.description', 'Description') }}</span><textarea class="amenity-input" name="description" [(ngModel)]="draft.description"></textarea></label>
                   }
                   @case ('tax-profiles') {
-                    <label class="amenity-field"><span>Tax Profile Code <b>*</b></span><input class="amenity-input" required name="taxProfileCode" [(ngModel)]="draft.taxProfileCode" /></label>
-                    <label class="amenity-field"><span>Tax Profile Name <b>*</b></span><input class="amenity-input" required name="taxProfileName" [(ngModel)]="draft.taxProfileName" /></label>
-                    <label class="amenity-field"><span>Tax Type <b>*</b></span><select class="amenity-select" name="taxType" [(ngModel)]="draft.taxType"><option *ngFor="let value of taxTypes">{{ value }}</option></select></label>
-                    <label class="amenity-field"><span>Tax Percentage <b>*</b></span><input class="amenity-input" required type="number" min="0" step="0.0001" name="taxPercentage" [(ngModel)]="draft.taxPercentage" /></label>
-                    <label class="amenity-field"><span>Effective From <b>*</b></span><input class="amenity-input" required type="date" name="effectiveFrom" [(ngModel)]="draft.effectiveFrom" /></label>
-                    <label class="amenity-field"><span>Effective To</span><input class="amenity-input" type="date" name="effectiveTo" [(ngModel)]="draft.effectiveTo" /></label>
-                    <label class="amenity-field"><span>Applicable On <b>*</b></span><select class="amenity-select" name="applicableOn" [(ngModel)]="draft.applicableOn"><option *ngFor="let value of applicableOnValues">{{ value }}</option></select></label>
-                    <label class="amenity-field"><span>Display Order</span><input class="amenity-input" type="number" name="displayOrder" [(ngModel)]="draft.displayOrder" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.taxProfileCode', 'Tax Profile Code') }} <b>*</b></span><input class="amenity-input" required name="taxProfileCode" [(ngModel)]="draft.taxProfileCode" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.taxProfileName', 'Tax Profile Name') }} <b>*</b></span><input class="amenity-input" required name="taxProfileName" [(ngModel)]="draft.taxProfileName" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.taxType', 'Tax Type') }} <b>*</b></span><select class="amenity-select" name="taxType" [(ngModel)]="draft.taxType"><option *ngFor="let value of taxTypes" [value]="value">{{ displayValue(value) }}</option></select></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.taxPercentage', 'Tax Percentage') }} <b>*</b></span><input class="amenity-input" required type="number" min="0" step="0.0001" name="taxPercentage" [(ngModel)]="draft.taxPercentage" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.effectiveFrom', 'Effective From') }} <b>*</b></span><input class="amenity-input" required type="date" name="effectiveFrom" [(ngModel)]="draft.effectiveFrom" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.effectiveTo', 'Effective To') }}</span><input class="amenity-input" type="date" name="effectiveTo" [(ngModel)]="draft.effectiveTo" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.applicableOn', 'Applicable On') }} <b>*</b></span><select class="amenity-select" name="applicableOn" [(ngModel)]="draft.applicableOn"><option *ngFor="let value of applicableOnValues" [value]="value">{{ displayValue(value) }}</option></select></label>
+                    <label class="amenity-field"><span>{{ t('common.displayOrder', 'Display Order') }}</span><input class="amenity-input" type="number" name="displayOrder" [(ngModel)]="draft.displayOrder" /></label>
                     <ng-container *ngTemplateOutlet="statusField"></ng-container>
                   }
                   @case ('room-rate-calendar') {
                     <ng-container *ngTemplateOutlet="hotelField"></ng-container>
                     <ng-container *ngTemplateOutlet="roomTypeField"></ng-container>
-                    <label class="amenity-field"><span>Rate Plan <b>*</b></span><select class="amenity-select" required name="ratePlanId" [(ngModel)]="draft.ratePlanId"><option value="">Select Rate Plan</option><option *ngFor="let item of filteredDraftRatePlans()" [value]="item.id">{{ item.name }}</option></select></label>
+                    <label class="amenity-field"><span>{{ t('master.ratePlan', 'Rate Plan') }} <b>*</b></span><select class="amenity-select" required name="ratePlanId" [(ngModel)]="draft.ratePlanId"><option value="">{{ t('master.selectRatePlan', 'Select Rate Plan') }}</option><option *ngFor="let item of filteredDraftRatePlans()" [value]="item.id">{{ item.name }}</option></select></label>
                     <ng-container *ngTemplateOutlet="dateRangeFields"></ng-container>
-                    <label class="amenity-field"><span>Base Rate <b>*</b></span><input class="amenity-input" required type="number" min="0" step="0.01" name="baseRate" [(ngModel)]="draft.baseRate" /></label>
-                    <label class="amenity-field"><span>Extra Adult Rate</span><input class="amenity-input" type="number" min="0" step="0.01" name="extraAdultRate" [(ngModel)]="draft.extraAdultRate" /></label>
-                    <label class="amenity-field"><span>Extra Child Rate</span><input class="amenity-input" type="number" min="0" step="0.01" name="extraChildRate" [(ngModel)]="draft.extraChildRate" /></label>
-                    <label class="amenity-field"><span>Extra Bed Rate</span><input class="amenity-input" type="number" min="0" step="0.01" name="extraBedRate" [(ngModel)]="draft.extraBedRate" /></label>
-                    <label class="amenity-field"><span>Minimum Stay Nights</span><input class="amenity-input" type="number" min="1" name="minimumStayNights" [(ngModel)]="draft.minimumStayNights" /></label>
-                    <label class="amenity-field"><span>Maximum Stay Nights</span><input class="amenity-input" type="number" min="1" name="maximumStayNights" [(ngModel)]="draft.maximumStayNights" /></label>
-                    <label class="amenity-field"><span>Stop Sell</span><input type="checkbox" name="stopSell" [(ngModel)]="draft.stopSell" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.baseRate', 'Base Rate') }} <b>*</b></span><input class="amenity-input" required type="number" min="0" step="0.01" name="baseRate" [(ngModel)]="draft.baseRate" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.extraAdultRate', 'Extra Adult Rate') }}</span><input class="amenity-input" type="number" min="0" step="0.01" name="extraAdultRate" [(ngModel)]="draft.extraAdultRate" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.extraChildRate', 'Extra Child Rate') }}</span><input class="amenity-input" type="number" min="0" step="0.01" name="extraChildRate" [(ngModel)]="draft.extraChildRate" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.extraBedRate', 'Extra Bed Rate') }}</span><input class="amenity-input" type="number" min="0" step="0.01" name="extraBedRate" [(ngModel)]="draft.extraBedRate" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.minimumStayNights', 'Minimum Stay Nights') }}</span><input class="amenity-input" type="number" min="1" name="minimumStayNights" [(ngModel)]="draft.minimumStayNights" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.maximumStayNights', 'Maximum Stay Nights') }}</span><input class="amenity-input" type="number" min="1" name="maximumStayNights" [(ngModel)]="draft.maximumStayNights" /></label>
+                    <label class="amenity-field"><span>{{ t('master.stopSell', 'Stop Sell') }}</span><input type="checkbox" name="stopSell" [(ngModel)]="draft.stopSell" /></label>
                     <ng-container *ngTemplateOutlet="statusField"></ng-container>
                   }
                   @case ('room-inventory-calendar') {
                     <ng-container *ngTemplateOutlet="hotelField"></ng-container>
                     <ng-container *ngTemplateOutlet="roomTypeField"></ng-container>
                     <ng-container *ngTemplateOutlet="dateRangeFields"></ng-container>
-                    <label class="amenity-field"><span>Total Rooms <b>*</b></span><input class="amenity-input" required type="number" min="0" name="totalRooms" [(ngModel)]="draft.totalRooms" /></label>
-                    <label class="amenity-field"><span>Booked Rooms</span><input class="amenity-input" type="number" name="bookedRooms" [(ngModel)]="draft.bookedRooms" [readonly]="!!editingRow" /></label>
-                    <label class="amenity-field"><span>Blocked Rooms</span><input class="amenity-input" type="number" min="0" name="blockedRooms" [(ngModel)]="draft.blockedRooms" /></label>
-                    <label class="amenity-field"><span>Available Rooms</span><input class="amenity-input" type="number" [value]="availableDraftRooms()" readonly /></label>
-                    <label class="amenity-field"><span>Stop Sell</span><input type="checkbox" name="stopSell" [(ngModel)]="draft.stopSell" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.totalRooms', 'Total Rooms') }} <b>*</b></span><input class="amenity-input" required type="number" min="0" name="totalRooms" [(ngModel)]="draft.totalRooms" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.bookedRooms', 'Booked Rooms') }}</span><input class="amenity-input" type="number" name="bookedRooms" [(ngModel)]="draft.bookedRooms" [readonly]="!!editingRow" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.blockedRooms', 'Blocked Rooms') }}</span><input class="amenity-input" type="number" min="0" name="blockedRooms" [(ngModel)]="draft.blockedRooms" /></label>
+                    <label class="amenity-field"><span>{{ t('rateInventory.availableRooms', 'Available Rooms') }}</span><input class="amenity-input" type="number" [value]="availableDraftRooms()" readonly /></label>
+                    <label class="amenity-field"><span>{{ t('master.stopSell', 'Stop Sell') }}</span><input type="checkbox" name="stopSell" [(ngModel)]="draft.stopSell" /></label>
                     <ng-container *ngTemplateOutlet="statusField"></ng-container>
-                    <label class="amenity-field span-2"><span>Remarks</span><textarea class="amenity-input" name="remarks" [(ngModel)]="draft.remarks"></textarea></label>
+                    <label class="amenity-field span-2"><span>{{ t('master.remarks', 'Remarks') }}</span><textarea class="amenity-input" name="remarks" [(ngModel)]="draft.remarks"></textarea></label>
                   }
                 }
               </section>
               <footer class="amenity-modal-actions">
-                <button class="amenity-cancel-button" type="button" (click)="closeDialog(!!formRef.dirty)">Cancel</button>
-                <button class="amenity-primary-button" type="submit">Save</button>
+                <button class="amenity-cancel-button" type="button" (click)="closeDialog(!!formRef.dirty)">{{ t('common.cancel', 'Cancel') }}</button>
+                <button class="amenity-primary-button" type="submit">{{ t('common.save', 'Save') }}</button>
               </footer>
             </form>
           </section>
@@ -278,17 +279,17 @@ type RateInventoryRow = MealPlan | CancellationPolicy | RatePlan | TaxProfile | 
       }
 
       <ng-template #statusField>
-        <label class="amenity-field"><span>Status <b>*</b></span><select class="amenity-select" required name="status" [(ngModel)]="draft.status"><option>Active</option><option>Inactive</option></select></label>
+        <label class="amenity-field"><span>{{ t('common.status', 'Status') }} <b>*</b></span><select class="amenity-select" required name="status" [(ngModel)]="draft.status"><option value="Active">{{ displayValue('Active') }}</option><option value="Inactive">{{ displayValue('Inactive') }}</option></select></label>
       </ng-template>
       <ng-template #hotelField>
-        <label class="amenity-field"><span>Hotel <b>*</b></span><select class="amenity-select" required name="hotelId" [(ngModel)]="draft.hotelId" (ngModelChange)="draftHotelChanged()"><option value="">Select Hotel</option><option *ngFor="let hotel of hotels" [value]="hotel.id">{{ hotel.name }}</option></select></label>
+        <label class="amenity-field"><span>{{ t('master.hotel', 'Hotel') }} <b>*</b></span><select class="amenity-select" required name="hotelId" [(ngModel)]="draft.hotelId" (ngModelChange)="draftHotelChanged()"><option value="">{{ t('master.selectHotel', 'Select Hotel') }}</option><option *ngFor="let hotel of hotels" [value]="hotel.id">{{ hotel.name }}</option></select></label>
       </ng-template>
       <ng-template #roomTypeField>
-        <label class="amenity-field"><span>Room Type <b>*</b></span><select class="amenity-select" required name="roomTypeId" [(ngModel)]="draft.roomTypeId"><option value="">Select Room Type</option><option *ngFor="let item of filteredDraftRoomTypes()" [value]="item.id">{{ item.name }}</option></select></label>
+        <label class="amenity-field"><span>{{ t('master.roomType', 'Room Type') }} <b>*</b></span><select class="amenity-select" required name="roomTypeId" [(ngModel)]="draft.roomTypeId"><option value="">{{ t('master.selectRoomType', 'Select Room Type') }}</option><option *ngFor="let item of filteredDraftRoomTypes()" [value]="item.id">{{ item.name }}</option></select></label>
       </ng-template>
       <ng-template #dateRangeFields>
-        <label class="amenity-field"><span>From Date <b>*</b></span><input class="amenity-input" required type="date" name="fromDate" [(ngModel)]="draft.fromDate" /></label>
-        <label class="amenity-field"><span>To Date <b>*</b></span><input class="amenity-input" required type="date" name="toDate" [(ngModel)]="draft.toDate" [readonly]="!!editingRow" /></label>
+        <label class="amenity-field"><span>{{ t('common.fromDate', 'From Date') }} <b>*</b></span><input class="amenity-input" required type="date" name="fromDate" [(ngModel)]="draft.fromDate" /></label>
+        <label class="amenity-field"><span>{{ t('common.toDate', 'To Date') }} <b>*</b></span><input class="amenity-input" required type="date" name="toDate" [(ngModel)]="draft.toDate" [readonly]="!!editingRow" /></label>
       </ng-template>
     </section>
   `,
@@ -334,6 +335,7 @@ export class RateInventoryPageComponent implements OnInit {
   private readonly api = inject(RateInventoryService);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translations = inject(TranslationService);
 
   readonly chargeTypes = ['None', 'FixedAmount', 'Percentage', 'OneNight', 'FullAmount', 'AdvanceAmount'];
   readonly taxTypes = ['GST', 'VAT', 'SalesTax', 'ServiceTax', 'CityTax', 'TourismTax', 'Other'];
@@ -395,7 +397,7 @@ export class RateInventoryPageComponent implements OnInit {
         this.loading = false;
       },
       error: () => {
-        this.error = 'Could not load rate and inventory records.';
+        this.error = this.t('rateInventory.loadError', 'Could not load rate and inventory records.');
         this.loading = false;
       },
     });
@@ -443,7 +445,7 @@ export class RateInventoryPageComponent implements OnInit {
   }
 
   closeDialog(dirty = false) {
-    if (dirty && !window.confirm('Discard unsaved changes?')) return;
+    if (dirty && !window.confirm(this.t('common.discardUnsavedChanges', 'Discard unsaved changes?'))) return;
     this.dialogOpen = false;
     this.editingRow = null;
     this.draft = {};
@@ -457,18 +459,18 @@ export class RateInventoryPageComponent implements OnInit {
         this.loadLookups();
         this.load();
       },
-      error: (error: { error?: { message?: string } }) => window.alert(error.error?.message ?? 'Save failed. Please verify required fields.'),
+      error: (error: { error?: { message?: string } }) => window.alert(error.error?.message ?? this.t('common.saveFailedVerifyFields', 'Save failed. Please verify required fields.')),
     });
   }
 
   remove(row: RateInventoryRow) {
-    if (!window.confirm(`Delete ${this.rowName(row)}?`)) return;
+    if (!window.confirm(this.t('common.deleteConfirm', 'Delete {name}?', { name: this.rowName(row) }))) return;
     this.deleteRequest(row).subscribe({
       next: () => {
         this.loadLookups();
         this.load();
       },
-      error: (error: { error?: { message?: string } }) => window.alert(error.error?.message ?? 'Delete failed.'),
+      error: (error: { error?: { message?: string } }) => window.alert(error.error?.message ?? this.t('common.deleteFailed', 'Delete failed.')),
     });
   }
 
@@ -509,24 +511,40 @@ export class RateInventoryPageComponent implements OnInit {
   }
 
   searchPlaceholder() {
-    return this.isCalendar() ? 'Search records' : `Search ${this.addLabel().toLowerCase()}`;
+    return this.isCalendar()
+      ? this.t('master.searchRecords', 'Search records')
+      : this.t('master.searchEntity', 'Search {name}', { name: this.addLabel() });
   }
 
   addLabel() {
     switch (this.kind) {
       case 'meal-plans':
-        return 'Meal Plan';
+        return this.t('rateInventory.mealPlan', 'Meal Plan');
       case 'cancellation-policies':
-        return 'Policy';
+        return this.t('rateInventory.policy', 'Policy');
       case 'rate-plans':
-        return 'Rate Plan';
+        return this.t('master.ratePlan', 'Rate Plan');
       case 'tax-profiles':
-        return 'Tax Profile';
+        return this.t('rateInventory.taxProfile', 'Tax Profile');
       case 'room-rate-calendar':
-        return 'Room Rate';
+        return this.t('rateInventory.roomRate', 'Room Rate');
       case 'room-inventory-calendar':
-        return 'Room Inventory';
+        return this.t('rateInventory.roomInventory', 'Room Inventory');
     }
+  }
+
+  addButtonLabel() {
+    return this.t('common.addEntity', 'Add {name}', { name: this.addLabel() });
+  }
+
+  dialogTitle() {
+    return this.editingRow
+      ? this.t('common.editEntity', 'Edit {name}', { name: this.addLabel() })
+      : this.t('common.addEntity', 'Add {name}', { name: this.addLabel() });
+  }
+
+  emptyTitle() {
+    return this.t('master.emptyTitle', 'No {name} records found', { name: this.addLabel() });
   }
 
   rowId(row: RateInventoryRow) {
@@ -551,7 +569,17 @@ export class RateInventoryPageComponent implements OnInit {
   }
 
   yesNo(value: boolean) {
-    return value ? 'Yes' : 'No';
+    return value ? this.t('common.yes', 'Yes') : this.t('common.no', 'No');
+  }
+
+  displayValue(value: string | null | undefined) {
+    if (!value) return '-';
+    const key = `master.value.${this.valueKey(value)}`;
+    return this.t(key, value);
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 
   money(value: number) {
@@ -782,5 +810,12 @@ export class RateInventoryPageComponent implements OnInit {
     this.page = 1;
     this.totalCount = 0;
     this.rows = [];
+  }
+
+  private valueKey(value: string) {
+    return String(value)
+      .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+      .replace(/[\s_/]+/g, '-')
+      .toLowerCase();
   }
 }

@@ -32,7 +32,7 @@ describe('RoomDetailsComponent', () => {
           useValue: {
             getDefaultSearch: () => ({ destination: 'Mumbai', checkIn: '2026-06-01', checkOut: '2026-06-03', guests: 2, rooms: 1, promoCode: '' }),
             getRoom: () => of(roomMock()),
-            createDraft: vi.fn(() => ({ hotelId: 'hotel-1', hotelName: 'Sun-N-Sand', roomTypeId: 'deluxe-room', roomTypeName: 'Deluxe Room', checkIn: '2026-06-01', checkOut: '2026-06-04', guestCount: 2, basePricePerNight: 9800 })),
+            createDraft: vi.fn(() => ({ hotelId: 'hotel-1', hotelName: 'Sai Dwarka Ashirwad', roomTypeId: 'deluxe-room', roomTypeName: 'Deluxe Room', checkIn: '2026-06-01', checkOut: '2026-06-04', guestCount: 2, basePricePerNight: 9800 })),
             calculatePrice: vi.fn(() => ({ baseAmount: 29400, taxAmount: 5292, serviceFee: 900, totalAmount: 35592 })),
           },
         },
