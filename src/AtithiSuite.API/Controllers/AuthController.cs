@@ -1,5 +1,7 @@
 using AtithiSuite.Application.DTOs.Auth;
+using AtithiSuite.Application.DTOs.IdentityAccess;
 using AtithiSuite.Application.Services;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -32,6 +34,7 @@ public class AuthController : ControllerBase
     [EnableRateLimiting("LoginPolicy")]
     public async Task<IActionResult> Login([FromBody] LoginRequest request)
     {
+        ApplyMetadata(request);
         var result = await _auth.LoginAsync(request);
         if (result is null) return Unauthorized(new { error = "Invalid credentials." });
 
@@ -43,7 +46,9 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> Refresh()
     {
         var token  = Request.Cookies[CookieName];
-        var result = await _auth.RefreshAsync(token);
+        var context = new LoginRequest();
+        ApplyMetadata(context);
+        var result = await _auth.RefreshAsync(token, context);
         if (result is null) return Unauthorized(new { error = "Invalid or expired refresh token." });
 
         SetRefreshCookie(result.RefreshToken);
@@ -60,6 +65,40 @@ public class AuthController : ControllerBase
         return NoContent();
     }
 
+    [Authorize]
+    [HttpGet("me")]
+    public async Task<IActionResult> Me()
+    {
+        var me = await _auth.GetMeAsync(CurrentUserId());
+        return me is null ? Unauthorized() : Ok(new { user = me, me.Roles, me.Permissions, me.Hotels, me.Menus });
+    }
+
+    [HttpPost("forgot-password")]
+    [EnableRateLimiting("LoginPolicy")]
+    public async Task<IActionResult> ForgotPassword([FromBody] PasswordResetRequestDto request)
+    {
+        request.SetRequestMetadata(ClientIp(), Request.Headers.UserAgent.ToString());
+        return Ok(await _auth.RequestPasswordResetAsync(request));
+    }
+
+    [HttpPost("reset-password")]
+    [EnableRateLimiting("LoginPolicy")]
+    public async Task<IActionResult> ResetPassword([FromBody] PasswordResetConfirmRequest request)
+    {
+        return await _auth.ResetPasswordAsync(request)
+            ? NoContent()
+            : BadRequest(new { error = "Invalid reset token or password policy violation." });
+    }
+
+    [Authorize]
+    [HttpPost("change-password")]
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request)
+    {
+        return await _auth.ChangePasswordAsync(CurrentUserId(), request)
+            ? NoContent()
+            : BadRequest(new { error = "Invalid current password or password policy violation." });
+    }
+
     private void SetRefreshCookie(string token)
     {
         var opts = new CookieOptions
@@ -70,5 +109,16 @@ public class AuthController : ControllerBase
             Expires   = DateTimeOffset.UtcNow.AddDays(7)
         };
         Response.Cookies.Append(CookieName, token, opts);
+    }
+
+    private void ApplyMetadata(LoginRequest request) =>
+        request.SetRequestMetadata(ClientIp(), Request.Headers.UserAgent.ToString());
+
+    private string? ClientIp() => HttpContext.Connection.RemoteIpAddress?.ToString();
+
+    private Guid CurrentUserId()
+    {
+        var value = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        return Guid.TryParse(value, out var userId) ? userId : Guid.Empty;
     }
 }

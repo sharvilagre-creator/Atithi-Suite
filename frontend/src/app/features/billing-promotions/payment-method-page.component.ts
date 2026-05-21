@@ -5,6 +5,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import type { Observable } from 'rxjs';
 import type { PaymentMethodMaster, UpsertPaymentMethodRequest } from '../../core/models/billing-promotions.model';
 import { BillingPromotionsService } from '../../core/services/billing-promotions.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
@@ -16,41 +17,41 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
     <section class="amenity-panel">
       <header class="amenity-panel-toolbar billing-toolbar">
         <label class="amenity-toolbar-field">
-          <input class="amenity-input" type="search" [(ngModel)]="search" placeholder="Search code or name" (keyup.enter)="applySearch()" />
+          <input class="amenity-input" type="search" [(ngModel)]="search" [placeholder]="t('master.searchCodeOrName', 'Search code or name')" (keyup.enter)="applySearch()" />
         </label>
         <label class="amenity-toolbar-field">
-          <span>Status</span>
+          <span>{{ t('common.status', 'Status') }}</span>
           <select [(ngModel)]="status">
-            <option value="">All Status</option>
-            <option value="Active">Active</option>
-            <option value="Inactive">Inactive</option>
+            <option value="">{{ t('master.allStatus', 'All Status') }}</option>
+            <option value="Active">{{ displayValue('Active') }}</option>
+            <option value="Inactive">{{ displayValue('Inactive') }}</option>
           </select>
         </label>
         <section class="toolbar-actions">
-          <button class="amenity-primary-button" type="button" (click)="load()">Search</button>
-          <button class="amenity-primary-button" type="button" (click)="openDialog()">Add Payment Method</button>
+          <button class="amenity-primary-button" type="button" (click)="load()">{{ t('common.search', 'Search') }}</button>
+          <button class="amenity-primary-button" type="button" (click)="openDialog()">{{ t('billingPromotions.addPaymentMethod', 'Add Payment Method') }}</button>
         </section>
       </header>
 
       @if (loading) {
-        <section class="amenity-loading"><span class="amenity-spinner" aria-label="Loading payment methods"></span></section>
+        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="t('billingPromotions.loadingPaymentMethods', 'Loading payment methods')"></span></section>
       } @else if (error) {
-        <app-amenity-empty-state title="Unable to load payment methods" [message]="error" />
+        <app-amenity-empty-state [title]="t('billingPromotions.unableToLoadPaymentMethods', 'Unable to load payment methods')" [message]="error" />
       } @else if (rows.length === 0) {
-        <app-amenity-empty-state title="No payment methods found" message="Add a payment method or adjust the filters." />
+        <app-amenity-empty-state [title]="t('billingPromotions.noPaymentMethodsFound', 'No payment methods found')" [message]="t('billingPromotions.emptyPaymentMethods', 'Add a payment method or adjust the filters.')" />
       } @else {
         <section class="amenity-table-wrap">
           <section class="amenity-table-scroll">
             <table class="amenity-grid room-setup-grid billing-grid">
               <thead>
                 <tr>
-                  <th>Payment Method Code</th>
-                  <th>Payment Method Name</th>
-                  <th>Requires Reference</th>
-                  <th>Online</th>
-                  <th>Display Order</th>
-                  <th>Status</th>
-                  <th>Actions</th>
+                  <th>{{ t('billingPromotions.paymentMethodCode', 'Payment Method Code') }}</th>
+                  <th>{{ t('billingPromotions.paymentMethodName', 'Payment Method Name') }}</th>
+                  <th>{{ t('billingPromotions.requiresReference', 'Requires Reference') }}</th>
+                  <th>{{ t('billingPromotions.online', 'Online') }}</th>
+                  <th>{{ t('common.displayOrder', 'Display Order') }}</th>
+                  <th>{{ t('common.status', 'Status') }}</th>
+                  <th>{{ t('common.actions', 'Actions') }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -60,10 +61,10 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
                   <td>{{ yesNo(row.requiresReferenceNumber) }}</td>
                   <td>{{ yesNo(row.isOnline) }}</td>
                   <td>{{ row.displayOrder }}</td>
-                  <td>{{ row.status }}</td>
+                  <td>{{ displayValue(row.status) }}</td>
                   <td class="amenity-actions">
-                    <button class="amenity-row-action" type="button" (click)="edit(row)">Edit</button>
-                    <button class="amenity-row-action warn" type="button" (click)="remove(row)">Delete</button>
+                    <button class="amenity-row-action" type="button" (click)="edit(row)">{{ t('common.edit', 'Edit') }}</button>
+                    <button class="amenity-row-action warn" type="button" (click)="remove(row)">{{ t('common.delete', 'Delete') }}</button>
                   </td>
                 </tr>
               </tbody>
@@ -76,20 +77,20 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
       @if (dialogOpen) {
         <section class="amenity-modal-backdrop" role="presentation" (click)="closeDialog(true)">
           <section class="amenity-modal billing-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
-            <h3 class="amenity-modal-title">{{ editingRow ? 'Edit' : 'Add' }} Payment Method</h3>
+            <h3 class="amenity-modal-title">{{ editingRow ? t('billingPromotions.editPaymentMethod', 'Edit Payment Method') : t('billingPromotions.addPaymentMethod', 'Add Payment Method') }}</h3>
             <form class="amenity-dialog-form" #formRef="ngForm" (ngSubmit)="save()">
               <section class="amenity-modal-body billing-form-grid">
-                <label class="amenity-field"><span>Payment Method Code <b>*</b></span><input class="amenity-input" required maxlength="30" name="paymentMethodCode" [(ngModel)]="draft.paymentMethodCode" /><small *ngIf="fieldError('paymentMethodCode')">{{ fieldError('paymentMethodCode') }}</small></label>
-                <label class="amenity-field"><span>Payment Method Name <b>*</b></span><input class="amenity-input" required maxlength="100" name="paymentMethodName" [(ngModel)]="draft.paymentMethodName" /><small *ngIf="fieldError('paymentMethodName')">{{ fieldError('paymentMethodName') }}</small></label>
-                <label class="amenity-field checkbox-field"><span>Requires Reference Number <b>*</b></span><input type="checkbox" name="requiresReferenceNumber" [(ngModel)]="draft.requiresReferenceNumber" /></label>
-                <label class="amenity-field checkbox-field"><span>Is Online <b>*</b></span><input type="checkbox" name="isOnline" [(ngModel)]="draft.isOnline" /></label>
-                <label class="amenity-field"><span>Display Order</span><input class="amenity-input" type="number" min="0" name="displayOrder" [(ngModel)]="draft.displayOrder" /></label>
-                <label class="amenity-field"><span>Status <b>*</b></span><select class="amenity-select" required name="status" [(ngModel)]="draft.status"><option>Active</option><option>Inactive</option></select></label>
+                <label class="amenity-field"><span>{{ t('billingPromotions.paymentMethodCode', 'Payment Method Code') }} <b>*</b></span><input class="amenity-input" required maxlength="30" name="paymentMethodCode" [(ngModel)]="draft.paymentMethodCode" /><small *ngIf="fieldError('paymentMethodCode')">{{ fieldError('paymentMethodCode') }}</small></label>
+                <label class="amenity-field"><span>{{ t('billingPromotions.paymentMethodName', 'Payment Method Name') }} <b>*</b></span><input class="amenity-input" required maxlength="100" name="paymentMethodName" [(ngModel)]="draft.paymentMethodName" /><small *ngIf="fieldError('paymentMethodName')">{{ fieldError('paymentMethodName') }}</small></label>
+                <label class="amenity-field checkbox-field"><span>{{ t('billingPromotions.requiresReferenceNumber', 'Requires Reference Number') }} <b>*</b></span><input type="checkbox" name="requiresReferenceNumber" [(ngModel)]="draft.requiresReferenceNumber" /></label>
+                <label class="amenity-field checkbox-field"><span>{{ t('billingPromotions.isOnline', 'Is Online') }} <b>*</b></span><input type="checkbox" name="isOnline" [(ngModel)]="draft.isOnline" /></label>
+                <label class="amenity-field"><span>{{ t('common.displayOrder', 'Display Order') }}</span><input class="amenity-input" type="number" min="0" name="displayOrder" [(ngModel)]="draft.displayOrder" /></label>
+                <label class="amenity-field"><span>{{ t('common.status', 'Status') }} <b>*</b></span><select class="amenity-select" required name="status" [(ngModel)]="draft.status"><option value="Active">{{ displayValue('Active') }}</option><option value="Inactive">{{ displayValue('Inactive') }}</option></select></label>
               </section>
               <p class="amenity-error" *ngIf="saveError">{{ saveError }}</p>
               <footer class="amenity-modal-actions">
-                <button class="amenity-cancel-button" type="button" (click)="closeDialog(!!formRef.dirty)">Cancel</button>
-                <button class="amenity-primary-button" type="submit">Save</button>
+                <button class="amenity-cancel-button" type="button" (click)="closeDialog(!!formRef.dirty)">{{ t('common.cancel', 'Cancel') }}</button>
+                <button class="amenity-primary-button" type="submit">{{ t('common.save', 'Save') }}</button>
               </footer>
             </form>
           </section>
@@ -127,6 +128,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
 })
 export class PaymentMethodPageComponent implements OnInit {
   private readonly api = inject(BillingPromotionsService);
+  private readonly translations = inject(TranslationService);
 
   rows: PaymentMethodMaster[] = [];
   loading = false;
@@ -158,7 +160,7 @@ export class PaymentMethodPageComponent implements OnInit {
         this.loading = false;
       },
       error: () => {
-        this.error = 'Unable to load payment methods.';
+        this.error = this.t('billingPromotions.loadPaymentMethodsError', 'Unable to load payment methods.');
         this.loading = false;
       },
     });
@@ -192,7 +194,7 @@ export class PaymentMethodPageComponent implements OnInit {
   }
 
   closeDialog(dirty = false) {
-    if (dirty && !window.confirm('Discard unsaved payment method changes?')) return;
+    if (dirty && !window.confirm(this.t('billingPromotions.discardPaymentMethodChanges', 'Discard unsaved payment method changes?'))) return;
     this.dialogOpen = false;
     this.editingRow = null;
     this.draft = this.emptyDraft();
@@ -216,10 +218,10 @@ export class PaymentMethodPageComponent implements OnInit {
   }
 
   remove(row: PaymentMethodMaster) {
-    if (!window.confirm(`Delete payment method ${row.paymentMethodCode}?`)) return;
+    if (!window.confirm(this.t('billingPromotions.deletePaymentMethodConfirm', 'Delete payment method {code}?', { code: row.paymentMethodCode }))) return;
     this.api.deletePaymentMethod(row.id).subscribe({
       next: () => this.load(),
-      error: () => (this.error = 'Unable to delete payment method.'),
+      error: () => (this.error = this.t('billingPromotions.deletePaymentMethodError', 'Unable to delete payment method.')),
     });
   }
 
@@ -228,11 +230,20 @@ export class PaymentMethodPageComponent implements OnInit {
   }
 
   yesNo(value: boolean) {
-    return value ? 'Yes' : 'No';
+    return value ? this.t('common.yes', 'Yes') : this.t('common.no', 'No');
+  }
+
+  displayValue(value: string | null | undefined) {
+    if (!value) return '-';
+    return this.t(`master.value.${this.valueKey(value)}`, value);
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 
   private applyError(error: HttpErrorResponse) {
-    this.saveError = error.error?.message ?? 'Unable to save payment method.';
+    this.saveError = error.error?.message ?? this.t('billingPromotions.savePaymentMethodError', 'Unable to save payment method.');
     this.fieldErrors = error.error?.errors ?? {};
   }
 
@@ -256,5 +267,12 @@ export class PaymentMethodPageComponent implements OnInit {
       displayOrder: this.rows.length ? Math.max(...this.rows.map(row => Number(row.displayOrder ?? 0))) + 1 : 0,
       status: 'Active',
     };
+  }
+
+  private valueKey(value: string) {
+    return String(value)
+      .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+      .replace(/[\s_/]+/g, '-')
+      .toLowerCase();
   }
 }

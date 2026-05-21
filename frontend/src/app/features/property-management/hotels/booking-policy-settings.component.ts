@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Subject, forkJoin, takeUntil } from 'rxjs';
 import { HotelPropertyService } from '../../../core/services/hotel-property.service';
 import { HotelBookingPolicySettingsService } from '../../../core/services/hotel-booking-policy-settings.service';
+import { TranslationService } from '../../../core/services/translation.service';
 import type { HotelPropertyListItem, HotelPropertyLookup } from '../../../core/models/hotel-property.model';
 import type {
   HotelBookingPolicySettingsRequest,
@@ -14,11 +15,12 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-ma
 import { AmenityToastComponent, type AmenityToastType } from '../../amenities-master/shared/amenity-toast.component';
 import { apiErrorMessage } from '../../amenities-master/amenity-form-errors';
 import { BookingPolicySettingsDialogComponent } from './booking-policy-settings-dialog.component';
+import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 
 @Component({
   selector: 'app-booking-policy-settings',
   standalone: true,
-  imports: [FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent, BookingPolicySettingsDialogComponent],
+  imports: [FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent, BookingPolicySettingsDialogComponent],
   template: `
     <section class="amenity-panel">
       <header class="amenity-panel-toolbar booking-policy-toolbar">
@@ -28,21 +30,21 @@ import { BookingPolicySettingsDialogComponent } from './booking-policy-settings-
             type="search"
             [(ngModel)]="search"
             #searchBox
-            placeholder="Search by Hotel Code / Hotel Name"
+            [placeholder]="'hotelList.searchPlaceholder' | t"
             (keyup.enter)="applyFilters(searchBox.value)"
           />
         </label>
         <label class="amenity-toolbar-field">
-          <span>Status</span>
+          <span>{{ 'common.status' | t }}</span>
           <select class="amenity-select" [(ngModel)]="status" (change)="applyFilters(search)">
-            <option value="">All</option>
-            <option value="Active">Active</option>
-            <option value="Inactive">Inactive</option>
+            <option value="">{{ 'common.all' | t }}</option>
+            <option value="Active">{{ 'master.value.active' | t }}</option>
+            <option value="Inactive">{{ 'master.value.inactive' | t }}</option>
           </select>
         </label>
         <section class="toolbar-actions">
-          <button type="button" class="amenity-primary-button" (click)="applyFilters(searchBox.value)">Search</button>
-          <button type="button" class="amenity-primary-button" (click)="openDialog()">Add Policy</button>
+          <button type="button" class="amenity-primary-button" (click)="applyFilters(searchBox.value)">{{ 'common.search' | t }}</button>
+          <button type="button" class="amenity-primary-button" (click)="openDialog()">{{ 'hotelSettings.addBookingPolicy' | t }}</button>
         </section>
       </header>
 
@@ -51,28 +53,28 @@ import { BookingPolicySettingsDialogComponent } from './booking-policy-settings-
       }
 
       @if (loading()) {
-        <section class="amenity-loading"><span class="amenity-spinner" aria-label="Loading booking policy settings"></span></section>
+        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="'hotelSettings.loadingBookingPolicies' | t"></span></section>
       } @else if (error()) {
-        <app-amenity-empty-state title="Unable to load booking policy settings" [message]="error()!" />
+        <app-amenity-empty-state [title]="'hotelSettings.unableToLoadBookingPolicies' | t" [message]="error()!" />
       } @else if (rows().length === 0) {
-        <app-amenity-empty-state title="No booking policy settings found" message="Add policy settings for a hotel or adjust the filters." />
+        <app-amenity-empty-state [title]="'hotelSettings.noBookingPoliciesFound' | t" [message]="'hotelSettings.emptyBookingPolicies' | t" />
       } @else {
         <section class="amenity-table-wrap">
           <section class="amenity-table-scroll">
             <table class="amenity-grid booking-policy-grid">
               <thead>
                 <tr>
-                  <th scope="col">Hotel Name</th>
-                  <th scope="col">ID Proof Required</th>
-                  <th scope="col">ID Proof Required At</th>
-                  <th scope="col">Minimum Guest Age</th>
-                  <th scope="col">Children Allowed</th>
-                  <th scope="col">Pets Allowed</th>
-                  <th scope="col">Smoking Allowed</th>
-                  <th scope="col">Default Cancellation Policy</th>
-                  <th scope="col">Default No-show Policy</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Actions</th>
+                  <th scope="col">{{ 'master.hotelName' | t }}</th>
+                  <th scope="col">{{ 'hotelSettings.idProofRequired' | t }}</th>
+                  <th scope="col">{{ 'hotelSettings.idProofRequiredAt' | t }}</th>
+                  <th scope="col">{{ 'hotelSettings.minimumGuestAge' | t }}</th>
+                  <th scope="col">{{ 'hotelSettings.childrenAllowed' | t }}</th>
+                  <th scope="col">{{ 'hotelSettings.petsAllowed' | t }}</th>
+                  <th scope="col">{{ 'hotelSettings.smokingAllowed' | t }}</th>
+                  <th scope="col">{{ 'hotelSettings.defaultCancellationPolicy' | t }}</th>
+                  <th scope="col">{{ 'hotelSettings.defaultNoShowPolicy' | t }}</th>
+                  <th scope="col">{{ 'common.status' | t }}</th>
+                  <th scope="col">{{ 'common.actions' | t }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -82,18 +84,18 @@ import { BookingPolicySettingsDialogComponent } from './booking-policy-settings-
                       <strong>{{ row.hotelName }}</strong>
                       <small>{{ row.hotelCode }}</small>
                     </td>
-                    <td>{{ row.idProofRequired ? 'Yes' : 'No' }}</td>
-                    <td>{{ row.idProofRequiredAt }}</td>
+                    <td>{{ row.idProofRequired ? ('common.yes' | t) : ('common.no' | t) }}</td>
+                    <td>{{ idProofAtTranslationKey(row.idProofRequiredAt) | t }}</td>
                     <td>{{ row.minimumGuestAge }}</td>
-                    <td>{{ row.childrenAllowed ? 'Yes' : 'No' }}</td>
-                    <td>{{ row.petsAllowed ? 'Yes' : 'No' }}</td>
-                    <td>{{ row.smokingAllowed ? 'Yes' : 'No' }}</td>
+                    <td>{{ row.childrenAllowed ? ('common.yes' | t) : ('common.no' | t) }}</td>
+                    <td>{{ row.petsAllowed ? ('common.yes' | t) : ('common.no' | t) }}</td>
+                    <td>{{ row.smokingAllowed ? ('common.yes' | t) : ('common.no' | t) }}</td>
                     <td>{{ row.defaultCancellationPolicyName || '-' }}</td>
                     <td>{{ row.defaultNoShowPolicyName || '-' }}</td>
-                    <td>{{ row.status }}</td>
+                    <td>{{ statusTranslationKey(row.status) | t }}</td>
                     <td class="amenity-actions">
-                      <button class="amenity-row-action" type="button" (click)="openDialog(row)">Edit</button>
-                      <button class="amenity-row-action warn" type="button" (click)="deleteSetting(row)">Delete</button>
+                      <button class="amenity-row-action" type="button" (click)="openDialog(row)">{{ 'common.edit' | t }}</button>
+                      <button class="amenity-row-action warn" type="button" (click)="deleteSetting(row)">{{ 'common.delete' | t }}</button>
                     </td>
                   </tr>
                 }
@@ -164,6 +166,7 @@ import { BookingPolicySettingsDialogComponent } from './booking-policy-settings-
 export class BookingPolicySettingsComponent implements OnInit, OnDestroy {
   private readonly hotelPropertyService = inject(HotelPropertyService);
   private readonly settingsService = inject(HotelBookingPolicySettingsService);
+  private readonly translations = inject(TranslationService);
   private readonly destroy$ = new Subject<void>();
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -216,7 +219,7 @@ export class BookingPolicySettingsComponent implements OnInit, OnDestroy {
           this.loading.set(false);
         },
         error: err => {
-          this.error.set(apiErrorMessage(err, 'Booking policy settings could not be loaded.'));
+          this.error.set(apiErrorMessage(err, this.t('hotelSettings.bookingPolicyLoadFailed', 'Booking policy settings could not be loaded.')));
           this.loading.set(false);
         },
       });
@@ -240,7 +243,7 @@ export class BookingPolicySettingsComponent implements OnInit, OnDestroy {
   }
 
   closeDialog(dirty = false) {
-    if (dirty && !window.confirm('Discard unsaved booking policy settings changes?')) return;
+    if (dirty && !window.confirm(this.t('hotelSettings.discardBookingPolicyChanges', 'Discard unsaved booking policy settings changes?'))) return;
     this.dialogOpen.set(false);
     this.editingSetting.set(null);
   }
@@ -255,24 +258,24 @@ export class BookingPolicySettingsComponent implements OnInit, OnDestroy {
       next: () => {
         this.dialogOpen.set(false);
         this.editingSetting.set(null);
-        this.showToast(current ? 'Booking policy settings updated.' : 'Booking policy settings added.');
+        this.showToast(current ? this.t('hotelSettings.bookingPolicyUpdated', 'Booking policy settings updated.') : this.t('hotelSettings.bookingPolicyAdded', 'Booking policy settings added.'));
         this.load();
       },
-      error: err => this.showToast(apiErrorMessage(err, 'Booking policy settings could not be saved.'), 'error', 4200),
+      error: err => this.showToast(apiErrorMessage(err, this.t('hotelSettings.bookingPolicySaveFailed', 'Booking policy settings could not be saved.')), 'error', 4200),
     });
   }
 
   deleteSetting(row: HotelBookingPolicySettingsRow) {
-    if (!window.confirm(`Delete booking policy settings for ${row.hotelName}?`)) return;
+    if (!window.confirm(this.t('hotelSettings.deleteBookingPolicyConfirm', 'Delete booking policy settings for {name}?', { name: row.hotelName }))) return;
     this.settingsService
       .deleteSetting(row.id)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: () => {
-          this.showToast('Booking policy settings deleted.');
+          this.showToast(this.t('hotelSettings.bookingPolicyDeleted', 'Booking policy settings deleted.'));
           this.load();
         },
-        error: err => this.showToast(apiErrorMessage(err, 'Booking policy settings could not be deleted.'), 'error', 4200),
+        error: err => this.showToast(apiErrorMessage(err, this.t('hotelSettings.bookingPolicyDeleteFailed', 'Booking policy settings could not be deleted.')), 'error', 4200),
       });
   }
 
@@ -286,5 +289,17 @@ export class BookingPolicySettingsComponent implements OnInit, OnDestroy {
     this.toast.set({ message, type });
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => this.toast.set(null), duration);
+  }
+
+  statusTranslationKey(status: string) {
+    return status === 'Inactive' ? 'master.value.inactive' : 'master.value.active';
+  }
+
+  idProofAtTranslationKey(value: string) {
+    return `hotelSettings.idProofAt.${value}`;
+  }
+
+  private t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 }

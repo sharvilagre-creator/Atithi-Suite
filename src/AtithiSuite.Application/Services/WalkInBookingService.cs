@@ -376,7 +376,16 @@ public sealed class WalkInBookingService : IWalkInBookingService
 
     private static void ValidateAvailabilityRequest(WalkInAvailabilityRequest request)
     {
-        var errors = CommonStayErrors(request.HotelId, request.RoomTypeId, request.RatePlanId, request.CheckInDate, request.CheckoutDate, request.Adults, request.Children, request.Infants);
+        var errors = CommonStayErrors(
+            request.HotelId,
+            request.RoomTypeId,
+            request.RatePlanId,
+            request.CheckInDate,
+            request.CheckoutDate,
+            request.Adults,
+            request.Children,
+            request.Infants,
+            requireRatePlan: false);
         ThrowIfInvalid(errors, "Walk-in availability request is invalid.");
     }
 
@@ -417,12 +426,12 @@ public sealed class WalkInBookingService : IWalkInBookingService
         ThrowIfInvalid(errors, "Walk-in booking request conflicts with the latest quote or hotel policy.");
     }
 
-    private static Dictionary<string, string[]> CommonStayErrors(Guid hotelId, Guid roomTypeId, Guid ratePlanId, DateOnly checkInDate, DateOnly checkoutDate, int adults, int children, int infants)
+    private static Dictionary<string, string[]> CommonStayErrors(Guid hotelId, Guid roomTypeId, Guid? ratePlanId, DateOnly checkInDate, DateOnly checkoutDate, int adults, int children, int infants, bool requireRatePlan = true)
     {
         var errors = new Dictionary<string, string[]>();
         if (hotelId == Guid.Empty) errors["hotelId"] = ["Hotel is required."];
         if (roomTypeId == Guid.Empty) errors["roomTypeId"] = ["Room type is required."];
-        if (ratePlanId == Guid.Empty) errors["ratePlanId"] = ["Rate plan is required."];
+        if (requireRatePlan && (!ratePlanId.HasValue || ratePlanId.Value == Guid.Empty)) errors["ratePlanId"] = ["Rate plan is required."];
         if (checkInDate == default) errors["checkInDate"] = ["Check-in date is required."];
         if (checkoutDate == default) errors["checkoutDate"] = ["Checkout date is required."];
         if (checkInDate != default && checkoutDate != default && checkoutDate <= checkInDate) errors["checkoutDate"] = ["Checkout date must be greater than check-in date."];
@@ -470,6 +479,7 @@ public sealed class WalkInBookingService : IWalkInBookingService
         RoomNumber = room.RoomNumber,
         RoomDisplayName = room.RoomDisplayName,
         RoomTypeName = room.RoomTypeName,
+        BedTypeName = room.BedTypeName,
         FloorName = room.FloorName,
         BuildingName = room.BuildingName,
         OccupancyStatus = room.OccupancyStatus,

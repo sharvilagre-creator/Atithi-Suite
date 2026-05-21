@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
 import { catchError, forkJoin, map, Observable, of } from 'rxjs';
 
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
@@ -43,6 +44,7 @@ import { NewReservationService } from '../../core/services/new-reservation.servi
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { RoomApiService } from '../../core/services/room-api.service';
 import { SourceChannelService } from '../../core/services/source-channel.service';
+import { TranslationService } from '../../core/services/translation.service';
 
 type ReservationStep =
   | 'Stay Details'
@@ -84,6 +86,13 @@ function tomorrowIso(): string {
   return next.toISOString().slice(0, 10);
 }
 
+function enumKey(value: string) {
+  return value
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/[^a-zA-Z0-9]+(.)/g, (_, char: string) => char.toUpperCase())
+    .replace(/^./, char => char.toLowerCase());
+}
+
 @Component({
   selector: 'app-new-reservation-page',
   standalone: true,
@@ -92,16 +101,16 @@ function tomorrowIso(): string {
     <section class="reservation-page">
       <header class="reservation-header">
         <div>
-          <h1>New Reservation</h1>
-          <p>Front office booking creation</p>
+          <h1>{{ t('frontOffice.newReservation.title', 'New Reservation') }}</h1>
+          <p>{{ t('frontOffice.newReservation.subtitle', 'Front office booking creation') }}</p>
         </div>
         <div class="header-status">
-          <span>Status: <strong>{{ statusLabel() }}</strong></span>
-          <span>Booking No: <strong>{{ createdReservation?.bookingNumber || '--' }}</strong></span>
+          <span>{{ t('frontOffice.common.status', 'Status') }}: <strong>{{ statusLabel() }}</strong></span>
+          <span>{{ t('frontOffice.common.bookingNo', 'Booking No') }}: <strong>{{ createdReservation?.bookingNumber || '--' }}</strong></span>
         </div>
       </header>
 
-      <nav class="stepper" aria-label="Reservation steps">
+      <nav class="stepper" [attr.aria-label]="t('frontOffice.newReservation.steps', 'Reservation steps')">
         @for (step of steps; track step; let index = $index) {
           <button
             type="button"
@@ -111,14 +120,14 @@ function tomorrowIso(): string {
             (click)="goToStep(index)"
           >
             <span>{{ index + 1 }}</span>
-            {{ step }}
+            {{ stepLabel(step) }}
           </button>
         }
       </nav>
 
       @if (errors.length) {
         <div class="alert error-alert">
-          <strong>Reservation action failed</strong>
+          <strong>{{ t('frontOffice.newReservation.actionFailed', 'Reservation action failed') }}</strong>
           <ul>
             @for (error of errors; track error) {
               <li>{{ error }}</li>
@@ -140,21 +149,21 @@ function tomorrowIso(): string {
               <section class="step-panel">
                 <div class="section-heading">
                   <div>
-                    <h2>Stay Details</h2>
-                    <p>Select the hotel, source, dates, guest count, and source-specific booking context.</p>
+                    <h2>{{ t('frontOffice.newReservation.step.stayDetails', 'Stay Details') }}</h2>
+                    <p>{{ t('frontOffice.newReservation.stayHelp', 'Select the hotel, source, dates, guest count, and source-specific booking context.') }}</p>
                   </div>
                   <button type="button" class="secondary-btn" (click)="searchAvailability()" [disabled]="isLoading">
-                    Search Availability
+                    {{ t('frontOffice.common.searchAvailability', 'Search Availability') }}
                   </button>
                 </div>
 
                 <div class="form-group-block">
-                  <h3>Booking Context</h3>
+                  <h3>{{ t('frontOffice.newReservation.bookingContext', 'Booking Context') }}</h3>
                   <div class="form-grid three">
                     <label>
-                      <span>Hotel <b class="required-mark">*</b></span>
+                      <span>{{ t('frontOffice.common.hotel', 'Hotel') }} <b class="required-mark">*</b></span>
                       <select name="hotelId" [(ngModel)]="request.hotelId" (ngModelChange)="hotelChanged($event)">
-                        <option value="">Select hotel</option>
+                        <option value="">{{ t('frontOffice.common.selectHotel', 'Select hotel') }}</option>
                         @for (hotel of hotels; track hotel.id) {
                           <option [ngValue]="hotel.id">{{ hotel.name }}</option>
                         }
@@ -162,18 +171,18 @@ function tomorrowIso(): string {
                     </label>
 
                     <label>
-                      <span>Booking Type <b class="required-mark">*</b></span>
+                      <span>{{ t('frontOffice.common.bookingType', 'Booking Type') }} <b class="required-mark">*</b></span>
                       <select name="bookingType" [(ngModel)]="request.bookingType" (ngModelChange)="bookingTypeChanged()">
                         @for (type of bookingTypes; track type.value) {
-                          <option [ngValue]="type.value">{{ type.label }}</option>
+                          <option [ngValue]="type.value">{{ bookingTypeLabel(type.value, type.label) }}</option>
                         }
                       </select>
                     </label>
 
                     <label>
-                      <span>Booking Source <b class="required-mark">*</b></span>
+                      <span>{{ t('frontOffice.common.bookingSource', 'Booking Source') }} <b class="required-mark">*</b></span>
                       <select name="bookingSourceId" [(ngModel)]="request.bookingSourceId" (ngModelChange)="bookingSourceChanged()">
-                        <option [ngValue]="0">Select source</option>
+                        <option [ngValue]="0">{{ t('frontOffice.common.selectSource', 'Select source') }}</option>
                         @for (source of bookingSources; track source.id) {
                           <option [ngValue]="source.id">{{ source.bookingSourceName }}</option>
                         }
@@ -184,13 +193,13 @@ function tomorrowIso(): string {
                   <div class="form-grid three conditional-grid">
                     @if (isCorporateBooking()) {
                       <label>
-                        <span>Corporate Customer <b class="required-mark">*</b></span>
+                        <span>{{ t('frontOffice.newReservation.corporateCustomer', 'Corporate Customer') }} <b class="required-mark">*</b></span>
                         <select
                           name="corporateCustomerId"
                           [(ngModel)]="request.corporateCustomerId"
                           (ngModelChange)="selectedCorporateChanged()"
                         >
-                          <option [ngValue]="null">Select company</option>
+                          <option [ngValue]="null">{{ t('frontOffice.newReservation.selectCompany', 'Select company') }}</option>
                           @for (company of corporateCustomers; track company.id) {
                             <option [ngValue]="company.id">{{ company.companyName }}</option>
                           }
@@ -200,13 +209,13 @@ function tomorrowIso(): string {
 
                     @if (isTravelAgentBooking() || isOtaBooking()) {
                       <label>
-                        <span>{{ isOtaBooking() ? 'OTA Partner' : 'Travel Agent' }} <b class="required-mark">*</b></span>
+                        <span>{{ isOtaBooking() ? t('frontOffice.newReservation.otaPartner', 'OTA Partner') : t('frontOffice.bookingType.travelAgent', 'Travel Agent') }} <b class="required-mark">*</b></span>
                         <select
                           name="travelAgentId"
                           [(ngModel)]="request.travelAgentId"
                           (ngModelChange)="selectedTravelAgentChanged()"
                         >
-                          <option [ngValue]="null">Select partner</option>
+                          <option [ngValue]="null">{{ t('frontOffice.newReservation.selectPartner', 'Select partner') }}</option>
                           @for (agent of travelAgents; track agent.id) {
                             <option [ngValue]="agent.id">{{ agent.agentName }}</option>
                           }
@@ -217,7 +226,7 @@ function tomorrowIso(): string {
                     @if (showSourceReference()) {
                       <label>
                         <span>
-                          {{ isOtaBooking() ? 'OTA Reference' : 'Source Reference Number' }}
+                          {{ isOtaBooking() ? t('frontOffice.newReservation.otaReference', 'OTA Reference') : t('frontOffice.newReservation.sourceReferenceNumber', 'Source Reference Number') }}
                           @if (isOtaBooking()) {
                             <b class="required-mark">*</b>
                           }
@@ -225,69 +234,69 @@ function tomorrowIso(): string {
                         <input
                           name="sourceReferenceNumber"
                           [(ngModel)]="request.sourceReferenceNumber"
-                          placeholder="Example: BCOM-882712"
+                          [placeholder]="t('frontOffice.newReservation.sourceReferencePlaceholder', 'Example: BCOM-882712')"
                         />
                       </label>
                     }
 
                     <label>
-                      <span>Expected Arrival</span>
+                      <span>{{ t('frontOffice.common.expectedArrival', 'Expected Arrival') }}</span>
                       <input name="expectedArrivalTime" type="time" [(ngModel)]="request.expectedArrivalTime" />
                     </label>
                   </div>
                 </div>
 
                 <div class="form-group-block">
-                  <h3>Stay & Guests</h3>
+                  <h3>{{ t('frontOffice.newReservation.stayGuests', 'Stay & Guests') }}</h3>
                   <div class="form-grid four">
                     <label>
-                      <span>Check-in <b class="required-mark">*</b></span>
+                      <span>{{ t('frontOffice.common.checkIn', 'Check-in') }} <b class="required-mark">*</b></span>
                       <input name="checkInDate" type="date" [(ngModel)]="request.checkInDate" (ngModelChange)="datesChanged()" />
                     </label>
 
                     <label>
-                      <span>Checkout <b class="required-mark">*</b></span>
+                      <span>{{ t('frontOffice.common.checkout', 'Checkout') }} <b class="required-mark">*</b></span>
                       <input name="checkoutDate" type="date" [(ngModel)]="request.checkoutDate" (ngModelChange)="datesChanged()" />
                     </label>
 
                     <label>
-                      <span>Nights</span>
+                      <span>{{ t('frontOffice.common.nights', 'Nights') }}</span>
                       <input [value]="nights()" readonly />
                     </label>
 
                     <label>
-                      <span>Total Rooms <b class="required-mark">*</b></span>
+                      <span>{{ t('frontOffice.common.totalRooms', 'Total Rooms') }} <b class="required-mark">*</b></span>
                       <input name="totalRooms" type="number" min="1" [(ngModel)]="request.totalRooms" (ngModelChange)="syncRoomLine()" />
                     </label>
 
                     <label>
-                      <span>Adults <b class="required-mark">*</b></span>
+                      <span>{{ t('frontOffice.common.adults', 'Adults') }} <b class="required-mark">*</b></span>
                       <input name="adults" type="number" min="1" [(ngModel)]="request.adults" (ngModelChange)="syncRoomLine()" />
                     </label>
 
                     <label>
-                      <span>Children</span>
+                      <span>{{ t('frontOffice.common.children', 'Children') }}</span>
                       <input name="children" type="number" min="0" [(ngModel)]="request.children" (ngModelChange)="syncRoomLine()" />
                     </label>
 
                     <label>
-                      <span>Infants</span>
+                      <span>{{ t('frontOffice.common.infants', 'Infants') }}</span>
                       <input name="infants" type="number" min="0" [(ngModel)]="request.infants" />
                     </label>
 
                     <label>
-                      <span>Promo Code</span>
-                      <input name="promoCode" [(ngModel)]="request.promoCode" placeholder="SUMMER20" />
+                      <span>{{ t('frontOffice.common.promoCode', 'Promo Code') }}</span>
+                      <input name="promoCode" [(ngModel)]="request.promoCode" [placeholder]="t('frontOffice.common.promoCodePlaceholder', 'SUMMER20')" />
                     </label>
                   </div>
 
                   <label class="full-field">
-                    <span>Special Request</span>
+                    <span>{{ t('frontOffice.common.specialRequest', 'Special Request') }}</span>
                     <textarea
                       name="specialRequest"
                       [(ngModel)]="request.specialRequest"
                       rows="3"
-                      placeholder="Late check-in, high floor, quiet room..."
+                      [placeholder]="t('frontOffice.newReservation.specialRequestPlaceholder', 'Late check-in, high floor, quiet room...')"
                     ></textarea>
                   </label>
                 </div>
@@ -298,15 +307,15 @@ function tomorrowIso(): string {
               <section class="step-panel">
                 <div class="section-heading">
                   <div>
-                    <h2>Room Selection</h2>
-                    <p>Search date-wise availability, pick a room type and rate plan, then continue to customer details.</p>
+                    <h2>{{ t('frontOffice.newReservation.step.roomSelection', 'Room Selection') }}</h2>
+                    <p>{{ t('frontOffice.newReservation.roomSelectionHelp', 'Search date-wise availability, pick a room type and rate plan, then continue to customer details.') }}</p>
                   </div>
                   <div class="button-row">
                     <button type="button" class="secondary-btn" (click)="searchAvailability()" [disabled]="isLoading">
-                      Re-search
+                      {{ t('frontOffice.common.reSearch', 'Re-search') }}
                     </button>
                     <button type="button" class="primary-btn" (click)="calculateQuote()" [disabled]="!request.roomLines.length || isLoading">
-                      Get Quote
+                      {{ t('frontOffice.common.getQuote', 'Get Quote') }}
                     </button>
                   </div>
                 </div>
@@ -314,13 +323,13 @@ function tomorrowIso(): string {
                 <div class="form-group-block compact">
                   <div class="form-grid four">
                     <label>
-                      <span>Room Type <b class="required-mark">*</b></span>
+                      <span>{{ t('roomMaster.roomType', 'Room Type') }} <b class="required-mark">*</b></span>
                       <select
                         name="roomTypeId"
                         [(ngModel)]="roomDraft.roomTypeId"
                         (ngModelChange)="roomDraftChanged()"
                       >
-                        <option value="">Select room type</option>
+                        <option value="">{{ t('frontOffice.common.selectRoomType', 'Select room type') }}</option>
                         @for (roomType of roomTypes; track roomType.id) {
                           <option [ngValue]="roomType.id">{{ roomType.name }}</option>
                         }
@@ -328,9 +337,9 @@ function tomorrowIso(): string {
                     </label>
 
                     <label>
-                      <span>Rate Plan <b class="required-mark">*</b></span>
+                      <span>{{ t('frontOffice.common.ratePlan', 'Rate Plan') }} <b class="required-mark">*</b></span>
                       <select name="ratePlanId" [(ngModel)]="roomDraft.ratePlanId" (ngModelChange)="roomDraftChanged()">
-                        <option value="">Select rate plan</option>
+                        <option value="">{{ t('frontOffice.common.selectRatePlan', 'Select rate plan') }}</option>
                         @for (ratePlan of filteredRatePlans(); track ratePlan.id) {
                           <option [ngValue]="ratePlan.id">{{ ratePlan.name }}</option>
                         }
@@ -338,7 +347,7 @@ function tomorrowIso(): string {
                     </label>
 
                     <label>
-                      <span>Extra Beds</span>
+                      <span>{{ t('frontOffice.common.extraBeds', 'Extra Beds') }}</span>
                       <input
                         name="extraBedCount"
                         type="number"
@@ -349,11 +358,11 @@ function tomorrowIso(): string {
                     </label>
 
                     <label>
-                      <span>Room Preference</span>
+                      <span>{{ t('frontOffice.common.roomPreference', 'Room Preference') }}</span>
                       <input
                         name="roomPreference"
                         [(ngModel)]="roomDraft.roomPreference"
-                        placeholder="High floor"
+                        [placeholder]="t('frontOffice.common.highFloor', 'High floor')"
                         (ngModelChange)="roomDraftChanged()"
                       />
                     </label>
@@ -365,14 +374,14 @@ function tomorrowIso(): string {
                     <table class="data-table">
                       <thead>
                         <tr>
-                          <th>Room Type</th>
-                          <th>Rate Plan</th>
-                          <th>Available</th>
-                          <th>Base Rate</th>
-                          <th>Tax</th>
-                          <th>Discount</th>
-                          <th>Total</th>
-                          <th>Cancellation</th>
+                          <th>{{ t('roomMaster.roomType', 'Room Type') }}</th>
+                          <th>{{ t('frontOffice.common.ratePlan', 'Rate Plan') }}</th>
+                          <th>{{ t('frontOffice.common.available', 'Available') }}</th>
+                          <th>{{ t('frontOffice.common.baseRate', 'Base Rate') }}</th>
+                          <th>{{ t('frontOffice.common.tax', 'Tax') }}</th>
+                          <th>{{ t('frontOffice.common.discount', 'Discount') }}</th>
+                          <th>{{ t('frontOffice.common.total', 'Total') }}</th>
+                          <th>{{ t('frontOffice.common.cancellation', 'Cancellation') }}</th>
                           <th></th>
                         </tr>
                       </thead>
@@ -386,9 +395,9 @@ function tomorrowIso(): string {
                             <td>{{ money(result.tax, result.currencyCode) }}</td>
                             <td>{{ money(result.discount, result.currencyCode) }}</td>
                             <td><strong>{{ money(result.totalAmount, result.currencyCode) }}</strong></td>
-                            <td>{{ result.cancellationPolicy?.name || 'Hotel default' }}</td>
+                            <td>{{ result.cancellationPolicy?.name || t('frontOffice.common.hotelDefault', 'Hotel default') }}</td>
                             <td>
-                              <button type="button" class="link-btn" (click)="selectAvailability(result)">Select</button>
+                              <button type="button" class="link-btn" (click)="selectAvailability(result)">{{ t('common.select', 'Select') }}</button>
                             </td>
                           </tr>
                         }
@@ -397,25 +406,25 @@ function tomorrowIso(): string {
                   </div>
                 } @else {
                   <app-amenity-empty-state
-                    title="No availability loaded"
-                    message="Enter stay details and search availability to see room types and rate plans."
+                    [title]="t('frontOffice.newReservation.noAvailabilityLoaded', 'No availability loaded')"
+                    [message]="t('frontOffice.newReservation.noAvailabilityLoadedMessage', 'Enter stay details and search availability to see room types and rate plans.')"
                   ></app-amenity-empty-state>
                 }
 
                 <div class="selected-lines">
-                  <h3>Selected Rooms</h3>
+                  <h3>{{ t('frontOffice.newReservation.selectedRooms', 'Selected Rooms') }}</h3>
                   @if (request.roomLines.length) {
                     <div class="data-table-wrap">
                       <table class="data-table">
                         <thead>
                           <tr>
-                            <th>Room Type</th>
-                            <th>Rate Plan</th>
-                            <th>Rooms</th>
-                            <th>Adults</th>
-                            <th>Children</th>
-                            <th>Extra Bed</th>
-                            <th>Total</th>
+                            <th>{{ t('roomMaster.roomType', 'Room Type') }}</th>
+                            <th>{{ t('frontOffice.common.ratePlan', 'Rate Plan') }}</th>
+                            <th>{{ t('frontOffice.common.rooms', 'Rooms') }}</th>
+                            <th>{{ t('frontOffice.common.adults', 'Adults') }}</th>
+                            <th>{{ t('frontOffice.common.children', 'Children') }}</th>
+                            <th>{{ t('frontOffice.common.extraBed', 'Extra Bed') }}</th>
+                            <th>{{ t('frontOffice.common.total', 'Total') }}</th>
                             <th></th>
                           </tr>
                         </thead>
@@ -430,7 +439,7 @@ function tomorrowIso(): string {
                               <td>{{ line.extraBedRequired ? line.extraBedCount : 0 }}</td>
                               <td>{{ money(selectedRoomLineTotal(index)) }}</td>
                               <td>
-                                <button type="button" class="link-btn danger" (click)="removeRoomLine(index)">Remove</button>
+                                <button type="button" class="link-btn danger" (click)="removeRoomLine(index)">{{ t('common.remove', 'Remove') }}</button>
                               </td>
                             </tr>
                           }
@@ -438,7 +447,7 @@ function tomorrowIso(): string {
                       </table>
                     </div>
                   } @else {
-                    <p class="muted-inline">No room selected yet.</p>
+                    <p class="muted-inline">{{ t('frontOffice.newReservation.noRoomSelected', 'No room selected yet.') }}</p>
                   }
                 </div>
               </section>
@@ -448,21 +457,21 @@ function tomorrowIso(): string {
               <section class="step-panel">
                 <div class="section-heading">
                   <div>
-                    <h2>Customer / Booker Details</h2>
-                    <p>Capture the person or entity responsible for booking and payment.</p>
+                    <h2>{{ t('frontOffice.newReservation.customerBookerDetails', 'Customer / Booker Details') }}</h2>
+                    <p>{{ t('frontOffice.newReservation.customerBookerHelp', 'Capture the person or entity responsible for booking and payment.') }}</p>
                   </div>
                   <button type="button" class="secondary-btn" (click)="sameAsCustomer()" [disabled]="!request.customer">
-                    Copy to Primary Guest
+                    {{ t('frontOffice.newReservation.copyToPrimaryGuest', 'Copy to Primary Guest') }}
                   </button>
                 </div>
 
                 <div class="form-group-block">
-                  <h3>Customer Lookup</h3>
+                  <h3>{{ t('frontOffice.newReservation.customerLookup', 'Customer Lookup') }}</h3>
                   <div class="form-grid three">
                     <label>
-                      <span>Customer Type <b class="required-mark">*</b></span>
+                      <span>{{ t('frontOffice.common.customerType', 'Customer Type') }} <b class="required-mark">*</b></span>
                       <select name="customerTypeId" [(ngModel)]="request.customer.customerTypeId">
-                        <option [ngValue]="0">Select customer type</option>
+                        <option [ngValue]="0">{{ t('frontOffice.common.selectCustomerType', 'Select customer type') }}</option>
                         @for (type of customerTypes; track type.id) {
                           <option [ngValue]="type.id">{{ type.customerTypeName }}</option>
                         }
@@ -470,75 +479,75 @@ function tomorrowIso(): string {
                     </label>
 
                     <label>
-                      <span>Search Customer</span>
-                      <input name="customerSearch" [(ngModel)]="customerSearch" placeholder="Mobile or email" />
+                      <span>{{ t('frontOffice.newReservation.searchCustomer', 'Search Customer') }}</span>
+                      <input name="customerSearch" [(ngModel)]="customerSearch" [placeholder]="t('frontOffice.common.mobileOrEmail', 'Mobile or email')" />
                     </label>
 
                     <label>
-                      <span>Customer Code</span>
-                      <input name="customerCode" [(ngModel)]="request.customer.customerCode" placeholder="Auto / existing" />
+                      <span>{{ t('frontOffice.newReservation.customerCode', 'Customer Code') }}</span>
+                      <input name="customerCode" [(ngModel)]="request.customer.customerCode" [placeholder]="t('frontOffice.newReservation.autoExisting', 'Auto / existing')" />
                     </label>
                   </div>
                 </div>
 
                 <div class="form-group-block">
-                  <h3>Contact & Billing</h3>
+                  <h3>{{ t('frontOffice.newReservation.contactBilling', 'Contact & Billing') }}</h3>
                   <div class="form-grid two">
                     <label>
-                      <span>First Name <b class="required-mark">*</b></span>
+                      <span>{{ t('frontOffice.common.firstName', 'First Name') }} <b class="required-mark">*</b></span>
                       <input name="customerFirstName" [(ngModel)]="request.customer.firstName" />
                     </label>
 
                     <label>
-                      <span>Last Name</span>
+                      <span>{{ t('frontOffice.common.lastName', 'Last Name') }}</span>
                       <input name="customerLastName" [(ngModel)]="request.customer.lastName" />
                     </label>
 
                     @if (isCorporateBooking() || isCorporateCustomerType()) {
                       <label>
-                        <span>Company Name <b class="required-mark">*</b></span>
+                        <span>{{ t('frontOffice.common.companyName', 'Company Name') }} <b class="required-mark">*</b></span>
                         <input name="customerCompanyName" [(ngModel)]="request.customer.companyName" />
                       </label>
                     }
 
                     <label>
-                      <span>Mobile Number <b class="required-mark">*</b></span>
+                      <span>{{ t('frontOffice.common.mobileNumber', 'Mobile Number') }} <b class="required-mark">*</b></span>
                       <input name="customerMobileNumber" [(ngModel)]="request.customer.mobileNumber" />
                     </label>
 
                     <label>
-                      <span>Email</span>
+                      <span>{{ t('frontOffice.common.email', 'Email') }}</span>
                       <input name="customerEmail" type="email" [(ngModel)]="request.customer.email" />
                     </label>
 
                     <label>
-                      <span>Tax Registration Number</span>
+                      <span>{{ t('frontOffice.common.taxRegistrationNumber', 'Tax Registration Number') }}</span>
                       <input name="customerTaxRegistrationNumber" [(ngModel)]="request.customer.taxRegistrationNumber" />
                     </label>
 
                     <label>
-                      <span>Billing Name</span>
+                      <span>{{ t('frontOffice.common.billingName', 'Billing Name') }}</span>
                       <input name="customerBillingName" [(ngModel)]="request.customer.billingName" />
                     </label>
 
                     <label class="checkbox-field">
                       <input name="customerIsVip" type="checkbox" [(ngModel)]="request.customer.isVip" />
-                      <span>VIP customer</span>
+                      <span>{{ t('frontOffice.newReservation.vipCustomer', 'VIP customer') }}</span>
                     </label>
                   </div>
 
                   <label class="full-field">
-                    <span>Billing Address</span>
+                    <span>{{ t('frontOffice.common.billingAddress', 'Billing Address') }}</span>
                     <textarea name="customerBillingAddress" rows="3" [(ngModel)]="request.customer.billingAddress"></textarea>
                   </label>
                 </div>
 
                 @if (selectedCorporateCustomer()) {
                   <div class="insight-strip">
-                    <span><strong>Company:</strong> {{ selectedCorporateCustomer()?.companyName }}</span>
-                    <span><strong>GST / Tax:</strong> {{ selectedCorporateCustomer()?.taxRegistrationNumber || '--' }}</span>
-                    <span><strong>Credit Limit:</strong> {{ money(selectedCorporateCustomer()?.creditLimit || 0) }}</span>
-                    <span><strong>Terms:</strong> {{ selectedCorporateCustomer()?.paymentTermsDays || 0 }} days</span>
+                    <span><strong>{{ t('frontOffice.common.company', 'Company') }}:</strong> {{ selectedCorporateCustomer()?.companyName }}</span>
+                    <span><strong>{{ t('frontOffice.common.gstTax', 'GST / Tax') }}:</strong> {{ selectedCorporateCustomer()?.taxRegistrationNumber || '--' }}</span>
+                    <span><strong>{{ t('frontOffice.common.creditLimit', 'Credit Limit') }}:</strong> {{ money(selectedCorporateCustomer()?.creditLimit || 0) }}</span>
+                    <span><strong>{{ t('frontOffice.common.terms', 'Terms') }}:</strong> {{ selectedCorporateCustomer()?.paymentTermsDays || 0 }} {{ t('frontOffice.common.days', 'days') }}</span>
                   </div>
                 }
               </section>
@@ -548,12 +557,12 @@ function tomorrowIso(): string {
               <section class="step-panel">
                 <div class="section-heading">
                   <div>
-                    <h2>Guest Details</h2>
-                    <p>Add the staying guests, primary guest, identity verification, and booking-time document details.</p>
+                    <h2>{{ t('frontOffice.newReservation.step.guestDetails', 'Guest Details') }}</h2>
+                    <p>{{ t('frontOffice.newReservation.guestDetailsHelp', 'Add the staying guests, primary guest, identity verification, and booking-time document details.') }}</p>
                   </div>
                   <div class="button-row">
-                    <button type="button" class="secondary-btn" (click)="sameAsCustomer()">Same as Customer</button>
-                    <button type="button" class="primary-btn" (click)="addGuest()">Add Guest</button>
+                    <button type="button" class="secondary-btn" (click)="sameAsCustomer()">{{ t('frontOffice.newReservation.sameAsCustomer', 'Same as Customer') }}</button>
+                    <button type="button" class="primary-btn" (click)="addGuest()">{{ t('frontOffice.newReservation.addGuest', 'Add Guest') }}</button>
                   </div>
                 </div>
 
@@ -561,22 +570,22 @@ function tomorrowIso(): string {
                   <div class="guest-block">
                     <div class="guest-block-header">
                       <div>
-                        <h3>Guest {{ index + 1 }}</h3>
-                        <p>{{ guest.isPrimaryGuest ? 'Primary guest' : 'Additional guest' }}</p>
+                        <h3>{{ t('frontOffice.common.guest', 'Guest') }} {{ index + 1 }}</h3>
+                        <p>{{ guest.isPrimaryGuest ? t('frontOffice.newReservation.primaryGuest', 'Primary guest') : t('frontOffice.newReservation.additionalGuest', 'Additional guest') }}</p>
                       </div>
                       <div class="button-row">
-                        <button type="button" class="secondary-btn small" (click)="setPrimaryGuest(index)">Make Primary</button>
+                        <button type="button" class="secondary-btn small" (click)="setPrimaryGuest(index)">{{ t('frontOffice.newReservation.makePrimary', 'Make Primary') }}</button>
                         @if (request.guests.length > 1) {
-                          <button type="button" class="danger-btn small" (click)="removeGuest(index)">Remove</button>
+                          <button type="button" class="danger-btn small" (click)="removeGuest(index)">{{ t('common.remove', 'Remove') }}</button>
                         }
                       </div>
                     </div>
 
                     <div class="form-grid four">
                       <label>
-                        <span>Guest Type <b class="required-mark">*</b></span>
+                        <span>{{ t('frontOffice.common.guestType', 'Guest Type') }} <b class="required-mark">*</b></span>
                         <select [name]="'guestTypeId' + index" [(ngModel)]="guest.guestTypeId">
-                          <option [ngValue]="0">Select type</option>
+                          <option [ngValue]="0">{{ t('frontOffice.common.selectType', 'Select type') }}</option>
                           @for (type of guestTypes; track type.id) {
                             <option [ngValue]="type.id">{{ type.guestTypeName }}</option>
                           }
@@ -584,9 +593,9 @@ function tomorrowIso(): string {
                       </label>
 
                       <label>
-                        <span>Guest Category</span>
+                        <span>{{ t('frontOffice.common.guestCategory', 'Guest Category') }}</span>
                         <select [name]="'guestCategoryId' + index" [(ngModel)]="guest.guestCategoryId">
-                          <option [ngValue]="null">Select category</option>
+                          <option [ngValue]="null">{{ t('frontOffice.common.selectCategory', 'Select category') }}</option>
                           @for (category of guestCategories; track category.id) {
                             <option [ngValue]="category.id">{{ category.guestCategoryName }}</option>
                           }
@@ -594,84 +603,84 @@ function tomorrowIso(): string {
                       </label>
 
                       <label>
-                        <span>First Name <b class="required-mark">*</b></span>
+                        <span>{{ t('frontOffice.common.firstName', 'First Name') }} <b class="required-mark">*</b></span>
                         <input [name]="'guestFirstName' + index" [(ngModel)]="guest.firstName" />
                       </label>
 
                       <label>
-                        <span>Last Name</span>
+                        <span>{{ t('frontOffice.common.lastName', 'Last Name') }}</span>
                         <input [name]="'guestLastName' + index" [(ngModel)]="guest.lastName" />
                       </label>
 
                       <label>
-                        <span>Gender</span>
+                        <span>{{ t('frontOffice.common.gender', 'Gender') }}</span>
                         <select [name]="'guestGender' + index" [(ngModel)]="guest.gender">
-                          <option [ngValue]="null">Select gender</option>
-                          <option value="Male">Male</option>
-                          <option value="Female">Female</option>
-                          <option value="Other">Other</option>
+                          <option [ngValue]="null">{{ t('frontOffice.common.selectGender', 'Select gender') }}</option>
+                          <option value="Male">{{ t('frontOffice.gender.male', 'Male') }}</option>
+                          <option value="Female">{{ t('frontOffice.gender.female', 'Female') }}</option>
+                          <option value="Other">{{ t('frontOffice.gender.other', 'Other') }}</option>
                         </select>
                       </label>
 
                       <label>
-                        <span>Date of Birth</span>
+                        <span>{{ t('frontOffice.common.dateOfBirth', 'Date of Birth') }}</span>
                         <input [name]="'guestDateOfBirth' + index" type="date" [(ngModel)]="guest.dateOfBirth" />
                       </label>
 
                       <label>
-                        <span>Age</span>
+                        <span>{{ t('frontOffice.common.age', 'Age') }}</span>
                         <input [value]="guestAge(guest)" readonly />
                       </label>
 
                       <label>
-                        <span>Mobile Number</span>
+                        <span>{{ t('frontOffice.common.mobileNumber', 'Mobile Number') }}</span>
                         <input [name]="'guestMobileNumber' + index" [(ngModel)]="guest.mobileNumber" />
                       </label>
 
                       <label>
-                        <span>Email</span>
+                        <span>{{ t('frontOffice.common.email', 'Email') }}</span>
                         <input [name]="'guestEmail' + index" type="email" [(ngModel)]="guest.email" />
                       </label>
 
                       <label>
-                        <span>Nationality</span>
+                        <span>{{ t('frontOffice.common.nationality', 'Nationality') }}</span>
                         <input [name]="'guestNationality' + index" [(ngModel)]="guest.nationality" />
                       </label>
 
                       <label>
-                        <span>City</span>
+                        <span>{{ t('frontOffice.common.city', 'City') }}</span>
                         <input [name]="'guestCity' + index" [(ngModel)]="guest.city" />
                       </label>
 
                       <label>
-                        <span>Country</span>
+                        <span>{{ t('frontOffice.common.country', 'Country') }}</span>
                         <input [name]="'guestCountry' + index" [(ngModel)]="guest.country" />
                       </label>
 
                       <label class="checkbox-field">
                         <input [name]="'guestIsVip' + index" type="checkbox" [(ngModel)]="guest.isVip" />
-                        <span>VIP guest</span>
+                        <span>{{ t('frontOffice.newReservation.vipGuest', 'VIP guest') }}</span>
                       </label>
 
                       <label class="checkbox-field">
                         <input [name]="'guestIdentityVerified' + index" type="checkbox" [(ngModel)]="guest.identityVerified" />
-                        <span>Identity verified</span>
+                        <span>{{ t('frontOffice.common.identityVerified', 'Identity verified') }}</span>
                       </label>
                     </div>
 
                     <div class="form-grid two">
                       <label>
-                        <span>Address</span>
+                        <span>{{ t('frontOffice.common.address', 'Address') }}</span>
                         <textarea [name]="'guestAddressLine' + index" rows="3" [(ngModel)]="guest.addressLine"></textarea>
                       </label>
 
                       <label>
-                        <span>Preferences / Remarks</span>
+                        <span>{{ t('frontOffice.common.preferencesRemarks', 'Preferences / Remarks') }}</span>
                         <textarea
                           [name]="'guestPreferences' + index"
                           rows="3"
                           [(ngModel)]="guest.preferences"
-                          placeholder="Diet, accessibility, arrival notes..."
+                          [placeholder]="t('frontOffice.newReservation.preferencesPlaceholder', 'Diet, accessibility, arrival notes...')"
                         ></textarea>
                       </label>
                     </div>
@@ -679,22 +688,22 @@ function tomorrowIso(): string {
                     <div class="document-section">
                       <div class="document-heading">
                         <div>
-                          <h4>Guest Documents</h4>
-                          <p>ID proof can be collected now or completed during check-in based on hotel policy.</p>
+                          <h4>{{ t('frontOffice.newReservation.guestDocuments', 'Guest Documents') }}</h4>
+                          <p>{{ t('frontOffice.newReservation.guestDocumentsHelp', 'ID proof can be collected now or completed during check-in based on hotel policy.') }}</p>
                         </div>
-                        <button type="button" class="secondary-btn small" (click)="addDocument(guest)">Add Document</button>
+                        <button type="button" class="secondary-btn small" (click)="addDocument(guest)">{{ t('frontOffice.newReservation.addDocument', 'Add Document') }}</button>
                       </div>
 
                       @if (guest.documents.length) {
                         @for (document of guest.documents; track docIndex; let docIndex = $index) {
                           <div class="document-row">
                             <label>
-                              <span>Document Type</span>
+                              <span>{{ t('frontOffice.common.documentType', 'Document Type') }}</span>
                               <select
                                 [name]="'documentTypeId' + index + '-' + docIndex"
                                 [(ngModel)]="document.documentTypeId"
                               >
-                                <option [ngValue]="0">Select document</option>
+                                <option [ngValue]="0">{{ t('frontOffice.common.selectDocument', 'Select document') }}</option>
                                 @for (type of documentTypes; track type.id) {
                                   <option [ngValue]="type.id">{{ type.documentTypeName }}</option>
                                 }
@@ -702,7 +711,7 @@ function tomorrowIso(): string {
                             </label>
 
                             <label>
-                              <span>Document Number</span>
+                              <span>{{ t('frontOffice.common.documentNumber', 'Document Number') }}</span>
                               <input
                                 [name]="'documentNumber' + index + '-' + docIndex"
                                 [(ngModel)]="document.documentNumber"
@@ -710,7 +719,7 @@ function tomorrowIso(): string {
                             </label>
 
                             <label>
-                              <span>Expiry Date</span>
+                              <span>{{ t('frontOffice.common.expiryDate', 'Expiry Date') }}</span>
                               <input
                                 [name]="'documentExpiryDate' + index + '-' + docIndex"
                                 type="date"
@@ -719,7 +728,7 @@ function tomorrowIso(): string {
                             </label>
 
                             <label>
-                              <span>Upload</span>
+                              <span>{{ t('frontOffice.common.upload', 'Upload') }}</span>
                               <input
                                 type="file"
                                 [name]="'documentUpload' + index + '-' + docIndex"
@@ -731,12 +740,12 @@ function tomorrowIso(): string {
                             </label>
 
                             <button type="button" class="link-btn danger" (click)="removeDocument(guest, docIndex)">
-                              Remove
+                              {{ t('common.remove', 'Remove') }}
                             </button>
                           </div>
                         }
                       } @else {
-                        <p class="muted-inline">No guest documents added yet.</p>
+                        <p class="muted-inline">{{ t('frontOffice.newReservation.noGuestDocuments', 'No guest documents added yet.') }}</p>
                       }
                     </div>
                   </div>
@@ -748,15 +757,15 @@ function tomorrowIso(): string {
               <section class="step-panel">
                 <div class="section-heading">
                   <div>
-                    <h2>Price Summary</h2>
-                    <p>Backend quote snapshot for room charges, taxes, discounts, advance requirement, and daily rates.</p>
+                    <h2>{{ t('frontOffice.newReservation.step.priceSummary', 'Price Summary') }}</h2>
+                    <p>{{ t('frontOffice.newReservation.priceSummaryHelp', 'Backend quote snapshot for room charges, taxes, discounts, advance requirement, and daily rates.') }}</p>
                   </div>
                   <div class="button-row">
                     <button type="button" class="secondary-btn" (click)="calculateQuote()" [disabled]="isLoading">
-                      Recalculate Price
+                      {{ t('frontOffice.common.recalculatePrice', 'Recalculate Price') }}
                     </button>
                     <button type="button" class="secondary-btn" (click)="calculateQuote()" [disabled]="!request.promoCode || isLoading">
-                      Apply Promo Code
+                      {{ t('frontOffice.newReservation.applyPromoCode', 'Apply Promo Code') }}
                     </button>
                   </div>
                 </div>
@@ -764,35 +773,35 @@ function tomorrowIso(): string {
                 @if (quote) {
                   <div class="amount-grid">
                     <div>
-                      <span>Room Charges</span>
+                      <span>{{ t('frontOffice.common.roomCharges', 'Room Charges') }}</span>
                       <strong>{{ money(quote.roomCharges, quote.currencyCode) }}</strong>
                     </div>
                     <div>
-                      <span>Discount</span>
+                      <span>{{ t('frontOffice.common.discount', 'Discount') }}</span>
                       <strong>{{ money(quote.discountAmount, quote.currencyCode) }}</strong>
                     </div>
                     <div>
-                      <span>Promo Discount</span>
+                      <span>{{ t('frontOffice.common.promoDiscount', 'Promo Discount') }}</span>
                       <strong>{{ money(quote.promo?.discountAmount || 0, quote.currencyCode) }}</strong>
                     </div>
                     <div>
-                      <span>Tax Amount</span>
+                      <span>{{ t('frontOffice.common.taxAmount', 'Tax Amount') }}</span>
                       <strong>{{ money(quote.taxAmount, quote.currencyCode) }}</strong>
                     </div>
                     <div class="highlight">
-                      <span>Grand Total</span>
+                      <span>{{ t('frontOffice.common.grandTotal', 'Grand Total') }}</span>
                       <strong>{{ money(quote.grandTotalAmount, quote.currencyCode) }}</strong>
                     </div>
                     <div>
-                      <span>Advance Required</span>
+                      <span>{{ t('frontOffice.common.advanceRequired', 'Advance Required') }}</span>
                       <strong>{{ money(quote.advanceRequiredAmount, quote.currencyCode) }}</strong>
                     </div>
                     <div>
-                      <span>Paid Amount</span>
+                      <span>{{ t('frontOffice.common.paidAmount', 'Paid Amount') }}</span>
                       <strong>{{ money(paidAmount(), quote.currencyCode) }}</strong>
                     </div>
                     <div>
-                      <span>Balance</span>
+                      <span>{{ t('frontOffice.common.balance', 'Balance') }}</span>
                       <strong>{{ money(balanceAmount(), quote.currencyCode) }}</strong>
                     </div>
                   </div>
@@ -801,14 +810,14 @@ function tomorrowIso(): string {
                     <table class="data-table">
                       <thead>
                         <tr>
-                          <th>Date</th>
-                          <th>Room Rate</th>
-                          <th>Extra Adult</th>
-                          <th>Extra Child</th>
-                          <th>Extra Bed</th>
-                          <th>Discount</th>
-                          <th>Tax</th>
-                          <th>Total</th>
+                          <th>{{ t('frontOffice.common.date', 'Date') }}</th>
+                          <th>{{ t('frontOffice.common.roomRate', 'Room Rate') }}</th>
+                          <th>{{ t('frontOffice.common.extraAdult', 'Extra Adult') }}</th>
+                          <th>{{ t('frontOffice.common.extraChild', 'Extra Child') }}</th>
+                          <th>{{ t('frontOffice.common.extraBed', 'Extra Bed') }}</th>
+                          <th>{{ t('frontOffice.common.discount', 'Discount') }}</th>
+                          <th>{{ t('frontOffice.common.tax', 'Tax') }}</th>
+                          <th>{{ t('frontOffice.common.total', 'Total') }}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -830,18 +839,18 @@ function tomorrowIso(): string {
 
                   <div class="policy-grid">
                     <div>
-                      <h3>Cancellation Policy</h3>
-                      <p>{{ quote.cancellationPolicy?.summary || 'Hotel default cancellation policy will apply.' }}</p>
+                      <h3>{{ t('frontOffice.common.cancellationPolicy', 'Cancellation Policy') }}</h3>
+                      <p>{{ quote.cancellationPolicy?.summary || t('frontOffice.common.defaultCancellationPolicy', 'Hotel default cancellation policy will apply.') }}</p>
                     </div>
                     <div>
-                      <h3>No-show Policy</h3>
-                      <p>{{ quote.noShowPolicy?.summary || 'Hotel default no-show policy will apply.' }}</p>
+                      <h3>{{ t('frontOffice.common.noShowPolicy', 'No-show Policy') }}</h3>
+                      <p>{{ quote.noShowPolicy?.summary || t('frontOffice.common.defaultNoShowPolicy', 'Hotel default no-show policy will apply.') }}</p>
                     </div>
                   </div>
                 } @else {
                   <app-amenity-empty-state
-                    title="Quote not calculated"
-                    message="Select a room and request a backend quote before continuing."
+                    [title]="t('frontOffice.newReservation.quoteNotCalculated', 'Quote not calculated')"
+                    [message]="t('frontOffice.newReservation.quoteNotCalculatedMessage', 'Select a room and request a backend quote before continuing.')"
                   ></app-amenity-empty-state>
                 }
               </section>
@@ -851,14 +860,14 @@ function tomorrowIso(): string {
               <section class="step-panel">
                 <div class="section-heading">
                   <div>
-                    <h2>Payment</h2>
-                    <p>Choose whether the booking is prepaid, unpaid, held, or settled through corporate or agent credit.</p>
+                    <h2>{{ t('frontOffice.common.payment', 'Payment') }}</h2>
+                    <p>{{ t('frontOffice.newReservation.paymentHelp', 'Choose whether the booking is prepaid, unpaid, held, or settled through corporate or agent credit.') }}</p>
                   </div>
                   <div class="button-row">
                     <button type="button" class="secondary-btn" (click)="applyAdvanceAmount()" [disabled]="!quote">
-                      Add Suggested Advance
+                      {{ t('frontOffice.newReservation.addSuggestedAdvance', 'Add Suggested Advance') }}
                     </button>
-                    <button type="button" class="danger-btn" (click)="clearPayment()">Clear Payment</button>
+                    <button type="button" class="danger-btn" (click)="clearPayment()">{{ t('frontOffice.common.clearPayment', 'Clear Payment') }}</button>
                   </div>
                 </div>
 
@@ -869,19 +878,19 @@ function tomorrowIso(): string {
                       [class.active]="request.paymentOption === option.value"
                       (click)="setPaymentOption(option.value)"
                     >
-                      <span>{{ option.label }}</span>
-                      <small>{{ option.hint }}</small>
+                      <span>{{ paymentOptionLabel(option.value, option.label) }}</span>
+                      <small>{{ paymentOptionHint(option.value, option.hint) }}</small>
                     </button>
                   }
                 </div>
 
                 <div class="form-group-block">
-                  <h3>Payment Details</h3>
+                  <h3>{{ t('frontOffice.newReservation.paymentDetails', 'Payment Details') }}</h3>
                   <div class="form-grid three">
                     <label>
-                      <span>Payment Method</span>
+                      <span>{{ t('frontOffice.common.paymentMethod', 'Payment Method') }}</span>
                       <select name="paymentMethodId" [(ngModel)]="request.payment.paymentMethodId">
-                        <option [ngValue]="null">Select method</option>
+                        <option [ngValue]="null">{{ t('frontOffice.common.selectMethod', 'Select method') }}</option>
                         @for (method of paymentMethods; track method.id) {
                           <option [ngValue]="method.id">{{ method.paymentMethodName }}</option>
                         }
@@ -889,7 +898,7 @@ function tomorrowIso(): string {
                     </label>
 
                     <label>
-                      <span>Payment Amount</span>
+                      <span>{{ t('frontOffice.common.paymentAmount', 'Payment Amount') }}</span>
                       <input
                         name="paymentAmount"
                         type="number"
@@ -900,58 +909,58 @@ function tomorrowIso(): string {
                     </label>
 
                     <label>
-                      <span>Currency</span>
+                      <span>{{ t('frontOffice.common.currency', 'Currency') }}</span>
                       <input name="currencyCode" [(ngModel)]="request.payment.currencyCode" />
                     </label>
 
                     <label>
-                      <span>Payment Mode</span>
+                      <span>{{ t('frontOffice.common.paymentMode', 'Payment Mode') }}</span>
                       <select name="paymentMode" [(ngModel)]="request.payment.paymentMode">
                         @for (mode of paymentModes; track mode.value) {
-                          <option [ngValue]="mode.value">{{ mode.label }}</option>
+                          <option [ngValue]="mode.value">{{ paymentModeText(mode.value) }}</option>
                         }
                       </select>
                     </label>
 
                     <label>
-                      <span>Transaction Reference</span>
+                      <span>{{ t('frontOffice.common.transactionReference', 'Transaction Reference') }}</span>
                       <input name="transactionReference" [(ngModel)]="request.payment.transactionReference" />
                     </label>
 
                     <label>
-                      <span>Gateway Transaction Id</span>
+                      <span>{{ t('frontOffice.common.gatewayTransactionId', 'Gateway Transaction Id') }}</span>
                       <input name="gatewayTransactionId" [(ngModel)]="request.payment.gatewayTransactionId" />
                     </label>
 
                     <label>
-                      <span>Receipt Number</span>
-                      <input name="receiptNumber" [(ngModel)]="request.payment.receiptNumber" placeholder="Generated after success" />
+                      <span>{{ t('frontOffice.common.receiptNumber', 'Receipt Number') }}</span>
+                      <input name="receiptNumber" [(ngModel)]="request.payment.receiptNumber" [placeholder]="t('frontOffice.common.generatedAfterSuccess', 'Generated after success')" />
                     </label>
 
                     <label>
-                      <span>Payment Status</span>
-                      <input [value]="request.payment.paymentStatus" readonly />
+                      <span>{{ t('payment.status', 'Payment Status') }}</span>
+                      <input [value]="paymentStatusText(request.payment.paymentStatus)" readonly />
                     </label>
 
                     @if (request.paymentOption === 'Hold') {
                       <label>
-                        <span>Hold Expires At</span>
+                        <span>{{ t('frontOffice.newReservation.holdExpiresAt', 'Hold Expires At') }}</span>
                         <input name="holdExpiresOnUtc" type="datetime-local" [(ngModel)]="request.holdExpiresOnUtc" />
                       </label>
                     }
                   </div>
 
                   <label class="full-field">
-                    <span>Payment Remarks</span>
+                    <span>{{ t('frontOffice.common.paymentRemarks', 'Payment Remarks') }}</span>
                     <textarea name="paymentRemarks" rows="3" [(ngModel)]="request.payment.remarks"></textarea>
                   </label>
                 </div>
 
                 <div class="payment-summary-strip">
-                  <span><strong>Total:</strong> {{ money(quote?.grandTotalAmount || 0, quote?.currencyCode) }}</span>
-                  <span><strong>Advance Required:</strong> {{ money(quote?.advanceRequiredAmount || 0, quote?.currencyCode) }}</span>
-                  <span><strong>Paid:</strong> {{ money(paidAmount(), quote?.currencyCode) }}</span>
-                  <span><strong>Balance:</strong> {{ money(balanceAmount(), quote?.currencyCode) }}</span>
+                  <span><strong>{{ t('frontOffice.common.total', 'Total') }}:</strong> {{ money(quote?.grandTotalAmount || 0, quote?.currencyCode) }}</span>
+                  <span><strong>{{ t('frontOffice.common.advanceRequired', 'Advance Required') }}:</strong> {{ money(quote?.advanceRequiredAmount || 0, quote?.currencyCode) }}</span>
+                  <span><strong>{{ t('frontOffice.common.paid', 'Paid') }}:</strong> {{ money(paidAmount(), quote?.currencyCode) }}</span>
+                  <span><strong>{{ t('frontOffice.common.balance', 'Balance') }}:</strong> {{ money(balanceAmount(), quote?.currencyCode) }}</span>
                 </div>
               </section>
             }
@@ -960,8 +969,8 @@ function tomorrowIso(): string {
               <section class="step-panel">
                 <div class="section-heading">
                   <div>
-                    <h2>Review & Confirm</h2>
-                    <p>Confirm the reservation, save a draft, hold inventory temporarily, or check the guest in immediately.</p>
+                    <h2>{{ t('frontOffice.newReservation.step.reviewConfirm', 'Review & Confirm') }}</h2>
+                    <p>{{ t('frontOffice.newReservation.reviewHelp', 'Confirm the reservation, save a draft, hold inventory temporarily, or check the guest in immediately.') }}</p>
                   </div>
                   <div class="notification-row">
                     <label><input type="checkbox" name="sendEmail" [(ngModel)]="request.sendEmail" /> Email</label>
@@ -972,58 +981,58 @@ function tomorrowIso(): string {
 
                 <div class="review-grid">
                   <div class="review-section">
-                    <h3>Stay</h3>
+                    <h3>{{ t('frontOffice.common.stay', 'Stay') }}</h3>
                     <dl>
-                      <div><dt>Hotel</dt><dd>{{ hotelName() || '--' }}</dd></div>
-                      <div><dt>Booking Type</dt><dd>{{ request.bookingType }}</dd></div>
-                      <div><dt>Booking Source</dt><dd>{{ bookingSourceName() || '--' }}</dd></div>
-                      <div><dt>Source Ref</dt><dd>{{ request.sourceReferenceNumber || '--' }}</dd></div>
-                      <div><dt>Dates</dt><dd>{{ request.checkInDate }} to {{ request.checkoutDate }}</dd></div>
-                      <div><dt>Nights</dt><dd>{{ nights() }}</dd></div>
+                      <div><dt>{{ t('frontOffice.common.hotel', 'Hotel') }}</dt><dd>{{ hotelName() || '--' }}</dd></div>
+                      <div><dt>{{ t('frontOffice.common.bookingType', 'Booking Type') }}</dt><dd>{{ bookingTypeLabel(request.bookingType, request.bookingType) }}</dd></div>
+                      <div><dt>{{ t('frontOffice.common.bookingSource', 'Booking Source') }}</dt><dd>{{ bookingSourceName() || '--' }}</dd></div>
+                      <div><dt>{{ t('frontOffice.common.sourceRef', 'Source Ref') }}</dt><dd>{{ request.sourceReferenceNumber || '--' }}</dd></div>
+                      <div><dt>{{ t('frontOffice.common.dates', 'Dates') }}</dt><dd>{{ request.checkInDate }} {{ t('frontOffice.common.to', 'to') }} {{ request.checkoutDate }}</dd></div>
+                      <div><dt>{{ t('frontOffice.common.nights', 'Nights') }}</dt><dd>{{ nights() }}</dd></div>
                     </dl>
                   </div>
 
                   <div class="review-section">
-                    <h3>Rooms</h3>
+                    <h3>{{ t('frontOffice.common.rooms', 'Rooms') }}</h3>
                     <dl>
-                      <div><dt>Room Type</dt><dd>{{ selectedRoomTypeName() || '--' }}</dd></div>
-                      <div><dt>Rate Plan</dt><dd>{{ selectedRatePlanName() || '--' }}</dd></div>
-                      <div><dt>Rooms</dt><dd>{{ request.totalRooms }}</dd></div>
-                      <div><dt>Guests</dt><dd>{{ request.adults }} adults, {{ request.children || 0 }} children, {{ request.infants || 0 }} infants</dd></div>
+                      <div><dt>{{ t('roomMaster.roomType', 'Room Type') }}</dt><dd>{{ selectedRoomTypeName() || '--' }}</dd></div>
+                      <div><dt>{{ t('frontOffice.common.ratePlan', 'Rate Plan') }}</dt><dd>{{ selectedRatePlanName() || '--' }}</dd></div>
+                      <div><dt>{{ t('frontOffice.common.rooms', 'Rooms') }}</dt><dd>{{ request.totalRooms }}</dd></div>
+                      <div><dt>{{ t('frontOffice.common.guests', 'Guests') }}</dt><dd>{{ request.adults }} {{ t('frontOffice.common.adultsLower', 'adults') }}, {{ request.children || 0 }} {{ t('frontOffice.common.childrenLower', 'children') }}, {{ request.infants || 0 }} {{ t('frontOffice.common.infantsLower', 'infants') }}</dd></div>
                     </dl>
                   </div>
 
                   <div class="review-section">
-                    <h3>Customer & Guests</h3>
+                    <h3>{{ t('frontOffice.newReservation.customerGuests', 'Customer & Guests') }}</h3>
                     <dl>
-                      <div><dt>Customer</dt><dd>{{ customerName() || '--' }}</dd></div>
-                      <div><dt>Mobile</dt><dd>{{ request.customer.mobileNumber || '--' }}</dd></div>
-                      <div><dt>Primary Guest</dt><dd>{{ primaryGuestName() || '--' }}</dd></div>
-                      <div><dt>Documents</dt><dd>{{ documentCount() }}</dd></div>
+                      <div><dt>{{ t('frontOffice.common.customer', 'Customer') }}</dt><dd>{{ customerName() || '--' }}</dd></div>
+                      <div><dt>{{ t('frontOffice.common.mobile', 'Mobile') }}</dt><dd>{{ request.customer.mobileNumber || '--' }}</dd></div>
+                      <div><dt>{{ t('frontOffice.newReservation.primaryGuest', 'Primary Guest') }}</dt><dd>{{ primaryGuestName() || '--' }}</dd></div>
+                      <div><dt>{{ t('frontOffice.common.documents', 'Documents') }}</dt><dd>{{ documentCount() }}</dd></div>
                     </dl>
                   </div>
 
                   <div class="review-section">
-                    <h3>Payment</h3>
+                    <h3>{{ t('frontOffice.common.payment', 'Payment') }}</h3>
                     <dl>
-                      <div><dt>Payment Option</dt><dd>{{ request.paymentOption }}</dd></div>
-                      <div><dt>Payment Method</dt><dd>{{ selectedPaymentMethodName() || '--' }}</dd></div>
-                      <div><dt>Paid</dt><dd>{{ money(paidAmount(), quote?.currencyCode) }}</dd></div>
-                      <div><dt>Balance</dt><dd>{{ money(balanceAmount(), quote?.currencyCode) }}</dd></div>
+                      <div><dt>{{ t('frontOffice.common.paymentOption', 'Payment Option') }}</dt><dd>{{ paymentOptionLabel(request.paymentOption, request.paymentOption) }}</dd></div>
+                      <div><dt>{{ t('frontOffice.common.paymentMethod', 'Payment Method') }}</dt><dd>{{ selectedPaymentMethodName() || '--' }}</dd></div>
+                      <div><dt>{{ t('frontOffice.common.paid', 'Paid') }}</dt><dd>{{ money(paidAmount(), quote?.currencyCode) }}</dd></div>
+                      <div><dt>{{ t('frontOffice.common.balance', 'Balance') }}</dt><dd>{{ money(balanceAmount(), quote?.currencyCode) }}</dd></div>
                     </dl>
                   </div>
                 </div>
 
                 @if (request.bookingAction === 'ConfirmAndCheckIn' || request.bookingType === 'WalkIn') {
                   <div class="form-group-block">
-                    <h3>Room Assignment for Check-in</h3>
+                    <h3>{{ t('frontOffice.newReservation.roomAssignmentForCheckIn', 'Room Assignment for Check-in') }}</h3>
                     <div class="form-grid two">
                       <label>
-                        <span>Physical Room <b class="required-mark">*</b></span>
+                        <span>{{ t('frontOffice.common.physicalRoom', 'Physical Room') }} <b class="required-mark">*</b></span>
                         <select name="assignedRoomId" [(ngModel)]="request.assignedRoomId">
-                          <option [ngValue]="null">Select room</option>
+                          <option [ngValue]="null">{{ t('frontOffice.roomMove.selectRoom', 'Select room') }}</option>
                           @for (room of availableRoomsForAssignment(); track room.roomId) {
-                            <option [ngValue]="room.roomId">Room {{ room.roomNumber }}</option>
+                            <option [ngValue]="room.roomId">{{ t('frontOffice.common.room', 'Room') }} {{ room.roomNumber }}</option>
                           }
                         </select>
                       </label>
@@ -1033,31 +1042,13 @@ function tomorrowIso(): string {
 
                 <div class="policy-grid">
                   <div>
-                    <h3>Cancellation Policy</h3>
-                    <p>{{ quote?.cancellationPolicy?.summary || 'Hotel default cancellation policy will apply.' }}</p>
+                    <h3>{{ t('frontOffice.common.cancellationPolicy', 'Cancellation Policy') }}</h3>
+                    <p>{{ quote?.cancellationPolicy?.summary || t('frontOffice.common.defaultCancellationPolicy', 'Hotel default cancellation policy will apply.') }}</p>
                   </div>
                   <div>
-                    <h3>No-show Policy</h3>
-                    <p>{{ quote?.noShowPolicy?.summary || 'Hotel default no-show policy will apply.' }}</p>
+                    <h3>{{ t('frontOffice.common.noShowPolicy', 'No-show Policy') }}</h3>
+                    <p>{{ quote?.noShowPolicy?.summary || t('frontOffice.common.defaultNoShowPolicy', 'Hotel default no-show policy will apply.') }}</p>
                   </div>
-                </div>
-
-                <div class="final-actions">
-                  <button type="button" class="secondary-btn" (click)="createReservationAction('SaveDraft')" [disabled]="isLoading">
-                    Save as Draft
-                  </button>
-                  <button type="button" class="secondary-btn" (click)="createReservationAction('HoldBooking')" [disabled]="isLoading">
-                    Hold Booking
-                  </button>
-                  <button type="button" class="primary-btn" (click)="createReservationAction('ConfirmBooking')" [disabled]="isLoading">
-                    Confirm Booking
-                  </button>
-                  <button type="button" class="primary-btn alt" (click)="prepareCheckInConfirm()" [disabled]="isLoading">
-                    Confirm & Check-in
-                  </button>
-                  <button type="button" class="danger-btn" (click)="cancelReservation()" [disabled]="isLoading">
-                    Cancel
-                  </button>
                 </div>
               </section>
             }
@@ -1067,43 +1058,60 @@ function tomorrowIso(): string {
         <aside class="booking-summary">
           <div class="summary-card">
             <div class="summary-heading">
-              <h2>Booking Summary</h2>
+              <h2>{{ t('frontOffice.walkIn.bookingSummary', 'Booking Summary') }}</h2>
               <span>{{ statusLabel() }}</span>
             </div>
 
             <dl>
-              <div><dt>Hotel</dt><dd>{{ hotelName() || '--' }}</dd></div>
-              <div><dt>Source</dt><dd>{{ bookingSourceName() || '--' }}</dd></div>
-              <div><dt>Dates</dt><dd>{{ request.checkInDate }} to {{ request.checkoutDate }}</dd></div>
-              <div><dt>Nights</dt><dd>{{ nights() }}</dd></div>
-              <div><dt>Rooms</dt><dd>{{ request.totalRooms || 0 }}</dd></div>
-              <div><dt>Guests</dt><dd>{{ totalGuests() }}</dd></div>
-              <div><dt>Room Type</dt><dd>{{ selectedRoomTypeName() || '--' }}</dd></div>
-              <div><dt>Rate Plan</dt><dd>{{ selectedRatePlanName() || '--' }}</dd></div>
-              <div><dt>Total</dt><dd>{{ money(quote?.grandTotalAmount || 0, quote?.currencyCode) }}</dd></div>
-              <div><dt>Paid</dt><dd>{{ money(paidAmount(), quote?.currencyCode) }}</dd></div>
-              <div><dt>Balance</dt><dd>{{ money(balanceAmount(), quote?.currencyCode) }}</dd></div>
-              <div><dt>Payment</dt><dd>{{ request.paymentOption }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.hotel', 'Hotel') }}</dt><dd>{{ hotelName() || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.source', 'Source') }}</dt><dd>{{ bookingSourceName() || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.dates', 'Dates') }}</dt><dd>{{ request.checkInDate }} {{ t('frontOffice.common.to', 'to') }} {{ request.checkoutDate }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.nights', 'Nights') }}</dt><dd>{{ nights() }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.rooms', 'Rooms') }}</dt><dd>{{ request.totalRooms || 0 }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.guests', 'Guests') }}</dt><dd>{{ totalGuests() }}</dd></div>
+              <div><dt>{{ t('roomMaster.roomType', 'Room Type') }}</dt><dd>{{ selectedRoomTypeName() || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.ratePlan', 'Rate Plan') }}</dt><dd>{{ selectedRatePlanName() || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.total', 'Total') }}</dt><dd>{{ money(quote?.grandTotalAmount || 0, quote?.currencyCode) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.paid', 'Paid') }}</dt><dd>{{ money(paidAmount(), quote?.currencyCode) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.balance', 'Balance') }}</dt><dd>{{ money(balanceAmount(), quote?.currencyCode) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.payment', 'Payment') }}</dt><dd>{{ paymentOptionLabel(request.paymentOption, request.paymentOption) }}</dd></div>
             </dl>
           </div>
         </aside>
       </div>
 
       <footer class="wizard-footer">
-        <button type="button" class="secondary-btn" (click)="previousStep()" [disabled]="activeStep === 0 || isLoading">Back</button>
-        <div class="footer-actions">
-          <button type="button" class="secondary-btn" (click)="createReservationAction('SaveDraft')" [disabled]="isLoading">
-            Save Draft
-          </button>
-          @if (activeStep < steps.length - 1) {
-            <button type="button" class="primary-btn" (click)="nextStep()" [disabled]="isLoading">Next</button>
-          } @else {
-            <button type="button" class="primary-btn" (click)="createReservationAction('ConfirmBooking')" [disabled]="isLoading">
-              Confirm
+        @if (createdReservation) {
+          <div class="footer-actions">
+            <button type="button" class="secondary-btn" (click)="startNewReservation()" [disabled]="isLoading">
+              {{ t('frontOffice.common.newReservation', 'New Reservation') }}
             </button>
-          }
-          <button type="button" class="danger-btn" (click)="cancelReservation()" [disabled]="isLoading">Cancel</button>
-        </div>
+            <button type="button" class="primary-btn" (click)="openBookingList()" [disabled]="isLoading">
+              {{ t('frontOffice.bookingList.title', 'Booking List') }}
+            </button>
+          </div>
+        } @else {
+          <button type="button" class="secondary-btn" (click)="previousStep()" [disabled]="activeStep === 0 || isLoading">{{ t('frontOffice.common.back', 'Back') }}</button>
+          <div class="footer-actions">
+            <button type="button" class="secondary-btn" (click)="createReservationAction('SaveDraft')" [disabled]="isLoading">
+              {{ t('frontOffice.newReservation.saveDraft', 'Save Draft') }}
+            </button>
+            @if (activeStep < steps.length - 1) {
+              <button type="button" class="primary-btn" (click)="nextStep()" [disabled]="isLoading">{{ t('frontOffice.common.next', 'Next') }}</button>
+            } @else {
+              <button type="button" class="secondary-btn" (click)="createReservationAction('HoldBooking')" [disabled]="isLoading">
+                {{ t('frontOffice.newReservation.holdBooking', 'Hold Booking') }}
+              </button>
+              <button type="button" class="primary-btn" (click)="createReservationAction('ConfirmBooking')" [disabled]="isLoading">
+                {{ t('frontOffice.newReservation.confirmBooking', 'Confirm Booking') }}
+              </button>
+              <button type="button" class="primary-btn alt" (click)="prepareCheckInConfirm()" [disabled]="isLoading">
+                {{ t('frontOffice.newReservation.confirmCheckIn', 'Confirm & Check-in') }}
+              </button>
+            }
+            <button type="button" class="danger-btn" (click)="cancelReservation()" [disabled]="isLoading">{{ t('common.cancel', 'Cancel') }}</button>
+          </div>
+        }
       </footer>
     </section>
   `,
@@ -1409,12 +1417,16 @@ function tomorrowIso(): string {
 
       .button-row,
       .footer-actions,
-      .final-actions,
       .notification-row {
         display: flex;
         flex-wrap: wrap;
         gap: 8px;
         align-items: center;
+      }
+
+      .footer-actions {
+        justify-content: flex-end;
+        margin-left: auto;
       }
 
       button {
@@ -1762,10 +1774,10 @@ function tomorrowIso(): string {
 
         .button-row,
         .footer-actions,
-        .final-actions,
         .notification-row {
           align-items: stretch;
           flex-direction: column;
+          margin-left: 0;
         }
 
         button {
@@ -1785,6 +1797,9 @@ export class NewReservationPageComponent implements OnInit {
   private readonly guestCustomerApi = inject(GuestCustomerService);
   private readonly billingApi = inject(BillingPromotionsService);
   private readonly roomApi = inject(RoomApiService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly translations = inject(TranslationService);
 
   readonly steps: ReservationStep[] = [
     'Stay Details',
@@ -1886,6 +1901,10 @@ export class NewReservationPageComponent implements OnInit {
         ],
       };
       this.roomDraft = this.request.roomLines[0] ? { ...this.request.roomLines[0] } : this.emptyRoomLine();
+    }
+
+    if (!this.request.hotelId) {
+      this.request.hotelId = this.route.snapshot.queryParamMap.get('hotelId') || '';
     }
 
     this.loadLookups(this.request.hotelId || undefined);
@@ -2056,11 +2075,11 @@ export class NewReservationPageComponent implements OnInit {
       next: (response: AvailabilitySearchResponse) => {
         this.availabilityResults = response.items;
         if (!response.items.length) {
-          this.errors = ['No available room type and rate plan matched this stay.'];
+          this.errors = [this.t('frontOffice.newReservation.noAvailabilityMatched', 'No available room type and rate plan matched this stay.')];
         }
       },
       error: (error) => {
-        this.errors = this.apiErrors(error, 'Availability search failed.');
+        this.errors = this.apiErrors(error, this.t('frontOffice.availability.searchFailed', 'Availability search failed.'));
       },
       complete: () => {
         this.isLoading = false;
@@ -2138,7 +2157,7 @@ export class NewReservationPageComponent implements OnInit {
         afterSuccess?.();
       },
       error: (error) => {
-        this.errors = this.apiErrors(error, 'Price quote failed.');
+        this.errors = this.apiErrors(error, this.t('frontOffice.newReservation.priceQuoteFailed', 'Price quote failed.'));
       },
       complete: () => {
         this.isLoading = false;
@@ -2276,7 +2295,7 @@ export class NewReservationPageComponent implements OnInit {
   prepareCheckInConfirm(): void {
     this.request.bookingAction = 'ConfirmAndCheckIn';
     if (!this.request.assignedRoomId) {
-      this.errors = ['Select a physical room before Confirm & Check-in.'];
+      this.errors = [this.t('frontOffice.newReservation.selectPhysicalRoomBeforeCheckIn', 'Select a physical room before Confirm & Check-in.')];
       return;
     }
     this.createReservationAction('ConfirmAndCheckIn');
@@ -2302,11 +2321,15 @@ export class NewReservationPageComponent implements OnInit {
     this.reservationApi.create(payload).subscribe({
       next: (response) => {
         this.createdReservation = response;
-        this.successMessage = `Reservation ${response.bookingNumber || response.bookingId} saved successfully.`;
+        this.successMessage = this.t(
+          'frontOffice.newReservation.savedSuccessfully',
+          'Reservation {bookingNumber} saved successfully.',
+          { bookingNumber: response.bookingNumber || response.bookingId }
+        );
         this.draftApi.clear();
       },
       error: (error) => {
-        this.errors = this.apiErrors(error, 'Reservation could not be completed.');
+        this.errors = this.apiErrors(error, this.t('frontOffice.newReservation.saveFailed', 'Reservation could not be completed.'));
       },
       complete: () => {
         this.isLoading = false;
@@ -2323,6 +2346,16 @@ export class NewReservationPageComponent implements OnInit {
     this.activeStep = 0;
     this.clearMessages();
     this.bookingTypeChanged();
+  }
+
+  startNewReservation(): void {
+    this.cancelReservation();
+  }
+
+  openBookingList(): void {
+    void this.router.navigate(['/admin/front-office/bookings'], {
+      queryParams: this.request.hotelId ? { hotelId: this.request.hotelId } : undefined,
+    });
   }
 
   visiblePaymentOptions(): PaymentOptionUi[] {
@@ -2458,22 +2491,67 @@ export class NewReservationPageComponent implements OnInit {
 
   statusLabel(): string {
     if (this.createdReservation?.bookingStatus) {
-      return this.createdReservation.bookingStatus;
+      return this.statusText(this.createdReservation.bookingStatus);
     }
 
     if (this.request.bookingAction === 'HoldBooking' || this.request.paymentOption === 'Hold') {
-      return 'Hold';
+      return this.statusText('Hold');
     }
 
     if (this.request.bookingAction === 'ConfirmAndCheckIn') {
-      return 'CheckedIn';
+      return this.statusText('CheckedIn');
     }
 
     if (this.request.confirmBooking || this.request.bookingAction === 'ConfirmBooking') {
-      return 'Confirmed';
+      return this.statusText('Confirmed');
     }
 
-    return 'Draft';
+    return this.statusText('Draft');
+  }
+
+  stepLabel(step: ReservationStep): string {
+    return this.t(`frontOffice.newReservation.step.${enumKey(step)}`, step);
+  }
+
+  bookingTypeLabel(value: BookingType, fallback: string): string {
+    return this.t(`frontOffice.bookingType.${enumKey(value)}`, fallback);
+  }
+
+  paymentOptionLabel(value: BookingPaymentOption, fallback: string): string {
+    return this.t(`frontOffice.paymentOption.${enumKey(value)}`, fallback);
+  }
+
+  paymentOptionHint(value: BookingPaymentOption, fallback: string): string {
+    return this.t(`frontOffice.paymentOption.${enumKey(value)}.hint`, fallback);
+  }
+
+  paymentModeText(value: BookingPaymentMode | string | null | undefined): string {
+    if (!value) {
+      return '--';
+    }
+    return this.t(`frontOffice.paymentMode.${enumKey(value)}`, value.replace(/([a-z])([A-Z])/g, '$1 $2'));
+  }
+
+  paymentStatusText(value: string | null | undefined): string {
+    if (!value) {
+      return '--';
+    }
+    return this.t(`status.payment.${enumKey(value)}`, value.replace(/([a-z])([A-Z])/g, '$1 $2'));
+  }
+
+  statusText(value: string | null | undefined): string {
+    if (!value) {
+      return '--';
+    }
+    return this.t(`status.booking.${enumKey(value)}`, value.replace(/([a-z])([A-Z])/g, '$1 $2'));
+  }
+
+  booleanText(value: boolean): string {
+    return value ? this.t('common.yes', 'Yes') : this.t('common.no', 'No');
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>): string {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 
   guestAge(guest: NewReservationGuestInput): number | string {
@@ -2624,7 +2702,7 @@ export class NewReservationPageComponent implements OnInit {
     }
     if (step === 4) {
       if (!this.quote) {
-        this.errors = ['Calculate price before continuing.'];
+        this.errors = [this.t('frontOffice.newReservation.calculatePriceBeforeContinuing', 'Calculate price before continuing.')];
         return false;
       }
       return true;
@@ -2649,12 +2727,12 @@ export class NewReservationPageComponent implements OnInit {
     }
 
     if (!this.quote) {
-      this.errors = ['Calculate price before saving the reservation.'];
+      this.errors = [this.t('frontOffice.newReservation.calculatePriceBeforeSaving', 'Calculate price before saving the reservation.')];
       return false;
     }
 
     if (this.request.bookingAction === 'ConfirmAndCheckIn' && !this.request.assignedRoomId) {
-      this.errors = ['Select a physical room before Confirm & Check-in.'];
+      this.errors = [this.t('frontOffice.newReservation.selectPhysicalRoomBeforeCheckIn', 'Select a physical room before Confirm & Check-in.')];
       return false;
     }
 
@@ -2668,43 +2746,43 @@ export class NewReservationPageComponent implements OnInit {
     const errors: string[] = [];
 
     if (!this.request.hotelId) {
-      errors.push('Hotel is required.');
+      errors.push(this.t('validation.hotelRequired', 'Hotel is required.'));
     }
     if (!this.request.bookingType) {
-      errors.push('Booking type is required.');
+      errors.push(this.t('validation.bookingTypeRequired', 'Booking type is required.'));
     }
     if (!this.request.bookingSourceId) {
-      errors.push('Booking source is required.');
+      errors.push(this.t('validation.bookingSourceRequired', 'Booking source is required.'));
     }
     if (!this.request.checkInDate) {
-      errors.push('Check-in date is required.');
+      errors.push(this.t('validation.checkInRequired', 'Check-in date is required.'));
     }
     if (!this.request.checkoutDate) {
-      errors.push('Checkout date is required.');
+      errors.push(this.t('validation.checkoutRequired', 'Checkout date is required.'));
     }
     if (this.request.checkInDate && this.request.checkoutDate && this.nights() <= 0) {
-      errors.push('Checkout date must be greater than check-in date.');
+      errors.push(this.t('validation.checkoutAfterCheckin', 'Checkout date must be greater than check-in date.'));
     }
     if (Number(this.request.adults || 0) < 1) {
-      errors.push('Adults must be at least 1.');
+      errors.push(this.t('validation.adultsAtLeastOne', 'Adults must be at least 1.'));
     }
     if (Number(this.request.children || 0) < 0) {
-      errors.push('Children cannot be negative.');
+      errors.push(this.t('validation.childrenNotNegative', 'Children cannot be negative.'));
     }
     if (Number(this.request.infants || 0) < 0) {
-      errors.push('Infants cannot be negative.');
+      errors.push(this.t('validation.infantsNotNegative', 'Infants cannot be negative.'));
     }
     if (Number(this.request.totalRooms || 0) < 1) {
-      errors.push('Number of rooms must be at least 1.');
+      errors.push(this.t('validation.roomsAtLeastOne', 'Number of rooms must be at least 1.'));
     }
     if (this.isCorporateBooking() && !this.request.corporateCustomerId) {
-      errors.push('Corporate customer is required for corporate bookings.');
+      errors.push(this.t('validation.corporateCustomerRequired', 'Corporate customer is required for corporate bookings.'));
     }
     if ((this.isTravelAgentBooking() || this.isOtaBooking()) && !this.request.travelAgentId) {
-      errors.push('Travel agent / OTA partner is required.');
+      errors.push(this.t('validation.travelAgentRequired', 'Travel agent / OTA partner is required.'));
     }
     if (this.isOtaBooking() && !this.request.sourceReferenceNumber) {
-      errors.push('OTA booking reference is required.');
+      errors.push(this.t('validation.otaReferenceRequired', 'OTA booking reference is required.'));
     }
 
     this.errors.push(...errors);
@@ -2726,21 +2804,21 @@ export class NewReservationPageComponent implements OnInit {
     }
 
     if (!this.request.roomLines.length) {
-      errors.push('At least one room line is required.');
+      errors.push(this.t('validation.roomLineRequired', 'At least one room line is required.'));
     }
 
     this.request.roomLines.forEach((line, index) => {
       if (!line.roomTypeId) {
-        errors.push(`Room type is required for room line ${index + 1}.`);
+        errors.push(this.t('validation.roomTypeRequiredForLine', 'Room type is required for room line {line}.', { line: index + 1 }));
       }
       if (!line.ratePlanId) {
-        errors.push(`Rate plan is required for room line ${index + 1}.`);
+        errors.push(this.t('validation.ratePlanRequiredForLine', 'Rate plan is required for room line {line}.', { line: index + 1 }));
       }
       if (Number(line.numberOfRooms || 0) < 1) {
-        errors.push(`Rooms must be at least 1 for room line ${index + 1}.`);
+        errors.push(this.t('validation.roomsAtLeastOneForLine', 'Rooms must be at least 1 for room line {line}.', { line: index + 1 }));
       }
       if (Number(line.adults || 0) < 1) {
-        errors.push(`Adults must be at least 1 for room line ${index + 1}.`);
+        errors.push(this.t('validation.adultsAtLeastOneForLine', 'Adults must be at least 1 for room line {line}.', { line: index + 1 }));
       }
     });
 
@@ -2755,19 +2833,19 @@ export class NewReservationPageComponent implements OnInit {
     const errors: string[] = [];
 
     if (!this.request.customer.customerTypeId) {
-      errors.push('Customer type is required.');
+      errors.push(this.t('validation.customerTypeRequired', 'Customer type is required.'));
     }
     if (!this.request.customer.firstName && !this.request.customer.companyName) {
-      errors.push('Customer first name or company name is required.');
+      errors.push(this.t('validation.customerNameRequired', 'Customer first name or company name is required.'));
     }
     if (!this.request.customer.mobileNumber) {
-      errors.push('Customer mobile number is required.');
+      errors.push(this.t('validation.customerMobileRequired', 'Customer mobile number is required.'));
     }
     if (this.request.bookingType === 'Online' && !this.request.customer.email) {
-      errors.push('Email is required for website / online bookings.');
+      errors.push(this.t('validation.onlineEmailRequired', 'Email is required for website / online bookings.'));
     }
     if ((this.isCorporateBooking() || this.isCorporateCustomerType()) && !this.request.customer.companyName) {
-      errors.push('Company name is required for corporate customer bookings.');
+      errors.push(this.t('validation.companyNameRequired', 'Company name is required for corporate customer bookings.'));
     }
 
     this.errors.push(...errors);
@@ -2782,25 +2860,25 @@ export class NewReservationPageComponent implements OnInit {
     const primaryGuests = this.request.guests.filter((guest) => guest.isPrimaryGuest);
 
     if (!primaryGuests.length) {
-      errors.push('At least one primary guest is required.');
+      errors.push(this.t('validation.primaryGuestRequired', 'At least one primary guest is required.'));
     }
     if (primaryGuests.length > 1) {
-      errors.push('Only one primary guest is allowed.');
+      errors.push(this.t('validation.onlyOnePrimaryGuest', 'Only one primary guest is allowed.'));
     }
 
     const primary = primaryGuests[0];
     if (primary) {
       if (!primary.guestTypeId) {
-        errors.push('Primary guest type is required.');
+        errors.push(this.t('validation.primaryGuestTypeRequired', 'Primary guest type is required.'));
       }
       if (!primary.firstName) {
-        errors.push('Primary guest first name is required.');
+        errors.push(this.t('validation.primaryGuestFirstNameRequired', 'Primary guest first name is required.'));
       }
       if (!primary.mobileNumber) {
-        errors.push('Primary guest mobile number is required.');
+        errors.push(this.t('validation.primaryGuestMobileRequired', 'Primary guest mobile number is required.'));
       }
       if (primary.dateOfBirth && this.guestAge(primary) !== '--' && Number(this.guestAge(primary)) < 18) {
-        errors.push('Primary guest must be an adult.');
+        errors.push(this.t('validation.primaryGuestAdultRequired', 'Primary guest must be an adult.'));
       }
     }
 
@@ -2808,10 +2886,10 @@ export class NewReservationPageComponent implements OnInit {
       guest.documents?.forEach((document, documentIndex) => {
         const hasAnyValue = Boolean(document.documentTypeId || document.documentNumber || document.fileName);
         if (hasAnyValue && !document.documentTypeId) {
-          errors.push(`Document type is required for guest ${guestIndex + 1}, document ${documentIndex + 1}.`);
+          errors.push(this.t('validation.documentTypeRequiredForGuest', 'Document type is required for guest {guest}, document {document}.', { guest: guestIndex + 1, document: documentIndex + 1 }));
         }
         if (hasAnyValue && !document.documentNumber) {
-          errors.push(`Document number is required for guest ${guestIndex + 1}, document ${documentIndex + 1}.`);
+          errors.push(this.t('validation.documentNumberRequiredForGuest', 'Document number is required for guest {guest}, document {document}.', { guest: guestIndex + 1, document: documentIndex + 1 }));
         }
       });
     });
@@ -2831,22 +2909,26 @@ export class NewReservationPageComponent implements OnInit {
     const confirming = this.request.bookingAction === 'ConfirmBooking' || this.request.bookingAction === 'ConfirmAndCheckIn';
 
     if (!this.request.paymentOption) {
-      errors.push('Payment option is required.');
+      errors.push(this.t('validation.paymentOptionRequired', 'Payment option is required.'));
     }
     if (amount < 0) {
-      errors.push('Payment amount cannot be negative.');
+      errors.push(this.t('validation.paymentAmountNotNegative', 'Payment amount cannot be negative.'));
     }
     if (amount > 0 && !this.request.payment.paymentMethodId) {
-      errors.push('Payment method is required when collecting payment.');
+      errors.push(this.t('validation.paymentMethodRequiredWhenCollecting', 'Payment method is required when collecting payment.'));
     }
     if (total > 0 && amount > total) {
-      errors.push('Payment amount cannot exceed grand total.');
+      errors.push(this.t('validation.paymentAmountCannotExceedTotal', 'Payment amount cannot exceed grand total.'));
     }
     if (amount > 0 && method?.requiresReferenceNumber && !this.request.payment.transactionReference) {
-      errors.push('Transaction reference is required for the selected payment method.');
+      errors.push(this.t('validation.transactionReferenceRequired', 'Transaction reference is required for the selected payment method.'));
     }
     if (confirming && Number(this.quote?.advanceRequiredAmount || 0) > 0 && amount < Number(this.quote?.advanceRequiredAmount || 0)) {
-      errors.push(`Advance payment of ${this.money(this.quote?.advanceRequiredAmount, this.quote?.currencyCode)} is required before confirming.`);
+      errors.push(this.t(
+        'validation.advancePaymentRequired',
+        'Advance payment of {amount} is required before confirming.',
+        { amount: this.money(this.quote?.advanceRequiredAmount, this.quote?.currencyCode) }
+      ));
     }
 
     this.errors.push(...errors);

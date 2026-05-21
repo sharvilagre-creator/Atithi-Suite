@@ -92,3 +92,105 @@
     padding: 12px;
   }
 }
+
+.communication-surface {
+  --communication-line: #c8d6e5;
+  --communication-soft-line: #e3ebf3;
+  --communication-text: #14263b;
+  --communication-muted: #62748a;
+  --communication-accent: #0b6770;
+  --communication-gold: #b98422;
+  min-height: calc(100vh - 60px);
+  padding: clamp(10px, 1.35vw, 18px);
+  padding-bottom: clamp(100px, 12vh, 140px);
+  border: 0;
+  background: #f3f7fb;
+  color: var(--communication-text);
+}
+
+.communication-surface .communication-title-row {
+  align-items: flex-start;
+  gap: 16px;
+  margin: 0 0 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--communication-line);
+  border-top: 3px solid var(--communication-accent);
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(18, 38, 63, 0.04);
+}
+
+.communication-surface .communication-title-row h3 {
+  color: var(--communication-text);
+  font-size: 18px;
+  line-height: 1.2;
+}
+
+.communication-surface .communication-title-row span {
+  max-width: min(520px, 48vw);
+  color: var(--communication-muted);
+  line-height: 1.35;
+  text-align: right;
+}
+
+.communication-surface .communication-panel {
+  min-height: 0;
+  border: 1px solid var(--communication-line);
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(18, 38, 63, 0.04);
+}
+
+.communication-surface .communication-tabs {
+  gap: 4px;
+  min-height: 0;
+  padding: 8px 10px 0;
+  border-top: 0;
+  border-bottom: 1px solid var(--communication-line);
+  background: #f8fafc;
+}
+
+.communication-surface .communication-tabs a {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  color: #40566f;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.communication-surface .communication-tabs a:hover {
+  border-color: #d7e1ec;
+  background: #eef4fb;
+  color: #0b3c70;
+}
+
+.communication-surface .communication-tabs a.active {
+  border-color: var(--communication-line);
+  border-top: 3px solid var(--communication-gold);
+  background: #fff;
+  color: #062c55;
+}
+
+.communication-surface .room-setup-body {
+  padding: 14px;
+  background: #fff;
+}
+
+@media (max-width: 900px) {
+  .communication-surface .communication-title-row {
+    display: grid;
+  }
+
+  .communication-surface .communication-title-row span {
+    max-width: none;
+    text-align: left;
+  }
+
+  .communication-surface .communication-tabs {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+}

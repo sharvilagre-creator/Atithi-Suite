@@ -6359,6 +6359,14 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_Hotel_Status' AND object_id = OBJECT_ID(N'dbo.Bookings'))
     CREATE INDEX IX_Bookings_Hotel_Status ON dbo.Bookings (HotelId, BookingStatus, PaymentStatus, IsDeleted);
 GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_Hotel_CancelledOn' AND object_id = OBJECT_ID(N'dbo.Bookings'))
+   AND COL_LENGTH('dbo.Bookings', 'CancelledOnUtc') IS NOT NULL
+    CREATE INDEX IX_Bookings_Hotel_CancelledOn ON dbo.Bookings (HotelId, BookingStatus, CancelledOnUtc, IsDeleted);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_Hotel_NoShowOn' AND object_id = OBJECT_ID(N'dbo.Bookings'))
+   AND COL_LENGTH('dbo.Bookings', 'NoShowOnUtc') IS NOT NULL
+    CREATE INDEX IX_Bookings_Hotel_NoShowOn ON dbo.Bookings (HotelId, BookingStatus, NoShowOnUtc, IsDeleted);
+GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_PlannerOverlap' AND object_id = OBJECT_ID(N'dbo.Bookings'))
     CREATE INDEX IX_Bookings_PlannerOverlap ON dbo.Bookings (HotelId, CheckInDate, CheckOutDate, BookingStatus) WHERE IsDeleted = 0;
 GO
@@ -6588,12 +6596,14 @@ BEGIN
     CREATE TABLE dbo.BookingPayments
     (
         Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_BookingPayments_CompanyId DEFAULT NEWSEQUENTIALID(),
+        BookingPaymentId UNIQUEIDENTIFIER NULL,
         BookingId UNIQUEIDENTIFIER NOT NULL,
         HotelId UNIQUEIDENTIFIER NOT NULL,
         PaymentMethodId INT NULL,
         PaymentType NVARCHAR(30) NOT NULL CONSTRAINT DF_BookingPayments_PaymentType DEFAULT 'BookingPayment',
         PaymentDirection NVARCHAR(10) NOT NULL CONSTRAINT DF_BookingPayments_PaymentDirection DEFAULT 'In',
         PaymentAmount DECIMAL(18,2) NOT NULL,
+        Amount DECIMAL(18,2) NULL,
         CurrencyCode CHAR(3) NOT NULL,
         PaymentStatus NVARCHAR(30) NOT NULL CONSTRAINT DF_BookingPayments_PaymentStatus DEFAULT 'Pending',
         PaymentMode NVARCHAR(30) NOT NULL,
@@ -6618,12 +6628,16 @@ END
 ELSE
 BEGIN
     IF COL_LENGTH('dbo.BookingPayments', 'Id') IS NULL ALTER TABLE dbo.BookingPayments ADD Id UNIQUEIDENTIFIER NULL CONSTRAINT DF_BookingPayments_CompanyId DEFAULT NEWSEQUENTIALID();
+    IF COL_LENGTH('dbo.BookingPayments', 'BookingPaymentId') IS NULL ALTER TABLE dbo.BookingPayments ADD BookingPaymentId UNIQUEIDENTIFIER NULL;
     IF COL_LENGTH('dbo.BookingPayments', 'HotelId') IS NULL ALTER TABLE dbo.BookingPayments ADD HotelId UNIQUEIDENTIFIER NULL;
     IF COL_LENGTH('dbo.BookingPayments', 'PaymentType') IS NULL ALTER TABLE dbo.BookingPayments ADD PaymentType NVARCHAR(30) NOT NULL CONSTRAINT DF_BookingPayments_PaymentType DEFAULT 'BookingPayment';
     IF COL_LENGTH('dbo.BookingPayments', 'PaymentDirection') IS NULL ALTER TABLE dbo.BookingPayments ADD PaymentDirection NVARCHAR(10) NOT NULL CONSTRAINT DF_BookingPayments_PaymentDirection DEFAULT 'In';
     IF COL_LENGTH('dbo.BookingPayments', 'PaymentAmount') IS NULL ALTER TABLE dbo.BookingPayments ADD PaymentAmount DECIMAL(18,2) NULL;
+    IF COL_LENGTH('dbo.BookingPayments', 'Amount') IS NULL ALTER TABLE dbo.BookingPayments ADD Amount DECIMAL(18,2) NULL;
     IF COL_LENGTH('dbo.BookingPayments', 'Amount') IS NOT NULL AND COL_LENGTH('dbo.BookingPayments', 'PaymentAmount') IS NOT NULL
         EXEC(N'UPDATE dbo.BookingPayments SET PaymentAmount = COALESCE(PaymentAmount, Amount) WHERE PaymentAmount IS NULL;');
+    IF COL_LENGTH('dbo.BookingPayments', 'Amount') IS NOT NULL AND COL_LENGTH('dbo.BookingPayments', 'PaymentAmount') IS NOT NULL
+        EXEC(N'UPDATE dbo.BookingPayments SET Amount = COALESCE(Amount, PaymentAmount) WHERE Amount IS NULL;');
     IF COL_LENGTH('dbo.BookingPayments', 'CurrencyCode') IS NULL ALTER TABLE dbo.BookingPayments ADD CurrencyCode CHAR(3) NULL;
     IF COL_LENGTH('dbo.BookingPayments', 'PaymentMode') IS NULL ALTER TABLE dbo.BookingPayments ADD PaymentMode NVARCHAR(30) NULL;
     IF COL_LENGTH('dbo.BookingPayments', 'ReceiptNumber') IS NULL ALTER TABLE dbo.BookingPayments ADD ReceiptNumber NVARCHAR(50) NULL;
@@ -6659,6 +6673,76 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_BookingPayments_Hotel
     CREATE UNIQUE INDEX UX_BookingPayments_Hotel_ReceiptNumber ON dbo.BookingPayments (HotelId, ReceiptNumber) WHERE ReceiptNumber IS NOT NULL;
 GO
 
+IF OBJECT_ID(N'dbo.BookingCancellations', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.BookingCancellations
+    (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_BookingCancellations_Id DEFAULT NEWSEQUENTIALID(),
+        BookingId UNIQUEIDENTIFIER NOT NULL,
+        HotelId UNIQUEIDENTIFIER NOT NULL,
+        CancellationPolicyId INT NULL,
+        CancelledBy UNIQUEIDENTIFIER NULL,
+        CancelledOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_BookingCancellations_CancelledOnUtc DEFAULT SYSUTCDATETIME(),
+        CancellationReason NVARCHAR(500) NOT NULL,
+        CancellationRemarks NVARCHAR(1000) NULL,
+        GrandTotalAmount DECIMAL(18,2) NOT NULL,
+        PaidAmount DECIMAL(18,2) NOT NULL,
+        CancellationCharge DECIMAL(18,2) NOT NULL,
+        RefundDueAmount DECIMAL(18,2) NOT NULL,
+        BalanceToCollect DECIMAL(18,2) NOT NULL,
+        InventoryReleased BIT NOT NULL CONSTRAINT DF_BookingCancellations_InventoryReleased DEFAULT 0,
+        Status NVARCHAR(30) NOT NULL CONSTRAINT DF_BookingCancellations_Status DEFAULT 'Active',
+        CreatedBy UNIQUEIDENTIFIER NULL,
+        CreatedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_BookingCancellations_CreatedOnUtc DEFAULT SYSUTCDATETIME(),
+        RowVersion ROWVERSION NOT NULL,
+        CONSTRAINT PK_BookingCancellations PRIMARY KEY CLUSTERED (Id),
+        CONSTRAINT CK_BookingCancellations_Amounts CHECK (GrandTotalAmount >= 0 AND PaidAmount >= 0 AND CancellationCharge >= 0 AND RefundDueAmount >= 0 AND BalanceToCollect >= 0),
+        CONSTRAINT CK_BookingCancellations_Status CHECK (Status IN ('Active','Voided'))
+    );
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingCancellations_BookingId' AND object_id = OBJECT_ID(N'dbo.BookingCancellations'))
+    CREATE INDEX IX_BookingCancellations_BookingId ON dbo.BookingCancellations (BookingId, Status);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingCancellations_HotelId_CancelledOnUtc' AND object_id = OBJECT_ID(N'dbo.BookingCancellations'))
+    CREATE INDEX IX_BookingCancellations_HotelId_CancelledOnUtc ON dbo.BookingCancellations (HotelId, CancelledOnUtc, Status);
+GO
+
+IF OBJECT_ID(N'dbo.BookingNoShows', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.BookingNoShows
+    (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_BookingNoShows_Id DEFAULT NEWSEQUENTIALID(),
+        BookingId UNIQUEIDENTIFIER NOT NULL,
+        HotelId UNIQUEIDENTIFIER NOT NULL,
+        NoShowPolicyId INT NULL,
+        MarkedBy UNIQUEIDENTIFIER NULL,
+        MarkedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_BookingNoShows_MarkedOnUtc DEFAULT SYSUTCDATETIME(),
+        NoShowReason NVARCHAR(500) NOT NULL,
+        NoShowRemarks NVARCHAR(1000) NULL,
+        GrandTotalAmount DECIMAL(18,2) NOT NULL,
+        PaidAmount DECIMAL(18,2) NOT NULL,
+        NoShowCharge DECIMAL(18,2) NOT NULL,
+        RefundDueAmount DECIMAL(18,2) NOT NULL,
+        BalanceToCollect DECIMAL(18,2) NOT NULL,
+        InventoryReleased BIT NOT NULL CONSTRAINT DF_BookingNoShows_InventoryReleased DEFAULT 0,
+        Status NVARCHAR(30) NOT NULL CONSTRAINT DF_BookingNoShows_Status DEFAULT 'Active',
+        CreatedBy UNIQUEIDENTIFIER NULL,
+        CreatedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_BookingNoShows_CreatedOnUtc DEFAULT SYSUTCDATETIME(),
+        RowVersion ROWVERSION NOT NULL,
+        CONSTRAINT PK_BookingNoShows PRIMARY KEY CLUSTERED (Id),
+        CONSTRAINT CK_BookingNoShows_Amounts CHECK (GrandTotalAmount >= 0 AND PaidAmount >= 0 AND NoShowCharge >= 0 AND RefundDueAmount >= 0 AND BalanceToCollect >= 0),
+        CONSTRAINT CK_BookingNoShows_Status CHECK (Status IN ('Active','Voided'))
+    );
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingNoShows_BookingId' AND object_id = OBJECT_ID(N'dbo.BookingNoShows'))
+    CREATE INDEX IX_BookingNoShows_BookingId ON dbo.BookingNoShows (BookingId, Status);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingNoShows_HotelId_MarkedOnUtc' AND object_id = OBJECT_ID(N'dbo.BookingNoShows'))
+    CREATE INDEX IX_BookingNoShows_HotelId_MarkedOnUtc ON dbo.BookingNoShows (HotelId, MarkedOnUtc, Status);
+GO
+
 IF OBJECT_ID(N'dbo.BookingStatusHistories', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.BookingStatusHistories
@@ -6690,6 +6774,88 @@ END
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingStatusHistories_BookingId' AND object_id = OBJECT_ID(N'dbo.BookingStatusHistories'))
     CREATE INDEX IX_BookingStatusHistories_BookingId ON dbo.BookingStatusHistories (BookingId, ChangedOnUtc);
+GO
+
+IF OBJECT_ID(N'dbo.Bookings', N'U') IS NOT NULL
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_Source' AND object_id = OBJECT_ID(N'dbo.Bookings'))
+       AND COL_LENGTH('dbo.Bookings', 'BookingSourceId') IS NOT NULL
+        CREATE INDEX IX_Bookings_Source ON dbo.Bookings (HotelId, BookingSourceId, BookingStatus);
+
+    IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_CustomerId' AND object_id = OBJECT_ID(N'dbo.Bookings'))
+       AND COL_LENGTH('dbo.Bookings', 'CustomerId') IS NOT NULL
+        CREATE INDEX IX_Bookings_CustomerId ON dbo.Bookings (CustomerId);
+
+    IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_PrimaryGuestId' AND object_id = OBJECT_ID(N'dbo.Bookings'))
+       AND COL_LENGTH('dbo.Bookings', 'PrimaryGuestId') IS NOT NULL
+        CREATE INDEX IX_Bookings_PrimaryGuestId ON dbo.Bookings (PrimaryGuestId);
+END
+GO
+
+IF OBJECT_ID(N'dbo.BookingGuests', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingGuests_BookingId' AND object_id = OBJECT_ID(N'dbo.BookingGuests'))
+    CREATE INDEX IX_BookingGuests_BookingId ON dbo.BookingGuests (BookingId, Status);
+GO
+
+IF OBJECT_ID(N'dbo.BookingPayments', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingPayments_BookingId' AND object_id = OBJECT_ID(N'dbo.BookingPayments'))
+    CREATE INDEX IX_BookingPayments_BookingId ON dbo.BookingPayments (BookingId, PaymentStatus);
+GO
+IF OBJECT_ID(N'dbo.BookingPayments', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingPayments_Hotel_Date' AND object_id = OBJECT_ID(N'dbo.BookingPayments'))
+    CREATE INDEX IX_BookingPayments_Hotel_Date ON dbo.BookingPayments (HotelId, CreatedOnUtc, PaymentStatus);
+GO
+IF OBJECT_ID(N'dbo.BookingPayments', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingPayments_Method' AND object_id = OBJECT_ID(N'dbo.BookingPayments'))
+    CREATE INDEX IX_BookingPayments_Method ON dbo.BookingPayments (PaymentMethodId, PaymentStatus);
+GO
+IF OBJECT_ID(N'dbo.BookingPayments', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingPayments_TransactionReference' AND object_id = OBJECT_ID(N'dbo.BookingPayments'))
+    CREATE INDEX IX_BookingPayments_TransactionReference ON dbo.BookingPayments (TransactionReference) WHERE TransactionReference IS NOT NULL;
+GO
+IF OBJECT_ID(N'dbo.Bookings', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_Hotel_PaymentStatus' AND object_id = OBJECT_ID(N'dbo.Bookings'))
+    CREATE INDEX IX_Bookings_Hotel_PaymentStatus ON dbo.Bookings (HotelId, PaymentStatus, BookingStatus, IsDeleted);
+GO
+IF OBJECT_ID(N'dbo.Bookings', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_Hotel_Balance' AND object_id = OBJECT_ID(N'dbo.Bookings'))
+    CREATE INDEX IX_Bookings_Hotel_Balance ON dbo.Bookings (HotelId, BalanceAmount, PaymentStatus) WHERE IsDeleted = 0;
+GO
+IF OBJECT_ID(N'dbo.Bookings', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Bookings_Hotel_RefundDue' AND object_id = OBJECT_ID(N'dbo.Bookings'))
+    CREATE INDEX IX_Bookings_Hotel_RefundDue ON dbo.Bookings (HotelId, RefundDueAmount, PaymentStatus) WHERE IsDeleted = 0;
+GO
+
+IF OBJECT_ID(N'dbo.HotelNumberSequences', N'U') IS NOT NULL
+BEGIN
+    INSERT INTO dbo.HotelNumberSequences
+        (Id, HotelId, SequenceType, Prefix, Suffix, StartingNumber, CurrentNumber, NumberLength, ResetFrequency, LastResetDate, FormatPreview, Status, CreatedBy, CreatedOnUtc, ModifiedBy, ModifiedOnUtc)
+    SELECT
+        NEWID(),
+        h.HotelId,
+        N'Refund',
+        N'RF',
+        NULL,
+        1,
+        0,
+        6,
+        N'Yearly',
+        DATEFROMPARTS(YEAR(SYSUTCDATETIME()), 1, 1),
+        N'RF-' + CONVERT(nvarchar(4), YEAR(SYSUTCDATETIME())) + N'-000001',
+        N'Active',
+        NULL,
+        SYSUTCDATETIME(),
+        NULL,
+        NULL
+    FROM dbo.Hotels h
+    WHERE NOT EXISTS
+    (
+        SELECT 1
+        FROM dbo.HotelNumberSequences existing
+        WHERE existing.HotelId = h.HotelId
+          AND existing.SequenceType = N'Refund'
+    );
+END
 GO
 
 IF OBJECT_ID(N'dbo.RoomInventories', N'U') IS NOT NULL
@@ -7397,3 +7563,394 @@ ALTER DATABASE [AtithiSuite_V1] SET  READ_WRITE
 GO
 
 
+IF OBJECT_ID(N'dbo.RoomMoveHistories', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.RoomMoveHistories
+    (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_RoomMoveHistories_Id DEFAULT NEWSEQUENTIALID(),
+        BookingId UNIQUEIDENTIFIER NOT NULL,
+        HotelId UNIQUEIDENTIFIER NOT NULL,
+        GuestId UNIQUEIDENTIFIER NULL,
+        OldRoomAssignmentId UNIQUEIDENTIFIER NOT NULL,
+        NewRoomAssignmentId UNIQUEIDENTIFIER NOT NULL,
+        OldRoomId UNIQUEIDENTIFIER NOT NULL,
+        NewRoomId UNIQUEIDENTIFIER NOT NULL,
+        OldRoomTypeId UNIQUEIDENTIFIER NOT NULL,
+        NewRoomTypeId UNIQUEIDENTIFIER NOT NULL,
+        MoveReason NVARCHAR(100) NOT NULL,
+        MoveRemarks NVARCHAR(1000) NULL,
+        MovedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_RoomMoveHistories_MovedOnUtc DEFAULT SYSUTCDATETIME(),
+        MovedBy UNIQUEIDENTIFIER NOT NULL,
+        OldRoomStatusAfterMove NVARCHAR(100) NOT NULL,
+        NewRoomStatusAfterMove NVARCHAR(100) NOT NULL,
+        RateDifferenceAmount DECIMAL(18,2) NOT NULL CONSTRAINT DF_RoomMoveHistories_RateDifference DEFAULT 0,
+        ChargeAmount DECIMAL(18,2) NOT NULL CONSTRAINT DF_RoomMoveHistories_Charge DEFAULT 0,
+        RefundAmount DECIMAL(18,2) NOT NULL CONSTRAINT DF_RoomMoveHistories_Refund DEFAULT 0,
+        NotifyHousekeeping BIT NOT NULL CONSTRAINT DF_RoomMoveHistories_NotifyHousekeeping DEFAULT 1,
+        MarkOldRoomDirty BIT NOT NULL CONSTRAINT DF_RoomMoveHistories_MarkOldRoomDirty DEFAULT 1,
+        CreateMaintenanceRequest BIT NOT NULL CONSTRAINT DF_RoomMoveHistories_CreateMaintenance DEFAULT 0,
+        CreatedBy UNIQUEIDENTIFIER NULL,
+        CreatedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_RoomMoveHistories_CreatedOnUtc DEFAULT SYSUTCDATETIME(),
+        RowVersion ROWVERSION NOT NULL,
+        CONSTRAINT PK_RoomMoveHistories PRIMARY KEY CLUSTERED (Id),
+        CONSTRAINT CK_RoomMoveHistories_Amounts CHECK (RateDifferenceAmount >= 0 AND ChargeAmount >= 0 AND RefundAmount >= 0)
+    );
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_RoomMoveHistories_Booking_MovedOn' AND object_id = OBJECT_ID(N'dbo.RoomMoveHistories'))
+    CREATE INDEX IX_RoomMoveHistories_Booking_MovedOn ON dbo.RoomMoveHistories (BookingId, MovedOnUtc DESC);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_RoomMoveHistories_Hotel_MovedOn' AND object_id = OBJECT_ID(N'dbo.RoomMoveHistories'))
+    CREATE INDEX IX_RoomMoveHistories_Hotel_MovedOn ON dbo.RoomMoveHistories (HotelId, MovedOnUtc DESC);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_RoomMoveHistories_OldRoom' AND object_id = OBJECT_ID(N'dbo.RoomMoveHistories'))
+    CREATE INDEX IX_RoomMoveHistories_OldRoom ON dbo.RoomMoveHistories (OldRoomId, MovedOnUtc DESC);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_RoomMoveHistories_NewRoom' AND object_id = OBJECT_ID(N'dbo.RoomMoveHistories'))
+    CREATE INDEX IX_RoomMoveHistories_NewRoom ON dbo.RoomMoveHistories (NewRoomId, MovedOnUtc DESC);
+GO
+
+USE [AtithiSuite_V1]
+GO
+
+IF OBJECT_ID(N'dbo.ChargeTypes', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.ChargeTypes
+    (
+        Id INT IDENTITY(1,1) NOT NULL,
+        ChargeTypeCode NVARCHAR(30) NOT NULL,
+        ChargeTypeName NVARCHAR(100) NOT NULL,
+        ChargeCategory NVARCHAR(50) NOT NULL,
+        DefaultTaxProfileId INT NULL,
+        DefaultRate DECIMAL(18,2) NULL,
+        IsTaxable BIT NOT NULL CONSTRAINT DF_ChargeTypes_IsTaxable DEFAULT 1,
+        AllowManualRate BIT NOT NULL CONSTRAINT DF_ChargeTypes_AllowManualRate DEFAULT 1,
+        RequiresQuantity BIT NOT NULL CONSTRAINT DF_ChargeTypes_RequiresQuantity DEFAULT 1,
+        IsRefundable BIT NOT NULL CONSTRAINT DF_ChargeTypes_IsRefundable DEFAULT 0,
+        DisplayOrder INT NOT NULL CONSTRAINT DF_ChargeTypes_DisplayOrder DEFAULT 0,
+        Status NVARCHAR(20) NOT NULL CONSTRAINT DF_ChargeTypes_Status DEFAULT 'Active',
+        Description NVARCHAR(500) NULL,
+        CreatedBy UNIQUEIDENTIFIER NULL,
+        CreatedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_ChargeTypes_CreatedOnUtc DEFAULT SYSUTCDATETIME(),
+        ModifiedBy UNIQUEIDENTIFIER NULL,
+        ModifiedOnUtc DATETIME2(7) NULL,
+        CONSTRAINT PK_ChargeTypes PRIMARY KEY CLUSTERED (Id),
+        CONSTRAINT UQ_ChargeTypes_Code UNIQUE (ChargeTypeCode),
+        CONSTRAINT CK_ChargeTypes_Category CHECK (ChargeCategory IN ('Room','FoodAndBeverage','Laundry','MiniBar','Transport','Spa','Parking','Damage','Service','Adjustment','Other')),
+        CONSTRAINT CK_ChargeTypes_Status CHECK (Status IN ('Active','Inactive'))
+    );
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ChargeTypes_Category_Status' AND object_id = OBJECT_ID(N'dbo.ChargeTypes'))
+    CREATE INDEX IX_ChargeTypes_Category_Status ON dbo.ChargeTypes (ChargeCategory, Status);
+GO
+MERGE dbo.ChargeTypes AS target
+USING (VALUES
+    (N'ROOM_SERVICE', N'Room Service', N'Service', 1),
+    (N'RESTAURANT', N'Restaurant', N'FoodAndBeverage', 2),
+    (N'LAUNDRY', N'Laundry', N'Laundry', 3),
+    (N'MINIBAR', N'Mini Bar', N'MiniBar', 4),
+    (N'SPA', N'Spa', N'Spa', 5),
+    (N'AIRPORT_PICKUP', N'Airport Pickup', N'Transport', 6),
+    (N'AIRPORT_DROP', N'Airport Drop', N'Transport', 7),
+    (N'EXTRA_BED', N'Extra Bed', N'Room', 8),
+    (N'LATE_CHECKOUT', N'Late Checkout', N'Room', 9),
+    (N'EARLY_CHECKIN', N'Early Check-in', N'Room', 10),
+    (N'PARKING', N'Parking', N'Parking', 11),
+    (N'ROOM_DAMAGE', N'Room Damage', N'Damage', 12),
+    (N'TELEPHONE', N'Telephone', N'Service', 13),
+    (N'MISC', N'Miscellaneous', N'Other', 99)
+) AS source (ChargeTypeCode, ChargeTypeName, ChargeCategory, DisplayOrder)
+ON target.ChargeTypeCode = source.ChargeTypeCode
+WHEN NOT MATCHED THEN
+    INSERT (ChargeTypeCode, ChargeTypeName, ChargeCategory, DisplayOrder, Status)
+    VALUES (source.ChargeTypeCode, source.ChargeTypeName, source.ChargeCategory, source.DisplayOrder, N'Active');
+GO
+
+IF OBJECT_ID(N'dbo.GuestFolios', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.GuestFolios
+    (
+        FolioId UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_GuestFolios_FolioId DEFAULT NEWSEQUENTIALID(),
+        HotelId UNIQUEIDENTIFIER NOT NULL,
+        BookingId UNIQUEIDENTIFIER NOT NULL,
+        PrimaryGuestId UNIQUEIDENTIFIER NULL,
+        FolioNumber NVARCHAR(50) NOT NULL,
+        FolioType NVARCHAR(30) NOT NULL CONSTRAINT DF_GuestFolios_FolioType DEFAULT 'Main',
+        BillingName NVARCHAR(250) NULL,
+        CurrencyCode CHAR(3) NOT NULL,
+        OpenedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_GuestFolios_OpenedOnUtc DEFAULT SYSUTCDATETIME(),
+        ClosedOnUtc DATETIME2(7) NULL,
+        TotalRoomChargeAmount DECIMAL(18,2) NOT NULL CONSTRAINT DF_GuestFolios_TotalRoomChargeAmount DEFAULT 0,
+        TotalExtraChargeAmount DECIMAL(18,2) NOT NULL CONSTRAINT DF_GuestFolios_TotalExtraChargeAmount DEFAULT 0,
+        TotalTaxAmount DECIMAL(18,2) NOT NULL CONSTRAINT DF_GuestFolios_TotalTaxAmount DEFAULT 0,
+        TotalDiscountAmount DECIMAL(18,2) NOT NULL CONSTRAINT DF_GuestFolios_TotalDiscountAmount DEFAULT 0,
+        TotalChargeAmount DECIMAL(18,2) NOT NULL CONSTRAINT DF_GuestFolios_TotalChargeAmount DEFAULT 0,
+        TotalPaymentAmount DECIMAL(18,2) NOT NULL CONSTRAINT DF_GuestFolios_TotalPaymentAmount DEFAULT 0,
+        BalanceAmount DECIMAL(18,2) NOT NULL CONSTRAINT DF_GuestFolios_BalanceAmount DEFAULT 0,
+        FolioStatus NVARCHAR(30) NOT NULL CONSTRAINT DF_GuestFolios_FolioStatus DEFAULT 'Open',
+        Remarks NVARCHAR(1000) NULL,
+        CreatedBy UNIQUEIDENTIFIER NULL,
+        CreatedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_GuestFolios_CreatedOnUtc DEFAULT SYSUTCDATETIME(),
+        ModifiedBy UNIQUEIDENTIFIER NULL,
+        ModifiedOnUtc DATETIME2(7) NULL,
+        RowVersion ROWVERSION NOT NULL,
+        CONSTRAINT PK_GuestFolios PRIMARY KEY CLUSTERED (FolioId),
+        CONSTRAINT CK_GuestFolios_FolioType CHECK (FolioType IN ('Main','Guest','Company','Extras')),
+        CONSTRAINT CK_GuestFolios_Status CHECK (FolioStatus IN ('Open','Closed','Voided','Transferred')),
+        CONSTRAINT CK_GuestFolios_Amounts CHECK (TotalRoomChargeAmount >= 0 AND TotalExtraChargeAmount >= 0 AND TotalTaxAmount >= 0 AND TotalDiscountAmount >= 0 AND TotalChargeAmount >= 0 AND TotalPaymentAmount >= 0 AND BalanceAmount >= 0)
+    );
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_GuestFolios_Hotel_FolioNumber' AND object_id = OBJECT_ID(N'dbo.GuestFolios'))
+    CREATE UNIQUE INDEX UX_GuestFolios_Hotel_FolioNumber ON dbo.GuestFolios (HotelId, FolioNumber);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_GuestFolios_Booking_Main_Open' AND object_id = OBJECT_ID(N'dbo.GuestFolios'))
+    CREATE UNIQUE INDEX UX_GuestFolios_Booking_Main_Open ON dbo.GuestFolios (BookingId) WHERE FolioType = 'Main' AND FolioStatus = 'Open';
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_GuestFolios_Hotel_Status' AND object_id = OBJECT_ID(N'dbo.GuestFolios'))
+    CREATE INDEX IX_GuestFolios_Hotel_Status ON dbo.GuestFolios (HotelId, FolioStatus);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_GuestFolios_BookingId' AND object_id = OBJECT_ID(N'dbo.GuestFolios'))
+    CREATE INDEX IX_GuestFolios_BookingId ON dbo.GuestFolios (BookingId);
+GO
+
+IF OBJECT_ID(N'dbo.FolioCharges', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.FolioCharges
+    (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_FolioCharges_Id DEFAULT NEWSEQUENTIALID(),
+        FolioId UNIQUEIDENTIFIER NOT NULL,
+        BookingId UNIQUEIDENTIFIER NOT NULL,
+        HotelId UNIQUEIDENTIFIER NOT NULL,
+        RoomId UNIQUEIDENTIFIER NULL,
+        GuestId UNIQUEIDENTIFIER NULL,
+        ChargeTypeId INT NOT NULL,
+        TaxProfileId INT NULL,
+        ChargeDateUtc DATETIME2(7) NOT NULL CONSTRAINT DF_FolioCharges_ChargeDateUtc DEFAULT SYSUTCDATETIME(),
+        ServiceDate DATE NULL,
+        Description NVARCHAR(500) NOT NULL,
+        Quantity DECIMAL(10,2) NOT NULL CONSTRAINT DF_FolioCharges_Quantity DEFAULT 1,
+        UnitAmount DECIMAL(18,2) NOT NULL,
+        GrossAmount DECIMAL(18,2) NOT NULL,
+        DiscountAmount DECIMAL(18,2) NOT NULL CONSTRAINT DF_FolioCharges_DiscountAmount DEFAULT 0,
+        TaxPercentage DECIMAL(7,4) NOT NULL CONSTRAINT DF_FolioCharges_TaxPercentage DEFAULT 0,
+        TaxAmount DECIMAL(18,2) NOT NULL CONSTRAINT DF_FolioCharges_TaxAmount DEFAULT 0,
+        NetAmount DECIMAL(18,2) NOT NULL,
+        ChargeSource NVARCHAR(30) NOT NULL CONSTRAINT DF_FolioCharges_ChargeSource DEFAULT 'Manual',
+        SourceReferenceNumber NVARCHAR(100) NULL,
+        ChargeStatus NVARCHAR(30) NOT NULL CONSTRAINT DF_FolioCharges_ChargeStatus DEFAULT 'Posted',
+        ParentChargeId UNIQUEIDENTIFIER NULL,
+        VoidReason NVARCHAR(500) NULL,
+        VoidedBy UNIQUEIDENTIFIER NULL,
+        VoidedOnUtc DATETIME2(7) NULL,
+        PostedBy UNIQUEIDENTIFIER NULL,
+        PostedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_FolioCharges_PostedOnUtc DEFAULT SYSUTCDATETIME(),
+        Remarks NVARCHAR(1000) NULL,
+        CreatedBy UNIQUEIDENTIFIER NULL,
+        CreatedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_FolioCharges_CreatedOnUtc DEFAULT SYSUTCDATETIME(),
+        ModifiedBy UNIQUEIDENTIFIER NULL,
+        ModifiedOnUtc DATETIME2(7) NULL,
+        RowVersion ROWVERSION NOT NULL,
+        CONSTRAINT PK_FolioCharges PRIMARY KEY CLUSTERED (Id),
+        CONSTRAINT FK_FolioCharges_GuestFolios FOREIGN KEY (FolioId) REFERENCES dbo.GuestFolios (FolioId),
+        CONSTRAINT FK_FolioCharges_ChargeTypes FOREIGN KEY (ChargeTypeId) REFERENCES dbo.ChargeTypes (Id),
+        CONSTRAINT FK_FolioCharges_ParentCharge FOREIGN KEY (ParentChargeId) REFERENCES dbo.FolioCharges (Id),
+        CONSTRAINT CK_FolioCharges_Amounts CHECK (Quantity > 0 AND UnitAmount >= 0 AND GrossAmount >= 0 AND DiscountAmount >= 0 AND TaxPercentage >= 0 AND TaxAmount >= 0 AND NetAmount >= 0),
+        CONSTRAINT CK_FolioCharges_Source CHECK (ChargeSource IN ('Manual','POS','Laundry','MiniBar','Restaurant','RoomService','Spa','Transport','System','NightAudit')),
+        CONSTRAINT CK_FolioCharges_Status CHECK (ChargeStatus IN ('Posted','Voided','Reversed','Transferred'))
+    );
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_FolioCharges_FolioId' AND object_id = OBJECT_ID(N'dbo.FolioCharges'))
+    CREATE INDEX IX_FolioCharges_FolioId ON dbo.FolioCharges (FolioId, ChargeStatus);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_FolioCharges_BookingId' AND object_id = OBJECT_ID(N'dbo.FolioCharges'))
+    CREATE INDEX IX_FolioCharges_BookingId ON dbo.FolioCharges (BookingId, ChargeStatus);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_FolioCharges_Hotel_Date' AND object_id = OBJECT_ID(N'dbo.FolioCharges'))
+    CREATE INDEX IX_FolioCharges_Hotel_Date ON dbo.FolioCharges (HotelId, ChargeDateUtc, ChargeStatus);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_FolioCharges_ChargeType' AND object_id = OBJECT_ID(N'dbo.FolioCharges'))
+    CREATE INDEX IX_FolioCharges_ChargeType ON dbo.FolioCharges (ChargeTypeId, ChargeStatus);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_FolioCharges_SourceReference' AND object_id = OBJECT_ID(N'dbo.FolioCharges'))
+    CREATE INDEX IX_FolioCharges_SourceReference ON dbo.FolioCharges (SourceReferenceNumber) WHERE SourceReferenceNumber IS NOT NULL;
+GO
+
+IF OBJECT_ID(N'dbo.HousekeepingTasks', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.HousekeepingTasks
+    (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_HousekeepingTasks_Id DEFAULT NEWSEQUENTIALID(),
+        HotelId UNIQUEIDENTIFIER NOT NULL,
+        RoomId UNIQUEIDENTIFIER NOT NULL,
+        BookingId UNIQUEIDENTIFIER NULL,
+        CheckOutRecordId UNIQUEIDENTIFIER NULL,
+        TaskNumber NVARCHAR(50) NOT NULL,
+        TaskType NVARCHAR(30) NOT NULL,
+        Priority NVARCHAR(20) NOT NULL CONSTRAINT DF_HousekeepingTasks_Priority DEFAULT 'Normal',
+        TaskStatus NVARCHAR(30) NOT NULL CONSTRAINT DF_HousekeepingTasks_TaskStatus DEFAULT 'Pending',
+        AssignedTo UNIQUEIDENTIFIER NULL,
+        AssignedBy UNIQUEIDENTIFIER NULL,
+        AssignedOnUtc DATETIME2(7) NULL,
+        ScheduledDate DATE NULL,
+        StartedOnUtc DATETIME2(7) NULL,
+        CompletedOnUtc DATETIME2(7) NULL,
+        InspectedBy UNIQUEIDENTIFIER NULL,
+        InspectedOnUtc DATETIME2(7) NULL,
+        FailureReason NVARCHAR(500) NULL,
+        Remarks NVARCHAR(1000) NULL,
+        CreatedBy UNIQUEIDENTIFIER NULL,
+        CreatedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_HousekeepingTasks_CreatedOnUtc DEFAULT SYSUTCDATETIME(),
+        ModifiedBy UNIQUEIDENTIFIER NULL,
+        ModifiedOnUtc DATETIME2(7) NULL,
+        RowVersion ROWVERSION NOT NULL,
+        CONSTRAINT PK_HousekeepingTasks PRIMARY KEY CLUSTERED (Id),
+        CONSTRAINT FK_HousekeepingTasks_Hotels FOREIGN KEY (HotelId) REFERENCES dbo.Hotels (HotelId),
+        CONSTRAINT FK_HousekeepingTasks_Rooms FOREIGN KEY (RoomId) REFERENCES dbo.Rooms (RoomId),
+        CONSTRAINT FK_HousekeepingTasks_Bookings FOREIGN KEY (BookingId) REFERENCES dbo.Bookings (BookingId),
+        CONSTRAINT FK_HousekeepingTasks_CheckOutRecords FOREIGN KEY (CheckOutRecordId) REFERENCES dbo.CheckOutRecords (Id),
+        CONSTRAINT FK_HousekeepingTasks_AssignedTo FOREIGN KEY (AssignedTo) REFERENCES dbo.Users (UserId),
+        CONSTRAINT FK_HousekeepingTasks_AssignedBy FOREIGN KEY (AssignedBy) REFERENCES dbo.Users (UserId),
+        CONSTRAINT FK_HousekeepingTasks_InspectedBy FOREIGN KEY (InspectedBy) REFERENCES dbo.Users (UserId),
+        CONSTRAINT CK_HousekeepingTasks_TaskType CHECK (TaskType IN ('CheckoutCleaning','StayoverCleaning','DeepCleaning','Inspection','ReCleaning','ManualCleaning')),
+        CONSTRAINT CK_HousekeepingTasks_Priority CHECK (Priority IN ('Low','Normal','High','Urgent')),
+        CONSTRAINT CK_HousekeepingTasks_Status CHECK (TaskStatus IN ('Pending','Assigned','InProgress','Completed','InspectionPending','Inspected','FailedInspection','Cancelled'))
+    );
+END
+GO
+IF OBJECT_ID(N'dbo.HousekeepingTasks', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_HousekeepingTasks_Hotel_TaskNumber' AND object_id = OBJECT_ID(N'dbo.HousekeepingTasks'))
+    CREATE UNIQUE INDEX UX_HousekeepingTasks_Hotel_TaskNumber ON dbo.HousekeepingTasks (HotelId, TaskNumber);
+GO
+IF OBJECT_ID(N'dbo.HousekeepingTasks', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_HousekeepingTasks_Hotel_Status' AND object_id = OBJECT_ID(N'dbo.HousekeepingTasks'))
+    CREATE INDEX IX_HousekeepingTasks_Hotel_Status ON dbo.HousekeepingTasks (HotelId, TaskStatus, ScheduledDate);
+GO
+IF OBJECT_ID(N'dbo.HousekeepingTasks', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_HousekeepingTasks_Room' AND object_id = OBJECT_ID(N'dbo.HousekeepingTasks'))
+    CREATE INDEX IX_HousekeepingTasks_Room ON dbo.HousekeepingTasks (RoomId, TaskStatus);
+GO
+IF OBJECT_ID(N'dbo.HousekeepingTasks', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_HousekeepingTasks_AssignedTo' AND object_id = OBJECT_ID(N'dbo.HousekeepingTasks'))
+    CREATE INDEX IX_HousekeepingTasks_AssignedTo ON dbo.HousekeepingTasks (AssignedTo, TaskStatus, ScheduledDate);
+GO
+
+IF OBJECT_ID(N'dbo.MaintenanceRequests', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.MaintenanceRequests
+    (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_MaintenanceRequests_Id DEFAULT NEWSEQUENTIALID(),
+        HotelId UNIQUEIDENTIFIER NOT NULL,
+        RoomId UNIQUEIDENTIFIER NOT NULL,
+        RequestNumber NVARCHAR(50) NOT NULL,
+        IssueType NVARCHAR(50) NOT NULL,
+        Priority NVARCHAR(20) NOT NULL CONSTRAINT DF_MaintenanceRequests_Priority DEFAULT 'Normal',
+        Description NVARCHAR(1000) NOT NULL,
+        ReportedBy UNIQUEIDENTIFIER NULL,
+        ReportedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_MaintenanceRequests_ReportedOnUtc DEFAULT SYSUTCDATETIME(),
+        AssignedTo UNIQUEIDENTIFIER NULL,
+        AssignedBy UNIQUEIDENTIFIER NULL,
+        AssignedOnUtc DATETIME2(7) NULL,
+        StartedOnUtc DATETIME2(7) NULL,
+        CompletedOnUtc DATETIME2(7) NULL,
+        ExpectedCompletionOnUtc DATETIME2(7) NULL,
+        ResolutionRemarks NVARCHAR(1000) NULL,
+        RequestStatus NVARCHAR(30) NOT NULL CONSTRAINT DF_MaintenanceRequests_RequestStatus DEFAULT 'Open',
+        CreatedBy UNIQUEIDENTIFIER NULL,
+        CreatedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_MaintenanceRequests_CreatedOnUtc DEFAULT SYSUTCDATETIME(),
+        ModifiedBy UNIQUEIDENTIFIER NULL,
+        ModifiedOnUtc DATETIME2(7) NULL,
+        RowVersion ROWVERSION NOT NULL,
+        CONSTRAINT PK_MaintenanceRequests PRIMARY KEY CLUSTERED (Id),
+        CONSTRAINT FK_MaintenanceRequests_Hotels FOREIGN KEY (HotelId) REFERENCES dbo.Hotels (HotelId),
+        CONSTRAINT FK_MaintenanceRequests_Rooms FOREIGN KEY (RoomId) REFERENCES dbo.Rooms (RoomId),
+        CONSTRAINT FK_MaintenanceRequests_ReportedBy FOREIGN KEY (ReportedBy) REFERENCES dbo.Users (UserId),
+        CONSTRAINT FK_MaintenanceRequests_AssignedTo FOREIGN KEY (AssignedTo) REFERENCES dbo.Users (UserId),
+        CONSTRAINT FK_MaintenanceRequests_AssignedBy FOREIGN KEY (AssignedBy) REFERENCES dbo.Users (UserId),
+        CONSTRAINT CK_MaintenanceRequests_Priority CHECK (Priority IN ('Low','Normal','High','Urgent')),
+        CONSTRAINT CK_MaintenanceRequests_Status CHECK (RequestStatus IN ('Open','Assigned','InProgress','Completed','Cancelled','Reopened'))
+    );
+END
+GO
+IF OBJECT_ID(N'dbo.MaintenanceRequests', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_MaintenanceRequests_Hotel_RequestNumber' AND object_id = OBJECT_ID(N'dbo.MaintenanceRequests'))
+    CREATE UNIQUE INDEX UX_MaintenanceRequests_Hotel_RequestNumber ON dbo.MaintenanceRequests (HotelId, RequestNumber);
+GO
+IF OBJECT_ID(N'dbo.MaintenanceRequests', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_MaintenanceRequests_Hotel_Status' AND object_id = OBJECT_ID(N'dbo.MaintenanceRequests'))
+    CREATE INDEX IX_MaintenanceRequests_Hotel_Status ON dbo.MaintenanceRequests (HotelId, RequestStatus, Priority);
+GO
+IF OBJECT_ID(N'dbo.MaintenanceRequests', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_MaintenanceRequests_Room' AND object_id = OBJECT_ID(N'dbo.MaintenanceRequests'))
+    CREATE INDEX IX_MaintenanceRequests_Room ON dbo.MaintenanceRequests (RoomId, RequestStatus);
+GO
+IF OBJECT_ID(N'dbo.MaintenanceRequests', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_MaintenanceRequests_AssignedTo' AND object_id = OBJECT_ID(N'dbo.MaintenanceRequests'))
+    CREATE INDEX IX_MaintenanceRequests_AssignedTo ON dbo.MaintenanceRequests (AssignedTo, RequestStatus);
+GO
+
+IF OBJECT_ID(N'dbo.RoomMaintenanceBlocks', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.RoomMaintenanceBlocks
+    (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_RoomMaintenanceBlocks_Id DEFAULT NEWSEQUENTIALID(),
+        HotelId UNIQUEIDENTIFIER NOT NULL,
+        RoomId UNIQUEIDENTIFIER NOT NULL,
+        MaintenanceRequestId UNIQUEIDENTIFIER NULL,
+        BlockType NVARCHAR(30) NOT NULL,
+        Reason NVARCHAR(250) NOT NULL,
+        FromDate DATE NOT NULL,
+        ToDate DATE NOT NULL,
+        FromDateTime DATETIME2(7) NULL,
+        ToDateTime DATETIME2(7) NULL,
+        Description NVARCHAR(1000) NULL,
+        BlockStatus NVARCHAR(30) NOT NULL CONSTRAINT DF_RoomMaintenanceBlocks_BlockStatus DEFAULT 'Active',
+        ReleasedOnUtc DATETIME2(7) NULL,
+        ReleasedBy UNIQUEIDENTIFIER NULL,
+        ReleaseRemarks NVARCHAR(500) NULL,
+        CreatedBy UNIQUEIDENTIFIER NULL,
+        CreatedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_RoomMaintenanceBlocks_CreatedOnUtc DEFAULT SYSUTCDATETIME(),
+        ModifiedBy UNIQUEIDENTIFIER NULL,
+        ModifiedOnUtc DATETIME2(7) NULL,
+        RowVersion ROWVERSION NOT NULL,
+        CONSTRAINT PK_RoomMaintenanceBlocks PRIMARY KEY CLUSTERED (Id),
+        CONSTRAINT FK_RoomMaintenanceBlocks_Hotels FOREIGN KEY (HotelId) REFERENCES dbo.Hotels (HotelId),
+        CONSTRAINT FK_RoomMaintenanceBlocks_Rooms FOREIGN KEY (RoomId) REFERENCES dbo.Rooms (RoomId),
+        CONSTRAINT FK_RoomMaintenanceBlocks_MaintenanceRequests FOREIGN KEY (MaintenanceRequestId) REFERENCES dbo.MaintenanceRequests (Id),
+        CONSTRAINT FK_RoomMaintenanceBlocks_ReleasedBy FOREIGN KEY (ReleasedBy) REFERENCES dbo.Users (UserId),
+        CONSTRAINT CK_RoomMaintenanceBlocks_Dates CHECK (ToDate > FromDate),
+        CONSTRAINT CK_RoomMaintenanceBlocks_Type CHECK (BlockType IN ('OutOfService','OutOfOrder','Maintenance','Renovation','DeepCleaning','OwnerBlocked')),
+        CONSTRAINT CK_RoomMaintenanceBlocks_Status CHECK (BlockStatus IN ('Active','Released','Cancelled','Expired'))
+    );
+END
+GO
+IF OBJECT_ID(N'dbo.RoomMaintenanceBlocks', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_RoomMaintenanceBlocks_Hotel_Status' AND object_id = OBJECT_ID(N'dbo.RoomMaintenanceBlocks'))
+    CREATE INDEX IX_RoomMaintenanceBlocks_Hotel_Status ON dbo.RoomMaintenanceBlocks (HotelId, BlockStatus, FromDate, ToDate);
+GO
+IF OBJECT_ID(N'dbo.RoomMaintenanceBlocks', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_RoomMaintenanceBlocks_Room_Dates' AND object_id = OBJECT_ID(N'dbo.RoomMaintenanceBlocks'))
+    CREATE INDEX IX_RoomMaintenanceBlocks_Room_Dates ON dbo.RoomMaintenanceBlocks (RoomId, FromDate, ToDate, BlockStatus);
+GO
+IF OBJECT_ID(N'dbo.RoomMaintenanceBlocks', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_RoomMaintenanceBlocks_MaintenanceRequest' AND object_id = OBJECT_ID(N'dbo.RoomMaintenanceBlocks'))
+    CREATE INDEX IX_RoomMaintenanceBlocks_MaintenanceRequest ON dbo.RoomMaintenanceBlocks (MaintenanceRequestId);
+GO
+
+IF OBJECT_ID(N'dbo.RoomStatusHistory', N'U') IS NOT NULL
+BEGIN
+    IF COL_LENGTH('dbo.RoomStatusHistory', 'HotelId') IS NULL ALTER TABLE dbo.RoomStatusHistory ADD HotelId UNIQUEIDENTIFIER NULL;
+    IF COL_LENGTH('dbo.RoomStatusHistory', 'StatusCategory') IS NULL ALTER TABLE dbo.RoomStatusHistory ADD StatusCategory NVARCHAR(40) NULL;
+    IF COL_LENGTH('dbo.RoomStatusHistory', 'OldStatus') IS NULL ALTER TABLE dbo.RoomStatusHistory ADD OldStatus NVARCHAR(50) NULL;
+    IF COL_LENGTH('dbo.RoomStatusHistory', 'NewStatus') IS NULL ALTER TABLE dbo.RoomStatusHistory ADD NewStatus NVARCHAR(50) NULL;
+    IF COL_LENGTH('dbo.RoomStatusHistory', 'Remarks') IS NULL ALTER TABLE dbo.RoomStatusHistory ADD Remarks NVARCHAR(1000) NULL;
+    IF COL_LENGTH('dbo.RoomStatusHistory', 'SourceTransactionType') IS NULL ALTER TABLE dbo.RoomStatusHistory ADD SourceTransactionType NVARCHAR(50) NULL;
+    IF COL_LENGTH('dbo.RoomStatusHistory', 'SourceTransactionId') IS NULL ALTER TABLE dbo.RoomStatusHistory ADD SourceTransactionId UNIQUEIDENTIFIER NULL;
+END
+GO
+IF OBJECT_ID(N'dbo.Rooms', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Rooms_HousekeepingBoard' AND object_id = OBJECT_ID(N'dbo.Rooms'))
+    CREATE INDEX IX_Rooms_HousekeepingBoard ON dbo.Rooms (HotelId, OccupancyStatus, HousekeepingStatus, MaintenanceStatus, OperationalStatus, RoomTypeId, FloorId);
+GO
+IF OBJECT_ID(N'dbo.RoomStatusHistory', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_RoomStatusHistories_RoomId' AND object_id = OBJECT_ID(N'dbo.RoomStatusHistory'))
+    CREATE INDEX IX_RoomStatusHistories_RoomId ON dbo.RoomStatusHistory (RoomId, CreatedOnUtc DESC);
+GO
+
+/* Notification Module extension
+   The notification schema, compatibility columns, seed templates, and stored
+   procedures are maintained in:
+   src/AtithiSuite.Infrastructure/Persistence/Sql/Communication/notification-module-stored-procedures.sql
+
+   Include that script after this base schema when provisioning or refreshing
+   an environment for Communication / Notifications.
+*/

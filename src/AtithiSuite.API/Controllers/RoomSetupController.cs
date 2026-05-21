@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using AtithiSuite.Application.DTOs.RoomSetup;
 using AtithiSuite.Application.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -119,6 +120,49 @@ public class RoomSetupController : ControllerBase
     [HttpGet("hotels/{hotelId:guid}/buildings")]
     public async Task<IActionResult> GetBuildings(Guid hotelId, CancellationToken cancellationToken) =>
         Ok(await _roomSetupService.GetBuildingsAsync(hotelId, cancellationToken));
+
+    [HttpPost("hotels/{hotelId:guid}/buildings")]
+    public async Task<IActionResult> CreateBuilding(Guid hotelId, [FromBody] UpsertBuildingRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var created = await _roomSetupService.CreateBuildingAsync(hotelId, request, CurrentUserId(), cancellationToken);
+            return CreatedAtAction(nameof(GetBuildings), new { hotelId, id = created.Id }, created);
+        }
+        catch (RoomSetupConflictException ex)
+        {
+            return Conflict(ToError(ex));
+        }
+        catch (RoomSetupValidationException ex)
+        {
+            return BadRequest(ToError(ex));
+        }
+    }
+
+    [HttpPut("hotels/{hotelId:guid}/buildings/{id:long}")]
+    public async Task<IActionResult> UpdateBuilding(Guid hotelId, long id, [FromBody] UpsertBuildingRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var updated = await _roomSetupService.UpdateBuildingAsync(hotelId, id, request, CurrentUserId(), cancellationToken);
+            return updated ? NoContent() : NotFound();
+        }
+        catch (RoomSetupConflictException ex)
+        {
+            return Conflict(ToError(ex));
+        }
+        catch (RoomSetupValidationException ex)
+        {
+            return BadRequest(ToError(ex));
+        }
+    }
+
+    [HttpDelete("hotels/{hotelId:guid}/buildings/{id:long}")]
+    public async Task<IActionResult> DeleteBuilding(Guid hotelId, long id, CancellationToken cancellationToken)
+    {
+        var deleted = await _roomSetupService.SoftDeleteBuildingAsync(hotelId, id, CurrentUserId(), cancellationToken);
+        return deleted ? NoContent() : NotFound();
+    }
 
     [HttpGet("hotels/{hotelId:guid}/floors")]
     public async Task<IActionResult> GetFloors(Guid hotelId, [FromQuery] RoomSetupListQuery query, CancellationToken cancellationToken) =>
@@ -261,6 +305,42 @@ public class RoomSetupController : ControllerBase
         }
     }
 
+    [HttpPost("hotels/{hotelId:guid}/rooms/bulk-create")]
+    public async Task<IActionResult> BulkCreateHotelRooms(Guid hotelId, [FromBody] BulkRoomCreateRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await _roomSetupService.BulkCreateRoomsAsync(hotelId, request, cancellationToken);
+            return Ok(result);
+        }
+        catch (RoomSetupConflictException ex)
+        {
+            return Conflict(ToError(ex));
+        }
+        catch (RoomSetupValidationException ex)
+        {
+            return BadRequest(ToError(ex));
+        }
+    }
+
+    [HttpPatch("hotels/{hotelId:guid}/rooms/statuses")]
+    public async Task<IActionResult> UpdateHotelRoomStatuses(Guid hotelId, [FromBody] RoomStatusUpdateRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await _roomSetupService.UpdateRoomStatusesAsync(hotelId, request, CurrentUserId(), cancellationToken);
+            return Ok(result);
+        }
+        catch (RoomSetupConflictException ex)
+        {
+            return Conflict(ToError(ex));
+        }
+        catch (RoomSetupValidationException ex)
+        {
+            return BadRequest(ToError(ex));
+        }
+    }
+
     [HttpPut("rooms/{roomId:guid}")]
     public async Task<IActionResult> UpdateRoom(Guid roomId, [FromBody] UpsertRoomMasterRequest request, CancellationToken cancellationToken)
     {
@@ -338,4 +418,10 @@ public class RoomSetupController : ControllerBase
         Message = exception.Message,
         Errors = exception.Errors
     };
+
+    private Guid? CurrentUserId()
+    {
+        var raw = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        return Guid.TryParse(raw, out var userId) ? userId : null;
+    }
 }

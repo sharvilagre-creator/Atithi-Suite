@@ -37,6 +37,7 @@ public sealed class RateInventoryLookupDto
     public string Name { get; set; } = string.Empty;
     public string Status { get; set; } = "Active";
     public string? ParentId { get; set; }
+    public string? BedTypeName { get; set; }
 }
 
 public sealed class MealPlanDto

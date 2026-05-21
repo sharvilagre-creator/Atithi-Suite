@@ -2,6 +2,7 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
+import { TranslationService } from '../../core/services/translation.service';
 import {
   buildMastersSetupMenu,
   findActiveMenuItem,
@@ -20,9 +21,9 @@ import {
       </section>
 
       <section class="legacy-client-panel room-setup-panel">
-        <nav class="room-setup-tabs" aria-label="Guest and Customer Setup">
+        <nav class="room-setup-tabs" [attr.aria-label]="tabsAriaLabel()">
           @for (item of navItems; track item.path) {
-            <a [routerLink]="item.path" routerLinkActive="active">{{ item.label }}</a>
+            <a [routerLink]="item.path" routerLinkActive="active">{{ tabLabel(item) }}</a>
           }
         </nav>
 
@@ -37,14 +38,15 @@ import {
 export class GuestCustomerShellComponent {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translations = inject(TranslationService);
   private readonly currentUrl = signal(this.router.url);
 
   readonly navItems = [
-    { path: 'customer-types', label: '1. Customer Type Master' },
-    { path: 'guest-types', label: '2. Guest Type Master' },
-    { path: 'guest-categories', label: '3. Guest Category Master' },
-    { path: 'document-types', label: '4. Document Type Master' },
-    { path: 'corporate-customers', label: '5. Corporate Customer Master' },
+    { path: 'customer-types', sequence: 1, label: 'Customer Type Master', translationKey: 'guestCustomer.customerTypeMaster' },
+    { path: 'guest-types', sequence: 2, label: 'Guest Type Master', translationKey: 'guestCustomer.guestTypeMaster' },
+    { path: 'guest-categories', sequence: 3, label: 'Guest Category Master', translationKey: 'guestCustomer.guestCategoryMaster' },
+    { path: 'document-types', sequence: 4, label: 'Document Type Master', translationKey: 'guestCustomer.documentTypeMaster' },
+    { path: 'corporate-customers', sequence: 5, label: 'Corporate Customer Master', translationKey: 'guestCustomer.corporateCustomerMaster' },
   ];
 
   private readonly activeMenuItem = computed(() => {
@@ -58,9 +60,25 @@ export class GuestCustomerShellComponent {
     return this.navItems.find(item => url.endsWith(`/property/guest-customer/${item.path}`) || url.includes(`/property/guest-customer/${item.path}/`));
   });
 
-  readonly pageTitle = computed(() => this.activeMenuItem()?.label ?? this.tabTitle(this.activeTab()?.label) ?? 'Guest & Customer Setup');
-  readonly pageDescription = computed(
-    () => this.activeMenuItem()?.purpose ?? 'Manage guest classifications, document types, and corporate customers.'
+  readonly pageTitle = computed(() => {
+    const activeMenuItem = this.activeMenuItem();
+    if (activeMenuItem) {
+      return this.translations.translateOrDefault(activeMenuItem.translationKey, activeMenuItem.label);
+    }
+
+    const activeTab = this.activeTab();
+    return activeTab
+      ? this.translations.translateOrDefault(activeTab.translationKey, activeTab.label)
+      : this.translations.translateOrDefault('guestCustomer.title', 'Guest & Customer Setup');
+  });
+  readonly pageDescription = computed(() => {
+    const activeMenuItem = this.activeMenuItem();
+    return activeMenuItem
+      ? this.translations.translateOrDefault(activeMenuItem.purposeTranslationKey, activeMenuItem.purpose ?? '')
+      : this.translations.translateOrDefault('guestCustomer.description', 'Manage guest classifications, document types, and corporate customers.');
+  });
+  readonly tabsAriaLabel = computed(() =>
+    this.translations.translateOrDefault('guestCustomer.title', 'Guest & Customer Setup')
   );
 
   constructor() {
@@ -72,7 +90,7 @@ export class GuestCustomerShellComponent {
       .subscribe(event => this.currentUrl.set(event.urlAfterRedirects));
   }
 
-  private tabTitle(label?: string) {
-    return label?.replace(/^\d+\.\s*/, '');
+  tabLabel(item: (typeof this.navItems)[number]) {
+    return `${item.sequence}. ${this.translations.translateOrDefault(item.translationKey, item.label)}`;
   }
 }

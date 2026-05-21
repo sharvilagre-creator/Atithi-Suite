@@ -6,7 +6,18 @@ public sealed class BuildingSelectorDto
     public Guid HotelId { get; set; }
     public string BuildingCode { get; set; } = string.Empty;
     public string BuildingName { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public int DisplayOrder { get; set; }
     public string Status { get; set; } = "Active";
+}
+
+public sealed class UpsertBuildingRequest
+{
+    public string BuildingCode { get; set; } = string.Empty;
+    public string BuildingName { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public int DisplayOrder { get; set; }
+    public string? Status { get; set; }
 }
 
 public sealed class FloorDto

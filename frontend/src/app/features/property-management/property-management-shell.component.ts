@@ -2,6 +2,7 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
+import { TranslationService } from '../../core/services/translation.service';
 import {
   buildMastersSetupMenu,
   findActiveMenuItem,
@@ -31,6 +32,7 @@ import {
 export class PropertyManagementShellComponent {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translations = inject(TranslationService);
   private readonly currentUrl = signal(this.router.url);
 
   private readonly activeMenuItem = computed(() => {
@@ -39,10 +41,18 @@ export class PropertyManagementShellComponent {
     return findActiveMenuItem(buildMastersSetupMenu(prefix), url);
   });
 
-  readonly pageTitle = computed(() => this.activeMenuItem()?.label ?? 'Property Management');
-  readonly pageDescription = computed(
-    () => this.activeMenuItem()?.purpose ?? 'Manage hotels, setup defaults, contacts, operations, and access.'
-  );
+  readonly pageTitle = computed(() => {
+    const activeMenuItem = this.activeMenuItem();
+    return activeMenuItem
+      ? this.translations.translateOrDefault(activeMenuItem.translationKey, activeMenuItem.label)
+      : this.translations.translateOrDefault('propertySetup.title', 'Property Management');
+  });
+  readonly pageDescription = computed(() => {
+    const activeMenuItem = this.activeMenuItem();
+    return activeMenuItem
+      ? this.translations.translateOrDefault(activeMenuItem.purposeTranslationKey, activeMenuItem.purpose ?? '')
+      : this.translations.translateOrDefault('propertySetup.description', 'Manage hotels, setup defaults, contacts, operations, and access.');
+  });
 
   constructor() {
     this.router.events

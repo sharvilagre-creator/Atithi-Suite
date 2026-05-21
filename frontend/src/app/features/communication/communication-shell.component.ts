@@ -3,26 +3,28 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import {
+  buildCommunicationMenu,
   buildMastersSetupMenu,
   findActiveMenuItem,
   type MenuRoutePrefix,
 } from '../../shared/navigation/masters-setup-menu.config';
+import { TranslationService } from '../../core/services/translation.service';
 
 @Component({
   selector: 'app-communication-shell',
   standalone: true,
   imports: [RouterLink, RouterLinkActive, RouterOutlet],
   template: `
-    <section class="mainTable-right room-setup-surface">
-      <section class="legacy-client-title-row room-setup-title-row">
+    <section class="mainTable-right room-setup-surface communication-surface">
+      <section class="legacy-client-title-row room-setup-title-row communication-title-row">
         <h3>{{ pageTitle() }}</h3>
         <span>{{ pageDescription() }}</span>
       </section>
 
-      <section class="legacy-client-panel room-setup-panel">
-        <nav class="room-setup-tabs" aria-label="Communication Setup">
+      <section class="legacy-client-panel room-setup-panel communication-panel">
+        <nav class="room-setup-tabs communication-tabs" [attr.aria-label]="t('communication.tabs.aria', 'Communication Setup')">
           @for (item of navItems; track item.path) {
-            <a [routerLink]="item.path" routerLinkActive="active">{{ item.label }}</a>
+            <a [routerLink]="item.path" routerLinkActive="active">{{ t(item.translationKey, item.label) }}</a>
           }
         </nav>
 
@@ -37,14 +39,25 @@ import {
 export class CommunicationShellComponent {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translations = inject(TranslationService);
   private readonly currentUrl = signal(this.router.url);
 
-  readonly navItems = [{ path: 'notification-templates', label: '1. Notification Template Master' }];
+  readonly navItems = [
+    { path: 'dashboard', label: 'Dashboard', translationKey: 'nav.communication-dashboard' },
+    { path: 'templates', label: 'Templates', translationKey: 'nav.notification-templates' },
+    { path: 'reminders', label: 'Reminders', translationKey: 'nav.notification-reminders' },
+    { path: 'in-app-notifications', label: 'In-app Notifications', translationKey: 'nav.in-app-notifications' },
+    { path: 'queue', label: 'Queue', translationKey: 'nav.notification-queue' },
+    { path: 'logs', label: 'Logs', translationKey: 'nav.notification-logs' },
+    { path: 'manual-send', label: 'Manual Send', translationKey: 'nav.manual-send' },
+    { path: 'provider-settings', label: 'Provider Settings', translationKey: 'nav.provider-settings' },
+    { path: 'rules', label: 'Rules', translationKey: 'nav.notification-rules' },
+  ];
 
   private readonly activeMenuItem = computed(() => {
     const url = this.currentUrl();
     const prefix: MenuRoutePrefix = url.startsWith('/owner/') ? 'owner' : 'admin';
-    return findActiveMenuItem(buildMastersSetupMenu(prefix), url);
+    return findActiveMenuItem(buildCommunicationMenu(prefix), url) ?? findActiveMenuItem(buildMastersSetupMenu(prefix), url);
   });
 
   private readonly activeTab = computed(() => {
@@ -52,10 +65,23 @@ export class CommunicationShellComponent {
     return this.navItems.find(item => url.endsWith(`/property/communication/${item.path}`) || url.includes(`/property/communication/${item.path}/`));
   });
 
-  readonly pageTitle = computed(() => this.activeMenuItem()?.label ?? this.tabTitle(this.activeTab()?.label) ?? 'Communication');
-  readonly pageDescription = computed(
-    () => this.activeMenuItem()?.purpose ?? 'Manage guest notification templates and delivery channel content.'
-  );
+  readonly pageTitle = computed(() => {
+    const item = this.activeMenuItem();
+    if (item) {
+      return this.t(item.translationKey, item.label);
+    }
+
+    const tab = this.activeTab();
+    return tab ? this.t(tab.translationKey, tab.label) : this.t('nav.communication', 'Communication');
+  });
+  readonly pageDescription = computed(() => {
+    const item = this.activeMenuItem();
+    if (item) {
+      return this.t(item.purposeTranslationKey, item.purpose ?? '');
+    }
+
+    return this.t('communication.description', 'Manage guest notification templates and delivery channel content.');
+  });
 
   constructor() {
     this.router.events
@@ -66,7 +92,7 @@ export class CommunicationShellComponent {
       .subscribe(event => this.currentUrl.set(event.urlAfterRedirects));
   }
 
-  private tabTitle(label?: string) {
-    return label?.replace(/^\d+\.\s*/, '');
+  t(key: string | undefined, fallback: string) {
+    return this.translations.translateOrDefault(key, fallback);
   }
 }

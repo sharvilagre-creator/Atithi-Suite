@@ -15,7 +15,7 @@ import type { CurrentTheme } from '../../core/models/theme-master.model';
       <section class="theme-preview-body">
         <aside class="theme-preview-nav">
           <a>Home</a>
-          <a>Menu Settings</a>
+          <a>Settings</a>
           <a>Theme Master</a>
         </aside>
         <main class="theme-preview-main">

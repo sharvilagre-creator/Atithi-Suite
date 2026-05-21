@@ -6,6 +6,8 @@ public interface IRateInventoryRepository
 {
     IQueryable<Hotel> Hotels { get; }
     IQueryable<RoomType> RoomTypes { get; }
+    IQueryable<Room> Rooms { get; }
+    IQueryable<BedType> BedTypes { get; }
     IQueryable<MealPlan> MealPlans { get; }
     IQueryable<CancellationPolicy> CancellationPolicies { get; }
     IQueryable<RatePlan> RatePlans { get; }

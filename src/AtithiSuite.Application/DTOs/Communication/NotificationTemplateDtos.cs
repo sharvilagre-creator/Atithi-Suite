@@ -10,11 +10,23 @@ public sealed class NotificationTemplateDto
     public string TemplateType { get; set; } = "BookingConfirmation";
     public string Channel { get; set; } = "Email";
     public string? Subject { get; set; }
+    public string? SubjectTemplate
+    {
+        get => Subject;
+        set => Subject = value;
+    }
     public string Body { get; set; } = string.Empty;
+    public string BodyTemplate
+    {
+        get => Body;
+        set => Body = value ?? string.Empty;
+    }
     public string[] AvailableVariables { get; set; } = [];
     public string? LanguageCode { get; set; }
+    public bool IsHtml { get; set; }
     public bool IsDefault { get; set; }
     public string Status { get; set; } = "Active";
+    public string? RowVersion { get; set; }
 }
 
 public sealed class UpsertNotificationTemplateRequest
@@ -25,11 +37,23 @@ public sealed class UpsertNotificationTemplateRequest
     public string? TemplateType { get; set; }
     public string? Channel { get; set; }
     public string? Subject { get; set; }
+    public string? SubjectTemplate
+    {
+        get => Subject;
+        set => Subject = value;
+    }
     public string? Body { get; set; }
+    public string? BodyTemplate
+    {
+        get => Body;
+        set => Body = value;
+    }
     public string[]? AvailableVariables { get; set; }
     public string? LanguageCode { get; set; }
+    public bool IsHtml { get; set; }
     public bool IsDefault { get; set; }
     public string? Status { get; set; }
+    public string? RowVersion { get; set; }
 }
 
 public sealed class NotificationTemplateListQuery

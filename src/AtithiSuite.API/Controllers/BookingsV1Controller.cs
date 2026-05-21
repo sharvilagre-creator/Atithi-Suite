@@ -14,11 +14,394 @@ public sealed class BookingsV1Controller : ControllerBase
 {
     private readonly INewReservationService _service;
     private readonly IWalkInBookingService _walkInService;
+    private readonly IBookingOperationsService _bookingOperationsService;
+    private readonly IBookingLifecycleService _bookingLifecycleService;
+    private readonly IBookingPaymentService _bookingPaymentService;
 
-    public BookingsV1Controller(INewReservationService service, IWalkInBookingService walkInService)
+    public BookingsV1Controller(
+        INewReservationService service,
+        IWalkInBookingService walkInService,
+        IBookingOperationsService bookingOperationsService,
+        IBookingLifecycleService bookingLifecycleService,
+        IBookingPaymentService bookingPaymentService)
     {
         _service = service;
         _walkInService = walkInService;
+        _bookingOperationsService = bookingOperationsService;
+        _bookingLifecycleService = bookingLifecycleService;
+        _bookingPaymentService = bookingPaymentService;
+    }
+
+    [HttpGet("/api/v1/hotels/{hotelId:guid}/bookings")]
+    [EnableRateLimiting("SearchPolicy")]
+    [ProducesResponseType(typeof(BookingOperationsPagedResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> SearchByHotel(Guid hotelId, [FromQuery] BookingOperationsListQuery query, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _bookingOperationsService.SearchAsync(hotelId, query, CurrentUserId(), cancellationToken));
+        }
+        catch (BookingOperationsValidationException ex)
+        {
+            return BadRequest(new BookingOperationsErrorResponse { Message = ex.Message, Errors = ex.Errors });
+        }
+    }
+
+    [HttpGet("{bookingId:guid}")]
+    [EnableRateLimiting("SearchPolicy")]
+    [ProducesResponseType(typeof(BookingOperationsDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetDetail(Guid bookingId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _bookingOperationsService.GetDetailAsync(bookingId, CurrentUserId(), cancellationToken));
+        }
+        catch (BookingOperationsValidationException ex)
+        {
+            return BadRequest(new BookingOperationsErrorResponse { Message = ex.Message, Errors = ex.Errors });
+        }
+        catch (BookingOperationsNotFoundException ex)
+        {
+            return NotFound(new BookingOperationsErrorResponse { Message = ex.Message });
+        }
+    }
+
+    [HttpPut("{bookingId:guid}/basic")]
+    [EnableRateLimiting("BookingPolicy")]
+    [ProducesResponseType(typeof(BookingOperationsDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> UpdateBasic(Guid bookingId, [FromBody] BookingBasicEditRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _bookingOperationsService.UpdateBasicAsync(bookingId, request, CurrentUserId(), cancellationToken));
+        }
+        catch (BookingOperationsValidationException ex)
+        {
+            return BadRequest(new BookingOperationsErrorResponse { Message = ex.Message, Errors = ex.Errors });
+        }
+        catch (BookingOperationsNotFoundException ex)
+        {
+            return NotFound(new BookingOperationsErrorResponse { Message = ex.Message });
+        }
+        catch (BookingOperationsConflictException ex)
+        {
+            return Conflict(new BookingOperationsErrorResponse { Message = ex.Message });
+        }
+    }
+
+    [HttpPut("{bookingId:guid}/customer")]
+    [EnableRateLimiting("BookingPolicy")]
+    [ProducesResponseType(typeof(BookingOperationsDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> UpdateCustomer(Guid bookingId, [FromBody] BookingCustomerEditRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _bookingOperationsService.UpdateCustomerAsync(bookingId, request, CurrentUserId(), cancellationToken));
+        }
+        catch (BookingOperationsValidationException ex)
+        {
+            return BadRequest(new BookingOperationsErrorResponse { Message = ex.Message, Errors = ex.Errors });
+        }
+        catch (BookingOperationsNotFoundException ex)
+        {
+            return NotFound(new BookingOperationsErrorResponse { Message = ex.Message });
+        }
+        catch (BookingOperationsConflictException ex)
+        {
+            return Conflict(new BookingOperationsErrorResponse { Message = ex.Message });
+        }
+    }
+
+    [HttpPut("{bookingId:guid}/guests")]
+    [EnableRateLimiting("BookingPolicy")]
+    [ProducesResponseType(typeof(BookingOperationsDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> UpdateGuests(Guid bookingId, [FromBody] BookingGuestEditRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _bookingOperationsService.UpdateGuestsAsync(bookingId, request, CurrentUserId(), cancellationToken));
+        }
+        catch (BookingOperationsValidationException ex)
+        {
+            return BadRequest(new BookingOperationsErrorResponse { Message = ex.Message, Errors = ex.Errors });
+        }
+        catch (BookingOperationsNotFoundException ex)
+        {
+            return NotFound(new BookingOperationsErrorResponse { Message = ex.Message });
+        }
+        catch (BookingOperationsConflictException ex)
+        {
+            return Conflict(new BookingOperationsErrorResponse { Message = ex.Message });
+        }
+    }
+
+    [HttpPost("{bookingId:guid}/modification-quote")]
+    [EnableRateLimiting("BookingPolicy")]
+    [ProducesResponseType(typeof(BookingModificationQuoteResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> QuoteModification(Guid bookingId, [FromBody] BookingModificationQuoteRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _bookingOperationsService.QuoteModificationAsync(bookingId, request, CurrentUserId(), cancellationToken));
+        }
+        catch (BookingOperationsValidationException ex)
+        {
+            return BadRequest(new BookingOperationsErrorResponse { Message = ex.Message, Errors = ex.Errors });
+        }
+        catch (BookingOperationsNotFoundException ex)
+        {
+            return NotFound(new BookingOperationsErrorResponse { Message = ex.Message });
+        }
+        catch (BookingOperationsConflictException ex)
+        {
+            return Conflict(new BookingOperationsErrorResponse { Message = ex.Message });
+        }
+    }
+
+    [HttpPost("{bookingId:guid}/cancellation-quote")]
+    [EnableRateLimiting("BookingPolicy")]
+    [ProducesResponseType(typeof(CancellationQuoteResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> QuoteCancellation(Guid bookingId, [FromBody] CancellationQuoteRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _bookingLifecycleService.QuoteCancellationAsync(bookingId, request, CurrentUserId(), cancellationToken));
+        }
+        catch (BookingLifecycleValidationException ex)
+        {
+            return BadRequest(new BookingOperationsErrorResponse { Message = ex.Message, Errors = ex.Errors });
+        }
+        catch (BookingLifecycleNotFoundException ex)
+        {
+            return NotFound(new BookingOperationsErrorResponse { Message = ex.Message });
+        }
+    }
+
+    [HttpPost("{bookingId:guid}/cancel")]
+    [EnableRateLimiting("BookingPolicy")]
+    [ProducesResponseType(typeof(CancelBookingResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Cancel(Guid bookingId, [FromBody] CancelBookingRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _bookingLifecycleService.CancelAsync(bookingId, request, CurrentUserId(), cancellationToken));
+        }
+        catch (BookingLifecycleValidationException ex)
+        {
+            return BadRequest(new BookingOperationsErrorResponse { Message = ex.Message, Errors = ex.Errors });
+        }
+        catch (BookingLifecycleNotFoundException ex)
+        {
+            return NotFound(new BookingOperationsErrorResponse { Message = ex.Message });
+        }
+        catch (BookingLifecycleConflictException ex)
+        {
+            return Conflict(new BookingOperationsErrorResponse { Message = ex.Message });
+        }
+    }
+
+    [HttpGet("/api/v1/hotels/{hotelId:guid}/bookings/no-show-candidates")]
+    [EnableRateLimiting("SearchPolicy")]
+    [ProducesResponseType(typeof(NoShowCandidatesResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> GetNoShowCandidates(Guid hotelId, [FromQuery] DateOnly? date, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _bookingLifecycleService.GetNoShowCandidatesAsync(
+                hotelId,
+                date ?? DateOnly.FromDateTime(DateTime.UtcNow),
+                CurrentUserId(),
+                cancellationToken));
+        }
+        catch (BookingLifecycleValidationException ex)
+        {
+            return BadRequest(new BookingOperationsErrorResponse { Message = ex.Message, Errors = ex.Errors });
+        }
+    }
+
+    [HttpPost("{bookingId:guid}/no-show-quote")]
+    [EnableRateLimiting("BookingPolicy")]
+    [ProducesResponseType(typeof(NoShowQuoteResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> QuoteNoShow(Guid bookingId, [FromBody] NoShowQuoteRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _bookingLifecycleService.QuoteNoShowAsync(bookingId, request, CurrentUserId(), cancellationToken));
+        }
+        catch (BookingLifecycleValidationException ex)
+        {
+            return BadRequest(new BookingOperationsErrorResponse { Message = ex.Message, Errors = ex.Errors });
+        }
+        catch (BookingLifecycleNotFoundException ex)
+        {
+            return NotFound(new BookingOperationsErrorResponse { Message = ex.Message });
+        }
+    }
+
+    [HttpPost("{bookingId:guid}/mark-no-show")]
+    [EnableRateLimiting("BookingPolicy")]
+    [ProducesResponseType(typeof(MarkNoShowResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> MarkNoShow(Guid bookingId, [FromBody] MarkNoShowRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _bookingLifecycleService.MarkNoShowAsync(bookingId, request, CurrentUserId(), cancellationToken));
+        }
+        catch (BookingLifecycleValidationException ex)
+        {
+            return BadRequest(new BookingOperationsErrorResponse { Message = ex.Message, Errors = ex.Errors });
+        }
+        catch (BookingLifecycleNotFoundException ex)
+        {
+            return NotFound(new BookingOperationsErrorResponse { Message = ex.Message });
+        }
+        catch (BookingLifecycleConflictException ex)
+        {
+            return Conflict(new BookingOperationsErrorResponse { Message = ex.Message });
+        }
+    }
+
+    [HttpGet("{bookingId:guid}/payment-summary")]
+    [EnableRateLimiting("SearchPolicy")]
+    [ProducesResponseType(typeof(PaymentSummaryResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(BookingPaymentErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(BookingPaymentErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetPaymentSummary(Guid bookingId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _bookingPaymentService.GetPaymentSummaryAsync(bookingId, CurrentUserId(), cancellationToken));
+        }
+        catch (BookingPaymentValidationException ex)
+        {
+            return BadRequest(new BookingPaymentErrorResponse { Message = ex.Message, Errors = ex.Errors });
+        }
+        catch (BookingPaymentNotFoundException ex)
+        {
+            return NotFound(new BookingPaymentErrorResponse { Message = ex.Message });
+        }
+    }
+
+    [HttpGet("{bookingId:guid}/payments")]
+    [EnableRateLimiting("SearchPolicy")]
+    [ProducesResponseType(typeof(BookingPaymentsResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(BookingPaymentErrorResponse), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> GetBookingPayments(Guid bookingId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _bookingPaymentService.GetBookingPaymentsAsync(bookingId, CurrentUserId(), cancellationToken));
+        }
+        catch (BookingPaymentValidationException ex)
+        {
+            return BadRequest(new BookingPaymentErrorResponse { Message = ex.Message, Errors = ex.Errors });
+        }
+    }
+
+    [HttpPost("{bookingId:guid}/payments")]
+    [EnableRateLimiting("BookingPolicy")]
+    [ProducesResponseType(typeof(BookingPaymentApiResponse<CollectPaymentResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(BookingPaymentErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(BookingPaymentErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(BookingPaymentErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CollectPayment(Guid bookingId, [FromBody] CollectPaymentRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _bookingPaymentService.CollectPaymentAsync(bookingId, request, CurrentUserId(), cancellationToken));
+        }
+        catch (BookingPaymentValidationException ex)
+        {
+            return BadRequest(new BookingPaymentErrorResponse { Message = ex.Message, Errors = ex.Errors });
+        }
+        catch (BookingPaymentNotFoundException ex)
+        {
+            return NotFound(new BookingPaymentErrorResponse { Message = ex.Message });
+        }
+        catch (BookingPaymentConflictException ex)
+        {
+            return Conflict(new BookingPaymentErrorResponse { Message = ex.Message });
+        }
+    }
+
+    [HttpPost("{bookingId:guid}/refunds")]
+    [EnableRateLimiting("BookingPolicy")]
+    [ProducesResponseType(typeof(BookingPaymentApiResponse<ProcessRefundResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(BookingPaymentErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(BookingPaymentErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(BookingPaymentErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> ProcessRefund(Guid bookingId, [FromBody] ProcessRefundRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _bookingPaymentService.ProcessRefundAsync(bookingId, request, CurrentUserId(), cancellationToken));
+        }
+        catch (BookingPaymentValidationException ex)
+        {
+            return BadRequest(new BookingPaymentErrorResponse { Message = ex.Message, Errors = ex.Errors });
+        }
+        catch (BookingPaymentNotFoundException ex)
+        {
+            return NotFound(new BookingPaymentErrorResponse { Message = ex.Message });
+        }
+        catch (BookingPaymentConflictException ex)
+        {
+            return Conflict(new BookingPaymentErrorResponse { Message = ex.Message });
+        }
+    }
+
+    [HttpGet("{bookingId:guid}/refunds")]
+    [EnableRateLimiting("SearchPolicy")]
+    [ProducesResponseType(typeof(BookingRefundsResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(BookingPaymentErrorResponse), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> GetBookingRefunds(Guid bookingId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _bookingPaymentService.GetBookingRefundsAsync(bookingId, CurrentUserId(), cancellationToken));
+        }
+        catch (BookingPaymentValidationException ex)
+        {
+            return BadRequest(new BookingPaymentErrorResponse { Message = ex.Message, Errors = ex.Errors });
+        }
     }
 
     [HttpPost]

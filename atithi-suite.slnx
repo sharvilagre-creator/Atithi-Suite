@@ -6,6 +6,7 @@
     <Project Path="src/AtithiSuite.Infrastructure/AtithiSuite.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/AtithiSuite.Application.Tests/AtithiSuite.Application.Tests.csproj" />
     <Project Path="tests/AtithiSuite.API.Tests/AtithiSuite.API.Tests.csproj" />
   </Folder>
 </Solution>

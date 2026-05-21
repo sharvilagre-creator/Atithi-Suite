@@ -8,6 +8,7 @@ import type { BookingQuoteRequest, BookingQuoteResponse } from '../../core/model
 import { BookingQuoteService } from '../../core/services/booking-quote.service';
 import { BookingDraftService } from '../../core/services/booking-draft.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 
 @Component({
@@ -18,18 +19,18 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
     <section class="quote-page">
       <header class="quote-page-header">
         <section>
-          <h1>Booking Quote</h1>
+          <h1>{{ t('frontOffice.quote.title', 'Booking Quote') }}</h1>
         </section>
-        <p>Backend price calculation before booking creation</p>
+        <p>{{ t('frontOffice.quote.subtitle', 'Backend price calculation before booking creation') }}</p>
       </header>
 
       <section class="quote-panel">
-        <section class="quote-control-panel" aria-label="Booking quote filters">
+        <section class="quote-control-panel" [attr.aria-label]="t('frontOffice.quote.filters', 'Booking quote filters')">
           <header class="quote-toolbar">
             <label class="quote-field quote-hotel-field">
-              <span>Hotel <b>*</b></span>
+              <span>{{ t('master.hotel', 'Hotel') }} <b>*</b></span>
               <select class="quote-select" [(ngModel)]="request.hotelId" name="hotelId" (ngModelChange)="hotelChanged()">
-                <option value="">Select Hotel</option>
+                <option value="">{{ t('master.selectHotel', 'Select Hotel') }}</option>
                 @for (hotel of hotels; track hotel.id) {
                   <option [value]="hotel.id">{{ hotel.name }}</option>
                 }
@@ -37,39 +38,39 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
             </label>
 
             <label class="quote-field quote-date-field">
-              <span>Check-in Date <b>*</b></span>
+              <span>{{ t('frontOffice.common.checkInDate', 'Check-in Date') }} <b>*</b></span>
               <input class="quote-input" type="date" [(ngModel)]="request.checkInDate" name="checkInDate" />
             </label>
 
             <label class="quote-field quote-date-field">
-              <span>Checkout Date <b>*</b></span>
+              <span>{{ t('frontOffice.common.checkoutDate', 'Checkout Date') }} <b>*</b></span>
               <input class="quote-input" type="date" [(ngModel)]="request.checkoutDate" name="checkoutDate" />
             </label>
 
             <label class="quote-field quote-small-field">
-              <span>Adults <b>*</b></span>
+              <span>{{ t('frontOffice.common.adults', 'Adults') }} <b>*</b></span>
               <input class="quote-input" type="number" min="1" [(ngModel)]="request.adults" name="adults" />
             </label>
 
             <label class="quote-field quote-small-field">
-              <span>Children</span>
+              <span>{{ t('frontOffice.common.children', 'Children') }}</span>
               <input class="quote-input" type="number" min="0" [(ngModel)]="request.children" name="children" />
             </label>
 
             <label class="quote-field quote-small-field">
-              <span>Rooms <b>*</b></span>
+              <span>{{ t('frontOffice.common.rooms', 'Rooms') }} <b>*</b></span>
               <input class="quote-input" type="number" min="1" [(ngModel)]="request.rooms" name="rooms" />
             </label>
 
             <label class="quote-field quote-small-field">
-              <span>Extra Beds</span>
+              <span>{{ t('frontOffice.common.extraBeds', 'Extra Beds') }}</span>
               <input class="quote-input" type="number" min="0" [(ngModel)]="request.extraBeds" name="extraBeds" />
             </label>
 
             <label class="quote-field quote-filter-field">
-              <span>Room Type <b>*</b></span>
+              <span>{{ t('master.roomType', 'Room Type') }} <b>*</b></span>
               <select class="quote-select" [(ngModel)]="request.roomTypeId" name="roomTypeId">
-                <option value="">Select Room Type</option>
+                <option value="">{{ t('master.selectRoomType', 'Select Room Type') }}</option>
                 @for (roomType of roomTypes; track roomType.id) {
                   <option [value]="roomType.id">{{ roomType.name }}</option>
                 }
@@ -77,9 +78,9 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
             </label>
 
             <label class="quote-field quote-filter-field">
-              <span>Rate Plan <b>*</b></span>
+              <span>{{ t('master.ratePlan', 'Rate Plan') }} <b>*</b></span>
               <select class="quote-select" [(ngModel)]="request.ratePlanId" name="ratePlanId">
-                <option value="">Select Rate Plan</option>
+                <option value="">{{ t('master.selectRatePlan', 'Select Rate Plan') }}</option>
                 @for (ratePlan of ratePlans; track ratePlan.id) {
                   <option [value]="ratePlan.id">{{ ratePlan.name }}</option>
                 }
@@ -87,13 +88,13 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
             </label>
 
             <label class="quote-field quote-promo-field">
-              <span>Promo Code</span>
+              <span>{{ t('frontOffice.common.promoCode', 'Promo Code') }}</span>
               <input class="quote-input" type="text" [(ngModel)]="request.promoCode" name="promoCode" />
             </label>
 
             <section class="quote-actions">
-              <button class="quote-primary-button" type="button" (click)="calculate()" [disabled]="loading">Calculate</button>
-              <button class="quote-primary-button secondary" type="button" (click)="clear()">Clear</button>
+              <button class="quote-primary-button" type="button" (click)="calculate()" [disabled]="loading">{{ t('frontOffice.quote.calculate', 'Calculate') }}</button>
+              <button class="quote-primary-button secondary" type="button" (click)="clear()">{{ t('frontOffice.common.clear', 'Clear') }}</button>
             </section>
           </header>
         </section>
@@ -107,60 +108,60 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
         }
 
         @if (loading) {
-          <section class="quote-loading"><span class="quote-spinner" aria-label="Loading"></span></section>
+          <section class="quote-loading"><span class="quote-spinner" [attr.aria-label]="t('common.loading', 'Loading')"></span></section>
         } @else if (error) {
-          <app-amenity-empty-state title="Unable to calculate quote" [message]="error" />
+          <app-amenity-empty-state [title]="t('frontOffice.quote.unableToCalculate', 'Unable to calculate quote')" [message]="error" />
         } @else if (quote) {
           <section class="quote-result">
             <section class="quote-summary-grid">
               <article>
-                <span>Hotel</span>
+                <span>{{ t('master.hotel', 'Hotel') }}</span>
                 <strong>{{ selectedHotelName() }}</strong>
               </article>
               <article>
-                <span>Room Type</span>
+                <span>{{ t('master.roomType', 'Room Type') }}</span>
                 <strong>{{ selectedRoomTypeName() }}</strong>
               </article>
               <article>
-                <span>Rate Plan</span>
+                <span>{{ t('master.ratePlan', 'Rate Plan') }}</span>
                 <strong>{{ selectedRatePlanName() }}</strong>
               </article>
               <article>
-                <span>Nights</span>
+                <span>{{ t('frontOffice.common.nights', 'Nights') }}</span>
                 <strong>{{ quote.nights }}</strong>
               </article>
             </section>
 
             <section class="quote-amounts">
-              <div><span>Room Charges</span><strong>{{ money(quote.roomCharges, quote.currencyCode) }}</strong></div>
-              <div><span>Extra Adult</span><strong>{{ money(quote.extraAdultAmount, quote.currencyCode) }}</strong></div>
-              <div><span>Extra Child</span><strong>{{ money(quote.extraChildAmount, quote.currencyCode) }}</strong></div>
-              <div><span>Extra Bed</span><strong>{{ money(quote.extraBedAmount, quote.currencyCode) }}</strong></div>
-              <div><span>Discount</span><strong>-{{ money(quote.discountAmount, quote.currencyCode) }}</strong></div>
-              <div><span>Tax</span><strong>{{ money(quote.taxAmount, quote.currencyCode) }}</strong></div>
-              <div class="quote-total"><span>Grand Total</span><strong>{{ money(quote.grandTotalAmount, quote.currencyCode) }}</strong></div>
-              <div><span>Advance Required</span><strong>{{ money(quote.advanceRequiredAmount, quote.currencyCode) }}</strong></div>
-              <div><span>Balance</span><strong>{{ money(quote.balanceAmount, quote.currencyCode) }}</strong></div>
+              <div><span>{{ t('frontOffice.common.roomCharges', 'Room Charges') }}</span><strong>{{ money(quote.roomCharges, quote.currencyCode) }}</strong></div>
+              <div><span>{{ t('frontOffice.common.extraAdult', 'Extra Adult') }}</span><strong>{{ money(quote.extraAdultAmount, quote.currencyCode) }}</strong></div>
+              <div><span>{{ t('frontOffice.common.extraChild', 'Extra Child') }}</span><strong>{{ money(quote.extraChildAmount, quote.currencyCode) }}</strong></div>
+              <div><span>{{ t('frontOffice.common.extraBed', 'Extra Bed') }}</span><strong>{{ money(quote.extraBedAmount, quote.currencyCode) }}</strong></div>
+              <div><span>{{ t('frontOffice.common.discount', 'Discount') }}</span><strong>-{{ money(quote.discountAmount, quote.currencyCode) }}</strong></div>
+              <div><span>{{ t('frontOffice.common.tax', 'Tax') }}</span><strong>{{ money(quote.taxAmount, quote.currencyCode) }}</strong></div>
+              <div class="quote-total"><span>{{ t('frontOffice.common.grandTotal', 'Grand Total') }}</span><strong>{{ money(quote.grandTotalAmount, quote.currencyCode) }}</strong></div>
+              <div><span>{{ t('frontOffice.common.advanceRequired', 'Advance Required') }}</span><strong>{{ money(quote.advanceRequiredAmount, quote.currencyCode) }}</strong></div>
+              <div><span>{{ t('frontOffice.common.balance', 'Balance') }}</span><strong>{{ money(quote.balanceAmount, quote.currencyCode) }}</strong></div>
             </section>
 
             @if (quote.promo?.message || quote.cancellationPolicy || quote.noShowPolicy) {
               <section class="quote-policy-grid">
                 @if (quote.promo?.message) {
                   <article>
-                    <span>Promo</span>
+                    <span>{{ t('frontOffice.common.promo', 'Promo') }}</span>
                     <strong>{{ quote.promo?.message }}</strong>
                   </article>
                 }
                 @if (quote.cancellationPolicy) {
                   <article>
-                    <span>Cancellation Policy</span>
+                    <span>{{ t('frontOffice.common.cancellationPolicy', 'Cancellation Policy') }}</span>
                     <strong>{{ quote.cancellationPolicy.name }}</strong>
                     <p>{{ quote.cancellationPolicy.summary }}</p>
                   </article>
                 }
                 @if (quote.noShowPolicy) {
                   <article>
-                    <span>No-show Policy</span>
+                    <span>{{ t('frontOffice.common.noShowPolicy', 'No-show Policy') }}</span>
                     <strong>{{ quote.noShowPolicy.name }}</strong>
                     <p>{{ quote.noShowPolicy.summary }}</p>
                   </article>
@@ -172,14 +173,14 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
               <table class="quote-grid">
                 <thead>
                   <tr>
-                    <th>Date</th>
-                    <th>Room Charge</th>
-                    <th>Extra Adult</th>
-                    <th>Extra Child</th>
-                    <th>Extra Bed</th>
-                    <th>Discount</th>
-                    <th>Tax</th>
-                    <th>Total</th>
+                    <th>{{ t('frontOffice.common.date', 'Date') }}</th>
+                    <th>{{ t('frontOffice.common.roomCharge', 'Room Charge') }}</th>
+                    <th>{{ t('frontOffice.common.extraAdult', 'Extra Adult') }}</th>
+                    <th>{{ t('frontOffice.common.extraChild', 'Extra Child') }}</th>
+                    <th>{{ t('frontOffice.common.extraBed', 'Extra Bed') }}</th>
+                    <th>{{ t('frontOffice.common.discount', 'Discount') }}</th>
+                    <th>{{ t('frontOffice.common.tax', 'Tax') }}</th>
+                    <th>{{ t('frontOffice.common.total', 'Total') }}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -200,7 +201,7 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
             </section>
 
             <section class="quote-footer-actions">
-              <button class="quote-primary-button" type="button" (click)="continueToBooking()">Continue</button>
+              <button class="quote-primary-button" type="button" (click)="continueToBooking()">{{ t('frontOffice.common.continue', 'Continue') }}</button>
             </section>
           </section>
         }
@@ -454,6 +455,7 @@ export class BookingQuotePageComponent implements OnInit {
   private readonly rateInventoryApi = inject(RateInventoryService);
   private readonly bookingDraft = inject(BookingDraftService);
   private readonly router = inject(Router);
+  private readonly translations = inject(TranslationService);
 
   hotels: AvailabilityLookup[] = [];
   roomTypes: AvailabilityLookup[] = [];
@@ -486,7 +488,7 @@ export class BookingQuotePageComponent implements OnInit {
       },
       error: err => {
         this.validationMessages = Object.values(err?.error?.errors ?? {}).flat() as string[];
-        this.error = this.validationMessages.length > 0 ? '' : err?.error?.message ?? 'Booking quote calculation failed.';
+        this.error = this.validationMessages.length > 0 ? '' : err?.error?.message ?? this.t('frontOffice.quote.calculationFailed', 'Booking quote calculation failed.');
         this.loading = false;
       },
     });
@@ -513,6 +515,10 @@ export class BookingQuotePageComponent implements OnInit {
 
   money(value: number, currencyCode = 'INR') {
     return new Intl.NumberFormat('en-IN', { style: 'currency', currency: currencyCode }).format(value ?? 0);
+  }
+
+  t(key: string, fallback: string) {
+    return this.translations.translateOrDefault(key, fallback);
   }
 
   selectedHotelName() {
@@ -558,25 +564,25 @@ export class BookingQuotePageComponent implements OnInit {
         this.ratePlans = result.ratePlans;
       },
       error: () => {
-        this.error = 'Unable to load quote lookups.';
+        this.error = this.t('frontOffice.quote.lookupLoadFailed', 'Unable to load quote lookups.');
       },
     });
   }
 
   private localValidation() {
     const messages: string[] = [];
-    if (!this.request.hotelId) messages.push('Hotel is required.');
-    if (!this.request.roomTypeId) messages.push('Room type is required.');
-    if (!this.request.ratePlanId) messages.push('Rate plan is required.');
-    if (!this.request.checkInDate) messages.push('Check-in date is required.');
-    if (!this.request.checkoutDate) messages.push('Checkout date is required.');
+    if (!this.request.hotelId) messages.push(this.t('validation.hotelRequired', 'Hotel is required.'));
+    if (!this.request.roomTypeId) messages.push(this.t('validation.roomTypeRequired', 'Room type is required.'));
+    if (!this.request.ratePlanId) messages.push(this.t('validation.ratePlanRequired', 'Rate plan is required.'));
+    if (!this.request.checkInDate) messages.push(this.t('validation.checkInRequired', 'Check-in date is required.'));
+    if (!this.request.checkoutDate) messages.push(this.t('validation.checkoutRequired', 'Checkout date is required.'));
     if (this.request.checkInDate && this.request.checkoutDate && this.request.checkoutDate <= this.request.checkInDate) {
-      messages.push('Checkout date must be after check-in date.');
+      messages.push(this.t('validation.checkoutAfterCheckin', 'Checkout date must be after check-in date.'));
     }
-    if (Number(this.request.adults) <= 0) messages.push('Adults must be greater than zero.');
-    if (Number(this.request.children ?? 0) < 0) messages.push('Children cannot be negative.');
-    if (Number(this.request.rooms) <= 0) messages.push('Rooms must be greater than zero.');
-    if (Number(this.request.extraBeds ?? 0) < 0) messages.push('Extra beds cannot be negative.');
+    if (Number(this.request.adults) <= 0) messages.push(this.t('validation.adultsGreaterThanZero', 'Adults must be greater than zero.'));
+    if (Number(this.request.children ?? 0) < 0) messages.push(this.t('validation.childrenNotNegative', 'Children cannot be negative.'));
+    if (Number(this.request.rooms) <= 0) messages.push(this.t('validation.roomsGreaterThanZero', 'Rooms must be greater than zero.'));
+    if (Number(this.request.extraBeds ?? 0) < 0) messages.push(this.t('validation.extraBedsNotNegative', 'Extra beds cannot be negative.'));
     return messages;
   }
 

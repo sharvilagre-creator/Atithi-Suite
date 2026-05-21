@@ -1,4 +1,6 @@
+using System.Globalization;
 using AtithiSuite.Application.DTOs.GuestCustomer;
+using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -36,11 +38,17 @@ public sealed class GuestCustomerService : IGuestCustomerService
     private static readonly string[] Statuses = ["Active", "Inactive"];
     private static readonly string[] CorporateStatuses = ["Active", "Inactive", "Blocked"];
     private readonly IGuestCustomerRepository _repo;
+    private readonly IMasterDataTranslationService _translations;
 
-    public GuestCustomerService(IGuestCustomerRepository repo) => _repo = repo;
+    public GuestCustomerService(IGuestCustomerRepository repo, IMasterDataTranslationService translations)
+    {
+        _repo = repo;
+        _translations = translations;
+    }
 
-    public async Task<IReadOnlyList<GuestCustomerLookupDto>> GetHotelsAsync(CancellationToken cancellationToken = default) =>
-        await _repo.Hotels
+    public async Task<IReadOnlyList<GuestCustomerLookupDto>> GetHotelsAsync(CancellationToken cancellationToken = default)
+    {
+        var items = await _repo.Hotels
             .Where(x => !x.IsDeleted)
             .OrderBy(x => x.Name)
             .Select(x => new GuestCustomerLookupDto
@@ -51,6 +59,9 @@ public sealed class GuestCustomerService : IGuestCustomerService
                 Status = x.Status
             })
             .ToListAsync(cancellationToken);
+        await LocalizeLookupNamesAsync(items, "Hotels", "DisplayName", cancellationToken);
+        return items;
+    }
 
     public async Task<IReadOnlyList<GuestCustomerLookupDto>> GetRatePlansAsync(Guid? hotelId, CancellationToken cancellationToken = default)
     {
@@ -60,7 +71,7 @@ public sealed class GuestCustomerService : IGuestCustomerService
             ratePlans = ratePlans.Where(x => x.HotelId == value);
         }
 
-        return await ratePlans
+        var items = await ratePlans
             .OrderBy(x => x.RatePlanName)
             .Select(x => new GuestCustomerLookupDto
             {
@@ -71,12 +82,14 @@ public sealed class GuestCustomerService : IGuestCustomerService
                 ParentId = x.HotelId.ToString()
             })
             .ToListAsync(cancellationToken);
+        await LocalizeLookupNamesAsync(items, "RatePlans", "RatePlanName", cancellationToken);
+        return items;
     }
 
     public async Task<GuestCustomerPagedResult<CustomerTypeDto>> GetCustomerTypesAsync(GuestCustomerListQuery query, CancellationToken cancellationToken = default)
     {
         var rows = ApplySimpleFilters(_repo.CustomerTypes.Where(x => !x.IsDeleted), query, "CustomerTypeCode", "CustomerTypeName", "Description");
-        return await ToPagedResultAsync(rows.Select(x => new CustomerTypeDto
+        var result = await ToPagedResultAsync(rows.Select(x => new CustomerTypeDto
         {
             Id = x.Id,
             CustomerTypeCode = x.CustomerTypeCode,
@@ -85,6 +98,8 @@ public sealed class GuestCustomerService : IGuestCustomerService
             DisplayOrder = x.DisplayOrder,
             Status = x.Status
         }), query, cancellationToken);
+        await LocalizeCustomerTypesAsync(result.Items, cancellationToken);
+        return result;
     }
 
     public async Task<CustomerTypeDto> CreateCustomerTypeAsync(UpsertCustomerTypeRequest request, CancellationToken cancellationToken = default)
@@ -145,7 +160,7 @@ public sealed class GuestCustomerService : IGuestCustomerService
     public async Task<GuestCustomerPagedResult<GuestTypeDto>> GetGuestTypesAsync(GuestCustomerListQuery query, CancellationToken cancellationToken = default)
     {
         var rows = ApplySimpleFilters(_repo.GuestTypes.Where(x => !x.IsDeleted), query, "GuestTypeCode", "GuestTypeName", "Description");
-        return await ToPagedResultAsync(rows.Select(x => new GuestTypeDto
+        var result = await ToPagedResultAsync(rows.Select(x => new GuestTypeDto
         {
             Id = x.Id,
             GuestTypeCode = x.GuestTypeCode,
@@ -154,6 +169,8 @@ public sealed class GuestCustomerService : IGuestCustomerService
             DisplayOrder = x.DisplayOrder,
             Status = x.Status
         }), query, cancellationToken);
+        await LocalizeGuestTypesAsync(result.Items, cancellationToken);
+        return result;
     }
 
     public async Task<GuestTypeDto> CreateGuestTypeAsync(UpsertGuestTypeRequest request, CancellationToken cancellationToken = default)
@@ -214,7 +231,7 @@ public sealed class GuestCustomerService : IGuestCustomerService
     public async Task<GuestCustomerPagedResult<GuestCategoryDto>> GetGuestCategoriesAsync(GuestCustomerListQuery query, CancellationToken cancellationToken = default)
     {
         var rows = ApplySimpleFilters(_repo.GuestCategories.Where(x => !x.IsDeleted), query, "GuestCategoryCode", "GuestCategoryName", "Description");
-        return await ToPagedResultAsync(rows.Select(x => new GuestCategoryDto
+        var result = await ToPagedResultAsync(rows.Select(x => new GuestCategoryDto
         {
             Id = x.Id,
             GuestCategoryCode = x.GuestCategoryCode,
@@ -223,6 +240,8 @@ public sealed class GuestCustomerService : IGuestCustomerService
             DisplayOrder = x.DisplayOrder,
             Status = x.Status
         }), query, cancellationToken);
+        await LocalizeGuestCategoriesAsync(result.Items, cancellationToken);
+        return result;
     }
 
     public async Task<GuestCategoryDto> CreateGuestCategoryAsync(UpsertGuestCategoryRequest request, CancellationToken cancellationToken = default)
@@ -298,7 +317,7 @@ public sealed class GuestCustomerService : IGuestCustomerService
         }
 
         rows = rows.OrderBy(x => x.DisplayOrder).ThenBy(x => x.DocumentTypeCode);
-        return await ToPagedResultAsync(rows.Select(x => new DocumentTypeDto
+        var result = await ToPagedResultAsync(rows.Select(x => new DocumentTypeDto
         {
             Id = x.Id,
             DocumentTypeCode = x.DocumentTypeCode,
@@ -308,6 +327,8 @@ public sealed class GuestCustomerService : IGuestCustomerService
             DisplayOrder = x.DisplayOrder,
             Status = x.Status
         }), query, cancellationToken);
+        await LocalizeDocumentTypesAsync(result.Items, cancellationToken);
+        return result;
     }
 
     public async Task<DocumentTypeDto> CreateDocumentTypeAsync(UpsertDocumentTypeRequest request, CancellationToken cancellationToken = default)
@@ -403,7 +424,9 @@ public sealed class GuestCustomerService : IGuestCustomerService
         }
 
         rows = rows.OrderBy(x => x.Hotel.Name).ThenBy(x => x.CompanyName).ThenBy(x => x.CorporateCode);
-        return await ToPagedResultAsync(rows.Select(ToCorporateDtoExpression()), query, cancellationToken);
+        var result = await ToPagedResultAsync(rows.Select(ToCorporateDtoExpression()), query, cancellationToken);
+        await LocalizeCorporateCustomersAsync(result.Items, cancellationToken);
+        return result;
     }
 
     public async Task<CorporateCustomerDto> CreateCorporateCustomerAsync(UpsertCorporateCustomerRequest request, CancellationToken cancellationToken = default)
@@ -446,6 +469,73 @@ public sealed class GuestCustomerService : IGuestCustomerService
         await _repo.SaveChangesAsync(cancellationToken);
         return true;
     }
+
+    private async Task LocalizeCustomerTypesAsync(IEnumerable<CustomerTypeDto> items, CancellationToken cancellationToken)
+    {
+        var languageCode = CurrentLanguageCode();
+        foreach (var item in items)
+        {
+            var entityId = item.Id.ToString(CultureInfo.InvariantCulture);
+            item.CustomerTypeName = await _translations.TranslateOrDefaultAsync("CustomerTypes", entityId, "CustomerTypeName", item.CustomerTypeName, languageCode, cancellationToken);
+            item.Description = await _translations.TranslateOrDefaultAsync("CustomerTypes", entityId, "Description", item.Description, languageCode, cancellationToken);
+        }
+    }
+
+    private async Task LocalizeGuestTypesAsync(IEnumerable<GuestTypeDto> items, CancellationToken cancellationToken)
+    {
+        var languageCode = CurrentLanguageCode();
+        foreach (var item in items)
+        {
+            var entityId = item.Id.ToString(CultureInfo.InvariantCulture);
+            item.GuestTypeName = await _translations.TranslateOrDefaultAsync("GuestTypes", entityId, "GuestTypeName", item.GuestTypeName, languageCode, cancellationToken);
+            item.Description = await _translations.TranslateOrDefaultAsync("GuestTypes", entityId, "Description", item.Description, languageCode, cancellationToken);
+        }
+    }
+
+    private async Task LocalizeGuestCategoriesAsync(IEnumerable<GuestCategoryDto> items, CancellationToken cancellationToken)
+    {
+        var languageCode = CurrentLanguageCode();
+        foreach (var item in items)
+        {
+            var entityId = item.Id.ToString(CultureInfo.InvariantCulture);
+            item.GuestCategoryName = await _translations.TranslateOrDefaultAsync("GuestCategories", entityId, "GuestCategoryName", item.GuestCategoryName, languageCode, cancellationToken);
+            item.Description = await _translations.TranslateOrDefaultAsync("GuestCategories", entityId, "Description", item.Description, languageCode, cancellationToken);
+        }
+    }
+
+    private async Task LocalizeDocumentTypesAsync(IEnumerable<DocumentTypeDto> items, CancellationToken cancellationToken)
+    {
+        var languageCode = CurrentLanguageCode();
+        foreach (var item in items)
+        {
+            item.DocumentTypeName = await _translations.TranslateOrDefaultAsync("DocumentTypes", item.Id.ToString(CultureInfo.InvariantCulture), "DocumentTypeName", item.DocumentTypeName, languageCode, cancellationToken);
+        }
+    }
+
+    private async Task LocalizeCorporateCustomersAsync(IEnumerable<CorporateCustomerDto> items, CancellationToken cancellationToken)
+    {
+        var languageCode = CurrentLanguageCode();
+        foreach (var item in items)
+        {
+            item.HotelName = await _translations.TranslateOrDefaultAsync("Hotels", item.HotelId.ToString(), "DisplayName", item.HotelName, languageCode, cancellationToken);
+            if (item.ContractRatePlanId is { } ratePlanId)
+            {
+                item.ContractRatePlanName = await _translations.TranslateOrDefaultAsync("RatePlans", ratePlanId.ToString(), "RatePlanName", item.ContractRatePlanName, languageCode, cancellationToken);
+            }
+        }
+    }
+
+    private async Task LocalizeLookupNamesAsync(IEnumerable<GuestCustomerLookupDto> items, string entityType, string fieldName, CancellationToken cancellationToken)
+    {
+        var languageCode = CurrentLanguageCode();
+        foreach (var item in items)
+        {
+            item.Name = await _translations.TranslateOrDefaultAsync(entityType, item.Id, fieldName, item.Name, languageCode, cancellationToken);
+        }
+    }
+
+    private static string CurrentLanguageCode() =>
+        LocalizationService.NormalizeLanguageCode(CultureInfo.CurrentUICulture.Name);
 
     private async Task ValidateCorporateRequestAsync(UpsertCorporateCustomerRequest request, Guid? id, CancellationToken cancellationToken)
     {

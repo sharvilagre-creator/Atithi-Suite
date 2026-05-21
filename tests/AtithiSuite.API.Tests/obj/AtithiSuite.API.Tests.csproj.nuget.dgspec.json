@@ -1302,6 +1302,10 @@
               "target": "Package",
               "version": "[10.0.7, )"
             },
+            "Microsoft.Extensions.Hosting.Abstractions": {
+              "target": "Package",
+              "version": "[10.0.7, )"
+            },
             "Polly": {
               "target": "Package",
               "version": "[8.6.6, )"

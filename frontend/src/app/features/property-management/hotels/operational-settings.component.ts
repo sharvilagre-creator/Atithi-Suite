@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Subject, forkJoin, takeUntil } from 'rxjs';
 import { HotelPropertyService } from '../../../core/services/hotel-property.service';
 import { HotelOperationalSettingsService } from '../../../core/services/hotel-operational-settings.service';
+import { TranslationService } from '../../../core/services/translation.service';
 import type { HotelPropertyListItem } from '../../../core/models/hotel-property.model';
 import type {
   HotelOperationalSettingsRequest,
@@ -14,11 +15,12 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-ma
 import { AmenityToastComponent, type AmenityToastType } from '../../amenities-master/shared/amenity-toast.component';
 import { apiErrorMessage } from '../../amenities-master/amenity-form-errors';
 import { OperationalSettingsDialogComponent } from './operational-settings-dialog.component';
+import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 
 @Component({
   selector: 'app-operational-settings',
   standalone: true,
-  imports: [FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent, OperationalSettingsDialogComponent],
+  imports: [FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent, OperationalSettingsDialogComponent],
   template: `
     <section class="amenity-panel">
       <header class="amenity-panel-toolbar operational-toolbar">
@@ -28,21 +30,21 @@ import { OperationalSettingsDialogComponent } from './operational-settings-dialo
             type="search"
             [(ngModel)]="search"
             #searchBox
-            placeholder="Search by Hotel Code / Hotel Name"
+            [placeholder]="'hotelList.searchPlaceholder' | t"
             (keyup.enter)="applyFilters(searchBox.value)"
           />
         </label>
         <label class="amenity-toolbar-field">
-          <span>Status</span>
+          <span>{{ 'common.status' | t }}</span>
           <select class="amenity-select" [(ngModel)]="status" (change)="applyFilters(search)">
-            <option value="">All</option>
-            <option value="Active">Active</option>
-            <option value="Inactive">Inactive</option>
+            <option value="">{{ 'common.all' | t }}</option>
+            <option value="Active">{{ 'master.value.active' | t }}</option>
+            <option value="Inactive">{{ 'master.value.inactive' | t }}</option>
           </select>
         </label>
         <section class="toolbar-actions">
-          <button type="button" class="amenity-primary-button" (click)="applyFilters(searchBox.value)">Search</button>
-          <button type="button" class="amenity-primary-button" (click)="openDialog()">Add Setting</button>
+          <button type="button" class="amenity-primary-button" (click)="applyFilters(searchBox.value)">{{ 'common.search' | t }}</button>
+          <button type="button" class="amenity-primary-button" (click)="openDialog()">{{ 'hotelSettings.addOperationalSetting' | t }}</button>
         </section>
       </header>
 
@@ -51,28 +53,28 @@ import { OperationalSettingsDialogComponent } from './operational-settings-dialo
       }
 
       @if (loading()) {
-        <section class="amenity-loading"><span class="amenity-spinner" aria-label="Loading operational settings"></span></section>
+        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="'hotelSettings.loadingOperationalSettings' | t"></span></section>
       } @else if (error()) {
-        <app-amenity-empty-state title="Unable to load operational settings" [message]="error()!" />
+        <app-amenity-empty-state [title]="'hotelSettings.unableToLoadOperationalSettings' | t" [message]="error()!" />
       } @else if (rows().length === 0) {
-        <app-amenity-empty-state title="No operational settings found" message="Add settings for a hotel or adjust the filters." />
+        <app-amenity-empty-state [title]="'hotelSettings.noOperationalSettingsFound' | t" [message]="'hotelSettings.emptyOperationalSettings' | t" />
       } @else {
         <section class="amenity-table-wrap">
           <section class="amenity-table-scroll">
             <table class="amenity-grid operational-settings-grid">
               <thead>
                 <tr>
-                  <th scope="col">Hotel Name</th>
-                  <th scope="col">Check-in Time</th>
-                  <th scope="col">Checkout Time</th>
-                  <th scope="col">Minimum Nights</th>
-                  <th scope="col">Maximum Nights</th>
-                  <th scope="col">Same Day Booking</th>
-                  <th scope="col">Overbooking Allowed</th>
-                  <th scope="col">Auto Room Assignment</th>
-                  <th scope="col">Default Checkout Room Status</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Actions</th>
+                  <th scope="col">{{ 'master.hotelName' | t }}</th>
+                  <th scope="col">{{ 'hotelSettings.checkInTime' | t }}</th>
+                  <th scope="col">{{ 'hotelSettings.checkoutTime' | t }}</th>
+                  <th scope="col">{{ 'hotelSettings.minimumNights' | t }}</th>
+                  <th scope="col">{{ 'hotelSettings.maximumNights' | t }}</th>
+                  <th scope="col">{{ 'hotelSettings.sameDayBooking' | t }}</th>
+                  <th scope="col">{{ 'hotelSettings.overbookingAllowed' | t }}</th>
+                  <th scope="col">{{ 'hotelSettings.autoRoomAssignment' | t }}</th>
+                  <th scope="col">{{ 'hotelSettings.defaultCheckoutRoomStatus' | t }}</th>
+                  <th scope="col">{{ 'common.status' | t }}</th>
+                  <th scope="col">{{ 'common.actions' | t }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -86,14 +88,14 @@ import { OperationalSettingsDialogComponent } from './operational-settings-dialo
                     <td>{{ row.defaultCheckoutTime }}</td>
                     <td>{{ row.minimumBookingNights }}</td>
                     <td>{{ row.maximumBookingNights ?? '-' }}</td>
-                    <td>{{ row.sameDayBookingAllowed ? 'Yes' : 'No' }}</td>
-                    <td>{{ row.overbookingAllowed ? 'Yes' : 'No' }}</td>
-                    <td>{{ row.autoRoomAssignment ? 'Yes' : 'No' }}</td>
-                    <td>{{ row.defaultRoomStatusOnCheckout }}</td>
-                    <td>{{ row.status }}</td>
+                    <td>{{ row.sameDayBookingAllowed ? ('common.yes' | t) : ('common.no' | t) }}</td>
+                    <td>{{ row.overbookingAllowed ? ('common.yes' | t) : ('common.no' | t) }}</td>
+                    <td>{{ row.autoRoomAssignment ? ('common.yes' | t) : ('common.no' | t) }}</td>
+                    <td>{{ roomStatusTranslationKey(row.defaultRoomStatusOnCheckout) | t }}</td>
+                    <td>{{ statusTranslationKey(row.status) | t }}</td>
                     <td class="amenity-actions">
-                      <button class="amenity-row-action" type="button" (click)="openDialog(row)">Edit</button>
-                      <button class="amenity-row-action warn" type="button" (click)="deleteSetting(row)">Delete</button>
+                      <button class="amenity-row-action" type="button" (click)="openDialog(row)">{{ 'common.edit' | t }}</button>
+                      <button class="amenity-row-action warn" type="button" (click)="deleteSetting(row)">{{ 'common.delete' | t }}</button>
                     </td>
                   </tr>
                 }
@@ -163,6 +165,7 @@ import { OperationalSettingsDialogComponent } from './operational-settings-dialo
 export class OperationalSettingsComponent implements OnInit, OnDestroy {
   private readonly hotelPropertyService = inject(HotelPropertyService);
   private readonly settingsService = inject(HotelOperationalSettingsService);
+  private readonly translations = inject(TranslationService);
   private readonly destroy$ = new Subject<void>();
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -212,7 +215,7 @@ export class OperationalSettingsComponent implements OnInit, OnDestroy {
           this.loading.set(false);
         },
         error: err => {
-          this.error.set(apiErrorMessage(err, 'Operational settings could not be loaded.'));
+          this.error.set(apiErrorMessage(err, this.t('hotelSettings.operationalLoadFailed', 'Operational settings could not be loaded.')));
           this.loading.set(false);
         },
       });
@@ -236,7 +239,7 @@ export class OperationalSettingsComponent implements OnInit, OnDestroy {
   }
 
   closeDialog(dirty = false) {
-    if (dirty && !window.confirm('Discard unsaved operational settings changes?')) return;
+    if (dirty && !window.confirm(this.t('hotelSettings.discardOperationalChanges', 'Discard unsaved operational settings changes?'))) return;
     this.dialogOpen.set(false);
     this.editingSetting.set(null);
   }
@@ -251,24 +254,24 @@ export class OperationalSettingsComponent implements OnInit, OnDestroy {
       next: () => {
         this.dialogOpen.set(false);
         this.editingSetting.set(null);
-        this.showToast(current ? 'Operational settings updated.' : 'Operational settings added.');
+        this.showToast(current ? this.t('hotelSettings.operationalUpdated', 'Operational settings updated.') : this.t('hotelSettings.operationalAdded', 'Operational settings added.'));
         this.load();
       },
-      error: err => this.showToast(apiErrorMessage(err, 'Operational settings could not be saved.'), 'error', 4200),
+      error: err => this.showToast(apiErrorMessage(err, this.t('hotelSettings.operationalSaveFailed', 'Operational settings could not be saved.')), 'error', 4200),
     });
   }
 
   deleteSetting(row: HotelOperationalSettingsRow) {
-    if (!window.confirm(`Delete operational settings for ${row.hotelName}?`)) return;
+    if (!window.confirm(this.t('hotelSettings.deleteOperationalConfirm', 'Delete operational settings for {name}?', { name: row.hotelName }))) return;
     this.settingsService
       .deleteSetting(row.id)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: () => {
-          this.showToast('Operational settings deleted.');
+          this.showToast(this.t('hotelSettings.operationalDeleted', 'Operational settings deleted.'));
           this.load();
         },
-        error: err => this.showToast(apiErrorMessage(err, 'Operational settings could not be deleted.'), 'error', 4200),
+        error: err => this.showToast(apiErrorMessage(err, this.t('hotelSettings.operationalDeleteFailed', 'Operational settings could not be deleted.')), 'error', 4200),
       });
   }
 
@@ -282,5 +285,17 @@ export class OperationalSettingsComponent implements OnInit, OnDestroy {
     this.toast.set({ message, type });
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => this.toast.set(null), duration);
+  }
+
+  statusTranslationKey(status: string) {
+    return status === 'Inactive' ? 'master.value.inactive' : 'master.value.active';
+  }
+
+  roomStatusTranslationKey(status: string) {
+    return `hotelSettings.checkoutRoomStatus.${status}`;
+  }
+
+  private t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 }

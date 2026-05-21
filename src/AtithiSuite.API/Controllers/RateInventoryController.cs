@@ -16,27 +16,27 @@ public sealed class RateInventoryController : ControllerBase
 
     [HttpGet("lookups/hotels")]
     public async Task<IActionResult> GetHotels(CancellationToken cancellationToken) =>
-        Ok(await _service.GetHotelsAsync(cancellationToken));
+        await OkOrClientClosed(token => _service.GetHotelsAsync(token), cancellationToken);
 
     [HttpGet("lookups/room-types")]
     public async Task<IActionResult> GetRoomTypes([FromQuery] Guid? hotelId, CancellationToken cancellationToken) =>
-        Ok(await _service.GetRoomTypesAsync(hotelId, cancellationToken));
+        await OkOrClientClosed(token => _service.GetRoomTypesAsync(hotelId, token), cancellationToken);
 
     [HttpGet("lookups/rate-plans")]
     public async Task<IActionResult> GetRatePlanLookups([FromQuery] Guid? hotelId, CancellationToken cancellationToken) =>
-        Ok(await _service.GetRatePlanLookupsAsync(hotelId, cancellationToken));
+        await OkOrClientClosed(token => _service.GetRatePlanLookupsAsync(hotelId, token), cancellationToken);
 
     [HttpGet("lookups/meal-plans")]
     public async Task<IActionResult> GetMealPlanLookups(CancellationToken cancellationToken) =>
-        Ok(await _service.GetMealPlanLookupsAsync(cancellationToken));
+        await OkOrClientClosed(token => _service.GetMealPlanLookupsAsync(token), cancellationToken);
 
     [HttpGet("lookups/cancellation-policies")]
     public async Task<IActionResult> GetCancellationPolicyLookups([FromQuery] string? policyType, CancellationToken cancellationToken) =>
-        Ok(await _service.GetCancellationPolicyLookupsAsync(policyType, cancellationToken));
+        await OkOrClientClosed(token => _service.GetCancellationPolicyLookupsAsync(policyType, token), cancellationToken);
 
     [HttpGet("meal-plans")]
     public async Task<IActionResult> GetMealPlans([FromQuery] RateInventoryListQuery query, CancellationToken cancellationToken) =>
-        Ok(await _service.GetMealPlansAsync(query, cancellationToken));
+        await OkOrClientClosed(token => _service.GetMealPlansAsync(query, token), cancellationToken);
 
     [HttpPost("meal-plans")]
     public async Task<IActionResult> CreateMealPlan([FromBody] UpsertMealPlanRequest request, CancellationToken cancellationToken)
@@ -80,7 +80,7 @@ public sealed class RateInventoryController : ControllerBase
 
     [HttpGet("cancellation-policies")]
     public async Task<IActionResult> GetCancellationPolicies([FromQuery] RateInventoryListQuery query, CancellationToken cancellationToken) =>
-        Ok(await _service.GetCancellationPoliciesAsync(query, cancellationToken));
+        await OkOrClientClosed(token => _service.GetCancellationPoliciesAsync(query, token), cancellationToken);
 
     [HttpPost("cancellation-policies")]
     public async Task<IActionResult> CreateCancellationPolicy([FromBody] UpsertCancellationPolicyRequest request, CancellationToken cancellationToken)
@@ -124,7 +124,7 @@ public sealed class RateInventoryController : ControllerBase
 
     [HttpGet("rate-plans")]
     public async Task<IActionResult> GetRatePlans([FromQuery] RateInventoryListQuery query, CancellationToken cancellationToken) =>
-        Ok(await _service.GetRatePlansAsync(query, cancellationToken));
+        await OkOrClientClosed(token => _service.GetRatePlansAsync(query, token), cancellationToken);
 
     [HttpPost("rate-plans")]
     public async Task<IActionResult> CreateRatePlan([FromBody] UpsertRatePlanRequest request, CancellationToken cancellationToken)
@@ -168,7 +168,7 @@ public sealed class RateInventoryController : ControllerBase
 
     [HttpGet("tax-profiles")]
     public async Task<IActionResult> GetTaxProfiles([FromQuery] RateInventoryListQuery query, CancellationToken cancellationToken) =>
-        Ok(await _service.GetTaxProfilesAsync(query, cancellationToken));
+        await OkOrClientClosed(token => _service.GetTaxProfilesAsync(query, token), cancellationToken);
 
     [HttpPost("tax-profiles")]
     public async Task<IActionResult> CreateTaxProfile([FromBody] UpsertTaxProfileRequest request, CancellationToken cancellationToken)
@@ -212,7 +212,7 @@ public sealed class RateInventoryController : ControllerBase
 
     [HttpGet("room-rate-calendars")]
     public async Task<IActionResult> GetRoomRateCalendars([FromQuery] RateInventoryListQuery query, CancellationToken cancellationToken) =>
-        Ok(await _service.GetRoomRateCalendarsAsync(query, cancellationToken));
+        await OkOrClientClosed(token => _service.GetRoomRateCalendarsAsync(query, token), cancellationToken);
 
     [HttpPost("room-rate-calendars")]
     public async Task<IActionResult> UpsertRoomRateCalendar([FromBody] UpsertRoomRateCalendarRequest request, CancellationToken cancellationToken)
@@ -247,7 +247,7 @@ public sealed class RateInventoryController : ControllerBase
 
     [HttpGet("room-inventories")]
     public async Task<IActionResult> GetRoomInventories([FromQuery] RateInventoryListQuery query, CancellationToken cancellationToken) =>
-        Ok(await _service.GetRoomInventoriesAsync(query, cancellationToken));
+        await OkOrClientClosed(token => _service.GetRoomInventoriesAsync(query, token), cancellationToken);
 
     [HttpPost("room-inventories")]
     public async Task<IActionResult> UpsertRoomInventory([FromBody] UpsertRoomInventoryRequest request, CancellationToken cancellationToken)
@@ -285,4 +285,18 @@ public sealed class RateInventoryController : ControllerBase
         Message = exception.Message,
         Errors = exception.Errors
     };
+
+    private async Task<IActionResult> OkOrClientClosed<T>(
+        Func<CancellationToken, Task<T>> action,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await action(cancellationToken));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return StatusCode(499);
+        }
+    }
 }

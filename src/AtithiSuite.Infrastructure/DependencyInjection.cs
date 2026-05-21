@@ -2,6 +2,7 @@ using AtithiSuite.Application.Services;
 using AtithiSuite.Core.Interfaces;
 using AtithiSuite.Infrastructure.Auth;
 using AtithiSuite.Infrastructure.Data;
+using AtithiSuite.Infrastructure.Notifications;
 using AtithiSuite.Infrastructure.Persistence;
 using AtithiSuite.Infrastructure.Repositories;
 using Microsoft.Data.SqlClient;
@@ -19,6 +20,8 @@ public static class DependencyInjection
         this IServiceCollection services,
         IConfiguration config)
     {
+        DapperTypeHandlers.Register();
+
         // EF Core – standard CRUD
         services.AddDbContext<AppDbContext>(opt =>
             opt.UseSqlServer(config.GetConnectionString("Default")));
@@ -52,16 +55,48 @@ public static class DependencyInjection
         services.AddScoped<IRateInventoryRepository, RateInventoryRepository>();
         services.AddScoped<IAvailabilitySearchRepository, AvailabilitySearchRepository>();
         services.AddScoped<IBookingQuoteRepository, BookingQuoteRepository>();
+        services.AddScoped<IBookingPlannerRepository, BookingPlannerRepository>();
+        services.AddScoped<IBookingOperationsRepository, BookingOperationsRepository>();
+        services.AddScoped<IBookingLifecycleRepository, BookingLifecycleRepository>();
+        services.AddScoped<IBookingPaymentRepository, BookingPaymentRepository>();
+        services.AddScoped<IGuestFolioRepository, GuestFolioRepository>();
+        services.AddScoped<ICheckoutRepository, CheckoutRepository>();
+        services.AddScoped<IHousekeepingRepository, HousekeepingRepository>();
+        services.AddScoped<IMaintenanceRepository, MaintenanceRepository>();
+        services.AddScoped<IRoomBlockRepository, RoomBlockRepository>();
+        services.AddScoped<IRoomStatusRepository, RoomStatusRepository>();
+        services.AddScoped<IReportsDashboardRepository, ReportsDashboardRepository>();
+        services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddScoped<ILocalizationRepository, LocalizationRepository>();
+        services.AddScoped<INotificationProvider, EmailNotificationSender>();
+        services.Configure<NotificationWorkerOptions>(options =>
+        {
+            options.DispatchEnabled = ReadBool(config["Notifications:DispatchEnabled"], false);
+            options.BatchSize = ReadInt(config["Notifications:BatchSize"], 25);
+            options.PollIntervalSeconds = ReadInt(config["Notifications:PollIntervalSeconds"], 60);
+            options.ProcessingTimeoutMinutes = ReadInt(config["Notifications:ProcessingTimeoutMinutes"], 10);
+        });
+        services.AddHostedService<NotificationDispatchWorker>();
         services.AddScoped<INewReservationRepository, NewReservationRepository>();
         services.AddScoped<IWalkInBookingRepository, WalkInBookingRepository>();
         services.AddScoped<ICheckInRepository, CheckInRepository>();
+        services.AddScoped<IRoomMoveRepository, RoomMoveRepository>();
         services.AddScoped<IBillingPromotionsRepository, BillingPromotionsRepository>();
         services.AddScoped<IRoomRepository, RoomRepository>();
         services.AddScoped<IRoomSetupRepository, RoomSetupRepository>();
         services.AddScoped<IBookingRepository, BookingRepository>();
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+        services.AddScoped<IIdentityAccessRepository, IdentityAccessRepository>();
         services.AddScoped<IReviewRepository, ReviewRepository>();
+        services.AddScoped<ICustomerBookingRepository, CustomerBookingRepository>();
+        services.AddScoped<ICustomerDocumentRepository, CustomerDocumentRepository>();
 
         return services;
     }
+
+    private static bool ReadBool(string? value, bool fallback) =>
+        bool.TryParse(value, out var parsed) ? parsed : fallback;
+
+    private static int ReadInt(string? value, int fallback) =>
+        int.TryParse(value, out var parsed) ? parsed : fallback;
 }

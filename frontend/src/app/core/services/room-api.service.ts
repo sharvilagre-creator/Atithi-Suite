@@ -2,15 +2,20 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import type {
   BedType,
+  BulkRoomCreateRequest,
+  BulkRoomCreateResult,
   BuildingSelector,
   FloorMaster,
   PagedResult,
   RoomMaster,
   RoomMasterListQuery,
   RoomSetupListQuery,
+  RoomStatusUpdateRequest,
+  RoomStatusUpdateResult,
   RoomTypeMaster,
   RoomViewType,
   UpsertBedTypeRequest,
+  UpsertBuildingRequest,
   UpsertFloorRequest,
   UpsertRoomMasterRequest,
   UpsertRoomTypeMasterRequest,
@@ -61,6 +66,18 @@ export class RoomApiService {
     return this.http.get<BuildingSelector[]>(`/api/v1/hotels/${hotelId}/buildings`);
   }
 
+  createBuilding(hotelId: string, request: UpsertBuildingRequest) {
+    return this.http.post<BuildingSelector>(`/api/v1/hotels/${hotelId}/buildings`, request);
+  }
+
+  updateBuilding(hotelId: string, id: number, request: UpsertBuildingRequest) {
+    return this.http.put<void>(`/api/v1/hotels/${hotelId}/buildings/${id}`, request);
+  }
+
+  deleteBuilding(hotelId: string, id: number) {
+    return this.http.delete<void>(`/api/v1/hotels/${hotelId}/buildings/${id}`);
+  }
+
   listFloors(hotelId: string, query: Partial<RoomSetupListQuery> = {}) {
     return this.http.get<PagedResult<FloorMaster>>(`/api/v1/hotels/${hotelId}/floors`, {
       params: toListParams(query),
@@ -109,6 +126,14 @@ export class RoomApiService {
 
   createRoom(hotelId: string, request: UpsertRoomMasterRequest) {
     return this.http.post<RoomMaster>(`/api/v1/hotels/${hotelId}/rooms`, request);
+  }
+
+  bulkCreateRooms(hotelId: string, request: BulkRoomCreateRequest) {
+    return this.http.post<BulkRoomCreateResult>(`/api/v1/hotels/${hotelId}/rooms/bulk-create`, request);
+  }
+
+  updateRoomStatuses(hotelId: string, request: RoomStatusUpdateRequest) {
+    return this.http.patch<RoomStatusUpdateResult>(`/api/v1/hotels/${hotelId}/rooms/statuses`, request);
   }
 
   updateRoom(hotelId: string, roomId: string, request: UpsertRoomMasterRequest) {

@@ -8,6 +8,7 @@ import { provideHttpClient, withInterceptors, withFetch } from '@angular/common/
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
 import { routes } from './app.routes';
 import { authInterceptor } from './core/auth/auth.interceptor';
+import { languageInterceptor } from './core/http/language.interceptor';
 import { refreshInterceptor } from './core/http/refresh.interceptor';
 import { AppErrorHandler } from './core/error-handler';
 
@@ -18,7 +19,7 @@ export const appConfig: ApplicationConfig = {
     provideRouter(routes, withViewTransitions(), withComponentInputBinding()),
     provideHttpClient(
       withFetch(),
-      withInterceptors([authInterceptor, refreshInterceptor])
+      withInterceptors([languageInterceptor, authInterceptor, refreshInterceptor])
     ),
     provideAnimationsAsync(),
     { provide: ErrorHandler, useClass: AppErrorHandler },

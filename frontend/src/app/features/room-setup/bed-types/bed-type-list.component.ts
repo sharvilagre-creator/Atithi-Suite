@@ -3,40 +3,41 @@ import { Component, OnInit, inject } from '@angular/core';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RoomApiService } from '../../../core/services/room-api.service';
 import type { BedType, UpsertBedTypeRequest } from '../../../core/models/room-setup.model';
+import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { AmenityEmptyStateComponent } from '../../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-master/shared/amenity-pager.component';
 
 @Component({
   selector: 'app-bed-type-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, AmenityEmptyStateComponent, AmenityPagerComponent],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityPagerComponent],
   template: `
     <section class="amenity-panel">
       <header class="amenity-panel-toolbar">
         <label class="amenity-toolbar-field">
-          <input class="amenity-input" #searchBox placeholder="Search bed types" [value]="search" (keyup.enter)="applySearch(searchBox.value)" />
+          <input class="amenity-input" #searchBox [placeholder]="'roomSetup.searchBedTypes' | t" [value]="search" (keyup.enter)="applySearch(searchBox.value)" />
         </label>
         <section></section>
         <section class="toolbar-actions">
-          <button class="amenity-primary-button" type="button" (click)="applySearch(searchBox.value)">Search</button>
-          <button class="amenity-primary-button" type="button" (click)="openDialog()">Add Bed Type</button>
+          <button class="amenity-primary-button" type="button" (click)="applySearch(searchBox.value)">{{ 'common.search' | t }}</button>
+          <button class="amenity-primary-button" type="button" (click)="openDialog()">{{ 'roomSetup.addBedType' | t }}</button>
         </section>
       </header>
 
       @if (rows.length === 0) {
-        <app-amenity-empty-state title="No bed types found" message="Add a bed type or adjust the search." />
+        <app-amenity-empty-state [title]="'roomSetup.noBedTypesFound' | t" [message]="'roomSetup.emptyBedTypes' | t" />
       } @else {
         <section class="amenity-table-wrap">
           <section class="amenity-table-scroll">
             <table class="amenity-grid room-setup-grid">
               <thead>
                 <tr>
-                  <th scope="col" class="col-code">Code</th>
-                  <th scope="col" class="col-name">Name</th>
-                  <th scope="col" class="col-description">Description</th>
-                  <th scope="col" class="col-order">Order</th>
-                  <th scope="col" class="col-status">Status</th>
-                  <th scope="col" class="col-actions">Actions</th>
+                  <th scope="col" class="col-code">{{ 'roomSetup.code' | t }}</th>
+                  <th scope="col" class="col-name">{{ 'roomSetup.name' | t }}</th>
+                  <th scope="col" class="col-description">{{ 'common.description' | t }}</th>
+                  <th scope="col" class="col-order">{{ 'roomSetup.order' | t }}</th>
+                  <th scope="col" class="col-status">{{ 'common.status' | t }}</th>
+                  <th scope="col" class="col-actions">{{ 'common.actions' | t }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -46,10 +47,10 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-ma
                     <td>{{ row.bedTypeName }}</td>
                     <td>{{ row.description || '-' }}</td>
                     <td>{{ row.displayOrder }}</td>
-                    <td>{{ row.status }}</td>
+                    <td>{{ statusTranslationKey(row.status) | t }}</td>
                     <td class="amenity-actions">
-                      <button class="amenity-row-action" type="button" (click)="edit(row)">Edit</button>
-                      <button class="amenity-row-action warn" type="button" (click)="deactivate(row)">Deactivate</button>
+                      <button class="amenity-row-action" type="button" (click)="edit(row)">{{ 'common.edit' | t }}</button>
+                      <button class="amenity-row-action warn" type="button" (click)="deactivate(row)">{{ 'roomSetup.deactivate' | t }}</button>
                     </td>
                   </tr>
                 }
@@ -63,18 +64,18 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-ma
       @if (dialogOpen) {
         <section class="amenity-modal-backdrop">
           <section class="amenity-modal">
-            <h3 class="amenity-modal-title">{{ editingId ? 'Edit Bed Type' : 'Add Bed Type' }}</h3>
+            <h3 class="amenity-modal-title">{{ (editingId ? 'roomSetup.editBedType' : 'roomSetup.addBedType') | t }}</h3>
             <form class="amenity-dialog-form" [formGroup]="form" (ngSubmit)="save()">
               <section class="amenity-modal-body">
-                <label class="amenity-field"><span>Code <span class="room-required">*</span></span><input class="amenity-input" formControlName="bedTypeCode" /></label>
-                <label class="amenity-field"><span>Name <span class="room-required">*</span></span><input class="amenity-input" formControlName="bedTypeName" /></label>
-                <label class="amenity-field"><span>Description</span><textarea class="amenity-input" formControlName="description"></textarea></label>
-                <label class="amenity-field"><span>Display Order</span><input class="amenity-input" type="number" formControlName="displayOrder" /></label>
-                <label class="amenity-field"><span>Status</span><select class="amenity-select" formControlName="status"><option>Active</option><option>Inactive</option></select></label>
+                <label class="amenity-field"><span>{{ 'roomSetup.code' | t }} <span class="room-required">*</span></span><input class="amenity-input" formControlName="bedTypeCode" /></label>
+                <label class="amenity-field"><span>{{ 'roomSetup.name' | t }} <span class="room-required">*</span></span><input class="amenity-input" formControlName="bedTypeName" /></label>
+                <label class="amenity-field"><span>{{ 'common.description' | t }}</span><textarea class="amenity-input" formControlName="description"></textarea></label>
+                <label class="amenity-field"><span>{{ 'common.displayOrder' | t }}</span><input class="amenity-input" type="number" formControlName="displayOrder" /></label>
+                <label class="amenity-field"><span>{{ 'common.status' | t }}</span><select class="amenity-select" formControlName="status"><option value="Active">{{ 'roomType.active' | t }}</option><option value="Inactive">{{ 'roomType.inactive' | t }}</option></select></label>
               </section>
               <footer class="amenity-modal-actions">
-                <button class="amenity-cancel-button" type="button" (click)="closeDialog()">Cancel</button>
-                <button class="amenity-primary-button" type="submit">Save</button>
+                <button class="amenity-cancel-button" type="button" (click)="closeDialog()">{{ 'common.cancel' | t }}</button>
+                <button class="amenity-primary-button" type="submit">{{ 'common.save' | t }}</button>
               </footer>
             </form>
           </section>
@@ -161,6 +162,10 @@ export class BedTypeListComponent implements OnInit {
 
   deactivate(row: BedType) {
     this.api.deleteBedType(row.id).subscribe(() => this.load());
+  }
+
+  statusTranslationKey(status: string) {
+    return status === 'Inactive' ? 'roomType.inactive' : 'roomType.active';
   }
 
   reset() {

@@ -33,6 +33,14 @@ public class ExceptionMiddleware
             _logger.LogWarning(ex, "Resource not found");
             await WriteProblemAsync(ctx, HttpStatusCode.NotFound, "Not Found", ex.Message);
         }
+        catch (OperationCanceledException ex) when (ctx.RequestAborted.IsCancellationRequested)
+        {
+            _logger.LogDebug(ex, "Request cancelled by client: {Method} {Path}", ctx.Request.Method, ctx.Request.Path);
+            if (!ctx.Response.HasStarted)
+            {
+                ctx.Response.StatusCode = 499;
+            }
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Unhandled exception");

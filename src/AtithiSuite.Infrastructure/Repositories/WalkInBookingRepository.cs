@@ -35,6 +35,7 @@ public sealed class WalkInBookingRepository : IWalkInBookingRepository
                     r.RoomNumber,
                     ISNULL(NULLIF(r.RoomDisplayName, ''), r.RoomNumber) AS RoomDisplayName,
                     ISNULL(rt.RoomTypeName, '') AS RoomTypeName,
+                    bt.BedTypeName,
                     f.FloorName,
                     bu.BuildingName,
                     ISNULL(r.OccupancyStatus, 'Vacant') AS OccupancyStatus,
@@ -44,6 +45,7 @@ public sealed class WalkInBookingRepository : IWalkInBookingRepository
                     ISNULL(r.IsAvailableForBooking, 0) AS IsAvailableForBooking
                 FROM dbo.Rooms r WITH (UPDLOCK, HOLDLOCK)
                 INNER JOIN dbo.RoomTypes rt ON rt.RoomTypeId = r.RoomTypeId
+                LEFT JOIN dbo.BedTypes bt ON bt.Id = r.BedTypeId AND ISNULL(bt.IsDeleted, 0) = 0
                 LEFT JOIN dbo.Floors f ON f.Id = r.FloorId
                 LEFT JOIN dbo.Buildings bu ON bu.Id = r.BuildingId
                 WHERE r.HotelId = @HotelId
@@ -226,6 +228,7 @@ public sealed class WalkInBookingRepository : IWalkInBookingRepository
         RoomNumber = row.RoomNumber,
         RoomDisplayName = row.RoomDisplayName,
         RoomTypeName = row.RoomTypeName,
+        BedTypeName = row.BedTypeName,
         FloorName = row.FloorName,
         BuildingName = row.BuildingName,
         OccupancyStatus = row.OccupancyStatus,
@@ -242,6 +245,7 @@ public sealed class WalkInBookingRepository : IWalkInBookingRepository
         public string RoomNumber { get; set; } = string.Empty;
         public string RoomDisplayName { get; set; } = string.Empty;
         public string RoomTypeName { get; set; } = string.Empty;
+        public string? BedTypeName { get; set; }
         public string? FloorName { get; set; }
         public string? BuildingName { get; set; }
         public string OccupancyStatus { get; set; } = "Vacant";

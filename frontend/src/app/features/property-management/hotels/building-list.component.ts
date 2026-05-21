@@ -1,38 +1,31 @@
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { forkJoin } from 'rxjs';
-import {
-  HOTEL_PROPERTY_VALIDATION,
-  type CreateHotelWizardRequest,
-  type HotelBuildingRequest,
-  type HotelPropertyListItem,
-} from '../../../core/models/hotel-property.model';
+import { forkJoin, type Observable } from 'rxjs';
+import type { HotelPropertyListItem } from '../../../core/models/hotel-property.model';
+import { HOTEL_PROPERTY_VALIDATION } from '../../../core/models/hotel-property.model';
+import type { BuildingSelector, UpsertBuildingRequest } from '../../../core/models/room-setup.model';
 import { HotelPropertyService } from '../../../core/services/hotel-property.service';
+import { RoomApiService } from '../../../core/services/room-api.service';
+import { TranslationService } from '../../../core/services/translation.service';
+import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { AmenityEmptyStateComponent } from '../../amenities-master/shared/amenity-empty-state.component';
 import { AmenityToastComponent, type AmenityToastType } from '../../amenities-master/shared/amenity-toast.component';
 
-interface BuildingListRow extends HotelBuildingRequest {
-  hotelId: string;
+interface BuildingListRow extends BuildingSelector {
   hotelCode: string;
   hotelName: string;
   rowKey: string;
 }
 
-interface BuildingDraft extends HotelBuildingRequest {
+interface BuildingDraft extends UpsertBuildingRequest {
   hotelId: string;
-}
-
-interface EditingBuildingKey {
-  hotelId: string;
-  id?: number;
-  buildingCode: string;
 }
 
 @Component({
   selector: 'app-building-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityToastComponent],
+  imports: [CommonModule, FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityToastComponent],
   styleUrl: './building-list.component.css',
   template: `
     <section class="amenity-panel building-list-panel">
@@ -42,30 +35,32 @@ interface EditingBuildingKey {
             class="amenity-input"
             type="search"
             [ngModel]="search()"
-            placeholder="Search by Hotel / Building"
+            [placeholder]="'propertySetup.searchBuildings' | t"
             (ngModelChange)="search.set($event)"
           />
         </label>
         <label class="amenity-toolbar-field">
-          <span>Hotel</span>
+          <span>{{ 'master.hotel' | t }}</span>
           <select [ngModel]="hotelFilter()" (ngModelChange)="hotelFilter.set($event)">
-            <option value="">All Hotels</option>
+            <option value="">{{ 'master.allHotels' | t }}</option>
             @for (hotel of hotels(); track hotel.hotelId) {
               <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
             }
           </select>
         </label>
         <label class="amenity-toolbar-field">
-          <span>Status</span>
+          <span>{{ 'common.status' | t }}</span>
           <select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)">
-            <option value="">All Status</option>
-            <option value="Active">Active</option>
-            <option value="Inactive">Inactive</option>
+            <option value="">{{ 'master.allStatus' | t }}</option>
+            <option value="Active">{{ 'master.value.active' | t }}</option>
+            <option value="Inactive">{{ 'master.value.inactive' | t }}</option>
           </select>
         </label>
         <section class="toolbar-actions">
-          <button class="amenity-primary-button" type="button" (click)="load()">Search</button>
-          <button class="amenity-primary-button" type="button" [disabled]="loading()" (click)="openDialog()">Add Building</button>
+          <button class="amenity-primary-button" type="button" (click)="load()">{{ 'common.search' | t }}</button>
+          <button class="amenity-primary-button" type="button" [disabled]="loading()" (click)="openDialog()">
+            {{ 'propertySetup.addBuilding' | t }}
+          </button>
         </section>
       </header>
 
@@ -74,24 +69,24 @@ interface EditingBuildingKey {
       }
 
       @if (loading()) {
-        <section class="amenity-loading"><span class="amenity-spinner" aria-label="Loading buildings"></span></section>
+        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="'propertySetup.loadingBuildings' | t"></span></section>
       } @else if (error()) {
-        <app-amenity-empty-state title="Unable to load buildings" [message]="error()!" />
+        <app-amenity-empty-state [title]="'propertySetup.unableToLoadBuildings' | t" [message]="error()!" />
       } @else if (filteredRows().length === 0) {
-        <app-amenity-empty-state title="No buildings found" message="Add buildings for a hotel or adjust the filters." />
+        <app-amenity-empty-state [title]="'propertySetup.noBuildingsFound' | t" [message]="'propertySetup.emptyBuildings' | t" />
       } @else {
         <section class="amenity-table-wrap">
           <section class="amenity-table-scroll building-table-scroll">
             <table class="amenity-grid building-property-grid">
               <thead>
                 <tr>
-                  <th>Hotel Name</th>
-                  <th>Building Code</th>
-                  <th>Building Name</th>
-                  <th>Description</th>
-                  <th>Display Order</th>
-                  <th>Status</th>
-                  <th>Actions</th>
+                  <th>{{ 'master.hotelName' | t }}</th>
+                  <th>{{ 'propertySetup.buildingCode' | t }}</th>
+                  <th>{{ 'propertySetup.buildingName' | t }}</th>
+                  <th>{{ 'common.description' | t }}</th>
+                  <th>{{ 'common.displayOrder' | t }}</th>
+                  <th>{{ 'common.status' | t }}</th>
+                  <th>{{ 'common.actions' | t }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -102,10 +97,10 @@ interface EditingBuildingKey {
                     <td>{{ building.buildingName }}</td>
                     <td>{{ building.description || '-' }}</td>
                     <td>{{ building.displayOrder }}</td>
-                    <td>{{ building.status }}</td>
+                    <td>{{ statusTranslationKey(building.status) | t }}</td>
                     <td class="amenity-actions">
-                      <button class="amenity-row-action" type="button" (click)="openDialog(building)">Edit</button>
-                      <button class="amenity-row-action warn" type="button" (click)="removeBuilding(building)">Delete</button>
+                      <button class="amenity-row-action" type="button" (click)="openDialog(building)">{{ 'common.edit' | t }}</button>
+                      <button class="amenity-row-action warn" type="button" (click)="removeBuilding(building)">{{ 'common.delete' | t }}</button>
                     </td>
                   </tr>
                 }
@@ -121,39 +116,59 @@ interface EditingBuildingKey {
             class="amenity-modal building-modal"
             role="dialog"
             aria-modal="true"
-            [attr.aria-label]="editingBuildingKey ? 'Edit Building' : 'Add Building'"
+            [attr.aria-label]="editingBuilding ? ('propertySetup.editBuilding' | t) : ('propertySetup.addBuilding' | t)"
             (click)="$event.stopPropagation()"
           >
-            <h2 class="amenity-modal-title">{{ editingBuildingKey ? 'Edit Building' : 'Add Building' }}</h2>
+            <h2 class="amenity-modal-title">{{ editingBuilding ? ('propertySetup.editBuilding' | t) : ('propertySetup.addBuilding' | t) }}</h2>
             <form class="amenity-dialog-form" #buildingForm="ngForm" (ngSubmit)="saveBuilding()">
               <section class="amenity-modal-body">
                 <section class="building-dialog-grid">
                   <label class="amenity-field">
-                    <span>Hotel <b>*</b></span>
+                    <span>{{ 'master.hotel' | t }} <b>*</b></span>
                     <select
                       class="amenity-select"
                       name="buildingHotelId"
                       required
-                      [disabled]="!!editingBuildingKey"
+                      [disabled]="!!editingBuilding"
                       [(ngModel)]="buildingDraft.hotelId"
                       (ngModelChange)="changeDraftHotel($event)"
                     >
-                      <option value="">Select Hotel</option>
+                      <option value="">{{ 'master.selectHotel' | t }}</option>
                       @for (hotel of hotels(); track hotel.hotelId) {
                         <option [value]="hotel.hotelId">{{ hotel.hotelName }} ({{ hotel.hotelCode }})</option>
                       }
                     </select>
                   </label>
-                  <label class="amenity-field"><span>Building Code <b>*</b></span><input class="amenity-input" name="buildingCode" required maxlength="30" [(ngModel)]="buildingDraft.buildingCode" /></label>
-                  <label class="amenity-field"><span>Building / Wing Name <b>*</b></span><input class="amenity-input" name="buildingName" required maxlength="150" [(ngModel)]="buildingDraft.buildingName" /></label>
-                  <label class="amenity-field span-3"><span>Description</span><textarea class="amenity-input" name="buildingDescription" rows="3" [(ngModel)]="buildingDraft.description"></textarea></label>
-                  <label class="amenity-field"><span>Display Order</span><input class="amenity-input" type="number" min="0" name="buildingDisplayOrder" [(ngModel)]="buildingDraft.displayOrder" /></label>
-                  <label class="amenity-field"><span>Status <b>*</b></span><select class="amenity-select" name="buildingStatus" required [(ngModel)]="buildingDraft.status"><option>Active</option><option>Inactive</option></select></label>
+                  <label class="amenity-field">
+                    <span>{{ 'propertySetup.buildingCode' | t }} <b>*</b></span>
+                    <input class="amenity-input" name="buildingCode" required maxlength="30" [(ngModel)]="buildingDraft.buildingCode" />
+                  </label>
+                  <label class="amenity-field">
+                    <span>{{ 'propertySetup.buildingName' | t }} <b>*</b></span>
+                    <input class="amenity-input" name="buildingName" required maxlength="100" [(ngModel)]="buildingDraft.buildingName" />
+                  </label>
+                  <label class="amenity-field span-3">
+                    <span>{{ 'common.description' | t }}</span>
+                    <textarea class="amenity-input" name="buildingDescription" rows="3" [(ngModel)]="buildingDraft.description"></textarea>
+                  </label>
+                  <label class="amenity-field">
+                    <span>{{ 'common.displayOrder' | t }}</span>
+                    <input class="amenity-input" type="number" min="0" name="buildingDisplayOrder" [(ngModel)]="buildingDraft.displayOrder" />
+                  </label>
+                  <label class="amenity-field">
+                    <span>{{ 'common.status' | t }} <b>*</b></span>
+                    <select class="amenity-select" name="buildingStatus" required [(ngModel)]="buildingDraft.status">
+                      <option value="Active">{{ 'master.value.active' | t }}</option>
+                      <option value="Inactive">{{ 'master.value.inactive' | t }}</option>
+                    </select>
+                  </label>
                 </section>
               </section>
               <footer class="amenity-modal-actions">
-                <button class="amenity-cancel-button" type="button" [disabled]="saving()" (click)="closeDialog(!!buildingForm.dirty)">Cancel</button>
-                <button class="amenity-primary-button" type="submit" [disabled]="saving()">Save</button>
+                <button class="amenity-cancel-button" type="button" [disabled]="saving()" (click)="closeDialog(!!buildingForm.dirty)">
+                  {{ 'common.cancel' | t }}
+                </button>
+                <button class="amenity-primary-button" type="submit" [disabled]="saving()">{{ 'common.save' | t }}</button>
               </footer>
             </form>
           </section>
@@ -164,7 +179,8 @@ interface EditingBuildingKey {
 })
 export class BuildingListComponent {
   private readonly hotelsApi = inject(HotelPropertyService);
-  private hotelDrafts = new Map<string, CreateHotelWizardRequest>();
+  private readonly roomApi = inject(RoomApiService);
+  private readonly translations = inject(TranslationService);
 
   readonly hotels = signal<HotelPropertyListItem[]>([]);
   readonly rows = signal<BuildingListRow[]>([]);
@@ -179,7 +195,7 @@ export class BuildingListComponent {
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
   buildingDraft: BuildingDraft = this.emptyBuilding();
-  editingBuildingKey: EditingBuildingKey | null = null;
+  editingBuilding: BuildingListRow | null = null;
 
   readonly filteredRows = computed(() => {
     const search = this.search().trim().toUpperCase();
@@ -189,7 +205,7 @@ export class BuildingListComponent {
     return this.rows().filter(row => {
       const matchesHotel = !hotelId || row.hotelId === hotelId;
       const matchesStatus = !status || row.status === status;
-      const searchable = `${row.hotelName} ${row.hotelCode} ${row.buildingCode} ${row.buildingName}`.toUpperCase();
+      const searchable = `${row.hotelName} ${row.hotelCode} ${row.buildingCode} ${row.buildingName} ${row.description ?? ''}`.toUpperCase();
       return matchesHotel && matchesStatus && (!search || searchable.includes(search));
     });
   });
@@ -206,175 +222,152 @@ export class BuildingListComponent {
       next: result => {
         this.hotels.set(result.items);
         if (result.items.length === 0) {
-          this.hotelDrafts.clear();
           this.rows.set([]);
           this.buildingDraft = this.emptyBuilding();
           this.loading.set(false);
           return;
         }
 
-        forkJoin(result.items.map(hotel => this.hotelsApi.getHotel(hotel.hotelId))).subscribe({
-          next: drafts => {
-            this.hotelDrafts = new Map(result.items.map((hotel, index) => [hotel.hotelId, drafts[index]]));
-            this.refreshRows();
+        forkJoin(result.items.map(hotel => this.roomApi.listBuildings(hotel.hotelId))).subscribe({
+          next: buildingLists => {
+            const rows = result.items.flatMap((hotel, index) =>
+              buildingLists[index].map(building => ({
+                ...building,
+                hotelCode: hotel.hotelCode,
+                hotelName: hotel.hotelName,
+                rowKey: `${hotel.hotelId}:${building.id}`,
+              }))
+            );
+            this.rows.set(this.sortRows(rows));
             this.ensureDraftHotel();
             this.loading.set(false);
           },
           error: () => {
-            this.error.set('Could not load building details.');
+            this.error.set(this.t('propertySetup.couldNotLoadBuildings', 'Could not load building details.'));
             this.loading.set(false);
           },
         });
       },
       error: () => {
-        this.error.set('Could not load hotels.');
+        this.error.set(this.t('propertySetup.couldNotLoadHotels', 'Could not load hotels.'));
         this.loading.set(false);
       },
     });
   }
 
   changeDraftHotel(hotelId: string) {
-    if (this.editingBuildingKey) return;
+    if (this.editingBuilding) return;
     this.buildingDraft.hotelId = hotelId;
     this.buildingDraft.displayOrder = this.nextDisplayOrder(hotelId);
   }
 
   openDialog(building: BuildingListRow | null = null) {
     if (building) {
-      this.editingBuildingKey = {
-        hotelId: building.hotelId,
-        id: building.id,
-        buildingCode: building.buildingCode,
-      };
+      this.editingBuilding = building;
       this.buildingDraft = {
         hotelId: building.hotelId,
-        id: building.id,
         buildingCode: building.buildingCode,
         buildingName: building.buildingName,
-        description: building.description,
+        description: building.description ?? '',
         displayOrder: building.displayOrder,
         status: building.status,
       };
     } else {
-      this.editingBuildingKey = null;
-      this.buildingDraft = this.emptyBuilding(this.hotels()[0]?.hotelId || '');
+      this.editingBuilding = null;
+      this.buildingDraft = this.emptyBuilding(this.hotelFilter() || this.hotels()[0]?.hotelId || '');
     }
     this.dialogOpen.set(true);
   }
 
   closeDialog(dirty = false) {
-    if (dirty && !window.confirm('Discard unsaved building changes?')) return;
+    if (dirty && !window.confirm(this.t('propertySetup.discardBuildingChanges', 'Discard unsaved building changes?'))) return;
     this.dialogOpen.set(false);
     this.cancelBuildingEdit();
   }
 
   saveBuilding() {
     const hotelId = this.buildingDraft.hotelId;
-    const hotelDraft = this.hotelDrafts.get(hotelId);
     const building = this.normalizedBuilding(this.buildingDraft);
 
-    if (!hotelId || !hotelDraft) {
-      this.showToast('Hotel is required.', 'error', 4200);
+    if (!hotelId) {
+      this.showToast(this.t('propertySetup.hotelRequired', 'Hotel is required.'), 'error', 4200);
       return;
     }
     if (!building.buildingCode || !building.buildingName) {
-      this.showToast('Building code and building name are required.', 'error', 4200);
+      this.showToast(this.t('propertySetup.buildingRequired', 'Building code and building name are required.'), 'error', 4200);
       return;
     }
     if (!HOTEL_PROPERTY_VALIDATION.hotelCodePattern.test(building.buildingCode)) {
-      this.showToast('Building code may contain uppercase letters, numbers, hyphen, and underscore only.', 'error', 4200);
+      this.showToast(
+        this.t('propertySetup.buildingCodePattern', 'Building code may contain uppercase letters, numbers, hyphen, and underscore only.'),
+        'error',
+        4200
+      );
       return;
     }
 
-    const existingIndex = this.findBuildingIndex(hotelDraft.buildings, this.editingBuildingKey);
-    const duplicate = hotelDraft.buildings.some((row, index) => {
-      if (index === existingIndex) return false;
-      return row.buildingCode.toUpperCase() === building.buildingCode;
-    });
+    const duplicate = this.rows().some(row =>
+      row.hotelId === hotelId &&
+      row.id !== this.editingBuilding?.id &&
+      row.buildingCode.toUpperCase() === building.buildingCode
+    );
     if (duplicate) {
-      this.showToast('Building code must be unique for this hotel.', 'error', 4200);
+      this.showToast(this.t('propertySetup.buildingCodeUnique', 'Building code must be unique for this hotel.'), 'error', 4200);
       return;
     }
 
-    if (this.editingBuildingKey) {
-      if (existingIndex < 0) {
-        this.showToast('Selected building could not be found.', 'error', 4200);
-        return;
-      }
-      hotelDraft.buildings[existingIndex] = { ...hotelDraft.buildings[existingIndex], ...building };
-    } else {
-      hotelDraft.buildings.push(building);
-    }
-
-    this.persistHotel(hotelId, hotelDraft, this.editingBuildingKey ? 'Building updated.' : 'Building added.');
-  }
-
-  removeBuilding(building: BuildingListRow) {
-    if (!window.confirm(`Delete ${building.buildingName}?`)) return;
-    const hotelDraft = this.hotelDrafts.get(building.hotelId);
-    if (!hotelDraft) {
-      this.showToast('Selected hotel could not be found.', 'error', 4200);
-      return;
-    }
-
-    const index = this.findBuildingIndex(hotelDraft.buildings, building);
-    if (index < 0) {
-      this.showToast('Selected building could not be found.', 'error', 4200);
-      return;
-    }
-
-    hotelDraft.buildings.splice(index, 1);
-    this.persistHotel(building.hotelId, hotelDraft, 'Building deleted.');
-  }
-
-  cancelBuildingEdit() {
-    const hotelId = this.buildingDraft.hotelId || this.hotels()[0]?.hotelId || '';
-    this.editingBuildingKey = null;
-    this.buildingDraft = this.emptyBuilding(hotelId);
-  }
-
-  private persistHotel(hotelId: string, hotelDraft: CreateHotelWizardRequest, successMessage: string) {
-    const request: CreateHotelWizardRequest = {
-      ...hotelDraft,
-      buildings: hotelDraft.buildings.map(row => this.normalizedBuilding(row)),
-    };
+    const isEdit = Boolean(this.editingBuilding);
+    const request$: Observable<unknown> = this.editingBuilding
+      ? this.roomApi.updateBuilding(hotelId, this.editingBuilding.id, building)
+      : this.roomApi.createBuilding(hotelId, building);
 
     this.saving.set(true);
-    this.hotelsApi.updateHotel(hotelId, request).subscribe({
+    request$.subscribe({
       next: () => {
         this.saving.set(false);
         this.dialogOpen.set(false);
         this.cancelBuildingEdit();
-        this.showToast(successMessage);
+        this.showToast(isEdit ? this.t('propertySetup.buildingUpdated', 'Building updated.') : this.t('propertySetup.buildingAdded', 'Building added.'));
         this.load();
       },
       error: error => {
         this.saving.set(false);
-        this.showToast(error?.error?.message ?? 'Building save failed. Please verify required fields.', 'error', 4200);
-        this.load();
+        this.showToast(error?.error?.message ?? this.t('propertySetup.buildingSaveFailed', 'Building save failed. Please verify required fields.'), 'error', 4200);
       },
     });
   }
 
-  private refreshRows() {
-    const rows = this.hotels().flatMap(hotel => {
-      const draft = this.hotelDrafts.get(hotel.hotelId);
-      return (draft?.buildings ?? []).map((building, index) => ({
-        ...building,
-        hotelId: hotel.hotelId,
-        hotelCode: hotel.hotelCode,
-        hotelName: hotel.hotelName,
-        rowKey: `${hotel.hotelId}:${building.id ?? index}:${building.buildingCode}`,
-      }));
-    });
+  removeBuilding(building: BuildingListRow) {
+    if (!window.confirm(this.t('common.deleteConfirm', 'Delete {name}?', { name: building.buildingName }))) return;
 
-    this.rows.set(
-      rows.sort((left, right) =>
-        left.hotelName.localeCompare(right.hotelName) ||
-        left.displayOrder - right.displayOrder ||
-        left.buildingCode.localeCompare(right.buildingCode)
-      )
-    );
+    this.saving.set(true);
+    this.roomApi.deleteBuilding(building.hotelId, building.id).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.showToast(this.t('propertySetup.buildingDeleted', 'Building deleted.'));
+        this.load();
+      },
+      error: error => {
+        this.saving.set(false);
+        this.showToast(error?.error?.message ?? this.t('propertySetup.buildingDeleteFailed', 'Building delete failed.'), 'error', 4200);
+      },
+    });
+  }
+
+  cancelBuildingEdit() {
+    const hotelId = this.hotelFilter() || this.buildingDraft.hotelId || this.hotels()[0]?.hotelId || '';
+    this.editingBuilding = null;
+    this.buildingDraft = this.emptyBuilding(hotelId);
+  }
+
+  statusTranslationKey(status: string) {
+    return status === 'Inactive' ? 'master.value.inactive' : 'master.value.active';
+  }
+
+  dismissToast() {
+    this.toast.set(null);
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = null;
   }
 
   private ensureDraftHotel() {
@@ -395,13 +388,12 @@ export class BuildingListComponent {
   }
 
   private nextDisplayOrder(hotelId: string) {
-    const buildings = this.hotelDrafts.get(hotelId)?.buildings ?? [];
+    const buildings = this.rows().filter(row => row.hotelId === hotelId);
     return buildings.length ? Math.max(...buildings.map(row => Number(row.displayOrder ?? 0))) + 1 : 0;
   }
 
-  private normalizedBuilding(building: HotelBuildingRequest): HotelBuildingRequest {
+  private normalizedBuilding(building: BuildingDraft): UpsertBuildingRequest {
     return {
-      id: building.id,
       buildingCode: building.buildingCode.trim().toUpperCase(),
       buildingName: building.buildingName.trim(),
       description: building.description?.trim() || undefined,
@@ -410,23 +402,21 @@ export class BuildingListComponent {
     };
   }
 
-  private findBuildingIndex(buildings: HotelBuildingRequest[], key: EditingBuildingKey | BuildingListRow | null) {
-    if (!key) return -1;
-    if (key.id) {
-      return buildings.findIndex(row => row.id === key.id);
-    }
-    return buildings.findIndex(row => row.buildingCode.toUpperCase() === key.buildingCode.toUpperCase());
-  }
-
-  dismissToast() {
-    this.toast.set(null);
-    if (this.toastTimer) clearTimeout(this.toastTimer);
-    this.toastTimer = null;
+  private sortRows(rows: BuildingListRow[]) {
+    return rows.sort((left, right) =>
+      left.hotelName.localeCompare(right.hotelName) ||
+      left.displayOrder - right.displayOrder ||
+      left.buildingCode.localeCompare(right.buildingCode)
+    );
   }
 
   private showToast(message: string, type: AmenityToastType = 'success', duration = 2400) {
     this.toast.set({ message, type });
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => this.toast.set(null), duration);
+  }
+
+  private t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 }

@@ -9,10 +9,12 @@ namespace AtithiSuite.Infrastructure.Repositories;
 
 public sealed class CheckInRepository : ICheckInRepository
 {
+    private const string ActiveAssignmentStatusSql = "'Active','Assigned','CheckedIn'";
+    private const string PreCheckInAssignmentStatusSql = "'Active','Assigned'";
+
     private static readonly HashSet<string> CleanStatuses = new(StringComparer.OrdinalIgnoreCase)
     {
         "Clean",
-        "Ready",
         "Inspected"
     };
 
@@ -105,6 +107,18 @@ public sealed class CheckInRepository : ICheckInRepository
                 COALESCE(b.GrandTotalAmount, b.TotalAmount, 0) AS GrandTotalAmount,
                 COALESCE(b.PaidAmount, b.AmountPaid, 0) AS PaidAmount,
                 ISNULL(b.BalanceAmount, 0) AS BalanceAmount,
+                CASE
+                    WHEN ISNULL(documentStatus.VerifiedDocuments, 0) > 0 THEN 'Verified'
+                    WHEN ISNULL(documentStatus.TotalDocuments, 0) > 0 THEN 'Uploaded'
+                    ELSE 'Missing'
+                END AS IdProofStatus,
+                CASE
+                    WHEN ISNULL(assigned.AssignedRooms, 0) >= ISNULL(roomTotals.RequiredRooms, b.TotalRooms)
+                         AND ISNULL(roomTotals.RequiredRooms, b.TotalRooms) > 0 THEN 'Assigned'
+                    ELSE 'NotAssigned'
+                END AS RoomAssignmentStatus,
+                CONVERT(varchar(5), b.ExpectedArrivalTime, 108) AS ExpectedArrivalTime,
+                b.RowVersion,
                 b.ConfirmedOnUtc,
                 b.CheckedInOnUtc
             FROM dbo.Bookings b
@@ -144,7 +158,7 @@ public sealed class CheckInRepository : ICheckInRepository
                     SELECT bra.RoomId
                     FROM dbo.BookingRoomAssignments bra
                     WHERE bra.BookingId = b.BookingId
-                      AND bra.AssignmentStatus = 'Active'
+                      AND bra.AssignmentStatus IN ('Active','Assigned','CheckedIn')
                     UNION
                     SELECT brl.RoomId
                     FROM dbo.BookingRoomLines brl
@@ -154,12 +168,64 @@ public sealed class CheckInRepository : ICheckInRepository
                 ) assignedRooms
                 INNER JOIN dbo.Rooms r ON r.RoomId = assignedRooms.RoomId
             ) assigned
+            OUTER APPLY
+            (
+                SELECT
+                    COUNT(1) AS TotalDocuments,
+                    SUM(CASE WHEN ISNULL(gd.IsVerified, 0) = 1 THEN 1 ELSE 0 END) AS VerifiedDocuments
+                FROM dbo.BookingGuests bg
+                INNER JOIN dbo.GuestDocuments gd ON gd.GuestId = bg.GuestId
+                WHERE bg.BookingId = b.BookingId
+                  AND (ISNULL(bg.IsPrimaryGuest, 0) = 1 OR ISNULL(bg.IsPrimary, 0) = 1)
+                  AND ISNULL(gd.IsDeleted, 0) = 0
+                  AND ISNULL(gd.Status, 'Active') = 'Active'
+            ) documentStatus
             WHERE {string.Join(" AND ", where)}
             ORDER BY b.CheckInDate, ISNULL(b.ExpectedArrivalTime, '23:59:59'), b.BookingNumber
             """;
 
         var rows = await connection.QueryAsync<ArrivalSqlRow>(new CommandDefinition(sql, parameters, cancellationToken: cancellationToken));
         return rows.Select(MapArrival).ToList();
+    }
+
+    public async Task<ArrivalListResult> GetHotelArrivalsAsync(HotelArrivalsQuery query, CancellationToken cancellationToken = default)
+    {
+        var rows = (await GetArrivalsAsync(new CheckInQuery
+        {
+            HotelId = query.HotelId,
+            Date = query.ArrivalDate,
+            Status = query.BookingStatus?.Equals("All", StringComparison.OrdinalIgnoreCase) == true ? null : query.BookingStatus,
+            Search = query.Search
+        }, cancellationToken)).ToList();
+
+        if (!string.IsNullOrWhiteSpace(query.PaymentStatus) && !query.PaymentStatus.Equals("All", StringComparison.OrdinalIgnoreCase))
+        {
+            rows = rows.Where(x => x.PaymentStatus.Equals(query.PaymentStatus, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.RoomAssigned) && !query.RoomAssigned.Equals("All", StringComparison.OrdinalIgnoreCase))
+        {
+            rows = rows.Where(x => x.RoomAssignmentStatus.Equals(query.RoomAssigned, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        var total = rows.Count;
+        var pageNumber = Math.Max(1, query.PageNumber);
+        var pageSize = query.PageSize is < 1 or > 200 ? 50 : query.PageSize;
+
+        return new ArrivalListResult
+        {
+            HotelId = query.HotelId,
+            ArrivalDate = query.ArrivalDate,
+            Summary = new ArrivalSummaryResult
+            {
+                Arrivals = total,
+                RoomAssigned = rows.Count(x => x.AssignedRooms >= x.RequiredRooms && x.RequiredRooms > 0),
+                PendingAssignment = rows.Count(x => x.AssignedRooms < x.RequiredRooms),
+                PendingPayment = rows.Count(x => x.BalanceAmount > 0)
+            },
+            Items = rows.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList(),
+            TotalCount = total
+        };
     }
 
     public async Task<RoomAssignmentOptionsResult?> GetRoomAssignmentOptionsAsync(Guid bookingId, CancellationToken cancellationToken = default)
@@ -200,13 +266,14 @@ public sealed class CheckInRepository : ICheckInRepository
                 r.RoomNumber,
                 f.FloorName,
                 bu.BuildingName,
-                bra.AssignedOnUtc
+                bra.AssignedOnUtc,
+                bra.AssignmentStatus
             FROM dbo.BookingRoomAssignments bra
             INNER JOIN dbo.Rooms r ON r.RoomId = bra.RoomId
             LEFT JOIN dbo.Floors f ON f.Id = r.FloorId
             LEFT JOIN dbo.Buildings bu ON bu.Id = r.BuildingId
             WHERE bra.BookingId = @BookingId
-              AND bra.AssignmentStatus = 'Active'
+              AND bra.AssignmentStatus IN ('Active','Assigned','CheckedIn')
             UNION ALL
             SELECT
                 NEWID() AS AssignmentId,
@@ -215,7 +282,8 @@ public sealed class CheckInRepository : ICheckInRepository
                 r.RoomNumber,
                 f.FloorName,
                 bu.BuildingName,
-                ISNULL(brl.ModifiedOnUtc, brl.CreatedOnUtc) AS AssignedOnUtc
+                ISNULL(brl.ModifiedOnUtc, brl.CreatedOnUtc) AS AssignedOnUtc,
+                'Assigned' AS AssignmentStatus
             FROM dbo.BookingRoomLines brl
             INNER JOIN dbo.Rooms r ON r.RoomId = brl.RoomId
             LEFT JOIN dbo.Floors f ON f.Id = r.FloorId
@@ -230,7 +298,7 @@ public sealed class CheckInRepository : ICheckInRepository
                   WHERE bra.BookingId = brl.BookingId
                     AND bra.BookingRoomLineId = COALESCE(brl.Id, brl.BookingRoomLineId)
                     AND bra.RoomId = brl.RoomId
-                    AND bra.AssignmentStatus = 'Active'
+                    AND bra.AssignmentStatus IN ('Active','Assigned','CheckedIn')
               )
             ORDER BY RoomNumber
             """,
@@ -258,7 +326,7 @@ public sealed class CheckInRepository : ICheckInRepository
                     FROM dbo.BookingRoomAssignments a
                     INNER JOIN dbo.Bookings ob ON ob.BookingId = a.BookingId
                     WHERE a.RoomId = r.RoomId
-                      AND a.AssignmentStatus = 'Active'
+                      AND a.AssignmentStatus IN ('Active','Assigned','CheckedIn')
                       AND ob.BookingId <> @BookingId
                       AND ISNULL(ob.IsDeleted, 0) = 0
                       AND ob.BookingStatus IN ('PendingPayment','Hold','Confirmed','CheckedIn')
@@ -276,6 +344,15 @@ public sealed class CheckInRepository : ICheckInRepository
                       AND ob.BookingStatus IN ('PendingPayment','Hold','Confirmed','CheckedIn')
                       AND ob.CheckInDate < @CheckoutDate
                       AND ob.CheckoutDate > @CheckInDate
+                )
+                OR EXISTS
+                (
+                    SELECT 1
+                    FROM dbo.RoomMaintenanceBlocks rb
+                    WHERE rb.RoomId = r.RoomId
+                      AND rb.BlockStatus = 'Active'
+                      AND rb.FromDate < @CheckoutDate
+                      AND rb.ToDate > @CheckInDate
                 )
                 THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS HasDateConflict
             FROM dbo.Rooms r
@@ -325,6 +402,23 @@ public sealed class CheckInRepository : ICheckInRepository
         };
     }
 
+    public async Task<IReadOnlyList<AssignableRoomResult>> GetAvailableRoomsAsync(AvailableRoomsQuery query, CancellationToken cancellationToken = default)
+    {
+        var options = await GetRoomAssignmentOptionsAsync(query.BookingId, cancellationToken);
+        if (options is null)
+        {
+            return Array.Empty<AssignableRoomResult>();
+        }
+
+        var rooms = options.Rooms.AsEnumerable();
+        if (query.RoomTypeId.HasValue)
+        {
+            rooms = rooms.Where(x => x.RoomTypeId == query.RoomTypeId.Value);
+        }
+
+        return rooms.ToList();
+    }
+
     public async Task<RoomAssignmentResult?> AssignRoomAsync(RoomAssignmentCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
@@ -353,6 +447,137 @@ public sealed class CheckInRepository : ICheckInRepository
         }
     }
 
+    public async Task<bool> ReleaseRoomAssignmentAsync(ReleaseRoomAssignmentCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        using var transaction = connection.BeginTransaction(IsolationLevel.Serializable);
+
+        try
+        {
+            var assignment = await connection.QuerySingleOrDefaultAsync<AssignmentReleaseSqlRow>(new CommandDefinition(
+                $"""
+                SELECT Id, BookingId, BookingRoomLineId, RoomId, AssignmentStatus
+                FROM dbo.BookingRoomAssignments WITH (UPDLOCK, HOLDLOCK)
+                WHERE Id = @AssignmentId
+                  AND AssignmentStatus IN ({PreCheckInAssignmentStatusSql})
+                """,
+                new { command.AssignmentId },
+                transaction,
+                cancellationToken: cancellationToken));
+
+            if (assignment is null)
+            {
+                transaction.Rollback();
+                return false;
+            }
+
+            await connection.ExecuteAsync(new CommandDefinition(
+                """
+                UPDATE dbo.BookingRoomAssignments
+                SET AssignmentStatus = 'Released',
+                    ReleasedOnUtc = SYSUTCDATETIME(),
+                    ReleasedBy = @ActorUserId,
+                    ReleaseReason = @Reason,
+                    Remarks = COALESCE(@Remarks, Remarks),
+                    ModifiedBy = @ActorUserId,
+                    ModifiedOnUtc = SYSUTCDATETIME()
+                WHERE Id = @AssignmentId
+                """,
+                new
+                {
+                    command.AssignmentId,
+                    command.ActorUserId,
+                    command.Reason,
+                    command.Remarks
+                },
+                transaction,
+                cancellationToken: cancellationToken));
+
+            await connection.ExecuteAsync(new CommandDefinition(
+                """
+                UPDATE dbo.BookingRoomLines
+                SET RoomId = NULL,
+                    ModifiedBy = @ActorUserId,
+                    ModifiedOnUtc = SYSUTCDATETIME()
+                WHERE COALESCE(Id, BookingRoomLineId) = @BookingRoomLineId
+                  AND RoomId = @RoomId
+                """,
+                new
+                {
+                    assignment.BookingRoomLineId,
+                    assignment.RoomId,
+                    command.ActorUserId
+                },
+                transaction,
+                cancellationToken: cancellationToken));
+
+            transaction.Commit();
+            return true;
+        }
+        catch (SqlException ex)
+        {
+            RollbackQuietly(transaction);
+            throw new CheckInRepositoryException("Room assignment could not be released.", innerException: ex);
+        }
+        catch
+        {
+            RollbackQuietly(transaction);
+            throw;
+        }
+    }
+
+    public async Task<CheckInReadinessResult?> GetCheckInReadinessAsync(Guid bookingId, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        var booking = await GetArrivalByIdAsync(connection, null, bookingId, cancellationToken);
+        if (booking is null)
+        {
+            return null;
+        }
+
+        var issues = new List<CheckInReadinessIssueResult>();
+        var warnings = new List<CheckInReadinessIssueResult>();
+        var checklist = new List<CheckInChecklistItemResult>();
+
+        AddChecklist(checklist, "BOOKING_CONFIRMED", "Booking is confirmed", booking.BookingStatus.Equals("Confirmed", StringComparison.OrdinalIgnoreCase));
+        if (!booking.BookingStatus.Equals("Confirmed", StringComparison.OrdinalIgnoreCase))
+        {
+            issues.Add(Issue("BOOKING_STATUS_INVALID", "Only confirmed bookings can be checked in."));
+        }
+
+        var hasGuest = !string.IsNullOrWhiteSpace(booking.PrimaryGuestName);
+        AddChecklist(checklist, "GUEST_DETAILS", "Guest details completed", hasGuest);
+        if (!hasGuest) issues.Add(Issue("PRIMARY_GUEST_MISSING", "Primary guest is missing."));
+
+        var idVerified = booking.IdProofStatus is "Verified" or "NotRequired";
+        AddChecklist(checklist, "ID_PROOF", "ID proof verified", idVerified);
+        if (!idVerified)
+        {
+            issues.Add(Issue("ID_PROOF_NOT_VERIFIED", "Primary guest ID proof is not verified.", canOverride: true, requiredPermission: "booking.checkin.override-id-proof"));
+        }
+
+        var roomsAssigned = booking.RequiredRooms > 0 && booking.AssignedRooms >= booking.RequiredRooms;
+        AddChecklist(checklist, "ROOM_ASSIGNED", "Room assigned", roomsAssigned);
+        if (!roomsAssigned) issues.Add(Issue("ROOM_NOT_ASSIGNED", "Assign all required rooms before check-in."));
+
+        AddChecklist(checklist, "PAYMENT", "Payment verified", booking.BalanceAmount <= 0, booking.BalanceAmount > 0 ? "Balance amount is pending." : null, warning: booking.BalanceAmount > 0);
+        if (booking.BalanceAmount > 0)
+        {
+            warnings.Add(Issue("BALANCE_PENDING", "Balance amount is pending.", severity: "Warning", canOverride: true, requiredPermission: "booking.checkin.with-balance"));
+        }
+
+        return new CheckInReadinessResult
+        {
+            BookingId = booking.BookingId,
+            BookingNumber = booking.BookingNumber,
+            RowVersion = booking.RowVersion,
+            CanCheckIn = issues.Count == 0,
+            Issues = issues,
+            Warnings = warnings,
+            Checklist = checklist
+        };
+    }
+
     public async Task<CheckInResult?> CheckInAsync(CheckInCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
@@ -371,6 +596,24 @@ public sealed class CheckInRepository : ICheckInRepository
             {
                 transaction.Rollback();
                 throw new CheckInRepositoryException("Only confirmed bookings can be checked in.", isConflict: true);
+            }
+
+            if (command.BookingRowVersion is not null && !booking.RowVersion.SequenceEqual(command.BookingRowVersion))
+            {
+                transaction.Rollback();
+                throw new CheckInRepositoryException("Booking was changed by another user. Refresh and try again.", isConflict: true);
+            }
+
+            if (booking.PrimaryGuestId is null || booking.PrimaryGuestId == Guid.Empty)
+            {
+                transaction.Rollback();
+                throw new CheckInRepositoryException("Primary guest is required before check-in.", isConflict: true);
+            }
+
+            if (booking.BalanceAmount > 0 && !command.BalanceAllowed)
+            {
+                transaction.Rollback();
+                throw new CheckInRepositoryException("Balance amount is pending. Collect payment or allow check-in with balance.", isConflict: true);
             }
 
             if (command.RoomId.HasValue)
@@ -407,7 +650,7 @@ public sealed class CheckInRepository : ICheckInRepository
                 FROM dbo.BookingRoomAssignments bra
                 INNER JOIN dbo.Rooms r WITH (UPDLOCK, HOLDLOCK) ON r.RoomId = bra.RoomId
                 WHERE bra.BookingId = @BookingId
-                  AND bra.AssignmentStatus = 'Active'
+                  AND bra.AssignmentStatus IN ('Active','Assigned')
                 ORDER BY r.RoomNumber
                 """,
                 new { command.BookingId },
@@ -449,14 +692,12 @@ public sealed class CheckInRepository : ICheckInRepository
 
             await connection.ExecuteAsync(new CommandDefinition(
                 """
-                UPDATE r
-                SET OccupancyStatus = 'Occupied',
+                UPDATE dbo.BookingRoomAssignments
+                SET AssignmentStatus = 'CheckedIn',
                     ModifiedBy = @ActorUserId,
                     ModifiedOnUtc = @CheckedInOnUtc
-                FROM dbo.Rooms r
-                INNER JOIN dbo.BookingRoomAssignments bra ON bra.RoomId = r.RoomId
-                WHERE bra.BookingId = @BookingId
-                  AND bra.AssignmentStatus = 'Active'
+                WHERE BookingId = @BookingId
+                  AND AssignmentStatus IN ('Active','Assigned')
                 """,
                 new
                 {
@@ -467,9 +708,72 @@ public sealed class CheckInRepository : ICheckInRepository
                 transaction,
                 cancellationToken: cancellationToken));
 
+            await connection.ExecuteAsync(new CommandDefinition(
+                """
+                UPDATE r
+                SET OccupancyStatus = 'Occupied',
+                    ModifiedBy = @ActorUserId,
+                    ModifiedOnUtc = @CheckedInOnUtc
+                FROM dbo.Rooms r
+                INNER JOIN dbo.BookingRoomAssignments bra ON bra.RoomId = r.RoomId
+                WHERE bra.BookingId = @BookingId
+                  AND bra.AssignmentStatus = 'CheckedIn'
+                """,
+                new
+                {
+                    command.BookingId,
+                    command.ActorUserId,
+                    CheckedInOnUtc = checkedInOnUtc
+                },
+                transaction,
+                cancellationToken: cancellationToken));
+
+            if (await TableExistsAsync(connection, transaction, "CheckInRecords", cancellationToken))
+            {
+                await connection.ExecuteAsync(new CommandDefinition(
+                    """
+                    INSERT INTO dbo.CheckInRecords
+                        (Id, BookingId, HotelId, PrimaryGuestId, ActualCheckInOnUtc, CheckedInBy,
+                         IdentityVerified, PaymentVerified, BalanceAllowed, BalanceAllowedBy, BalanceAllowedReason,
+                         VehicleNumber, GuestSignatureUrl, Remarks, Status, CreatedBy, CreatedOnUtc)
+                    VALUES
+                        (NEWID(), @BookingId, @HotelId, @PrimaryGuestId, @CheckedInOnUtc, @ActorUserId,
+                         @IdentityVerified, @PaymentVerified, @BalanceAllowed, @BalanceAllowedBy, @BalanceAllowedReason,
+                         @VehicleNumber, @GuestSignatureUrl, @Remarks, 'Active', @ActorUserId, @CheckedInOnUtc)
+                    """,
+                    new
+                    {
+                        command.BookingId,
+                        booking.HotelId,
+                        PrimaryGuestId = booking.PrimaryGuestId.Value,
+                        command.ActorUserId,
+                        CheckedInOnUtc = checkedInOnUtc,
+                        IdentityVerified = command.IdentityVerified || command.GuestDocumentsVerified,
+                        command.PaymentVerified,
+                        command.BalanceAllowed,
+                        BalanceAllowedBy = command.BalanceAllowed ? command.ActorUserId : (Guid?)null,
+                        command.BalanceAllowedReason,
+                        command.VehicleNumber,
+                        command.GuestSignatureUrl,
+                        command.Remarks
+                    },
+                    transaction,
+                    cancellationToken: cancellationToken));
+            }
+
             await MarkLegacyRoomAvailabilityBookedAsync(connection, transaction, command.BookingId, cancellationToken);
             await InsertBookingStatusHistoryAsync(connection, transaction, command.BookingId, booking.BookingStatus, "CheckedIn", command.ActorUserId, command.Remarks ?? "Guest checked in", "CheckIn", cancellationToken);
             await InsertRoomStatusHistoryForCheckInAsync(connection, transaction, command.BookingId, command.ActorUserId, checkedInOnUtc, cancellationToken);
+
+            var rowVersion = await connection.ExecuteScalarAsync<byte[]>(new CommandDefinition(
+                """
+                SELECT RowVersion
+                FROM dbo.Bookings
+                WHERE BookingId = @BookingId
+                """,
+                new { command.BookingId },
+                transaction,
+                cancellationToken: cancellationToken));
 
             transaction.Commit();
 
@@ -479,11 +783,13 @@ public sealed class CheckInRepository : ICheckInRepository
                 BookingNumber = booking.BookingNumber,
                 BookingStatus = "CheckedIn",
                 CheckedInOnUtc = checkedInOnUtc,
-                AssignedRoomNumbers = string.Join(", ", assignedRooms.Select(x => x.RoomNumber))
+                AssignedRoomNumbers = string.Join(", ", assignedRooms.Select(x => x.RoomNumber)),
+                RowVersion = rowVersion
             };
         }
         catch (CheckInRepositoryException)
         {
+            RollbackQuietly(transaction);
             throw;
         }
         catch (SqlException ex)
@@ -496,6 +802,273 @@ public sealed class CheckInRepository : ICheckInRepository
             RollbackQuietly(transaction);
             throw;
         }
+    }
+
+    public async Task<InHouseGuestsResult> GetInHouseGuestsAsync(InHouseGuestsQueryCore query, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        var parameters = new DynamicParameters();
+        parameters.Add("@HotelId", query.HotelId);
+        parameters.Add("@Date", query.Date.ToDateTime(TimeOnly.MinValue));
+        parameters.Add("@Offset", (Math.Max(1, query.PageNumber) - 1) * (query.PageSize is < 1 or > 200 ? 50 : query.PageSize));
+        parameters.Add("@PageSize", query.PageSize is < 1 or > 200 ? 50 : query.PageSize);
+
+        var where = new List<string>
+        {
+            "b.HotelId = @HotelId",
+            "ISNULL(b.IsDeleted, 0) = 0",
+            "b.BookingStatus = 'CheckedIn'",
+            "b.CheckInDate <= @Date",
+            "b.CheckoutDate > @Date"
+        };
+
+        if (query.RoomTypeId.HasValue)
+        {
+            where.Add("EXISTS (SELECT 1 FROM dbo.BookingRoomLines brl WHERE brl.BookingId = b.BookingId AND brl.RoomTypeId = @RoomTypeId)");
+            parameters.Add("@RoomTypeId", query.RoomTypeId.Value);
+        }
+
+        if (query.FloorId.HasValue)
+        {
+            where.Add("EXISTS (SELECT 1 FROM dbo.BookingRoomAssignments bra INNER JOIN dbo.Rooms r ON r.RoomId = bra.RoomId WHERE bra.BookingId = b.BookingId AND r.FloorId = @FloorId)");
+            parameters.Add("@FloorId", query.FloorId.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.PaymentStatus))
+        {
+            where.Add("ISNULL(b.PaymentStatus, 'Unpaid') = @PaymentStatus");
+            parameters.Add("@PaymentStatus", query.PaymentStatus);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            where.Add("""
+                (
+                    b.BookingNumber LIKE @Search
+                    OR pg.FirstName LIKE @Search
+                    OR pg.LastName LIKE @Search
+                    OR pg.MobileNumber LIKE @Search
+                    OR pg.Phone LIKE @Search
+                )
+                """);
+            parameters.Add("@Search", $"%{query.Search.Trim()}%");
+        }
+
+        var whereSql = string.Join(" AND ", where);
+        var total = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            $"""
+            SELECT COUNT(1)
+            FROM dbo.Bookings b
+            OUTER APPLY
+            (
+                SELECT TOP (1) g.FirstName, g.LastName, g.MobileNumber, g.Phone
+                FROM dbo.BookingGuests bg
+                INNER JOIN dbo.Guests g ON g.GuestId = bg.GuestId
+                WHERE bg.BookingId = b.BookingId
+                  AND (ISNULL(bg.IsPrimaryGuest, 0) = 1 OR ISNULL(bg.IsPrimary, 0) = 1)
+                ORDER BY ISNULL(bg.IsPrimaryGuest, bg.IsPrimary) DESC
+            ) pg
+            WHERE {whereSql}
+            """,
+            parameters,
+            cancellationToken: cancellationToken));
+
+        var rows = (await connection.QueryAsync<InHouseGuestSqlRow>(new CommandDefinition(
+            $"""
+            SELECT
+                b.BookingId,
+                ISNULL(b.BookingNumber, '') AS BookingNumber,
+                LTRIM(RTRIM(CONCAT(ISNULL(pg.FirstName, ''), ' ', ISNULL(pg.LastName, '')))) AS GuestName,
+                COALESCE(pg.MobileNumber, pg.Phone) AS MobileNumber,
+                ISNULL(rooms.RoomNumbers, '') AS RoomNumbers,
+                ISNULL(roomTypes.RoomTypeNames, '') AS RoomTypeNames,
+                ISNULL(rooms.FloorNames, '') AS FloorNames,
+                COALESCE(b.CheckedInOnUtc, rooms.FirstAssignedOnUtc) AS ActualCheckInOnUtc,
+                b.CheckInDate,
+                b.CheckoutDate,
+                DATEDIFF(DAY, b.CheckInDate, b.CheckoutDate) AS Nights,
+                ISNULL(b.PaymentStatus, 'Unpaid') AS PaymentStatus,
+                ISNULL(b.BalanceAmount, 0) AS BalanceAmount
+            FROM dbo.Bookings b
+            OUTER APPLY
+            (
+                SELECT TOP (1) g.FirstName, g.LastName, g.MobileNumber, g.Phone
+                FROM dbo.BookingGuests bg
+                INNER JOIN dbo.Guests g ON g.GuestId = bg.GuestId
+                WHERE bg.BookingId = b.BookingId
+                  AND (ISNULL(bg.IsPrimaryGuest, 0) = 1 OR ISNULL(bg.IsPrimary, 0) = 1)
+                ORDER BY ISNULL(bg.IsPrimaryGuest, bg.IsPrimary) DESC
+            ) pg
+            OUTER APPLY
+            (
+                SELECT STRING_AGG(r.RoomNumber, ', ') AS RoomNumbers,
+                       STRING_AGG(ISNULL(f.FloorName, ''), ', ') AS FloorNames,
+                       MIN(bra.AssignedOnUtc) AS FirstAssignedOnUtc
+                FROM dbo.BookingRoomAssignments bra
+                INNER JOIN dbo.Rooms r ON r.RoomId = bra.RoomId
+                LEFT JOIN dbo.Floors f ON f.Id = r.FloorId
+                WHERE bra.BookingId = b.BookingId
+                  AND bra.AssignmentStatus IN ({ActiveAssignmentStatusSql})
+            ) rooms
+            OUTER APPLY
+            (
+                SELECT STRING_AGG(rt.RoomTypeName, ', ') AS RoomTypeNames
+                FROM dbo.BookingRoomLines brl
+                INNER JOIN dbo.RoomTypes rt ON rt.RoomTypeId = brl.RoomTypeId
+                WHERE brl.BookingId = b.BookingId
+                  AND ISNULL(brl.LineStatus, 'Active') <> 'Cancelled'
+            ) roomTypes
+            WHERE {whereSql}
+            ORDER BY rooms.RoomNumbers, b.BookingNumber
+            OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY
+            """,
+            parameters,
+            cancellationToken: cancellationToken))).ToList();
+
+        return new InHouseGuestsResult
+        {
+            HotelId = query.HotelId,
+            Date = query.Date,
+            Items = rows.Select(row => new InHouseGuestResult
+            {
+                BookingId = row.BookingId,
+                BookingNumber = row.BookingNumber,
+                GuestName = string.IsNullOrWhiteSpace(row.GuestName) ? "Guest" : row.GuestName,
+                MobileNumber = row.MobileNumber,
+                RoomNumbers = row.RoomNumbers,
+                RoomTypeNames = row.RoomTypeNames,
+                FloorNames = row.FloorNames,
+                ActualCheckInOnUtc = row.ActualCheckInOnUtc,
+                CheckInDate = DateOnly.FromDateTime(row.CheckInDate),
+                CheckoutDate = DateOnly.FromDateTime(row.CheckoutDate),
+                Nights = row.Nights,
+                PaymentStatus = row.PaymentStatus,
+                BalanceAmount = row.BalanceAmount
+            }).ToList(),
+            TotalCount = total
+        };
+    }
+
+    public async Task<RegistrationCardResult?> GetRegistrationCardAsync(Guid bookingId, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        var row = await connection.QuerySingleOrDefaultAsync<RegistrationCardSqlRow>(new CommandDefinition(
+            $"""
+            SELECT
+                ISNULL(h.HotelName, '') AS HotelName,
+                LTRIM(RTRIM(CONCAT(ISNULL(ha.AddressLine1, ''), ' ', ISNULL(ha.AddressLine2, ''), ' ', ISNULL(ha.City, ''), ' ', ISNULL(ha.State, ''), ' ', ISNULL(ha.PostalCode, '')))) AS HotelAddress,
+                ISNULL(b.BookingNumber, '') AS BookingNumber,
+                LTRIM(RTRIM(CONCAT(ISNULL(pg.FirstName, ''), ' ', ISNULL(pg.LastName, '')))) AS GuestName,
+                COALESCE(pg.MobileNumber, pg.Phone) AS MobileNumber,
+                pg.Email,
+                dt.DocumentTypeName AS DocumentType,
+                gd.DocumentNumber,
+                ISNULL(rooms.RoomNumbers, '') AS RoomNumbers,
+                ISNULL(roomTypes.RoomTypeNames, '') AS RoomTypeNames,
+                COALESCE(b.CheckedInOnUtc, rooms.FirstAssignedOnUtc) AS ActualCheckInOnUtc,
+                b.CheckoutDate,
+                ISNULL(b.Adults, 0) AS Adults,
+                ISNULL(b.Children, 0) AS Children,
+                COALESCE(b.GrandTotalAmount, b.TotalAmount, 0) AS GrandTotalAmount,
+                COALESCE(b.PaidAmount, b.AmountPaid, 0) AS PaidAmount,
+                ISNULL(b.BalanceAmount, 0) AS BalanceAmount,
+                ISNULL(b.PaymentStatus, 'Unpaid') AS PaymentStatus,
+                ISNULL(b.CurrencyCode, 'INR') AS CurrencyCode,
+                ISNULL(policy.TermsAndConditions, 'Standard hotel registration terms apply.') AS TermsAndConditions,
+                b.BookingStatus
+            FROM dbo.Bookings b
+            INNER JOIN dbo.Hotels h ON h.HotelId = b.HotelId
+            OUTER APPLY
+            (
+                SELECT TOP (1) AddressLine1, AddressLine2, City, State, PostalCode
+                FROM dbo.HotelAddresses
+                WHERE HotelId = b.HotelId
+                  AND ISNULL(IsDeleted, 0) = 0
+                  AND ISNULL(Status, 'Active') = 'Active'
+                ORDER BY IsPrimary DESC, CreatedOnUtc DESC
+            ) ha
+            OUTER APPLY
+            (
+                SELECT TOP (1) g.GuestId, g.FirstName, g.LastName, g.MobileNumber, g.Phone, g.Email
+                FROM dbo.BookingGuests bg
+                INNER JOIN dbo.Guests g ON g.GuestId = bg.GuestId
+                WHERE bg.BookingId = b.BookingId
+                  AND (ISNULL(bg.IsPrimaryGuest, 0) = 1 OR ISNULL(bg.IsPrimary, 0) = 1)
+                ORDER BY ISNULL(bg.IsPrimaryGuest, bg.IsPrimary) DESC
+            ) pg
+            OUTER APPLY
+            (
+                SELECT TOP (1) DocumentTypeId, DocumentNumber
+                FROM dbo.GuestDocuments
+                WHERE GuestId = pg.GuestId
+                  AND ISNULL(IsDeleted, 0) = 0
+                  AND Status = 'Active'
+                ORDER BY IsVerified DESC, CreatedOnUtc DESC
+            ) gd
+            LEFT JOIN dbo.DocumentTypes dt ON dt.Id = gd.DocumentTypeId
+            OUTER APPLY
+            (
+                SELECT STRING_AGG(r.RoomNumber, ', ') AS RoomNumbers,
+                       MIN(bra.AssignedOnUtc) AS FirstAssignedOnUtc
+                FROM dbo.BookingRoomAssignments bra
+                INNER JOIN dbo.Rooms r ON r.RoomId = bra.RoomId
+                WHERE bra.BookingId = b.BookingId
+                  AND bra.AssignmentStatus IN ({ActiveAssignmentStatusSql})
+            ) rooms
+            OUTER APPLY
+            (
+                SELECT STRING_AGG(rt.RoomTypeName, ', ') AS RoomTypeNames
+                FROM dbo.BookingRoomLines brl
+                INNER JOIN dbo.RoomTypes rt ON rt.RoomTypeId = brl.RoomTypeId
+                WHERE brl.BookingId = b.BookingId
+                  AND ISNULL(brl.LineStatus, 'Active') <> 'Cancelled'
+            ) roomTypes
+            OUTER APPLY
+            (
+                SELECT TOP (1) TermsAndConditions
+                FROM dbo.HotelBookingPolicySettings
+                WHERE HotelId = b.HotelId
+                  AND ISNULL(Status, 'Active') = 'Active'
+            ) policy
+            WHERE b.BookingId = @BookingId
+              AND ISNULL(b.IsDeleted, 0) = 0
+            """,
+            new { BookingId = bookingId },
+            cancellationToken: cancellationToken));
+
+        if (row is null)
+        {
+            return null;
+        }
+
+        if (!row.BookingStatus.Equals("CheckedIn", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new CheckInRepositoryException("Registration card is available after check-in.", isConflict: true);
+        }
+
+        return new RegistrationCardResult
+        {
+            HotelName = row.HotelName,
+            HotelAddress = row.HotelAddress,
+            BookingNumber = row.BookingNumber,
+            GuestName = string.IsNullOrWhiteSpace(row.GuestName) ? "Guest" : row.GuestName,
+            MobileNumber = row.MobileNumber,
+            Email = row.Email,
+            DocumentType = row.DocumentType,
+            DocumentNumber = row.DocumentNumber,
+            RoomNumbers = row.RoomNumbers,
+            RoomTypeNames = row.RoomTypeNames,
+            ActualCheckInOnUtc = row.ActualCheckInOnUtc,
+            CheckoutDate = DateOnly.FromDateTime(row.CheckoutDate),
+            Adults = row.Adults,
+            Children = row.Children,
+            GrandTotalAmount = row.GrandTotalAmount,
+            PaidAmount = row.PaidAmount,
+            BalanceAmount = row.BalanceAmount,
+            PaymentStatus = row.PaymentStatus,
+            CurrencyCode = row.CurrencyCode,
+            TermsAndConditions = row.TermsAndConditions
+        };
     }
 
     private async Task<RoomAssignmentResult?> AssignRoomCoreAsync(IDbConnection connection, IDbTransaction transaction, RoomAssignmentCommand command, CancellationToken cancellationToken)
@@ -574,7 +1147,7 @@ public sealed class CheckInRepository : ICheckInRepository
             FROM dbo.BookingRoomAssignments WITH (UPDLOCK, HOLDLOCK)
             WHERE BookingId = @BookingId
               AND BookingRoomLineId = @BookingRoomLineId
-              AND AssignmentStatus = 'Active'
+              AND AssignmentStatus IN ('Active','Assigned')
             """,
             new { command.BookingId, line.BookingRoomLineId },
             transaction,
@@ -596,7 +1169,7 @@ public sealed class CheckInRepository : ICheckInRepository
                     ReleaseReason = 'Reassigned'
                 WHERE BookingId = @BookingId
                   AND BookingRoomLineId = @BookingRoomLineId
-                  AND AssignmentStatus = 'Active'
+                  AND AssignmentStatus IN ('Active','Assigned')
                 """,
                 new
                 {
@@ -619,10 +1192,10 @@ public sealed class CheckInRepository : ICheckInRepository
             """
             INSERT INTO dbo.BookingRoomAssignments
                 (Id, BookingId, BookingRoomLineId, HotelId, RoomId, AssignmentStatus,
-                 AssignedOnUtc, AssignedBy, Remarks, CreatedOnUtc)
+                 GuestId, AssignedFromDate, AssignedToDate, AssignedOnUtc, AssignedBy, Remarks, CreatedBy, CreatedOnUtc)
             VALUES
-                (NEWID(), @BookingId, @BookingRoomLineId, @HotelId, @RoomId, 'Active',
-                 SYSUTCDATETIME(), @ActorUserId, @Remarks, SYSUTCDATETIME())
+                (NEWID(), @BookingId, @BookingRoomLineId, @HotelId, @RoomId, 'Assigned',
+                 @GuestId, @AssignedFromDate, @AssignedToDate, SYSUTCDATETIME(), @ActorUserId, @Remarks, @ActorUserId, SYSUTCDATETIME())
             """,
             new
             {
@@ -630,6 +1203,9 @@ public sealed class CheckInRepository : ICheckInRepository
                 line.BookingRoomLineId,
                 booking.HotelId,
                 command.RoomId,
+                command.GuestId,
+                AssignedFromDate = (command.AssignedFromDate ?? DateOnly.FromDateTime(booking.CheckInDate)).ToDateTime(TimeOnly.MinValue),
+                AssignedToDate = (command.AssignedToDate ?? DateOnly.FromDateTime(booking.CheckoutDate)).ToDateTime(TimeOnly.MinValue),
                 command.ActorUserId,
                 command.Remarks
             },
@@ -697,6 +1273,18 @@ public sealed class CheckInRepository : ICheckInRepository
                 COALESCE(b.GrandTotalAmount, b.TotalAmount, 0) AS GrandTotalAmount,
                 COALESCE(b.PaidAmount, b.AmountPaid, 0) AS PaidAmount,
                 ISNULL(b.BalanceAmount, 0) AS BalanceAmount,
+                CASE
+                    WHEN ISNULL(documentStatus.VerifiedDocuments, 0) > 0 THEN 'Verified'
+                    WHEN ISNULL(documentStatus.TotalDocuments, 0) > 0 THEN 'Uploaded'
+                    ELSE 'Missing'
+                END AS IdProofStatus,
+                CASE
+                    WHEN ISNULL(assigned.AssignedRooms, 0) >= ISNULL(roomTotals.RequiredRooms, b.TotalRooms)
+                         AND ISNULL(roomTotals.RequiredRooms, b.TotalRooms) > 0 THEN 'Assigned'
+                    ELSE 'NotAssigned'
+                END AS RoomAssignmentStatus,
+                CONVERT(varchar(5), b.ExpectedArrivalTime, 108) AS ExpectedArrivalTime,
+                b.RowVersion,
                 b.ConfirmedOnUtc,
                 b.CheckedInOnUtc
             FROM dbo.Bookings b
@@ -736,7 +1324,7 @@ public sealed class CheckInRepository : ICheckInRepository
                     SELECT bra.RoomId
                     FROM dbo.BookingRoomAssignments bra
                     WHERE bra.BookingId = b.BookingId
-                      AND bra.AssignmentStatus = 'Active'
+                      AND bra.AssignmentStatus IN ('Active','Assigned','CheckedIn')
                     UNION
                     SELECT brl.RoomId
                     FROM dbo.BookingRoomLines brl
@@ -746,6 +1334,18 @@ public sealed class CheckInRepository : ICheckInRepository
                 ) assignedRooms
                 INNER JOIN dbo.Rooms r ON r.RoomId = assignedRooms.RoomId
             ) assigned
+            OUTER APPLY
+            (
+                SELECT
+                    COUNT(1) AS TotalDocuments,
+                    SUM(CASE WHEN ISNULL(gd.IsVerified, 0) = 1 THEN 1 ELSE 0 END) AS VerifiedDocuments
+                FROM dbo.BookingGuests bg
+                INNER JOIN dbo.GuestDocuments gd ON gd.GuestId = bg.GuestId
+                WHERE bg.BookingId = b.BookingId
+                  AND (ISNULL(bg.IsPrimaryGuest, 0) = 1 OR ISNULL(bg.IsPrimary, 0) = 1)
+                  AND ISNULL(gd.IsDeleted, 0) = 0
+                  AND ISNULL(gd.Status, 'Active') = 'Active'
+            ) documentStatus
             WHERE b.BookingId = @BookingId
               AND ISNULL(b.IsDeleted, 0) = 0
             """,
@@ -765,10 +1365,20 @@ public sealed class CheckInRepository : ICheckInRepository
                 HotelId,
                 BookingStatus,
                 CheckInDate,
-                CheckoutDate
-            FROM dbo.Bookings WITH (UPDLOCK, HOLDLOCK)
-            WHERE BookingId = @BookingId
-              AND ISNULL(IsDeleted, 0) = 0
+                CheckoutDate,
+                ISNULL(BalanceAmount, 0) AS BalanceAmount,
+                RowVersion,
+                (
+                    SELECT TOP (1) bg.GuestId
+                    FROM dbo.BookingGuests bg
+                    WHERE bg.BookingId = b.BookingId
+                      AND ISNULL(bg.Status, 'Active') <> 'Cancelled'
+                      AND (ISNULL(bg.IsPrimaryGuest, 0) = 1 OR ISNULL(bg.IsPrimary, 0) = 1)
+                    ORDER BY ISNULL(bg.IsPrimaryGuest, bg.IsPrimary) DESC
+                ) AS PrimaryGuestId
+            FROM dbo.Bookings b WITH (UPDLOCK, HOLDLOCK)
+            WHERE b.BookingId = @BookingId
+              AND ISNULL(b.IsDeleted, 0) = 0
             """,
             new { BookingId = bookingId },
             transaction,
@@ -779,13 +1389,13 @@ public sealed class CheckInRepository : ICheckInRepository
         var sql = bookingRoomLineId.HasValue
             ? """
               SELECT TOP (1)
-                  COALESCE(Id, BookingRoomLineId) AS BookingRoomLineId,
-                  ISNULL(LineNumber, 1) AS LineNumber,
-                  RoomTypeId,
+                  COALESCE(brl.Id, brl.BookingRoomLineId) AS BookingRoomLineId,
+                  ISNULL(brl.LineNumber, 1) AS LineNumber,
+                  brl.RoomTypeId,
                   ISNULL(rt.RoomTypeName, brl.RoomTypeNameSnapshot) AS RoomTypeName,
-                  RatePlanId,
+                  brl.RatePlanId,
                   ISNULL(rp.RatePlanName, brl.RatePlanNameSnapshot) AS RatePlanName,
-                  COALESCE(NULLIF(NumberOfRooms, 0), NULLIF(Rooms, 0), 1) AS NumberOfRooms
+                  COALESCE(NULLIF(brl.NumberOfRooms, 0), NULLIF(brl.Rooms, 0), 1) AS NumberOfRooms
               FROM dbo.BookingRoomLines brl WITH (UPDLOCK, HOLDLOCK)
               LEFT JOIN dbo.RoomTypes rt ON rt.RoomTypeId = brl.RoomTypeId
               LEFT JOIN dbo.RatePlans rp ON rp.Id = brl.RatePlanId
@@ -796,20 +1406,20 @@ public sealed class CheckInRepository : ICheckInRepository
               """
             : """
               SELECT TOP (1)
-                  COALESCE(Id, BookingRoomLineId) AS BookingRoomLineId,
-                  ISNULL(LineNumber, 1) AS LineNumber,
-                  RoomTypeId,
+                  COALESCE(brl.Id, brl.BookingRoomLineId) AS BookingRoomLineId,
+                  ISNULL(brl.LineNumber, 1) AS LineNumber,
+                  brl.RoomTypeId,
                   ISNULL(rt.RoomTypeName, brl.RoomTypeNameSnapshot) AS RoomTypeName,
-                  RatePlanId,
+                  brl.RatePlanId,
                   ISNULL(rp.RatePlanName, brl.RatePlanNameSnapshot) AS RatePlanName,
-                  COALESCE(NULLIF(NumberOfRooms, 0), NULLIF(Rooms, 0), 1) AS NumberOfRooms
+                  COALESCE(NULLIF(brl.NumberOfRooms, 0), NULLIF(brl.Rooms, 0), 1) AS NumberOfRooms
               FROM dbo.BookingRoomLines brl WITH (UPDLOCK, HOLDLOCK)
               LEFT JOIN dbo.RoomTypes rt ON rt.RoomTypeId = brl.RoomTypeId
               LEFT JOIN dbo.RatePlans rp ON rp.Id = brl.RatePlanId
               WHERE brl.BookingId = @BookingId
                 AND brl.RoomTypeId = @RoomTypeId
                 AND ISNULL(brl.LineStatus, 'Active') <> 'Cancelled'
-              ORDER BY ISNULL(LineNumber, 1)
+              ORDER BY ISNULL(brl.LineNumber, 1)
               """;
 
         return await connection.QuerySingleOrDefaultAsync<RoomLineSqlRow>(new CommandDefinition(
@@ -828,7 +1438,7 @@ public sealed class CheckInRepository : ICheckInRepository
                 FROM dbo.BookingRoomAssignments a WITH (UPDLOCK, HOLDLOCK)
                 INNER JOIN dbo.Bookings ob WITH (UPDLOCK, HOLDLOCK) ON ob.BookingId = a.BookingId
                 WHERE a.RoomId = @RoomId
-                  AND a.AssignmentStatus = 'Active'
+                  AND a.AssignmentStatus IN ('Active','Assigned','CheckedIn')
                   AND ob.BookingId <> @BookingId
                   AND ISNULL(ob.IsDeleted, 0) = 0
                   AND ob.BookingStatus IN ('PendingPayment','Hold','Confirmed','CheckedIn')
@@ -846,6 +1456,15 @@ public sealed class CheckInRepository : ICheckInRepository
                   AND ob.BookingStatus IN ('PendingPayment','Hold','Confirmed','CheckedIn')
                   AND ob.CheckInDate < @CheckoutDate
                   AND ob.CheckoutDate > @CheckInDate
+            )
+            OR EXISTS
+            (
+                SELECT 1
+                FROM dbo.RoomMaintenanceBlocks rb WITH (UPDLOCK, HOLDLOCK)
+                WHERE rb.RoomId = @RoomId
+                  AND rb.BlockStatus = 'Active'
+                  AND rb.FromDate < @CheckoutDate
+                  AND rb.ToDate > @CheckInDate
             )
             THEN 1 ELSE 0 END
             """,
@@ -875,6 +1494,15 @@ public sealed class CheckInRepository : ICheckInRepository
             new { HotelId = hotelId },
             transaction,
             cancellationToken: cancellationToken));
+
+    private static async Task<bool> TableExistsAsync(IDbConnection connection, IDbTransaction? transaction, string tableName, CancellationToken cancellationToken) =>
+        await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            """
+            SELECT CASE WHEN OBJECT_ID(CONCAT(N'dbo.', @TableName), N'U') IS NULL THEN 0 ELSE 1 END
+            """,
+            new { TableName = tableName },
+            transaction,
+            cancellationToken: cancellationToken)) == 1;
 
     private static async Task<int> RequiredRoomCountAsync(IDbConnection connection, IDbTransaction transaction, Guid bookingId, CancellationToken cancellationToken) =>
         await connection.ExecuteScalarAsync<int>(new CommandDefinition(
@@ -907,10 +1535,26 @@ public sealed class CheckInRepository : ICheckInRepository
                 SELECT COUNT(1) AS AssignedRooms
                 FROM dbo.BookingRoomAssignments
                 WHERE BookingId = @BookingId
-                  AND AssignmentStatus = 'Active'
+                  AND AssignmentStatus IN ('Active','Assigned','CheckedIn')
             ) assigned
             """,
             new { booking.BookingId },
+            transaction,
+            cancellationToken: cancellationToken));
+
+        var identity = await connection.QuerySingleOrDefaultAsync<AssignmentIdentitySqlRow>(new CommandDefinition(
+            """
+            SELECT TOP (1)
+                bra.Id AS AssignmentId,
+                bra.AssignmentStatus
+            FROM dbo.BookingRoomAssignments bra
+            INNER JOIN dbo.Rooms r ON r.RoomId = bra.RoomId
+            WHERE bra.BookingId = @BookingId
+              AND r.RoomNumber = @RoomNumber
+              AND bra.AssignmentStatus IN ('Active','Assigned','CheckedIn')
+            ORDER BY bra.AssignedOnUtc DESC
+            """,
+            new { booking.BookingId, RoomNumber = roomNumber },
             transaction,
             cancellationToken: cancellationToken));
 
@@ -919,7 +1563,9 @@ public sealed class CheckInRepository : ICheckInRepository
             BookingId = booking.BookingId,
             BookingNumber = booking.BookingNumber,
             BookingStatus = booking.BookingStatus,
+            AssignmentId = identity?.AssignmentId,
             RoomNumber = roomNumber,
+            AssignmentStatus = identity?.AssignmentStatus ?? "Assigned",
             AssignedRooms = counts.AssignedRooms,
             RequiredRooms = counts.RequiredRooms
         };
@@ -992,7 +1638,7 @@ public sealed class CheckInRepository : ICheckInRepository
             FROM dbo.BookingRoomAssignments bra
             INNER JOIN dbo.Rooms r ON r.RoomId = bra.RoomId
             WHERE bra.BookingId = @BookingId
-              AND bra.AssignmentStatus = 'Active'
+              AND bra.AssignmentStatus = 'CheckedIn'
             """,
             new
             {
@@ -1024,7 +1670,7 @@ public sealed class CheckInRepository : ICheckInRepository
             INNER JOIN dbo.BookingRoomAssignments bra ON bra.RoomId = ra.RoomId
             INNER JOIN StayDates sd ON sd.StayDate = ra.[Date]
             WHERE bra.BookingId = @BookingId
-              AND bra.AssignmentStatus = 'Active'
+              AND bra.AssignmentStatus IN ('Active','Assigned','CheckedIn')
             OPTION (MAXRECURSION 366)
             """,
             new { BookingId = bookingId },
@@ -1037,8 +1683,8 @@ public sealed class CheckInRepository : ICheckInRepository
         if (!room.IsAvailableForBooking) return false;
         if (!room.OperationalStatus.Equals("Active", StringComparison.OrdinalIgnoreCase)) return false;
         if (!room.MaintenanceStatus.Equals("None", StringComparison.OrdinalIgnoreCase)) return false;
-        if (room.OccupancyStatus.Equals("Occupied", StringComparison.OrdinalIgnoreCase)) return false;
-        if (housekeepingRequired && !overrideHousekeeping && !CleanStatuses.Contains(room.HousekeepingStatus)) return false;
+        if (!room.OccupancyStatus.Equals("Vacant", StringComparison.OrdinalIgnoreCase)) return false;
+        if (!CleanStatuses.Contains(room.HousekeepingStatus)) return false;
         return true;
     }
 
@@ -1068,9 +1714,9 @@ public sealed class CheckInRepository : ICheckInRepository
         if (!room.IsAvailableForBooking) return "Room is not available for booking.";
         if (!room.OperationalStatus.Equals("Active", StringComparison.OrdinalIgnoreCase)) return "Room is not operationally active.";
         if (!room.MaintenanceStatus.Equals("None", StringComparison.OrdinalIgnoreCase)) return "Room is under maintenance or out of service.";
-        if (room.OccupancyStatus.Equals("Occupied", StringComparison.OrdinalIgnoreCase)) return "Room is already occupied.";
+        if (!room.OccupancyStatus.Equals("Vacant", StringComparison.OrdinalIgnoreCase)) return "Room is not vacant.";
         if (room.HasDateConflict) return "Room is already assigned to an overlapping booking.";
-        if (housekeepingRequired && !allowHousekeepingOverride && !CleanStatuses.Contains(room.HousekeepingStatus)) return "Room housekeeping is not ready.";
+        if (!CleanStatuses.Contains(room.HousekeepingStatus)) return "Room housekeeping is not ready.";
         return null;
     }
 
@@ -1079,8 +1725,8 @@ public sealed class CheckInRepository : ICheckInRepository
         if (!room.IsAvailableForBooking) return $"Room {room.RoomNumber} is not available for booking.";
         if (!room.OperationalStatus.Equals("Active", StringComparison.OrdinalIgnoreCase)) return $"Room {room.RoomNumber} is not operationally active.";
         if (!room.MaintenanceStatus.Equals("None", StringComparison.OrdinalIgnoreCase)) return $"Room {room.RoomNumber} is under maintenance or out of service.";
-        if (room.OccupancyStatus.Equals("Occupied", StringComparison.OrdinalIgnoreCase)) return $"Room {room.RoomNumber} is already occupied.";
-        if (housekeepingRequired && !CleanStatuses.Contains(room.HousekeepingStatus)) return $"Room {room.RoomNumber} housekeeping is not ready.";
+        if (!room.OccupancyStatus.Equals("Vacant", StringComparison.OrdinalIgnoreCase)) return $"Room {room.RoomNumber} is not vacant.";
+        if (!CleanStatuses.Contains(room.HousekeepingStatus)) return $"Room {room.RoomNumber} housekeeping is not ready.";
         return $"Room {room.RoomNumber} is not ready for check-in.";
     }
 
@@ -1109,6 +1755,14 @@ public sealed class CheckInRepository : ICheckInRepository
         GrandTotalAmount = row.GrandTotalAmount,
         PaidAmount = row.PaidAmount,
         BalanceAmount = row.BalanceAmount,
+        IdProofStatus = row.IdProofStatus,
+        RoomAssignmentStatus = row.RoomAssignmentStatus,
+        ExpectedArrivalTime = row.ExpectedArrivalTime,
+        CanAssignRoom = row.BookingStatus.Equals("Confirmed", StringComparison.OrdinalIgnoreCase),
+        CanCheckIn = row.BookingStatus.Equals("Confirmed", StringComparison.OrdinalIgnoreCase) && row.AssignedRooms >= row.RequiredRooms && row.RequiredRooms > 0,
+        CanCollectPayment = row.BalanceAmount > 0,
+        CanPrintRegistrationCard = row.BookingStatus.Equals("CheckedIn", StringComparison.OrdinalIgnoreCase),
+        RowVersion = row.RowVersion,
         ConfirmedOnUtc = row.ConfirmedOnUtc,
         CheckedInOnUtc = row.CheckedInOnUtc
     };
@@ -1120,8 +1774,38 @@ public sealed class CheckInRepository : ICheckInRepository
         RoomNumber = row.RoomNumber,
         FloorName = row.FloorName,
         BuildingName = row.BuildingName,
+        AssignmentStatus = row.AssignmentStatus,
         AssignedOnUtc = row.AssignedOnUtc
     };
+
+    private static void AddChecklist(
+        ICollection<CheckInChecklistItemResult> checklist,
+        string code,
+        string label,
+        bool passed,
+        string? message = null,
+        bool warning = false) =>
+        checklist.Add(new CheckInChecklistItemResult
+        {
+            Code = code,
+            Label = label,
+            Status = passed ? "Passed" : warning ? "Warning" : "Failed",
+            Message = message
+        });
+
+    private static CheckInReadinessIssueResult Issue(
+        string code,
+        string message,
+        string severity = "Error",
+        bool canOverride = false,
+        string? requiredPermission = null) => new()
+        {
+            Code = code,
+            Message = message,
+            Severity = severity,
+            CanOverride = canOverride,
+            RequiredPermission = requiredPermission
+        };
 
     private static void RollbackQuietly(IDbTransaction transaction)
     {
@@ -1160,6 +1844,10 @@ public sealed class CheckInRepository : ICheckInRepository
         public decimal GrandTotalAmount { get; set; }
         public decimal PaidAmount { get; set; }
         public decimal BalanceAmount { get; set; }
+        public string IdProofStatus { get; set; } = "Missing";
+        public string RoomAssignmentStatus { get; set; } = "NotAssigned";
+        public string? ExpectedArrivalTime { get; set; }
+        public byte[]? RowVersion { get; set; }
         public DateTime? ConfirmedOnUtc { get; set; }
         public DateTime? CheckedInOnUtc { get; set; }
     }
@@ -1172,6 +1860,9 @@ public sealed class CheckInRepository : ICheckInRepository
         public string BookingStatus { get; set; } = string.Empty;
         public DateTime CheckInDate { get; set; }
         public DateTime CheckoutDate { get; set; }
+        public decimal BalanceAmount { get; set; }
+        public byte[] RowVersion { get; set; } = [];
+        public Guid? PrimaryGuestId { get; set; }
     }
 
     private sealed class RoomLineSqlRow
@@ -1193,6 +1884,7 @@ public sealed class CheckInRepository : ICheckInRepository
         public string RoomNumber { get; set; } = string.Empty;
         public string? FloorName { get; set; }
         public string? BuildingName { get; set; }
+        public string AssignmentStatus { get; set; } = "Assigned";
         public DateTime AssignedOnUtc { get; set; }
     }
 
@@ -1227,5 +1919,62 @@ public sealed class CheckInRepository : ICheckInRepository
     {
         public int RequiredRooms { get; set; }
         public int AssignedRooms { get; set; }
+    }
+
+    private sealed class AssignmentIdentitySqlRow
+    {
+        public Guid AssignmentId { get; set; }
+        public string AssignmentStatus { get; set; } = "Assigned";
+    }
+
+    private sealed class AssignmentReleaseSqlRow
+    {
+        public Guid Id { get; set; }
+        public Guid BookingId { get; set; }
+        public Guid BookingRoomLineId { get; set; }
+        public Guid RoomId { get; set; }
+        public string AssignmentStatus { get; set; } = string.Empty;
+    }
+
+    private sealed class InHouseGuestSqlRow
+    {
+        public Guid BookingId { get; set; }
+        public string BookingNumber { get; set; } = string.Empty;
+        public string GuestName { get; set; } = string.Empty;
+        public string? MobileNumber { get; set; }
+        public string RoomNumbers { get; set; } = string.Empty;
+        public string RoomTypeNames { get; set; } = string.Empty;
+        public string FloorNames { get; set; } = string.Empty;
+        public DateTime? ActualCheckInOnUtc { get; set; }
+        public DateTime CheckInDate { get; set; }
+        public DateTime CheckoutDate { get; set; }
+        public int Nights { get; set; }
+        public string PaymentStatus { get; set; } = string.Empty;
+        public decimal BalanceAmount { get; set; }
+    }
+
+    private sealed class RegistrationCardSqlRow
+    {
+        public string HotelName { get; set; } = string.Empty;
+        public string HotelAddress { get; set; } = string.Empty;
+        public string BookingNumber { get; set; } = string.Empty;
+        public string GuestName { get; set; } = string.Empty;
+        public string? MobileNumber { get; set; }
+        public string? Email { get; set; }
+        public string? DocumentType { get; set; }
+        public string? DocumentNumber { get; set; }
+        public string RoomNumbers { get; set; } = string.Empty;
+        public string RoomTypeNames { get; set; } = string.Empty;
+        public DateTime? ActualCheckInOnUtc { get; set; }
+        public DateTime CheckoutDate { get; set; }
+        public int Adults { get; set; }
+        public int Children { get; set; }
+        public decimal GrandTotalAmount { get; set; }
+        public decimal PaidAmount { get; set; }
+        public decimal BalanceAmount { get; set; }
+        public string PaymentStatus { get; set; } = string.Empty;
+        public string CurrencyCode { get; set; } = "INR";
+        public string TermsAndConditions { get; set; } = string.Empty;
+        public string BookingStatus { get; set; } = string.Empty;
     }
 }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using AtithiSuite.Application.DTOs.RoomSetup;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
@@ -17,6 +18,9 @@ public interface IRoomSetupService
     Task<bool> UpdateRoomViewTypeAsync(long id, UpsertRoomViewTypeRequest request, CancellationToken cancellationToken = default);
     Task<bool> SoftDeleteRoomViewTypeAsync(long id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<BuildingSelectorDto>> GetBuildingsAsync(Guid hotelId, CancellationToken cancellationToken = default);
+    Task<BuildingSelectorDto> CreateBuildingAsync(Guid hotelId, UpsertBuildingRequest request, Guid? actorUserId, CancellationToken cancellationToken = default);
+    Task<bool> UpdateBuildingAsync(Guid hotelId, long id, UpsertBuildingRequest request, Guid? actorUserId, CancellationToken cancellationToken = default);
+    Task<bool> SoftDeleteBuildingAsync(Guid hotelId, long id, Guid? actorUserId, CancellationToken cancellationToken = default);
     Task<RoomSetupPagedResult<FloorDto>> GetFloorsAsync(Guid hotelId, RoomSetupListQuery query, CancellationToken cancellationToken = default);
     Task<FloorDto> CreateFloorAsync(Guid hotelId, UpsertFloorRequest request, CancellationToken cancellationToken = default);
     Task<bool> UpdateFloorAsync(Guid hotelId, long id, UpsertFloorRequest request, CancellationToken cancellationToken = default);
@@ -29,6 +33,8 @@ public interface IRoomSetupService
     Task<RoomMasterDto?> GetRoomAsync(Guid roomId, CancellationToken cancellationToken = default);
     Task<RoomMasterDto> CreateRoomAsync(UpsertRoomMasterRequest request, CancellationToken cancellationToken = default);
     Task<RoomMasterDto> CreateRoomAsync(Guid hotelId, UpsertRoomMasterRequest request, CancellationToken cancellationToken = default);
+    Task<BulkRoomCreateResultDto> BulkCreateRoomsAsync(Guid hotelId, BulkRoomCreateRequest request, CancellationToken cancellationToken = default);
+    Task<RoomStatusUpdateResultDto> UpdateRoomStatusesAsync(Guid hotelId, RoomStatusUpdateRequest request, Guid? actorUserId, CancellationToken cancellationToken = default);
     Task<bool> UpdateRoomAsync(Guid roomId, UpsertRoomMasterRequest request, CancellationToken cancellationToken = default);
     Task<bool> UpdateRoomAsync(Guid hotelId, Guid roomId, UpsertRoomMasterRequest request, CancellationToken cancellationToken = default);
     Task<bool> SoftDeleteRoomAsync(Guid roomId, CancellationToken cancellationToken = default);
@@ -55,24 +61,26 @@ public class RoomSetupService : IRoomSetupService
 
     public async Task<RoomSetupPagedResult<BedTypeDto>> GetBedTypesAsync(RoomSetupListQuery query, CancellationToken cancellationToken = default)
     {
-        var bedTypes = _roomSetupRepository.BedTypes.Where(x => !x.IsDeleted);
-        if (!string.IsNullOrWhiteSpace(query.Search))
+        var page = Math.Max(1, query.Page);
+        var size = Math.Clamp(query.Size, 1, 100);
+        var result = await _roomSetupRepository.ListBedTypesAsync(new BedTypeListCommand
         {
-            var search = query.Search.Trim().ToLower();
-            bedTypes = bedTypes.Where(x =>
-                x.BedTypeCode.ToLower().Contains(search) ||
-                x.BedTypeName.ToLower().Contains(search) ||
-                (x.Description != null && x.Description.ToLower().Contains(search)));
-        }
+            LanguageCode = NormalizeLanguageCode(CultureInfo.CurrentUICulture.Name),
+            Search = RoomSetupValidation.TrimToNull(query.Search),
+            Status = string.IsNullOrWhiteSpace(query.Status) ? null : RoomSetupValidation.NormalizeStatus(query.Status),
+            Sort = RoomSetupValidation.TrimToNull(query.Sort),
+            Page = page,
+            PageSize = size
+        }, cancellationToken);
 
-        if (!string.IsNullOrWhiteSpace(query.Status))
+        return new RoomSetupPagedResult<BedTypeDto>
         {
-            var status = RoomSetupValidation.NormalizeStatus(query.Status);
-            bedTypes = bedTypes.Where(x => x.Status == status);
-        }
-
-        bedTypes = ApplyMasterSort(bedTypes, query.Sort, x => x.BedTypeCode, x => x.BedTypeName);
-        return await ToPagedResultAsync(bedTypes.Select(ToBedTypeDtoExpression()), query, cancellationToken);
+            Items = result.Items.Select(ToDto).ToList(),
+            TotalCount = result.TotalCount,
+            Page = page,
+            Size = size,
+            PageSize = size
+        };
     }
 
     public async Task<BedTypeDto> CreateBedTypeAsync(UpsertBedTypeRequest request, CancellationToken cancellationToken = default)
@@ -86,19 +94,16 @@ public class RoomSetupService : IRoomSetupService
             throw RoomSetupConflictException.For("bedTypeCode", $"Bed type code '{code}' already exists.");
         }
 
-        var bedType = new BedType
+        var created = await _roomSetupRepository.CreateBedTypeAsync(new BedTypeWriteCommand
         {
             BedTypeCode = code,
             BedTypeName = request.BedTypeName.Trim(),
             Description = RoomSetupValidation.TrimToNull(request.Description),
             DisplayOrder = request.DisplayOrder,
-            Status = RoomSetupValidation.NormalizeStatus(request.Status),
-            CreatedOnUtc = DateTime.UtcNow
-        };
+            Status = RoomSetupValidation.NormalizeStatus(request.Status)
+        }, cancellationToken);
 
-        _roomSetupRepository.AddBedType(bedType);
-        await _roomSetupRepository.SaveChangesAsync(cancellationToken);
-        return ToDto(bedType);
+        return ToDto(created);
     }
 
     public async Task<bool> UpdateBedTypeAsync(long id, UpsertBedTypeRequest request, CancellationToken cancellationToken = default)
@@ -115,48 +120,45 @@ public class RoomSetupService : IRoomSetupService
             throw RoomSetupConflictException.For("bedTypeCode", $"Bed type code '{code}' already exists.");
         }
 
-        bedType.BedTypeCode = code;
-        bedType.BedTypeName = request.BedTypeName.Trim();
-        bedType.Description = RoomSetupValidation.TrimToNull(request.Description);
-        bedType.DisplayOrder = request.DisplayOrder;
-        bedType.Status = RoomSetupValidation.NormalizeStatus(request.Status);
-        bedType.ModifiedOnUtc = DateTime.UtcNow;
-        await _roomSetupRepository.SaveChangesAsync(cancellationToken);
-        return true;
+        return await _roomSetupRepository.UpdateBedTypeAsync(new BedTypeWriteCommand
+        {
+            Id = id,
+            LanguageCode = NormalizeLanguageCode(CultureInfo.CurrentUICulture.Name),
+            BedTypeCode = code,
+            BedTypeName = request.BedTypeName.Trim(),
+            Description = RoomSetupValidation.TrimToNull(request.Description),
+            DisplayOrder = request.DisplayOrder,
+            Status = RoomSetupValidation.NormalizeStatus(request.Status)
+        }, cancellationToken);
     }
 
     public async Task<bool> SoftDeleteBedTypeAsync(long id, CancellationToken cancellationToken = default)
     {
-        var bedType = await _roomSetupRepository.BedTypes.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
-        if (bedType is null) return false;
-
-        bedType.IsDeleted = true;
-        bedType.Status = "Inactive";
-        bedType.DeletedOnUtc = DateTime.UtcNow;
-        await _roomSetupRepository.SaveChangesAsync(cancellationToken);
-        return true;
+        return await _roomSetupRepository.SoftDeleteBedTypeAsync(id, cancellationToken);
     }
 
     public async Task<RoomSetupPagedResult<RoomViewTypeDto>> GetRoomViewTypesAsync(RoomSetupListQuery query, CancellationToken cancellationToken = default)
     {
-        var viewTypes = _roomSetupRepository.RoomViewTypes.Where(x => !x.IsDeleted);
-        if (!string.IsNullOrWhiteSpace(query.Search))
+        var page = Math.Max(1, query.Page);
+        var size = Math.Clamp(query.Size, 1, 100);
+        var result = await _roomSetupRepository.ListRoomViewTypesAsync(new RoomViewTypeListCommand
         {
-            var search = query.Search.Trim().ToLower();
-            viewTypes = viewTypes.Where(x =>
-                x.ViewTypeCode.ToLower().Contains(search) ||
-                x.ViewTypeName.ToLower().Contains(search) ||
-                (x.Description != null && x.Description.ToLower().Contains(search)));
-        }
+            LanguageCode = NormalizeLanguageCode(CultureInfo.CurrentUICulture.Name),
+            Search = RoomSetupValidation.TrimToNull(query.Search),
+            Status = string.IsNullOrWhiteSpace(query.Status) ? null : RoomSetupValidation.NormalizeStatus(query.Status),
+            Sort = RoomSetupValidation.TrimToNull(query.Sort),
+            Page = page,
+            PageSize = size
+        }, cancellationToken);
 
-        if (!string.IsNullOrWhiteSpace(query.Status))
+        return new RoomSetupPagedResult<RoomViewTypeDto>
         {
-            var status = RoomSetupValidation.NormalizeStatus(query.Status);
-            viewTypes = viewTypes.Where(x => x.Status == status);
-        }
-
-        viewTypes = ApplyMasterSort(viewTypes, query.Sort, x => x.ViewTypeCode, x => x.ViewTypeName);
-        return await ToPagedResultAsync(viewTypes.Select(ToRoomViewTypeDtoExpression()), query, cancellationToken);
+            Items = result.Items.Select(ToDto).ToList(),
+            TotalCount = result.TotalCount,
+            Page = page,
+            Size = size,
+            PageSize = size
+        };
     }
 
     public async Task<RoomViewTypeDto> CreateRoomViewTypeAsync(UpsertRoomViewTypeRequest request, CancellationToken cancellationToken = default)
@@ -170,19 +172,16 @@ public class RoomSetupService : IRoomSetupService
             throw RoomSetupConflictException.For("viewTypeCode", $"Room view type code '{code}' already exists.");
         }
 
-        var viewType = new RoomViewType
+        var created = await _roomSetupRepository.CreateRoomViewTypeAsync(new RoomViewTypeWriteCommand
         {
             ViewTypeCode = code,
             ViewTypeName = request.ViewTypeName.Trim(),
             Description = RoomSetupValidation.TrimToNull(request.Description),
             DisplayOrder = request.DisplayOrder,
-            Status = RoomSetupValidation.NormalizeStatus(request.Status),
-            CreatedOnUtc = DateTime.UtcNow
-        };
+            Status = RoomSetupValidation.NormalizeStatus(request.Status)
+        }, cancellationToken);
 
-        _roomSetupRepository.AddRoomViewType(viewType);
-        await _roomSetupRepository.SaveChangesAsync(cancellationToken);
-        return ToDto(viewType);
+        return ToDto(created);
     }
 
     public async Task<bool> UpdateRoomViewTypeAsync(long id, UpsertRoomViewTypeRequest request, CancellationToken cancellationToken = default)
@@ -199,85 +198,115 @@ public class RoomSetupService : IRoomSetupService
             throw RoomSetupConflictException.For("viewTypeCode", $"Room view type code '{code}' already exists.");
         }
 
-        viewType.ViewTypeCode = code;
-        viewType.ViewTypeName = request.ViewTypeName.Trim();
-        viewType.Description = RoomSetupValidation.TrimToNull(request.Description);
-        viewType.DisplayOrder = request.DisplayOrder;
-        viewType.Status = RoomSetupValidation.NormalizeStatus(request.Status);
-        viewType.ModifiedOnUtc = DateTime.UtcNow;
-        await _roomSetupRepository.SaveChangesAsync(cancellationToken);
-        return true;
+        return await _roomSetupRepository.UpdateRoomViewTypeAsync(new RoomViewTypeWriteCommand
+        {
+            Id = id,
+            LanguageCode = NormalizeLanguageCode(CultureInfo.CurrentUICulture.Name),
+            ViewTypeCode = code,
+            ViewTypeName = request.ViewTypeName.Trim(),
+            Description = RoomSetupValidation.TrimToNull(request.Description),
+            DisplayOrder = request.DisplayOrder,
+            Status = RoomSetupValidation.NormalizeStatus(request.Status)
+        }, cancellationToken);
     }
 
     public async Task<bool> SoftDeleteRoomViewTypeAsync(long id, CancellationToken cancellationToken = default)
     {
-        var viewType = await _roomSetupRepository.RoomViewTypes.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
-        if (viewType is null) return false;
-
-        viewType.IsDeleted = true;
-        viewType.Status = "Inactive";
-        viewType.DeletedOnUtc = DateTime.UtcNow;
-        await _roomSetupRepository.SaveChangesAsync(cancellationToken);
-        return true;
+        return await _roomSetupRepository.SoftDeleteRoomViewTypeAsync(id, cancellationToken);
     }
 
-    public async Task<IReadOnlyList<BuildingSelectorDto>> GetBuildingsAsync(Guid hotelId, CancellationToken cancellationToken = default) =>
-        await _roomSetupRepository.Buildings
-            .Where(x => x.HotelId == hotelId && !x.IsDeleted)
-            .OrderBy(x => x.DisplayOrder)
-            .ThenBy(x => x.BuildingName)
-            .Select(x => new BuildingSelectorDto
-            {
-                Id = x.Id,
-                HotelId = x.HotelId,
-                BuildingCode = x.BuildingCode,
-                BuildingName = x.BuildingName,
-                Status = x.Status
-            })
-            .ToListAsync(cancellationToken);
+    public async Task<IReadOnlyList<BuildingSelectorDto>> GetBuildingsAsync(Guid hotelId, CancellationToken cancellationToken = default)
+    {
+        var result = await _roomSetupRepository.ListBuildingsAsync(new BuildingListCommand
+        {
+            HotelId = hotelId,
+            LanguageCode = NormalizeLanguageCode(CultureInfo.CurrentUICulture.Name),
+            Page = 1,
+            PageSize = 1000
+        }, cancellationToken);
+
+        return result.Items.Select(ToDto).ToList();
+    }
+
+    public async Task<BuildingSelectorDto> CreateBuildingAsync(
+        Guid hotelId,
+        UpsertBuildingRequest request,
+        Guid? actorUserId,
+        CancellationToken cancellationToken = default)
+    {
+        await ValidateBuildingRequestAsync(hotelId, request, null, cancellationToken);
+        var created = await _roomSetupRepository.CreateBuildingAsync(new BuildingWriteCommand
+        {
+            HotelId = hotelId,
+            BuildingCode = RoomSetupValidation.NormalizeCode(request.BuildingCode),
+            BuildingName = request.BuildingName.Trim(),
+            Description = RoomSetupValidation.TrimToNull(request.Description),
+            DisplayOrder = request.DisplayOrder,
+            Status = RoomSetupValidation.NormalizeStatus(request.Status),
+            ActorUserId = actorUserId
+        }, cancellationToken);
+
+        return ToDto(created);
+    }
+
+    public async Task<bool> UpdateBuildingAsync(
+        Guid hotelId,
+        long id,
+        UpsertBuildingRequest request,
+        Guid? actorUserId,
+        CancellationToken cancellationToken = default)
+    {
+        await ValidateBuildingRequestAsync(hotelId, request, id, cancellationToken);
+        return await _roomSetupRepository.UpdateBuildingAsync(new BuildingWriteCommand
+        {
+            Id = id,
+            HotelId = hotelId,
+            LanguageCode = NormalizeLanguageCode(CultureInfo.CurrentUICulture.Name),
+            BuildingCode = RoomSetupValidation.NormalizeCode(request.BuildingCode),
+            BuildingName = request.BuildingName.Trim(),
+            Description = RoomSetupValidation.TrimToNull(request.Description),
+            DisplayOrder = request.DisplayOrder,
+            Status = RoomSetupValidation.NormalizeStatus(request.Status),
+            ActorUserId = actorUserId
+        }, cancellationToken);
+    }
+
+    public Task<bool> SoftDeleteBuildingAsync(
+        Guid hotelId,
+        long id,
+        Guid? actorUserId,
+        CancellationToken cancellationToken = default) =>
+        _roomSetupRepository.SoftDeleteBuildingAsync(id, hotelId, actorUserId, cancellationToken);
 
     public async Task<RoomSetupPagedResult<FloorDto>> GetFloorsAsync(Guid hotelId, RoomSetupListQuery query, CancellationToken cancellationToken = default)
     {
-        var floors = _roomSetupRepository.Floors
-            .Include(x => x.Building)
-            .Where(x => x.HotelId == hotelId && !x.IsDeleted);
-
-        if (!string.IsNullOrWhiteSpace(query.Search))
+        var page = Math.Max(1, query.Page);
+        var size = Math.Clamp(query.Size, 1, 100);
+        var result = await _roomSetupRepository.ListFloorsAsync(new FloorListCommand
         {
-            var search = query.Search.Trim().ToLower();
-            floors = floors.Where(x =>
-                x.FloorCode.ToLower().Contains(search) ||
-                x.FloorName.ToLower().Contains(search) ||
-                x.Building.BuildingName.ToLower().Contains(search) ||
-                (x.Description != null && x.Description.ToLower().Contains(search)));
-        }
+            HotelId = hotelId,
+            LanguageCode = NormalizeLanguageCode(CultureInfo.CurrentUICulture.Name),
+            Search = RoomSetupValidation.TrimToNull(query.Search),
+            Status = string.IsNullOrWhiteSpace(query.Status) ? null : RoomSetupValidation.NormalizeStatus(query.Status),
+            Sort = RoomSetupValidation.TrimToNull(query.Sort),
+            Page = page,
+            PageSize = size
+        }, cancellationToken);
 
-        if (!string.IsNullOrWhiteSpace(query.Status))
+        return new RoomSetupPagedResult<FloorDto>
         {
-            var status = RoomSetupValidation.NormalizeStatus(query.Status);
-            floors = floors.Where(x => x.Status == status);
-        }
-
-        floors = floors.OrderBy(x => x.DisplayOrder).ThenBy(x => x.FloorNumber).ThenBy(x => x.FloorName);
-        return await ToPagedResultAsync(floors.Select(x => new FloorDto
-        {
-            Id = x.Id,
-            HotelId = x.HotelId,
-            BuildingId = x.BuildingId,
-            BuildingName = x.Building.BuildingName,
-            FloorCode = x.FloorCode,
-            FloorName = x.FloorName,
-            FloorNumber = x.FloorNumber,
-            Description = x.Description,
-            DisplayOrder = x.DisplayOrder,
-            Status = x.Status
-        }), query, cancellationToken);
+            Items = result.Items.Select(ToDto).ToList(),
+            TotalCount = result.TotalCount,
+            Page = page,
+            Size = size,
+            PageSize = size
+        };
     }
 
     public async Task<FloorDto> CreateFloorAsync(Guid hotelId, UpsertFloorRequest request, CancellationToken cancellationToken = default)
     {
         await ValidateFloorRequestAsync(hotelId, request, null, cancellationToken);
-        var floor = new Floor
+        var created = await _roomSetupRepository.CreateFloorAsync(new FloorWriteCommand
         {
             HotelId = hotelId,
             BuildingId = request.BuildingId,
@@ -286,70 +315,58 @@ public class RoomSetupService : IRoomSetupService
             FloorNumber = request.FloorNumber,
             Description = RoomSetupValidation.TrimToNull(request.Description),
             DisplayOrder = request.DisplayOrder,
-            Status = RoomSetupValidation.NormalizeStatus(request.Status),
-            CreatedOnUtc = DateTime.UtcNow
-        };
+            Status = RoomSetupValidation.NormalizeStatus(request.Status)
+        }, cancellationToken);
 
-        _roomSetupRepository.AddFloor(floor);
-        await _roomSetupRepository.SaveChangesAsync(cancellationToken);
-        var buildingName = await _roomSetupRepository.Buildings
-            .Where(x => x.Id == floor.BuildingId)
-            .Select(x => x.BuildingName)
-            .FirstAsync(cancellationToken);
-        return ToDto(floor, buildingName);
+        return ToDto(created);
     }
 
     public async Task<bool> UpdateFloorAsync(Guid hotelId, long id, UpsertFloorRequest request, CancellationToken cancellationToken = default)
     {
-        var floor = await _roomSetupRepository.Floors.FirstOrDefaultAsync(x => x.Id == id && x.HotelId == hotelId && !x.IsDeleted, cancellationToken);
-        if (floor is null) return false;
-
         await ValidateFloorRequestAsync(hotelId, request, id, cancellationToken);
-        floor.BuildingId = request.BuildingId;
-        floor.FloorCode = RoomSetupValidation.NormalizeCode(request.FloorCode);
-        floor.FloorName = request.FloorName.Trim();
-        floor.FloorNumber = request.FloorNumber;
-        floor.Description = RoomSetupValidation.TrimToNull(request.Description);
-        floor.DisplayOrder = request.DisplayOrder;
-        floor.Status = RoomSetupValidation.NormalizeStatus(request.Status);
-        floor.ModifiedOnUtc = DateTime.UtcNow;
-        await _roomSetupRepository.SaveChangesAsync(cancellationToken);
-        return true;
+        return await _roomSetupRepository.UpdateFloorAsync(new FloorWriteCommand
+        {
+            Id = id,
+            HotelId = hotelId,
+            BuildingId = request.BuildingId,
+            LanguageCode = NormalizeLanguageCode(CultureInfo.CurrentUICulture.Name),
+            FloorCode = RoomSetupValidation.NormalizeCode(request.FloorCode),
+            FloorName = request.FloorName.Trim(),
+            FloorNumber = request.FloorNumber,
+            Description = RoomSetupValidation.TrimToNull(request.Description),
+            DisplayOrder = request.DisplayOrder,
+            Status = RoomSetupValidation.NormalizeStatus(request.Status)
+        }, cancellationToken);
     }
 
     public async Task<bool> SoftDeleteFloorAsync(Guid hotelId, long id, CancellationToken cancellationToken = default)
     {
-        var floor = await _roomSetupRepository.Floors.FirstOrDefaultAsync(x => x.Id == id && x.HotelId == hotelId && !x.IsDeleted, cancellationToken);
-        if (floor is null) return false;
-
-        floor.IsDeleted = true;
-        floor.Status = "Inactive";
-        floor.DeletedOnUtc = DateTime.UtcNow;
-        await _roomSetupRepository.SaveChangesAsync(cancellationToken);
-        return true;
+        return await _roomSetupRepository.SoftDeleteFloorAsync(id, hotelId, null, cancellationToken);
     }
 
     public async Task<RoomSetupPagedResult<RoomTypeMasterDto>> GetRoomTypesAsync(Guid hotelId, RoomSetupListQuery query, CancellationToken cancellationToken = default)
     {
-        var roomTypes = _roomSetupRepository.RoomTypes.Where(x => x.HotelId == hotelId && !x.IsDeleted);
-        if (!string.IsNullOrWhiteSpace(query.Search))
+        var page = Math.Max(1, query.Page);
+        var size = Math.Clamp(query.Size, 1, 100);
+        var result = await _roomSetupRepository.ListRoomTypesAsync(new RoomTypeMasterListCommand
         {
-            var search = query.Search.Trim().ToLower();
-            roomTypes = roomTypes.Where(x =>
-                x.RoomTypeCode.ToLower().Contains(search) ||
-                x.RoomTypeName.ToLower().Contains(search) ||
-                x.Name.ToLower().Contains(search) ||
-                (x.Description != null && x.Description.ToLower().Contains(search)));
-        }
+            HotelId = hotelId,
+            LanguageCode = NormalizeLanguageCode(CultureInfo.CurrentUICulture.Name),
+            Search = RoomSetupValidation.TrimToNull(query.Search),
+            Status = string.IsNullOrWhiteSpace(query.Status) ? null : RoomSetupValidation.NormalizeStatus(query.Status),
+            Sort = RoomSetupValidation.TrimToNull(query.Sort),
+            Page = page,
+            PageSize = size
+        }, cancellationToken);
 
-        if (!string.IsNullOrWhiteSpace(query.Status))
+        return new RoomSetupPagedResult<RoomTypeMasterDto>
         {
-            var status = RoomSetupValidation.NormalizeStatus(query.Status);
-            roomTypes = roomTypes.Where(x => x.Status == status);
-        }
-
-        roomTypes = roomTypes.OrderBy(x => x.DisplayOrder).ThenBy(x => x.RoomTypeName);
-        return await ToPagedResultAsync(roomTypes.Select(ToRoomTypeDtoExpression()), query, cancellationToken);
+            Items = result.Items.Select(ToDto).ToList(),
+            TotalCount = result.TotalCount,
+            Page = page,
+            Size = size,
+            PageSize = size
+        };
     }
 
     public async Task<RoomTypeMasterDto> CreateRoomTypeAsync(Guid hotelId, UpsertRoomTypeMasterRequest request, CancellationToken cancellationToken = default)
@@ -420,70 +437,59 @@ public class RoomSetupService : IRoomSetupService
 
     public async Task<RoomSetupPagedResult<RoomMasterDto>> GetRoomsAsync(Guid hotelId, RoomMasterListQuery query, CancellationToken cancellationToken = default)
     {
-        var rooms = _roomSetupRepository.Rooms
-            .Include(x => x.Hotel)
-            .Include(x => x.Building)
-            .Include(x => x.FloorMaster)
-            .Include(x => x.RoomType)
-            .Include(x => x.BedType)
-            .Include(x => x.RoomViewType)
-            .Where(x => x.HotelId == hotelId && !x.IsDeleted);
+        var page = Math.Max(1, query.Page);
+        var size = Math.Clamp(query.Size, 1, 100);
 
-        if (query.BuildingId is > 0)
-        {
-            rooms = rooms.Where(x => x.BuildingId == query.BuildingId.Value);
-        }
-
-        if (query.FloorId is > 0)
-        {
-            rooms = rooms.Where(x => x.FloorId == query.FloorId.Value);
-        }
-
-        if (query.RoomTypeId is { } roomTypeId && roomTypeId != Guid.Empty)
-        {
-            rooms = rooms.Where(x => x.RoomTypeId == roomTypeId);
-        }
-
-        if (!string.IsNullOrWhiteSpace(query.Search))
-        {
-            var search = query.Search.Trim().ToLower();
-            rooms = rooms.Where(x =>
-                x.RoomNumber.ToLower().Contains(search) ||
-                (x.RoomName != null && x.RoomName.ToLower().Contains(search)) ||
-                (x.RoomDisplayName != null && x.RoomDisplayName.ToLower().Contains(search)));
-        }
-
+        var occupancyStatus = RoomSetupValidation.TrimToNull(query.OccupancyStatus);
         if (!string.IsNullOrWhiteSpace(query.OccupancyStatus))
         {
-            var status = NormalizeRoomStatus(query.OccupancyStatus, OccupancyStatuses, "occupancyStatus");
-            rooms = rooms.Where(x => x.OccupancyStatus == status);
+            occupancyStatus = NormalizeRoomStatus(query.OccupancyStatus, OccupancyStatuses, "occupancyStatus");
         }
 
+        var housekeepingStatus = RoomSetupValidation.TrimToNull(query.HousekeepingStatus);
         if (!string.IsNullOrWhiteSpace(query.HousekeepingStatus))
         {
-            var status = NormalizeRoomStatus(query.HousekeepingStatus, HousekeepingStatuses, "housekeepingStatus");
-            rooms = rooms.Where(x => x.HousekeepingStatus == status);
+            housekeepingStatus = NormalizeRoomStatus(query.HousekeepingStatus, HousekeepingStatuses, "housekeepingStatus");
         }
 
+        var maintenanceStatus = RoomSetupValidation.TrimToNull(query.MaintenanceStatus);
         if (!string.IsNullOrWhiteSpace(query.MaintenanceStatus))
         {
-            var status = NormalizeRoomStatus(query.MaintenanceStatus, MaintenanceStatuses, "maintenanceStatus");
-            rooms = rooms.Where(x => x.MaintenanceStatus == status);
+            maintenanceStatus = NormalizeRoomStatus(query.MaintenanceStatus, MaintenanceStatuses, "maintenanceStatus");
         }
 
+        var operationalStatus = RoomSetupValidation.TrimToNull(query.OperationalStatus);
         if (!string.IsNullOrWhiteSpace(query.OperationalStatus))
         {
-            var status = NormalizeRoomStatus(query.OperationalStatus, OperationalStatuses, "operationalStatus");
-            rooms = rooms.Where(x => x.OperationalStatus == status);
+            operationalStatus = NormalizeRoomStatus(query.OperationalStatus, OperationalStatuses, "operationalStatus");
         }
 
-        if (query.IsAvailableForBooking.HasValue)
+        var result = await _roomSetupRepository.ListRoomsAsync(new RoomMasterListCommand
         {
-            rooms = rooms.Where(x => x.IsAvailableForBooking == query.IsAvailableForBooking.Value);
-        }
+            HotelId = hotelId,
+            LanguageCode = NormalizeLanguageCode(CultureInfo.CurrentUICulture.Name),
+            Search = RoomSetupValidation.TrimToNull(query.Search),
+            BuildingId = query.BuildingId is > 0 ? query.BuildingId : null,
+            FloorId = query.FloorId is > 0 ? query.FloorId : null,
+            RoomTypeId = query.RoomTypeId is { } roomTypeId && roomTypeId != Guid.Empty ? roomTypeId : null,
+            OccupancyStatus = occupancyStatus,
+            HousekeepingStatus = housekeepingStatus,
+            MaintenanceStatus = maintenanceStatus,
+            OperationalStatus = operationalStatus,
+            IsAvailableForBooking = query.IsAvailableForBooking,
+            Sort = RoomSetupValidation.TrimToNull(query.Sort),
+            Page = page,
+            PageSize = size
+        }, cancellationToken);
 
-        rooms = ApplyRoomSort(rooms, query.Sort);
-        return await ToPagedResultAsync(rooms.Select(ToRoomDtoExpression()), ToListQuery(query), cancellationToken);
+        return new RoomSetupPagedResult<RoomMasterDto>
+        {
+            Items = result.Items.Select(ToDto).ToList(),
+            TotalCount = result.TotalCount,
+            Page = page,
+            Size = size,
+            PageSize = size
+        };
     }
 
     public async Task<RoomMasterDto?> GetRoomAsync(Guid roomId, CancellationToken cancellationToken = default) =>
@@ -551,6 +557,169 @@ public class RoomSetupService : IRoomSetupService
         room.BedType = context.BedType;
         room.RoomViewType = context.RoomViewType;
         return ToDto(room);
+    }
+
+    public async Task<BulkRoomCreateResultDto> BulkCreateRoomsAsync(Guid hotelId, BulkRoomCreateRequest request, CancellationToken cancellationToken = default)
+    {
+        ValidateRouteHotelMatch(hotelId, request.HotelId);
+        await ValidateBulkRoomRequestAsync(hotelId, request, cancellationToken);
+
+        var count = request.EndNumber - request.StartNumber + 1;
+        if (count is < 1 or > 200)
+        {
+            throw RoomSetupValidationException.For("endNumber", "Bulk room creation supports 1 to 200 rooms at a time.");
+        }
+
+        var statuses = NormalizeRoomStatuses(new UpsertRoomMasterRequest
+        {
+            OccupancyStatus = request.OccupancyStatus,
+            HousekeepingStatus = request.HousekeepingStatus,
+            MaintenanceStatus = request.MaintenanceStatus,
+            OperationalStatus = request.OperationalStatus
+        });
+
+        var padding = Math.Clamp(request.NumberPadding, 0, 10);
+        var prefix = RoomSetupValidation.TrimToNull(request.RoomNumberPrefix) ?? string.Empty;
+        var suffix = RoomSetupValidation.TrimToNull(request.RoomNumberSuffix) ?? string.Empty;
+        var roomNamePrefix = RoomSetupValidation.TrimToNull(request.RoomNamePrefix);
+        var roomDisplayNamePrefix = RoomSetupValidation.TrimToNull(request.RoomDisplayNamePrefix);
+        var phonePrefix = RoomSetupValidation.TrimToNull(request.PhoneExtensionPrefix);
+        var keyCardPrefix = RoomSetupValidation.TrimToNull(request.KeyCardPrefix);
+
+        var rooms = Enumerable.Range(request.StartNumber, count)
+            .Select((number, index) =>
+            {
+                var numeric = number.ToString(CultureInfo.InvariantCulture).PadLeft(padding, '0');
+                var roomNumber = $"{prefix}{numeric}{suffix}";
+                var item = new BulkRoomCreateItemCommand
+                {
+                    RoomNumber = roomNumber,
+                    RoomName = BuildGeneratedLabel(roomNamePrefix, roomNumber, 100),
+                    RoomDisplayName = BuildGeneratedLabel(roomDisplayNamePrefix, roomNumber, 150),
+                    DisplayOrder = request.DisplayOrderStart + index,
+                    PhoneExtension = BuildGeneratedCode(phonePrefix, numeric, 20),
+                    KeyCardNumber = BuildGeneratedCode(keyCardPrefix, roomNumber, 100)
+                };
+
+                ValidateGeneratedRoomItem(item);
+                return item;
+            })
+            .ToList();
+
+        if (rooms.Select(x => x.RoomNumber).Distinct(StringComparer.OrdinalIgnoreCase).Count() != rooms.Count)
+        {
+            throw RoomSetupConflictException.For("roomNumber", "Generated room numbers contain duplicates.");
+        }
+
+        var result = await _roomSetupRepository.BulkCreateRoomsAsync(new BulkRoomCreateCommand
+        {
+            HotelId = hotelId,
+            BuildingId = request.BuildingId,
+            FloorId = request.FloorId,
+            RoomTypeId = request.RoomTypeId,
+            BedTypeId = request.BedTypeId,
+            RoomViewTypeId = request.RoomViewTypeId,
+            RoomDescription = RoomSetupValidation.TrimToNull(request.RoomDescription),
+            AreaSqFt = request.AreaSqFt,
+            AreaSqMtr = request.AreaSqMtr,
+            SmokingAllowed = request.SmokingAllowed,
+            ExtraBedAllowed = request.ExtraBedAllowed,
+            MaxExtraBeds = request.ExtraBedAllowed ? request.MaxExtraBeds : 0,
+            OccupancyStatus = statuses.OccupancyStatus,
+            HousekeepingStatus = statuses.HousekeepingStatus,
+            MaintenanceStatus = statuses.MaintenanceStatus,
+            OperationalStatus = statuses.OperationalStatus,
+            IsAvailableForBooking = request.IsAvailableForBooking,
+            IsFeatured = request.IsFeatured,
+            Remarks = RoomSetupValidation.TrimToNull(request.Remarks),
+            Rooms = rooms
+        }, cancellationToken);
+
+        var created = result.Rows
+            .Where(x => string.Equals(x.ResultCode, "Created", StringComparison.OrdinalIgnoreCase) && x.RoomId.HasValue)
+            .Select(x => new BulkRoomCreateCreatedDto { RoomId = x.RoomId!.Value, RoomNumber = x.RoomNumber })
+            .ToList();
+
+        var skipped = result.Rows
+            .Where(x => !string.Equals(x.ResultCode, "Created", StringComparison.OrdinalIgnoreCase))
+            .Select(x => new BulkRoomCreateSkippedDto { RoomNumber = x.RoomNumber, Reason = x.ResultMessage })
+            .ToList();
+
+        return new BulkRoomCreateResultDto
+        {
+            RequestedCount = rooms.Count,
+            CreatedCount = created.Count,
+            SkippedCount = skipped.Count,
+            CreatedRooms = created,
+            SkippedRooms = skipped
+        };
+    }
+
+    public async Task<RoomStatusUpdateResultDto> UpdateRoomStatusesAsync(Guid hotelId, RoomStatusUpdateRequest request, Guid? actorUserId, CancellationToken cancellationToken = default)
+    {
+        ValidateRouteHotelMatch(hotelId, request.HotelId);
+
+        var roomIds = request.RoomIds
+            .Where(id => id != Guid.Empty)
+            .Distinct()
+            .ToList();
+
+        if (roomIds.Count == 0)
+        {
+            throw RoomSetupValidationException.For("roomIds", "Select at least one room.");
+        }
+
+        if (roomIds.Count > 500)
+        {
+            throw RoomSetupValidationException.For("roomIds", "Update 500 rooms or fewer at a time.");
+        }
+
+        var occupancyStatus = NormalizeOptionalRoomStatus(request.OccupancyStatus, OccupancyStatuses, "occupancyStatus");
+        var housekeepingStatus = NormalizeOptionalRoomStatus(request.HousekeepingStatus, HousekeepingStatuses, "housekeepingStatus");
+        var maintenanceStatus = NormalizeOptionalRoomStatus(request.MaintenanceStatus, MaintenanceStatuses, "maintenanceStatus");
+        var operationalStatus = NormalizeOptionalRoomStatus(request.OperationalStatus, OperationalStatuses, "operationalStatus");
+
+        if (occupancyStatus is null &&
+            housekeepingStatus is null &&
+            maintenanceStatus is null &&
+            operationalStatus is null &&
+            !request.IsAvailableForBooking.HasValue)
+        {
+            throw RoomSetupValidationException.For("status", "Choose at least one status to update.");
+        }
+
+        var result = await _roomSetupRepository.UpdateRoomStatusesAsync(new RoomStatusUpdateCommand
+        {
+            HotelId = hotelId,
+            RoomIds = roomIds,
+            OccupancyStatus = occupancyStatus,
+            HousekeepingStatus = housekeepingStatus,
+            MaintenanceStatus = maintenanceStatus,
+            OperationalStatus = operationalStatus,
+            IsAvailableForBooking = request.IsAvailableForBooking,
+            Reason = RoomSetupValidation.TrimToNull(request.Reason),
+            OverrideAllowed = request.OverrideAllowed,
+            ActorUserId = actorUserId is { } userId && userId != Guid.Empty ? userId : null
+        }, cancellationToken);
+
+        var updated = result.Rows
+            .Where(x => string.Equals(x.ResultCode, "Updated", StringComparison.OrdinalIgnoreCase) && x.RoomId.HasValue)
+            .Select(x => new RoomStatusUpdateUpdatedDto { RoomId = x.RoomId!.Value, RoomNumber = x.RoomNumber })
+            .ToList();
+
+        var skipped = result.Rows
+            .Where(x => !string.Equals(x.ResultCode, "Updated", StringComparison.OrdinalIgnoreCase))
+            .Select(x => new RoomStatusUpdateSkippedDto { RoomId = x.RoomId, RoomNumber = x.RoomNumber, Reason = x.ResultMessage })
+            .ToList();
+
+        return new RoomStatusUpdateResultDto
+        {
+            RequestedCount = roomIds.Count,
+            UpdatedCount = updated.Count,
+            SkippedCount = skipped.Count,
+            UpdatedRooms = updated,
+            SkippedRooms = skipped
+        };
     }
 
     public async Task<bool> UpdateRoomAsync(Guid roomId, UpsertRoomMasterRequest request, CancellationToken cancellationToken = default)
@@ -745,6 +914,130 @@ public class RoomSetupService : IRoomSetupService
         return new RoomValidationContext(hotel, building, floor, roomType, bedType, roomViewType);
     }
 
+    private async Task ValidateBulkRoomRequestAsync(Guid hotelId, BulkRoomCreateRequest request, CancellationToken cancellationToken)
+    {
+        if (request.StartNumber < 0)
+        {
+            throw RoomSetupValidationException.For("startNumber", "Start number cannot be negative.");
+        }
+
+        if (request.EndNumber < request.StartNumber)
+        {
+            throw RoomSetupValidationException.For("endNumber", "End number must be greater than or equal to start number.");
+        }
+
+        if (request.BuildingId <= 0)
+        {
+            throw RoomSetupValidationException.For("buildingId", "Building / Wing is required.");
+        }
+
+        if (request.FloorId <= 0)
+        {
+            throw RoomSetupValidationException.For("floorId", "Floor is required.");
+        }
+
+        if (request.RoomTypeId == Guid.Empty)
+        {
+            throw RoomSetupValidationException.For("roomTypeId", "Room type is required.");
+        }
+
+        if (request.MaxExtraBeds < 0)
+        {
+            throw RoomSetupValidationException.For("maxExtraBeds", "Max extra beds cannot be negative.");
+        }
+
+        if (request.AreaSqFt is <= 0)
+        {
+            throw RoomSetupValidationException.For("areaSqFt", "Area sq ft must be greater than zero.");
+        }
+
+        if (request.AreaSqMtr is <= 0)
+        {
+            throw RoomSetupValidationException.For("areaSqMtr", "Area sq mtr must be greater than zero.");
+        }
+
+        _ = NormalizeRoomStatuses(new UpsertRoomMasterRequest
+        {
+            OccupancyStatus = request.OccupancyStatus,
+            HousekeepingStatus = request.HousekeepingStatus,
+            MaintenanceStatus = request.MaintenanceStatus,
+            OperationalStatus = request.OperationalStatus
+        });
+
+        var buildingExists = await _roomSetupRepository.Buildings
+            .AnyAsync(x => x.Id == request.BuildingId && x.HotelId == hotelId && !x.IsDeleted, cancellationToken);
+        if (!buildingExists)
+        {
+            throw RoomSetupValidationException.For("buildingId", "Building / Wing must belong to the selected hotel.");
+        }
+
+        var floorExists = await _roomSetupRepository.Floors
+            .AnyAsync(x =>
+                x.Id == request.FloorId &&
+                x.HotelId == hotelId &&
+                x.BuildingId == request.BuildingId &&
+                !x.IsDeleted,
+                cancellationToken);
+        if (!floorExists)
+        {
+            throw RoomSetupValidationException.For("floorId", "Floor must belong to the selected hotel and building.");
+        }
+
+        var roomTypeExists = await _roomSetupRepository.RoomTypes
+            .AnyAsync(x => x.RoomTypeId == request.RoomTypeId && x.HotelId == hotelId && !x.IsDeleted, cancellationToken);
+        if (!roomTypeExists)
+        {
+            throw RoomSetupValidationException.For("roomTypeId", "Room type must belong to the selected hotel.");
+        }
+
+        if (request.BedTypeId is > 0)
+        {
+            var bedTypeExists = await _roomSetupRepository.BedTypes
+                .AnyAsync(x => x.Id == request.BedTypeId.Value && !x.IsDeleted, cancellationToken);
+            if (!bedTypeExists)
+            {
+                throw RoomSetupValidationException.For("bedTypeId", "Bed type is invalid.");
+            }
+        }
+
+        if (request.RoomViewTypeId is > 0)
+        {
+            var roomViewTypeExists = await _roomSetupRepository.RoomViewTypes
+                .AnyAsync(x => x.Id == request.RoomViewTypeId.Value && !x.IsDeleted, cancellationToken);
+            if (!roomViewTypeExists)
+            {
+                throw RoomSetupValidationException.For("roomViewTypeId", "Room view type is invalid.");
+            }
+        }
+    }
+
+    private static string? BuildGeneratedLabel(string? prefix, string roomNumber, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(prefix)) return null;
+        var value = $"{prefix.Trim()} {roomNumber}".Trim();
+        return value.Length <= maxLength ? value : throw RoomSetupValidationException.For("roomNamePrefix", $"Generated room label cannot exceed {maxLength} characters.");
+    }
+
+    private static string? BuildGeneratedCode(string? prefix, string value, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(prefix)) return null;
+        var generated = $"{prefix.Trim()}{value}".Trim();
+        return generated.Length <= maxLength ? generated : throw RoomSetupValidationException.For("roomNumber", $"Generated value cannot exceed {maxLength} characters.");
+    }
+
+    private static void ValidateGeneratedRoomItem(BulkRoomCreateItemCommand item)
+    {
+        if (string.IsNullOrWhiteSpace(item.RoomNumber))
+        {
+            throw RoomSetupValidationException.For("roomNumber", "Room number is required.");
+        }
+
+        if (item.RoomNumber.Length > 50)
+        {
+            throw RoomSetupValidationException.For("roomNumber", "Generated room number cannot exceed 50 characters.");
+        }
+    }
+
     private async Task<bool> HasFutureRoomAssignmentAsync(Guid roomId, CancellationToken cancellationToken)
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -788,6 +1081,19 @@ public class RoomSetupService : IRoomSetupService
         return normalized;
     }
 
+    private static string? NormalizeOptionalRoomStatus(string? value, IReadOnlyCollection<string> allowed, string field)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+
+        var normalized = allowed.FirstOrDefault(x => x.Equals(value.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (normalized is null)
+        {
+            throw RoomSetupValidationException.For(field, $"{field} must be one of: {string.Join(", ", allowed)}.");
+        }
+
+        return normalized;
+    }
+
     private static byte? ToLegacyFloorNumber(int? floorNumber) =>
         floorNumber is >= byte.MinValue and <= byte.MaxValue ? (byte)floorNumber.Value : null;
 
@@ -808,6 +1114,24 @@ public class RoomSetupService : IRoomSetupService
         Sort = query.Sort,
         Search = query.Search
     };
+
+    private async Task ValidateBuildingRequestAsync(Guid hotelId, UpsertBuildingRequest request, long? id, CancellationToken cancellationToken)
+    {
+        ValidateRequired(request.BuildingCode, "Building code is required.");
+        ValidateRequired(request.BuildingName, "Building name is required.");
+
+        var code = RoomSetupValidation.NormalizeCode(request.BuildingCode);
+        var duplicate = await _roomSetupRepository.Buildings.AnyAsync(x =>
+            x.Id != id &&
+            x.HotelId == hotelId &&
+            !x.IsDeleted &&
+            x.BuildingCode == code,
+            cancellationToken);
+        if (duplicate)
+        {
+            throw RoomSetupConflictException.For("buildingCode", $"Building code '{code}' already exists for this hotel.");
+        }
+    }
 
     private async Task ValidateFloorRequestAsync(Guid hotelId, UpsertFloorRequest request, long? id, CancellationToken cancellationToken)
     {
@@ -924,6 +1248,9 @@ public class RoomSetupService : IRoomSetupService
         };
     }
 
+    private static string NormalizeLanguageCode(string? languageCode) =>
+        string.Equals(languageCode, "mr-IN", StringComparison.OrdinalIgnoreCase) ? "mr-IN" : "en-IN";
+
     private static async Task<RoomSetupPagedResult<T>> ToPagedResultAsync<T>(
         IQueryable<T> query,
         RoomSetupListQuery listQuery,
@@ -1029,6 +1356,16 @@ public class RoomSetupService : IRoomSetupService
         Status = bedType.Status
     };
 
+    private static BedTypeDto ToDto(BedTypeDataRow bedType) => new()
+    {
+        Id = bedType.Id,
+        BedTypeCode = bedType.BedTypeCode,
+        BedTypeName = bedType.BedTypeName,
+        Description = bedType.Description,
+        DisplayOrder = bedType.DisplayOrder,
+        Status = bedType.Status
+    };
+
     private static RoomViewTypeDto ToDto(RoomViewType roomViewType) => new()
     {
         Id = roomViewType.Id,
@@ -1037,6 +1374,27 @@ public class RoomSetupService : IRoomSetupService
         Description = roomViewType.Description,
         DisplayOrder = roomViewType.DisplayOrder,
         Status = roomViewType.Status
+    };
+
+    private static RoomViewTypeDto ToDto(RoomViewTypeDataRow roomViewType) => new()
+    {
+        Id = roomViewType.Id,
+        ViewTypeCode = roomViewType.ViewTypeCode,
+        ViewTypeName = roomViewType.ViewTypeName,
+        Description = roomViewType.Description,
+        DisplayOrder = roomViewType.DisplayOrder,
+        Status = roomViewType.Status
+    };
+
+    private static BuildingSelectorDto ToDto(BuildingDataRow building) => new()
+    {
+        Id = building.Id,
+        HotelId = building.HotelId,
+        BuildingCode = building.BuildingCode,
+        BuildingName = building.BuildingName,
+        Description = building.Description,
+        DisplayOrder = building.DisplayOrder,
+        Status = building.Status
     };
 
     private static FloorDto ToDto(Floor floor, string? buildingName) => new()
@@ -1053,7 +1411,37 @@ public class RoomSetupService : IRoomSetupService
         Status = floor.Status
     };
 
+    private static FloorDto ToDto(FloorDataRow floor) => new()
+    {
+        Id = floor.Id,
+        HotelId = floor.HotelId,
+        BuildingId = floor.BuildingId,
+        BuildingName = floor.BuildingName,
+        FloorCode = floor.FloorCode,
+        FloorName = floor.FloorName,
+        FloorNumber = floor.FloorNumber,
+        Description = floor.Description,
+        DisplayOrder = floor.DisplayOrder,
+        Status = floor.Status
+    };
+
     private static RoomTypeMasterDto ToDto(RoomType roomType) => new()
+    {
+        RoomTypeId = roomType.RoomTypeId,
+        HotelId = roomType.HotelId,
+        RoomTypeCode = roomType.RoomTypeCode,
+        RoomTypeName = roomType.RoomTypeName,
+        Description = roomType.Description,
+        BaseOccupancy = roomType.BaseOccupancy,
+        MaxOccupancy = roomType.MaxOccupancy,
+        MaxAdults = roomType.MaxAdults,
+        MaxChildren = roomType.MaxChildren,
+        BaseRate = roomType.BaseRate,
+        DisplayOrder = roomType.DisplayOrder,
+        Status = roomType.Status
+    };
+
+    private static RoomTypeMasterDto ToDto(RoomTypeMasterDataRow roomType) => new()
     {
         RoomTypeId = roomType.RoomTypeId,
         HotelId = roomType.HotelId,
@@ -1088,6 +1476,42 @@ public class RoomSetupService : IRoomSetupService
         BedTypeName = room.BedType?.BedTypeName,
         RoomViewTypeId = room.RoomViewTypeId,
         RoomViewTypeName = room.RoomViewType?.ViewTypeName,
+        PhoneExtension = room.PhoneExtension,
+        KeyCardNumber = room.KeyCardNumber,
+        AreaSqFt = room.AreaSqFt,
+        AreaSqMtr = room.AreaSqMtr,
+        SmokingAllowed = room.SmokingAllowed,
+        ExtraBedAllowed = room.ExtraBedAllowed,
+        MaxExtraBeds = room.MaxExtraBeds,
+        OccupancyStatus = room.OccupancyStatus,
+        HousekeepingStatus = room.HousekeepingStatus,
+        MaintenanceStatus = room.MaintenanceStatus,
+        OperationalStatus = room.OperationalStatus,
+        IsAvailableForBooking = room.IsAvailableForBooking,
+        IsFeatured = room.IsFeatured,
+        DisplayOrder = room.DisplayOrder,
+        Remarks = room.Remarks
+    };
+
+    private static RoomMasterDto ToDto(RoomMasterDataRow room) => new()
+    {
+        RoomId = room.RoomId,
+        HotelId = room.HotelId,
+        HotelName = room.HotelName,
+        BuildingId = room.BuildingId,
+        BuildingName = room.BuildingName,
+        FloorId = room.FloorId,
+        FloorName = room.FloorName,
+        RoomTypeId = room.RoomTypeId,
+        RoomTypeName = room.RoomTypeName,
+        RoomNumber = room.RoomNumber,
+        RoomName = room.RoomName,
+        RoomDisplayName = room.RoomDisplayName,
+        RoomDescription = room.RoomDescription,
+        BedTypeId = room.BedTypeId,
+        BedTypeName = room.BedTypeName,
+        RoomViewTypeId = room.RoomViewTypeId,
+        RoomViewTypeName = room.RoomViewTypeName,
         PhoneExtension = room.PhoneExtension,
         KeyCardNumber = room.KeyCardNumber,
         AreaSqFt = room.AreaSqFt,

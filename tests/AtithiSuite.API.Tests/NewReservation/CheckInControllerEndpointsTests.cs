@@ -101,8 +101,22 @@ public sealed class CheckInControllerEndpointsTests : IClassFixture<AtithiSuiteA
             return Task.FromResult(result);
         }
 
+        public Task<ArrivalListResponse> GetHotelArrivalsAsync(Guid hotelId, CheckInListQuery query, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new ArrivalListResponse
+            {
+                HotelId = hotelId,
+                ArrivalDate = query.ArrivalDate ?? query.Date ?? new DateOnly(2026, 6, 1),
+                Items = [],
+                TotalCount = 0,
+                PageNumber = 1,
+                PageSize = 50
+            });
+
         public Task<RoomAssignmentOptionsDto> GetRoomAssignmentOptionsAsync(Guid bookingId, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
+
+        public Task<IReadOnlyList<AssignableRoomDto>> GetAvailableRoomsAsync(Guid bookingId, AvailableRoomsRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<AssignableRoomDto>>([]);
 
         public Task<RoomAssignmentResponse> AssignRoomAsync(Guid bookingId, AssignRoomRequest request, Guid actorUserId, CancellationToken cancellationToken = default)
         {
@@ -119,7 +133,19 @@ public sealed class CheckInControllerEndpointsTests : IClassFixture<AtithiSuiteA
             });
         }
 
+        public Task<OperationResponse> ReleaseRoomAssignmentAsync(Guid assignmentId, ReleaseRoomAssignmentRequest request, Guid actorUserId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new OperationResponse { Success = true, Message = "Room assignment released." });
+
+        public Task<CheckInReadinessDto> GetCheckInReadinessAsync(Guid bookingId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new CheckInReadinessDto { BookingId = bookingId, BookingNumber = "BK-000777", CanCheckIn = true });
+
         public Task<CheckInResponse> CheckInAsync(Guid bookingId, CheckInRequest request, Guid actorUserId, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
+
+        public Task<InHouseGuestsResponse> GetInHouseGuestsAsync(Guid hotelId, InHouseGuestsQuery query, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new InHouseGuestsResponse { HotelId = hotelId, Date = query.Date ?? new DateOnly(2026, 6, 1), Items = [], TotalCount = 0 });
+
+        public Task<RegistrationCardDto> GetRegistrationCardAsync(Guid bookingId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new RegistrationCardDto { BookingNumber = "BK-000777", GuestName = "Asha Patel" });
     }
 }

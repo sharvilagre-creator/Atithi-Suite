@@ -75,6 +75,10 @@ public class AppDbContext : DbContext
         model.Entity<UserRole>().HasKey(x => new { x.UserId, x.RoleId });
         model.Entity<RoomAvailability>().HasKey(x => new { x.RoomId, x.Date });
 
+        model.Entity<RefreshToken>().Property(x => x.ExpiresAt).HasColumnName("ExpiresOnUtc");
+        model.Entity<RefreshToken>().Property(x => x.CreatedAt).HasColumnName("CreatedOnUtc");
+        model.Entity<RefreshToken>().Property(x => x.RevokedAt).HasColumnName("RevokedOnUtc");
+
         model.Entity<Amenity>().ToTable("Amenities");
         model.Entity<Amenity>().HasKey(x => x.AmenityId);
         model.Entity<Amenity>().Property(x => x.AmenityId).HasColumnName("Id");

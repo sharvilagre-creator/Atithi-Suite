@@ -12,7 +12,7 @@ public sealed class WalkInAvailabilityCommand
     public DateOnly CheckInDate { get; set; }
     public DateOnly CheckoutDate { get; set; }
     public Guid RoomTypeId { get; set; }
-    public Guid RatePlanId { get; set; }
+    public Guid? RatePlanId { get; set; }
 }
 
 public sealed class WalkInAssignableRoomResult
@@ -22,6 +22,7 @@ public sealed class WalkInAssignableRoomResult
     public string RoomNumber { get; set; } = string.Empty;
     public string RoomDisplayName { get; set; } = string.Empty;
     public string RoomTypeName { get; set; } = string.Empty;
+    public string? BedTypeName { get; set; }
     public string? FloorName { get; set; }
     public string? BuildingName { get; set; }
     public string OccupancyStatus { get; set; } = "Vacant";

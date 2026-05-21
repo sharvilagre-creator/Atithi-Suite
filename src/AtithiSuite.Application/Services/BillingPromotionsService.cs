@@ -1,4 +1,6 @@
+using System.Globalization;
 using AtithiSuite.Application.DTOs.BillingPromotions;
+using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -24,13 +26,17 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
     private static readonly string[] Statuses = ["Active", "Inactive", "Expired"];
 
     private readonly IBillingPromotionsRepository _repo;
+    private readonly IMasterDataTranslationService _translations;
 
-    public BillingPromotionsService(IBillingPromotionsRepository repo) => _repo = repo;
+    public BillingPromotionsService(IBillingPromotionsRepository repo, IMasterDataTranslationService translations)
+    {
+        _repo = repo;
+        _translations = translations;
+    }
 
-    public async Task<BillingPromotionsLookupsDto> GetLookupsAsync(CancellationToken cancellationToken = default) =>
-        new()
-        {
-            Hotels = await _repo.Hotels
+    public async Task<BillingPromotionsLookupsDto> GetLookupsAsync(CancellationToken cancellationToken = default)
+    {
+        var hotels = await _repo.Hotels
                 .Where(x => !x.IsDeleted)
                 .OrderBy(x => x.Name)
                 .Select(x => new BillingPromotionsLookupDto
@@ -40,8 +46,8 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
                     Name = x.Name,
                     Status = x.Status
                 })
-                .ToListAsync(cancellationToken),
-            RoomTypes = await _repo.RoomTypes
+                .ToListAsync(cancellationToken);
+        var roomTypes = await _repo.RoomTypes
                 .Where(x => !x.IsDeleted)
                 .OrderBy(x => x.Hotel.Name)
                 .ThenBy(x => x.RoomTypeName)
@@ -53,8 +59,8 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
                     Status = x.Status,
                     ParentId = x.HotelId.ToString()
                 })
-                .ToListAsync(cancellationToken),
-            RatePlans = await _repo.RatePlans
+                .ToListAsync(cancellationToken);
+        var ratePlans = await _repo.RatePlans
                 .Where(x => !x.IsDeleted)
                 .OrderBy(x => x.Hotel.Name)
                 .ThenBy(x => x.RatePlanName)
@@ -66,10 +72,21 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
                     Status = x.Status,
                     ParentId = x.HotelId.ToString()
                 })
-                .ToListAsync(cancellationToken),
+                .ToListAsync(cancellationToken);
+
+        await LocalizeLookupNamesAsync(hotels, "Hotels", "DisplayName", cancellationToken);
+        await LocalizeLookupNamesAsync(roomTypes, "RoomTypes", "RoomTypeName", cancellationToken);
+        await LocalizeLookupNamesAsync(ratePlans, "RatePlans", "RatePlanName", cancellationToken);
+
+        return new()
+        {
+            Hotels = hotels,
+            RoomTypes = roomTypes,
+            RatePlans = ratePlans,
             DiscountTypes = DiscountTypes,
             Statuses = Statuses
         };
+    }
 
     public async Task<BillingPromotionsPagedResult<PaymentMethodMasterDto>> GetPaymentMethodsAsync(
         BillingPromotionsListQuery query,
@@ -99,7 +116,9 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
             _ => rows.OrderBy(x => x.DisplayOrder).ThenBy(x => x.PaymentMethodName)
         };
 
-        return await ToPagedResultAsync(rows.Select(ToPaymentMethodDtoExpression()), query, cancellationToken);
+        var result = await ToPagedResultAsync(rows.Select(ToPaymentMethodDtoExpression()), query, cancellationToken);
+        await LocalizePaymentMethodsAsync(result.Items, cancellationToken);
+        return result;
     }
 
     public async Task<PaymentMethodMasterDto> CreatePaymentMethodAsync(UpsertPaymentMethodRequest request, CancellationToken cancellationToken = default)
@@ -215,7 +234,7 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
         var total = await rows.CountAsync(cancellationToken);
         var items = await rows.Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken);
 
-        return new BillingPromotionsPagedResult<PromoCodeMasterDto>
+        var result = new BillingPromotionsPagedResult<PromoCodeMasterDto>
         {
             Items = items.Select(ToDto).ToList(),
             TotalCount = total,
@@ -223,6 +242,8 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
             Size = size,
             PageSize = size
         };
+        await LocalizePromoCodesAsync(result.Items, cancellationToken);
+        return result;
     }
 
     public async Task<PromoCodeMasterDto> CreatePromoCodeAsync(UpsertPromoCodeRequest request, CancellationToken cancellationToken = default)
@@ -308,6 +329,44 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
         await _repo.SaveChangesAsync(cancellationToken);
         return true;
     }
+
+    private async Task LocalizePaymentMethodsAsync(IEnumerable<PaymentMethodMasterDto> items, CancellationToken cancellationToken)
+    {
+        var languageCode = CurrentLanguageCode();
+        foreach (var item in items)
+        {
+            item.PaymentMethodName = await _translations.TranslateOrDefaultAsync(
+                "PaymentMethods",
+                item.Id.ToString(CultureInfo.InvariantCulture),
+                "PaymentMethodName",
+                item.PaymentMethodName,
+                languageCode,
+                cancellationToken);
+        }
+    }
+
+    private async Task LocalizePromoCodesAsync(IEnumerable<PromoCodeMasterDto> items, CancellationToken cancellationToken)
+    {
+        var languageCode = CurrentLanguageCode();
+        foreach (var item in items)
+        {
+            item.HotelName = await _translations.TranslateOrDefaultAsync("Hotels", item.HotelId.ToString(), "DisplayName", item.HotelName, languageCode, cancellationToken);
+            item.PromoName = await _translations.TranslateOrDefaultAsync("PromoCodes", item.Id.ToString(), "PromoName", item.PromoName, languageCode, cancellationToken);
+            item.Description = await _translations.TranslateOrDefaultAsync("PromoCodes", item.Id.ToString(), "Description", item.Description, languageCode, cancellationToken);
+        }
+    }
+
+    private async Task LocalizeLookupNamesAsync(IEnumerable<BillingPromotionsLookupDto> items, string entityType, string fieldName, CancellationToken cancellationToken)
+    {
+        var languageCode = CurrentLanguageCode();
+        foreach (var item in items)
+        {
+            item.Name = await _translations.TranslateOrDefaultAsync(entityType, item.Id, fieldName, item.Name, languageCode, cancellationToken);
+        }
+    }
+
+    private static string CurrentLanguageCode() =>
+        LocalizationService.NormalizeLanguageCode(CultureInfo.CurrentUICulture.Name);
 
     private async Task ValidatePromoCodeRequestAsync(UpsertPromoCodeRequest request, Guid? id, CancellationToken cancellationToken)
     {

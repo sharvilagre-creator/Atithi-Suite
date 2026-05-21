@@ -305,14 +305,22 @@ public sealed partial class ThemeMasterService : IThemeMasterService
 
     public async Task<CurrentThemeDto> GetCurrentThemeAsync(CancellationToken cancellationToken = default)
     {
-        var currentThemeId = await GetCurrentThemeIdAsync(cancellationToken);
-        if (!currentThemeId.HasValue) return BuildDefaultCurrentTheme();
+        try
+        {
+            var currentThemeId = await GetCurrentThemeIdAsync(cancellationToken);
+            if (!currentThemeId.HasValue) return BuildDefaultCurrentTheme();
 
-        var theme = await _repo.Themes
-            .Include(x => x.Settings)
-            .Include(x => x.Assets)
-            .FirstOrDefaultAsync(x => x.Id == currentThemeId.Value && !x.IsDeleted && x.Status == "Active", cancellationToken);
-        return theme is null ? BuildDefaultCurrentTheme() : BuildCurrentTheme(theme);
+            var theme = await _repo.Themes
+                .Include(x => x.Settings)
+                .Include(x => x.Assets)
+                .FirstOrDefaultAsync(x => x.Id == currentThemeId.Value && !x.IsDeleted && x.Status == "Active", cancellationToken);
+            return theme is null ? BuildDefaultCurrentTheme() : BuildCurrentTheme(theme);
+        }
+        catch (OperationCanceledException ex)
+        {
+            _logger.LogWarning(ex, "Current theme lookup was cancelled. Returning the default theme.");
+            return BuildDefaultCurrentTheme();
+        }
     }
 
     public async Task<CurrentThemeDto?> GetThemePreviewAsync(Guid id, CancellationToken cancellationToken = default)

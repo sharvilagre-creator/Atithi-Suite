@@ -1,5 +1,6 @@
 import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import type { HotelPropertyListItem, HotelPropertyLookup } from '../../../core/models/hotel-property.model';
 import {
   HOTEL_BOOKING_POLICY_STATUS_OPTIONS,
@@ -14,62 +15,62 @@ import {
 @Component({
   selector: 'app-booking-policy-settings-dialog',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, TranslatePipe],
   template: `
     <section class="amenity-modal-backdrop" role="presentation" (click)="requestCancel()">
       <section
         class="amenity-modal booking-policy-modal"
         role="dialog"
         aria-modal="true"
-        [attr.aria-label]="setting ? 'Edit Hotel Booking Policy Settings' : 'Add Hotel Booking Policy Settings'"
+        [attr.aria-label]="setting ? ('hotelSettings.editBookingPolicy' | t) : ('hotelSettings.addBookingPolicy' | t)"
         (click)="$event.stopPropagation()"
       >
-        <h2 class="amenity-modal-title">{{ setting ? 'Edit Hotel Booking Policy Settings' : 'Add Hotel Booking Policy Settings' }}</h2>
+        <h2 class="amenity-modal-title">{{ setting ? ('hotelSettings.editBookingPolicy' | t) : ('hotelSettings.addBookingPolicy' | t) }}</h2>
         <form [formGroup]="form" class="amenity-dialog-form" (ngSubmit)="submit()">
           <section class="amenity-modal-body">
             <section class="booking-policy-dialog-grid">
               <label class="amenity-field span-full">
-                <span>Hotel *</span>
+                <span>{{ 'master.hotel' | t }} *</span>
                 <select class="amenity-select" formControlName="hotelId">
-                  <option value="">Select Hotel</option>
+                  <option value="">{{ 'master.selectHotel' | t }}</option>
                   @for (hotel of hotels; track hotel.hotelId) {
                     <option [value]="hotel.hotelId">{{ hotel.hotelName }} ({{ hotel.hotelCode }})</option>
                   }
                 </select>
                 @if (form.controls.hotelId.touched && form.controls.hotelId.invalid) {
-                  <small class="amenity-error">Hotel is required</small>
+                  <small class="amenity-error">{{ 'propertySetup.hotelRequired' | t }}</small>
                 }
               </label>
 
               <label class="amenity-field">
-                <span>ID Proof Required At *</span>
+                <span>{{ 'hotelSettings.idProofRequiredAt' | t }} *</span>
                 <select class="amenity-select" formControlName="idProofRequiredAt">
                   @for (option of idProofAtOptions; track option) {
-                    <option [value]="option">{{ option }}</option>
+                    <option [value]="option">{{ 'hotelSettings.idProofAt.' + option | t }}</option>
                   }
                 </select>
               </label>
 
               <label class="amenity-field">
-                <span>Minimum Guest Age *</span>
+                <span>{{ 'hotelSettings.minimumGuestAge' | t }} *</span>
                 <input class="amenity-input" type="number" min="0" formControlName="minimumGuestAge" />
                 @if (form.controls.minimumGuestAge.touched && form.controls.minimumGuestAge.invalid) {
-                  <small class="amenity-error">Age must be 0 or more</small>
+                  <small class="amenity-error">{{ 'hotelSettings.ageInvalid' | t }}</small>
                 }
               </label>
 
               <label class="amenity-field">
-                <span>Child Age Limit</span>
+                <span>{{ 'hotelSettings.childAgeLimit' | t }}</span>
                 <input class="amenity-input" type="number" min="0" formControlName="childAgeLimit" />
                 @if (form.controls.childAgeLimit.touched && form.controls.childAgeLimit.invalid) {
-                  <small class="amenity-error">Child age limit must be 0 or more</small>
+                  <small class="amenity-error">{{ 'hotelSettings.childAgeInvalid' | t }}</small>
                 }
               </label>
 
               <label class="amenity-field">
-                <span>Default Cancellation Policy</span>
+                <span>{{ 'hotelSettings.defaultCancellationPolicy' | t }}</span>
                 <select class="amenity-select" formControlName="defaultCancellationPolicyId">
-                  <option [ngValue]="null">None</option>
+                  <option [ngValue]="null">{{ 'master.value.none' | t }}</option>
                   @for (policy of cancellationPolicies; track policy.id) {
                     <option [ngValue]="toNumber(policy.id)">{{ policy.name }}</option>
                   }
@@ -77,9 +78,9 @@ import {
               </label>
 
               <label class="amenity-field">
-                <span>Default No-show Policy</span>
+                <span>{{ 'hotelSettings.defaultNoShowPolicy' | t }}</span>
                 <select class="amenity-select" formControlName="defaultNoShowPolicyId">
-                  <option [ngValue]="null">None</option>
+                  <option [ngValue]="null">{{ 'master.value.none' | t }}</option>
                   @for (policy of cancellationPolicies; track policy.id) {
                     <option [ngValue]="toNumber(policy.id)">{{ policy.name }}</option>
                   }
@@ -87,56 +88,56 @@ import {
               </label>
 
               <label class="amenity-field">
-                <span>Status *</span>
+                <span>{{ 'common.status' | t }} *</span>
                 <select class="amenity-select" formControlName="status">
                   @for (status of statusOptions; track status) {
-                    <option [value]="status">{{ status }}</option>
+                    <option [value]="status">{{ (status === 'Inactive' ? 'master.value.inactive' : 'master.value.active') | t }}</option>
                   }
                 </select>
               </label>
 
-              <section class="booking-policy-flags span-full" aria-label="Booking policy flags">
+              <section class="booking-policy-flags span-full" [attr.aria-label]="'hotelSettings.bookingPolicyFlags' | t">
                 <label class="amenity-check-label">
                   <input type="checkbox" formControlName="idProofRequired" />
-                  <span>ID Proof Required *</span>
+                  <span>{{ 'hotelSettings.idProofRequired' | t }} *</span>
                 </label>
                 <label class="amenity-check-label">
                   <input type="checkbox" formControlName="childrenAllowed" />
-                  <span>Children Allowed *</span>
+                  <span>{{ 'hotelSettings.childrenAllowed' | t }} *</span>
                 </label>
                 <label class="amenity-check-label">
                   <input type="checkbox" formControlName="petsAllowed" />
-                  <span>Pets Allowed *</span>
+                  <span>{{ 'hotelSettings.petsAllowed' | t }} *</span>
                 </label>
                 <label class="amenity-check-label">
                   <input type="checkbox" formControlName="smokingAllowed" />
-                  <span>Smoking Allowed *</span>
+                  <span>{{ 'hotelSettings.smokingAllowed' | t }} *</span>
                 </label>
                 <label class="amenity-check-label">
                   <input type="checkbox" formControlName="unmarriedCouplesAllowed" />
-                  <span>Unmarried Couples Allowed *</span>
+                  <span>{{ 'hotelSettings.unmarriedCouplesAllowed' | t }} *</span>
                 </label>
                 <label class="amenity-check-label">
                   <input type="checkbox" formControlName="localIdAllowed" />
-                  <span>Local ID Allowed *</span>
+                  <span>{{ 'hotelSettings.localIdAllowed' | t }} *</span>
                 </label>
               </section>
 
               <label class="amenity-field span-full">
-                <span>Terms and Conditions</span>
+                <span>{{ 'hotelSettings.termsAndConditions' | t }}</span>
                 <textarea class="amenity-textarea" rows="4" formControlName="termsAndConditions"></textarea>
               </label>
 
               <label class="amenity-field span-full">
-                <span>Privacy Policy Text</span>
+                <span>{{ 'hotelSettings.privacyPolicyText' | t }}</span>
                 <textarea class="amenity-textarea" rows="4" formControlName="privacyPolicyText"></textarea>
               </label>
             </section>
           </section>
 
           <footer class="amenity-modal-actions">
-            <button class="amenity-cancel-button" type="button" (click)="requestCancel()">Cancel</button>
-            <button class="amenity-primary-button" type="submit">Save</button>
+            <button class="amenity-cancel-button" type="button" (click)="requestCancel()">{{ 'common.cancel' | t }}</button>
+            <button class="amenity-primary-button" type="submit">{{ 'common.save' | t }}</button>
           </footer>
         </form>
       </section>

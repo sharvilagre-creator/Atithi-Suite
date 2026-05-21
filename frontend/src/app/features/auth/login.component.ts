@@ -1,82 +1,139 @@
 import { Component, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import { finalize } from 'rxjs/operators';
 import { AuthService } from '../../core/auth/auth.service';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [FormsModule],
   template: `
-    <section class="legacy-login-box">
-      <header class="legacy-login-title">
-        <span>Sign In</span>
-        <span class="legacy-login-arrow" aria-hidden="true"></span>
-      </header>
-      <form [formGroup]="form" (ngSubmit)="submit()" class="legacy-login-form">
-        @if (error()) {
-          <section class="legacy-login-error">{{ error() }}</section>
-        }
+    @if (message()) {
+      <p class="mb-4 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm font-semibold text-teal-800">{{ message() }}</p>
+    }
+    @if (error()) {
+      <p class="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">{{ error() }}</p>
+    }
+    <form class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-900/10" (ngSubmit)="submit()">
+      <p class="text-sm font-bold uppercase text-teal-700">Customer login</p>
+      <h1 class="mt-2 text-3xl font-bold text-slate-950">Sign in with OTP</h1>
+      <p class="mt-2 text-sm leading-6 text-slate-600">Access saved bookings, invoices, receipts, and cancellation options.</p>
 
-        <section class="legacy-field-row">
-          <label class="legacy-text-field legacy-user-field">
-            <input formControlName="email" type="email" placeholder="Username*" />
-          </label>
-        </section>
+      @if (step() === 'request') {
+        <label class="mt-6 block">
+          <span class="mb-1 block text-sm font-semibold text-slate-700">Email or mobile number</span>
+          <input
+            name="identifier"
+            type="text"
+            [(ngModel)]="identifier"
+            class="h-11 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-teal-600 focus:ring-4 focus:ring-teal-100"
+          />
+        </label>
+      } @else {
+        <label class="mt-6 block">
+          <span class="mb-1 block text-sm font-semibold text-slate-700">OTP</span>
+          <input
+            name="otp"
+            type="text"
+            inputmode="numeric"
+            [(ngModel)]="otp"
+            class="h-11 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-teal-600 focus:ring-4 focus:ring-teal-100"
+          />
+        </label>
+        <button type="button" class="mt-3 text-sm font-bold text-teal-700 hover:text-teal-900" (click)="step.set('request')">
+          Change email or mobile
+        </button>
+      }
 
-        <section class="legacy-field-row">
-          <label class="legacy-text-field legacy-password-field">
-            <input formControlName="password" type="password" placeholder="Password*" />
-          </label>
-        </section>
-
-        <section class="legacy-field-row legacy-submit-row">
-          <button type="submit" [disabled]="loading()" class="legacy-login-button">SIGN IN</button>
-        </section>
-
-        <section class="legacy-field-row legacy-forgot-row">
-          <a routerLink="/auth/login">Forgot Password</a>
-          <span aria-hidden="true">|</span>
-          <a routerLink="/auth/register">Create New Account</a>
-        </section>
-      </form>
-      <section class="clear"></section>
-    </section>
+      <button
+        type="submit"
+        [disabled]="loading()"
+        class="mt-6 h-12 w-full rounded-lg bg-teal-600 px-5 text-sm font-bold text-white shadow-lg shadow-teal-700/20 transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:bg-slate-400 disabled:shadow-none"
+      >
+        {{ step() === 'request' ? (loading() ? 'Sending OTP...' : 'Send OTP') : (loading() ? 'Verifying...' : 'Verify OTP') }}
+      </button>
+    </form>
   `,
 })
 export class LoginComponent {
-  private readonly fb = inject(FormBuilder);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
-  readonly error = signal<string | null>(null);
+  readonly message = signal('Use the email or mobile number linked to your booking.');
+  readonly error = signal('');
   readonly loading = signal(false);
-
-  readonly form = this.fb.nonNullable.group({
-    email: ['', [Validators.required, Validators.email]],
-    password: ['', Validators.required],
-  });
+  readonly step = signal<'request' | 'verify'>('request');
+  identifier = '';
+  otp = '';
+  private otpRequestId = '';
 
   submit() {
-    if (this.form.invalid) {
-      this.form.markAllAsTouched();
+    this.error.set('');
+
+    if (this.step() === 'request') {
+      this.requestOtp();
+      return;
+    }
+
+    this.verifyOtp();
+  }
+
+  private requestOtp() {
+    const identifier = this.identifier.trim();
+    if (!identifier) {
+      this.error.set('Enter your email or mobile number.');
       return;
     }
 
     this.loading.set(true);
-    this.error.set(null);
-    this.auth.login(this.form.getRawValue()).subscribe({
-      next: () => {
-        const returnUrl =
-          this.route.snapshot.queryParamMap.get('returnUrl') ??
-          this.auth.defaultAuthenticatedUrl();
-        this.router.navigateByUrl(returnUrl);
-      },
-      error: (err) => {
-        this.error.set(err?.error?.message ?? 'Invalid email or password.');
-        this.loading.set(false);
-      },
-    });
+    this.auth.requestCustomerOtp({
+      purpose: 'Login',
+      email: identifier.includes('@') ? identifier : undefined,
+      mobileNumber: identifier.includes('@') ? undefined : identifier,
+    })
+      .pipe(finalize(() => this.loading.set(false)))
+      .subscribe({
+        next: res => {
+          this.otpRequestId = res.otpRequestId;
+          this.step.set('verify');
+          this.message.set(res.developmentOtp ? `OTP sent. Development OTP: ${res.developmentOtp}` : 'OTP sent. Enter it to continue.');
+        },
+        error: err => this.error.set(this.getLoginErrorMessage(err)),
+      });
+  }
+
+  private verifyOtp() {
+    const otp = this.otp.trim();
+    if (!this.otpRequestId || !otp) {
+      this.error.set('Enter the OTP.');
+      return;
+    }
+
+    this.loading.set(true);
+    this.auth.verifyCustomerOtp({ otpRequestId: this.otpRequestId, otp })
+      .pipe(finalize(() => this.loading.set(false)))
+      .subscribe({
+        next: () => {
+          const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
+          this.router.navigateByUrl(returnUrl || this.auth.defaultAuthenticatedUrl());
+        },
+        error: err => this.error.set(this.getLoginErrorMessage(err)),
+      });
+  }
+
+  private getLoginErrorMessage(err: unknown) {
+    if (err instanceof HttpErrorResponse) {
+      if (err.status === 0) {
+        return 'Unable to reach the backend API. Start the API on http://localhost:5011 and try again.';
+      }
+
+      const apiError = typeof err.error?.error === 'string' ? err.error.error : null;
+      return apiError ?? 'Sign in failed. Please check your OTP and try again.';
+    }
+
+    return 'Sign in failed. Please try again.';
   }
 }

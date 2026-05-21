@@ -1,12 +1,53 @@
 {
   "Version": 1,
   "WorkspaceRootPath": "C:\\Data\\GitRepos\\Atithi-Suite\\",
-  "Documents": [],
+  "Documents": [
+    {
+      "AbsoluteMoniker": "D:0:0:{5E532B0A-1AD0-0ACC-A2C1-0895B8C8B526}|src\\AtithiSuite.Infrastructure\\AtithiSuite.Infrastructure.csproj|c:\\data\\gitrepos\\atithi-suite\\src\\atithisuite.infrastructure\\notifications\\emailnotificationsender.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{5E532B0A-1AD0-0ACC-A2C1-0895B8C8B526}|src\\AtithiSuite.Infrastructure\\AtithiSuite.Infrastructure.csproj|solutionrelative:src\\atithisuite.infrastructure\\notifications\\emailnotificationsender.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{5E532B0A-1AD0-0ACC-A2C1-0895B8C8B526}|src\\AtithiSuite.Infrastructure\\AtithiSuite.Infrastructure.csproj|c:\\data\\gitrepos\\atithi-suite\\src\\atithisuite.infrastructure\\dependencyinjection.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{5E532B0A-1AD0-0ACC-A2C1-0895B8C8B526}|src\\AtithiSuite.Infrastructure\\AtithiSuite.Infrastructure.csproj|solutionrelative:src\\atithisuite.infrastructure\\dependencyinjection.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    }
+  ],
   "DocumentGroupContainers": [
     {
       "Orientation": 0,
       "VerticalTabListWidth": 256,
-      "DocumentGroups": []
+      "DocumentGroups": [
+        {
+          "DockedWidth": 200,
+          "SelectedChildIndex": 0,
+          "Children": [
+            {
+              "$type": "Document",
+              "DocumentIndex": 0,
+              "Title": "EmailNotificationSender.cs",
+              "DocumentMoniker": "C:\\Data\\GitRepos\\Atithi-Suite\\src\\AtithiSuite.Infrastructure\\Notifications\\EmailNotificationSender.cs",
+              "RelativeDocumentMoniker": "src\\AtithiSuite.Infrastructure\\Notifications\\EmailNotificationSender.cs",
+              "ToolTip": "C:\\Data\\GitRepos\\Atithi-Suite\\src\\AtithiSuite.Infrastructure\\Notifications\\EmailNotificationSender.cs",
+              "RelativeToolTip": "src\\AtithiSuite.Infrastructure\\Notifications\\EmailNotificationSender.cs",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAUAAABAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-05-15T14:31:31.65Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 1,
+              "Title": "DependencyInjection.cs",
+              "DocumentMoniker": "C:\\Data\\GitRepos\\Atithi-Suite\\src\\AtithiSuite.Infrastructure\\DependencyInjection.cs",
+              "RelativeDocumentMoniker": "src\\AtithiSuite.Infrastructure\\DependencyInjection.cs",
+              "ToolTip": "C:\\Data\\GitRepos\\Atithi-Suite\\src\\AtithiSuite.Infrastructure\\DependencyInjection.cs",
+              "RelativeToolTip": "src\\AtithiSuite.Infrastructure\\DependencyInjection.cs",
+              "ViewState": "AgIAAEwAAAAAAAAAAAAgwBYAAAAmAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-05-15T14:30:20.282Z"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

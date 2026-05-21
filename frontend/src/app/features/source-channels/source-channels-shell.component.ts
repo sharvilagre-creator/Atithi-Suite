@@ -2,6 +2,7 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
+import { TranslationService } from '../../core/services/translation.service';
 import {
   buildMastersSetupMenu,
   findActiveMenuItem,
@@ -21,9 +22,9 @@ import { SourceChannelUnsavedChangesService } from './source-channel-unsaved-cha
       </section>
 
       <section class="legacy-client-panel room-setup-panel">
-        <nav class="room-setup-tabs" aria-label="Source and Channels Setup">
+        <nav class="room-setup-tabs" [attr.aria-label]="tabsAriaLabel()">
           @for (item of navItems; track item.path) {
-            <a [routerLink]="item.path" routerLinkActive="active" (click)="confirmTabNavigation($event)">{{ item.label }}</a>
+            <a [routerLink]="item.path" routerLinkActive="active" (click)="confirmTabNavigation($event)">{{ tabLabel(item) }}</a>
           }
         </nav>
 
@@ -39,11 +40,12 @@ export class SourceChannelsShellComponent {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly unsavedChanges = inject(SourceChannelUnsavedChangesService);
+  private readonly translations = inject(TranslationService);
   private readonly currentUrl = signal(this.router.url);
 
   readonly navItems = [
-    { path: 'booking-sources', label: '1. Booking Source Master' },
-    { path: 'travel-agents-ota', label: '2. Travel Agent / OTA Master' },
+    { path: 'booking-sources', sequence: 1, label: 'Booking Source Master', translationKey: 'sourceChannels.bookingSourceMaster' },
+    { path: 'travel-agents-ota', sequence: 2, label: 'Travel Agent / OTA Master', translationKey: 'sourceChannels.travelAgentOtaMaster' },
   ];
 
   private readonly activeMenuItem = computed(() => {
@@ -57,9 +59,25 @@ export class SourceChannelsShellComponent {
     return this.navItems.find(item => url.endsWith(`/property/source-channels/${item.path}`) || url.includes(`/property/source-channels/${item.path}/`));
   });
 
-  readonly pageTitle = computed(() => this.activeMenuItem()?.label ?? this.tabTitle(this.activeTab()?.label) ?? 'Source & Channels');
-  readonly pageDescription = computed(
-    () => this.activeMenuItem()?.purpose ?? 'Manage booking sources, travel agents, OTAs, and external channel mappings.'
+  readonly pageTitle = computed(() => {
+    const activeMenuItem = this.activeMenuItem();
+    if (activeMenuItem) {
+      return this.translations.translateOrDefault(activeMenuItem.translationKey, activeMenuItem.label);
+    }
+
+    const activeTab = this.activeTab();
+    return activeTab
+      ? this.translations.translateOrDefault(activeTab.translationKey, activeTab.label)
+      : this.translations.translateOrDefault('sourceChannels.title', 'Source & Channels');
+  });
+  readonly pageDescription = computed(() => {
+    const activeMenuItem = this.activeMenuItem();
+    return activeMenuItem
+      ? this.translations.translateOrDefault(activeMenuItem.purposeTranslationKey, activeMenuItem.purpose ?? '')
+      : this.translations.translateOrDefault('sourceChannels.description', 'Manage booking sources, travel agents, OTAs, and external channel mappings.');
+  });
+  readonly tabsAriaLabel = computed(() =>
+    this.translations.translateOrDefault('sourceChannels.title', 'Source & Channels')
   );
 
   constructor() {
@@ -71,8 +89,8 @@ export class SourceChannelsShellComponent {
       .subscribe(event => this.currentUrl.set(event.urlAfterRedirects));
   }
 
-  private tabTitle(label?: string) {
-    return label?.replace(/^\d+\.\s*/, '');
+  tabLabel(item: (typeof this.navItems)[number]) {
+    return `${item.sequence}. ${this.translations.translateOrDefault(item.translationKey, item.label)}`;
   }
 
   confirmTabNavigation(event: MouseEvent) {

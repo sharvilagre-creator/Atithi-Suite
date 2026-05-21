@@ -206,7 +206,6 @@ export interface NewReservationResponse {
   hotelId: string;
   customerId: string;
   primaryGuestId?: string | null;
-  status?: string;
   bookingStatus: BookingStatus | string;
   paymentStatus: BookingPaymentStatus | string;
   checkInDate: string;
@@ -278,7 +277,6 @@ export interface NewReservationPaymentResponse {
 export interface ConfirmReservationResponse {
   bookingId: string;
   bookingNumber: string;
-  status?: string;
   bookingStatus: BookingStatus | string;
   paymentStatus: BookingPaymentStatus | string;
   amountPaid?: number;

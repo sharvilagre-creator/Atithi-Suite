@@ -45,6 +45,9 @@ export interface BookingDraft {
   balanceAmount?: number;
   cancellationPolicySummary?: string;
   noShowPolicySummary?: string;
+  hotelImageUrl?: string;
+  roomImageUrl?: string;
+  location?: string;
 }
 
 export interface BookingSummary {
@@ -61,6 +64,17 @@ export interface BookingSummary {
   totalAmount: number;
   status: BookingStatus;
   createdAt: string;
+  hotelId?: string;
+  roomTypeId?: string;
+  hotelImageUrl?: string;
+  location?: string;
+  guestName?: string;
+  guestEmail?: string;
+  guestPhone?: string;
+  guests?: number;
+  rooms?: number;
+  paymentMethod?: string;
+  cancellationPolicy?: string;
 }
 
 export interface PaymentInfo {

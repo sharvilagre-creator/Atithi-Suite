@@ -3,13 +3,15 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { HotelPropertyService } from '../../../core/services/hotel-property.service';
+import { TranslationService } from '../../../core/services/translation.service';
 import type { HotelPropertyListItem } from '../../../core/models/hotel-property.model';
+import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-master/shared/amenity-pager.component';
 
 @Component({
   selector: 'app-hotel-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, AmenityPagerComponent],
+  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe, AmenityPagerComponent],
   styleUrl: './hotel-list.component.css',
   template: `
     <section class="amenity-panel">
@@ -20,49 +22,49 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-ma
             type="search"
             #searchBox
             [(ngModel)]="search"
-            placeholder="Search by Hotel Code / Hotel Name"
+            [placeholder]="'hotelList.searchPlaceholder' | t"
             (keyup.enter)="applyFilters(searchBox.value)"
           />
         </label>
         <label class="amenity-toolbar-field">
           <select [(ngModel)]="status" (change)="load()">
-            <option value="">All Status</option>
-            <option value="Draft">Draft</option>
-            <option value="Active">Active</option>
-            <option value="Inactive">Inactive</option>
-            <option value="Suspended">Suspended</option>
+            <option value="">{{ 'master.allStatus' | t }}</option>
+            <option value="Draft">{{ 'hotelList.status.draft' | t }}</option>
+            <option value="Active">{{ 'master.value.active' | t }}</option>
+            <option value="Inactive">{{ 'master.value.inactive' | t }}</option>
+            <option value="Suspended">{{ 'hotelList.status.suspended' | t }}</option>
           </select>
         </label>
         <section class="toolbar-actions">
-          <button type="button" class="amenity-primary-button" (click)="applyFilters(searchBox.value)">Search</button>
-          <a routerLink="add" class="amenity-primary-button">Add Hotel</a>
+          <button type="button" class="amenity-primary-button" (click)="applyFilters(searchBox.value)">{{ 'common.search' | t }}</button>
+          <a routerLink="add" class="amenity-primary-button">{{ 'hotelList.addHotel' | t }}</a>
         </section>
       </header>
 
       @if (loading()) {
-        <p class="legacy-empty-state">Loading hotels...</p>
+        <p class="legacy-empty-state">{{ 'hotelList.loadingHotels' | t }}</p>
       } @else if (error()) {
         <p class="legacy-error-state">{{ error() }}</p>
       } @else if (hotels().length === 0) {
-        <p class="legacy-empty-state">No hotels found.</p>
+        <p class="legacy-empty-state">{{ 'hotelList.noHotelsFound' | t }}</p>
       } @else {
         <section class="amenity-table-wrap">
           <section class="amenity-table-scroll hotel-table-scroll">
             <table class="amenity-grid hotel-property-grid">
               <thead>
                 <tr>
-                  <th scope="col" class="col-code">Hotel Code</th>
-                  <th scope="col" class="col-name">Hotel Name</th>
-                  <th scope="col" class="col-type">Property Type</th>
-                  <th scope="col" class="col-star">Star Rating</th>
-                  <th scope="col" class="col-city">City</th>
-                  <th scope="col" class="col-phone">Primary Phone</th>
-                  <th scope="col" class="col-email">Primary Email</th>
-                  <th scope="col" class="col-currency">Default Currency</th>
-                  <th scope="col" class="col-status">Status</th>
-                  <th scope="col" class="col-default">Default Hotel</th>
-                  <th scope="col" class="col-created">Created On</th>
-                  <th scope="col" class="col-actions">Actions</th>
+                  <th scope="col" class="col-code">{{ 'hotelList.hotelCode' | t }}</th>
+                  <th scope="col" class="col-name">{{ 'master.hotelName' | t }}</th>
+                  <th scope="col" class="col-type">{{ 'hotelList.propertyType' | t }}</th>
+                  <th scope="col" class="col-star">{{ 'hotelList.starRating' | t }}</th>
+                  <th scope="col" class="col-city">{{ 'hotelList.city' | t }}</th>
+                  <th scope="col" class="col-phone">{{ 'hotelList.primaryPhone' | t }}</th>
+                  <th scope="col" class="col-email">{{ 'hotelList.primaryEmail' | t }}</th>
+                  <th scope="col" class="col-currency">{{ 'hotelList.defaultCurrency' | t }}</th>
+                  <th scope="col" class="col-status">{{ 'common.status' | t }}</th>
+                  <th scope="col" class="col-default">{{ 'hotelList.defaultHotel' | t }}</th>
+                  <th scope="col" class="col-created">{{ 'hotelList.createdOn' | t }}</th>
+                  <th scope="col" class="col-actions">{{ 'common.actions' | t }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -76,16 +78,16 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-ma
                     <td>{{ hotel.primaryPhone || '-' }}</td>
                     <td>{{ hotel.primaryEmail || '-' }}</td>
                     <td>{{ hotel.defaultCurrencyCode }}</td>
-                    <td>{{ hotel.status }}</td>
-                    <td>{{ hotel.isDefaultHotel ? 'Yes' : 'No' }}</td>
+                    <td>{{ hotelStatusTranslationKey(hotel.status) | t }}</td>
+                    <td>{{ hotel.isDefaultHotel ? ('common.yes' | t) : ('common.no' | t) }}</td>
                     <td>{{ hotel.createdOnUtc | date: 'dd-MMM-yyyy' }}</td>
                     <td class="amenity-actions">
-                      <a class="amenity-row-action" [routerLink]="[hotel.hotelId, 'edit']">Edit</a>
+                      <a class="amenity-row-action" [routerLink]="[hotel.hotelId, 'edit']">{{ 'common.edit' | t }}</a>
                       <button class="amenity-row-action warn" type="button" (click)="toggleStatus(hotel)">
-                        {{ hotel.status === 'Active' ? 'Inactivate' : 'Activate' }}
+                        {{ hotel.status === 'Active' ? ('hotelList.inactivate' | t) : ('hotelList.activate' | t) }}
                       </button>
-                      <button class="amenity-row-action" type="button" (click)="setDefault(hotel)">Set Default</button>
-                      <button class="amenity-row-action warn" type="button" (click)="deleteHotel(hotel)">Delete</button>
+                      <button class="amenity-row-action" type="button" (click)="setDefault(hotel)">{{ 'hotelList.setDefault' | t }}</button>
+                      <button class="amenity-row-action warn" type="button" (click)="deleteHotel(hotel)">{{ 'common.delete' | t }}</button>
                     </td>
                   </tr>
                 }
@@ -106,6 +108,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-ma
 })
 export class HotelListComponent {
   private readonly hotelsApi = inject(HotelPropertyService);
+  private readonly translations = inject(TranslationService);
 
   readonly hotels = signal<HotelPropertyListItem[]>([]);
   readonly loading = signal(false);
@@ -134,7 +137,7 @@ export class HotelListComponent {
           this.loading.set(false);
         },
         error: () => {
-          this.error.set('Could not load hotels.');
+          this.error.set(this.t('propertySetup.couldNotLoadHotels', 'Could not load hotels.'));
           this.loading.set(false);
         },
       });
@@ -157,21 +160,31 @@ export class HotelListComponent {
       hotel.status === 'Active'
         ? this.hotelsApi.inactivateHotel(hotel.hotelId)
         : this.hotelsApi.activateHotel(hotel.hotelId);
-    request.subscribe({ next: () => this.load(), error: () => this.error.set('Status update failed.') });
+    request.subscribe({ next: () => this.load(), error: () => this.error.set(this.t('hotelList.statusUpdateFailed', 'Status update failed.')) });
   }
 
   setDefault(hotel: HotelPropertyListItem) {
     this.hotelsApi.setDefaultHotel(hotel.hotelId).subscribe({
       next: () => this.load(),
-      error: () => this.error.set('Default hotel update failed.'),
+      error: () => this.error.set(this.t('hotelList.defaultUpdateFailed', 'Default hotel update failed.')),
     });
   }
 
   deleteHotel(hotel: HotelPropertyListItem) {
-    if (!window.confirm(`Delete ${hotel.hotelName}?`)) return;
+    if (!window.confirm(this.t('common.deleteConfirm', 'Delete {name}?', { name: hotel.hotelName }))) return;
     this.hotelsApi.deleteHotel(hotel.hotelId).subscribe({
       next: () => this.load(),
-      error: () => this.error.set('Hotel delete failed.'),
+      error: () => this.error.set(this.t('hotelList.deleteFailed', 'Hotel delete failed.')),
     });
+  }
+
+  hotelStatusTranslationKey(status: string) {
+    if (status === 'Draft') return 'hotelList.status.draft';
+    if (status === 'Suspended') return 'hotelList.status.suspended';
+    return status === 'Inactive' ? 'master.value.inactive' : 'master.value.active';
+  }
+
+  private t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 }

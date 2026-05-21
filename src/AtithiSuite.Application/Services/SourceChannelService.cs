@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Net.Mail;
 using AtithiSuite.Application.DTOs.SourceChannels;
+using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -29,11 +31,16 @@ public sealed class SourceChannelService : ISourceChannelService
     private static readonly string[] AgentStatuses = ["Active", "Inactive", "Blocked"];
 
     private readonly ISourceChannelRepository _repo;
+    private readonly IMasterDataTranslationService _translations;
     private readonly ILogger<SourceChannelService> _logger;
 
-    public SourceChannelService(ISourceChannelRepository repo, ILogger<SourceChannelService> logger)
+    public SourceChannelService(
+        ISourceChannelRepository repo,
+        IMasterDataTranslationService translations,
+        ILogger<SourceChannelService> logger)
     {
         _repo = repo;
+        _translations = translations;
         _logger = logger;
     }
 
@@ -50,6 +57,8 @@ public sealed class SourceChannelService : ISourceChannelService
                 Status = x.Status
             })
             .ToListAsync(cancellationToken);
+
+        await LocalizeLookupNamesAsync(hotels, "Hotels", "DisplayName", cancellationToken);
 
         return new SourceChannelLookupsDto
         {
@@ -86,7 +95,7 @@ public sealed class SourceChannelService : ISourceChannelService
         }
 
         rows = ApplyBookingSourceSort(rows, query.Sort);
-        return await ToPagedResultAsync(rows.Select(x => new BookingSourceDto
+        var result = await ToPagedResultAsync(rows.Select(x => new BookingSourceDto
         {
             Id = x.Id,
             BookingSourceCode = x.BookingSourceCode,
@@ -99,6 +108,8 @@ public sealed class SourceChannelService : ISourceChannelService
             DisplayOrder = x.DisplayOrder,
             Status = x.Status
         }), query, cancellationToken);
+        await LocalizeBookingSourcesAsync(result.Items, cancellationToken);
+        return result;
     }
 
     public async Task<BookingSourceDto> CreateBookingSourceAsync(UpsertBookingSourceRequest request, CancellationToken cancellationToken = default)
@@ -180,7 +191,7 @@ public sealed class SourceChannelService : ISourceChannelService
         }
 
         rows = ApplyTravelAgentSort(rows, query.Sort);
-        return await ToPagedResultAsync(rows.Select(x => new TravelAgentDto
+        var result = await ToPagedResultAsync(rows.Select(x => new TravelAgentDto
         {
             Id = x.Id,
             HotelId = x.HotelId,
@@ -198,6 +209,8 @@ public sealed class SourceChannelService : ISourceChannelService
             Status = x.Status,
             Remarks = x.Remarks
         }), query, cancellationToken);
+        await LocalizeTravelAgentsAsync(result.Items, cancellationToken);
+        return result;
     }
 
     public async Task<TravelAgentDto> CreateTravelAgentAsync(Guid hotelId, UpsertTravelAgentRequest request, CancellationToken cancellationToken = default)
@@ -257,6 +270,42 @@ public sealed class SourceChannelService : ISourceChannelService
         _logger.LogInformation("Travel agent {AgentCode} soft deleted for hotel {HotelId}", row.AgentCode, hotelId);
         return true;
     }
+
+    private async Task LocalizeBookingSourcesAsync(IEnumerable<BookingSourceDto> items, CancellationToken cancellationToken)
+    {
+        var languageCode = CurrentLanguageCode();
+        foreach (var item in items)
+        {
+            item.BookingSourceName = await _translations.TranslateOrDefaultAsync(
+                "BookingSources",
+                item.Id.ToString(CultureInfo.InvariantCulture),
+                "BookingSourceName",
+                item.BookingSourceName,
+                languageCode,
+                cancellationToken);
+        }
+    }
+
+    private async Task LocalizeTravelAgentsAsync(IEnumerable<TravelAgentDto> items, CancellationToken cancellationToken)
+    {
+        var languageCode = CurrentLanguageCode();
+        foreach (var item in items)
+        {
+            item.HotelName = await _translations.TranslateOrDefaultAsync("Hotels", item.HotelId.ToString(), "DisplayName", item.HotelName, languageCode, cancellationToken);
+        }
+    }
+
+    private async Task LocalizeLookupNamesAsync(IEnumerable<SourceChannelLookupDto> items, string entityType, string fieldName, CancellationToken cancellationToken)
+    {
+        var languageCode = CurrentLanguageCode();
+        foreach (var item in items)
+        {
+            item.Name = await _translations.TranslateOrDefaultAsync(entityType, item.Id, fieldName, item.Name, languageCode, cancellationToken);
+        }
+    }
+
+    private static string CurrentLanguageCode() =>
+        LocalizationService.NormalizeLanguageCode(CultureInfo.CurrentUICulture.Name);
 
     private async Task<TravelAgentDto> GetTravelAgentDtoAsync(Guid hotelId, Guid id, CancellationToken cancellationToken) =>
         await _repo.TravelAgents

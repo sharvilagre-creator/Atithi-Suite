@@ -5,6 +5,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
 import type { BookingSource, SourceChannelLookups, UpsertBookingSourceRequest } from '../../core/models/source-channel.model';
 import { SourceChannelService } from '../../core/services/source-channel.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import { SourceChannelUnsavedChangesService } from './source-channel-unsaved-changes.service';
@@ -17,60 +18,60 @@ import { SourceChannelUnsavedChangesService } from './source-channel-unsaved-cha
     <section class="amenity-panel">
       <header class="amenity-panel-toolbar">
         <label class="amenity-toolbar-field">
-          <input class="amenity-input" type="search" [(ngModel)]="search" placeholder="Search code or name" (keyup.enter)="load()" />
+          <input class="amenity-input" type="search" [(ngModel)]="search" [placeholder]="t('master.searchCodeOrName', 'Search code or name')" (keyup.enter)="load()" />
         </label>
         <label class="amenity-toolbar-field">
-          <span>Source Type</span>
+          <span>{{ t('sourceChannels.sourceType', 'Source Type') }}</span>
           <select [(ngModel)]="sourceType">
-            <option value="">All Source Types</option>
-            <option *ngFor="let type of lookups.sourceTypes" [value]="type">{{ type }}</option>
+            <option value="">{{ t('sourceChannels.allSourceTypes', 'All Source Types') }}</option>
+            <option *ngFor="let type of lookups.sourceTypes" [value]="type">{{ displayValue(type) }}</option>
           </select>
         </label>
         <label class="amenity-toolbar-field">
-          <span>Status</span>
+          <span>{{ t('common.status', 'Status') }}</span>
           <select [(ngModel)]="status">
-            <option value="">All Status</option>
-            <option *ngFor="let item of lookups.statuses" [value]="item">{{ item }}</option>
+            <option value="">{{ t('master.allStatus', 'All Status') }}</option>
+            <option *ngFor="let item of lookups.statuses" [value]="item">{{ displayValue(item) }}</option>
           </select>
         </label>
         <section class="toolbar-actions">
-          <button class="amenity-primary-button" type="button" (click)="load()">Search</button>
-          <button class="amenity-primary-button" type="button" (click)="openDialog()">Add Booking Source</button>
+          <button class="amenity-primary-button" type="button" (click)="load()">{{ t('common.search', 'Search') }}</button>
+          <button class="amenity-primary-button" type="button" (click)="openDialog()">{{ t('sourceChannels.addBookingSource', 'Add Booking Source') }}</button>
         </section>
       </header>
 
       @if (loading) {
-        <section class="amenity-loading"><span class="amenity-spinner" aria-label="Loading"></span></section>
+        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="t('common.loading', 'Loading')"></span></section>
       } @else if (error) {
-        <app-amenity-empty-state title="Unable to load booking sources" [message]="error" />
+        <app-amenity-empty-state [title]="t('sourceChannels.unableToLoadBookingSources', 'Unable to load booking sources')" [message]="error" />
       } @else if (rows.length === 0) {
-        <app-amenity-empty-state title="No booking source records found" message="Add a booking source or adjust the filters." />
+        <app-amenity-empty-state [title]="t('sourceChannels.noBookingSourcesFound', 'No booking source records found')" [message]="t('sourceChannels.emptyBookingSources', 'Add a booking source or adjust the filters.')" />
       } @else {
         <section class="amenity-table-wrap">
           <section class="amenity-table-scroll">
             <table class="amenity-grid room-setup-grid">
               <thead>
                 <tr>
-                  <th>Booking Source Code</th>
-                  <th>Booking Source Name</th>
-                  <th>Source Type</th>
-                  <th>Commission Applicable</th>
-                  <th>Display Order</th>
-                  <th>Status</th>
-                  <th>Actions</th>
+                  <th>{{ t('sourceChannels.bookingSourceCode', 'Booking Source Code') }}</th>
+                  <th>{{ t('sourceChannels.bookingSourceName', 'Booking Source Name') }}</th>
+                  <th>{{ t('sourceChannels.sourceType', 'Source Type') }}</th>
+                  <th>{{ t('sourceChannels.commissionApplicable', 'Commission Applicable') }}</th>
+                  <th>{{ t('common.displayOrder', 'Display Order') }}</th>
+                  <th>{{ t('common.status', 'Status') }}</th>
+                  <th>{{ t('common.actions', 'Actions') }}</th>
                 </tr>
               </thead>
               <tbody>
                 <tr *ngFor="let row of rows">
                   <td>{{ row.bookingSourceCode }}</td>
                   <td>{{ row.bookingSourceName }}</td>
-                  <td>{{ row.sourceType }}</td>
-                  <td>{{ row.commissionApplicable ? 'Yes' : 'No' }}</td>
+                  <td>{{ displayValue(row.sourceType) }}</td>
+                  <td>{{ yesNo(row.commissionApplicable) }}</td>
                   <td>{{ row.displayOrder }}</td>
-                  <td>{{ row.status }}</td>
+                  <td>{{ displayValue(row.status) }}</td>
                   <td class="amenity-actions">
-                    <button class="amenity-row-action" type="button" (click)="edit(row)">Edit</button>
-                    <button class="amenity-row-action warn" type="button" (click)="remove(row)">Delete</button>
+                    <button class="amenity-row-action" type="button" (click)="edit(row)">{{ t('common.edit', 'Edit') }}</button>
+                    <button class="amenity-row-action warn" type="button" (click)="remove(row)">{{ t('common.delete', 'Delete') }}</button>
                   </td>
                 </tr>
               </tbody>
@@ -83,23 +84,23 @@ import { SourceChannelUnsavedChangesService } from './source-channel-unsaved-cha
       @if (dialogOpen) {
         <section class="amenity-modal-backdrop" role="presentation" (click)="closeDialog(true)">
           <section class="amenity-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
-            <h3 class="amenity-modal-title">{{ editingRow ? 'Edit' : 'Add' }} Booking Source</h3>
+            <h3 class="amenity-modal-title">{{ editingRow ? t('sourceChannels.editBookingSource', 'Edit Booking Source') : t('sourceChannels.addBookingSource', 'Add Booking Source') }}</h3>
             <form class="amenity-dialog-form" #formRef="ngForm" (ngSubmit)="save()" (input)="markDialogDirty()" (change)="markDialogDirty()">
               <section class="amenity-modal-body guest-form-grid">
-                <label class="amenity-field"><span>Booking Source Code <b>*</b></span><input class="amenity-input" required name="bookingSourceCode" [(ngModel)]="draft.bookingSourceCode" /><small *ngIf="fieldError('bookingSourceCode')">{{ fieldError('bookingSourceCode') }}</small></label>
-                <label class="amenity-field"><span>Booking Source Name <b>*</b></span><input class="amenity-input" required name="bookingSourceName" [(ngModel)]="draft.bookingSourceName" /><small *ngIf="fieldError('bookingSourceName')">{{ fieldError('bookingSourceName') }}</small></label>
-                <label class="amenity-field"><span>Source Type <b>*</b></span><select class="amenity-select" required name="sourceType" [(ngModel)]="draft.sourceType"><option *ngFor="let type of lookups.sourceTypes" [value]="type">{{ type }}</option></select><small *ngIf="fieldError('sourceType')">{{ fieldError('sourceType') }}</small></label>
-                <label class="amenity-field checkbox-field"><span>Commission Applicable <b>*</b></span><input type="checkbox" name="commissionApplicable" [(ngModel)]="draft.commissionApplicable" /></label>
-                <label class="amenity-field"><span>Default Commission Type</span><select class="amenity-select" name="defaultCommissionType" [(ngModel)]="draft.defaultCommissionType"><option *ngFor="let type of lookups.commissionTypes" [value]="type">{{ type }}</option></select></label>
-                <label class="amenity-field"><span>Default Commission Value</span><input class="amenity-input" type="number" min="0" step="0.01" name="defaultCommissionValue" [(ngModel)]="draft.defaultCommissionValue" /><small *ngIf="fieldError('defaultCommissionValue')">{{ fieldError('defaultCommissionValue') }}</small></label>
-                <label class="amenity-field"><span>Display Order</span><input class="amenity-input" type="number" min="0" name="displayOrder" [(ngModel)]="draft.displayOrder" /></label>
-                <label class="amenity-field"><span>Status <b>*</b></span><select class="amenity-select" required name="status" [(ngModel)]="draft.status"><option *ngFor="let item of lookups.statuses" [value]="item">{{ item }}</option></select></label>
-                <label class="amenity-field span-2"><span>External Source Code</span><input class="amenity-input" name="externalSourceCode" [(ngModel)]="draft.externalSourceCode" /></label>
+                <label class="amenity-field"><span>{{ t('sourceChannels.bookingSourceCode', 'Booking Source Code') }} <b>*</b></span><input class="amenity-input" required name="bookingSourceCode" [(ngModel)]="draft.bookingSourceCode" /><small *ngIf="fieldError('bookingSourceCode')">{{ fieldError('bookingSourceCode') }}</small></label>
+                <label class="amenity-field"><span>{{ t('sourceChannels.bookingSourceName', 'Booking Source Name') }} <b>*</b></span><input class="amenity-input" required name="bookingSourceName" [(ngModel)]="draft.bookingSourceName" /><small *ngIf="fieldError('bookingSourceName')">{{ fieldError('bookingSourceName') }}</small></label>
+                <label class="amenity-field"><span>{{ t('sourceChannels.sourceType', 'Source Type') }} <b>*</b></span><select class="amenity-select" required name="sourceType" [(ngModel)]="draft.sourceType"><option *ngFor="let type of lookups.sourceTypes" [value]="type">{{ displayValue(type) }}</option></select><small *ngIf="fieldError('sourceType')">{{ fieldError('sourceType') }}</small></label>
+                <label class="amenity-field checkbox-field"><span>{{ t('sourceChannels.commissionApplicable', 'Commission Applicable') }} <b>*</b></span><input type="checkbox" name="commissionApplicable" [(ngModel)]="draft.commissionApplicable" /></label>
+                <label class="amenity-field"><span>{{ t('sourceChannels.defaultCommissionType', 'Default Commission Type') }}</span><select class="amenity-select" name="defaultCommissionType" [(ngModel)]="draft.defaultCommissionType"><option *ngFor="let type of lookups.commissionTypes" [value]="type">{{ displayValue(type) }}</option></select></label>
+                <label class="amenity-field"><span>{{ t('sourceChannels.defaultCommissionValue', 'Default Commission Value') }}</span><input class="amenity-input" type="number" min="0" step="0.01" name="defaultCommissionValue" [(ngModel)]="draft.defaultCommissionValue" /><small *ngIf="fieldError('defaultCommissionValue')">{{ fieldError('defaultCommissionValue') }}</small></label>
+                <label class="amenity-field"><span>{{ t('common.displayOrder', 'Display Order') }}</span><input class="amenity-input" type="number" min="0" name="displayOrder" [(ngModel)]="draft.displayOrder" /></label>
+                <label class="amenity-field"><span>{{ t('common.status', 'Status') }} <b>*</b></span><select class="amenity-select" required name="status" [(ngModel)]="draft.status"><option *ngFor="let item of lookups.statuses" [value]="item">{{ displayValue(item) }}</option></select></label>
+                <label class="amenity-field span-2"><span>{{ t('sourceChannels.externalSourceCode', 'External Source Code') }}</span><input class="amenity-input" name="externalSourceCode" [(ngModel)]="draft.externalSourceCode" /></label>
               </section>
               <p class="amenity-error" *ngIf="saveError">{{ saveError }}</p>
               <footer class="amenity-modal-actions">
-                <button class="amenity-cancel-button" type="button" (click)="closeDialog(!!formRef.dirty)">Cancel</button>
-                <button class="amenity-primary-button" type="submit">Save</button>
+                <button class="amenity-cancel-button" type="button" (click)="closeDialog(!!formRef.dirty)">{{ t('common.cancel', 'Cancel') }}</button>
+                <button class="amenity-primary-button" type="submit">{{ t('common.save', 'Save') }}</button>
               </footer>
             </form>
           </section>
@@ -113,6 +114,7 @@ export class BookingSourcePageComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly unsavedChanges = inject(SourceChannelUnsavedChangesService);
+  private readonly translations = inject(TranslationService);
 
   rows: BookingSource[] = [];
   lookups: SourceChannelLookups = { sourceTypes: [], agentTypes: [], commissionTypes: [], statuses: ['Active', 'Inactive'], hotels: [] };
@@ -139,7 +141,7 @@ export class BookingSourcePageComponent implements OnInit, OnDestroy {
         this.load();
       },
       error: () => {
-        this.error = 'Unable to load lookup values.';
+        this.error = this.t('master.lookupLoadError', 'Unable to load lookup values.');
         this.load();
       },
     });
@@ -162,7 +164,7 @@ export class BookingSourcePageComponent implements OnInit, OnDestroy {
         this.loading = false;
       },
       error: () => {
-        this.error = 'Unable to load booking sources.';
+        this.error = this.t('sourceChannels.loadBookingSourcesError', 'Unable to load booking sources.');
         this.loading = false;
       },
     });
@@ -195,7 +197,7 @@ export class BookingSourcePageComponent implements OnInit, OnDestroy {
   }
 
   closeDialog(checkDirty = false) {
-    if (checkDirty && this.hasUnsavedChanges() && !confirm('Discard unsaved changes?')) return;
+    if (checkDirty && this.hasUnsavedChanges() && !confirm(this.t('common.discardUnsavedChanges', 'Discard unsaved changes?'))) return;
     this.dialogOpen = false;
     this.dialogDirty = false;
     this.syncUnsavedState();
@@ -226,10 +228,10 @@ export class BookingSourcePageComponent implements OnInit, OnDestroy {
   }
 
   remove(row: BookingSource) {
-    if (!confirm(`Delete booking source ${row.bookingSourceCode}?`)) return;
+    if (!confirm(this.t('sourceChannels.deleteBookingSourceConfirm', 'Delete booking source {code}?', { code: row.bookingSourceCode }))) return;
     this.service.deleteBookingSource(row.id).subscribe({
       next: () => this.load(),
-      error: () => (this.error = 'Unable to delete booking source.'),
+      error: () => (this.error = this.t('sourceChannels.deleteBookingSourceError', 'Unable to delete booking source.')),
     });
   }
 
@@ -246,8 +248,21 @@ export class BookingSourcePageComponent implements OnInit, OnDestroy {
     this.syncUnsavedState();
   }
 
+  yesNo(value: boolean) {
+    return value ? this.t('common.yes', 'Yes') : this.t('common.no', 'No');
+  }
+
+  displayValue(value: string | null | undefined) {
+    if (!value) return '-';
+    return this.t(`master.value.${this.valueKey(value)}`, value);
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
+  }
+
   private applyError(error: HttpErrorResponse) {
-    this.saveError = error.error?.message ?? 'Unable to save booking source.';
+    this.saveError = error.error?.message ?? this.t('sourceChannels.saveBookingSourceError', 'Unable to save booking source.');
     this.fieldErrors = error.error?.errors ?? {};
     this.markDialogDirty();
   }
@@ -297,5 +312,12 @@ export class BookingSourcePageComponent implements OnInit, OnDestroy {
       displayOrder: 0,
       status: 'Active',
     };
+  }
+
+  private valueKey(value: string) {
+    return String(value)
+      .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+      .replace(/[\s_/]+/g, '-')
+      .toLowerCase();
   }
 }

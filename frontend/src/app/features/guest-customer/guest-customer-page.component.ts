@@ -19,6 +19,7 @@ import type {
   UpsertGuestTypeRequest,
 } from '../../core/models/guest-customer.model';
 import { GuestCustomerService } from '../../core/services/guest-customer.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
@@ -44,26 +45,26 @@ type GuestCustomerRow = CustomerType | GuestType | GuestCategory | DocumentType 
 
         @if (kind === 'corporate-customers') {
           <label class="amenity-toolbar-field">
-            <span>Company Name</span>
+            <span>{{ t('guestCustomer.companyName', 'Company Name') }}</span>
             <input class="amenity-input" [(ngModel)]="companyName" />
           </label>
           <label class="amenity-toolbar-field">
-            <span>Corporate Code</span>
+            <span>{{ t('guestCustomer.corporateCode', 'Corporate Code') }}</span>
             <input class="amenity-input" [(ngModel)]="corporateCode" />
           </label>
           <label class="amenity-toolbar-field">
-            <span>Contract Rate Plan</span>
+            <span>{{ t('guestCustomer.contractRatePlan', 'Contract Rate Plan') }}</span>
             <select [(ngModel)]="contractRatePlanId">
-              <option value="">All Rate Plans</option>
+              <option value="">{{ t('master.allRatePlans', 'All Rate Plans') }}</option>
               @for (ratePlan of filteredRatePlans(hotelId); track ratePlan.id) {
                 <option [value]="ratePlan.id">{{ ratePlan.name }}</option>
               }
             </select>
           </label>
           <label class="amenity-toolbar-field">
-            <span>Hotel</span>
+            <span>{{ t('master.hotel', 'Hotel') }}</span>
             <select [(ngModel)]="hotelId" (ngModelChange)="contractRatePlanId = ''">
-              <option value="">All Hotels</option>
+              <option value="">{{ t('master.allHotels', 'All Hotels') }}</option>
               @for (hotel of hotels; track hotel.id) {
                 <option [value]="hotel.id">{{ hotel.name }}</option>
               }
@@ -72,29 +73,29 @@ type GuestCustomerRow = CustomerType | GuestType | GuestCategory | DocumentType 
         }
 
         <label class="amenity-toolbar-field">
-          <span>Status</span>
+          <span>{{ t('common.status', 'Status') }}</span>
           <select [(ngModel)]="status">
-            <option value="">All Status</option>
-            <option value="Active">Active</option>
-            <option value="Inactive">Inactive</option>
+            <option value="">{{ t('master.allStatus', 'All Status') }}</option>
+            <option value="Active">{{ displayValue('Active') }}</option>
+            <option value="Inactive">{{ displayValue('Inactive') }}</option>
             @if (kind === 'corporate-customers') {
-              <option value="Blocked">Blocked</option>
+              <option value="Blocked">{{ displayValue('Blocked') }}</option>
             }
           </select>
         </label>
 
         <section class="toolbar-actions">
-          <button class="amenity-primary-button" type="button" (click)="load()">Search</button>
-          <button class="amenity-primary-button" type="button" (click)="openDialog()">Add {{ addLabel() }}</button>
+          <button class="amenity-primary-button" type="button" (click)="load()">{{ t('common.search', 'Search') }}</button>
+          <button class="amenity-primary-button" type="button" (click)="openDialog()">{{ addButtonLabel() }}</button>
         </section>
       </header>
 
       @if (loading) {
-        <section class="amenity-loading"><span class="amenity-spinner" aria-label="Loading"></span></section>
+        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="t('common.loading', 'Loading')"></span></section>
       } @else if (error) {
-        <app-amenity-empty-state title="Unable to load records" [message]="error" />
+        <app-amenity-empty-state [title]="t('master.unableToLoadRecords', 'Unable to load records')" [message]="error" />
       } @else if (rows.length === 0) {
-        <app-amenity-empty-state [title]="'No ' + addLabel().toLowerCase() + ' records found'" message="Add a record or adjust the filters." />
+        <app-amenity-empty-state [title]="emptyTitle()" [message]="t('master.emptyMessage', 'Add a record or adjust the filters.')" />
       } @else {
         <section class="amenity-table-wrap">
           <section class="amenity-table-scroll guest-table-scroll">
@@ -102,19 +103,19 @@ type GuestCustomerRow = CustomerType | GuestType | GuestCategory | DocumentType 
               <thead>
                 @switch (kind) {
                   @case ('customer-types') {
-                    <tr><th>Customer Type Code</th><th>Customer Type Name</th><th>Description</th><th>Display Order</th><th>Status</th><th>Actions</th></tr>
+                    <tr><th>{{ t('guestCustomer.customerTypeCode', 'Customer Type Code') }}</th><th>{{ t('guestCustomer.customerTypeName', 'Customer Type Name') }}</th><th>{{ t('common.description', 'Description') }}</th><th>{{ t('common.displayOrder', 'Display Order') }}</th><th>{{ t('common.status', 'Status') }}</th><th>{{ t('common.actions', 'Actions') }}</th></tr>
                   }
                   @case ('guest-types') {
-                    <tr><th>Guest Type Code</th><th>Guest Type Name</th><th>Display Order</th><th>Status</th><th>Actions</th></tr>
+                    <tr><th>{{ t('guestCustomer.guestTypeCode', 'Guest Type Code') }}</th><th>{{ t('guestCustomer.guestTypeName', 'Guest Type Name') }}</th><th>{{ t('common.displayOrder', 'Display Order') }}</th><th>{{ t('common.status', 'Status') }}</th><th>{{ t('common.actions', 'Actions') }}</th></tr>
                   }
                   @case ('guest-categories') {
-                    <tr><th>Guest Category Code</th><th>Guest Category Name</th><th>Display Order</th><th>Status</th><th>Actions</th></tr>
+                    <tr><th>{{ t('guestCustomer.guestCategoryCode', 'Guest Category Code') }}</th><th>{{ t('guestCustomer.guestCategoryName', 'Guest Category Name') }}</th><th>{{ t('common.displayOrder', 'Display Order') }}</th><th>{{ t('common.status', 'Status') }}</th><th>{{ t('common.actions', 'Actions') }}</th></tr>
                   }
                   @case ('document-types') {
-                    <tr><th>Document Type Code</th><th>Document Type Name</th><th>Country</th><th>Mandatory</th><th>Status</th><th>Actions</th></tr>
+                    <tr><th>{{ t('guestCustomer.documentTypeCode', 'Document Type Code') }}</th><th>{{ t('guestCustomer.documentTypeName', 'Document Type Name') }}</th><th>{{ t('guestCustomer.country', 'Country') }}</th><th>{{ t('guestCustomer.mandatory', 'Mandatory') }}</th><th>{{ t('common.status', 'Status') }}</th><th>{{ t('common.actions', 'Actions') }}</th></tr>
                   }
                   @case ('corporate-customers') {
-                    <tr><th>Corporate Code</th><th>Company Name</th><th>Contact Person</th><th>Contact Phone</th><th>Contact Email</th><th>Credit Limit</th><th>Payment Terms Days</th><th>Contract Rate Plan</th><th>Status</th><th>Actions</th></tr>
+                    <tr><th>{{ t('guestCustomer.corporateCode', 'Corporate Code') }}</th><th>{{ t('guestCustomer.companyName', 'Company Name') }}</th><th>{{ t('guestCustomer.contactPerson', 'Contact Person') }}</th><th>{{ t('guestCustomer.contactPhone', 'Contact Phone') }}</th><th>{{ t('guestCustomer.contactEmail', 'Contact Email') }}</th><th>{{ t('guestCustomer.creditLimit', 'Credit Limit') }}</th><th>{{ t('guestCustomer.paymentTermsDays', 'Payment Terms Days') }}</th><th>{{ t('guestCustomer.contractRatePlan', 'Contract Rate Plan') }}</th><th>{{ t('common.status', 'Status') }}</th><th>{{ t('common.actions', 'Actions') }}</th></tr>
                   }
                 }
               </thead>
@@ -122,19 +123,19 @@ type GuestCustomerRow = CustomerType | GuestType | GuestCategory | DocumentType 
                 @for (row of rows; track rowId(row)) {
                   @switch (kind) {
                     @case ('customer-types') {
-                      <tr><td>{{ asCustomerType(row).customerTypeCode }}</td><td>{{ asCustomerType(row).customerTypeName }}</td><td>{{ asCustomerType(row).description || '-' }}</td><td>{{ asCustomerType(row).displayOrder }}</td><td>{{ asCustomerType(row).status }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">Edit</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">Delete</button></td></tr>
+                      <tr><td>{{ asCustomerType(row).customerTypeCode }}</td><td>{{ asCustomerType(row).customerTypeName }}</td><td>{{ asCustomerType(row).description || '-' }}</td><td>{{ asCustomerType(row).displayOrder }}</td><td>{{ displayValue(asCustomerType(row).status) }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">{{ t('common.edit', 'Edit') }}</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">{{ t('common.delete', 'Delete') }}</button></td></tr>
                     }
                     @case ('guest-types') {
-                      <tr><td>{{ asGuestType(row).guestTypeCode }}</td><td>{{ asGuestType(row).guestTypeName }}</td><td>{{ asGuestType(row).displayOrder }}</td><td>{{ asGuestType(row).status }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">Edit</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">Delete</button></td></tr>
+                      <tr><td>{{ asGuestType(row).guestTypeCode }}</td><td>{{ asGuestType(row).guestTypeName }}</td><td>{{ asGuestType(row).displayOrder }}</td><td>{{ displayValue(asGuestType(row).status) }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">{{ t('common.edit', 'Edit') }}</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">{{ t('common.delete', 'Delete') }}</button></td></tr>
                     }
                     @case ('guest-categories') {
-                      <tr><td>{{ asGuestCategory(row).guestCategoryCode }}</td><td>{{ asGuestCategory(row).guestCategoryName }}</td><td>{{ asGuestCategory(row).displayOrder }}</td><td>{{ asGuestCategory(row).status }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">Edit</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">Delete</button></td></tr>
+                      <tr><td>{{ asGuestCategory(row).guestCategoryCode }}</td><td>{{ asGuestCategory(row).guestCategoryName }}</td><td>{{ asGuestCategory(row).displayOrder }}</td><td>{{ displayValue(asGuestCategory(row).status) }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">{{ t('common.edit', 'Edit') }}</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">{{ t('common.delete', 'Delete') }}</button></td></tr>
                     }
                     @case ('document-types') {
-                      <tr><td>{{ asDocumentType(row).documentTypeCode }}</td><td>{{ asDocumentType(row).documentTypeName }}</td><td>{{ asDocumentType(row).country || '-' }}</td><td>{{ yesNo(asDocumentType(row).isMandatory) }}</td><td>{{ asDocumentType(row).status }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">Edit</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">Delete</button></td></tr>
+                      <tr><td>{{ asDocumentType(row).documentTypeCode }}</td><td>{{ asDocumentType(row).documentTypeName }}</td><td>{{ asDocumentType(row).country || '-' }}</td><td>{{ yesNo(asDocumentType(row).isMandatory) }}</td><td>{{ displayValue(asDocumentType(row).status) }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">{{ t('common.edit', 'Edit') }}</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">{{ t('common.delete', 'Delete') }}</button></td></tr>
                     }
                     @case ('corporate-customers') {
-                      <tr><td>{{ asCorporate(row).corporateCode }}</td><td>{{ asCorporate(row).companyName }}</td><td>{{ asCorporate(row).contactPersonName || '-' }}</td><td>{{ asCorporate(row).contactPhone || '-' }}</td><td>{{ asCorporate(row).contactEmail || '-' }}</td><td>{{ money(asCorporate(row).creditLimit) }}</td><td>{{ asCorporate(row).paymentTermsDays ?? '-' }}</td><td>{{ asCorporate(row).contractRatePlanName || '-' }}</td><td>{{ asCorporate(row).status }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">Edit</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">Delete</button></td></tr>
+                      <tr><td>{{ asCorporate(row).corporateCode }}</td><td>{{ asCorporate(row).companyName }}</td><td>{{ asCorporate(row).contactPersonName || '-' }}</td><td>{{ asCorporate(row).contactPhone || '-' }}</td><td>{{ asCorporate(row).contactEmail || '-' }}</td><td>{{ money(asCorporate(row).creditLimit) }}</td><td>{{ asCorporate(row).paymentTermsDays ?? '-' }}</td><td>{{ asCorporate(row).contractRatePlanName || '-' }}</td><td>{{ displayValue(asCorporate(row).status) }}</td><td class="amenity-actions"><button class="amenity-row-action" type="button" (click)="edit(row)">{{ t('common.edit', 'Edit') }}</button><button class="amenity-row-action warn" type="button" (click)="remove(row)">{{ t('common.delete', 'Delete') }}</button></td></tr>
                     }
                   }
                 }
@@ -148,59 +149,59 @@ type GuestCustomerRow = CustomerType | GuestType | GuestCategory | DocumentType 
       @if (dialogOpen) {
         <section class="amenity-modal-backdrop" role="presentation" (click)="closeDialog(true)">
           <section class="amenity-modal guest-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
-            <h3 class="amenity-modal-title">{{ editingRow ? 'Edit ' : 'Add ' }}{{ addLabel() }}</h3>
+            <h3 class="amenity-modal-title">{{ dialogTitle() }}</h3>
             <form class="amenity-dialog-form" #formRef="ngForm" (ngSubmit)="save()">
               <section class="amenity-modal-body guest-form-grid">
                 @switch (kind) {
                   @case ('customer-types') {
-                    <label class="amenity-field"><span>Customer Type Code <b>*</b></span><input class="amenity-input" required name="customerTypeCode" [(ngModel)]="draft.customerTypeCode" /></label>
-                    <label class="amenity-field"><span>Customer Type Name <b>*</b></span><input class="amenity-input" required name="customerTypeName" [(ngModel)]="draft.customerTypeName" /></label>
+                    <label class="amenity-field"><span>{{ t('guestCustomer.customerTypeCode', 'Customer Type Code') }} <b>*</b></span><input class="amenity-input" required name="customerTypeCode" [(ngModel)]="draft.customerTypeCode" /></label>
+                    <label class="amenity-field"><span>{{ t('guestCustomer.customerTypeName', 'Customer Type Name') }} <b>*</b></span><input class="amenity-input" required name="customerTypeName" [(ngModel)]="draft.customerTypeName" /></label>
                     <ng-container *ngTemplateOutlet="descriptionField"></ng-container>
                     <ng-container *ngTemplateOutlet="displayOrderField"></ng-container>
                     <ng-container *ngTemplateOutlet="statusField"></ng-container>
                   }
                   @case ('guest-types') {
-                    <label class="amenity-field"><span>Guest Type Code <b>*</b></span><input class="amenity-input" required name="guestTypeCode" [(ngModel)]="draft.guestTypeCode" /></label>
-                    <label class="amenity-field"><span>Guest Type Name <b>*</b></span><input class="amenity-input" required name="guestTypeName" [(ngModel)]="draft.guestTypeName" /></label>
+                    <label class="amenity-field"><span>{{ t('guestCustomer.guestTypeCode', 'Guest Type Code') }} <b>*</b></span><input class="amenity-input" required name="guestTypeCode" [(ngModel)]="draft.guestTypeCode" /></label>
+                    <label class="amenity-field"><span>{{ t('guestCustomer.guestTypeName', 'Guest Type Name') }} <b>*</b></span><input class="amenity-input" required name="guestTypeName" [(ngModel)]="draft.guestTypeName" /></label>
                     <ng-container *ngTemplateOutlet="descriptionField"></ng-container>
                     <ng-container *ngTemplateOutlet="displayOrderField"></ng-container>
                     <ng-container *ngTemplateOutlet="statusField"></ng-container>
                   }
                   @case ('guest-categories') {
-                    <label class="amenity-field"><span>Guest Category Code <b>*</b></span><input class="amenity-input" required name="guestCategoryCode" [(ngModel)]="draft.guestCategoryCode" /></label>
-                    <label class="amenity-field"><span>Guest Category Name <b>*</b></span><input class="amenity-input" required name="guestCategoryName" [(ngModel)]="draft.guestCategoryName" /></label>
+                    <label class="amenity-field"><span>{{ t('guestCustomer.guestCategoryCode', 'Guest Category Code') }} <b>*</b></span><input class="amenity-input" required name="guestCategoryCode" [(ngModel)]="draft.guestCategoryCode" /></label>
+                    <label class="amenity-field"><span>{{ t('guestCustomer.guestCategoryName', 'Guest Category Name') }} <b>*</b></span><input class="amenity-input" required name="guestCategoryName" [(ngModel)]="draft.guestCategoryName" /></label>
                     <ng-container *ngTemplateOutlet="descriptionField"></ng-container>
                     <ng-container *ngTemplateOutlet="displayOrderField"></ng-container>
                     <ng-container *ngTemplateOutlet="statusField"></ng-container>
                   }
                   @case ('document-types') {
-                    <label class="amenity-field"><span>Document Type Code <b>*</b></span><input class="amenity-input" required name="documentTypeCode" [(ngModel)]="draft.documentTypeCode" /></label>
-                    <label class="amenity-field"><span>Document Type Name <b>*</b></span><input class="amenity-input" required name="documentTypeName" [(ngModel)]="draft.documentTypeName" /></label>
-                    <label class="amenity-field"><span>Country</span><input class="amenity-input" name="country" [(ngModel)]="draft.country" /></label>
-                    <label class="amenity-field checkbox-field"><span>Is Mandatory</span><input type="checkbox" name="isMandatory" [(ngModel)]="draft.isMandatory" /></label>
+                    <label class="amenity-field"><span>{{ t('guestCustomer.documentTypeCode', 'Document Type Code') }} <b>*</b></span><input class="amenity-input" required name="documentTypeCode" [(ngModel)]="draft.documentTypeCode" /></label>
+                    <label class="amenity-field"><span>{{ t('guestCustomer.documentTypeName', 'Document Type Name') }} <b>*</b></span><input class="amenity-input" required name="documentTypeName" [(ngModel)]="draft.documentTypeName" /></label>
+                    <label class="amenity-field"><span>{{ t('guestCustomer.country', 'Country') }}</span><input class="amenity-input" name="country" [(ngModel)]="draft.country" /></label>
+                    <label class="amenity-field checkbox-field"><span>{{ t('guestCustomer.isMandatory', 'Is Mandatory') }}</span><input type="checkbox" name="isMandatory" [(ngModel)]="draft.isMandatory" /></label>
                     <ng-container *ngTemplateOutlet="displayOrderField"></ng-container>
                     <ng-container *ngTemplateOutlet="statusField"></ng-container>
                   }
                   @case ('corporate-customers') {
-                    <label class="amenity-field"><span>Hotel <b>*</b></span><select class="amenity-select" required name="hotelId" [(ngModel)]="draft.hotelId" (ngModelChange)="draft.contractRatePlanId = ''"><option value="">Select Hotel</option><option *ngFor="let hotel of hotels" [value]="hotel.id">{{ hotel.name }}</option></select></label>
-                    <label class="amenity-field"><span>Corporate Code <b>*</b></span><input class="amenity-input" required name="corporateCode" [(ngModel)]="draft.corporateCode" /></label>
-                    <label class="amenity-field"><span>Company Name <b>*</b></span><input class="amenity-input" required name="companyName" [(ngModel)]="draft.companyName" /></label>
-                    <label class="amenity-field"><span>Contact Person Name <b>*</b></span><input class="amenity-input" required name="contactPersonName" [(ngModel)]="draft.contactPersonName" /></label>
-                    <label class="amenity-field"><span>Contact Email <b>*</b></span><input class="amenity-input" required type="email" name="contactEmail" [(ngModel)]="draft.contactEmail" /></label>
-                    <label class="amenity-field"><span>Contact Phone <b>*</b></span><input class="amenity-input" required name="contactPhone" [(ngModel)]="draft.contactPhone" /></label>
-                    <label class="amenity-field span-2"><span>Billing Address</span><textarea class="amenity-input" name="billingAddress" [(ngModel)]="draft.billingAddress"></textarea></label>
-                    <label class="amenity-field"><span>Tax Registration Number</span><input class="amenity-input" name="taxRegistrationNumber" [(ngModel)]="draft.taxRegistrationNumber" /></label>
-                    <label class="amenity-field"><span>Credit Limit</span><input class="amenity-input" type="number" min="0" step="0.01" name="creditLimit" [(ngModel)]="draft.creditLimit" /></label>
-                    <label class="amenity-field"><span>Payment Terms Days</span><input class="amenity-input" type="number" min="0" name="paymentTermsDays" [(ngModel)]="draft.paymentTermsDays" /></label>
-                    <label class="amenity-field"><span>Contract Rate Plan</span><select class="amenity-select" name="contractRatePlanId" [(ngModel)]="draft.contractRatePlanId"><option value="">Select Rate Plan</option><option *ngFor="let ratePlan of filteredRatePlans(draft.hotelId)" [value]="ratePlan.id">{{ ratePlan.name }}</option></select></label>
-                    <label class="amenity-field"><span>Status <b>*</b></span><select class="amenity-select" required name="corporateStatus" [(ngModel)]="draft.status"><option>Active</option><option>Inactive</option><option>Blocked</option></select></label>
-                    <label class="amenity-field span-2"><span>Remarks</span><textarea class="amenity-input" name="remarks" [(ngModel)]="draft.remarks"></textarea></label>
+                    <label class="amenity-field"><span>{{ t('master.hotel', 'Hotel') }} <b>*</b></span><select class="amenity-select" required name="hotelId" [(ngModel)]="draft.hotelId" (ngModelChange)="draft.contractRatePlanId = ''"><option value="">{{ t('master.selectHotel', 'Select Hotel') }}</option><option *ngFor="let hotel of hotels" [value]="hotel.id">{{ hotel.name }}</option></select></label>
+                    <label class="amenity-field"><span>{{ t('guestCustomer.corporateCode', 'Corporate Code') }} <b>*</b></span><input class="amenity-input" required name="corporateCode" [(ngModel)]="draft.corporateCode" /></label>
+                    <label class="amenity-field"><span>{{ t('guestCustomer.companyName', 'Company Name') }} <b>*</b></span><input class="amenity-input" required name="companyName" [(ngModel)]="draft.companyName" /></label>
+                    <label class="amenity-field"><span>{{ t('guestCustomer.contactPersonName', 'Contact Person Name') }} <b>*</b></span><input class="amenity-input" required name="contactPersonName" [(ngModel)]="draft.contactPersonName" /></label>
+                    <label class="amenity-field"><span>{{ t('guestCustomer.contactEmail', 'Contact Email') }} <b>*</b></span><input class="amenity-input" required type="email" name="contactEmail" [(ngModel)]="draft.contactEmail" /></label>
+                    <label class="amenity-field"><span>{{ t('guestCustomer.contactPhone', 'Contact Phone') }} <b>*</b></span><input class="amenity-input" required name="contactPhone" [(ngModel)]="draft.contactPhone" /></label>
+                    <label class="amenity-field span-2"><span>{{ t('guestCustomer.billingAddress', 'Billing Address') }}</span><textarea class="amenity-input" name="billingAddress" [(ngModel)]="draft.billingAddress"></textarea></label>
+                    <label class="amenity-field"><span>{{ t('guestCustomer.taxRegistrationNumber', 'Tax Registration Number') }}</span><input class="amenity-input" name="taxRegistrationNumber" [(ngModel)]="draft.taxRegistrationNumber" /></label>
+                    <label class="amenity-field"><span>{{ t('guestCustomer.creditLimit', 'Credit Limit') }}</span><input class="amenity-input" type="number" min="0" step="0.01" name="creditLimit" [(ngModel)]="draft.creditLimit" /></label>
+                    <label class="amenity-field"><span>{{ t('guestCustomer.paymentTermsDays', 'Payment Terms Days') }}</span><input class="amenity-input" type="number" min="0" name="paymentTermsDays" [(ngModel)]="draft.paymentTermsDays" /></label>
+                    <label class="amenity-field"><span>{{ t('guestCustomer.contractRatePlan', 'Contract Rate Plan') }}</span><select class="amenity-select" name="contractRatePlanId" [(ngModel)]="draft.contractRatePlanId"><option value="">{{ t('master.selectRatePlan', 'Select Rate Plan') }}</option><option *ngFor="let ratePlan of filteredRatePlans(draft.hotelId)" [value]="ratePlan.id">{{ ratePlan.name }}</option></select></label>
+                    <label class="amenity-field"><span>{{ t('common.status', 'Status') }} <b>*</b></span><select class="amenity-select" required name="corporateStatus" [(ngModel)]="draft.status"><option value="Active">{{ displayValue('Active') }}</option><option value="Inactive">{{ displayValue('Inactive') }}</option><option value="Blocked">{{ displayValue('Blocked') }}</option></select></label>
+                    <label class="amenity-field span-2"><span>{{ t('master.remarks', 'Remarks') }}</span><textarea class="amenity-input" name="remarks" [(ngModel)]="draft.remarks"></textarea></label>
                   }
                 }
               </section>
               <footer class="amenity-modal-actions">
-                <button class="amenity-cancel-button" type="button" (click)="closeDialog(!!formRef.dirty)">Cancel</button>
-                <button class="amenity-primary-button" type="submit">Save</button>
+                <button class="amenity-cancel-button" type="button" (click)="closeDialog(!!formRef.dirty)">{{ t('common.cancel', 'Cancel') }}</button>
+                <button class="amenity-primary-button" type="submit">{{ t('common.save', 'Save') }}</button>
               </footer>
             </form>
           </section>
@@ -208,13 +209,13 @@ type GuestCustomerRow = CustomerType | GuestType | GuestCategory | DocumentType 
       }
 
       <ng-template #descriptionField>
-        <label class="amenity-field span-2"><span>Description</span><textarea class="amenity-input" name="description" [(ngModel)]="draft.description"></textarea></label>
+        <label class="amenity-field span-2"><span>{{ t('common.description', 'Description') }}</span><textarea class="amenity-input" name="description" [(ngModel)]="draft.description"></textarea></label>
       </ng-template>
       <ng-template #displayOrderField>
-        <label class="amenity-field"><span>Display Order</span><input class="amenity-input" type="number" min="0" name="displayOrder" [(ngModel)]="draft.displayOrder" /></label>
+        <label class="amenity-field"><span>{{ t('common.displayOrder', 'Display Order') }}</span><input class="amenity-input" type="number" min="0" name="displayOrder" [(ngModel)]="draft.displayOrder" /></label>
       </ng-template>
       <ng-template #statusField>
-        <label class="amenity-field"><span>Status <b>*</b></span><select class="amenity-select" required name="status" [(ngModel)]="draft.status"><option>Active</option><option>Inactive</option></select></label>
+        <label class="amenity-field"><span>{{ t('common.status', 'Status') }} <b>*</b></span><select class="amenity-select" required name="status" [(ngModel)]="draft.status"><option value="Active">{{ displayValue('Active') }}</option><option value="Inactive">{{ displayValue('Inactive') }}</option></select></label>
       </ng-template>
     </section>
   `,
@@ -260,6 +261,7 @@ export class GuestCustomerPageComponent implements OnInit {
   private readonly api = inject(GuestCustomerService);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translations = inject(TranslationService);
 
   kind: GuestCustomerPageKind = 'customer-types';
   rows: GuestCustomerRow[] = [];
@@ -299,7 +301,7 @@ export class GuestCustomerPageComponent implements OnInit {
         this.loading = false;
       },
       error: () => {
-        this.error = 'Could not load guest and customer records.';
+        this.error = this.t('guestCustomer.loadError', 'Could not load guest and customer records.');
         this.loading = false;
       },
     });
@@ -340,7 +342,7 @@ export class GuestCustomerPageComponent implements OnInit {
   }
 
   closeDialog(dirty = false) {
-    if (dirty && !window.confirm('Discard unsaved changes?')) return;
+    if (dirty && !window.confirm(this.t('common.discardUnsavedChanges', 'Discard unsaved changes?'))) return;
     this.dialogOpen = false;
     this.editingRow = null;
     this.draft = {};
@@ -353,15 +355,15 @@ export class GuestCustomerPageComponent implements OnInit {
         this.closeDialog(false);
         this.load();
       },
-      error: (error: { error?: { message?: string } }) => window.alert(error.error?.message ?? 'Save failed. Please verify required fields.'),
+      error: (error: { error?: { message?: string } }) => window.alert(error.error?.message ?? this.t('common.saveFailedVerifyFields', 'Save failed. Please verify required fields.')),
     });
   }
 
   remove(row: GuestCustomerRow) {
-    if (!window.confirm(`Delete ${this.rowName(row)}?`)) return;
+    if (!window.confirm(this.t('common.deleteConfirm', 'Delete {name}?', { name: this.rowName(row) }))) return;
     this.deleteRequest(row).subscribe({
       next: () => this.load(),
-      error: (error: { error?: { message?: string } }) => window.alert(error.error?.message ?? 'Delete failed.'),
+      error: (error: { error?: { message?: string } }) => window.alert(error.error?.message ?? this.t('common.deleteFailed', 'Delete failed.')),
     });
   }
 
@@ -370,22 +372,38 @@ export class GuestCustomerPageComponent implements OnInit {
   }
 
   searchPlaceholder() {
-    return this.kind === 'corporate-customers' ? 'Search corporate customers' : `Search ${this.addLabel().toLowerCase()}`;
+    return this.kind === 'corporate-customers'
+      ? this.t('guestCustomer.searchCorporateCustomers', 'Search corporate customers')
+      : this.t('master.searchEntity', 'Search {name}', { name: this.addLabel() });
   }
 
   addLabel() {
     switch (this.kind) {
       case 'customer-types':
-        return 'Customer Type';
+        return this.t('guestCustomer.customerType', 'Customer Type');
       case 'guest-types':
-        return 'Guest Type';
+        return this.t('guestCustomer.guestType', 'Guest Type');
       case 'guest-categories':
-        return 'Guest Category';
+        return this.t('guestCustomer.guestCategory', 'Guest Category');
       case 'document-types':
-        return 'Document Type';
+        return this.t('guestCustomer.documentType', 'Document Type');
       case 'corporate-customers':
-        return 'Corporate Customer';
+        return this.t('guestCustomer.corporateCustomer', 'Corporate Customer');
     }
+  }
+
+  addButtonLabel() {
+    return this.t('common.addEntity', 'Add {name}', { name: this.addLabel() });
+  }
+
+  dialogTitle() {
+    return this.editingRow
+      ? this.t('common.editEntity', 'Edit {name}', { name: this.addLabel() })
+      : this.t('common.addEntity', 'Add {name}', { name: this.addLabel() });
+  }
+
+  emptyTitle() {
+    return this.t('master.emptyTitle', 'No {name} records found', { name: this.addLabel() });
   }
 
   rowId(row: GuestCustomerRow) {
@@ -408,7 +426,17 @@ export class GuestCustomerPageComponent implements OnInit {
   }
 
   yesNo(value: boolean) {
-    return value ? 'Yes' : 'No';
+    return value ? this.t('common.yes', 'Yes') : this.t('common.no', 'No');
+  }
+
+  displayValue(value: string | null | undefined) {
+    if (!value) return '-';
+    const key = `master.value.${this.valueKey(value)}`;
+    return this.t(key, value);
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 
   money(value?: number | null) {
@@ -557,5 +585,12 @@ export class GuestCustomerPageComponent implements OnInit {
     this.rows = [];
     this.hotels = [];
     this.ratePlans = [];
+  }
+
+  private valueKey(value: string) {
+    return String(value)
+      .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+      .replace(/[\s_/]+/g, '-')
+      .toLowerCase();
   }
 }

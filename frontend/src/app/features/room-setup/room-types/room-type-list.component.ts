@@ -6,6 +6,8 @@ import type { HotelPropertyListItem } from '../../../core/models/hotel-property.
 import type { RoomTypeMaster, UpsertRoomTypeMasterRequest } from '../../../core/models/room-setup.model';
 import { HotelPropertyService } from '../../../core/services/hotel-property.service';
 import { RoomApiService } from '../../../core/services/room-api.service';
+import { TranslationService } from '../../../core/services/translation.service';
+import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { AmenityEmptyStateComponent } from '../../amenities-master/shared/amenity-empty-state.component';
 import { AmenityToastComponent, type AmenityToastType } from '../../amenities-master/shared/amenity-toast.component';
 
@@ -22,7 +24,7 @@ interface RoomTypeDraft extends UpsertRoomTypeMasterRequest {
 @Component({
   selector: 'app-room-type-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityToastComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityToastComponent, TranslatePipe],
   styleUrl: './room-type-list.component.css',
   template: `
     <section class="amenity-panel room-type-list-panel">
@@ -32,30 +34,30 @@ interface RoomTypeDraft extends UpsertRoomTypeMasterRequest {
             class="amenity-input"
             type="search"
             [ngModel]="search()"
-            placeholder="Search by Hotel / Room Type"
+            [placeholder]="'roomType.searchPlaceholder' | t"
             (ngModelChange)="search.set($event)"
           />
         </label>
         <label class="amenity-toolbar-field">
-          <span>Hotel</span>
+          <span>{{ 'roomType.hotel' | t }}</span>
           <select [ngModel]="hotelFilter()" (ngModelChange)="changeHotelFilter($event)">
-            <option value="">All Hotels</option>
+            <option value="">{{ 'roomType.allHotels' | t }}</option>
             @for (hotel of hotels(); track hotel.hotelId) {
               <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
             }
           </select>
         </label>
         <label class="amenity-toolbar-field">
-          <span>Status</span>
+          <span>{{ 'common.status' | t }}</span>
           <select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)">
-            <option value="">All Status</option>
-            <option value="Active">Active</option>
-            <option value="Inactive">Inactive</option>
+            <option value="">{{ 'roomType.allStatus' | t }}</option>
+            <option value="Active">{{ 'roomType.active' | t }}</option>
+            <option value="Inactive">{{ 'roomType.inactive' | t }}</option>
           </select>
         </label>
         <section class="toolbar-actions">
-          <button class="amenity-primary-button" type="button" (click)="load()">Search</button>
-          <button class="amenity-primary-button" type="button" [disabled]="loading()" (click)="openDialog()">Add Room Type</button>
+          <button class="amenity-primary-button" type="button" (click)="load()">{{ 'common.search' | t }}</button>
+          <button class="amenity-primary-button" type="button" [disabled]="loading()" (click)="openDialog()">{{ 'roomType.add' | t }}</button>
         </section>
       </header>
 
@@ -64,27 +66,27 @@ interface RoomTypeDraft extends UpsertRoomTypeMasterRequest {
       }
 
       @if (loading()) {
-        <section class="amenity-loading"><span class="amenity-spinner" aria-label="Loading room types"></span></section>
+        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="'roomType.loading' | t"></span></section>
       } @else if (error()) {
-        <app-amenity-empty-state title="Unable to load room types" [message]="error()!" />
+        <app-amenity-empty-state [title]="'roomType.loadErrorTitle' | t" [message]="error()!" />
       } @else if (filteredRows().length === 0) {
-        <app-amenity-empty-state title="No room types found" message="Add a room type for a hotel or adjust the filters." />
+        <app-amenity-empty-state [title]="'roomType.emptyTitle' | t" [message]="'roomType.emptyMessage' | t" />
       } @else {
         <section class="amenity-table-wrap">
           <section class="amenity-table-scroll room-type-table-scroll">
             <table class="amenity-grid room-type-property-grid">
               <thead>
                 <tr>
-                  <th>Hotel Name</th>
-                  <th>Room Type Code</th>
-                  <th>Room Type Name</th>
-                  <th>Base Occupancy</th>
-                  <th>Max Occupancy</th>
-                  <th>Max Adults</th>
-                  <th>Max Children</th>
-                  <th>Base Rate</th>
-                  <th>Status</th>
-                  <th>Actions</th>
+                  <th>{{ 'roomType.hotelName' | t }}</th>
+                  <th>{{ 'roomType.code' | t }}</th>
+                  <th>{{ 'roomType.name' | t }}</th>
+                  <th>{{ 'roomType.baseOccupancy' | t }}</th>
+                  <th>{{ 'roomType.maxOccupancy' | t }}</th>
+                  <th>{{ 'roomType.maxAdults' | t }}</th>
+                  <th>{{ 'roomType.maxChildren' | t }}</th>
+                  <th>{{ 'roomType.baseRate' | t }}</th>
+                  <th>{{ 'common.status' | t }}</th>
+                  <th>{{ 'common.actions' | t }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -103,10 +105,10 @@ interface RoomTypeDraft extends UpsertRoomTypeMasterRequest {
                     <td>{{ roomType.maxAdults }}</td>
                     <td>{{ roomType.maxChildren }}</td>
                     <td>{{ formatRate(roomType.baseRate) }}</td>
-                    <td>{{ roomType.status }}</td>
+                    <td>{{ statusTranslationKey(roomType.status) | t }}</td>
                     <td class="amenity-actions">
-                      <button class="amenity-row-action" type="button" (click)="openDialog(roomType)">Edit</button>
-                      <button class="amenity-row-action warn" type="button" (click)="removeRoomType(roomType)">Delete</button>
+                      <button class="amenity-row-action" type="button" (click)="openDialog(roomType)">{{ 'common.edit' | t }}</button>
+                      <button class="amenity-row-action warn" type="button" (click)="removeRoomType(roomType)">{{ 'common.delete' | t }}</button>
                     </td>
                   </tr>
                 }
@@ -122,15 +124,15 @@ interface RoomTypeDraft extends UpsertRoomTypeMasterRequest {
             class="amenity-modal room-type-modal"
             role="dialog"
             aria-modal="true"
-            [attr.aria-label]="editingRoomType ? 'Edit Room Type' : 'Add Room Type'"
+            [attr.aria-label]="editingRoomType ? t('roomType.edit') : t('roomType.add')"
             (click)="$event.stopPropagation()"
           >
-            <h2 class="amenity-modal-title">{{ editingRoomType ? 'Edit Room Type' : 'Add Room Type' }}</h2>
+            <h2 class="amenity-modal-title">{{ editingRoomType ? t('roomType.edit') : t('roomType.add') }}</h2>
             <form class="amenity-dialog-form" #roomTypeForm="ngForm" (ngSubmit)="saveRoomType()">
               <section class="amenity-modal-body">
                 <section class="room-type-dialog-grid">
                   <label class="amenity-field">
-                    <span>Hotel <b>*</b></span>
+                    <span>{{ 'roomType.hotel' | t }} <b>*</b></span>
                     <select
                       class="amenity-select"
                       name="roomTypeHotelId"
@@ -139,60 +141,60 @@ interface RoomTypeDraft extends UpsertRoomTypeMasterRequest {
                       [(ngModel)]="roomTypeDraft.hotelId"
                       (ngModelChange)="changeDraftHotel($event)"
                     >
-                      <option value="">Select Hotel</option>
+                      <option value="">{{ 'roomType.selectHotel' | t }}</option>
                       @for (hotel of hotels(); track hotel.hotelId) {
                         <option [value]="hotel.hotelId">{{ hotel.hotelName }} ({{ hotel.hotelCode }})</option>
                       }
                     </select>
                   </label>
                   <label class="amenity-field">
-                    <span>Room Type Code <b>*</b></span>
+                    <span>{{ 'roomType.code' | t }} <b>*</b></span>
                     <input class="amenity-input" name="roomTypeCode" required maxlength="30" [(ngModel)]="roomTypeDraft.roomTypeCode" />
                   </label>
                   <label class="amenity-field">
-                    <span>Room Type Name <b>*</b></span>
+                    <span>{{ 'roomType.name' | t }} <b>*</b></span>
                     <input class="amenity-input" name="roomTypeName" required maxlength="100" [(ngModel)]="roomTypeDraft.roomTypeName" />
                   </label>
                   <label class="amenity-field span-3">
-                    <span>Description</span>
+                    <span>{{ 'common.description' | t }}</span>
                     <textarea class="amenity-input" name="description" rows="3" [(ngModel)]="roomTypeDraft.description"></textarea>
                   </label>
                   <label class="amenity-field">
-                    <span>Base Occupancy <b>*</b></span>
+                    <span>{{ 'roomType.baseOccupancy' | t }} <b>*</b></span>
                     <input class="amenity-input" type="number" min="1" name="baseOccupancy" required [(ngModel)]="roomTypeDraft.baseOccupancy" />
                   </label>
                   <label class="amenity-field">
-                    <span>Max Occupancy <b>*</b></span>
+                    <span>{{ 'roomType.maxOccupancy' | t }} <b>*</b></span>
                     <input class="amenity-input" type="number" min="1" name="maxOccupancy" required [(ngModel)]="roomTypeDraft.maxOccupancy" />
                   </label>
                   <label class="amenity-field">
-                    <span>Max Adults <b>*</b></span>
+                    <span>{{ 'roomType.maxAdults' | t }} <b>*</b></span>
                     <input class="amenity-input" type="number" min="1" name="maxAdults" required [(ngModel)]="roomTypeDraft.maxAdults" />
                   </label>
                   <label class="amenity-field">
-                    <span>Max Children <b>*</b></span>
+                    <span>{{ 'roomType.maxChildren' | t }} <b>*</b></span>
                     <input class="amenity-input" type="number" min="0" name="maxChildren" required [(ngModel)]="roomTypeDraft.maxChildren" />
                   </label>
                   <label class="amenity-field">
-                    <span>Base Rate</span>
+                    <span>{{ 'roomType.baseRate' | t }}</span>
                     <input class="amenity-input" type="number" min="0" step="0.01" name="baseRate" [(ngModel)]="roomTypeDraft.baseRate" />
                   </label>
                   <label class="amenity-field">
-                    <span>Display Order</span>
+                    <span>{{ 'common.displayOrder' | t }}</span>
                     <input class="amenity-input" type="number" min="0" name="displayOrder" [(ngModel)]="roomTypeDraft.displayOrder" />
                   </label>
                   <label class="amenity-field">
-                    <span>Status <b>*</b></span>
+                    <span>{{ 'common.status' | t }} <b>*</b></span>
                     <select class="amenity-select" name="status" required [(ngModel)]="roomTypeDraft.status">
-                      <option>Active</option>
-                      <option>Inactive</option>
+                      <option value="Active">{{ 'roomType.active' | t }}</option>
+                      <option value="Inactive">{{ 'roomType.inactive' | t }}</option>
                     </select>
                   </label>
                 </section>
               </section>
               <footer class="amenity-modal-actions">
-                <button class="amenity-cancel-button" type="button" [disabled]="saving()" (click)="closeDialog(!!roomTypeForm.dirty)">Cancel</button>
-                <button class="amenity-primary-button" type="submit" [disabled]="saving()">Save</button>
+                <button class="amenity-cancel-button" type="button" [disabled]="saving()" (click)="closeDialog(!!roomTypeForm.dirty)">{{ 'common.cancel' | t }}</button>
+                <button class="amenity-primary-button" type="submit" [disabled]="saving()">{{ 'common.save' | t }}</button>
               </footer>
             </form>
           </section>
@@ -204,6 +206,7 @@ interface RoomTypeDraft extends UpsertRoomTypeMasterRequest {
 export class RoomTypeListComponent {
   private readonly hotelsApi = inject(HotelPropertyService);
   private readonly roomApi = inject(RoomApiService);
+  private readonly translations = inject(TranslationService);
 
   readonly hotels = signal<HotelPropertyListItem[]>([]);
   readonly rows = signal<RoomTypeListRow[]>([]);
@@ -274,13 +277,13 @@ export class RoomTypeListComponent {
             this.loading.set(false);
           },
           error: () => {
-            this.error.set('Could not load room type details.');
+            this.error.set(this.t('roomType.loadDetailsError'));
             this.loading.set(false);
           },
         });
       },
       error: () => {
-        this.error.set('Could not load hotels.');
+        this.error.set(this.t('roomType.loadHotelsError'));
         this.loading.set(false);
       },
     });
@@ -322,7 +325,7 @@ export class RoomTypeListComponent {
   }
 
   closeDialog(dirty = false) {
-    if (dirty && !window.confirm('Discard unsaved room type changes?')) return;
+    if (dirty && !window.confirm(this.t('roomType.discardChangesConfirm'))) return;
     this.dialogOpen.set(false);
     this.cancelRoomTypeEdit();
   }
@@ -337,7 +340,7 @@ export class RoomTypeListComponent {
       return;
     }
 
-    const successMessage = this.editingRoomType ? 'Room type updated.' : 'Room type added.';
+    const successMessage = this.editingRoomType ? this.t('roomType.updated') : this.t('roomType.added');
     this.saving.set(true);
     const request$: Observable<unknown> = this.editingRoomType
       ? this.roomApi.updateRoomType(hotelId, this.editingRoomType.roomTypeId, request)
@@ -353,24 +356,24 @@ export class RoomTypeListComponent {
       },
       error: (error: { error?: { message?: string } }) => {
         this.saving.set(false);
-        this.showToast(error?.error?.message ?? 'Room type save failed. Please verify required fields.', 'error', 4200);
+        this.showToast(error?.error?.message ?? this.t('roomType.saveFailed'), 'error', 4200);
       },
     });
   }
 
   removeRoomType(roomType: RoomTypeListRow) {
-    if (!window.confirm(`Delete ${roomType.roomTypeName}?`)) return;
+    if (!window.confirm(this.t('roomType.deleteConfirm', { name: roomType.roomTypeName }))) return;
 
     this.saving.set(true);
     this.roomApi.deleteRoomType(roomType.hotelId, roomType.roomTypeId).subscribe({
       next: () => {
         this.saving.set(false);
-        this.showToast('Room type deleted.');
+        this.showToast(this.t('roomType.deleted'));
         this.load();
       },
       error: error => {
         this.saving.set(false);
-        this.showToast(error?.error?.message ?? 'Room type delete failed.', 'error', 4200);
+        this.showToast(error?.error?.message ?? this.t('roomType.deleteFailed'), 'error', 4200);
       },
     });
   }
@@ -390,6 +393,14 @@ export class RoomTypeListComponent {
   formatRate(value?: number | null) {
     if (value === null || value === undefined) return '-';
     return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(value);
+  }
+
+  statusTranslationKey(status: string) {
+    return status === 'Inactive' ? 'roomType.inactive' : 'roomType.active';
+  }
+
+  t(key: string, params?: Record<string, string | number>) {
+    return this.translations.translate(key, params);
   }
 
   private ensureDraftHotel() {
@@ -439,12 +450,12 @@ export class RoomTypeListComponent {
   }
 
   private validateRoomType(hotelId: string, request: UpsertRoomTypeMasterRequest) {
-    if (!hotelId) return 'Hotel is required.';
-    if (!request.roomTypeCode || !request.roomTypeName) return 'Room type code and room type name are required.';
-    if (request.maxOccupancy < request.baseOccupancy) return 'Max occupancy must be greater than or equal to base occupancy.';
-    if (request.maxAdults > request.maxOccupancy) return 'Max adults cannot exceed max occupancy.';
-    if (request.maxChildren > request.maxOccupancy) return 'Max children cannot exceed max occupancy.';
-    if (request.baseRate !== null && request.baseRate !== undefined && request.baseRate < 0) return 'Base rate cannot be negative.';
+    if (!hotelId) return this.t('roomType.validation.hotelRequired');
+    if (!request.roomTypeCode || !request.roomTypeName) return this.t('roomType.validation.codeNameRequired');
+    if (request.maxOccupancy < request.baseOccupancy) return this.t('roomType.validation.maxOccupancy');
+    if (request.maxAdults > request.maxOccupancy) return this.t('roomType.validation.maxAdults');
+    if (request.maxChildren > request.maxOccupancy) return this.t('roomType.validation.maxChildren');
+    if (request.baseRate !== null && request.baseRate !== undefined && request.baseRate < 0) return this.t('roomType.validation.baseRate');
     return null;
   }
 
