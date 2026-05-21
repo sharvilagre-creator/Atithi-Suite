@@ -252,20 +252,7 @@ export class ThemeMasterPageComponent implements OnInit {
       return;
     }
 
-    this.service.createTheme(request).subscribe({
-      next: created => {
-        if (created.status === 'Active') {
-          this.service.selectCurrentTheme(created.id).subscribe({
-            next: () => onSaved(true),
-            error: () => onSaved(false),
-          });
-          return;
-        }
-
-        onSaved(false);
-      },
-      error: onError,
-    });
+    this.service.createTheme(request).subscribe({ next: () => onSaved(false), error: onError });
   }
 
   closeDialog(hasUnsavedChanges: boolean) {

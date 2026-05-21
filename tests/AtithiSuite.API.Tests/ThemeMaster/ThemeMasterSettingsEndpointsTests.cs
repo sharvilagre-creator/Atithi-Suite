@@ -33,9 +33,11 @@ public class ThemeMasterSettingsEndpointsTests : IClassFixture<AtithiSuiteApiFac
         var payload = await response.Content.ReadFromJsonAsync<JsonElement>();
         var settings = payload.GetProperty("settings").EnumerateArray().ToList();
 
-        Assert.Equal(32, settings.Count);
+        Assert.Equal(195, settings.Count);
         Assert.Contains(settings, x => x.GetProperty("key").GetString() == "site.background.color" && x.GetProperty("value").GetString() == "#123456");
         Assert.Contains(settings, x => x.GetProperty("key").GetString() == "menu.background.color" && x.GetProperty("value").GetString() == "#E0E0E0");
+        Assert.Contains(settings, x => x.GetProperty("key").GetString() == "button.primary.background.color" && x.GetProperty("value").GetString() == "#0b5e92");
+        Assert.Contains(settings, x => x.GetProperty("key").GetString() == "planner.booking.confirmed.color" && x.GetProperty("value").GetString() == "#17633a");
     }
 
     [Fact]

@@ -25,6 +25,8 @@ public class ThemeMasterCurrentThemeEndpointsTests : IClassFixture<AtithiSuiteAp
         Assert.Equal("Default", payload.GetProperty("themeName").GetString());
         Assert.Equal("Atithi Suite", payload.GetProperty("titleText").GetString());
         Assert.True(payload.GetProperty("cssVariables").TryGetProperty("--atithi-header-background-color", out _));
+        Assert.True(payload.GetProperty("cssVariables").TryGetProperty("--atithi-button-primary-background-color", out _));
+        Assert.True(payload.GetProperty("cssVariables").TryGetProperty("--atithi-planner-booking-confirmed-color", out _));
     }
 
     [Fact]
@@ -40,6 +42,7 @@ public class ThemeMasterCurrentThemeEndpointsTests : IClassFixture<AtithiSuiteAp
         Assert.Equal(ThemeMasterTestData.ActiveThemeId, payload.GetProperty("id").GetGuid());
         Assert.Equal("Ocean Console", payload.GetProperty("titleText").GetString());
         Assert.Equal("#004477", payload.GetProperty("cssVariables").GetProperty("--atithi-header-background-color").GetString());
+        Assert.Equal("#0b5e92", payload.GetProperty("cssVariables").GetProperty("--atithi-button-primary-background-color").GetString());
         Assert.Equal("/theme-assets/ocean-logo.png", payload.GetProperty("assets").GetProperty("siteLogoUrl").GetString());
         Assert.Equal("#abcdef", payload.GetProperty("tileBackgrounds").GetProperty("clients").GetProperty("color").GetString());
     }

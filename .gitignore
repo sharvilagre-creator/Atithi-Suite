@@ -5,6 +5,12 @@
 !/.gitignore
 !atithi-suite.slnx
 
+# Spec Kit command support selected for check-in.
+!.github/copilot-instructions.md
+!.github/agents/speckit*.agent.md
+!.github/prompts/speckit*.prompt.md
+!.specify/**
+
 # Frontend items selected for check-in.
 !frontend/src/**
 !frontend/package.json

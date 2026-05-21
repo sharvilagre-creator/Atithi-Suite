@@ -62,8 +62,9 @@ public class ThemeMasterCrudEndpointsTests : IClassFixture<AtithiSuiteApiFactory
         var created = await create.Content.ReadFromJsonAsync<JsonElement>();
         var id = created.GetProperty("id").GetGuid();
         var settings = created.GetProperty("settings").EnumerateArray().ToList();
-        Assert.Equal(32, settings.Count);
+        Assert.Equal(195, settings.Count);
         Assert.Contains(settings, x => x.GetProperty("key").GetString() == "branding.titleText" && x.GetProperty("value").GetString() == "Forest Console");
+        Assert.Contains(settings, x => x.GetProperty("key").GetString() == "status.active.background.color" && x.GetProperty("value").GetString() == "#e8f7ee");
 
         var update = await client.PutAsJsonAsync($"/api/v1/themes/{id}", new
         {

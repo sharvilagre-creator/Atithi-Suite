@@ -20,6 +20,7 @@ export class ThemeMasterService {
   private readonly document = inject(DOCUMENT);
   private readonly baseUrl = '/api/v1';
   private readonly currentThemeSubject = new BehaviorSubject<CurrentTheme | null>(null);
+  private readonly appliedCssVariableKeys = new Set<string>();
   readonly currentTheme$ = this.currentThemeSubject.asObservable();
 
   getLookups() {
@@ -73,8 +74,17 @@ export class ThemeMasterService {
 
   applyTheme(theme: CurrentTheme) {
     const root = this.document.documentElement;
-    Object.entries(theme.cssVariables ?? {}).forEach(([key, value]) => {
-      if (key.startsWith('--') && value) root.style.setProperty(key, value);
+    const nextVariables = Object.entries(theme.cssVariables ?? {}).filter(([key, value]) => key.startsWith('--') && !!value);
+    const nextKeys = new Set(nextVariables.map(([key]) => key));
+    this.appliedCssVariableKeys.forEach(key => {
+      if (!nextKeys.has(key)) {
+        root.style.removeProperty(key);
+        this.appliedCssVariableKeys.delete(key);
+      }
+    });
+    nextVariables.forEach(([key, value]) => {
+      root.style.setProperty(key, value);
+      this.appliedCssVariableKeys.add(key);
     });
     if (theme.assets.siteBackgroundImageUrl) {
       root.style.setProperty('--atithi-site-background-image', `url("${theme.assets.siteBackgroundImageUrl}")`);

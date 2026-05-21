@@ -85,7 +85,170 @@ public sealed partial class ThemeMasterService : IThemeMasterService
         new(29, "grid.row.background.color", "Color", "Grid row background color", "Grid", "#EEEEEE"),
         new(30, "grid.rowAlternate.background.color", "Color", "Grid alternate row background color", "Grid", "#E0E0E0"),
         new(31, "branding.favicon", "Asset", "Title image or favicon", "Branding", "/favicon.ico"),
-        new(32, "branding.titleText", "Text", "Browser or application title text", "Branding", "Atithi Suite")
+        new(32, "branding.titleText", "Text", "Browser or application title text", "Branding", "Atithi Suite"),
+        new(33, "accent.primary.color", "Color", "Primary accent color", "Application Frame", "#0b5e92"),
+        new(34, "accent.secondary.color", "Color", "Secondary accent color", "Application Frame", "#d9a441"),
+        new(35, "accent.border.color", "Color", "Accent border color", "Application Frame", "#b98422"),
+        new(36, "app.screen.background.color", "Color", "Screen background color", "Application Frame", "#eef2f6"),
+        new(37, "app.panel.background.color", "Color", "Panel background color", "Application Frame", "#ffffff"),
+        new(38, "app.panel.border.color", "Color", "Panel border color", "Application Frame", "#c8d6e3"),
+        new(39, "app.panel.shadow.color", "Color", "Panel shadow color", "Application Frame", "#000000"),
+        new(40, "app.text.color", "Color", "Application text color", "Application Frame", "#0b2038"),
+        new(41, "app.mutedText.color", "Color", "Muted text color", "Application Frame", "#606060"),
+        new(42, "app.link.color", "Color", "Link text color", "Application Frame", "#0069a8"),
+        new(43, "app.focusRing.color", "Color", "Focus ring color", "Application Frame", "#00bbcb"),
+        new(44, "app.divider.color", "Color", "Divider color", "Application Frame", "#dbe5ee"),
+        new(45, "header.background.start.color", "Color", "Header gradient start color", "Header", "#062c55"),
+        new(46, "header.background.end.color", "Color", "Header gradient end color", "Header", "#062c55"),
+        new(47, "header.border.color", "Color", "Header bottom accent color", "Header", "#b98422"),
+        new(48, "header.action.hover.background.color", "Color", "Header action hover background color", "Header", "#0b3c70"),
+        new(49, "header.action.text.color", "Color", "Header action text color", "Header", "#ffffff"),
+        new(50, "sidebar.background.color", "Color", "Sidebar background color", "Navigation", "#E0E0E0"),
+        new(51, "sidebar.rail.background.color", "Color", "Sidebar rail background color", "Navigation", "#d4d9df"),
+        new(52, "sidebar.nested.background.color", "Color", "Sidebar nested background color", "Navigation", "#F3F3F3"),
+        new(53, "sidebar.text.color", "Color", "Sidebar text color", "Navigation", "#606060"),
+        new(54, "sidebar.hover.background.color", "Color", "Sidebar hover background color", "Navigation", "#edf3f8"),
+        new(55, "sidebar.hover.text.color", "Color", "Sidebar hover text color", "Navigation", "#005f8f"),
+        new(56, "sidebar.active.background.color", "Color", "Sidebar active background color", "Navigation", "#f8fbfd"),
+        new(57, "sidebar.active.text.color", "Color", "Sidebar active text color", "Navigation", "#005f8f"),
+        new(58, "sidebar.accent.color", "Color", "Sidebar accent color", "Navigation", "#60bfbf"),
+        new(59, "sidebar.border.color", "Color", "Sidebar border color", "Navigation", "#d1d1d1"),
+        new(60, "sidebar.badge.background.color", "Color", "Sidebar badge background color", "Navigation", "#0b5e92"),
+        new(61, "sidebar.badge.text.color", "Color", "Sidebar badge text color", "Navigation", "#ffffff"),
+        new(62, "tab.background.color", "Color", "Tab background color", "Tabs", "#eef4f8"),
+        new(63, "tab.active.background.color", "Color", "Active tab background color", "Tabs", "#ffffff"),
+        new(64, "tab.text.color", "Color", "Tab text color", "Tabs", "#4f6176"),
+        new(65, "tab.active.text.color", "Color", "Active tab text color", "Tabs", "#005f8f"),
+        new(66, "tab.border.color", "Color", "Tab border color", "Tabs", "#d1dce7"),
+        new(67, "tab.accent.color", "Color", "Tab accent color", "Tabs", "#b98422"),
+        new(68, "page.title.font", "FontGroup", "Page title font style", "Typography", FontGroup("Raleway", "20", "600", "#0b2038")),
+        new(69, "section.title.font", "FontGroup", "Section title font style", "Typography", FontGroup("Raleway", "16", "600", "#0b2038")),
+        new(70, "body.font", "FontGroup", "Body font style", "Typography", FontGroup("Raleway", "14", "400", "#0b2038")),
+        new(71, "toolbar.label.font", "FontGroup", "Toolbar label font style", "Typography", FontGroup("Raleway", "12", "400", "#606060")),
+        new(72, "grid.cell.font", "FontGroup", "Grid cell font style", "Typography", FontGroup("Raleway", "13", "400", "#18324f")),
+        new(73, "button.font", "FontGroup", "Button font style", "Typography", FontGroup("Raleway", "13", "700", "#ffffff")),
+        new(74, "badge.font", "FontGroup", "Badge and chip font style", "Typography", FontGroup("Raleway", "12", "600", "#0b2038")),
+        new(75, "form.control.text.color", "Color", "Form control text color", "Forms", "#111827"),
+        new(76, "form.control.placeholder.color", "Color", "Form control placeholder color", "Forms", "#333333"),
+        new(77, "form.control.focus.border.color", "Color", "Form control focus border color", "Forms", "#00bbcb"),
+        new(78, "form.control.focus.ring.color", "Color", "Form control focus ring color", "Forms", "#b3eef3"),
+        new(79, "form.control.disabled.background.color", "Color", "Disabled control background color", "Forms", "#f1f5f9"),
+        new(80, "form.control.disabled.text.color", "Color", "Disabled control text color", "Forms", "#8794a3"),
+        new(81, "form.control.invalid.border.color", "Color", "Invalid control border color", "Forms", "#b00020"),
+        new(82, "form.control.invalid.background.color", "Color", "Invalid control background color", "Forms", "#fff2f4"),
+        new(83, "form.control.invalid.text.color", "Color", "Invalid control text color", "Forms", "#7f0017"),
+        new(84, "form.required.color", "Color", "Required field indicator color", "Forms", "#b00020"),
+        new(85, "checkbox.accent.color", "Color", "Checkbox and radio accent color", "Forms", "#062c55"),
+        new(86, "button.primary.background.color", "Color", "Primary button background color", "Buttons", "#0b5e92"),
+        new(87, "button.primary.text.color", "Color", "Primary button text color", "Buttons", "#ffffff"),
+        new(88, "button.primary.border.color", "Color", "Primary button border color", "Buttons", "#0b5e92"),
+        new(89, "button.primary.hover.background.color", "Color", "Primary button hover background color", "Buttons", "#074a76"),
+        new(90, "button.secondary.background.color", "Color", "Secondary button background color", "Buttons", "#0b5e92"),
+        new(91, "button.secondary.text.color", "Color", "Secondary button text color", "Buttons", "#ffffff"),
+        new(92, "button.secondary.border.color", "Color", "Secondary button border color", "Buttons", "#b98422"),
+        new(93, "button.ghost.background.color", "Color", "Ghost button background color", "Buttons", "#ffffff"),
+        new(94, "button.ghost.text.color", "Color", "Ghost button text color", "Buttons", "#062c55"),
+        new(95, "button.danger.background.color", "Color", "Danger button background color", "Buttons", "#b00020"),
+        new(96, "button.danger.text.color", "Color", "Danger button text color", "Buttons", "#ffffff"),
+        new(97, "button.link.text.color", "Color", "Link action text color", "Buttons", "#0069a8"),
+        new(98, "button.disabled.background.color", "Color", "Disabled button background color", "Buttons", "#cbd5e1"),
+        new(99, "button.disabled.text.color", "Color", "Disabled button text color", "Buttons", "#64748b"),
+        new(100, "button.bottomAccent.color", "Color", "Button bottom accent color", "Buttons", "#b98422"),
+        new(101, "grid.headerAlternate.background.color", "Color", "Grid alternate header background color", "Grid", "#dfeaf3"),
+        new(102, "grid.header.text.color", "Color", "Grid header text color", "Grid", "#062c55"),
+        new(103, "grid.footer.text.color", "Color", "Grid footer text color", "Grid", "#062c55"),
+        new(104, "grid.rowHover.background.color", "Color", "Grid row hover background color", "Grid", "#edf6fb"),
+        new(105, "grid.rowSelected.background.color", "Color", "Grid selected row background color", "Grid", "#f1f7ff"),
+        new(106, "grid.cell.text.color", "Color", "Grid cell text color", "Grid", "#18324f"),
+        new(107, "grid.border.color", "Color", "Grid border color", "Grid", "#c8d6e3"),
+        new(108, "grid.sortIcon.color", "Color", "Grid sort icon color", "Grid", "#062c55"),
+        new(109, "grid.action.text.color", "Color", "Grid action text color", "Grid", "#0069a8"),
+        new(110, "grid.action.danger.text.color", "Color", "Grid danger action text color", "Grid", "#b00020"),
+        new(111, "card.background.color", "Color", "Card background color", "Cards and Modals", "#ffffff"),
+        new(112, "card.border.color", "Color", "Card border color", "Cards and Modals", "#d2dee9"),
+        new(113, "card.text.color", "Color", "Card text color", "Cards and Modals", "#0b2038"),
+        new(114, "card.mutedText.color", "Color", "Card muted text color", "Cards and Modals", "#606060"),
+        new(115, "card.header.background.color", "Color", "Card header background color", "Cards and Modals", "#f8fafc"),
+        new(116, "card.header.text.color", "Color", "Card header text color", "Cards and Modals", "#0b2038"),
+        new(117, "modal.backdrop.color", "Color", "Modal backdrop color", "Cards and Modals", "#000000"),
+        new(118, "modal.background.color", "Color", "Modal background color", "Cards and Modals", "#eef2f6"),
+        new(119, "modal.border.color", "Color", "Modal border color", "Cards and Modals", "#062c55"),
+        new(120, "modal.header.background.color", "Color", "Modal header background color", "Cards and Modals", "#062c55"),
+        new(121, "modal.header.text.color", "Color", "Modal header text color", "Cards and Modals", "#ffffff"),
+        new(122, "modal.footer.background.color", "Color", "Modal footer background color", "Cards and Modals", "#eef2f6"),
+        new(123, "drawer.background.color", "Color", "Drawer background color", "Cards and Modals", "#ffffff"),
+        new(124, "drawer.header.background.color", "Color", "Drawer header background color", "Cards and Modals", "#062c55"),
+        new(125, "drawer.header.text.color", "Color", "Drawer header text color", "Cards and Modals", "#ffffff"),
+        new(126, "actionBar.background.color", "Color", "Action bar background color", "Cards and Modals", "#f8fafc"),
+        new(127, "actionBar.border.color", "Color", "Action bar border color", "Cards and Modals", "#dbe5ee"),
+        new(128, "alert.info.background.color", "Color", "Info alert background color", "Alerts and Status", "#e8f4ff"),
+        new(129, "alert.info.text.color", "Color", "Info alert text color", "Alerts and Status", "#0f3d5f"),
+        new(130, "alert.info.border.color", "Color", "Info alert border color", "Alerts and Status", "#9dccf0"),
+        new(131, "alert.success.background.color", "Color", "Success alert background color", "Alerts and Status", "#e8f7ee"),
+        new(132, "alert.success.text.color", "Color", "Success alert text color", "Alerts and Status", "#17633a"),
+        new(133, "alert.success.border.color", "Color", "Success alert border color", "Alerts and Status", "#9fd8b6"),
+        new(134, "alert.warning.background.color", "Color", "Warning alert background color", "Alerts and Status", "#fff6db"),
+        new(135, "alert.warning.text.color", "Color", "Warning alert text color", "Alerts and Status", "#7a4d00"),
+        new(136, "alert.warning.border.color", "Color", "Warning alert border color", "Alerts and Status", "#e8c46c"),
+        new(137, "alert.error.background.color", "Color", "Error alert background color", "Alerts and Status", "#fff2f4"),
+        new(138, "alert.error.text.color", "Color", "Error alert text color", "Alerts and Status", "#7f0017"),
+        new(139, "alert.error.border.color", "Color", "Error alert border color", "Alerts and Status", "#f0bbc5"),
+        new(140, "toast.background.color", "Color", "Toast background color", "Alerts and Status", "#ffffff"),
+        new(141, "toast.text.color", "Color", "Toast text color", "Alerts and Status", "#111827"),
+        new(142, "toast.border.color", "Color", "Toast border color", "Alerts and Status", "#8794a3"),
+        new(143, "emptyState.background.color", "Color", "Empty state background color", "Alerts and Status", "#ffffff"),
+        new(144, "emptyState.text.color", "Color", "Empty state text color", "Alerts and Status", "#606060"),
+        new(145, "loading.spinner.color", "Color", "Loading spinner color", "Alerts and Status", "#0b5e92"),
+        new(146, "skeleton.background.color", "Color", "Skeleton loading background color", "Alerts and Status", "#e2e8f0"),
+        new(147, "status.active.background.color", "Color", "Active status background color", "Status Badges", "#e8f7ee"),
+        new(148, "status.active.text.color", "Color", "Active status text color", "Status Badges", "#17633a"),
+        new(149, "status.active.border.color", "Color", "Active status border color", "Status Badges", "#9fd8b6"),
+        new(150, "status.inactive.background.color", "Color", "Inactive status background color", "Status Badges", "#f1f5f9"),
+        new(151, "status.inactive.text.color", "Color", "Inactive status text color", "Status Badges", "#475569"),
+        new(152, "status.inactive.border.color", "Color", "Inactive status border color", "Status Badges", "#cbd5e1"),
+        new(153, "status.success.background.color", "Color", "Success status background color", "Status Badges", "#e8f7ee"),
+        new(154, "status.success.text.color", "Color", "Success status text color", "Status Badges", "#17633a"),
+        new(155, "status.success.border.color", "Color", "Success status border color", "Status Badges", "#9fd8b6"),
+        new(156, "status.warning.background.color", "Color", "Warning status background color", "Status Badges", "#fff6db"),
+        new(157, "status.warning.text.color", "Color", "Warning status text color", "Status Badges", "#7a4d00"),
+        new(158, "status.warning.border.color", "Color", "Warning status border color", "Status Badges", "#e8c46c"),
+        new(159, "status.danger.background.color", "Color", "Danger status background color", "Status Badges", "#fff2f4"),
+        new(160, "status.danger.text.color", "Color", "Danger status text color", "Status Badges", "#7f0017"),
+        new(161, "status.danger.border.color", "Color", "Danger status border color", "Status Badges", "#f0bbc5"),
+        new(162, "status.info.background.color", "Color", "Info status background color", "Status Badges", "#e8f4ff"),
+        new(163, "status.info.text.color", "Color", "Info status text color", "Status Badges", "#0f3d5f"),
+        new(164, "status.info.border.color", "Color", "Info status border color", "Status Badges", "#9dccf0"),
+        new(165, "status.neutral.background.color", "Color", "Neutral status background color", "Status Badges", "#f8fafc"),
+        new(166, "status.neutral.text.color", "Color", "Neutral status text color", "Status Badges", "#334155"),
+        new(167, "status.neutral.border.color", "Color", "Neutral status border color", "Status Badges", "#d2dee9"),
+        new(168, "dashboard.kpi.background.color", "Color", "Dashboard KPI background color", "Dashboards and Reports", "#ffffff"),
+        new(169, "dashboard.kpi.border.color", "Color", "Dashboard KPI border color", "Dashboards and Reports", "#d2dee9"),
+        new(170, "dashboard.kpi.text.color", "Color", "Dashboard KPI text color", "Dashboards and Reports", "#0b2038"),
+        new(171, "dashboard.kpi.mutedText.color", "Color", "Dashboard KPI muted text color", "Dashboards and Reports", "#606060"),
+        new(172, "dashboard.kpi.accent.color", "Color", "Dashboard KPI accent color", "Dashboards and Reports", "#0b5e92"),
+        new(173, "dashboard.chart.primary.color", "Color", "Dashboard chart primary color", "Dashboards and Reports", "#0b5e92"),
+        new(174, "dashboard.chart.secondary.color", "Color", "Dashboard chart secondary color", "Dashboards and Reports", "#d9a441"),
+        new(175, "dashboard.chart.success.color", "Color", "Dashboard chart success color", "Dashboards and Reports", "#17633a"),
+        new(176, "dashboard.chart.warning.color", "Color", "Dashboard chart warning color", "Dashboards and Reports", "#b98422"),
+        new(177, "dashboard.chart.danger.color", "Color", "Dashboard chart danger color", "Dashboards and Reports", "#b00020"),
+        new(178, "dashboard.chart.track.color", "Color", "Dashboard chart track color", "Dashboards and Reports", "#e2e8f0"),
+        new(179, "report.toolbar.background.color", "Color", "Report toolbar background color", "Dashboards and Reports", "#f8fafc"),
+        new(180, "report.table.header.background.color", "Color", "Report table header background color", "Dashboards and Reports", "#eaf2f8"),
+        new(181, "planner.toolbar.background.color", "Color", "Planner toolbar background color", "Booking Planner", "#f8fafc"),
+        new(182, "planner.calendar.header.background.color", "Color", "Planner calendar header background color", "Booking Planner", "#eaf2f8"),
+        new(183, "planner.calendar.cell.background.color", "Color", "Planner calendar cell background color", "Booking Planner", "#ffffff"),
+        new(184, "planner.calendar.cellMuted.background.color", "Color", "Planner muted calendar cell background color", "Booking Planner", "#f1f5f9"),
+        new(185, "planner.calendar.cellToday.border.color", "Color", "Planner today cell border color", "Booking Planner", "#0b5e92"),
+        new(186, "planner.booking.confirmed.color", "Color", "Confirmed booking color", "Booking Planner", "#17633a"),
+        new(187, "planner.booking.tentative.color", "Color", "Tentative booking color", "Booking Planner", "#b98422"),
+        new(188, "planner.booking.checkedIn.color", "Color", "Checked-in booking color", "Booking Planner", "#0b5e92"),
+        new(189, "planner.booking.cancelled.color", "Color", "Cancelled booking color", "Booking Planner", "#b00020"),
+        new(190, "planner.block.maintenance.color", "Color", "Planner maintenance block color", "Booking Planner", "#7a4d00"),
+        new(191, "planner.block.outOfService.color", "Color", "Planner out-of-service block color", "Booking Planner", "#64748b"),
+        new(192, "planner.room.available.color", "Color", "Available room color", "Booking Planner", "#e8f7ee"),
+        new(193, "planner.room.occupied.color", "Color", "Occupied room color", "Booking Planner", "#e8f4ff"),
+        new(194, "planner.room.dirty.color", "Color", "Dirty room color", "Booking Planner", "#fff6db"),
+        new(195, "planner.room.clean.color", "Color", "Clean room color", "Booking Planner", "#e8f7ee")
     ];
 
     private static readonly Dictionary<string, ThemeSettingDefinition> DefinitionsByKey =
@@ -654,31 +817,216 @@ public sealed partial class ThemeMasterService : IThemeMasterService
         string get(string key) => settings.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value)
             ? value!
             : DefinitionsByKey[key].DefaultValue ?? string.Empty;
-        var variables = new Dictionary<string, string>
+        var variables = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        void add(string variableName, string settingKey) => variables[variableName] = get(settingKey);
+
+        foreach (var definition in SettingDefinitions.Where(x => x.Type is "Color" or "TileBackground"))
         {
-            ["--atithi-site-background-color"] = get("site.background.color"),
-            ["--atithi-header-background-color"] = get("header.background.color"),
-            ["--atithi-menu-background-color"] = get("menu.background.color"),
-            ["--atithi-submenu-background-color"] = get("submenu.background.color"),
-            ["--atithi-form-control-background-color"] = get("form.control.background.color"),
-            ["--atithi-form-control-border-color"] = get("form.control.border.color"),
-            ["--atithi-grid-header-background-color"] = get("grid.header.background.color"),
-            ["--atithi-grid-footer-background-color"] = get("grid.footer.background.color"),
-            ["--atithi-grid-row-background-color"] = get("grid.row.background.color"),
-            ["--atithi-grid-row-alt-background-color"] = get("grid.rowAlternate.background.color"),
-            ["--atithi-navy"] = get("header.background.color"),
-            ["--amenity-navy"] = get("grid.header.background.color"),
-            ["--amenity-row-gray"] = get("grid.row.background.color"),
-            ["--amenity-row-gray-alt"] = get("grid.rowAlternate.background.color")
-        };
+            var value = get(definition.Key);
+            if (!string.IsNullOrWhiteSpace(value) && value.StartsWith('#'))
+            {
+                variables[$"--atithi-setting-{ToCssVariableSuffix(definition.Key)}"] = value;
+            }
+        }
+
+        add("--atithi-site-background-color", "site.background.color");
+        add("--atithi-screen-background-color", "app.screen.background.color");
+        add("--atithi-panel-background-color", "app.panel.background.color");
+        add("--atithi-panel-border-color", "app.panel.border.color");
+        add("--atithi-panel-shadow-color", "app.panel.shadow.color");
+        add("--atithi-text-color", "app.text.color");
+        add("--atithi-muted-text-color", "app.mutedText.color");
+        add("--atithi-link-color", "app.link.color");
+        add("--atithi-focus-ring-color", "app.focusRing.color");
+        add("--atithi-divider-color", "app.divider.color");
+        add("--atithi-navy", "header.background.color");
+        add("--atithi-navy-light", "header.background.start.color");
+        add("--atithi-blue", "accent.primary.color");
+        add("--atithi-gold", "accent.secondary.color");
+        add("--atithi-gold-dark", "accent.border.color");
+
+        add("--atithi-header-background-color", "header.background.color");
+        add("--atithi-header-background-start-color", "header.background.start.color");
+        add("--atithi-header-background-end-color", "header.background.end.color");
+        add("--atithi-header-border-color", "header.border.color");
+        add("--atithi-header-action-hover-background-color", "header.action.hover.background.color");
+        add("--atithi-header-action-text-color", "header.action.text.color");
+
+        add("--atithi-menu-background-color", "menu.background.color");
+        add("--atithi-submenu-background-color", "submenu.background.color");
+        add("--atithi-sidebar-background-color", "sidebar.background.color");
+        add("--atithi-sidebar-rail-background-color", "sidebar.rail.background.color");
+        add("--atithi-sidebar-nested-background-color", "sidebar.nested.background.color");
+        add("--atithi-sidebar-text-color", "sidebar.text.color");
+        add("--atithi-sidebar-hover-background-color", "sidebar.hover.background.color");
+        add("--atithi-sidebar-hover-text-color", "sidebar.hover.text.color");
+        add("--atithi-sidebar-active-background-color", "sidebar.active.background.color");
+        add("--atithi-sidebar-active-text-color", "sidebar.active.text.color");
+        add("--atithi-sidebar-accent-color", "sidebar.accent.color");
+        add("--atithi-sidebar-border-color", "sidebar.border.color");
+        add("--atithi-sidebar-badge-background-color", "sidebar.badge.background.color");
+        add("--atithi-sidebar-badge-text-color", "sidebar.badge.text.color");
+
+        add("--atithi-tab-background-color", "tab.background.color");
+        add("--atithi-tab-active-background-color", "tab.active.background.color");
+        add("--atithi-tab-text-color", "tab.text.color");
+        add("--atithi-tab-active-text-color", "tab.active.text.color");
+        add("--atithi-tab-border-color", "tab.border.color");
+        add("--atithi-tab-accent-color", "tab.accent.color");
+
+        add("--atithi-form-control-background-color", "form.control.background.color");
+        add("--atithi-form-control-border-color", "form.control.border.color");
+        add("--atithi-form-control-text-color", "form.control.text.color");
+        add("--atithi-form-control-placeholder-color", "form.control.placeholder.color");
+        add("--atithi-form-control-focus-border-color", "form.control.focus.border.color");
+        add("--atithi-form-control-focus-ring-color", "form.control.focus.ring.color");
+        add("--atithi-form-control-disabled-background-color", "form.control.disabled.background.color");
+        add("--atithi-form-control-disabled-text-color", "form.control.disabled.text.color");
+        add("--atithi-form-control-invalid-border-color", "form.control.invalid.border.color");
+        add("--atithi-form-control-invalid-background-color", "form.control.invalid.background.color");
+        add("--atithi-form-control-invalid-text-color", "form.control.invalid.text.color");
+        add("--atithi-form-required-color", "form.required.color");
+        add("--atithi-checkbox-accent-color", "checkbox.accent.color");
+
+        add("--atithi-button-primary-background-color", "button.primary.background.color");
+        add("--atithi-button-primary-text-color", "button.primary.text.color");
+        add("--atithi-button-primary-border-color", "button.primary.border.color");
+        add("--atithi-button-primary-hover-background-color", "button.primary.hover.background.color");
+        add("--atithi-button-secondary-background-color", "button.secondary.background.color");
+        add("--atithi-button-secondary-text-color", "button.secondary.text.color");
+        add("--atithi-button-secondary-border-color", "button.secondary.border.color");
+        add("--atithi-button-ghost-background-color", "button.ghost.background.color");
+        add("--atithi-button-ghost-text-color", "button.ghost.text.color");
+        add("--atithi-button-danger-background-color", "button.danger.background.color");
+        add("--atithi-button-danger-text-color", "button.danger.text.color");
+        add("--atithi-button-link-text-color", "button.link.text.color");
+        add("--atithi-button-disabled-background-color", "button.disabled.background.color");
+        add("--atithi-button-disabled-text-color", "button.disabled.text.color");
+        add("--atithi-button-bottom-accent-color", "button.bottomAccent.color");
+        add("--atithi-primary-action-color", "button.primary.background.color");
+        add("--atithi-primary-action-dark-color", "button.primary.hover.background.color");
+
+        add("--atithi-grid-header-background-color", "grid.header.background.color");
+        add("--atithi-grid-header-alt-background-color", "grid.headerAlternate.background.color");
+        add("--atithi-grid-header-font-color", "grid.header.text.color");
+        add("--atithi-grid-footer-background-color", "grid.footer.background.color");
+        add("--atithi-grid-footer-text-color", "grid.footer.text.color");
+        add("--atithi-grid-row-background-color", "grid.row.background.color");
+        add("--atithi-grid-row-alt-background-color", "grid.rowAlternate.background.color");
+        add("--atithi-grid-row-hover-background-color", "grid.rowHover.background.color");
+        add("--atithi-grid-row-selected-background-color", "grid.rowSelected.background.color");
+        add("--atithi-grid-cell-text-color", "grid.cell.text.color");
+        add("--atithi-grid-border-color", "grid.border.color");
+        add("--atithi-grid-sort-icon-color", "grid.sortIcon.color");
+        add("--atithi-grid-action-text-color", "grid.action.text.color");
+        add("--atithi-grid-action-danger-text-color", "grid.action.danger.text.color");
+
+        add("--atithi-card-background-color", "card.background.color");
+        add("--atithi-card-border-color", "card.border.color");
+        add("--atithi-card-text-color", "card.text.color");
+        add("--atithi-card-muted-text-color", "card.mutedText.color");
+        add("--atithi-card-header-background-color", "card.header.background.color");
+        add("--atithi-card-header-text-color", "card.header.text.color");
+        add("--atithi-modal-backdrop-color", "modal.backdrop.color");
+        add("--atithi-modal-background-color", "modal.background.color");
+        add("--atithi-modal-border-color", "modal.border.color");
+        add("--atithi-modal-header-background-color", "modal.header.background.color");
+        add("--atithi-modal-header-text-color", "modal.header.text.color");
+        add("--atithi-modal-footer-background-color", "modal.footer.background.color");
+        add("--atithi-drawer-background-color", "drawer.background.color");
+        add("--atithi-drawer-header-background-color", "drawer.header.background.color");
+        add("--atithi-drawer-header-text-color", "drawer.header.text.color");
+        add("--atithi-action-bar-background-color", "actionBar.background.color");
+        add("--atithi-action-bar-border-color", "actionBar.border.color");
+
+        add("--atithi-toast-background-color", "toast.background.color");
+        add("--atithi-toast-text-color", "toast.text.color");
+        add("--atithi-toast-border-color", "toast.border.color");
+        add("--atithi-empty-state-background-color", "emptyState.background.color");
+        add("--atithi-empty-state-text-color", "emptyState.text.color");
+        add("--atithi-loading-spinner-color", "loading.spinner.color");
+        add("--atithi-skeleton-background-color", "skeleton.background.color");
+        foreach (var tone in new[] { "info", "success", "warning", "error" })
+        {
+            add($"--atithi-alert-{tone}-background-color", $"alert.{tone}.background.color");
+            add($"--atithi-alert-{tone}-text-color", $"alert.{tone}.text.color");
+            add($"--atithi-alert-{tone}-border-color", $"alert.{tone}.border.color");
+        }
+        foreach (var tone in new[] { "active", "inactive", "success", "warning", "danger", "info", "neutral" })
+        {
+            add($"--atithi-status-{tone}-background-color", $"status.{tone}.background.color");
+            add($"--atithi-status-{tone}-text-color", $"status.{tone}.text.color");
+            add($"--atithi-status-{tone}-border-color", $"status.{tone}.border.color");
+        }
+
+        add("--atithi-dashboard-kpi-background-color", "dashboard.kpi.background.color");
+        add("--atithi-dashboard-kpi-border-color", "dashboard.kpi.border.color");
+        add("--atithi-dashboard-kpi-text-color", "dashboard.kpi.text.color");
+        add("--atithi-dashboard-kpi-muted-text-color", "dashboard.kpi.mutedText.color");
+        add("--atithi-dashboard-kpi-accent-color", "dashboard.kpi.accent.color");
+        add("--atithi-dashboard-chart-primary-color", "dashboard.chart.primary.color");
+        add("--atithi-dashboard-chart-secondary-color", "dashboard.chart.secondary.color");
+        add("--atithi-dashboard-chart-success-color", "dashboard.chart.success.color");
+        add("--atithi-dashboard-chart-warning-color", "dashboard.chart.warning.color");
+        add("--atithi-dashboard-chart-danger-color", "dashboard.chart.danger.color");
+        add("--atithi-dashboard-chart-track-color", "dashboard.chart.track.color");
+        add("--atithi-report-toolbar-background-color", "report.toolbar.background.color");
+        add("--atithi-report-table-header-background-color", "report.table.header.background.color");
+
+        add("--atithi-planner-toolbar-background-color", "planner.toolbar.background.color");
+        add("--atithi-planner-calendar-header-background-color", "planner.calendar.header.background.color");
+        add("--atithi-planner-calendar-cell-background-color", "planner.calendar.cell.background.color");
+        add("--atithi-planner-calendar-cell-muted-background-color", "planner.calendar.cellMuted.background.color");
+        add("--atithi-planner-calendar-cell-today-border-color", "planner.calendar.cellToday.border.color");
+        add("--atithi-planner-booking-confirmed-color", "planner.booking.confirmed.color");
+        add("--atithi-planner-booking-tentative-color", "planner.booking.tentative.color");
+        add("--atithi-planner-booking-checked-in-color", "planner.booking.checkedIn.color");
+        add("--atithi-planner-booking-cancelled-color", "planner.booking.cancelled.color");
+        add("--atithi-planner-block-maintenance-color", "planner.block.maintenance.color");
+        add("--atithi-planner-block-out-of-service-color", "planner.block.outOfService.color");
+        add("--atithi-planner-room-available-color", "planner.room.available.color");
+        add("--atithi-planner-room-occupied-color", "planner.room.occupied.color");
+        add("--atithi-planner-room-dirty-color", "planner.room.dirty.color");
+        add("--atithi-planner-room-clean-color", "planner.room.clean.color");
+
+        variables["--amenity-navy"] = variables["--atithi-grid-header-background-color"];
+        variables["--amenity-navy-light"] = variables["--atithi-header-background-start-color"];
+        variables["--amenity-gold"] = variables["--atithi-gold"];
+        variables["--amenity-gold-dark"] = variables["--atithi-button-bottom-accent-color"];
+        variables["--amenity-table-green"] = variables["--atithi-button-primary-background-color"];
+        variables["--amenity-table-green-dark"] = variables["--atithi-button-primary-hover-background-color"];
+        variables["--amenity-row-gray"] = variables["--atithi-grid-row-background-color"];
+        variables["--amenity-row-gray-alt"] = variables["--atithi-grid-row-alt-background-color"];
+        variables["--amenity-line"] = variables["--atithi-grid-border-color"];
+        variables["--amenity-soft-line"] = variables["--atithi-divider-color"];
+
+        variables["--app-primary-color"] = variables["--atithi-button-primary-background-color"];
+        variables["--app-secondary-color"] = variables["--atithi-gold"];
+        variables["--app-header-bg"] = variables["--atithi-header-background-color"];
+        variables["--app-sidebar-bg"] = variables["--atithi-sidebar-background-color"];
+        variables["--app-sidebar-text"] = variables["--atithi-sidebar-text-color"];
+        variables["--app-border-color"] = variables["--atithi-divider-color"];
+        variables["--app-surface-color"] = variables["--atithi-panel-background-color"];
+
         AddFontVariables(variables, "header", get("header.font"));
         AddFontVariables(variables, "menu", get("menu.font"));
         AddFontVariables(variables, "submenu", get("submenu.font"));
         AddFontVariables(variables, "form-header", get("form.header.font"));
         AddFontVariables(variables, "form-label", get("form.label.font"));
         AddFontVariables(variables, "form-control", get("form.control.font"));
+        AddFontVariables(variables, "page-title", get("page.title.font"));
+        AddFontVariables(variables, "section-title", get("section.title.font"));
+        AddFontVariables(variables, "body", get("body.font"));
+        AddFontVariables(variables, "toolbar-label", get("toolbar.label.font"));
+        AddFontVariables(variables, "grid-cell", get("grid.cell.font"));
+        AddFontVariables(variables, "button", get("button.font"));
+        AddFontVariables(variables, "badge", get("badge.font"));
+        variables["--app-header-text"] = variables["--atithi-header-font-color"];
         return variables;
     }
+
+    private static string ToCssVariableSuffix(string key) =>
+        Regex.Replace(key.Replace(".", "-"), "([a-z0-9])([A-Z])", "$1-$2").ToLowerInvariant();
 
     private static void AddFontVariables(IDictionary<string, string> variables, string prefix, string value)
     {
