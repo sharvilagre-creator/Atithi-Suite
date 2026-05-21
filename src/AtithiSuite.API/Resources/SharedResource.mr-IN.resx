@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="OperationSucceeded" xml:space="preserve">
+    <value>कारवाई यशस्वीरित्या पूर्ण झाली.</value>
+  </data>
+  <data name="OperationFailed" xml:space="preserve">
+    <value>कारवाई अयशस्वी झाली.</value>
+  </data>
+  <data name="UnsupportedLanguage" xml:space="preserve">
+    <value>भाषा समर्थित नाही. इंग्रजी भारत वापरले जाईल.</value>
+  </data>
+  <data name="MissingTranslationFallback" xml:space="preserve">
+    <value>भाषांतर उपलब्ध नाही. इंग्रजी मजकूर दाखवला आहे.</value>
+  </data>
+</root>

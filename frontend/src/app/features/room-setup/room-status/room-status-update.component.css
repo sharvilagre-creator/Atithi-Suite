@@ -1,0 +1,171 @@
+.room-status-panel {
+  gap: 14px;
+}
+
+.status-toolbar {
+  grid-template-columns: minmax(260px, 30%) minmax(180px, 230px) minmax(170px, 220px) minmax(150px, 190px) auto;
+}
+
+.status-secondary-filters {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(140px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.status-toolbar select,
+.status-secondary-filters select {
+  width: 100%;
+  height: 38px;
+  padding: 0 34px 0 10px;
+  border: 1px solid #a9a9a9;
+  border-radius: 0;
+  background: #fff;
+  color: #111827;
+  font-family: Raleway, Arial, sans-serif;
+  font-size: 13px;
+  outline: 0;
+}
+
+.status-update-strip {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) repeat(5, minmax(145px, 1fr));
+  gap: 12px;
+  align-items: end;
+  padding: 14px;
+  border: 1px solid #b8b8b8;
+  background: #f7f7f7;
+}
+
+.status-update-heading {
+  display: grid;
+  gap: 4px;
+  align-self: center;
+}
+
+.status-update-heading strong {
+  color: #0a315b;
+  font-size: 14px;
+}
+
+.status-update-heading span {
+  color: #5f6571;
+  font-size: 12px;
+}
+
+.status-reason {
+  grid-column: span 2;
+}
+
+.status-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  color: #111827;
+  font-size: 13px;
+}
+
+.status-update-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  grid-column: span 2;
+}
+
+.status-table-scroll {
+  overflow-x: auto;
+}
+
+.room-status-grid {
+  min-width: 1500px;
+}
+
+.room-status-grid tr.selected td {
+  background: #eef6ff;
+}
+
+.select-cell {
+  width: 46px;
+  text-align: center;
+}
+
+.room-status-grid strong {
+  display: block;
+  font-weight: 700;
+}
+
+.room-subtext {
+  display: block;
+  margin-top: 2px;
+  color: #5f6571;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 3px 8px;
+  border: 1px solid #a9a9a9;
+  background: #fff;
+  color: #111827;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.status-badge.occupancy {
+  border-color: #93b5d6;
+  background: #f2f7fc;
+}
+
+.status-badge.housekeeping {
+  border-color: #a6c8a6;
+  background: #f2faf2;
+}
+
+.status-badge.maintenance {
+  border-color: #d7bd7f;
+  background: #fff9e8;
+}
+
+.status-badge.operational {
+  border-color: #b5b5b5;
+  background: #f6f6f6;
+}
+
+@media (max-width: 1320px) {
+  .status-toolbar,
+  .status-secondary-filters,
+  .status-update-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .status-reason,
+  .status-update-actions {
+    grid-column: span 3;
+  }
+}
+
+@media (max-width: 760px) {
+  .status-toolbar,
+  .status-secondary-filters,
+  .status-update-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .status-reason,
+  .status-update-actions {
+    grid-column: auto;
+  }
+
+  .status-update-actions {
+    justify-content: stretch;
+  }
+
+  .status-update-actions button {
+    flex: 1;
+  }
+}

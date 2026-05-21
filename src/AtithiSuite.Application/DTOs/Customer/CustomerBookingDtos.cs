@@ -1,0 +1,446 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace AtithiSuite.Application.DTOs.Customer;
+
+public sealed class CustomerPagedResult<T>
+{
+    public IReadOnlyList<T> Items { get; set; } = Array.Empty<T>();
+    public int TotalCount { get; set; }
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 20;
+}
+
+public sealed class CustomerApiErrorResponse
+{
+    public string Message { get; set; } = string.Empty;
+    public Dictionary<string, string[]> Errors { get; set; } = new();
+}
+
+public sealed class PublicHotelSearchQuery
+{
+    public string? Destination { get; set; }
+    public DateOnly? CheckInDate { get; set; }
+    public DateOnly? CheckoutDate { get; set; }
+    public int Adults { get; set; } = 2;
+    public int Children { get; set; }
+    public int Rooms { get; set; } = 1;
+    public decimal? MinPrice { get; set; }
+    public decimal? MaxPrice { get; set; }
+    public List<string> Amenities { get; set; } = new();
+    public List<string> PropertyTypes { get; set; } = new();
+    public string? Sort { get; set; }
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 20;
+}
+
+public class PublicHotelSummaryDto
+{
+    public Guid HotelId { get; set; }
+    public string HotelName { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public string? City { get; set; }
+    public string? State { get; set; }
+    public string? Country { get; set; }
+    public byte? StarRating { get; set; }
+    public string CurrencyCode { get; set; } = "INR";
+    public decimal LowestPricePerNight { get; set; }
+    public IReadOnlyList<string> ImageUrls { get; set; } = Array.Empty<string>();
+    public IReadOnlyList<string> Amenities { get; set; } = Array.Empty<string>();
+    public bool PayAtHotelAvailable { get; set; }
+    public bool OnlinePaymentAvailable { get; set; }
+}
+
+public sealed class PublicHotelDetailDto : PublicHotelSummaryDto
+{
+    public PublicAddressDto? Address { get; set; }
+    public string CheckInTime { get; set; } = "14:00";
+    public string CheckOutTime { get; set; } = "11:00";
+    public IReadOnlyList<PublicRoomTypeDto> RoomTypes { get; set; } = Array.Empty<PublicRoomTypeDto>();
+    public IReadOnlyList<string> Policies { get; set; } = Array.Empty<string>();
+}
+
+public sealed class PublicAddressDto
+{
+    public string? AddressLine1 { get; set; }
+    public string? AddressLine2 { get; set; }
+    public string? City { get; set; }
+    public string? State { get; set; }
+    public string? Country { get; set; }
+    public string? PostalCode { get; set; }
+    public decimal? Latitude { get; set; }
+    public decimal? Longitude { get; set; }
+}
+
+public sealed class PublicRoomTypeDto
+{
+    public Guid RoomTypeId { get; set; }
+    public Guid HotelId { get; set; }
+    public string RoomTypeName { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public int BaseOccupancy { get; set; }
+    public int MaxOccupancy { get; set; }
+    public int MaxAdults { get; set; }
+    public int MaxChildren { get; set; }
+    public decimal BaseRate { get; set; }
+    public int AvailableRooms { get; set; }
+    public IReadOnlyList<string> ImageUrls { get; set; } = Array.Empty<string>();
+    public IReadOnlyList<string> Amenities { get; set; } = Array.Empty<string>();
+    public IReadOnlyList<PublicRatePlanDto> RatePlans { get; set; } = Array.Empty<PublicRatePlanDto>();
+}
+
+public sealed class PublicRatePlanDto
+{
+    public Guid RatePlanId { get; set; }
+    public string RatePlanName { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public bool IsRefundable { get; set; }
+    public bool PayAtHotelAllowed { get; set; }
+    public bool OnlinePaymentRequired { get; set; }
+    public int? MinimumStayNights { get; set; }
+    public int? MaximumStayNights { get; set; }
+    public CustomerPolicySummaryDto? CancellationPolicy { get; set; }
+}
+
+public sealed class CustomerAvailabilitySearchRequest
+{
+    public Guid HotelId { get; set; }
+    public DateOnly CheckInDate { get; set; }
+    public DateOnly CheckoutDate { get; set; }
+    public int Adults { get; set; }
+    public int Children { get; set; }
+    public int Rooms { get; set; } = 1;
+    public Guid? RoomTypeId { get; set; }
+    public Guid? RatePlanId { get; set; }
+    public string? PromoCode { get; set; }
+}
+
+public sealed class CustomerAvailabilitySearchResponse
+{
+    public Guid HotelId { get; set; }
+    public DateOnly CheckInDate { get; set; }
+    public DateOnly CheckoutDate { get; set; }
+    public int Nights { get; set; }
+    public int RoomsRequested { get; set; }
+    public int Adults { get; set; }
+    public int Children { get; set; }
+    public string CurrencyCode { get; set; } = "INR";
+    public CustomerPromoSummaryDto? Promo { get; set; }
+    public IReadOnlyList<CustomerAvailabilityOptionDto> Options { get; set; } = Array.Empty<CustomerAvailabilityOptionDto>();
+    public string Message { get; set; } = string.Empty;
+}
+
+public sealed class CustomerBookingQuoteRequest
+{
+    public Guid HotelId { get; set; }
+    public Guid RoomTypeId { get; set; }
+    public Guid RatePlanId { get; set; }
+    public DateOnly CheckInDate { get; set; }
+    public DateOnly CheckoutDate { get; set; }
+    public int Adults { get; set; }
+    public int Children { get; set; }
+    public int Rooms { get; set; } = 1;
+    public int ExtraBeds { get; set; }
+    public string? PromoCode { get; set; }
+    public string? AvailabilityOptionId { get; set; }
+}
+
+public sealed class CustomerAvailabilityOptionDto
+{
+    public string OptionId { get; set; } = string.Empty;
+    public string QuoteId { get; set; } = string.Empty;
+    public Guid HotelId { get; set; }
+    public Guid RoomTypeId { get; set; }
+    public string RoomTypeName { get; set; } = string.Empty;
+    public Guid RatePlanId { get; set; }
+    public string RatePlanName { get; set; } = string.Empty;
+    public int AvailableRooms { get; set; }
+    public int Nights { get; set; }
+    public int Rooms { get; set; }
+    public int Adults { get; set; }
+    public int Children { get; set; }
+    public int ExtraBeds { get; set; }
+    public string CurrencyCode { get; set; } = "INR";
+    public decimal RoomCharges { get; set; }
+    public decimal DiscountAmount { get; set; }
+    public decimal TaxAmount { get; set; }
+    public decimal GrandTotalAmount { get; set; }
+    public decimal AdvanceRequiredAmount { get; set; }
+    public decimal BalanceAmount { get; set; }
+    public CustomerPolicySummaryDto? CancellationPolicy { get; set; }
+    public CustomerPolicySummaryDto? NoShowPolicy { get; set; }
+    public CustomerPromoSummaryDto? Promo { get; set; }
+}
+
+public sealed class CustomerPolicySummaryDto
+{
+    public int? PolicyId { get; set; }
+    public string PolicyName { get; set; } = string.Empty;
+    public string Summary { get; set; } = string.Empty;
+    public bool RefundAllowed { get; set; }
+    public int FreeCancellationBeforeHours { get; set; }
+    public string ChargeType { get; set; } = "None";
+    public decimal ChargeValue { get; set; }
+}
+
+public sealed class CustomerPromoSummaryDto
+{
+    public string Code { get; set; } = string.Empty;
+    public bool Applied { get; set; }
+    public string? DiscountType { get; set; }
+    public decimal? DiscountValue { get; set; }
+    public decimal DiscountAmount { get; set; }
+    public string Message { get; set; } = string.Empty;
+}
+
+public sealed class CustomerBookingCreateRequest
+{
+    public Guid HotelId { get; set; }
+    public Guid RoomTypeId { get; set; }
+    public Guid RatePlanId { get; set; }
+    public string? AvailabilityOptionId { get; set; }
+    public string? QuoteToken { get; set; }
+    public DateOnly CheckInDate { get; set; }
+    public DateOnly CheckoutDate { get; set; }
+    public int Adults { get; set; }
+    public int Children { get; set; }
+    public int Infants { get; set; }
+    public int Rooms { get; set; } = 1;
+    public int ExtraBeds { get; set; }
+    public string? PromoCode { get; set; }
+    public string PaymentOption { get; set; } = "PayAtHotel";
+    public CustomerGuestInputDto Guest { get; set; } = new();
+    public List<CustomerAdditionalGuestInputDto> AdditionalGuests { get; set; } = new();
+    public string? SpecialRequests { get; set; }
+    public bool SendEmail { get; set; } = true;
+    public bool SendSms { get; set; }
+    public bool SendWhatsApp { get; set; }
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? AdditionalData { get; set; }
+}
+
+public sealed class CustomerGuestInputDto
+{
+    public string FirstName { get; set; } = string.Empty;
+    public string? LastName { get; set; }
+    public string? Email { get; set; }
+    public string MobileNumber { get; set; } = string.Empty;
+    public string? IdProofType { get; set; }
+    public string? IdProofNumber { get; set; }
+}
+
+public sealed class CustomerAdditionalGuestInputDto
+{
+    public string FirstName { get; set; } = string.Empty;
+    public string? LastName { get; set; }
+    public int? Age { get; set; }
+    public string? Gender { get; set; }
+    public string? Nationality { get; set; }
+}
+
+public sealed class CustomerBookingListQuery
+{
+    public string? Status { get; set; }
+    public DateOnly? FromDate { get; set; }
+    public DateOnly? ToDate { get; set; }
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 20;
+}
+
+public class CustomerBookingSummaryDto
+{
+    public Guid BookingId { get; set; }
+    public string BookingNumber { get; set; } = string.Empty;
+    public Guid HotelId { get; set; }
+    public string HotelName { get; set; } = string.Empty;
+    public Guid? RoomTypeId { get; set; }
+    public string RoomTypeName { get; set; } = string.Empty;
+    public DateOnly CheckInDate { get; set; }
+    public DateOnly CheckoutDate { get; set; }
+    public int Nights { get; set; }
+    public int Rooms { get; set; }
+    public int Guests { get; set; }
+    public string BookingStatus { get; set; } = string.Empty;
+    public string PaymentStatus { get; set; } = string.Empty;
+    public string CurrencyCode { get; set; } = "INR";
+    public decimal GrandTotalAmount { get; set; }
+    public decimal PaidAmount { get; set; }
+    public decimal BalanceAmount { get; set; }
+    public decimal RefundDueAmount { get; set; }
+    public string? HeroImageUrl { get; set; }
+    public IReadOnlyList<CustomerBookingActionStateDto> Actions { get; set; } = Array.Empty<CustomerBookingActionStateDto>();
+}
+
+public class CustomerBookingDetailDto : CustomerBookingSummaryDto
+{
+    public string? GuestName { get; set; }
+    public string? GuestEmail { get; set; }
+    public string? GuestMobileNumber { get; set; }
+    public string? SpecialRequests { get; set; }
+    public string RowVersion { get; set; } = string.Empty;
+    public IReadOnlyList<CustomerBookingRoomDto> RoomLines { get; set; } = Array.Empty<CustomerBookingRoomDto>();
+    public IReadOnlyList<CustomerPaymentHistoryDto> Payments { get; set; } = Array.Empty<CustomerPaymentHistoryDto>();
+    public IReadOnlyList<CustomerDocumentDto> Documents { get; set; } = Array.Empty<CustomerDocumentDto>();
+}
+
+public sealed class CustomerBookingRoomDto
+{
+    public Guid RoomTypeId { get; set; }
+    public string RoomTypeName { get; set; } = string.Empty;
+    public Guid? RatePlanId { get; set; }
+    public string? RatePlanName { get; set; }
+    public int Rooms { get; set; }
+    public int Adults { get; set; }
+    public int Children { get; set; }
+    public decimal LineTotalAmount { get; set; }
+}
+
+public sealed class CustomerBookingActionStateDto
+{
+    public string Action { get; set; } = string.Empty;
+    public bool Allowed { get; set; }
+    public string? Reason { get; set; }
+}
+
+public sealed class CustomerBookingResponse : CustomerBookingDetailDto
+{
+    public string Message { get; set; } = string.Empty;
+}
+
+public sealed class CustomerDocumentDto
+{
+    public Guid? DocumentId { get; set; }
+    public Guid? BookingId { get; set; }
+    public string DocumentType { get; set; } = string.Empty;
+    public string DisplayName { get; set; } = string.Empty;
+    public string Status { get; set; } = "Available";
+    public string? DownloadUrl { get; set; }
+    public DateTime? UploadedOnUtc { get; set; }
+}
+
+public sealed class CustomerCancellationQuoteRequest
+{
+    public string? CancellationReason { get; set; }
+}
+
+public sealed class CustomerCancellationQuoteDto
+{
+    public Guid BookingId { get; set; }
+    public string BookingNumber { get; set; } = string.Empty;
+    public string BookingStatus { get; set; } = string.Empty;
+    public string PaymentStatus { get; set; } = string.Empty;
+    public decimal GrandTotalAmount { get; set; }
+    public decimal PaidAmount { get; set; }
+    public decimal CancellationCharge { get; set; }
+    public decimal RefundDueAmount { get; set; }
+    public decimal BalanceToCollect { get; set; }
+    public bool CancellationAllowed { get; set; }
+    public string? DenialReason { get; set; }
+    public string RowVersion { get; set; } = string.Empty;
+}
+
+public sealed class CustomerCancelBookingRequest
+{
+    public string RowVersion { get; set; } = string.Empty;
+    public string? CancellationReason { get; set; }
+    public string? CancellationRemarks { get; set; }
+}
+
+public sealed class CustomerPaymentInitiateRequest
+{
+    public string PaymentPurpose { get; set; } = "BookingAdvance";
+    public string? ReturnUrl { get; set; }
+    public string? CancelUrl { get; set; }
+}
+
+public sealed class CustomerPaymentSessionDto
+{
+    public string PaymentSessionId { get; set; } = string.Empty;
+    public Guid BookingId { get; set; }
+    public decimal AmountDue { get; set; }
+    public string CurrencyCode { get; set; } = "INR";
+    public string ProviderName { get; set; } = string.Empty;
+    public string Status { get; set; } = "Pending";
+    public DateTime ExpiresOnUtc { get; set; }
+}
+
+public sealed class CustomerPaymentConfirmRequest
+{
+    public string PaymentSessionId { get; set; } = string.Empty;
+    public string? ProviderPaymentId { get; set; }
+    public string? ProviderOrderId { get; set; }
+    public string? ProviderSignature { get; set; }
+}
+
+public sealed class CustomerPaymentHistoryDto
+{
+    public Guid PaymentId { get; set; }
+    public string? ReceiptNumber { get; set; }
+    public string PaymentType { get; set; } = string.Empty;
+    public string PaymentMode { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+    public string CurrencyCode { get; set; } = "INR";
+    public string PaymentStatus { get; set; } = string.Empty;
+    public DateTime? PaidOnUtc { get; set; }
+    public string? MaskedTransactionReference { get; set; }
+}
+
+public sealed class CustomerReceiptDto
+{
+    public Guid PaymentId { get; set; }
+    public Guid BookingId { get; set; }
+    public string BookingNumber { get; set; } = string.Empty;
+    public string? ReceiptNumber { get; set; }
+    public decimal Amount { get; set; }
+    public string CurrencyCode { get; set; } = "INR";
+    public string PaymentStatus { get; set; } = string.Empty;
+    public DateTime? PaidOnUtc { get; set; }
+}
+
+public sealed class CustomerInvoiceDto
+{
+    public Guid InvoiceId { get; set; }
+    public Guid BookingId { get; set; }
+    public string InvoiceNumber { get; set; } = string.Empty;
+    public DateTime InvoiceDateUtc { get; set; }
+    public string CurrencyCode { get; set; } = "INR";
+    public decimal GrandTotalAmount { get; set; }
+    public decimal PaidAmount { get; set; }
+    public decimal BalanceAmount { get; set; }
+    public string InvoiceStatus { get; set; } = string.Empty;
+    public string? DownloadUrl { get; set; }
+}
+
+public sealed class CustomerProfileDto
+{
+    public Guid? CustomerId { get; set; }
+    public Guid UserId { get; set; }
+    public string? FirstName { get; set; }
+    public string? LastName { get; set; }
+    public string? Email { get; set; }
+    public string? MobileNumber { get; set; }
+    public string PreferredCurrency { get; set; } = "INR";
+    public PublicAddressDto? Address { get; set; }
+}
+
+public sealed class CustomerProfileUpdateRequest
+{
+    public string? FirstName { get; set; }
+    public string? LastName { get; set; }
+    public string? Email { get; set; }
+    public string? MobileNumber { get; set; }
+    public string PreferredCurrency { get; set; } = "INR";
+    public PublicAddressDto? Address { get; set; }
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? AdditionalData { get; set; }
+}
+
+public sealed class CustomerIdProofUploadResponse
+{
+    public Guid DocumentId { get; set; }
+    public Guid BookingId { get; set; }
+    public string DocumentType { get; set; } = "IdProof";
+    public string DisplayName { get; set; } = string.Empty;
+    public string Status { get; set; } = "PendingVerification";
+    public DateTime UploadedOnUtc { get; set; }
+}

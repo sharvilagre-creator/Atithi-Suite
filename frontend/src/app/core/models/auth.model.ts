@@ -1,5 +1,8 @@
 export interface AuthState {
   userId: string;
+  firstName?: string;
+  lastName?: string | null;
+  fullName?: string;
   email?: string;
   name: string;
   role: string;

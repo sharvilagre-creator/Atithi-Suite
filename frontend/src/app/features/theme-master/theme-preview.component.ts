@@ -100,7 +100,7 @@ import type { CurrentTheme } from '../../core/models/theme-master.model';
       .theme-preview-card h4 {
         margin: 0;
         padding: 12px;
-        background: var(--preview-grid-header-bg, #062c55);
+        background: var(--preview-header-bg, #062c55);
         color: var(--preview-form-header-color, #fff);
         font-family: var(--preview-form-header-font, Raleway, Arial, sans-serif);
         font-size: var(--preview-form-header-size, 18px);
@@ -131,7 +131,7 @@ import type { CurrentTheme } from '../../core/models/theme-master.model';
       .theme-preview-card th {
         padding: 9px;
         background: var(--preview-grid-header-bg, #062c55);
-        color: #fff;
+        color: var(--preview-grid-header-color, #062c55);
         text-align: left;
       }
 
@@ -153,14 +153,15 @@ export class ThemePreviewComponent {
   get previewStyles() {
     const vars = this.theme?.cssVariables ?? {};
     return {
-      '--preview-site-bg': vars['--atithi-site-background-color'] ?? '#e0e0e0',
+      '--preview-site-bg': vars['--atithi-site-background-color'] ?? '#EEF2F6',
       '--preview-header-bg': vars['--atithi-header-background-color'] ?? '#062c55',
       '--preview-menu-bg': vars['--atithi-menu-background-color'] ?? '#e0e0e0',
       '--preview-control-bg': vars['--atithi-form-control-background-color'] ?? '#fff',
-      '--preview-control-border': vars['--atithi-form-control-border-color'] ?? '#a9a9a9',
-      '--preview-grid-header-bg': vars['--atithi-grid-header-background-color'] ?? '#062c55',
-      '--preview-grid-row-bg': vars['--atithi-grid-row-background-color'] ?? '#eee',
-      '--preview-grid-row-alt-bg': vars['--atithi-grid-row-alt-background-color'] ?? '#e0e0e0',
+      '--preview-control-border': vars['--atithi-form-control-border-color'] ?? '#C8D6E3',
+      '--preview-grid-header-bg': vars['--atithi-grid-header-background-color'] ?? '#EAF2F8',
+      '--preview-grid-header-color': vars['--atithi-grid-header-font-color'] ?? '#062C55',
+      '--preview-grid-row-bg': vars['--atithi-grid-row-background-color'] ?? '#FFFFFF',
+      '--preview-grid-row-alt-bg': vars['--atithi-grid-row-alt-background-color'] ?? '#F6F9FC',
       '--preview-header-font': vars['--atithi-header-font-family'] ?? 'Raleway',
       '--preview-header-size': vars['--atithi-header-font-size'] ?? '18px',
       '--preview-header-weight': vars['--atithi-header-font-weight'] ?? '400',

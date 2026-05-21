@@ -101,11 +101,12 @@ const EXPECTED_COMMUNICATION_ITEM_IDS = [
 const EXPECTED_OPERATION_MENU_LABELS = ['Dashboard', 'Front Office', 'Billing & Payments', 'Housekeeping & Maintenance', 'Reports'];
 
 const EXPECTED_OPERATION_ITEM_LABELS = [
-  'Management Dashboard',
-  'Front Desk Dashboard',
-  'Revenue Dashboard',
-  'Housekeeping Dashboard',
-  'Maintenance Dashboard',
+  'Analytical Dashboard',
+  'Management',
+  'Front Desk',
+  'Revenue',
+  'Housekeeping',
+  'Maintenance',
   'Availability Search',
   'Booking Quote / Price Calculation',
   'New Reservation',
@@ -393,6 +394,7 @@ describe('masters setup menu catalog', () => {
     expect(items.find(item => item.id === 'front-office-new-reservation')?.route).toBe(
       '/admin/front-office-new-reservation'
     );
+    expect(items.find(item => item.id === 'dashboard-analytical')?.route).toBe('/admin/dashboard');
     expect(items.find(item => item.id === 'front-office-availability-search')?.route).toBe(
       '/admin/availability-search'
     );

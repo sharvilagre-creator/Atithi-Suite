@@ -28,6 +28,7 @@ interface MasterItemDefinition {
   readonly label: string;
   readonly sequence: number;
   readonly purpose: string;
+  readonly iconClass?: string;
   readonly routePath?: string;
   readonly activeMatchPaths?: readonly string[];
   readonly availability: MenuAvailability;
@@ -37,6 +38,7 @@ interface MenuGroupDefinition {
   readonly id: string;
   readonly label: string;
   readonly sequence: number;
+  readonly iconClass: string;
   readonly items: readonly MasterItemDefinition[];
 }
 
@@ -53,6 +55,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
     id: 'property-setup',
     label: 'Property Setup',
     sequence: 1,
+    iconClass: 'master-property',
     items: [
       {
         id: 'hotels-properties',
@@ -93,6 +96,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
     id: 'room-setup',
     label: 'Room Setup',
     sequence: 2,
+    iconClass: 'master-room',
     items: [
       {
         id: 'room-types',
@@ -132,6 +136,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
     id: 'rate-inventory',
     label: 'Rate & Inventory',
     sequence: 3,
+    iconClass: 'master-rate',
     items: [
       {
         id: 'meal-plans',
@@ -187,6 +192,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
     id: 'guest-customer',
     label: 'Guest & Customer',
     sequence: 4,
+    iconClass: 'master-guest',
     items: [
       {
         id: 'customer-types',
@@ -234,6 +240,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
     id: 'source-channels',
     label: 'Source & Channels',
     sequence: 5,
+    iconClass: 'master-channel',
     items: [
       {
         id: 'booking-sources',
@@ -257,6 +264,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
     id: 'billing-promotions',
     label: 'Billing & Promotions',
     sequence: 6,
+    iconClass: 'master-promotion',
     items: [
       {
         id: 'payment-methods',
@@ -292,6 +300,7 @@ const SETTINGS_ITEMS: readonly MasterItemDefinition[] = [
 const prefixedRoute = (prefix: MenuRoutePrefix, path: string) => `/${prefix}/${path}`;
 const menuTranslationKey = (id: string) => `nav.${id}`;
 const menuPurposeTranslationKey = (id: string) => `nav.${id}.purpose`;
+const submenuIconClass = (id: string) => `submenu-${id}`;
 
 const COMMUNICATION_MENU_ITEMS: readonly MasterItemDefinition[] = [
   {
@@ -373,44 +382,52 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
     id: 'dashboards',
     label: 'Dashboard',
     sequence: 2,
-    iconClass: 'home',
+    iconClass: 'dashboard',
     items: [
       {
-        id: 'dashboard-management',
-        label: 'Management Dashboard',
+        id: 'dashboard-analytical',
+        label: 'Analytical Dashboard',
         sequence: 1,
+        purpose: 'Legacy analytical dashboard with charts and operational summaries',
+        routePath: 'dashboard',
+        availability: 'available',
+      },
+      {
+        id: 'dashboard-management',
+        label: 'Management',
+        sequence: 2,
         purpose: 'Management KPIs for bookings, occupancy, revenue, payments, cancellations, and no-shows',
         routePath: 'dashboards/management',
         availability: 'available',
       },
       {
         id: 'dashboard-front-desk',
-        label: 'Front Desk Dashboard',
-        sequence: 2,
+        label: 'Front Desk',
+        sequence: 3,
         purpose: 'Daily arrivals, departures, in-house guests, pending balances, and room availability',
         routePath: 'dashboards/front-desk',
         availability: 'available',
       },
       {
         id: 'dashboard-revenue',
-        label: 'Revenue Dashboard',
-        sequence: 3,
+        label: 'Revenue',
+        sequence: 4,
         purpose: 'Invoice revenue, tax, collections, refunds, outstanding balance, and payment split',
         routePath: 'dashboards/revenue',
         availability: 'available',
       },
       {
         id: 'dashboard-housekeeping',
-        label: 'Housekeeping Dashboard',
-        sequence: 4,
+        label: 'Housekeeping',
+        sequence: 5,
         purpose: 'Dirty rooms, cleaning tasks, inspections, and housekeeping workload',
         routePath: 'dashboards/housekeeping',
         availability: 'available',
       },
       {
         id: 'dashboard-maintenance',
-        label: 'Maintenance Dashboard',
-        sequence: 5,
+        label: 'Maintenance',
+        sequence: 6,
         purpose: 'Maintenance requests, urgent issues, room blocks, and resolution timing',
         routePath: 'dashboards/maintenance',
         availability: 'available',
@@ -541,7 +558,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
     id: 'billing-payments',
     label: 'Billing & Payments',
     sequence: 4,
-    iconClass: 'plans',
+    iconClass: 'billing',
     items: [
       {
         id: 'billing-payment-collection',
@@ -621,7 +638,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
     id: 'housekeeping',
     label: 'Housekeeping & Maintenance',
     sequence: 5,
-    iconClass: 'settings',
+    iconClass: 'housekeeping',
     items: [
       {
         id: 'housekeeping-dashboard',
@@ -677,7 +694,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
     id: 'reports',
     label: 'Reports',
     sequence: 6,
-    iconClass: 'plans',
+    iconClass: 'reports',
     items: [
       {
         id: 'reports-reservation-report',
@@ -786,7 +803,7 @@ export function buildMastersSetupMenu(prefix: MenuRoutePrefix): MenuNode {
     translationKey: menuTranslationKey('masters-setup'),
     sequence: 1,
     level: 'menu',
-    iconClass: 'clients',
+    iconClass: 'setup',
     availability: 'available',
     accessScope: 'menu.masters-setup',
     children: MASTER_SETUP_GROUPS.map(group => ({
@@ -795,6 +812,7 @@ export function buildMastersSetupMenu(prefix: MenuRoutePrefix): MenuNode {
       translationKey: menuTranslationKey(group.id),
       sequence: group.sequence,
       level: 'group',
+      iconClass: group.iconClass,
       availability: 'available',
       accessScope: `menu.masters-setup.${group.id}`,
       children: group.items.map(item => ({
@@ -803,6 +821,7 @@ export function buildMastersSetupMenu(prefix: MenuRoutePrefix): MenuNode {
         translationKey: menuTranslationKey(item.id),
         sequence: item.sequence,
         level: 'item',
+        iconClass: item.iconClass ?? submenuIconClass(item.id),
         purpose: item.purpose,
         purposeTranslationKey: menuPurposeTranslationKey(item.id),
         route: item.routePath ? prefixedRoute(prefix, item.routePath) : undefined,
@@ -830,6 +849,7 @@ export function buildSettingsMenu(prefix: MenuRoutePrefix): MenuNode {
       translationKey: menuTranslationKey(item.id),
       sequence: item.sequence,
       level: 'item',
+      iconClass: item.iconClass ?? submenuIconClass(item.id),
       purpose: item.purpose,
       purposeTranslationKey: menuPurposeTranslationKey(item.id),
       route: item.routePath ? prefixedRoute(prefix, item.routePath) : undefined,
@@ -856,6 +876,7 @@ export function buildAdminOperationMenus(): readonly MenuNode[] {
       translationKey: menuTranslationKey(item.id),
       sequence: item.sequence,
       level: 'item',
+      iconClass: item.iconClass ?? submenuIconClass(item.id),
       purpose: item.purpose,
       purposeTranslationKey: menuPurposeTranslationKey(item.id),
       route: item.routePath ? prefixedRoute('admin', item.routePath) : undefined,
@@ -873,7 +894,7 @@ export function buildCommunicationMenu(prefix: MenuRoutePrefix): MenuNode {
     translationKey: menuTranslationKey('communication'),
     sequence: 7,
     level: 'menu',
-    iconClass: 'plans',
+    iconClass: 'communication',
     availability: 'available',
     accessScope: 'menu.communication',
     children: COMMUNICATION_MENU_ITEMS.map(item => ({
@@ -882,6 +903,7 @@ export function buildCommunicationMenu(prefix: MenuRoutePrefix): MenuNode {
       translationKey: menuTranslationKey(item.id),
       sequence: item.sequence,
       level: 'item',
+      iconClass: item.iconClass ?? submenuIconClass(item.id),
       purpose: item.purpose,
       purposeTranslationKey: menuPurposeTranslationKey(item.id),
       route: item.routePath ? prefixedRoute(prefix, item.routePath) : undefined,

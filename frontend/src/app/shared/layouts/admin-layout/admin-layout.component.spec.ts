@@ -44,6 +44,12 @@ const REVISED_ITEM_LABELS = [
 const OPERATION_MENU_LABELS = ['Dashboard', 'Front Office', 'Billing & Payments', 'Housekeeping & Maintenance', 'Reports'];
 
 const OPERATION_ITEM_LABELS = [
+  'Analytical Dashboard',
+  'Management',
+  'Front Desk',
+  'Revenue',
+  'Housekeeping',
+  'Maintenance',
   'Availability Search',
   'Booking Quote / Price Calculation',
   'New Reservation',
@@ -200,7 +206,7 @@ describe('AdminLayoutComponent', () => {
 
     const text = fixture.nativeElement.textContent as string;
     const itemNodes = fixture.nativeElement.querySelectorAll(
-      '[data-access-scope^="menu.front-office."], [data-access-scope^="menu.billing-payments."], [data-access-scope^="menu.housekeeping."], [data-access-scope^="menu.reports."]'
+      '[data-access-scope^="menu.dashboards."], [data-access-scope^="menu.front-office."], [data-access-scope^="menu.billing-payments."], [data-access-scope^="menu.housekeeping."], [data-access-scope^="menu.reports."]'
     );
 
     expect(itemNodes.length).toBe(OPERATION_ITEM_LABELS.length);
@@ -239,11 +245,11 @@ describe('AdminLayoutComponent', () => {
     fixture.detectChanges();
     const text = fixture.nativeElement.textContent as string;
 
-    expect(text).not.toContain('Management Dashboard');
-    expect(text).not.toContain('Revenue Dashboard');
+    expect(text).not.toContain('Management');
+    expect(text).not.toContain('Revenue');
     expect(text).not.toContain('Reports');
     expect(text).not.toContain('User & Security');
-    expect(text).toContain('Front Desk Dashboard');
+    expect(text).toContain('Front Desk');
   });
 
   it('links requested Admin operation submenu items to distinct routes', () => {
@@ -303,15 +309,14 @@ describe('AdminLayoutComponent', () => {
     fixture.detectChanges();
 
     const settings = fixture.nativeElement.querySelector('[data-menu-id="settings"]') as HTMLAnchorElement;
-    const dashboard = fixture.nativeElement.querySelector('[data-menu-id="old-dashboard"]') as HTMLAnchorElement;
-    const menuText = Array.from(fixture.nativeElement.querySelectorAll('.navigation > ul > li > a'))
+    const analyticalDashboard = fixture.nativeElement.querySelector('[data-menu-id="dashboard-analytical"]') as HTMLAnchorElement;
+    const menuText = Array.from(fixture.nativeElement.querySelectorAll('.left-menu-list.is-root > li > .left-menu-link.level-1'))
       .map(item => (item as HTMLElement).textContent?.trim());
 
     expect(settings.textContent?.trim()).toBe('Settings');
-    expect(dashboard.getAttribute('href')).toBe('/admin/dashboard');
+    expect(analyticalDashboard.getAttribute('href')).toBe('/admin/dashboard');
     expect(menuText).toEqual([
       'Home',
-      'old-dashboard',
       'User & Security',
       'Masters / Setup',
       'Dashboard',

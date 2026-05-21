@@ -1,0 +1,170 @@
+:host(.left-menu-link.left-menu-link) {
+  --menu-rail-size: 62px;
+  --menu-icon-size: 23px;
+  --menu-item-indent: calc((var(--left-menu-level, 1) - 1) * 20px);
+  position: relative;
+  display: grid;
+  grid-template-columns: calc(var(--menu-rail-size) + var(--menu-item-indent)) minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0;
+  min-height: 43px;
+  width: 100%;
+  padding-block: 0;
+  padding-inline: 0 12px;
+  border: 0;
+  color: var(--app-sidebar-text, var(--atithi-menu-font-color, #606060));
+  background: transparent;
+  cursor: pointer;
+  font-family: var(--atithi-menu-font-family, Raleway, Arial, sans-serif);
+  font-size: var(--atithi-menu-font-size, 13px);
+  font-weight: var(--atithi-menu-font-weight, 500);
+  line-height: 1.22;
+  text-align: start;
+  text-decoration: none;
+  background-image: none !important;
+  transition:
+    background 0.16s ease,
+    color 0.16s ease;
+}
+
+:host(.left-menu-link.left-menu-link)::before,
+:host(.left-menu-link.left-menu-link)::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+
+:host(.left-menu-link.left-menu-link)::before {
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: calc(var(--menu-rail-size) + var(--menu-item-indent));
+  background: color-mix(in srgb, var(--app-sidebar-bg, #fff) 88%, #ffffff);
+}
+
+:host(.left-menu-link.left-menu-link)::after {
+  inset-block: 6px;
+  inset-inline-start: 16px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--app-primary-color, #1f85bc);
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+:host(:is(:hover, .active, .is-active, .is-open)) {
+  color: var(--app-sidebar-text, #005f8f);
+  background: color-mix(in srgb, var(--app-primary-color, #1f85bc) 28%, var(--app-sidebar-bg, #f3f7fa));
+}
+
+:host(:is(:hover, .active, .is-active, .is-open))::before {
+  background: color-mix(in srgb, var(--app-sidebar-bg, #fff) 80%, #ffffff);
+}
+
+:host(:focus-visible) {
+  z-index: 1;
+  outline: 2px solid #00bbcb;
+  outline-offset: -2px;
+}
+
+:host(.is-disabled) {
+  color: color-mix(in srgb, var(--app-sidebar-text, #8b8b8b) 58%, transparent);
+  cursor: default;
+  background: color-mix(in srgb, var(--app-sidebar-bg, #fff) 90%, #ffffff);
+}
+
+.left-menu-icon,
+.left-menu-label,
+.left-menu-badge,
+.left-menu-chevron,
+.left-menu-external {
+  position: relative;
+  z-index: 1;
+}
+
+.left-menu-icon {
+  display: block;
+  width: var(--menu-icon-size);
+  height: var(--menu-icon-size);
+  justify-self: center;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+}
+
+.left-menu-label {
+  min-width: 0;
+  padding-inline: 14px 8px;
+  overflow-wrap: normal;
+}
+
+.left-menu-badge {
+  min-width: 22px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  color: #fff;
+  background: var(--app-secondary-color, #b98422);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.left-menu-chevron,
+.left-menu-external {
+  width: 12px;
+  height: 12px;
+  opacity: 0.75;
+}
+
+.left-menu-chevron {
+  border-inline-end: 2px solid currentColor;
+  border-block-end: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.16s ease;
+}
+
+:host(.is-open) .left-menu-chevron {
+  transform: rotate(45deg);
+}
+
+.left-menu-external::before {
+  content: "";
+  position: absolute;
+  inset-inline-end: 1px;
+  inset-block-start: 1px;
+  width: 8px;
+  height: 8px;
+  border-block-start: 2px solid currentColor;
+  border-inline-end: 2px solid currentColor;
+}
+
+:host(.left-menu-link.left-menu-link.is-compact) {
+  grid-template-columns: var(--menu-icon-size);
+  justify-content: center;
+  min-height: 50px;
+  padding-inline: 0;
+}
+
+:host(.level-1.left-menu-link.left-menu-link) {
+  font-weight: 500;
+}
+
+:host(.left-menu-link.left-menu-link.is-compact)::before {
+  width: 100%;
+}
+
+:host(.is-compact) :is(.left-menu-label, .left-menu-badge, .left-menu-chevron, .left-menu-external) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+:host-context([dir="rtl"]).left-menu-link.left-menu-link::after {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+  border-radius: 2px 0 0 2px;
+}
