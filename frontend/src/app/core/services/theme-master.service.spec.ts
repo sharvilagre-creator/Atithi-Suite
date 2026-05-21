@@ -98,6 +98,34 @@ describe('ThemeMasterService', () => {
     expect(documentRef.querySelector<HTMLLinkElement>('link[rel="icon"]')?.href).toContain('/theme-assets/favicon.ico');
   });
 
+  it('removes CSS variables that were applied by a previous theme but are absent from the next one', () => {
+    service.applyTheme({
+      id: 'theme-1',
+      themeName: 'Temporary',
+      titleText: 'Temporary',
+      cssVariables: {
+        '--atithi-header-background-color': '#112233',
+        '--atithi-planner-booking-confirmed-color': '#445566',
+      },
+      assets: {},
+      tileBackgrounds: {},
+    });
+
+    service.applyTheme({
+      id: 'theme-2',
+      themeName: 'Clean',
+      titleText: 'Clean',
+      cssVariables: {
+        '--atithi-header-background-color': '#abcdef',
+      },
+      assets: {},
+      tileBackgrounds: {},
+    });
+
+    expect(documentRef.documentElement.style.getPropertyValue('--atithi-header-background-color')).toBe('#abcdef');
+    expect(documentRef.documentElement.style.getPropertyValue('--atithi-planner-booking-confirmed-color')).toBe('');
+  });
+
   it('uploads theme assets as multipart form data', () => {
     const file = new File(['logo'], 'logo.png', { type: 'image/png' });
 

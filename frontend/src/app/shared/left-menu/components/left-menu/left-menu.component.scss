@@ -2,15 +2,15 @@
   --left-menu-rail-size: 70px;
   --left-menu-toggle-size: 50px;
   --left-menu-topbar-height: 46px;
-  --left-menu-border-color: var(--app-border-color, #d7dde4);
-  --left-menu-hover-bg: color-mix(in srgb, var(--app-primary-color, #1f85bc) 12%, var(--app-surface-color, #fff));
-  --left-menu-active-bg: color-mix(in srgb, var(--app-primary-color, #1f85bc) 18%, var(--app-surface-color, #fff));
-  --left-menu-accent: var(--app-primary-color, #1f85bc);
+  --left-menu-border-color: var(--atithi-sidebar-border-color, var(--app-border-color, #d7dde4));
+  --left-menu-hover-bg: var(--atithi-sidebar-hover-background-color, color-mix(in srgb, var(--app-primary-color, #1f85bc) 12%, var(--app-surface-color, #fff)));
+  --left-menu-active-bg: var(--atithi-sidebar-active-background-color, color-mix(in srgb, var(--app-primary-color, #1f85bc) 18%, var(--app-surface-color, #fff)));
+  --left-menu-accent: var(--atithi-sidebar-accent-color, var(--app-primary-color, #1f85bc));
   display: block;
   width: 100%;
   height: 100%;
-  color: var(--app-sidebar-text, #1f2933);
-  font-family: Raleway, Arial, sans-serif;
+  color: var(--atithi-sidebar-text-color, var(--app-sidebar-text, #1f2933));
+  font-family: var(--atithi-body-font-family, Raleway, Arial, sans-serif);
   letter-spacing: 0;
 }
 
@@ -20,8 +20,8 @@
   width: 100%;
   height: 100%;
   border-inline-end: 1px solid var(--left-menu-border-color);
-  background: var(--app-sidebar-bg, #fff);
-  box-shadow: 2px 0 10px rgba(6, 44, 85, 0.08);
+  background: var(--atithi-sidebar-background-color, var(--app-sidebar-bg, #fff));
+  box-shadow: 2px 0 10px color-mix(in srgb, var(--atithi-panel-shadow-color, #062c55) 8%, transparent);
   overflow: hidden;
 }
 
@@ -30,9 +30,9 @@
   grid-template-columns: var(--left-menu-toggle-size) minmax(0, 1fr) 42px;
   align-items: center;
   min-width: 0;
-  border-block-end: 2px solid var(--app-secondary-color, var(--atithi-gold-dark, #d9a441));
-  background: var(--app-header-bg, var(--atithi-header-background-color, #062c55));
-  color: var(--app-header-text, #fff);
+  border-block-end: 2px solid var(--atithi-header-border-color, var(--app-secondary-color, var(--atithi-gold-dark, #d9a441)));
+  background: linear-gradient(180deg, var(--atithi-header-background-start-color, var(--app-header-bg, #062c55)), var(--atithi-header-background-end-color, var(--app-header-bg, #062c55)));
+  color: var(--atithi-header-action-text-color, var(--app-header-text, #fff));
 }
 
 .left-menu-toggle,
@@ -63,12 +63,12 @@
 
 .left-menu-toggle:hover,
 .left-menu-toggle:focus-visible {
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--atithi-header-action-hover-background-color, rgba(255, 255, 255, 0.14));
 }
 
 .left-menu-toggle:focus-visible,
 .left-menu-theme:focus-visible {
-  outline: 2px solid #00bbcb;
+  outline: 2px solid var(--atithi-focus-ring-color, #00bbcb);
   outline-offset: -2px;
 }
 
@@ -90,7 +90,7 @@
 .left-menu-brand strong {
   min-width: 0;
   overflow: hidden;
-  color: var(--app-header-text, #fff);
+  color: var(--atithi-header-font-color, var(--app-header-text, #fff));
   font-size: 15px;
   font-weight: 700;
   line-height: 1.1;
@@ -109,7 +109,7 @@
   border: 2px solid rgba(255, 255, 255, 0.78);
   border-radius: 50%;
   background:
-    linear-gradient(90deg, var(--app-primary-color, #062c55) 0 50%, var(--app-secondary-color, #d9a441) 50%),
+    linear-gradient(90deg, var(--atithi-button-primary-background-color, var(--app-primary-color, #062c55)) 0 50%, var(--atithi-gold, var(--app-secondary-color, #d9a441)) 50%),
     #fff;
 }
 
@@ -118,7 +118,7 @@
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-gutter: stable;
-  background: var(--app-sidebar-bg, #fff);
+  background: var(--atithi-sidebar-background-color, var(--app-sidebar-bg, #fff));
 }
 
 .left-menu-navigation {
@@ -177,7 +177,7 @@
     height: auto;
     border-block-end: 1px solid var(--left-menu-border-color);
     border-inline-end: 0;
-    box-shadow: 0 2px 8px rgba(6, 44, 85, 0.1);
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--atithi-panel-shadow-color, #062c55) 10%, transparent);
   }
 
   .left-menu-topbar {
@@ -203,7 +203,7 @@
     height: 100dvh;
     border-inline-end: 1px solid var(--left-menu-border-color);
     border-block-end: 0;
-    box-shadow: 18px 0 48px rgba(15, 23, 42, 0.26);
+    box-shadow: 18px 0 48px color-mix(in srgb, var(--atithi-panel-shadow-color, #0f172a) 26%, transparent);
   }
 
   .left-menu.is-open .left-menu-panel {
@@ -215,7 +215,7 @@
     inset-inline-end: 0;
     border-inline-end: 0;
     border-inline-start: 1px solid var(--left-menu-border-color);
-    box-shadow: -18px 0 48px rgba(15, 23, 42, 0.26);
+    box-shadow: -18px 0 48px color-mix(in srgb, var(--atithi-panel-shadow-color, #0f172a) 26%, transparent);
   }
 }
 

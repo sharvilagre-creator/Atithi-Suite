@@ -77,6 +77,23 @@ describe('ThemeMasterPageComponent', () => {
     expect(service['getCurrentTheme']).not.toHaveBeenCalled();
     expect(fixture.componentInstance.previewOpen).toBe(true);
   });
+
+  it('creates active themes without setting them current', () => {
+    fixture.componentInstance.save({
+      themeName: 'New Professional Theme',
+      status: 'Active',
+      settings: [{ key: 'site.background.color', value: '#ffffff' }],
+    });
+
+    expect(service['createTheme']).toHaveBeenCalledWith({
+      themeName: 'New Professional Theme',
+      status: 'Active',
+      settings: [{ key: 'site.background.color', value: '#ffffff' }],
+    });
+    expect(service['selectCurrentTheme']).not.toHaveBeenCalled();
+    expect(service['getCurrentTheme']).not.toHaveBeenCalled();
+    expect(service['listThemes']).toHaveBeenCalledTimes(2);
+  });
 });
 
 function routeStub(params: Record<string, string> = {}) {
@@ -121,7 +138,7 @@ function themeMasterService() {
       })
     ),
     getTheme: vi.fn(() => of({})),
-    createTheme: vi.fn(() => of({})),
+    createTheme: vi.fn(() => of({ id: 'theme-2', themeName: 'New Professional Theme', status: 'Active' })),
     updateTheme: vi.fn(() => of(null)),
     deleteTheme: vi.fn(() => of(null)),
     changeThemeStatus: vi.fn(() => of(null)),

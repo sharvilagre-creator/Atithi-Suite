@@ -12,7 +12,7 @@
   padding-block: 0;
   padding-inline: 0 12px;
   border: 0;
-  color: var(--app-sidebar-text, var(--atithi-menu-font-color, #606060));
+  color: var(--atithi-sidebar-text-color, var(--app-sidebar-text, var(--atithi-menu-font-color, #606060)));
   background: transparent;
   cursor: pointer;
   font-family: var(--atithi-menu-font-family, Raleway, Arial, sans-serif);
@@ -38,7 +38,7 @@
   inset-block: 0;
   inset-inline-start: 0;
   width: calc(var(--menu-rail-size) + var(--menu-item-indent));
-  background: color-mix(in srgb, var(--app-sidebar-bg, #fff) 88%, #ffffff);
+  background: color-mix(in srgb, var(--atithi-sidebar-rail-background-color, var(--app-sidebar-bg, #fff)) 88%, #ffffff);
 }
 
 :host(.left-menu-link.left-menu-link)::after {
@@ -46,30 +46,30 @@
   inset-inline-start: 16px;
   width: 3px;
   border-radius: 2px;
-  background: var(--app-primary-color, #1f85bc);
+  background: var(--atithi-sidebar-accent-color, var(--app-primary-color, #1f85bc));
   opacity: 0;
   transition: opacity 0.16s ease;
 }
 
 :host(:is(:hover, .active, .is-active, .is-open)) {
-  color: var(--app-sidebar-text, #005f8f);
-  background: color-mix(in srgb, var(--app-primary-color, #1f85bc) 28%, var(--app-sidebar-bg, #f3f7fa));
+  color: var(--atithi-sidebar-hover-text-color, var(--app-sidebar-text, #005f8f));
+  background: var(--atithi-sidebar-hover-background-color, color-mix(in srgb, var(--app-primary-color, #1f85bc) 28%, var(--app-sidebar-bg, #f3f7fa)));
 }
 
 :host(:is(:hover, .active, .is-active, .is-open))::before {
-  background: color-mix(in srgb, var(--app-sidebar-bg, #fff) 80%, #ffffff);
+  background: color-mix(in srgb, var(--atithi-sidebar-rail-background-color, var(--app-sidebar-bg, #fff)) 80%, #ffffff);
 }
 
 :host(:focus-visible) {
   z-index: 1;
-  outline: 2px solid #00bbcb;
+  outline: 2px solid var(--atithi-focus-ring-color, #00bbcb);
   outline-offset: -2px;
 }
 
 :host(.is-disabled) {
-  color: color-mix(in srgb, var(--app-sidebar-text, #8b8b8b) 58%, transparent);
+  color: color-mix(in srgb, var(--atithi-sidebar-text-color, var(--app-sidebar-text, #8b8b8b)) 58%, transparent);
   cursor: default;
-  background: color-mix(in srgb, var(--app-sidebar-bg, #fff) 90%, #ffffff);
+  background: color-mix(in srgb, var(--atithi-sidebar-background-color, var(--app-sidebar-bg, #fff)) 90%, #ffffff);
 }
 
 .left-menu-icon,
@@ -101,10 +101,11 @@
   min-width: 22px;
   padding: 2px 6px;
   border-radius: 999px;
-  color: #fff;
-  background: var(--app-secondary-color, #b98422);
-  font-size: 11px;
-  font-weight: 700;
+  color: var(--atithi-sidebar-badge-text-color, #fff);
+  background: var(--atithi-sidebar-badge-background-color, var(--app-secondary-color, #b98422));
+  font-family: var(--atithi-badge-font-family, inherit);
+  font-size: var(--atithi-badge-font-size, 11px);
+  font-weight: var(--atithi-badge-font-weight, 700);
   line-height: 1.4;
   text-align: center;
 }

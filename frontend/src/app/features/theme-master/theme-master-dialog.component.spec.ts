@@ -26,12 +26,17 @@ describe('ThemeMasterDialogComponent', () => {
   });
 
   it('renders guided theme fields and disables asset upload before save', () => {
-    const text = fixture.nativeElement.textContent as string;
-    const fileInput = fixture.nativeElement.querySelector('input[type="file"]') as HTMLInputElement;
+    let text = fixture.nativeElement.textContent as string;
 
     expect(text).toContain('Theme Content Guidance');
     expect(text).toContain('1. Site background color');
     expect(text).toContain('5. Header font style');
+
+    fixture.componentInstance.selectGroup('Branding');
+    fixture.detectChanges();
+    text = fixture.nativeElement.textContent as string;
+    const fileInput = fixture.nativeElement.querySelector('input[type="file"]') as HTMLInputElement;
+
     expect(text).toContain('31. Title image or favicon');
     expect(text).toContain('32. Browser or application title text');
     expect(fileInput.disabled).toBe(true);

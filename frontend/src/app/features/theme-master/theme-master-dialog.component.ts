@@ -38,15 +38,40 @@ import type {
             <section class="theme-guidance">
               <section class="theme-guidance-panel">
                 <strong>Theme Content Guidance</strong>
-                <span *ngFor="let item of lookups.settingGuidance">{{ item.number }}. {{ item.label }}</span>
+                <span *ngFor="let item of activeGuidance">{{ item.number }}. {{ item.label }}</span>
               </section>
             </section>
 
+            <section class="theme-setting-tools">
+              <label class="amenity-field theme-setting-search">
+                <span>Search settings</span>
+                <input
+                  class="amenity-input"
+                  name="themeSettingSearch"
+                  [ngModel]="settingSearch"
+                  [ngModelOptions]="{ standalone: true }"
+                  (ngModelChange)="settingSearch = $event"
+                  (input)="$event.stopPropagation()"
+                  placeholder="Color, button, grid, status..."
+                />
+              </label>
+              <nav class="theme-setting-tabs" aria-label="Theme setting groups">
+                <button
+                  *ngFor="let group of groupNames"
+                  type="button"
+                  [class.active]="group === activeGroup && !settingSearch.trim()"
+                  (click)="selectGroup(group)"
+                >
+                  {{ group }}
+                </button>
+              </nav>
+            </section>
+
             <section class="theme-setting-groups">
-              <section class="theme-setting-group" *ngFor="let group of groupNames">
+              <section class="theme-setting-group" *ngFor="let group of visibleGroupNames">
                 <h4>{{ group }}</h4>
                 <section class="theme-setting-grid">
-                  <section class="theme-setting-field" *ngFor="let setting of groupedSettings[group]">
+                  <section class="theme-setting-field" *ngFor="let setting of settingsForGroup(group)">
                     <label class="amenity-field">
                       <span>{{ setting.displayOrder }}. {{ setting.label }}</span>
                       <ng-container [ngSwitch]="setting.type">
@@ -117,16 +142,49 @@ import type {
         grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
         gap: 6px 12px;
         padding: 12px;
-        border: 1px solid #a7a7a7;
-        background: #fff;
-        color: #111827;
+        border: 1px solid var(--atithi-card-border-color);
+        background: var(--atithi-card-background-color);
+        color: var(--atithi-card-text-color);
         font-size: 12px;
       }
 
       .theme-guidance-panel strong {
         grid-column: 1 / -1;
-        color: var(--amenity-navy, #062c55);
+        color: var(--atithi-card-header-text-color);
         font-size: 14px;
+      }
+
+      .theme-setting-tools {
+        display: grid;
+        grid-template-columns: minmax(240px, 320px) 1fr;
+        gap: 12px;
+        align-items: end;
+      }
+
+      .theme-setting-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+      }
+
+      .theme-setting-tabs button {
+        min-height: 30px;
+        padding: 0 10px;
+        border: 1px solid var(--atithi-tab-border-color);
+        border-bottom: 2px solid var(--atithi-tab-border-color);
+        background: var(--atithi-tab-background-color);
+        color: var(--atithi-tab-text-color);
+        cursor: pointer;
+        font-family: var(--atithi-body-font-family);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .theme-setting-tabs button.active {
+        border-bottom-color: var(--atithi-tab-accent-color);
+        background: var(--atithi-tab-active-background-color);
+        color: var(--atithi-tab-active-text-color);
       }
 
       .theme-setting-groups {
@@ -135,15 +193,15 @@ import type {
       }
 
       .theme-setting-group {
-        border: 1px solid #a7a7a7;
-        background: #f6f6f6;
+        border: 1px solid var(--atithi-card-border-color);
+        background: var(--atithi-card-background-color);
       }
 
       .theme-setting-group h4 {
         margin: 0;
         padding: 10px 12px;
-        background: var(--amenity-navy, #062c55);
-        color: #fff;
+        background: var(--atithi-card-header-background-color);
+        color: var(--atithi-card-header-text-color);
         font-size: 14px;
       }
 
@@ -176,17 +234,18 @@ import type {
       input[type='color'] {
         width: 42px;
         height: 38px;
-        border: 1px solid #a9a9a9;
-        background: #fff;
+        border: 1px solid var(--atithi-form-control-border-color);
+        background: var(--atithi-form-control-background-color);
       }
 
       input[type='file'] {
-        color: #111827;
+        color: var(--atithi-form-control-text-color);
         font-size: 12px;
       }
 
       @media (max-width: 800px) {
         .theme-basic-grid,
+        .theme-setting-tools,
         .theme-font-grid,
         .theme-color-row {
           grid-template-columns: 1fr;
@@ -210,6 +269,8 @@ export class ThemeMasterDialogComponent implements OnChanges {
   settings: ThemeSetting[] = [];
   groupedSettings: Record<string, ThemeSetting[]> = {};
   groupNames: string[] = [];
+  settingSearch = '';
+  activeGroup = '';
   dirty = false;
 
   ngOnChanges(changes: SimpleChanges) {
@@ -264,6 +325,34 @@ export class ThemeMasterDialogComponent implements OnChanges {
     input.value = '';
   }
 
+  selectGroup(group: string) {
+    this.activeGroup = group;
+    this.settingSearch = '';
+  }
+
+  get activeGuidance() {
+    const groups = this.visibleGroupNames;
+    const visibleKeys = new Set(groups.flatMap(group => this.settingsForGroup(group).map(setting => setting.key)));
+    return this.lookups.settingGuidance.filter(item => visibleKeys.has(item.key));
+  }
+
+  get visibleGroupNames() {
+    const query = this.settingSearch.trim().toLowerCase();
+    if (query) {
+      return this.groupNames.filter(group => this.settingsForGroup(group).length > 0);
+    }
+    return this.activeGroup ? [this.activeGroup] : this.groupNames.slice(0, 1);
+  }
+
+  settingsForGroup(group: string) {
+    const settings = this.groupedSettings[group] ?? [];
+    const query = this.settingSearch.trim().toLowerCase();
+    if (!query) return settings;
+    return settings.filter(setting =>
+      [setting.label, setting.key, setting.group, setting.type].some(value => value.toLowerCase().includes(query)),
+    );
+  }
+
   private resetDraft() {
     this.themeName = this.theme?.themeName ?? '';
     this.status = this.theme?.status ?? this.lookups.statuses[0] ?? 'Active';
@@ -284,6 +373,8 @@ export class ThemeMasterDialogComponent implements OnChanges {
       return groups;
     }, {});
     this.groupNames = Object.keys(this.groupedSettings);
+    if (!this.activeGroup || !this.groupedSettings[this.activeGroup]) this.activeGroup = this.groupNames[0] ?? '';
+    this.settingSearch = '';
     this.dirty = false;
   }
 }

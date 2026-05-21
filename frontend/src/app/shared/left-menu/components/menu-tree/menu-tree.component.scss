@@ -17,23 +17,23 @@
 }
 
 :host.left-menu-navigation .left-menu-list.is-root {
-  background: #fff;
+  background: var(--atithi-sidebar-background-color, #fff);
 }
 
 :host.left-menu-navigation .left-menu-list.is-nested {
-  border-block-start: 1px solid #d9e0e7;
-  background: var(--atithi-submenu-background-color, #f4f7fa);
+  border-block-start: 1px solid var(--atithi-sidebar-border-color, #d9e0e7);
+  background: var(--atithi-sidebar-nested-background-color, var(--atithi-submenu-background-color, #f4f7fa));
 }
 
 :host.left-menu-navigation .left-menu-list.is-nested .left-menu-list.is-nested {
-  background: #edf3f8;
+  background: var(--atithi-tab-background-color, #edf3f8);
 }
 
 :host.left-menu-navigation li {
   position: relative;
   margin: 0;
   padding: 0;
-  border-block-start: 1px solid #dfe6ee;
+  border-block-start: 1px solid var(--atithi-sidebar-border-color, #dfe6ee);
   text-transform: none;
 }
 
@@ -42,12 +42,12 @@
 }
 
 :host.left-menu-navigation li.open > .left-menu-list {
-  border-block-end: 1px solid #d7e0e8;
+  border-block-end: 1px solid var(--atithi-sidebar-border-color, #d7e0e8);
 }
 
 :host.left-menu-navigation li.active-branch > a,
 :host.left-menu-navigation li.active-branch > span {
-  color: #005f8f;
+  color: var(--atithi-sidebar-active-text-color, #005f8f);
 }
 
 :host.left-menu-navigation .left-menu-list.is-nested > li.active-branch::before {
@@ -58,7 +58,7 @@
   z-index: 2;
   width: 3px;
   border-radius: 2px;
-  background: #1f85bc;
+  background: var(--atithi-sidebar-accent-color, #1f85bc);
 }
 
 @media (max-width: 1023px) {
