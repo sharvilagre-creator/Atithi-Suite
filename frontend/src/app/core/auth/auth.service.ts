@@ -151,6 +151,9 @@ export class AuthService {
 
     return {
       userId: user.userId,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      fullName: user.fullName,
       email: user.email,
       name,
       role,

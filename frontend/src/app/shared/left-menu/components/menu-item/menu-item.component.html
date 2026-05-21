@@ -1,0 +1,11 @@
+<span class="left-menu-icon" aria-hidden="true"></span>
+<span class="left-menu-label">{{ item().label }}</span>
+@if (item().badge !== undefined && item().badge !== null) {
+  <span class="left-menu-badge" aria-label="Menu badge">{{ item().badge }}</span>
+}
+@if (item().externalUrl && !hasChildren()) {
+  <span class="left-menu-external" aria-hidden="true"></span>
+}
+@if (hasChildren()) {
+  <span class="left-menu-chevron" aria-hidden="true"></span>
+}

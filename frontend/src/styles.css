@@ -33,7 +33,9 @@ html {
   --atithi-blue: #0f5f94;
   --atithi-gold: #d9a441;
   --atithi-gold-dark: #b98422;
-  --atithi-site-background-color: #e0e0e0;
+  --atithi-screen-background-color: #eef2f6;
+  --atithi-panel-background-color: #fff;
+  --atithi-site-background-color: var(--atithi-screen-background-color);
   --atithi-site-background-image: url("/assets/hotelerp/images/whitebackground.jpg");
   --atithi-header-background-color: var(--atithi-navy);
   --atithi-menu-background-color: #e0e0e0;
@@ -52,10 +54,16 @@ html {
   --atithi-submenu-font-color: #606060;
   --atithi-form-control-background-color: #fff;
   --atithi-form-control-border-color: #a9a9a9;
-  --atithi-grid-header-background-color: var(--atithi-navy);
-  --atithi-grid-footer-background-color: var(--atithi-navy);
-  --atithi-grid-row-background-color: #eeeeee;
-  --atithi-grid-row-alt-background-color: #e0e0e0;
+  --atithi-grid-header-background-color: #eaf2f8;
+  --atithi-grid-header-alt-background-color: #dfeaf3;
+  --atithi-grid-header-font-color: var(--atithi-navy);
+  --atithi-grid-border-color: #c8d6e3;
+  --atithi-grid-row-background-color: #fff;
+  --atithi-grid-row-alt-background-color: #f6f9fc;
+  --atithi-grid-row-hover-background-color: #edf6fb;
+  --atithi-grid-footer-background-color: #f8fafc;
+  --atithi-primary-action-color: #0b5e92;
+  --atithi-primary-action-dark-color: #074a76;
 }
 
 .amenities-master-surface {
@@ -63,18 +71,18 @@ html {
   --amenity-navy-light: #0b3c70;
   --amenity-gold: #d9a441;
   --amenity-gold-dark: #b98422;
-  --amenity-table-green: #062c55;
-  --amenity-table-green-dark: #041f3f;
-  --amenity-row-gray: #eeeeee;
-  --amenity-row-gray-alt: #e0e0e0;
-  --amenity-line: #a7a7a7;
-  --amenity-soft-line: #d7d7d7;
+  --amenity-table-green: var(--atithi-primary-action-color);
+  --amenity-table-green-dark: var(--atithi-primary-action-dark-color);
+  --amenity-row-gray: var(--atithi-grid-row-background-color);
+  --amenity-row-gray-alt: var(--atithi-grid-row-alt-background-color);
+  --amenity-line: var(--atithi-grid-border-color);
+  --amenity-soft-line: #dbe5ee;
   display: block;
   width: 100%;
   min-height: calc(100vh - 158px);
-  border: 1px solid #d7d7d7;
-  background: #e0e0e0;
-  color: #000;
+  border: 1px solid var(--atithi-grid-border-color);
+  background: var(--atithi-screen-background-color);
+  color: #0b2038;
   font-family: Raleway, Arial, sans-serif;
 }
 
@@ -92,7 +100,7 @@ html {
   border-collapse: separate;
   border-spacing: 0;
   background: var(--atithi-grid-row-background-color, var(--amenity-row-gray));
-  color: #111827;
+  color: #0f2742;
   font-family: Raleway, Arial, sans-serif;
 }
 
@@ -102,10 +110,10 @@ html {
   z-index: 6;
   height: 45px;
   padding: 0 13px;
-  border-right: 1px solid var(--amenity-line);
-  border-bottom: 3px solid var(--amenity-gold-dark);
-  background: linear-gradient(180deg, var(--atithi-grid-header-background-color, var(--amenity-navy-light)) 0%, var(--atithi-grid-header-background-color, var(--amenity-navy)) 100%);
-  color: #fff;
+  border-right: 1px solid var(--atithi-grid-border-color, var(--amenity-line));
+  border-bottom: 2px solid var(--amenity-gold-dark);
+  background: linear-gradient(180deg, var(--atithi-grid-header-background-color) 0%, var(--atithi-grid-header-alt-background-color) 100%);
+  color: var(--atithi-grid-header-font-color);
   font-size: 13px;
   font-weight: 700;
   text-align: left;
@@ -120,12 +128,16 @@ html {
   background: var(--atithi-grid-row-alt-background-color, var(--amenity-row-gray-alt));
 }
 
+.amenity-grid tbody tr:hover {
+  background: var(--atithi-grid-row-hover-background-color);
+}
+
 .amenity-grid tbody td {
   height: 45px;
   padding: 0 13px;
-  border-right: 1px solid var(--amenity-line);
-  border-bottom: 1px solid var(--amenity-line);
-  color: #111827;
+  border-right: 1px solid var(--atithi-grid-border-color, var(--amenity-line));
+  border-bottom: 1px solid var(--atithi-grid-border-color, var(--amenity-line));
+  color: #18324f;
   font-size: 13px;
   vertical-align: middle;
   overflow-wrap: anywhere;
@@ -162,12 +174,12 @@ html {
 
 .amenity-sort-button.asc::after {
   opacity: 1;
-  border-bottom: 6px solid #fff;
+  border-bottom: 6px solid var(--atithi-grid-header-font-color);
 }
 
 .amenity-sort-button.desc::after {
   opacity: 1;
-  border-top: 6px solid #fff;
+  border-top: 6px solid var(--atithi-grid-header-font-color);
 }
 
 .amenity-sort-button:focus-visible,
@@ -271,18 +283,28 @@ textarea.amenity-input {
 .amenity-row-action {
   min-width: auto;
   height: 28px;
-  padding: 0 6px;
-  border: 0;
+  padding: 0 8px;
+  border: 1px solid transparent;
   background: transparent;
-  color: #0069b4;
+  color: #0069a8;
   cursor: pointer;
   font-family: Raleway, Arial, sans-serif;
   font-size: 13px;
   font-weight: 500;
 }
 
+.amenity-row-action:hover {
+  border-color: #bcd3e7;
+  background: #eef6fb;
+}
+
 .amenity-row-action.warn {
   color: #b00020;
+}
+
+.amenity-row-action.warn:hover {
+  border-color: #f0bbc5;
+  background: #fff2f4;
 }
 
 .amenity-actions {
@@ -308,7 +330,7 @@ textarea.amenity-input {
   width: min(920px, calc(100vw - 48px));
   max-height: calc(100vh - 48px);
   border: 2px solid var(--amenity-navy, #062c55);
-  background: #e0e0e0;
+  background: var(--atithi-screen-background-color);
   color: #000;
   font-family: Raleway, Arial, sans-serif;
   overflow: hidden;
@@ -339,7 +361,7 @@ textarea.amenity-input {
   max-height: calc(100vh - 165px);
   overflow-x: hidden;
   overflow-y: auto;
-  background: #e0e0e0;
+  background: var(--atithi-screen-background-color);
 }
 
 .amenity-modal-actions {
@@ -350,7 +372,7 @@ textarea.amenity-input {
   margin: 0;
   padding: 12px 18px 16px;
   border-top: 1px solid var(--amenity-line, #a7a7a7);
-  background: #e0e0e0;
+  background: var(--atithi-screen-background-color);
 }
 
 .amenity-cancel-button {
@@ -444,15 +466,16 @@ textarea.amenity-input {
 
 .amenity-table-wrap {
   overflow: hidden;
-  border: 2px solid var(--amenity-navy);
-  background: var(--amenity-navy);
+  border: 1px solid var(--atithi-grid-border-color, var(--amenity-line));
+  background: var(--atithi-panel-background-color);
+  box-shadow: 0 1px 2px rgba(6, 44, 85, 0.08);
 }
 
 .amenity-table-scroll {
   max-height: clamp(330px, calc(100vh - 390px), 560px);
   overflow-y: auto;
   overflow-x: hidden;
-  background: var(--amenity-row-gray);
+  background: var(--atithi-panel-background-color);
 }
 
 .amenity-table-wrap table {
@@ -587,9 +610,9 @@ textarea.amenity-input {
   gap: 22px;
   min-height: 50px;
   padding: 8px 14px;
-  border-top: 3px solid var(--amenity-gold-dark);
-  background: linear-gradient(180deg, var(--atithi-grid-footer-background-color, var(--amenity-navy-light)) 0%, var(--atithi-grid-footer-background-color, var(--amenity-navy)) 100%);
-  color: #fff;
+  border-top: 1px solid var(--atithi-grid-border-color, var(--amenity-line));
+  background: var(--atithi-grid-footer-background-color);
+  color: #536173;
   font-family: Raleway, Arial, sans-serif;
   font-size: 12px;
 }
@@ -599,7 +622,7 @@ textarea.amenity-input {
   align-items: center;
   gap: 8px;
   margin: 0;
-  color: #fff;
+  color: #536173;
   white-space: nowrap;
 }
 
@@ -611,10 +634,10 @@ textarea.amenity-input {
   width: 180px;
   height: 30px;
   padding: 0 30px 0 10px;
-  border: 1px solid rgba(255, 255, 255, 0.55);
+  border: 1px solid var(--atithi-grid-border-color, var(--amenity-line));
   border-radius: 0;
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
+  background: #fff;
+  color: #18324f;
   font-family: Raleway, Arial, sans-serif;
   font-size: 12px;
 }
@@ -625,7 +648,7 @@ textarea.amenity-input {
 
 .amenity-page-range {
   min-width: 84px;
-  color: #fff;
+  color: #536173;
   text-align: center;
   white-space: nowrap;
 }
@@ -640,11 +663,11 @@ textarea.amenity-input {
   min-width: 82px;
   height: 30px;
   padding: 0 10px;
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  border-bottom: 3px solid var(--amenity-gold-dark);
+  border: 1px solid #b8c8d8;
+  border-bottom: 2px solid #8da3b8;
   border-radius: 0;
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
+  background: #eef3f8;
+  color: #18324f;
   cursor: pointer;
   font-family: Raleway, Arial, sans-serif;
   font-size: 12px;
@@ -809,6 +832,33 @@ textarea.amenity-input {
   font-family: var(--atithi-header-font-family);
   font-size: var(--atithi-header-font-size);
   font-weight: var(--atithi-header-font-weight);
+}
+
+.hotel-erp-page .compact-topbar-brand {
+  display: none;
+}
+
+.hotel-erp-page .header-user-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 260px;
+  color: #fff;
+  font-family: Raleway, Arial, sans-serif;
+}
+
+.hotel-erp-page .header-user-icon {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  background: url("/assets/hotelerp/images/profile-icon.png") no-repeat center;
+  background-size: contain;
+}
+
+.hotel-erp-page .header-user-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .hotel-erp-page .blueHeading-bg .logout-btn {
@@ -1079,6 +1129,284 @@ textarea.amenity-input {
   background: url("/assets/hotelerp/images/help-hover.png") no-repeat 0 center;
 }
 
+.hotel-erp-page .left-menu-link.home .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/home-icon.png");
+}
+
+.hotel-erp-page .left-menu-link.clients .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/clients-icon.png");
+}
+
+.hotel-erp-page .left-menu-link.setup .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/setup-icon.svg");
+}
+
+.hotel-erp-page .left-menu-link.accounts .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/account-icon.png");
+}
+
+.hotel-erp-page .left-menu-link.dashboard .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/devices-icon.png");
+}
+
+.hotel-erp-page .left-menu-link.billing .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/payroll-icon.png");
+}
+
+.hotel-erp-page .left-menu-link.housekeeping .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/housekeeping-icon.svg");
+}
+
+.hotel-erp-page .left-menu-link.communication .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/reactive-icon.png");
+}
+
+.hotel-erp-page .left-menu-link.plans .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/privillage-icon.png");
+}
+
+.hotel-erp-page .left-menu-link.admin .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/admin-icon.png");
+}
+
+.hotel-erp-page .left-menu-link.security .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/security-icon.svg");
+}
+
+.hotel-erp-page .left-menu-link.settings .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/tools-icon.png");
+}
+
+.hotel-erp-page .left-menu-link.help .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/help.png");
+}
+
+.hotel-erp-page .left-menu-link.reports .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/reports-icon.png");
+}
+
+.hotel-erp-page .left-menu-link.external .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/preview.png");
+}
+
+.hotel-erp-page .left-menu-link.master-property .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/master-property-icon.svg");
+}
+
+.hotel-erp-page .left-menu-link.master-room .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/master-room-icon.svg");
+}
+
+.hotel-erp-page .left-menu-link.master-rate .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/master-rate-icon.svg");
+}
+
+.hotel-erp-page .left-menu-link.master-guest .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/master-guest-icon.svg");
+}
+
+.hotel-erp-page .left-menu-link.master-channel .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/master-channel-icon.svg");
+}
+
+.hotel-erp-page .left-menu-link.master-promotion .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/master-promotion-icon.svg");
+}
+
+.hotel-erp-page .left-menu-link.home:is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/home-hover-icon.png");
+}
+
+.hotel-erp-page .left-menu-link.clients:is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/clients-hover-icon.png");
+}
+
+.hotel-erp-page .left-menu-link.setup:is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/setup-hover-icon.svg");
+}
+
+.hotel-erp-page .left-menu-link.accounts:is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/account-hover-icon.png");
+}
+
+.hotel-erp-page .left-menu-link.dashboard:is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/devices-hover-icon.png");
+}
+
+.hotel-erp-page .left-menu-link.billing:is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/payroll-hover-icon.png");
+}
+
+.hotel-erp-page .left-menu-link.housekeeping:is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/housekeeping-hover-icon.svg");
+}
+
+.hotel-erp-page .left-menu-link.communication:is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/reactive-hover-icon.png");
+}
+
+.hotel-erp-page .left-menu-link.plans:is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/privillage-hover-icon.png");
+}
+
+.hotel-erp-page .left-menu-link.admin:is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/admin-hover-icon.png");
+}
+
+.hotel-erp-page .left-menu-link.security:is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/security-hover-icon.svg");
+}
+
+.hotel-erp-page .left-menu-link.settings:is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/tools-hover-icon.png");
+}
+
+.hotel-erp-page .left-menu-link.help:is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/help-hover.png");
+}
+
+.hotel-erp-page .left-menu-link.reports:is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/reports-hover-icon.png");
+}
+
+.hotel-erp-page .left-menu-link.external:is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/preview-hover.png");
+}
+
+.hotel-erp-page .left-menu-link.level-2[class*=" submenu-"]:not(.submenu-label) .left-menu-icon {
+  background-image: var(--left-menu-dynamic-icon);
+}
+
+.hotel-erp-page .left-menu-link.level-2[class*=" submenu-"]:not(.submenu-label):is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
+  background-image: var(--left-menu-dynamic-icon-hover, var(--left-menu-dynamic-icon));
+}
+
+.hotel-erp-page .left-menu-link.master-property:is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/master-property-hover-icon.svg");
+}
+
+.hotel-erp-page .left-menu-link.master-room:is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/master-room-hover-icon.svg");
+}
+
+.hotel-erp-page .left-menu-link.master-rate:is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/master-rate-hover-icon.svg");
+}
+
+.hotel-erp-page .left-menu-link.master-guest:is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/master-guest-hover-icon.svg");
+}
+
+.hotel-erp-page .left-menu-link.master-channel:is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/master-channel-hover-icon.svg");
+}
+
+.hotel-erp-page .left-menu-link.master-promotion:is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/master-promotion-hover-icon.svg");
+}
+
+.hotel-erp-page .navigation li a.left-menu-link.left-menu-link,
+.hotel-erp-page .navigation li span.left-menu-link.left-menu-link {
+  display: grid;
+  padding-block: 0;
+  padding-inline: 0 12px;
+  overflow-wrap: normal;
+  white-space: normal;
+  word-break: normal;
+  text-transform: none;
+}
+
+.hotel-erp-page .navigation li a.left-menu-link.left-menu-link {
+  background-image: none !important;
+}
+
+.hotel-erp-page .left-menu-link .left-menu-label {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.hotel-erp-page .left-menu-link.level-2.left-menu-link {
+  --menu-icon-size: 0px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  min-height: 49px;
+  padding-inline: 76px 18px;
+  color: #627184;
+  background: rgba(244, 247, 250, 0.92);
+  font-size: 12.5px;
+}
+
+.hotel-erp-page .left-menu-link.level-2.left-menu-link::before,
+.hotel-erp-page .left-menu-link:is(.level-3, .level-4).left-menu-link::before {
+  background: transparent;
+}
+
+.hotel-erp-page .left-menu-link.level-2 .left-menu-icon,
+.hotel-erp-page .left-menu-link:is(.level-3, .level-4) .left-menu-icon {
+  display: none;
+}
+
+.hotel-erp-page .left-menu-link.level-2:is(
+  .master-property,
+  .master-room,
+  .master-rate,
+  .master-guest,
+  .master-channel,
+  .master-promotion
+).left-menu-link {
+  --menu-icon-size: 18px;
+  grid-template-columns: 52px minmax(0, 1fr) auto auto;
+  padding-inline: 24px 18px;
+}
+
+.hotel-erp-page .left-menu-link.level-2[class*=" submenu-"]:not(.submenu-label).left-menu-link {
+  --menu-icon-size: 18px;
+  grid-template-columns: 52px minmax(0, 1fr) auto auto;
+  padding-inline: 24px 18px;
+}
+
+.hotel-erp-page .left-menu-link.level-2:is(
+  .master-property,
+  .master-room,
+  .master-rate,
+  .master-guest,
+  .master-channel,
+  .master-promotion
+) .left-menu-icon {
+  display: block;
+}
+
+.hotel-erp-page .left-menu-link.level-2[class*=" submenu-"]:not(.submenu-label) .left-menu-icon {
+  display: block;
+}
+
+.hotel-erp-page .left-menu-link.level-2 .left-menu-label,
+.hotel-erp-page .left-menu-link:is(.level-3, .level-4) .left-menu-label {
+  padding-inline: 0 8px;
+  white-space: normal;
+  word-break: normal;
+}
+
+.hotel-erp-page .left-menu-link.level-2:is(:hover, .active, .is-active) {
+  color: #005f8f;
+  background: #edf3f8;
+}
+
+.hotel-erp-page .left-menu-link.level-2:is(.active, .is-active),
+.hotel-erp-page .left-menu-link:is(.level-3, .level-4):is(:hover, .active, .is-active) {
+  color: #005f8f;
+  background: #f8fbfd;
+}
+
+.hotel-erp-page .left-menu-link:is(.level-3, .level-4).left-menu-link {
+  --menu-icon-size: 0px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  min-height: 42px;
+  padding-inline: 98px 18px;
+  color: #4f6176;
+  background: #eef4f8;
+  font-size: 12.5px;
+}
+
 .hotel-erp-page .navigation .legacy-submenu {
   display: none;
   background: #f3f3f3;
@@ -1291,6 +1619,191 @@ textarea.amenity-input {
   color: #000;
   font-size: 13px;
   text-align: center;
+}
+
+@media (min-width: 1024px) {
+  .hotel-erp-page {
+    --erp-topbar-height: 46px;
+  }
+
+  .hotel-erp-page .bodyContainer {
+    height: 100vh;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: hidden;
+  }
+
+  .hotel-erp-page .blueHeading-bg {
+    display: flex;
+    align-items: center;
+    float: none;
+    width: calc(100% - var(--legacy-sidebar-width));
+    min-height: var(--erp-topbar-height);
+    height: var(--erp-topbar-height);
+    margin-left: var(--legacy-sidebar-width);
+    padding: 0 8px 0 16px;
+    border-radius: 0;
+    border-bottom-width: 2px;
+    background: linear-gradient(180deg, #073862 0%, var(--atithi-header-background-color) 100%);
+    box-shadow:
+      inset 0 1px rgba(255, 255, 255, 0.08),
+      0 2px 8px rgba(6, 44, 85, 0.16);
+  }
+
+  .hotel-erp-page:not(.left-menu-expanded) .blueHeading-bg {
+    padding-inline-start: 0;
+  }
+
+  .hotel-erp-page:not(.left-menu-expanded) .compact-topbar-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    align-self: stretch;
+    min-width: 164px;
+    max-width: 220px;
+    padding: 0 16px 0 12px;
+    border-inline-end: 1px solid rgba(255, 255, 255, 0.18);
+    color: #fff;
+  }
+
+  .hotel-erp-page:not(.left-menu-expanded) .compact-topbar-brand img {
+    width: 24px;
+    height: 24px;
+    flex: 0 0 auto;
+    object-fit: contain;
+  }
+
+  .hotel-erp-page:not(.left-menu-expanded) .compact-topbar-brand strong {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .hotel-erp-page .blueHeading-bg h3 {
+    display: flex;
+    align-items: center;
+    float: none;
+    height: 100%;
+    min-width: 0;
+    padding-top: 0;
+    overflow: hidden;
+    color: rgba(255, 255, 255, 0.94);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .hotel-erp-page:not(.left-menu-expanded) .blueHeading-bg h3 {
+    padding-inline-start: 14px;
+    border-inline-start: 1px solid rgba(255, 255, 255, 0.18);
+  }
+
+  .hotel-erp-page .blueHeading-bg .floatRight {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    height: 100%;
+    margin-left: auto;
+  }
+
+  .hotel-erp-page .blueHeading-bg .header-user-chip {
+    align-self: stretch;
+    gap: 7px;
+    padding: 0 12px;
+    border-left: 1px solid rgba(255, 255, 255, 0.2);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  .hotel-erp-page .blueHeading-bg .header-user-chip::after {
+    content: "";
+    width: 0;
+    height: 0;
+    margin-left: 2px;
+    border-inline: 4px solid transparent;
+    border-block-start: 5px solid rgba(255, 255, 255, 0.86);
+  }
+
+  .hotel-erp-page .blueHeading-bg .logout-btn {
+    display: inline-flex;
+    align-items: center;
+    height: 100%;
+    padding: 0 38px 0 14px;
+    border-left: 1px solid rgba(255, 255, 255, 0.2);
+    background-position: right 10px center;
+    background-size: 24px 24px;
+    color: rgba(255, 255, 255, 0.94);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1;
+    transition:
+      background-color 0.16s ease,
+      color 0.16s ease;
+  }
+
+  .hotel-erp-page .blueHeading-bg .logout-btn:hover,
+  .hotel-erp-page .blueHeading-bg .logout-btn:focus-visible {
+    background-color: rgba(255, 255, 255, 0.1);
+    color: #fff;
+  }
+
+  .hotel-erp-page .setting-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border-left: 1px solid rgba(255, 255, 255, 0.2);
+    background-position: center;
+    background-size: 28px 28px;
+    opacity: 0.92;
+    transition:
+      background-color 0.16s ease,
+      opacity 0.16s ease;
+  }
+
+  .hotel-erp-page .setting-btn:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+    opacity: 1;
+  }
+
+  .hotel-erp-page .mainTable-container {
+    display: block;
+    width: calc(100% - var(--legacy-sidebar-width));
+    height: calc(100vh - var(--erp-topbar-height));
+    margin-left: var(--legacy-sidebar-width);
+  }
+
+  .hotel-erp-page .mainTable-left {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 30;
+    display: block;
+    width: var(--legacy-sidebar-width);
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  .hotel-erp-page .mainTable-left app-left-menu {
+    display: block;
+    width: 100%;
+    height: 100vh;
+  }
+
+  .hotel-erp-page .mainTable-right {
+    display: block;
+    width: 100%;
+    height: calc(100vh - var(--erp-topbar-height));
+  }
 }
 
 .legacy-hotel-detail {
@@ -2275,8 +2788,16 @@ textarea.amenity-input {
   .hotel-erp-page .blueHeading-bg .floatRight {
     float: none !important;
     display: flex;
+    align-items: center;
     justify-content: flex-end;
+    gap: 8px;
     margin-top: 8px;
+  }
+
+  .hotel-erp-page .header-user-chip {
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
   }
 
   .hotel-erp-page .blueHeading-bg .logout-btn {
@@ -2404,20 +2925,20 @@ textarea.amenity-input {
       --amenity-navy-light: #0b3c70;
       --amenity-gold: #d9a441;
       --amenity-gold-dark: #b98422;
-      --amenity-table-green: #062c55;
-      --amenity-table-green-dark: #041f3f;
-      --amenity-row-gray: #eeeeee;
-      --amenity-row-gray-alt: #e0e0e0;
-      --amenity-line: #a7a7a7;
-      --amenity-soft-line: #d7d7d7;
+      --amenity-table-green: var(--atithi-primary-action-color);
+      --amenity-table-green-dark: var(--atithi-primary-action-dark-color);
+      --amenity-row-gray: var(--atithi-grid-row-background-color);
+      --amenity-row-gray-alt: var(--atithi-grid-row-alt-background-color);
+      --amenity-line: var(--atithi-grid-border-color);
+      --amenity-soft-line: #dbe5ee;
       box-sizing: border-box;
       display: block;
       min-width: 0;
       padding: clamp(12px, 1.1vw, 18px);
       padding-bottom: 96px;
       overflow-x: hidden;
-      background: #e7eaee;
-      color: #111827;
+      background: var(--atithi-screen-background-color);
+      color: #0b2038;
       font-family: Raleway, Arial, sans-serif;
     }
     .identity-surface *,
@@ -2447,7 +2968,7 @@ textarea.amenity-input {
     .identity-metric {
       min-height: 70px;
       padding: 12px 14px;
-      border: 1px solid #ccd4de;
+      border: 1px solid var(--atithi-grid-border-color);
       border-bottom: 3px solid var(--atithi-gold-dark);
       background: #fff;
       box-shadow: 0 1px 2px rgba(6, 44, 85, 0.08);
@@ -2470,8 +2991,8 @@ textarea.amenity-input {
       grid-template-rows: auto minmax(0, 1fr);
       min-height: min(720px, calc(100vh - 220px));
       overflow: hidden;
-      border-color: #c8d1dc;
-      background: #eef1f4;
+      border-color: var(--atithi-grid-border-color);
+      background: var(--atithi-panel-background-color);
     }
     .identity-tabs {
       display: flex;
@@ -2479,17 +3000,17 @@ textarea.amenity-input {
       align-self: start;
       min-height: 46px;
       overflow: visible;
-      border-bottom: 3px solid var(--atithi-gold-dark);
-      background: linear-gradient(180deg, var(--atithi-navy-light) 0%, var(--atithi-navy) 100%);
+      border-bottom: 2px solid var(--atithi-gold-dark);
+      background: linear-gradient(180deg, #f6f9fc 0%, var(--atithi-grid-header-background-color) 100%);
     }
     .identity-tabs button {
       min-width: max-content;
       height: 43px;
       padding: 0 12px;
       border: 0;
-      border-right: 1px solid rgba(255, 255, 255, 0.24);
+      border-right: 1px solid var(--atithi-grid-border-color);
       background: transparent;
-      color: #fff;
+      color: var(--atithi-navy);
       cursor: pointer;
       font-family: Raleway, Arial, sans-serif;
       font-size: 12px;
@@ -2497,11 +3018,11 @@ textarea.amenity-input {
       text-transform: uppercase;
     }
     .identity-tabs button:hover {
-      background: rgba(255, 255, 255, 0.12);
+      background: #dfeaf3;
     }
     .identity-tabs button.active {
-      background: #fff;
-      color: var(--atithi-navy);
+      background: var(--atithi-primary-action-color);
+      color: #fff;
     }
     .identity-body {
       display: grid;
@@ -2510,7 +3031,7 @@ textarea.amenity-input {
       min-width: 0;
       min-height: 0;
       padding: 14px;
-      background: #eef1f4;
+      background: var(--atithi-screen-background-color);
     }
     .identity-panel-stack {
       display: grid;
@@ -2523,7 +3044,7 @@ textarea.amenity-input {
       gap: 10px;
       align-items: end;
       padding: 12px;
-      border: 1px solid #ccd4de;
+      border: 1px solid var(--atithi-grid-border-color);
       background: #fff;
       box-shadow: 0 1px 2px rgba(6, 44, 85, 0.08);
     }
@@ -2548,7 +3069,7 @@ textarea.amenity-input {
       display: grid;
       gap: 12px;
       padding: 14px;
-      border: 1px solid #ccd4de;
+      border: 1px solid var(--atithi-grid-border-color);
       background: #fff;
       box-shadow: 0 1px 2px rgba(6, 44, 85, 0.08);
     }
@@ -2660,18 +3181,21 @@ textarea.amenity-input {
       z-index: 7;
       width: 180px;
       min-width: 180px;
-      border-left: 1px solid #b6c0cc;
+      border-left: 1px solid var(--atithi-grid-border-color);
       box-shadow: -8px 0 12px rgba(6, 44, 85, 0.06);
     }
     .identity-user-grid thead th:nth-child(11) {
       z-index: 12;
-      background: linear-gradient(180deg, var(--atithi-navy-light) 0%, var(--atithi-navy) 100%);
+      background: linear-gradient(180deg, var(--atithi-grid-header-background-color) 0%, var(--atithi-grid-header-alt-background-color) 100%);
     }
     .identity-user-grid tbody td:nth-child(11) {
-      background: #f8fafc;
+      background: #fff;
     }
     .identity-user-grid tbody tr:nth-child(even) td:nth-child(11) {
-      background: #eef2f6;
+      background: var(--atithi-grid-row-alt-background-color);
+    }
+    .identity-user-grid tbody tr:hover td:nth-child(11) {
+      background: var(--atithi-grid-row-hover-background-color);
     }
     .identity-user-grid tbody td {
       min-height: 50px;
@@ -3203,7 +3727,7 @@ textarea.amenity-input {
       gap: 12px;
       align-items: end;
       padding: 12px;
-      border: 1px solid #ccd4de;
+      border: 1px solid var(--atithi-grid-border-color);
       background: #fff;
       box-shadow: 0 1px 2px rgba(6, 44, 85, 0.08);
     }
@@ -3211,7 +3735,7 @@ textarea.amenity-input {
       display: grid;
       gap: 10px;
       padding: 12px;
-      border: 1px solid #ccd4de;
+      border: 1px solid var(--atithi-grid-border-color);
       background: #fff;
       box-shadow: 0 1px 2px rgba(6, 44, 85, 0.08);
     }
@@ -3261,7 +3785,7 @@ textarea.amenity-input {
       gap: 8px;
       align-content: start;
       padding: 14px;
-      border: 1px solid #ccd4de;
+      border: 1px solid var(--atithi-grid-border-color);
       background: #fff;
       box-shadow: 0 1px 2px rgba(6, 44, 85, 0.08);
     }

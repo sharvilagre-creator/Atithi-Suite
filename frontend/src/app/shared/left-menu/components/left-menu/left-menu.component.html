@@ -1,0 +1,69 @@
+@if (isDrawerMode() && open()) {
+  <button
+    type="button"
+    class="left-menu-backdrop"
+    aria-label="Close navigation"
+    (click)="closeMenu()"
+  ></button>
+}
+
+<aside
+  class="left-menu"
+  [class.is-expanded]="expanded()"
+  [class.is-collapsed]="isCollapsedRail()"
+  [class.is-drawer-mode]="isDrawerMode()"
+  [class.is-open]="open()"
+  [attr.aria-label]="navigationLabel()"
+>
+  <section class="left-menu-topbar">
+    <button
+      type="button"
+      class="left-menu-toggle"
+      [attr.aria-label]="expanded() || open() ? 'Collapse navigation' : 'Expand navigation'"
+      [attr.aria-expanded]="isDrawerMode() ? open() : expanded()"
+      aria-controls="left-menu-panel"
+      (click)="toggleMenu()"
+    >
+      <span aria-hidden="true"></span>
+      <span aria-hidden="true"></span>
+      <span aria-hidden="true"></span>
+    </button>
+
+    @if (!isCollapsedRail()) {
+      <span class="left-menu-brand">
+        <img [src]="logoSrc()" alt="" aria-hidden="true" />
+        <strong>{{ productName() }}</strong>
+      </span>
+
+      <button
+        type="button"
+        class="left-menu-theme"
+        aria-label="Theme selector coming soon"
+        title="Theme selector coming soon"
+        disabled
+      >
+        <span aria-hidden="true"></span>
+      </button>
+    }
+  </section>
+
+  <nav
+    id="left-menu-panel"
+    class="left-menu-panel"
+    [attr.aria-label]="navigationLabel()"
+    (keydown)="onTreeKeydown($event)"
+  >
+    <app-menu-tree
+      class="left-menu-navigation"
+      role="tree"
+      [items]="visibleItems()"
+      [openIds]="treeOpenIds()"
+      [activeIds]="activeIds()"
+      [rovingItemId]="rovingItemId()"
+      [collapsed]="isCollapsedRail()"
+      (itemToggled)="handleItemToggled($event)"
+      (itemSelected)="handleItemSelected($event)"
+      (itemFocused)="handleItemFocused($event)"
+    />
+  </nav>
+</aside>

@@ -1,0 +1,76 @@
+# Keep check-ins focused on the project tree shown for this repo.
+# Everything is ignored by default, then the intended solution folders are re-included.
+*
+!*/
+!/.gitignore
+!atithi-suite.slnx
+
+# Frontend items selected for check-in.
+!frontend/src/**
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/ng-serve.out.log
+
+# Backend source projects selected for check-in.
+!src/AtithiSuite.API/**
+!src/AtithiSuite.Application/**
+!src/AtithiSuite.Core/**
+!src/AtithiSuite.Infrastructure/**
+
+# API test project selected for check-in.
+!tests/AtithiSuite.API.Tests/**
+
+# Generated output, local tooling, and machine-specific files stay ignored
+# even when they live under one of the allowed folders.
+.vs/**
+.vscode/**
+.idea/**
+.artifacts/**
+artifacts/**
+.test-out/**
+.tmp/**
+tmp/**
+.codex/**
+.dotnet_home/**
+
+**/bin/**
+**/obj/**
+**/TestResults/**
+**/.test-out/**
+**/artifacts/**
+**/publish/**
+**/packages/**
+*.nupkg
+
+node_modules/**
+dist/**
+build/**
+coverage/**
+frontend/.angular/**
+frontend/.vite/**
+frontend/.vitest/**
+frontend/out-tsc/**
+
+*.log
+!frontend/ng-serve.out.log
+
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.ntvs*
+*.njsproj
+
+*.env
+.env
+.env.*
+secrets.json
+appsettings.Development.json
+appsettings.Production.json
+
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp
+*.mdf
+*.ldf

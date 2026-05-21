@@ -1,8 +1,8 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Component, computed, inject, signal } from '@angular/core';
+import { Router, RouterOutlet } from '@angular/router';
 import { AuthService } from '../../../core/auth/auth.service';
 import { TranslationService } from '../../../core/services/translation.service';
-import { ThemeMasterService } from '../../../core/services/theme-master.service';
+import { LeftMenuComponent, type LeftMenuItem } from '../../left-menu';
 import { LanguageSelectorComponent } from '../../components/language-selector/language-selector.component';
 import {
   buildCommunicationMenu,
@@ -18,221 +18,50 @@ import type { MenuNode } from '../../navigation/masters-setup-menu.config';
 @Component({
   selector: 'app-owner-layout',
   standalone: true,
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, LanguageSelectorComponent],
+  imports: [RouterOutlet, LeftMenuComponent, LanguageSelectorComponent],
   template: `
-    <section class="hotel-erp-page">
+    <section
+      class="hotel-erp-page"
+      [class.left-menu-expanded]="navExpanded()"
+      [style.--legacy-sidebar-width]="menuWidth()"
+      [style.--legacy-sidebar-width-compact]="menuWidth()"
+    >
       <section class="container">
         <section class="fullwidth bodyContainer">
           <section class="blueHeading-bg">
-            <h3>{{ text('layout.welcome', 'Welcome') }} {{ auth.currentUser()?.email || auth.currentUser()?.name || 'owner' }}</h3>
+            <span class="compact-topbar-brand">
+              <img src="/assets/hotelerp/images/logo.png" alt="" aria-hidden="true" />
+              <strong>Atithi suite</strong>
+            </span>
             <section class="floatRight">
               <app-language-selector />
+              <span class="header-user-chip" aria-label="Signed in user">
+                <span class="header-user-icon" aria-hidden="true"></span>
+                <span class="header-user-name">{{ headerUserName() }}</span>
+              </span>
               <button type="button" class="logout-btn" (click)="logout()">{{ text('layout.logout', 'Logout') }}</button>
               <span class="setting-btn">&nbsp;</span>
             </section>
           </section>
           <section class="fullwidth mainTable-container">
             <section class="mainTable-left">
-              <section class="leftPanel-wrapper" [class.nav-open]="navOpen()">
-                <button
-                  type="button"
-                  class="legacy-menu-toggle"
-                  (click)="toggleNav()"
-                  [attr.aria-expanded]="navOpen()"
-                  aria-label="Toggle navigation"
-                >
-                  <span></span>
-                  <span></span>
-                  <span></span>
-                </button>
-                <section class="navigation">
-                  <ul>
-                    <li><a routerLink="/owner/dashboard" routerLinkActive="active" class="home" (click)="closeNav()">{{ text('nav.home', 'Home') }}</a></li>
-                    <li><a routerLink="/owner/hotel-dashboard" routerLinkActive="active" class="reports" data-menu-id="dashboard" (click)="closeNav()">{{ text('nav.dashboard', 'Dashboard') }}</a></li>
-                    <li
-                      class="has-sub"
-                      [class.open]="isNodeOpen(mastersMenu.id)"
-                      [class.active-branch]="isNodeActive(mastersMenu.id)"
-                    >
-                      <a
-                        href="javascript:void(0)"
-                        class="clients submenu-label"
-                        [attr.data-menu-id]="mastersMenu.id"
-                        (click)="toggleNode(mastersMenu.id)"
-                      >
-                        {{ menuLabel(mastersMenu) }}
-                      </a>
-                      <button
-                        type="button"
-                        class="legacy-sub-toggle"
-                        [class.is-open]="isNodeOpen(mastersMenu.id)"
-                        (click)="toggleNode(mastersMenu.id)"
-                        [attr.aria-expanded]="isNodeOpen(mastersMenu.id)"
-                        [attr.aria-label]="'Toggle ' + menuLabel(mastersMenu) + ' menu'"
-                      ></button>
-                      <ul class="children legacy-submenu">
-                        @for (group of mastersMenu.children; track group.id) {
-                          <li
-                            class="has-sub legacy-nested-sub"
-                            [class.open]="isNodeOpen(group.id)"
-                            [class.active-branch]="isNodeActive(group.id)"
-                          >
-                            <a
-                              href="javascript:void(0)"
-                              class="submenu-label"
-                              [attr.data-menu-id]="group.id"
-                              (click)="toggleNode(group.id)"
-                            >
-                              {{ menuLabel(group) }}
-                            </a>
-                            <button
-                              type="button"
-                              class="legacy-sub-toggle legacy-nested-toggle"
-                              [class.is-open]="isNodeOpen(group.id)"
-                              (click)="toggleNode(group.id)"
-                              [attr.aria-expanded]="isNodeOpen(group.id)"
-                              [attr.aria-label]="'Toggle ' + menuLabel(group) + ' menu'"
-                            ></button>
-                            <ul class="children legacy-submenu legacy-nested-submenu">
-                              @for (item of group.children; track item.id) {
-                                <li [class.legacy-unavailable-item]="item.availability === 'future'">
-                                  @if (item.route) {
-                                    <a
-                                      [routerLink]="item.route"
-                                      [class.active]="isItemActive(item)"
-                                      [attr.data-menu-id]="item.id"
-                                      [attr.data-access-scope]="item.accessScope"
-                                      (click)="closeNav()"
-                                    >
-                                      {{ menuLabel(item) }}
-                                    </a>
-                                  } @else {
-                                    <span
-                                      class="legacy-disabled-link"
-                                      role="link"
-                                      aria-disabled="true"
-                                      tabindex="-1"
-                                      [attr.data-menu-id]="item.id"
-                                      [attr.data-access-scope]="item.accessScope"
-                                      [attr.title]="menuPurpose(item)"
-                                    >
-                                      {{ menuLabel(item) }}
-                                    </span>
-                                  }
-                                </li>
-                              }
-                            </ul>
-                          </li>
-                        }
-                      </ul>
-                    </li>
-                    <li
-                      class="has-sub"
-                      [class.open]="isNodeOpen(communicationMenu.id)"
-                      [class.active-branch]="isNodeActive(communicationMenu.id)"
-                    >
-                      <a
-                        href="javascript:void(0)"
-                        class="plans submenu-label"
-                        [attr.data-menu-id]="communicationMenu.id"
-                        (click)="toggleNode(communicationMenu.id)"
-                      >
-                        {{ menuLabel(communicationMenu) }}
-                      </a>
-                      <button
-                        type="button"
-                        class="legacy-sub-toggle"
-                        [class.is-open]="isNodeOpen(communicationMenu.id)"
-                        (click)="toggleNode(communicationMenu.id)"
-                        [attr.aria-expanded]="isNodeOpen(communicationMenu.id)"
-                        [attr.aria-label]="'Toggle ' + menuLabel(communicationMenu) + ' menu'"
-                      ></button>
-                      <ul class="children legacy-submenu">
-                        @for (item of communicationMenu.children; track item.id) {
-                          <li [class.legacy-unavailable-item]="item.availability === 'future'">
-                            @if (item.route) {
-                              <a
-                                [routerLink]="item.route"
-                                [class.active]="isItemActive(item)"
-                                [attr.data-menu-id]="item.id"
-                                [attr.data-access-scope]="item.accessScope"
-                                (click)="closeNav()"
-                              >
-                                {{ menuLabel(item) }}
-                              </a>
-                            } @else {
-                              <span
-                                class="legacy-disabled-link"
-                                role="link"
-                                aria-disabled="true"
-                                tabindex="-1"
-                                [attr.data-menu-id]="item.id"
-                                [attr.data-access-scope]="item.accessScope"
-                                [attr.title]="menuPurpose(item)"
-                              >
-                                {{ menuLabel(item) }}
-                              </span>
-                            }
-                          </li>
-                        }
-                      </ul>
-                    </li>
-                    <li class="has-sub"><a routerLink="/owner/bookings" class="plans" (click)="closeNav()">{{ text('nav.reports', 'Reports') }}</a></li>
-                    <li
-                      class="has-sub"
-                      [class.open]="isNodeOpen(settingsMenu.id)"
-                      [class.active-branch]="isNodeActive(settingsMenu.id)"
-                    >
-                      <a
-                        href="javascript:void(0)"
-                        class="settings submenu-label"
-                        [attr.data-menu-id]="settingsMenu.id"
-                        (click)="toggleNode(settingsMenu.id)"
-                      >
-                        {{ menuLabel(settingsMenu) }}
-                      </a>
-                      <button
-                        type="button"
-                        class="legacy-sub-toggle"
-                        [class.is-open]="isNodeOpen(settingsMenu.id)"
-                        (click)="toggleNode(settingsMenu.id)"
-                        [attr.aria-expanded]="isNodeOpen(settingsMenu.id)"
-                        [attr.aria-label]="'Toggle ' + menuLabel(settingsMenu) + ' menu'"
-                      ></button>
-                      <ul class="children legacy-submenu">
-                        @for (item of settingsMenu.children; track item.id) {
-                          <li [class.legacy-unavailable-item]="item.availability === 'future'">
-                            @if (item.route) {
-                              <a
-                                [routerLink]="item.route"
-                                [class.active]="isItemActive(item)"
-                                [attr.data-menu-id]="item.id"
-                                [attr.data-access-scope]="item.accessScope"
-                                (click)="closeNav()"
-                              >
-                                {{ menuLabel(item) }}
-                              </a>
-                            } @else {
-                              <span
-                                class="legacy-disabled-link"
-                                role="link"
-                                aria-disabled="true"
-                                tabindex="-1"
-                                [attr.data-menu-id]="item.id"
-                                [attr.data-access-scope]="item.accessScope"
-                                [attr.title]="menuPurpose(item)"
-                              >
-                                {{ menuLabel(item) }}
-                              </span>
-                            }
-                          </li>
-                        }
-                      </ul>
-                    </li>
-                    <li><a routerLink="/owner/dashboard" class="help" (click)="closeNav()">{{ text('nav.help', 'Help') }}</a></li>
-                  </ul>
-                </section>
-              </section>
+              <app-left-menu
+                productName="Atithi suite"
+                logoSrc="/assets/hotelerp/images/logo.png"
+                [items]="leftMenuItems()"
+                [permissions]="auth.currentUser()?.permissions ?? []"
+                [featureFlags]="featureFlags"
+                [expanded]="navExpanded()"
+                (expandedChange)="navExpanded.set($event)"
+                [open]="navOpen()"
+                (openChange)="navOpen.set($event)"
+                [openIds]="openedNodes()"
+                (openIdsChange)="openedNodes.set($event)"
+                [closedIds]="closedNodes()"
+                (closedIdsChange)="closedNodes.set($event)"
+                [accordionIds]="topLevelMenuIds"
+                (itemSelected)="closeNav()"
+              />
             </section>
             <router-outlet />
           </section>
@@ -243,23 +72,21 @@ import type { MenuNode } from '../../navigation/masters-setup-menu.config';
     </section>
   `,
 })
-export class OwnerLayoutComponent implements OnInit {
+export class OwnerLayoutComponent {
   readonly auth = inject(AuthService);
   private readonly router = inject(Router);
-  private readonly themeMaster = inject(ThemeMasterService);
   private readonly translations = inject(TranslationService);
   readonly mastersMenu = filterMenuByAccess(buildMastersSetupMenu('owner'))!;
   readonly communicationMenu = filterMenuByAccess(buildCommunicationMenu('owner'))!;
   readonly settingsMenu = filterMenuByAccess(buildSettingsMenu('owner'))!;
   readonly navigationMenus = [this.mastersMenu, this.communicationMenu, this.settingsMenu];
-  private readonly topLevelMenuIds = this.navigationMenus.map(menu => menu.id);
+  readonly topLevelMenuIds = this.navigationMenus.map(menu => menu.id);
   readonly openedNodes = signal<readonly string[]>([]);
   readonly closedNodes = signal<readonly string[]>([]);
   readonly navOpen = signal(false);
-
-  ngOnInit() {
-    this.themeMaster.getCurrentTheme().subscribe({ error: () => undefined });
-  }
+  readonly navExpanded = signal(true);
+  readonly featureFlags = ['theme-preview'];
+  readonly leftMenuItems = computed(() => this.buildLeftMenuItems());
 
   isNodeOpen(nodeId: string) {
     return this.openedNodes().includes(nodeId) || (!this.closedNodes().includes(nodeId) && this.isNodeActive(nodeId));
@@ -336,7 +163,83 @@ export class OwnerLayoutComponent implements OnInit {
     this.navOpen.set(false);
   }
 
+  headerUserName() {
+    const user = this.auth.currentUser();
+    if (!user) {
+      return 'Owner User';
+    }
+
+    const firstLastName = [user.firstName, user.lastName].filter(Boolean).join(' ').trim();
+    const fullName = user.fullName?.trim();
+    const storedName = user.name?.trim();
+
+    return firstLastName || fullName || (storedName && !this.isEmailLike(storedName) ? storedName : 'Owner User');
+  }
+
+  menuWidth() {
+    return this.navExpanded() ? '268px' : '50px';
+  }
+
   logout() {
     this.auth.logout().subscribe();
+  }
+
+  private buildLeftMenuItems(): readonly LeftMenuItem[] {
+    return [
+      {
+        id: 'home',
+        label: this.text('nav.home', 'Home'),
+        route: '/owner/dashboard',
+        iconClass: 'home',
+        sequence: 1,
+        accessScope: 'menu.home',
+      },
+      {
+        id: 'dashboard',
+        label: this.text('nav.dashboard', 'Dashboard'),
+        route: '/owner/hotel-dashboard',
+        iconClass: 'dashboard',
+        sequence: 2,
+        accessScope: 'menu.dashboard',
+      },
+      this.toLeftMenuItem(this.mastersMenu, 3),
+      this.toLeftMenuItem(this.communicationMenu, 4),
+      {
+        id: 'reports',
+        label: this.text('nav.reports', 'Reports'),
+        route: '/owner/bookings',
+        iconClass: 'reports',
+        sequence: 5,
+        accessScope: 'menu.reports',
+      },
+      this.toLeftMenuItem(this.settingsMenu, 6),
+      {
+        id: 'help',
+        label: this.text('nav.help', 'Help'),
+        route: '/owner/dashboard',
+        iconClass: 'help',
+        sequence: 7,
+        accessScope: 'menu.help',
+      },
+    ];
+  }
+
+  private toLeftMenuItem(node: MenuNode, sequence = node.sequence): LeftMenuItem {
+    return {
+      id: node.id,
+      label: this.menuLabel(node),
+      route: node.route,
+      activeMatchRoutes: node.activeMatchRoutes,
+      iconClass: node.iconClass,
+      sequence,
+      accessScope: node.accessScope,
+      disabled: node.availability === 'future',
+      description: this.menuPurpose(node) || undefined,
+      children: node.children?.map(child => this.toLeftMenuItem(child)),
+    };
+  }
+
+  private isEmailLike(value: string) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
   }
 }

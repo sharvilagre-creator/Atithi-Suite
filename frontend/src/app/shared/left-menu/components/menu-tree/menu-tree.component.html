@@ -1,0 +1,119 @@
+<ng-container
+  [ngTemplateOutlet]="menuBranch"
+  [ngTemplateOutletContext]="{ $implicit: items(), level: 1, parentId: 'root', hidden: false }"
+/>
+
+<ng-template
+  #menuBranch
+  let-branchItems
+  let-branchLevel="level"
+  let-parentId="parentId"
+  let-isHidden="hidden"
+>
+  <ul
+    class="left-menu-list children"
+    [class.is-root]="branchLevel === 1"
+    [class.is-nested]="branchLevel > 1"
+    [id]="groupId(parentId)"
+    [hidden]="isHidden"
+    [attr.role]="branchLevel === 1 ? 'presentation' : 'group'"
+    [attr.aria-hidden]="isHidden ? 'true' : null"
+  >
+    @for (item of branchItems; track item.id; let index = $index) {
+      <li
+        role="none"
+        [class.has-sub]="hasChildren(item)"
+        [class.open]="isOpen(item)"
+        [class.active-branch]="isActive(item)"
+        [class.legacy-unavailable-item]="item.disabled"
+      >
+        @if (hasChildren(item)) {
+          <a
+            appMenuItem
+            href=""
+            role="treeitem"
+            [item]="item"
+            [level]="branchLevel"
+            [active]="isActive(item)"
+            [open]="isOpen(item)"
+            [hasChildren]="true"
+            [collapsed]="collapsed()"
+            [roving]="isRoving(item)"
+            [attr.tabindex]="tabIndex(item)"
+            [attr.aria-level]="branchLevel"
+            [attr.aria-expanded]="isOpen(item)"
+            [attr.aria-controls]="childGroupId(item)"
+            [attr.aria-setsize]="branchItems.length"
+            [attr.aria-posinset]="index + 1"
+            (click)="onToggle($event, item)"
+            (focus)="onFocus(item)"
+          ></a>
+        } @else if (item.route && !item.disabled) {
+          <a
+            appMenuItem
+            role="treeitem"
+            [routerLink]="item.route"
+            [item]="item"
+            [level]="branchLevel"
+            [active]="isActive(item)"
+            [collapsed]="collapsed()"
+            [roving]="isRoving(item)"
+            [attr.tabindex]="tabIndex(item)"
+            [attr.aria-level]="branchLevel"
+            [attr.aria-setsize]="branchItems.length"
+            [attr.aria-posinset]="index + 1"
+            (click)="onSelect($event, item)"
+            (focus)="onFocus(item)"
+          ></a>
+        } @else if (item.externalUrl && !item.disabled) {
+          <a
+            appMenuItem
+            role="treeitem"
+            [href]="item.externalUrl"
+            [target]="item.target ?? '_self'"
+            [rel]="itemRel(item)"
+            [item]="item"
+            [level]="branchLevel"
+            [active]="isActive(item)"
+            [collapsed]="collapsed()"
+            [roving]="isRoving(item)"
+            [attr.tabindex]="tabIndex(item)"
+            [attr.aria-level]="branchLevel"
+            [attr.aria-setsize]="branchItems.length"
+            [attr.aria-posinset]="index + 1"
+            (click)="onSelect($event, item)"
+            (focus)="onFocus(item)"
+          ></a>
+        } @else {
+          <span
+            appMenuItem
+            role="treeitem"
+            [item]="item"
+            [level]="branchLevel"
+            [active]="isActive(item)"
+            [collapsed]="collapsed()"
+            [roving]="isRoving(item)"
+            [attr.tabindex]="tabIndex(item)"
+            [attr.aria-level]="branchLevel"
+            [attr.aria-setsize]="branchItems.length"
+            [attr.aria-posinset]="index + 1"
+            aria-disabled="true"
+            (focus)="onFocus(item)"
+          ></span>
+        }
+
+        @if (hasChildren(item)) {
+          <ng-container
+            [ngTemplateOutlet]="menuBranch"
+            [ngTemplateOutletContext]="{
+              $implicit: item.children ?? [],
+              level: branchLevel + 1,
+              parentId: item.id,
+              hidden: !isOpen(item)
+            }"
+          />
+        }
+      </li>
+    }
+  </ul>
+</ng-template>
