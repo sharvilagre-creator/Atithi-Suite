@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using AtithiSuite.API.Auth;
 using AtithiSuite.API.Tests.TestSupport;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Infrastructure.Data;
@@ -18,7 +19,9 @@ public class BookingQuoteEndpointsTests : IClassFixture<AtithiSuiteApiFactory>
     public async Task Quote_CalculatesAuthoritativeBackendPrice()
     {
         await _factory.ResetDatabaseAsync(SeedQuoteStay);
-        var client = _factory.CreateAuthorizedClient("Staff");
+        var client = _factory.CreateAuthorizedClient("Staff")
+            .WithPermissions(ProductionPermissions.BookingCreate)
+            .WithHotelAccess(AvailabilitySearchTestData.HotelId);
 
         var response = await client.PostAsJsonAsync("/api/v1/bookings/quote", new
         {
@@ -47,7 +50,8 @@ public class BookingQuoteEndpointsTests : IClassFixture<AtithiSuiteApiFactory>
     public async Task Quote_ForCustomerRole_ReturnsForbidden()
     {
         await _factory.ResetDatabaseAsync(SeedQuoteStay);
-        var client = _factory.CreateAuthorizedClient("Customer");
+        var client = _factory.CreateAuthorizedClient("Customer")
+            .WithHotelAccess(AvailabilitySearchTestData.HotelId);
 
         var response = await client.PostAsJsonAsync("/api/v1/bookings/quote", new
         {

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using AtithiSuite.API.Auth;
 using AtithiSuite.API.Tests.TestSupport;
 using AtithiSuite.Application.DTOs.Booking;
 using AtithiSuite.Application.Services;
@@ -30,6 +31,8 @@ public class NewReservationCreateEndpointsTests : IClassFixture<AtithiSuiteApiFa
         });
         var client = factory.CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.RolesHeader, "Staff");
+        client.DefaultRequestHeaders.Add(TestAuthHandler.PermissionsHeader, ProductionPermissions.BookingCreate);
+        client.DefaultRequestHeaders.Add(TestAuthHandler.HotelAccessHeader, NewReservationTestData.HotelId.ToString());
 
         var response = await client.PostAsJsonAsync("/api/v1/bookings", NewReservationTestData.Request());
         var payload = await response.Content.ReadFromJsonAsync<NewReservationResponse>();

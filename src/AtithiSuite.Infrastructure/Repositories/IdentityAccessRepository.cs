@@ -180,12 +180,12 @@ public sealed class IdentityAccessRepository : IIdentityAccessRepository
         await connection.ExecuteAsync(Command("dbo.sp_IdentityAccess_User_SetRoles", parameters, cancellationToken));
     }
 
-    public async Task SetUserStatusAsync(Guid userId, string status, Guid? actorUserId, CancellationToken cancellationToken = default)
+    public async Task SetUserStatusAsync(Guid userId, string status, Guid? actorUserId, string? reason = null, CancellationToken cancellationToken = default)
     {
         using var connection = _connectionFactory.CreateConnection();
         await connection.ExecuteAsync(Command(
             "dbo.sp_IdentityAccess_User_SetStatus",
-            new { UserId = userId, Status = status, ActorUserId = actorUserId },
+            new { UserId = userId, Status = status, ActorUserId = actorUserId, Reason = reason },
             cancellationToken));
     }
 

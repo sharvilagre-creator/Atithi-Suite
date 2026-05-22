@@ -1,3 +1,4 @@
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.Availability;
 using AtithiSuite.Application.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -16,6 +17,8 @@ public sealed class AvailabilityController : ControllerBase
     public AvailabilityController(IAvailabilitySearchService service) => _service = service;
 
     [HttpPost("search")]
+    [RequirePermission(ProductionPermissions.BookingView)]
+    [RequireHotelAccess]
     [EnableRateLimiting("SearchPolicy")]
     [ProducesResponseType(typeof(AvailabilitySearchResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(AvailabilityErrorResponse), StatusCodes.Status400BadRequest)]

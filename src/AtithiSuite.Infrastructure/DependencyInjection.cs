@@ -1,6 +1,7 @@
 using AtithiSuite.Application.Services;
 using AtithiSuite.Core.Interfaces;
 using AtithiSuite.Infrastructure.Auth;
+using AtithiSuite.Infrastructure.BackgroundJobs;
 using AtithiSuite.Infrastructure.Data;
 using AtithiSuite.Infrastructure.Notifications;
 using AtithiSuite.Infrastructure.Persistence;
@@ -90,6 +91,10 @@ public static class DependencyInjection
         services.AddScoped<IReviewRepository, ReviewRepository>();
         services.AddScoped<ICustomerBookingRepository, CustomerBookingRepository>();
         services.AddScoped<ICustomerDocumentRepository, CustomerDocumentRepository>();
+        services.AddScoped<IProductionReadinessRepository, ProductionReadinessRepository>();
+        services.AddScoped<IAuditLogRepository, AuditLogRepository>();
+        services.AddScoped<IBackgroundJobRepository, BackgroundJobRepository>();
+        services.AddProductionReadinessBackgroundJobs();
 
         return services;
     }

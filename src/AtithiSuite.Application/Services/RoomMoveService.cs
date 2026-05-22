@@ -31,11 +31,13 @@ public sealed class RoomMoveService : IRoomMoveService
 
     private readonly IRoomMoveRepository _repository;
     private readonly ILogger<RoomMoveService> _logger;
+    private readonly IAuditLogService? _auditLogService;
 
-    public RoomMoveService(IRoomMoveRepository repository, ILogger<RoomMoveService> logger)
+    public RoomMoveService(IRoomMoveRepository repository, ILogger<RoomMoveService> logger, IAuditLogService? auditLogService = null)
     {
         _repository = repository;
         _logger = logger;
+        _auditLogService = auditLogService;
     }
 
     public async Task<RoomMoveOptionsDto> GetOptionsAsync(Guid bookingId, RoomMoveOptionsQuery query, CancellationToken cancellationToken = default)
@@ -108,6 +110,18 @@ public sealed class RoomMoveService : IRoomMoveService
                 result.OldRoomNumber,
                 result.NewRoomNumber,
                 actorUserId);
+
+            await AuditLogWriter.WriteAsync(_auditLogService, "RoomMove", AuditLogWriter.StatusChange, actorUserId, entityId: result.RoomMoveHistoryId, newValue: new
+            {
+                result.BookingId,
+                result.BookingNumber,
+                result.OldRoomNumber,
+                result.NewRoomNumber,
+                request.MoveReason,
+                request.MoveRemarks,
+                request.MarkOldRoomDirty,
+                request.NotifyHousekeeping
+            }, cancellationToken: cancellationToken);
 
             return new RoomMoveOperationResponse
             {

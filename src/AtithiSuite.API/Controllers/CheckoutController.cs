@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.Booking;
 using AtithiSuite.Application.Services;
 using AtithiSuite.Core.Interfaces;
@@ -18,6 +19,7 @@ public sealed class CheckoutController : ControllerBase
     public CheckoutController(ICheckoutService checkoutService) => _checkoutService = checkoutService;
 
     [HttpGet("hotels/{hotelId:guid}/departures")]
+    [RequireHotelAccess]
     [Authorize(Policy = CheckoutPermissions.DeparturesView)]
     [ProducesResponseType(typeof(DepartureListResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
@@ -33,6 +35,7 @@ public sealed class CheckoutController : ControllerBase
         await Execute(() => _checkoutService.GetReadinessAsync(bookingId, CurrentUserId(), cancellationToken));
 
     [HttpPost("bookings/{bookingId:guid}/invoice-preview")]
+    [RequirePermission(ProductionPermissions.CheckoutPerform)]
     [Authorize(Policy = InvoicePermissions.Generate)]
     [ProducesResponseType(typeof(InvoicePreviewResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
@@ -42,6 +45,7 @@ public sealed class CheckoutController : ControllerBase
         await Execute(() => _checkoutService.PreviewInvoiceAsync(bookingId, request, CurrentUserId(), cancellationToken));
 
     [HttpPost("bookings/{bookingId:guid}/checkout")]
+    [RequirePermission(ProductionPermissions.CheckoutPerform)]
     [Authorize(Policy = CheckoutPermissions.Perform)]
     [EnableRateLimiting("BookingPolicy")]
     [ProducesResponseType(typeof(CheckoutApiResponse<CheckoutConfirmationDto>), StatusCodes.Status200OK)]
@@ -52,6 +56,7 @@ public sealed class CheckoutController : ControllerBase
         await Execute(() => _checkoutService.ConfirmCheckoutAsync(bookingId, request, CurrentUserId(), HasBalanceOverridePermission(), cancellationToken));
 
     [HttpGet("invoices/{invoiceId:guid}")]
+    [RequirePermission(ProductionPermissions.BookingView)]
     [Authorize(Policy = InvoicePermissions.View)]
     [ProducesResponseType(typeof(InvoiceDetailDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
@@ -60,6 +65,8 @@ public sealed class CheckoutController : ControllerBase
         await Execute(() => _checkoutService.GetInvoiceAsync(invoiceId, CurrentUserId(), cancellationToken));
 
     [HttpGet("hotels/{hotelId:guid}/invoices")]
+    [RequirePermission(ProductionPermissions.BookingView)]
+    [RequireHotelAccess]
     [Authorize(Policy = InvoicePermissions.View)]
     [ProducesResponseType(typeof(InvoiceListResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]

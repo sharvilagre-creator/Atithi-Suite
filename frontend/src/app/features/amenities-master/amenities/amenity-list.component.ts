@@ -134,8 +134,8 @@ type SortDirection = 'asc' | 'desc';
                     <td>{{ row.displayOrder }}</td>
                     <td>{{ row.status }}</td>
                     <td class="amenity-actions">
-                      <button class="amenity-row-action" type="button" (click)="openDialog(row)">Edit</button>
-                      <button class="amenity-row-action warn" type="button" (click)="deleteAmenity(row)">Delete</button>
+                      <button class="amenity-row-action edit-icon-action" type="button" (click)="openDialog(row)">Edit</button>
+                      <button class="amenity-row-action warn delete-icon-action" type="button" (click)="deleteAmenity(row)">Delete</button>
                     </td>
                   </tr>
                 }

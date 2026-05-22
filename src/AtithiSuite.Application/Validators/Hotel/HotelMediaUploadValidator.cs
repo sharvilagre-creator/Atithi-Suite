@@ -13,6 +13,7 @@ public sealed class HotelMediaUploadRequest
 public sealed class HotelMediaUploadValidator : AbstractValidator<HotelMediaUploadRequest>
 {
     private static readonly string[] AllowedExtensions = [".jpg", ".jpeg", ".png", ".webp"];
+    private static readonly string[] AllowedContentTypes = ["image/jpeg", "image/png", "image/webp"];
 
     public HotelMediaUploadValidator()
     {
@@ -21,6 +22,10 @@ public sealed class HotelMediaUploadValidator : AbstractValidator<HotelMediaUplo
             .NotEmpty()
             .Must(name => AllowedExtensions.Contains(Path.GetExtension(name).ToLowerInvariant()))
             .WithMessage("Allowed file types are jpg, jpeg, png, and webp.");
+        RuleFor(x => x.ContentType)
+            .NotEmpty()
+            .Must(contentType => AllowedContentTypes.Contains(contentType, StringComparer.OrdinalIgnoreCase))
+            .WithMessage("Allowed content types are image/jpeg, image/png, and image/webp.");
         RuleFor(x => x.FileSizeInBytes)
             .LessThanOrEqualTo(5 * 1024 * 1024)
             .WithMessage("Hotel media file size cannot exceed 5 MB.");

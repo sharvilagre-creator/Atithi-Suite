@@ -82,12 +82,12 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-ma
                     <td>{{ hotel.isDefaultHotel ? ('common.yes' | t) : ('common.no' | t) }}</td>
                     <td>{{ hotel.createdOnUtc | date: 'dd-MMM-yyyy' }}</td>
                     <td class="amenity-actions">
-                      <a class="amenity-row-action" [routerLink]="[hotel.hotelId, 'edit']">{{ 'common.edit' | t }}</a>
+                      <a class="amenity-row-action edit-icon-action" [routerLink]="[hotel.hotelId, 'edit']">{{ 'common.edit' | t }}</a>
                       <button class="amenity-row-action warn" type="button" (click)="toggleStatus(hotel)">
                         {{ hotel.status === 'Active' ? ('hotelList.inactivate' | t) : ('hotelList.activate' | t) }}
                       </button>
                       <button class="amenity-row-action" type="button" (click)="setDefault(hotel)">{{ 'hotelList.setDefault' | t }}</button>
-                      <button class="amenity-row-action warn" type="button" (click)="deleteHotel(hotel)">{{ 'common.delete' | t }}</button>
+                      <button class="amenity-row-action warn delete-icon-action" type="button" (click)="deleteHotel(hotel)">{{ 'common.delete' | t }}</button>
                     </td>
                   </tr>
                 }

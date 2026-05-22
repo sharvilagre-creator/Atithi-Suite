@@ -43,11 +43,13 @@ public sealed class BookingOperationsService : IBookingOperationsService
 
     private readonly IBookingOperationsRepository _repository;
     private readonly ILogger<BookingOperationsService> _logger;
+    private readonly IAuditLogService? _auditLogService;
 
-    public BookingOperationsService(IBookingOperationsRepository repository, ILogger<BookingOperationsService> logger)
+    public BookingOperationsService(IBookingOperationsRepository repository, ILogger<BookingOperationsService> logger, IAuditLogService? auditLogService = null)
     {
         _repository = repository;
         _logger = logger;
+        _auditLogService = auditLogService;
     }
 
     public async Task<BookingOperationsPagedResponse> SearchAsync(Guid hotelId, BookingOperationsListQuery query, Guid actorId, CancellationToken cancellationToken = default)
@@ -140,6 +142,20 @@ public sealed class BookingOperationsService : IBookingOperationsService
 
         if (result.Conflict) throw new BookingOperationsConflictException(result.Message ?? "Booking was updated by another user.");
         if (!result.Updated) throw new BookingOperationsValidationException(result.Message ?? "Booking could not be updated.");
+        await AuditLogWriter.WriteAsync(_auditLogService, "Booking", AuditLogWriter.Update, actorId, current.Booking.HotelId, bookingId, oldValue: new
+        {
+            current.Booking.SourceReferenceNumber,
+            current.Booking.SpecialRequest,
+            current.Booking.Remarks,
+            current.Booking.ExpectedArrivalTime
+        }, newValue: new
+        {
+            request.SourceReferenceNumber,
+            request.SpecialRequest,
+            request.Remarks,
+            request.ExpectedArrivalTime
+        }, cancellationToken: cancellationToken);
+
         return await GetDetailAsync(bookingId, actorId, cancellationToken);
     }
 

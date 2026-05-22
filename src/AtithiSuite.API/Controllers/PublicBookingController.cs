@@ -1,5 +1,6 @@
 using AtithiSuite.Application.DTOs.Customer;
 using AtithiSuite.Application.Services;
+using AtithiSuite.API.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -16,7 +17,7 @@ public sealed class PublicBookingController : ControllerBase
     public PublicBookingController(ICustomerBookingService service) => _service = service;
 
     [HttpGet("hotels")]
-    [EnableRateLimiting("SearchPolicy")]
+    [EnableRateLimiting(ProductionRatePolicies.PublicApi)]
     [ProducesResponseType(typeof(CustomerPagedResult<PublicHotelSummaryDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> SearchHotels([FromQuery] PublicHotelSearchQuery query, CancellationToken cancellationToken)
@@ -32,7 +33,7 @@ public sealed class PublicBookingController : ControllerBase
     }
 
     [HttpGet("hotels/{hotelId:guid}")]
-    [EnableRateLimiting("SearchPolicy")]
+    [EnableRateLimiting(ProductionRatePolicies.PublicApi)]
     [ProducesResponseType(typeof(PublicHotelDetailDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -53,7 +54,7 @@ public sealed class PublicBookingController : ControllerBase
     }
 
     [HttpGet("hotels/{hotelId:guid}/rooms/{roomTypeId:guid}")]
-    [EnableRateLimiting("SearchPolicy")]
+    [EnableRateLimiting(ProductionRatePolicies.PublicApi)]
     [ProducesResponseType(typeof(PublicRoomTypeDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -74,7 +75,7 @@ public sealed class PublicBookingController : ControllerBase
     }
 
     [HttpPost("availability/search")]
-    [EnableRateLimiting("SearchPolicy")]
+    [EnableRateLimiting(ProductionRatePolicies.PublicApi)]
     [ProducesResponseType(typeof(CustomerAvailabilitySearchResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -95,7 +96,7 @@ public sealed class PublicBookingController : ControllerBase
     }
 
     [HttpPost("bookings/quote")]
-    [EnableRateLimiting("BookingPolicy")]
+    [EnableRateLimiting(ProductionRatePolicies.PublicApi)]
     [ProducesResponseType(typeof(CustomerAvailabilityOptionDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]

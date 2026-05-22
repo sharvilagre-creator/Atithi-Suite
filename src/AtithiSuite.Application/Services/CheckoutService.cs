@@ -68,11 +68,15 @@ public sealed class CheckoutService : ICheckoutService
 
     private readonly ICheckoutRepository _repository;
     private readonly ILogger<CheckoutService> _logger;
+    private readonly IAuditLogService? _auditLogService;
+    private readonly IFileAssetService? _fileAssets;
 
-    public CheckoutService(ICheckoutRepository repository, ILogger<CheckoutService> logger)
+    public CheckoutService(ICheckoutRepository repository, ILogger<CheckoutService> logger, IAuditLogService? auditLogService = null, IFileAssetService? fileAssets = null)
     {
         _repository = repository;
         _logger = logger;
+        _auditLogService = auditLogService;
+        _fileAssets = fileAssets;
     }
 
     public async Task<DepartureListResponse> GetDeparturesAsync(Guid hotelId, DepartureListQuery query, Guid actorId, CancellationToken cancellationToken = default)
@@ -209,6 +213,29 @@ public sealed class CheckoutService : ICheckoutService
             }
 
             _logger.LogInformation("Booking {BookingId} checked out with invoice {InvoiceNumber}", bookingId, result.InvoiceNumber);
+            await AuditLogWriter.WriteAsync(_auditLogService, "Checkout", AuditLogWriter.StatusChange, actorId, entityId: bookingId, newValue: new
+            {
+                result.BookingId,
+                result.BookingNumber,
+                result.BookingStatus,
+                result.FolioStatus,
+                result.InvoiceId,
+                result.InvoiceNumber,
+                result.InvoiceStatus,
+                result.RoomStatus,
+                result.HousekeepingStatus,
+                request.RoomKeysReturned,
+                request.HousekeepingNotified
+            }, cancellationToken: cancellationToken);
+            await AuditLogWriter.WriteAsync(_auditLogService, "Invoice", AuditLogWriter.Create, actorId, entityId: result.InvoiceId, newValue: new
+            {
+                result.InvoiceId,
+                result.InvoiceNumber,
+                result.InvoiceStatus,
+                result.BookingId,
+                result.BookingNumber
+            }, cancellationToken: cancellationToken);
+
             return new CheckoutApiResponse<CheckoutConfirmationDto>
             {
                 Success = true,
@@ -230,7 +257,23 @@ public sealed class CheckoutService : ICheckoutService
         }
 
         var result = await _repository.GetInvoiceAsync(invoiceId, cancellationToken);
-        return result is null ? throw new CheckoutNotFoundException("Invoice was not found.") : MapDetail(result);
+        if (result is null)
+        {
+            throw new CheckoutNotFoundException("Invoice was not found.");
+        }
+
+        await AuditLogWriter.WriteAsync(_auditLogService, "Invoice", AuditLogWriter.Download, actorId, result.HotelId, invoiceId, newValue: new
+        {
+            InvoiceId = invoiceId,
+            result.BookingId,
+            result.BookingNumber,
+            result.InvoiceNumber,
+            result.GrandTotalAmount
+        }, cancellationToken: cancellationToken);
+
+        var invoice = MapDetail(result);
+        invoice.DownloadUrl = _fileAssets?.BuildSecureDownloadUrl(invoiceId, "Invoice");
+        return invoice;
     }
 
     public async Task<InvoiceListResponse> GetInvoicesAsync(Guid hotelId, InvoiceListQuery query, Guid actorId, CancellationToken cancellationToken = default)

@@ -49,7 +49,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-ma
                     <td>{{ row.displayOrder }}</td>
                     <td>{{ statusTranslationKey(row.status) | t }}</td>
                     <td class="amenity-actions">
-                      <button class="amenity-row-action" type="button" (click)="edit(row)">{{ 'common.edit' | t }}</button>
+                      <button class="amenity-row-action edit-icon-action" type="button" (click)="edit(row)">{{ 'common.edit' | t }}</button>
                       <button class="amenity-row-action warn" type="button" (click)="deactivate(row)">{{ 'roomSetup.deactivate' | t }}</button>
                     </td>
                   </tr>

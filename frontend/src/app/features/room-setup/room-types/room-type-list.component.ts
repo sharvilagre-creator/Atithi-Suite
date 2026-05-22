@@ -9,6 +9,7 @@ import { RoomApiService } from '../../../core/services/room-api.service';
 import { TranslationService } from '../../../core/services/translation.service';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { AmenityEmptyStateComponent } from '../../amenities-master/shared/amenity-empty-state.component';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-master/shared/amenity-pager.component';
 import { AmenityToastComponent, type AmenityToastType } from '../../amenities-master/shared/amenity-toast.component';
 
 interface RoomTypeListRow extends RoomTypeMaster {
@@ -24,7 +25,7 @@ interface RoomTypeDraft extends UpsertRoomTypeMasterRequest {
 @Component({
   selector: 'app-room-type-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityToastComponent, TranslatePipe],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent, TranslatePipe],
   styleUrl: './room-type-list.component.css',
   template: `
     <section class="amenity-panel room-type-list-panel">
@@ -35,7 +36,7 @@ interface RoomTypeDraft extends UpsertRoomTypeMasterRequest {
             type="search"
             [ngModel]="search()"
             [placeholder]="'roomType.searchPlaceholder' | t"
-            (ngModelChange)="search.set($event)"
+            (ngModelChange)="search.set($event); resetListPage()"
           />
         </label>
         <label class="amenity-toolbar-field">
@@ -49,7 +50,7 @@ interface RoomTypeDraft extends UpsertRoomTypeMasterRequest {
         </label>
         <label class="amenity-toolbar-field">
           <span>{{ 'common.status' | t }}</span>
-          <select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)">
+          <select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event); resetListPage()">
             <option value="">{{ 'roomType.allStatus' | t }}</option>
             <option value="Active">{{ 'roomType.active' | t }}</option>
             <option value="Inactive">{{ 'roomType.inactive' | t }}</option>
@@ -90,7 +91,7 @@ interface RoomTypeDraft extends UpsertRoomTypeMasterRequest {
                 </tr>
               </thead>
               <tbody>
-                @for (roomType of filteredRows(); track roomType.rowKey) {
+                @for (roomType of pagedRows(); track roomType.rowKey) {
                   <tr>
                     <td>{{ roomType.hotelName }}</td>
                     <td>{{ roomType.roomTypeCode }}</td>
@@ -107,14 +108,23 @@ interface RoomTypeDraft extends UpsertRoomTypeMasterRequest {
                     <td>{{ formatRate(roomType.baseRate) }}</td>
                     <td>{{ statusTranslationKey(roomType.status) | t }}</td>
                     <td class="amenity-actions">
-                      <button class="amenity-row-action" type="button" (click)="openDialog(roomType)">{{ 'common.edit' | t }}</button>
-                      <button class="amenity-row-action warn" type="button" (click)="removeRoomType(roomType)">{{ 'common.delete' | t }}</button>
+                      <button class="amenity-row-action edit-icon-action" type="button" (click)="openDialog(roomType)">{{ 'common.edit' | t }}</button>
+                      <button class="amenity-row-action warn delete-icon-action" type="button" (click)="removeRoomType(roomType)">{{ 'common.delete' | t }}</button>
                     </td>
                   </tr>
                 }
               </tbody>
             </table>
           </section>
+          <app-amenity-pager
+            [length]="filteredRows().length"
+            [pageIndex]="page() - 1"
+            [pageSize]="pageSize()"
+            [pageSizeOptions]="[20, 50, 100]"
+            [exportTitle]="'Room Types'"
+            [exportFileName]="'room-types'"
+            (page)="changePage($event)"
+          />
         </section>
       }
 
@@ -218,6 +228,8 @@ export class RoomTypeListComponent {
   readonly search = signal('');
   readonly hotelFilter = signal('');
   readonly statusFilter = signal('');
+  readonly page = signal(1);
+  readonly pageSize = signal(20);
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
   roomTypeDraft: RoomTypeDraft = this.emptyRoomType();
@@ -234,6 +246,11 @@ export class RoomTypeListComponent {
       const searchable = `${row.hotelName} ${row.hotelCode} ${row.roomTypeCode} ${row.roomTypeName} ${row.description ?? ''}`.toUpperCase();
       return matchesHotel && matchesStatus && (!search || searchable.includes(search));
     });
+  });
+
+  readonly pagedRows = computed(() => {
+    const start = (this.page() - 1) * this.pageSize();
+    return this.filteredRows().slice(start, start + this.pageSize());
   });
 
   constructor() {
@@ -291,6 +308,16 @@ export class RoomTypeListComponent {
 
   changeHotelFilter(hotelId: string) {
     this.hotelFilter.set(hotelId);
+    this.resetListPage();
+  }
+
+  changePage(event: AmenityPageEvent) {
+    this.page.set(event.pageIndex + 1);
+    this.pageSize.set(event.pageSize);
+  }
+
+  resetListPage() {
+    this.page.set(1);
   }
 
   changeDraftHotel(hotelId: string) {

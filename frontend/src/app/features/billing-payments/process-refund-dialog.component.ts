@@ -25,9 +25,9 @@ import { TranslationService } from '../../core/services/translation.service';
             </select></label>
             <label>{{ t('billingPayments.refundAmount', 'Refund Amount') }} <input name="refundAmount" type="number" min="0.01" step="0.01" [(ngModel)]="refundAmount" /></label>
             <label>{{ t('billingPayments.reference', 'Reference') }} <input name="reference" [(ngModel)]="transactionReference" [required]="requiresReference" /></label>
-            <label>{{ t('billingPayments.remarks', 'Remarks') }} <textarea name="remarks" [(ngModel)]="remarks"></textarea></label>
+            <label>{{ t('billingPayments.remarks', 'Remarks') }} * <textarea name="remarks" required maxlength="500" [(ngModel)]="remarks"></textarea></label>
             @if (errorMessage) { <p class="error">{{ errorMessage }}</p> }
-            <footer><button type="submit" class="primary-btn">{{ t('billingPayments.processRefund', 'Process Refund') }}</button></footer>
+            <footer><button type="submit" class="primary-btn" [disabled]="!remarks.trim()">{{ t('billingPayments.processRefund', 'Process Refund') }}</button></footer>
           </form>
         }
       </article>
@@ -113,6 +113,10 @@ export class ProcessRefundDialogComponent implements OnInit, OnChanges {
       this.errorMessage = this.t('billingPayments.processRefund.referenceRequired', 'Transaction reference is required for this refund mode.');
       return;
     }
+    if (!this.remarks.trim()) {
+      this.errorMessage = this.t('billingPayments.processRefund.reasonRequired', 'Refund reason is required.');
+      return;
+    }
 
     this.api.processRefund(this.booking.bookingId, {
       refundMethodId: this.refundMethodId,
@@ -120,7 +124,7 @@ export class ProcessRefundDialogComponent implements OnInit, OnChanges {
       refundAmount: this.refundAmount,
       currencyCode: 'INR',
       transactionReference: this.transactionReference,
-      remarks: this.remarks,
+      remarks: this.remarks.trim(),
       bookingRowVersion: this.booking.rowVersion,
     }).subscribe({
       next: result => this.completed.emit(result.data),

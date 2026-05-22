@@ -50,11 +50,13 @@ public sealed class RateInventoryService : IRateInventoryService
 
     private readonly IRateInventoryRepository _repo;
     private readonly IMasterDataTranslationService _translations;
+    private readonly IAuditLogService? _auditLogService;
 
-    public RateInventoryService(IRateInventoryRepository repo, IMasterDataTranslationService translations)
+    public RateInventoryService(IRateInventoryRepository repo, IMasterDataTranslationService translations, IAuditLogService? auditLogService = null)
     {
         _repo = repo;
         _translations = translations;
+        _auditLogService = auditLogService;
     }
 
     public async Task<RateInventoryPagedResult<MealPlanDto>> GetMealPlansAsync(RateInventoryListQuery query, CancellationToken cancellationToken = default)
@@ -274,6 +276,7 @@ public sealed class RateInventoryService : IRateInventoryService
         Apply(ratePlan, request);
         _repo.AddRatePlan(ratePlan);
         await _repo.SaveChangesAsync(cancellationToken);
+        await AuditLogWriter.WriteAsync(_auditLogService, "RatePlan", AuditLogWriter.Create, hotelId: ratePlan.HotelId, entityId: ratePlan.Id, newValue: new { ratePlan.Id, ratePlan.HotelId, ratePlan.RatePlanCode, ratePlan.RatePlanName, ratePlan.IsRefundable, ratePlan.Status }, cancellationToken: cancellationToken);
         return await _repo.RatePlans
             .Where(x => x.Id == ratePlan.Id)
             .Select(ToRatePlanDtoExpression())
@@ -284,10 +287,12 @@ public sealed class RateInventoryService : IRateInventoryService
     {
         var ratePlan = await _repo.RatePlans.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
         if (ratePlan is null) return false;
+        var before = new { ratePlan.Id, ratePlan.HotelId, ratePlan.RatePlanCode, ratePlan.RatePlanName, ratePlan.IsRefundable, ratePlan.Status };
         await ValidateRatePlanRequestAsync(request, id, cancellationToken);
         Apply(ratePlan, request);
         ratePlan.ModifiedOnUtc = DateTime.UtcNow;
         await _repo.SaveChangesAsync(cancellationToken);
+        await AuditLogWriter.WriteAsync(_auditLogService, "RatePlan", AuditLogWriter.Update, hotelId: ratePlan.HotelId, entityId: id, oldValue: before, newValue: new { ratePlan.Id, ratePlan.HotelId, ratePlan.RatePlanCode, ratePlan.RatePlanName, ratePlan.IsRefundable, ratePlan.Status }, cancellationToken: cancellationToken);
         return true;
     }
 
@@ -295,10 +300,12 @@ public sealed class RateInventoryService : IRateInventoryService
     {
         var ratePlan = await _repo.RatePlans.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
         if (ratePlan is null) return false;
+        var before = new { ratePlan.Id, ratePlan.HotelId, ratePlan.RatePlanCode, ratePlan.RatePlanName, ratePlan.IsRefundable, ratePlan.Status };
         ratePlan.IsDeleted = true;
         ratePlan.Status = "Inactive";
         ratePlan.ModifiedOnUtc = DateTime.UtcNow;
         await _repo.SaveChangesAsync(cancellationToken);
+        await AuditLogWriter.WriteAsync(_auditLogService, "RatePlan", AuditLogWriter.Delete, hotelId: ratePlan.HotelId, entityId: id, oldValue: before, newValue: new { ratePlan.Id, ratePlan.HotelId, ratePlan.Status, ratePlan.IsDeleted }, cancellationToken: cancellationToken);
         return true;
     }
 
@@ -428,6 +435,18 @@ public sealed class RateInventoryService : IRateInventoryService
 
         await _repo.SaveChangesAsync(cancellationToken);
         var ids = rows.Select(x => x.Id).ToArray();
+        await AuditLogWriter.WriteAsync(_auditLogService, "RoomRate", AuditLogWriter.Update, hotelId: request.HotelId, entityId: "range", newValue: new
+        {
+            request.HotelId,
+            request.RoomTypeId,
+            request.RatePlanId,
+            request.FromDate,
+            request.ToDate,
+            request.BaseRate,
+            request.ExtraAdultRate,
+            request.ExtraChildRate,
+            Count = rows.Count
+        }, cancellationToken: cancellationToken);
         return await _repo.RoomRateCalendars
             .Where(x => ids.Contains(x.Id))
             .OrderBy(x => x.RateDate)
@@ -439,6 +458,7 @@ public sealed class RateInventoryService : IRateInventoryService
     {
         var row = await _repo.RoomRateCalendars.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (row is null) return false;
+        var before = new { row.Id, row.HotelId, row.RoomTypeId, row.RatePlanId, row.RateDate, row.BaseRate, row.Status };
 
         request.ToDate = request.FromDate;
         await ValidateRateCalendarRequestAsync(request, cancellationToken);
@@ -446,6 +466,7 @@ public sealed class RateInventoryService : IRateInventoryService
         row.RateDate = request.FromDate;
         row.ModifiedOnUtc = DateTime.UtcNow;
         await _repo.SaveChangesAsync(cancellationToken);
+        await AuditLogWriter.WriteAsync(_auditLogService, "RoomRate", AuditLogWriter.Update, hotelId: row.HotelId, entityId: id, oldValue: before, newValue: new { row.Id, row.HotelId, row.RoomTypeId, row.RatePlanId, row.RateDate, row.BaseRate, row.Status }, cancellationToken: cancellationToken);
         return true;
     }
 
@@ -453,8 +474,10 @@ public sealed class RateInventoryService : IRateInventoryService
     {
         var row = await _repo.RoomRateCalendars.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (row is null) return false;
+        var before = new { row.Id, row.HotelId, row.RoomTypeId, row.RatePlanId, row.RateDate, row.BaseRate, row.Status };
         _repo.RemoveRoomRateCalendar(row);
         await _repo.SaveChangesAsync(cancellationToken);
+        await AuditLogWriter.WriteAsync(_auditLogService, "RoomRate", AuditLogWriter.Delete, hotelId: row.HotelId, entityId: id, oldValue: before, cancellationToken: cancellationToken);
         return true;
     }
 
@@ -503,6 +526,17 @@ public sealed class RateInventoryService : IRateInventoryService
 
         await _repo.SaveChangesAsync(cancellationToken);
         var ids = rows.Select(x => x.Id).ToArray();
+        await AuditLogWriter.WriteAsync(_auditLogService, "RoomInventory", AuditLogWriter.Update, hotelId: request.HotelId, entityId: "range", newValue: new
+        {
+            request.HotelId,
+            request.RoomTypeId,
+            request.FromDate,
+            request.ToDate,
+            request.TotalRooms,
+            request.BlockedRooms,
+            request.StopSell,
+            Count = rows.Count
+        }, cancellationToken: cancellationToken);
         return await _repo.RoomInventories
             .Where(x => ids.Contains(x.Id))
             .OrderBy(x => x.InventoryDate)
@@ -514,6 +548,7 @@ public sealed class RateInventoryService : IRateInventoryService
     {
         var row = await _repo.RoomInventories.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (row is null) return false;
+        var before = new { row.Id, row.HotelId, row.RoomTypeId, row.InventoryDate, row.TotalRooms, row.BookedRooms, row.BlockedRooms, row.StopSell, row.Status };
 
         request.ToDate = request.FromDate;
         await ValidateInventoryRequestAsync(request, cancellationToken);
@@ -526,6 +561,7 @@ public sealed class RateInventoryService : IRateInventoryService
         row.InventoryDate = request.FromDate;
         row.ModifiedOnUtc = DateTime.UtcNow;
         await _repo.SaveChangesAsync(cancellationToken);
+        await AuditLogWriter.WriteAsync(_auditLogService, "RoomInventory", AuditLogWriter.Update, hotelId: row.HotelId, entityId: id, oldValue: before, newValue: new { row.Id, row.HotelId, row.RoomTypeId, row.InventoryDate, row.TotalRooms, row.BookedRooms, row.BlockedRooms, row.StopSell, row.Status }, cancellationToken: cancellationToken);
         return true;
     }
 
@@ -533,8 +569,10 @@ public sealed class RateInventoryService : IRateInventoryService
     {
         var row = await _repo.RoomInventories.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (row is null) return false;
+        var before = new { row.Id, row.HotelId, row.RoomTypeId, row.InventoryDate, row.TotalRooms, row.BookedRooms, row.BlockedRooms, row.StopSell, row.Status };
         _repo.RemoveRoomInventory(row);
         await _repo.SaveChangesAsync(cancellationToken);
+        await AuditLogWriter.WriteAsync(_auditLogService, "RoomInventory", AuditLogWriter.Delete, hotelId: row.HotelId, entityId: id, oldValue: before, cancellationToken: cancellationToken);
         return true;
     }
 

@@ -1,5 +1,6 @@
 export type MenuAvailability = 'available' | 'future';
 export type MenuLevel = 'menu' | 'group' | 'item';
+export type MenuPermissionMode = 'any' | 'all';
 export type MenuRoutePrefix = 'admin' | 'owner';
 
 export interface MenuNode {
@@ -13,6 +14,8 @@ export interface MenuNode {
   readonly iconClass?: string;
   readonly route?: string;
   readonly activeMatchRoutes?: readonly string[];
+  readonly permissions?: readonly string[];
+  readonly permissionMode?: MenuPermissionMode;
   readonly availability: MenuAvailability;
   readonly accessScope: string;
   readonly children?: readonly MenuNode[];
@@ -31,6 +34,8 @@ interface MasterItemDefinition {
   readonly iconClass?: string;
   readonly routePath?: string;
   readonly activeMatchPaths?: readonly string[];
+  readonly permissions?: readonly string[];
+  readonly permissionMode?: MenuPermissionMode;
   readonly availability: MenuAvailability;
 }
 
@@ -295,12 +300,43 @@ const SETTINGS_ITEMS: readonly MasterItemDefinition[] = [
     routePath: 'property/theme-master/themes',
     availability: 'available',
   },
+  {
+    id: 'system-administration',
+    label: 'System Administration',
+    sequence: 2,
+    purpose: 'Production health, background jobs, audit logs, and support operations',
+    routePath: 'system-administration',
+    permissions: ['admin.manage'] as const,
+    availability: 'available',
+  },
 ];
 
 const prefixedRoute = (prefix: MenuRoutePrefix, path: string) => `/${prefix}/${path}`;
 const menuTranslationKey = (id: string) => `nav.${id}`;
 const menuPurposeTranslationKey = (id: string) => `nav.${id}.purpose`;
 const submenuIconClass = (id: string) => `submenu-${id}`;
+
+const P = {
+  adminManage: ['admin.manage'] as const,
+  bookingView: ['booking.view'] as const,
+  bookingCreate: ['booking.create'] as const,
+  bookingCancel: ['booking.cancel'] as const,
+  bookingNoShow: ['booking.no-show'] as const,
+  paymentCollect: ['payment.collect'] as const,
+  paymentRefund: ['payment.refund'] as const,
+  checkInPerform: ['checkin.perform'] as const,
+  checkoutPerform: ['checkout.perform'] as const,
+  folioPostCharge: ['folio.post-charge'] as const,
+  housekeepingTaskUpdate: ['housekeeping.task.update'] as const,
+  maintenanceRequestUpdate: ['maintenance.request.update'] as const,
+  notificationManage: ['notification.manage'] as const,
+  reportBooking: ['report.view', 'report.booking.view'] as const,
+  reportOccupancy: ['report.view', 'report.occupancy.view'] as const,
+  reportRevenue: ['report.view', 'report.revenue.view'] as const,
+  reportPayment: ['report.view', 'report.payment.view'] as const,
+  reportTax: ['report.view', 'report.tax.view'] as const,
+  reportHousekeeping: ['report.view', 'report.housekeeping.view'] as const,
+};
 
 const COMMUNICATION_MENU_ITEMS: readonly MasterItemDefinition[] = [
   {
@@ -309,6 +345,7 @@ const COMMUNICATION_MENU_ITEMS: readonly MasterItemDefinition[] = [
     sequence: 1,
     purpose: 'Summary of sent, failed, pending, unread, and configured notifications',
     routePath: 'property/communication/dashboard',
+    permissions: P.notificationManage,
     availability: 'available',
   },
   {
@@ -317,6 +354,7 @@ const COMMUNICATION_MENU_ITEMS: readonly MasterItemDefinition[] = [
     sequence: 2,
     purpose: 'Email, SMS, WhatsApp, and in-app message templates',
     routePath: 'property/communication/templates',
+    permissions: P.notificationManage,
     availability: 'available',
   },
   {
@@ -325,6 +363,7 @@ const COMMUNICATION_MENU_ITEMS: readonly MasterItemDefinition[] = [
     sequence: 3,
     purpose: 'Check-in, checkout, payment, housekeeping, maintenance, and manager reminder schedules',
     routePath: 'property/communication/reminders',
+    permissions: P.notificationManage,
     availability: 'available',
   },
   {
@@ -333,6 +372,7 @@ const COMMUNICATION_MENU_ITEMS: readonly MasterItemDefinition[] = [
     sequence: 4,
     purpose: 'Inbox, staff alerts, and broadcast messages',
     routePath: 'property/communication/in-app-notifications',
+    permissions: P.notificationManage,
     availability: 'available',
   },
   {
@@ -341,6 +381,7 @@ const COMMUNICATION_MENU_ITEMS: readonly MasterItemDefinition[] = [
     sequence: 5,
     purpose: 'Queued guest and staff notifications awaiting dispatch',
     routePath: 'property/communication/queue',
+    permissions: P.notificationManage,
     availability: 'available',
   },
   {
@@ -349,6 +390,7 @@ const COMMUNICATION_MENU_ITEMS: readonly MasterItemDefinition[] = [
     sequence: 6,
     purpose: 'Notification delivery history, failures, and resend actions',
     routePath: 'property/communication/logs',
+    permissions: P.notificationManage,
     availability: 'available',
   },
   {
@@ -357,6 +399,7 @@ const COMMUNICATION_MENU_ITEMS: readonly MasterItemDefinition[] = [
     sequence: 7,
     purpose: 'Send custom Email, SMS, WhatsApp, or in-app notifications',
     routePath: 'property/communication/manual-send',
+    permissions: P.notificationManage,
     availability: 'available',
   },
   {
@@ -365,6 +408,7 @@ const COMMUNICATION_MENU_ITEMS: readonly MasterItemDefinition[] = [
     sequence: 8,
     purpose: 'Configure Email, SMS, WhatsApp, and push provider metadata',
     routePath: 'property/communication/provider-settings',
+    permissions: P.notificationManage,
     availability: 'available',
   },
   {
@@ -373,6 +417,7 @@ const COMMUNICATION_MENU_ITEMS: readonly MasterItemDefinition[] = [
     sequence: 9,
     purpose: 'Control event, channel, recipient, housekeeping, and maintenance alert rules',
     routePath: 'property/communication/rules',
+    permissions: P.notificationManage,
     availability: 'available',
   },
 ];
@@ -398,6 +443,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 2,
         purpose: 'Management KPIs for bookings, occupancy, revenue, payments, cancellations, and no-shows',
         routePath: 'dashboards/management',
+        permissions: P.reportOccupancy,
         availability: 'available',
       },
       {
@@ -406,6 +452,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 3,
         purpose: 'Daily arrivals, departures, in-house guests, pending balances, and room availability',
         routePath: 'dashboards/front-desk',
+        permissions: P.bookingView,
         availability: 'available',
       },
       {
@@ -414,6 +461,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 4,
         purpose: 'Invoice revenue, tax, collections, refunds, outstanding balance, and payment split',
         routePath: 'dashboards/revenue',
+        permissions: P.reportRevenue,
         availability: 'available',
       },
       {
@@ -422,6 +470,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 5,
         purpose: 'Dirty rooms, cleaning tasks, inspections, and housekeeping workload',
         routePath: 'dashboards/housekeeping',
+        permissions: P.housekeepingTaskUpdate,
         availability: 'available',
       },
       {
@@ -430,6 +479,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 6,
         purpose: 'Maintenance requests, urgent issues, room blocks, and resolution timing',
         routePath: 'dashboards/maintenance',
+        permissions: P.maintenanceRequestUpdate,
         availability: 'available',
       },
     ],
@@ -446,6 +496,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 1,
         purpose: 'Search room availability by stay dates, guests, and room needs',
         routePath: 'availability-search',
+        permissions: P.bookingView,
         availability: 'available',
       },
       {
@@ -454,6 +505,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 2,
         purpose: 'Calculate booking quote and price before creating a reservation',
         routePath: 'front-office-booking-quote-price-calculation',
+        permissions: P.bookingCreate,
         availability: 'available',
       },
       {
@@ -462,6 +514,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 3,
         purpose: 'Create a new guest reservation',
         routePath: 'front-office-new-reservation',
+        permissions: P.bookingCreate,
         availability: 'available',
       },
       {
@@ -470,6 +523,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 4,
         purpose: 'Create and check in walk-in guests quickly at the front desk',
         routePath: 'front-office/walk-in',
+        permissions: P.bookingCreate,
         availability: 'available',
       },
       {
@@ -478,6 +532,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 5,
         purpose: 'Calendar, room rack, and list planner for reservations',
         routePath: 'front-office/bookings/planner',
+        permissions: P.bookingView,
         availability: 'available',
       },
       {
@@ -486,6 +541,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 6,
         purpose: 'View and manage existing bookings',
         routePath: 'front-office/bookings',
+        permissions: P.bookingView,
         availability: 'available',
       },
       {
@@ -494,6 +550,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 7,
         purpose: 'Review cancelled reservations and refund-due balances',
         routePath: 'front-office/cancelled-bookings',
+        permissions: P.bookingView,
         availability: 'available',
       },
       {
@@ -502,6 +559,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 8,
         purpose: 'Review reservations marked as no-show',
         routePath: 'front-office/no-show-bookings',
+        permissions: P.bookingView,
         availability: 'available',
       },
       {
@@ -510,6 +568,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 9,
         purpose: 'Mark confirmed missed arrivals as no-show',
         routePath: 'front-office/no-show-pending',
+        permissions: P.bookingNoShow,
         availability: 'available',
       },
       {
@@ -518,6 +577,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 10,
         purpose: 'Check arriving guests into the property',
         routePath: 'front-office-check-in',
+        permissions: P.checkInPerform,
         availability: 'available',
       },
       {
@@ -526,6 +586,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 11,
         purpose: 'Assign rooms to reservations and arrivals',
         routePath: 'front-office-room-assignment',
+        permissions: P.checkInPerform,
         availability: 'available',
       },
       {
@@ -534,6 +595,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 12,
         purpose: 'Move checked-in guests from one room to another',
         routePath: 'front-office/room-move',
+        permissions: P.checkInPerform,
         availability: 'available',
       },
       {
@@ -542,6 +604,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 13,
         purpose: 'Review checked-in guests and occupied room stays',
         routePath: 'front-office/in-house-guests',
+        permissions: P.bookingView,
         availability: 'available',
       },
       {
@@ -550,6 +613,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 14,
         purpose: 'Review expected checkouts, collect balances, and open checkout',
         routePath: 'front-office/departures',
+        permissions: P.checkoutPerform,
         availability: 'available',
       },
     ],
@@ -566,6 +630,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 1,
         purpose: 'Collect and review guest payments',
         routePath: 'billing/payments',
+        permissions: P.paymentCollect,
         availability: 'available',
       },
       {
@@ -574,6 +639,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 2,
         purpose: 'View running guest bills and balances',
         routePath: 'billing/folios',
+        permissions: P.bookingView,
         availability: 'available',
       },
       {
@@ -582,6 +648,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 3,
         purpose: 'Post laundry, restaurant, service, and adjustment charges',
         routePath: 'billing/post-charges',
+        permissions: P.folioPostCharge,
         availability: 'available',
       },
       {
@@ -590,6 +657,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 4,
         purpose: 'Manage extra charge definitions and defaults',
         routePath: 'billing/charge-types',
+        permissions: P.adminManage,
         availability: 'available',
       },
       {
@@ -598,6 +666,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 5,
         purpose: 'Print provisional folio statements before checkout',
         routePath: 'billing/folios',
+        permissions: P.bookingView,
         availability: 'available',
       },
       {
@@ -606,6 +675,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 6,
         purpose: 'View, print, and download final checkout invoices',
         routePath: 'billing/invoices',
+        permissions: P.checkoutPerform,
         availability: 'available',
       },
       {
@@ -614,6 +684,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 7,
         purpose: 'Review folio voids and adjustments',
         routePath: 'billing/folios',
+        permissions: P.bookingView,
         availability: 'available',
       },
       {
@@ -622,6 +693,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 8,
         purpose: 'Review payment receipts, methods, references, and statuses',
         routePath: 'billing/history',
+        permissions: P.paymentCollect,
         availability: 'available',
       },
       {
@@ -630,6 +702,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 9,
         purpose: 'Review and process refund due bookings',
         routePath: 'billing/refunds',
+        permissions: P.paymentRefund,
         availability: 'available',
       },
     ],
@@ -646,6 +719,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 1,
         purpose: 'Monitor housekeeping workload, room readiness, and maintenance impact',
         routePath: 'housekeeping-maintenance/dashboard',
+        permissions: P.housekeepingTaskUpdate,
         availability: 'available',
       },
       {
@@ -654,6 +728,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 2,
         purpose: 'Assign, start, complete, inspect, and fail room cleaning tasks',
         routePath: 'housekeeping-maintenance/tasks',
+        permissions: P.housekeepingTaskUpdate,
         availability: 'available',
       },
       {
@@ -662,6 +737,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 3,
         purpose: 'Review room-wise occupancy, housekeeping, maintenance, and operational statuses',
         routePath: 'housekeeping-maintenance/room-status-board',
+        permissions: P.housekeepingTaskUpdate,
         availability: 'available',
       },
       {
@@ -670,6 +746,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 4,
         purpose: 'Create and track room maintenance requests',
         routePath: 'housekeeping-maintenance/maintenance-requests',
+        permissions: P.maintenanceRequestUpdate,
         availability: 'available',
       },
       {
@@ -678,6 +755,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 5,
         purpose: 'Block and release rooms from sale or assignment',
         routePath: 'housekeeping-maintenance/out-of-service',
+        permissions: P.maintenanceRequestUpdate,
         availability: 'available',
       },
       {
@@ -686,6 +764,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 6,
         purpose: 'Review room status changes across operations',
         routePath: 'housekeeping-maintenance/status-history',
+        permissions: P.housekeepingTaskUpdate,
         availability: 'available',
       },
     ],
@@ -702,6 +781,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 1,
         purpose: 'Review reservation activity',
         routePath: 'reports/booking-report',
+        permissions: P.reportBooking,
         availability: 'available',
       },
       {
@@ -710,6 +790,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 2,
         purpose: 'Review expected arrivals',
         routePath: 'reports/arrival-report',
+        permissions: P.reportBooking,
         availability: 'available',
       },
       {
@@ -718,6 +799,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 3,
         purpose: 'Review expected departures',
         routePath: 'reports/departure-report',
+        permissions: P.reportBooking,
         availability: 'available',
       },
       {
@@ -726,6 +808,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 4,
         purpose: 'Review cancelled bookings',
         routePath: 'reports/cancellation-report',
+        permissions: P.reportBooking,
         availability: 'available',
       },
       {
@@ -734,6 +817,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 5,
         purpose: 'Review no-show reservations',
         routePath: 'reports/no-show-report',
+        permissions: P.reportBooking,
         availability: 'available',
       },
       {
@@ -742,6 +826,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 6,
         purpose: 'Review occupancy performance',
         routePath: 'reports/daily-occupancy-report',
+        permissions: P.reportOccupancy,
         availability: 'available',
       },
       {
@@ -750,6 +835,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 7,
         purpose: 'Review room and booking revenue',
         routePath: 'reports/invoice-report',
+        permissions: P.reportRevenue,
         availability: 'available',
       },
       {
@@ -758,6 +844,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 8,
         purpose: 'Review payment collections and balances',
         routePath: 'reports/payment-collection-report',
+        permissions: P.reportPayment,
         availability: 'available',
       },
       {
@@ -766,6 +853,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 9,
         purpose: 'Review tax collections and summaries',
         routePath: 'reports/tax-report',
+        permissions: P.reportTax,
         availability: 'available',
       },
       {
@@ -774,6 +862,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 10,
         purpose: 'Review bookings with pending balances',
         routePath: 'reports/balance-due-report',
+        permissions: P.reportPayment,
         availability: 'available',
       },
       {
@@ -782,6 +871,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 11,
         purpose: 'Review cleaning task activity',
         routePath: 'reports/housekeeping-task-report',
+        permissions: P.reportHousekeeping,
         availability: 'available',
       },
       {
@@ -790,6 +880,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
         sequence: 12,
         purpose: 'Review maintenance request activity',
         routePath: 'reports/maintenance-request-report',
+        permissions: P.reportHousekeeping,
         availability: 'available',
       },
     ],
@@ -826,6 +917,8 @@ export function buildMastersSetupMenu(prefix: MenuRoutePrefix): MenuNode {
         purposeTranslationKey: menuPurposeTranslationKey(item.id),
         route: item.routePath ? prefixedRoute(prefix, item.routePath) : undefined,
         activeMatchRoutes: item.activeMatchPaths?.map(path => prefixedRoute(prefix, path)),
+        permissions: item.permissions,
+        permissionMode: item.permissionMode,
         availability: item.availability,
         accessScope: `menu.masters-setup.${group.id}.${item.id}`,
       })),
@@ -854,6 +947,8 @@ export function buildSettingsMenu(prefix: MenuRoutePrefix): MenuNode {
       purposeTranslationKey: menuPurposeTranslationKey(item.id),
       route: item.routePath ? prefixedRoute(prefix, item.routePath) : undefined,
       activeMatchRoutes: item.activeMatchPaths?.map(path => prefixedRoute(prefix, path)),
+      permissions: item.permissions,
+      permissionMode: item.permissionMode,
       availability: item.availability,
       accessScope: `menu.settings.${item.id}`,
     })),
@@ -881,6 +976,8 @@ export function buildAdminOperationMenus(): readonly MenuNode[] {
       purposeTranslationKey: menuPurposeTranslationKey(item.id),
       route: item.routePath ? prefixedRoute('admin', item.routePath) : undefined,
       activeMatchRoutes: item.activeMatchPaths?.map(path => prefixedRoute('admin', path)),
+      permissions: item.permissions,
+      permissionMode: item.permissionMode,
       availability: item.availability,
       accessScope: `menu.${menu.id}.${item.id}`,
     })),
@@ -908,6 +1005,8 @@ export function buildCommunicationMenu(prefix: MenuRoutePrefix): MenuNode {
       purposeTranslationKey: menuPurposeTranslationKey(item.id),
       route: item.routePath ? prefixedRoute(prefix, item.routePath) : undefined,
       activeMatchRoutes: item.activeMatchPaths?.map(path => prefixedRoute(prefix, path)),
+      permissions: item.permissions,
+      permissionMode: item.permissionMode,
       availability: item.availability,
       accessScope: `menu.communication.${item.id}`,
     })),

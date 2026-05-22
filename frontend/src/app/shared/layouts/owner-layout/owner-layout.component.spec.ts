@@ -3,7 +3,13 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { of } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
+import type { UserMenu } from '../../../core/models/auth.model';
 import { ThemeMasterService } from '../../../core/services/theme-master.service';
+import {
+  buildCommunicationMenu,
+  buildMastersSetupMenu,
+} from '../../navigation/masters-setup-menu.config';
+import type { MenuNode } from '../../navigation/masters-setup-menu.config';
 import { OwnerLayoutComponent } from './owner-layout.component';
 
 const REVISED_GROUP_LABELS = [
@@ -47,6 +53,64 @@ const REVISED_ITEM_LABELS = [
 })
 class TestRouteComponent {}
 
+const menuCode = (prefix: 'ADMIN' | 'OWNER', id: string) => `${prefix}_${id.toUpperCase().replace(/-/g, '_')}`;
+
+function toUserMenu(prefix: 'ADMIN' | 'OWNER', node: MenuNode, sequence = node.sequence): UserMenu {
+  return createUserMenu({
+    menuCode: menuCode(prefix, node.id),
+    menuName: node.label,
+    routePath: node.route ?? null,
+    icon: node.iconClass ?? null,
+    displayOrder: sequence,
+    children: node.children?.map(child => toUserMenu(prefix, child)) ?? [],
+  });
+}
+
+function createUserMenu(input: {
+  menuCode: string;
+  menuName: string;
+  routePath?: string | null;
+  icon?: string | null;
+  displayOrder: number;
+  children?: UserMenu[];
+}): UserMenu {
+  return {
+    menuId: input.menuCode,
+    menuCode: input.menuCode,
+    menuName: input.menuName,
+    routePath: input.routePath ?? null,
+    icon: input.icon ?? null,
+    displayOrder: input.displayOrder,
+    canView: true,
+    canAdd: true,
+    canEdit: true,
+    canDelete: true,
+    canApprove: true,
+    canExport: true,
+    children: input.children ?? [],
+  };
+}
+
+function ownerMenusFixture(): UserMenu[] {
+  return [
+    createUserMenu({ menuCode: 'OWNER_HOME', menuName: 'Home', routePath: '/owner/dashboard', icon: 'home', displayOrder: 1 }),
+    createUserMenu({ menuCode: 'OWNER_DASHBOARD', menuName: 'Dashboard', routePath: '/owner/hotel-dashboard', icon: 'dashboard', displayOrder: 2 }),
+    toUserMenu('OWNER', buildMastersSetupMenu('owner'), 3),
+    toUserMenu('OWNER', buildCommunicationMenu('owner'), 4),
+    createUserMenu({ menuCode: 'OWNER_REPORTS', menuName: 'Reports', routePath: '/owner/bookings', icon: 'reports', displayOrder: 5 }),
+    createUserMenu({
+      menuCode: 'OWNER_SETTINGS',
+      menuName: 'Settings',
+      icon: 'settings',
+      displayOrder: 6,
+      children: [
+        createUserMenu({ menuCode: 'OWNER_THEME_MASTER', menuName: 'Theme Master', routePath: '/owner/property/theme-master/themes', icon: 'submenu-theme-master', displayOrder: 1 }),
+      ],
+    }),
+    createUserMenu({ menuCode: 'OWNER_HELP', menuName: 'Help', routePath: '/owner/dashboard', icon: 'help', displayOrder: 7 }),
+  ];
+}
+
 describe('OwnerLayoutComponent', () => {
   let themeMasterService: { getCurrentTheme: ReturnType<typeof vi.fn> };
 
@@ -79,7 +143,7 @@ describe('OwnerLayoutComponent', () => {
         {
           provide: AuthService,
           useValue: {
-            currentUser: () => ({ email: 'owner@example.com' }),
+            currentUser: () => ({ email: 'owner@example.com', name: 'Owner User', menus: ownerMenusFixture(), permissions: [] }),
             logout: () => of(null),
           },
         },
@@ -143,7 +207,7 @@ describe('OwnerLayoutComponent', () => {
 
     const settings = fixture.nativeElement.querySelector('[data-menu-id="settings"]') as HTMLAnchorElement;
     const dashboard = fixture.nativeElement.querySelector('[data-menu-id="dashboard"]') as HTMLAnchorElement;
-    const menuText = Array.from(fixture.nativeElement.querySelectorAll('.navigation > ul > li > a'))
+    const menuText = Array.from(fixture.nativeElement.querySelectorAll('.left-menu-list.is-root > li > .left-menu-link.level-1'))
       .map(item => (item as HTMLElement).textContent?.trim());
 
     expect(settings.textContent?.trim()).toBe('Settings');

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using AtithiSuite.API.Auth;
 using AtithiSuite.API.Tests.TestSupport;
 using AtithiSuite.Application.DTOs.Booking;
 using AtithiSuite.Application.Services;
@@ -31,6 +32,7 @@ public sealed class CheckoutControllerEndpointsTests : IClassFixture<AtithiSuite
 
         var client = factory.CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.RolesHeader, "Staff");
+        client.DefaultRequestHeaders.Add(TestAuthHandler.HotelAccessHeader, NewReservationTestData.HotelId.ToString());
         var response = await client.GetAsync($"/api/v1/hotels/{NewReservationTestData.HotelId}/departures?departureDate=2026-06-04&balanceStatus=Due&search=BK-000777");
         var payload = await response.Content.ReadFromJsonAsync<DepartureListResponse>();
 
@@ -60,6 +62,7 @@ public sealed class CheckoutControllerEndpointsTests : IClassFixture<AtithiSuite
 
         var client = factory.CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.RolesHeader, "Manager");
+        client.DefaultRequestHeaders.Add(TestAuthHandler.PermissionsHeader, ProductionPermissions.CheckoutPerform);
         var request = new ConfirmCheckoutRequest
         {
             BookingRowVersion = "AAAAAAAAB9E=",
@@ -123,6 +126,7 @@ public sealed class CheckoutControllerEndpointsTests : IClassFixture<AtithiSuite
 
         var client = factory.CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.RolesHeader, "Accounts");
+        client.DefaultRequestHeaders.Add(TestAuthHandler.PermissionsHeader, ProductionPermissions.CheckoutPerform);
         var response = await client.PostAsJsonAsync($"/api/v1/bookings/{NewReservationTestData.BookingId}/invoice-preview", new InvoiceBillingRequest
         {
             BillingTo = "Guest",
@@ -153,6 +157,7 @@ public sealed class CheckoutControllerEndpointsTests : IClassFixture<AtithiSuite
 
         var client = factory.CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.RolesHeader, "Staff");
+        client.DefaultRequestHeaders.Add(TestAuthHandler.PermissionsHeader, ProductionPermissions.CheckoutPerform);
         var response = await client.PostAsJsonAsync($"/api/v1/bookings/{NewReservationTestData.BookingId}/checkout", new ConfirmCheckoutRequest
         {
             BillingTo = "Guest",
@@ -184,6 +189,8 @@ public sealed class CheckoutControllerEndpointsTests : IClassFixture<AtithiSuite
 
         var client = factory.CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.RolesHeader, "Accounts");
+        client.DefaultRequestHeaders.Add(TestAuthHandler.PermissionsHeader, ProductionPermissions.BookingView);
+        client.DefaultRequestHeaders.Add(TestAuthHandler.HotelAccessHeader, NewReservationTestData.HotelId.ToString());
         var detailResponse = await client.GetAsync($"/api/v1/invoices/{invoiceId}");
         var detail = await detailResponse.Content.ReadFromJsonAsync<InvoiceDetailDto>();
         var listResponse = await client.GetAsync($"/api/v1/hotels/{NewReservationTestData.HotelId}/invoices?fromDate=2026-06-01&toDate=2026-06-30&search=INV");

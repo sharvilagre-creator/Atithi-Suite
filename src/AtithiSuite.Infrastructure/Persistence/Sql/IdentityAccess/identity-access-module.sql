@@ -50,6 +50,9 @@ GO
 IF COL_LENGTH('dbo.Users', 'LastLoginOnUtc') IS NULL
     ALTER TABLE dbo.Users ADD LastLoginOnUtc DATETIME2(7) NULL;
 GO
+IF COL_LENGTH('dbo.Users', 'PasswordChangedOnUtc') IS NULL
+    ALTER TABLE dbo.Users ADD PasswordChangedOnUtc DATETIME2(7) NULL;
+GO
 IF COL_LENGTH('dbo.Users', 'Status') IS NULL
     ALTER TABLE dbo.Users ADD Status NVARCHAR(20) NOT NULL CONSTRAINT DF_Users_Status DEFAULT ('Active');
 GO
@@ -86,6 +89,7 @@ SET
     MobileNumber = COALESCE(u.MobileNumber, u.Phone),
     FullName = NULLIF(LTRIM(RTRIM(CONCAT(u.FirstName, ' ', COALESCE(u.LastName, '')))), ''),
     CreatedOnUtc = COALESCE(u.CreatedOnUtc, u.CreatedAt),
+    PasswordChangedOnUtc = COALESCE(u.PasswordChangedOnUtc, u.ModifiedOnUtc, u.CreatedOnUtc, u.CreatedAt),
     Status = CASE WHEN u.IsActive = 1 THEN 'Active' ELSE 'Inactive' END
 FROM dbo.Users u;
 GO
@@ -511,11 +515,32 @@ BEGIN
     );
 END
 GO
+IF COL_LENGTH('dbo.AuditLogs', 'Id') IS NULL AND COL_LENGTH('dbo.AuditLogs', 'AuditLogId') IS NOT NULL
+    EXEC sp_rename 'dbo.AuditLogs.AuditLogId', 'Id', 'COLUMN';
+GO
+IF COL_LENGTH('dbo.AuditLogs', 'UserId') IS NULL AND COL_LENGTH('dbo.AuditLogs', 'ActorUserId') IS NOT NULL
+    EXEC sp_rename 'dbo.AuditLogs.ActorUserId', 'UserId', 'COLUMN';
+GO
+IF COL_LENGTH('dbo.AuditLogs', 'ActionType') IS NULL AND COL_LENGTH('dbo.AuditLogs', 'Action') IS NOT NULL
+    EXEC sp_rename 'dbo.AuditLogs.Action', 'ActionType', 'COLUMN';
+GO
+IF COL_LENGTH('dbo.AuditLogs', 'TraceId') IS NULL AND COL_LENGTH('dbo.AuditLogs', 'CorrelationId') IS NOT NULL
+    EXEC sp_rename 'dbo.AuditLogs.CorrelationId', 'TraceId', 'COLUMN';
+GO
+IF COL_LENGTH('dbo.AuditLogs', 'OldValueJson') IS NULL AND COL_LENGTH('dbo.AuditLogs', 'BeforeValue') IS NOT NULL
+    EXEC sp_rename 'dbo.AuditLogs.BeforeValue', 'OldValueJson', 'COLUMN';
+GO
+IF COL_LENGTH('dbo.AuditLogs', 'NewValueJson') IS NULL AND COL_LENGTH('dbo.AuditLogs', 'AfterValue') IS NOT NULL
+    EXEC sp_rename 'dbo.AuditLogs.AfterValue', 'NewValueJson', 'COLUMN';
+GO
+IF COL_LENGTH('dbo.AuditLogs', 'CustomerAccountId') IS NULL
+    ALTER TABLE dbo.AuditLogs ADD CustomerAccountId UNIQUEIDENTIFIER NULL;
+GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_AuditLogs_Action_Date' AND object_id = OBJECT_ID('dbo.AuditLogs'))
-    CREATE INDEX IX_AuditLogs_Action_Date ON dbo.AuditLogs (Action, CreatedOnUtc);
+    CREATE INDEX IX_AuditLogs_Action_Date ON dbo.AuditLogs (ActionType, CreatedOnUtc);
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_AuditLogs_Actor_Date' AND object_id = OBJECT_ID('dbo.AuditLogs'))
-    CREATE INDEX IX_AuditLogs_Actor_Date ON dbo.AuditLogs (ActorUserId, CreatedOnUtc);
+    CREATE INDEX IX_AuditLogs_Actor_Date ON dbo.AuditLogs (UserId, CreatedOnUtc);
 GO
 
 IF TYPE_ID('dbo.GuidListType') IS NULL
@@ -609,6 +634,7 @@ VALUES
 ('maintenance.request.start','Start maintenance request','Maintenance',520),
 ('maintenance.request.complete','Complete maintenance request','Maintenance',530),
 ('maintenance.request.update','Update maintenance request','Maintenance',540),
+('report.view','View reports','Reports',590),
 ('report.booking.view','View booking report','Reports',600),
 ('report.revenue.view','View revenue report','Reports',610),
 ('report.payment.view','View payment report','Reports',620),
@@ -621,8 +647,10 @@ VALUES
 ('guest.edit','Edit guests','Guest',710),
 ('folio.view','View folio','Billing',800),
 ('folio.post-charge','Post folio charge','Billing',810),
+('folio.void-charge','Void folio charge','Billing',815),
 ('invoice.view','View invoice','Billing',820),
 ('invoice.print','Print invoice','Billing',830),
+('notification.manage','Manage notifications','Communication',850),
 ('user.view','View users','Security',900),
 ('user.create','Create users','Security',910),
 ('user.edit','Edit users','Security',920),
@@ -635,7 +663,10 @@ VALUES
 ('settings.manage','Manage settings','Security',990),
 ('customer.account.view','View customer accounts','Security',1000),
 ('session.manage','Manage sessions','Security',1010),
-('audit.view','View audit logs','Security',1020);
+('audit.view','View audit logs','Security',1020),
+('customer.api.access','Access customer APIs','Security',1030),
+('admin.manage','Manage system administration','System Administration',1040),
+('housekeeping.task.update','Update housekeeping task','Room / Housekeeping',1050);
 
 MERGE dbo.Permissions AS target
 USING @SeedPermissions AS source
@@ -662,14 +693,14 @@ WHERE NOT EXISTS (
 DECLARE @RolePermissionSeed TABLE (RoleCode NVARCHAR(50), PermissionCode NVARCHAR(100));
 INSERT INTO @RolePermissionSeed (RoleCode, PermissionCode)
 VALUES
-('FRONT_DESK','booking.view'),('FRONT_DESK','booking.create'),('FRONT_DESK','booking.edit'),('FRONT_DESK','booking.cancel'),('FRONT_DESK','checkin.perform'),('FRONT_DESK','checkout.perform'),('FRONT_DESK','payment.collect'),('FRONT_DESK','guest.view'),('FRONT_DESK','guest.edit'),('FRONT_DESK','room.assignment.create'),('FRONT_DESK','folio.view'),('FRONT_DESK','folio.post-charge'),
+('FRONT_DESK','booking.view'),('FRONT_DESK','booking.create'),('FRONT_DESK','booking.edit'),('FRONT_DESK','booking.cancel'),('FRONT_DESK','booking.no-show'),('FRONT_DESK','checkin.perform'),('FRONT_DESK','checkout.perform'),('FRONT_DESK','payment.collect'),('FRONT_DESK','guest.view'),('FRONT_DESK','guest.edit'),('FRONT_DESK','room.assignment.create'),('FRONT_DESK','folio.view'),('FRONT_DESK','folio.post-charge'),
 ('RESERVATION_STAFF','booking.view'),('RESERVATION_STAFF','booking.create'),('RESERVATION_STAFF','booking.edit'),('RESERVATION_STAFF','booking.cancel'),('RESERVATION_STAFF','booking.export'),('RESERVATION_STAFF','guest.view'),('RESERVATION_STAFF','guest.edit'),
-('ACCOUNTANT','payment.view'),('ACCOUNTANT','payment.collect'),('ACCOUNTANT','payment.refund'),('ACCOUNTANT','invoice.view'),('ACCOUNTANT','invoice.print'),('ACCOUNTANT','report.payment.view'),('ACCOUNTANT','report.revenue.view'),('ACCOUNTANT','report.tax.view'),('ACCOUNTANT','folio.view'),
-('HOUSEKEEPING_STAFF','housekeeping.task.view'),('HOUSEKEEPING_STAFF','housekeeping.task.start'),('HOUSEKEEPING_STAFF','housekeeping.task.complete'),('HOUSEKEEPING_STAFF','room.view'),('HOUSEKEEPING_STAFF','room.status-update'),
-('HOUSEKEEPING_SUPERVISOR','housekeeping.task.view'),('HOUSEKEEPING_SUPERVISOR','housekeeping.task.assign'),('HOUSEKEEPING_SUPERVISOR','housekeeping.task.inspect'),('HOUSEKEEPING_SUPERVISOR','housekeeping.task.fail-inspection'),('HOUSEKEEPING_SUPERVISOR','room.status-update'),('HOUSEKEEPING_SUPERVISOR','report.housekeeping.view'),
-('MAINTENANCE_STAFF','maintenance.request.view'),('MAINTENANCE_STAFF','maintenance.request.start'),('MAINTENANCE_STAFF','maintenance.request.complete'),('MAINTENANCE_STAFF','room.view'),
+('ACCOUNTANT','payment.view'),('ACCOUNTANT','payment.collect'),('ACCOUNTANT','payment.refund'),('ACCOUNTANT','invoice.view'),('ACCOUNTANT','invoice.print'),('ACCOUNTANT','report.view'),('ACCOUNTANT','report.payment.view'),('ACCOUNTANT','report.revenue.view'),('ACCOUNTANT','report.tax.view'),('ACCOUNTANT','folio.view'),
+('HOUSEKEEPING_STAFF','housekeeping.task.view'),('HOUSEKEEPING_STAFF','housekeeping.task.update'),('HOUSEKEEPING_STAFF','housekeeping.task.start'),('HOUSEKEEPING_STAFF','housekeeping.task.complete'),('HOUSEKEEPING_STAFF','room.view'),('HOUSEKEEPING_STAFF','room.status-update'),
+('HOUSEKEEPING_SUPERVISOR','housekeeping.task.view'),('HOUSEKEEPING_SUPERVISOR','housekeeping.task.update'),('HOUSEKEEPING_SUPERVISOR','housekeeping.task.assign'),('HOUSEKEEPING_SUPERVISOR','housekeeping.task.inspect'),('HOUSEKEEPING_SUPERVISOR','housekeeping.task.fail-inspection'),('HOUSEKEEPING_SUPERVISOR','room.status-update'),('HOUSEKEEPING_SUPERVISOR','report.view'),('HOUSEKEEPING_SUPERVISOR','report.housekeeping.view'),
+('MAINTENANCE_STAFF','maintenance.request.view'),('MAINTENANCE_STAFF','maintenance.request.start'),('MAINTENANCE_STAFF','maintenance.request.complete'),('MAINTENANCE_STAFF','maintenance.request.update'),('MAINTENANCE_STAFF','room.view'),
 ('MAINTENANCE_SUPERVISOR','maintenance.request.view'),('MAINTENANCE_SUPERVISOR','maintenance.request.assign'),('MAINTENANCE_SUPERVISOR','maintenance.request.update'),('MAINTENANCE_SUPERVISOR','room.view'),
-('GENERAL_MANAGER','booking.view'),('GENERAL_MANAGER','payment.view'),('GENERAL_MANAGER','payment.refund'),('GENERAL_MANAGER','report.booking.view'),('GENERAL_MANAGER','report.revenue.view'),('GENERAL_MANAGER','report.occupancy.view'),('GENERAL_MANAGER','checkout.with-balance'),('GENERAL_MANAGER','checkin.with-balance'),('GENERAL_MANAGER','room.view'),
+('GENERAL_MANAGER','booking.view'),('GENERAL_MANAGER','payment.view'),('GENERAL_MANAGER','payment.refund'),('GENERAL_MANAGER','report.view'),('GENERAL_MANAGER','report.booking.view'),('GENERAL_MANAGER','report.revenue.view'),('GENERAL_MANAGER','report.occupancy.view'),('GENERAL_MANAGER','checkout.with-balance'),('GENERAL_MANAGER','checkin.with-balance'),('GENERAL_MANAGER','room.view'),
 ('STAFF','booking.view'),('STAFF','checkin.view'),('STAFF','checkout.view'),('STAFF','room.view'),
 ('CUSTOMER','booking.view');
 
@@ -683,44 +714,306 @@ WHERE NOT EXISTS (
 );
 GO
 
-IF NOT EXISTS (SELECT 1 FROM dbo.Menus WHERE MenuCode = 'USER_SECURITY')
-BEGIN
-    INSERT INTO dbo.Menus (MenuCode, MenuName, RoutePath, Icon, ModuleName, DisplayOrder)
-    VALUES ('USER_SECURITY', 'User & Security', NULL, 'shield', 'Security', 10);
-END
-GO
+DECLARE @SeedMenus TABLE
+(
+    MenuCode NVARCHAR(100) NOT NULL PRIMARY KEY,
+    ParentMenuCode NVARCHAR(100) NULL,
+    MenuName NVARCHAR(150) NOT NULL,
+    RoutePath NVARCHAR(250) NULL,
+    Icon NVARCHAR(100) NULL,
+    ModuleName NVARCHAR(100) NULL,
+    DisplayOrder INT NOT NULL
+);
 
-DECLARE @Parent UNIQUEIDENTIFIER = (SELECT MenuId FROM dbo.Menus WHERE MenuCode = 'USER_SECURITY');
-DECLARE @SeedMenus TABLE (MenuCode NVARCHAR(100), MenuName NVARCHAR(150), RoutePath NVARCHAR(250), Icon NVARCHAR(100), DisplayOrder INT);
-INSERT INTO @SeedMenus (MenuCode, MenuName, RoutePath, Icon, DisplayOrder)
+INSERT INTO @SeedMenus (MenuCode, ParentMenuCode, MenuName, RoutePath, Icon, ModuleName, DisplayOrder)
 VALUES
-('SECURITY_USERS','Users','/admin/identity-access','users',10),
-('SECURITY_ROLES','Roles','/admin/identity-access','badge',20),
-('SECURITY_PERMISSIONS','Permissions','/admin/identity-access','key',30),
-('SECURITY_ROLE_PERMISSIONS','Role Permissions','/admin/identity-access','list-checks',40),
-('SECURITY_MENU_PERMISSIONS','Menu Permissions','/admin/identity-access','menu',50),
-('SECURITY_HOTEL_ACCESS','Hotel Access','/admin/identity-access','hotel',60),
-('SECURITY_CUSTOMER_ACCOUNTS','Customer Accounts','/admin/identity-access','user-round',70),
-('SECURITY_LOGIN_ACTIVITY','Login Activity','/admin/identity-access','activity',80),
-('SECURITY_ACTIVE_SESSIONS','Active Sessions','/admin/identity-access','monitor',90);
+('ADMIN_HOME', NULL, 'Home', '/admin/overview', 'home', 'AdminNavigation', 1),
+('USER_SECURITY', NULL, 'User & Security', NULL, 'security', 'AdminNavigation', 2),
+('SECURITY_USERS', 'USER_SECURITY', 'Users', '/admin/identity-access', 'submenu-security-users', 'AdminNavigation', 10),
+('SECURITY_ROLES', 'USER_SECURITY', 'Roles', '/admin/identity-access', 'submenu-security-roles', 'AdminNavigation', 20),
+('SECURITY_PERMISSIONS', 'USER_SECURITY', 'Permissions', '/admin/identity-access', 'submenu-security-permissions', 'AdminNavigation', 30),
+('SECURITY_ROLE_PERMISSIONS', 'USER_SECURITY', 'Role Permissions', '/admin/identity-access', 'submenu-security-role-permissions', 'AdminNavigation', 40),
+('SECURITY_MENU_PERMISSIONS', 'USER_SECURITY', 'Menu Permissions', '/admin/identity-access', 'submenu-security-menu-permissions', 'AdminNavigation', 50),
+('SECURITY_HOTEL_ACCESS', 'USER_SECURITY', 'Hotel Access', '/admin/identity-access', 'submenu-security-hotel-access', 'AdminNavigation', 60),
+('SECURITY_CUSTOMER_ACCOUNTS', 'USER_SECURITY', 'Customer Accounts', '/admin/identity-access', 'submenu-security-customer-accounts', 'AdminNavigation', 70),
+('SECURITY_LOGIN_ACTIVITY', 'USER_SECURITY', 'Login Activity', '/admin/identity-access', 'submenu-security-login-activity', 'AdminNavigation', 80),
+('SECURITY_ACTIVE_SESSIONS', 'USER_SECURITY', 'Active Sessions', '/admin/identity-access', 'submenu-security-active-sessions', 'AdminNavigation', 90),
+('ADMIN_SYSTEM_ADMINISTRATION', NULL, 'System Administration', NULL, 'settings', 'AdminNavigation', 3),
+('ADMIN_BACKGROUND_JOBS', 'ADMIN_SYSTEM_ADMINISTRATION', 'Background Jobs', '/admin/system-administration/background-jobs', 'submenu-background-jobs', 'AdminNavigation', 10),
+('ADMIN_AUDIT_LOGS', 'ADMIN_SYSTEM_ADMINISTRATION', 'Audit Logs', '/admin/system-administration/audit-logs', 'submenu-audit-logs', 'AdminNavigation', 20),
+('ADMIN_ERROR_LOGS', 'ADMIN_SYSTEM_ADMINISTRATION', 'Error Logs', '/admin/system-administration/error-logs', 'submenu-error-logs', 'AdminNavigation', 30),
+('ADMIN_FAILED_NOTIFICATIONS', 'ADMIN_SYSTEM_ADMINISTRATION', 'Failed Notifications', '/admin/system-administration/failed-notifications', 'submenu-failed-notifications', 'AdminNavigation', 40),
+('ADMIN_FAILED_PAYMENTS', 'ADMIN_SYSTEM_ADMINISTRATION', 'Failed Payments', '/admin/system-administration/failed-payments', 'submenu-failed-payments', 'AdminNavigation', 50),
+('ADMIN_INVENTORY_TOOLS', 'ADMIN_SYSTEM_ADMINISTRATION', 'Inventory Tools', '/admin/system-administration/inventory-tools', 'submenu-inventory-tools', 'AdminNavigation', 60),
+('ADMIN_DATA_RECALCULATION_TOOLS', 'ADMIN_SYSTEM_ADMINISTRATION', 'Data Recalculation Tools', '/admin/system-administration/data-recalculation-tools', 'submenu-data-recalculation-tools', 'AdminNavigation', 70),
+('ADMIN_SYSTEM_HEALTH', 'ADMIN_SYSTEM_ADMINISTRATION', 'System Health', '/admin/system-administration/system-health', 'submenu-system-health', 'AdminNavigation', 80),
+('ADMIN_READINESS_CHECKLISTS', 'ADMIN_SYSTEM_ADMINISTRATION', 'Readiness Checklists', '/admin/system-administration/readiness-checklists', 'submenu-readiness-checklists', 'AdminNavigation', 90),
+('ADMIN_MASTERS_SETUP', NULL, 'Masters / Setup', NULL, 'setup', 'AdminNavigation', 4),
+('ADMIN_PROPERTY_SETUP', 'ADMIN_MASTERS_SETUP', 'Property Setup', NULL, 'master-property', 'AdminNavigation', 1),
+('ADMIN_HOTELS_PROPERTIES', 'ADMIN_PROPERTY_SETUP', 'Hotels / Properties', '/admin/property/hotels', 'submenu-hotels-properties', 'AdminNavigation', 1),
+('ADMIN_HOTEL_SETTINGS', 'ADMIN_PROPERTY_SETUP', 'Hotel Settings', '/admin/property/hotels/operational-settings', 'submenu-hotel-settings', 'AdminNavigation', 2),
+('ADMIN_BUILDINGS_WINGS', 'ADMIN_PROPERTY_SETUP', 'Buildings / Wings', '/admin/property/hotels/view-buildings', 'submenu-buildings-wings', 'AdminNavigation', 3),
+('ADMIN_FLOORS', 'ADMIN_PROPERTY_SETUP', 'Floors', '/admin/property/hotels/floors', 'submenu-floors', 'AdminNavigation', 4),
+('ADMIN_ROOM_SETUP', 'ADMIN_MASTERS_SETUP', 'Room Setup', NULL, 'master-room', 'AdminNavigation', 2),
+('ADMIN_ROOM_TYPES', 'ADMIN_ROOM_SETUP', 'Room Types', '/admin/property/rooms/room-types', 'submenu-room-types', 'AdminNavigation', 5),
+('ADMIN_BED_TYPES', 'ADMIN_ROOM_SETUP', 'Bed Types', '/admin/property/rooms/bed-types', 'submenu-bed-types', 'AdminNavigation', 6),
+('ADMIN_ROOM_VIEW_TYPES', 'ADMIN_ROOM_SETUP', 'Room View Types', '/admin/property/rooms/room-view-types', 'submenu-room-view-types', 'AdminNavigation', 7),
+('ADMIN_ROOMS', 'ADMIN_ROOM_SETUP', 'Rooms', '/admin/property/rooms/rooms', 'submenu-rooms', 'AdminNavigation', 8),
+('ADMIN_RATE_INVENTORY', 'ADMIN_MASTERS_SETUP', 'Rate & Inventory', NULL, 'master-rate', 'AdminNavigation', 3),
+('ADMIN_MEAL_PLANS', 'ADMIN_RATE_INVENTORY', 'Meal Plans', '/admin/property/rate-inventory/meal-plans', 'submenu-meal-plans', 'AdminNavigation', 9),
+('ADMIN_CANCELLATION_NO_SHOW_POLICIES', 'ADMIN_RATE_INVENTORY', 'Cancellation / No-show Policies', '/admin/property/rate-inventory/cancellation-policies', 'submenu-cancellation-no-show-policies', 'AdminNavigation', 10),
+('ADMIN_RATE_PLANS', 'ADMIN_RATE_INVENTORY', 'Rate Plans', '/admin/property/rate-inventory/rate-plans', 'submenu-rate-plans', 'AdminNavigation', 11),
+('ADMIN_TAX_PROFILES', 'ADMIN_RATE_INVENTORY', 'Tax Profiles', '/admin/property/rate-inventory/tax-profiles', 'submenu-tax-profiles', 'AdminNavigation', 12),
+('ADMIN_ROOM_RATE_CALENDAR', 'ADMIN_RATE_INVENTORY', 'Room Rate Calendar', '/admin/property/rate-inventory/room-rate-calendar', 'submenu-room-rate-calendar', 'AdminNavigation', 13),
+('ADMIN_ROOM_INVENTORY_CALENDAR', 'ADMIN_RATE_INVENTORY', 'Room Inventory Calendar', '/admin/property/rate-inventory/room-inventory-calendar', 'submenu-room-inventory-calendar', 'AdminNavigation', 14),
+('ADMIN_GUEST_CUSTOMER', 'ADMIN_MASTERS_SETUP', 'Guest & Customer', NULL, 'master-guest', 'AdminNavigation', 4),
+('ADMIN_CUSTOMER_TYPES', 'ADMIN_GUEST_CUSTOMER', 'Customer Types', '/admin/property/guest-customer/customer-types', 'submenu-customer-types', 'AdminNavigation', 15),
+('ADMIN_GUEST_TYPES', 'ADMIN_GUEST_CUSTOMER', 'Guest Types', '/admin/property/guest-customer/guest-types', 'submenu-guest-types', 'AdminNavigation', 16),
+('ADMIN_GUEST_CATEGORIES', 'ADMIN_GUEST_CUSTOMER', 'Guest Categories', '/admin/property/guest-customer/guest-categories', 'submenu-guest-categories', 'AdminNavigation', 17),
+('ADMIN_DOCUMENT_TYPES', 'ADMIN_GUEST_CUSTOMER', 'Document Types', '/admin/property/guest-customer/document-types', 'submenu-document-types', 'AdminNavigation', 18),
+('ADMIN_CORPORATE_CUSTOMERS', 'ADMIN_GUEST_CUSTOMER', 'Corporate Customers', '/admin/property/guest-customer/corporate-customers', 'submenu-corporate-customers', 'AdminNavigation', 19),
+('ADMIN_SOURCE_CHANNELS', 'ADMIN_MASTERS_SETUP', 'Source & Channels', NULL, 'master-channel', 'AdminNavigation', 5),
+('ADMIN_BOOKING_SOURCES', 'ADMIN_SOURCE_CHANNELS', 'Booking Sources', '/admin/property/source-channels/booking-sources', 'submenu-booking-sources', 'AdminNavigation', 20),
+('ADMIN_TRAVEL_AGENTS_OTA', 'ADMIN_SOURCE_CHANNELS', 'Travel Agents / OTA', '/admin/property/source-channels/travel-agents-ota', 'submenu-travel-agents-ota', 'AdminNavigation', 21),
+('ADMIN_BILLING_PROMOTIONS', 'ADMIN_MASTERS_SETUP', 'Billing & Promotions', NULL, 'master-promotion', 'AdminNavigation', 6),
+('ADMIN_PAYMENT_METHODS', 'ADMIN_BILLING_PROMOTIONS', 'Payment Methods', '/admin/property/billing-promotions/payment-methods', 'submenu-payment-methods', 'AdminNavigation', 22),
+('ADMIN_PROMO_CODES_DISCOUNTS', 'ADMIN_BILLING_PROMOTIONS', 'Promo Codes / Discounts', '/admin/property/billing-promotions/promo-codes-discounts', 'submenu-promo-codes-discounts', 'AdminNavigation', 23),
+('ADMIN_DASHBOARDS', NULL, 'Dashboard', NULL, 'dashboard', 'AdminNavigation', 5),
+('ADMIN_DASHBOARD_ANALYTICAL', 'ADMIN_DASHBOARDS', 'Analytical Dashboard', '/admin/dashboard', 'submenu-dashboard-analytical', 'AdminNavigation', 1),
+('ADMIN_DASHBOARD_MANAGEMENT', 'ADMIN_DASHBOARDS', 'Management', '/admin/dashboards/management', 'submenu-dashboard-management', 'AdminNavigation', 2),
+('ADMIN_DASHBOARD_FRONT_DESK', 'ADMIN_DASHBOARDS', 'Front Desk', '/admin/dashboards/front-desk', 'submenu-dashboard-front-desk', 'AdminNavigation', 3),
+('ADMIN_DASHBOARD_REVENUE', 'ADMIN_DASHBOARDS', 'Revenue', '/admin/dashboards/revenue', 'submenu-dashboard-revenue', 'AdminNavigation', 4),
+('ADMIN_DASHBOARD_HOUSEKEEPING', 'ADMIN_DASHBOARDS', 'Housekeeping', '/admin/dashboards/housekeeping', 'submenu-dashboard-housekeeping', 'AdminNavigation', 5),
+('ADMIN_DASHBOARD_MAINTENANCE', 'ADMIN_DASHBOARDS', 'Maintenance', '/admin/dashboards/maintenance', 'submenu-dashboard-maintenance', 'AdminNavigation', 6),
+('ADMIN_FRONT_OFFICE', NULL, 'Front Office', NULL, 'accounts', 'AdminNavigation', 6),
+('ADMIN_AVAILABILITY_SEARCH', 'ADMIN_FRONT_OFFICE', 'Availability Search', '/admin/availability-search', 'submenu-front-office-availability-search', 'AdminNavigation', 1),
+('ADMIN_BOOKING_QUOTE_PRICE_CALCULATION', 'ADMIN_FRONT_OFFICE', 'Booking Quote / Price Calculation', '/admin/front-office-booking-quote-price-calculation', 'submenu-front-office-booking-quote-price-calculation', 'AdminNavigation', 2),
+('ADMIN_NEW_RESERVATION', 'ADMIN_FRONT_OFFICE', 'New Reservation', '/admin/front-office-new-reservation', 'submenu-front-office-new-reservation', 'AdminNavigation', 3),
+('ADMIN_WALK_IN_BOOKING', 'ADMIN_FRONT_OFFICE', 'Walk-in Booking', '/admin/front-office/walk-in', 'submenu-front-office-walk-in', 'AdminNavigation', 4),
+('ADMIN_BOOKING_PLANNER', 'ADMIN_FRONT_OFFICE', 'Booking Planner', '/admin/front-office/bookings/planner', 'submenu-front-office-booking-planner', 'AdminNavigation', 5),
+('ADMIN_BOOKING_LIST', 'ADMIN_FRONT_OFFICE', 'Booking List', '/admin/front-office/bookings', 'submenu-front-office-booking-list', 'AdminNavigation', 6),
+('ADMIN_CANCELLED_BOOKINGS', 'ADMIN_FRONT_OFFICE', 'Cancelled Bookings', '/admin/front-office/cancelled-bookings', 'submenu-front-office-cancelled-bookings', 'AdminNavigation', 7),
+('ADMIN_NO_SHOW_BOOKINGS', 'ADMIN_FRONT_OFFICE', 'No-show Bookings', '/admin/front-office/no-show-bookings', 'submenu-front-office-no-show-bookings', 'AdminNavigation', 8),
+('ADMIN_NO_SHOW_PENDING', 'ADMIN_FRONT_OFFICE', 'No-show Pending', '/admin/front-office/no-show-pending', 'submenu-front-office-no-show-pending', 'AdminNavigation', 9),
+('ADMIN_CHECK_IN', 'ADMIN_FRONT_OFFICE', 'Check-in', '/admin/front-office/check-in', 'submenu-front-office-check-in', 'AdminNavigation', 10),
+('ADMIN_ROOM_ASSIGNMENT', 'ADMIN_FRONT_OFFICE', 'Room Assignment', '/admin/front-office/room-assignment', 'submenu-front-office-room-assignment', 'AdminNavigation', 11),
+('ADMIN_ROOM_MOVE', 'ADMIN_FRONT_OFFICE', 'Room Move', '/admin/front-office/room-move', 'submenu-front-office-room-move', 'AdminNavigation', 12),
+('ADMIN_IN_HOUSE_GUESTS', 'ADMIN_FRONT_OFFICE', 'In-house Guests', '/admin/front-office/in-house-guests', 'submenu-front-office-in-house-guests', 'AdminNavigation', 13),
+('ADMIN_DEPARTURES_CHECKOUT', 'ADMIN_FRONT_OFFICE', 'Departures & Checkout', '/admin/front-office/departures', 'submenu-front-office-departures', 'AdminNavigation', 14),
+('ADMIN_BILLING_PAYMENTS', NULL, 'Billing & Payments', NULL, 'billing', 'AdminNavigation', 7),
+('ADMIN_PAYMENT_COLLECTION', 'ADMIN_BILLING_PAYMENTS', 'Payment Collection', '/admin/billing/payments', 'submenu-billing-payment-collection', 'AdminNavigation', 1),
+('ADMIN_GUEST_FOLIO', 'ADMIN_BILLING_PAYMENTS', 'Guest Folio', '/admin/billing/folios', 'submenu-billing-guest-folio', 'AdminNavigation', 2),
+('ADMIN_POST_EXTRA_CHARGES', 'ADMIN_BILLING_PAYMENTS', 'Post Extra Charges', '/admin/billing/post-charges', 'submenu-billing-post-extra-charges', 'AdminNavigation', 3),
+('ADMIN_CHARGE_TYPE_MASTER', 'ADMIN_BILLING_PAYMENTS', 'Charge Type Master', '/admin/billing/charge-types', 'submenu-billing-charge-type-master', 'AdminNavigation', 4),
+('ADMIN_FOLIO_STATEMENT', 'ADMIN_BILLING_PAYMENTS', 'Folio Statement', '/admin/billing/folios', 'submenu-billing-folio-statement', 'AdminNavigation', 5),
+('ADMIN_INVOICES', 'ADMIN_BILLING_PAYMENTS', 'Invoices', '/admin/billing/invoices', 'submenu-billing-invoices', 'AdminNavigation', 6),
+('ADMIN_FOLIO_ADJUSTMENTS', 'ADMIN_BILLING_PAYMENTS', 'Folio Adjustments', '/admin/billing/folios', 'submenu-billing-folio-adjustments', 'AdminNavigation', 7),
+('ADMIN_PAYMENT_HISTORY', 'ADMIN_BILLING_PAYMENTS', 'Payment History', '/admin/billing/history', 'submenu-billing-payment-history', 'AdminNavigation', 8),
+('ADMIN_REFUND_DUE', 'ADMIN_BILLING_PAYMENTS', 'Refund Due', '/admin/billing/refunds', 'submenu-billing-refund-due', 'AdminNavigation', 9),
+('ADMIN_HOUSEKEEPING_MAINTENANCE', NULL, 'Housekeeping & Maintenance', NULL, 'housekeeping', 'AdminNavigation', 8),
+('ADMIN_HOUSEKEEPING_DASHBOARD', 'ADMIN_HOUSEKEEPING_MAINTENANCE', 'Housekeeping Dashboard', '/admin/housekeeping-maintenance/dashboard', 'submenu-housekeeping-dashboard', 'AdminNavigation', 1),
+('ADMIN_ROOM_CLEANING_TASKS', 'ADMIN_HOUSEKEEPING_MAINTENANCE', 'Room Cleaning Tasks', '/admin/housekeeping-maintenance/tasks', 'submenu-housekeeping-room-cleaning-tasks', 'AdminNavigation', 2),
+('ADMIN_ROOM_STATUS_BOARD', 'ADMIN_HOUSEKEEPING_MAINTENANCE', 'Room Status Board', '/admin/housekeeping-maintenance/room-status-board', 'submenu-housekeeping-room-status-board', 'AdminNavigation', 3),
+('ADMIN_MAINTENANCE_REQUESTS', 'ADMIN_HOUSEKEEPING_MAINTENANCE', 'Maintenance Requests', '/admin/housekeeping-maintenance/maintenance-requests', 'submenu-housekeeping-maintenance-requests', 'AdminNavigation', 4),
+('ADMIN_OUT_OF_SERVICE', 'ADMIN_HOUSEKEEPING_MAINTENANCE', 'Out of Service', '/admin/housekeeping-maintenance/out-of-service', 'submenu-housekeeping-out-of-service', 'AdminNavigation', 5),
+('ADMIN_ROOM_STATUS_HISTORY', 'ADMIN_HOUSEKEEPING_MAINTENANCE', 'Room Status History', '/admin/housekeeping-maintenance/status-history', 'submenu-housekeeping-room-status-history', 'AdminNavigation', 6),
+('ADMIN_REPORTS', NULL, 'Reports', NULL, 'reports', 'AdminNavigation', 9),
+('ADMIN_BOOKING_REPORT', 'ADMIN_REPORTS', 'Booking Report', '/admin/reports/booking-report', 'submenu-reports-reservation-report', 'AdminNavigation', 1),
+('ADMIN_ARRIVAL_REPORT', 'ADMIN_REPORTS', 'Arrival Report', '/admin/reports/arrival-report', 'submenu-reports-arrival-report', 'AdminNavigation', 2),
+('ADMIN_DEPARTURE_REPORT', 'ADMIN_REPORTS', 'Departure Report', '/admin/reports/departure-report', 'submenu-reports-departure-report', 'AdminNavigation', 3),
+('ADMIN_CANCELLATION_REPORT', 'ADMIN_REPORTS', 'Cancellation Report', '/admin/reports/cancellation-report', 'submenu-reports-cancellation-report', 'AdminNavigation', 4),
+('ADMIN_NO_SHOW_REPORT', 'ADMIN_REPORTS', 'No-show Report', '/admin/reports/no-show-report', 'submenu-reports-no-show-report', 'AdminNavigation', 5),
+('ADMIN_DAILY_OCCUPANCY_REPORT', 'ADMIN_REPORTS', 'Daily Occupancy Report', '/admin/reports/daily-occupancy-report', 'submenu-reports-occupancy-report', 'AdminNavigation', 6),
+('ADMIN_INVOICE_REPORT', 'ADMIN_REPORTS', 'Invoice Report', '/admin/reports/invoice-report', 'submenu-reports-revenue-report', 'AdminNavigation', 7),
+('ADMIN_PAYMENT_COLLECTION_REPORT', 'ADMIN_REPORTS', 'Payment Collection Report', '/admin/reports/payment-collection-report', 'submenu-reports-payment-report', 'AdminNavigation', 8),
+('ADMIN_TAX_REPORT', 'ADMIN_REPORTS', 'Tax Report', '/admin/reports/tax-report', 'submenu-reports-tax-report', 'AdminNavigation', 9),
+('ADMIN_BALANCE_DUE_REPORT', 'ADMIN_REPORTS', 'Balance Due Report', '/admin/reports/balance-due-report', 'submenu-reports-balance-due-report', 'AdminNavigation', 10),
+('ADMIN_HOUSEKEEPING_TASK_REPORT', 'ADMIN_REPORTS', 'Housekeeping Task Report', '/admin/reports/housekeeping-task-report', 'submenu-reports-housekeeping-task-report', 'AdminNavigation', 11),
+('ADMIN_MAINTENANCE_REQUEST_REPORT', 'ADMIN_REPORTS', 'Maintenance Request Report', '/admin/reports/maintenance-request-report', 'submenu-reports-maintenance-request-report', 'AdminNavigation', 12),
+('ADMIN_COMMUNICATION', NULL, 'Communication', NULL, 'communication', 'AdminNavigation', 10),
+('ADMIN_COMMUNICATION_DASHBOARD', 'ADMIN_COMMUNICATION', 'Dashboard', '/admin/property/communication/dashboard', 'submenu-communication-dashboard', 'AdminNavigation', 1),
+('ADMIN_NOTIFICATION_TEMPLATES', 'ADMIN_COMMUNICATION', 'Templates', '/admin/property/communication/templates', 'submenu-notification-templates', 'AdminNavigation', 2),
+('ADMIN_NOTIFICATION_REMINDERS', 'ADMIN_COMMUNICATION', 'Reminders', '/admin/property/communication/reminders', 'submenu-notification-reminders', 'AdminNavigation', 3),
+('ADMIN_IN_APP_NOTIFICATIONS', 'ADMIN_COMMUNICATION', 'In-app Notifications', '/admin/property/communication/in-app-notifications', 'submenu-in-app-notifications', 'AdminNavigation', 4),
+('ADMIN_NOTIFICATION_QUEUE', 'ADMIN_COMMUNICATION', 'Queue', '/admin/property/communication/queue', 'submenu-notification-queue', 'AdminNavigation', 5),
+('ADMIN_NOTIFICATION_LOGS', 'ADMIN_COMMUNICATION', 'Logs', '/admin/property/communication/logs', 'submenu-notification-logs', 'AdminNavigation', 6),
+('ADMIN_MANUAL_SEND', 'ADMIN_COMMUNICATION', 'Manual Send', '/admin/property/communication/manual-send', 'submenu-manual-send', 'AdminNavigation', 7),
+('ADMIN_PROVIDER_SETTINGS', 'ADMIN_COMMUNICATION', 'Provider Settings', '/admin/property/communication/provider-settings', 'submenu-provider-settings', 'AdminNavigation', 8),
+('ADMIN_NOTIFICATION_RULES', 'ADMIN_COMMUNICATION', 'Rules', '/admin/property/communication/rules', 'submenu-notification-rules', 'AdminNavigation', 9),
+('ADMIN_SETTINGS', NULL, 'Settings', NULL, 'settings', 'AdminNavigation', 11),
+('ADMIN_THEME_MASTER', 'ADMIN_SETTINGS', 'Theme Master', '/admin/property/theme-master/themes', 'submenu-theme-master', 'AdminNavigation', 1),
+('ADMIN_HELP', NULL, 'Help', '/admin/overview', 'help', 'AdminNavigation', 12),
+('OWNER_HOME', NULL, 'Home', '/owner/dashboard', 'home', 'OwnerNavigation', 1),
+('OWNER_DASHBOARD', NULL, 'Dashboard', '/owner/hotel-dashboard', 'dashboard', 'OwnerNavigation', 2),
+('OWNER_MASTERS_SETUP', NULL, 'Masters / Setup', NULL, 'setup', 'OwnerNavigation', 3),
+('OWNER_PROPERTY_SETUP', 'OWNER_MASTERS_SETUP', 'Property Setup', NULL, 'master-property', 'OwnerNavigation', 1),
+('OWNER_HOTELS_PROPERTIES', 'OWNER_PROPERTY_SETUP', 'Hotels / Properties', '/owner/property/hotels', 'submenu-hotels-properties', 'OwnerNavigation', 1),
+('OWNER_HOTEL_SETTINGS', 'OWNER_PROPERTY_SETUP', 'Hotel Settings', '/owner/property/hotels/operational-settings', 'submenu-hotel-settings', 'OwnerNavigation', 2),
+('OWNER_BUILDINGS_WINGS', 'OWNER_PROPERTY_SETUP', 'Buildings / Wings', '/owner/property/hotels/view-buildings', 'submenu-buildings-wings', 'OwnerNavigation', 3),
+('OWNER_FLOORS', 'OWNER_PROPERTY_SETUP', 'Floors', '/owner/property/hotels/floors', 'submenu-floors', 'OwnerNavigation', 4),
+('OWNER_ROOM_SETUP', 'OWNER_MASTERS_SETUP', 'Room Setup', NULL, 'master-room', 'OwnerNavigation', 2),
+('OWNER_ROOM_TYPES', 'OWNER_ROOM_SETUP', 'Room Types', '/owner/property/rooms/room-types', 'submenu-room-types', 'OwnerNavigation', 5),
+('OWNER_BED_TYPES', 'OWNER_ROOM_SETUP', 'Bed Types', '/owner/property/rooms/bed-types', 'submenu-bed-types', 'OwnerNavigation', 6),
+('OWNER_ROOM_VIEW_TYPES', 'OWNER_ROOM_SETUP', 'Room View Types', '/owner/property/rooms/room-view-types', 'submenu-room-view-types', 'OwnerNavigation', 7),
+('OWNER_ROOMS', 'OWNER_ROOM_SETUP', 'Rooms', '/owner/property/rooms/rooms', 'submenu-rooms', 'OwnerNavigation', 8),
+('OWNER_RATE_INVENTORY', 'OWNER_MASTERS_SETUP', 'Rate & Inventory', NULL, 'master-rate', 'OwnerNavigation', 3),
+('OWNER_MEAL_PLANS', 'OWNER_RATE_INVENTORY', 'Meal Plans', '/owner/property/rate-inventory/meal-plans', 'submenu-meal-plans', 'OwnerNavigation', 9),
+('OWNER_CANCELLATION_NO_SHOW_POLICIES', 'OWNER_RATE_INVENTORY', 'Cancellation / No-show Policies', '/owner/property/rate-inventory/cancellation-policies', 'submenu-cancellation-no-show-policies', 'OwnerNavigation', 10),
+('OWNER_RATE_PLANS', 'OWNER_RATE_INVENTORY', 'Rate Plans', '/owner/property/rate-inventory/rate-plans', 'submenu-rate-plans', 'OwnerNavigation', 11),
+('OWNER_TAX_PROFILES', 'OWNER_RATE_INVENTORY', 'Tax Profiles', '/owner/property/rate-inventory/tax-profiles', 'submenu-tax-profiles', 'OwnerNavigation', 12),
+('OWNER_ROOM_RATE_CALENDAR', 'OWNER_RATE_INVENTORY', 'Room Rate Calendar', '/owner/property/rate-inventory/room-rate-calendar', 'submenu-room-rate-calendar', 'OwnerNavigation', 13),
+('OWNER_ROOM_INVENTORY_CALENDAR', 'OWNER_RATE_INVENTORY', 'Room Inventory Calendar', '/owner/property/rate-inventory/room-inventory-calendar', 'submenu-room-inventory-calendar', 'OwnerNavigation', 14),
+('OWNER_GUEST_CUSTOMER', 'OWNER_MASTERS_SETUP', 'Guest & Customer', NULL, 'master-guest', 'OwnerNavigation', 4),
+('OWNER_CUSTOMER_TYPES', 'OWNER_GUEST_CUSTOMER', 'Customer Types', '/owner/property/guest-customer/customer-types', 'submenu-customer-types', 'OwnerNavigation', 15),
+('OWNER_GUEST_TYPES', 'OWNER_GUEST_CUSTOMER', 'Guest Types', '/owner/property/guest-customer/guest-types', 'submenu-guest-types', 'OwnerNavigation', 16),
+('OWNER_GUEST_CATEGORIES', 'OWNER_GUEST_CUSTOMER', 'Guest Categories', '/owner/property/guest-customer/guest-categories', 'submenu-guest-categories', 'OwnerNavigation', 17),
+('OWNER_DOCUMENT_TYPES', 'OWNER_GUEST_CUSTOMER', 'Document Types', '/owner/property/guest-customer/document-types', 'submenu-document-types', 'OwnerNavigation', 18),
+('OWNER_CORPORATE_CUSTOMERS', 'OWNER_GUEST_CUSTOMER', 'Corporate Customers', '/owner/property/guest-customer/corporate-customers', 'submenu-corporate-customers', 'OwnerNavigation', 19),
+('OWNER_SOURCE_CHANNELS', 'OWNER_MASTERS_SETUP', 'Source & Channels', NULL, 'master-channel', 'OwnerNavigation', 5),
+('OWNER_BOOKING_SOURCES', 'OWNER_SOURCE_CHANNELS', 'Booking Sources', '/owner/property/source-channels/booking-sources', 'submenu-booking-sources', 'OwnerNavigation', 20),
+('OWNER_TRAVEL_AGENTS_OTA', 'OWNER_SOURCE_CHANNELS', 'Travel Agents / OTA', '/owner/property/source-channels/travel-agents-ota', 'submenu-travel-agents-ota', 'OwnerNavigation', 21),
+('OWNER_BILLING_PROMOTIONS', 'OWNER_MASTERS_SETUP', 'Billing & Promotions', NULL, 'master-promotion', 'OwnerNavigation', 6),
+('OWNER_PAYMENT_METHODS', 'OWNER_BILLING_PROMOTIONS', 'Payment Methods', '/owner/property/billing-promotions/payment-methods', 'submenu-payment-methods', 'OwnerNavigation', 22),
+('OWNER_PROMO_CODES_DISCOUNTS', 'OWNER_BILLING_PROMOTIONS', 'Promo Codes / Discounts', '/owner/property/billing-promotions/promo-codes-discounts', 'submenu-promo-codes-discounts', 'OwnerNavigation', 23),
+('OWNER_COMMUNICATION', NULL, 'Communication', NULL, 'communication', 'OwnerNavigation', 4),
+('OWNER_COMMUNICATION_DASHBOARD', 'OWNER_COMMUNICATION', 'Dashboard', '/owner/property/communication/dashboard', 'submenu-communication-dashboard', 'OwnerNavigation', 1),
+('OWNER_NOTIFICATION_TEMPLATES', 'OWNER_COMMUNICATION', 'Templates', '/owner/property/communication/templates', 'submenu-notification-templates', 'OwnerNavigation', 2),
+('OWNER_NOTIFICATION_REMINDERS', 'OWNER_COMMUNICATION', 'Reminders', '/owner/property/communication/reminders', 'submenu-notification-reminders', 'OwnerNavigation', 3),
+('OWNER_IN_APP_NOTIFICATIONS', 'OWNER_COMMUNICATION', 'In-app Notifications', '/owner/property/communication/in-app-notifications', 'submenu-in-app-notifications', 'OwnerNavigation', 4),
+('OWNER_NOTIFICATION_QUEUE', 'OWNER_COMMUNICATION', 'Queue', '/owner/property/communication/queue', 'submenu-notification-queue', 'OwnerNavigation', 5),
+('OWNER_NOTIFICATION_LOGS', 'OWNER_COMMUNICATION', 'Logs', '/owner/property/communication/logs', 'submenu-notification-logs', 'OwnerNavigation', 6),
+('OWNER_MANUAL_SEND', 'OWNER_COMMUNICATION', 'Manual Send', '/owner/property/communication/manual-send', 'submenu-manual-send', 'OwnerNavigation', 7),
+('OWNER_PROVIDER_SETTINGS', 'OWNER_COMMUNICATION', 'Provider Settings', '/owner/property/communication/provider-settings', 'submenu-provider-settings', 'OwnerNavigation', 8),
+('OWNER_NOTIFICATION_RULES', 'OWNER_COMMUNICATION', 'Rules', '/owner/property/communication/rules', 'submenu-notification-rules', 'OwnerNavigation', 9),
+('OWNER_REPORTS', NULL, 'Reports', '/owner/bookings', 'reports', 'OwnerNavigation', 5),
+('OWNER_SETTINGS', NULL, 'Settings', NULL, 'settings', 'OwnerNavigation', 6),
+('OWNER_THEME_MASTER', 'OWNER_SETTINGS', 'Theme Master', '/owner/property/theme-master/themes', 'submenu-theme-master', 'OwnerNavigation', 1),
+('OWNER_HELP', NULL, 'Help', '/owner/dashboard', 'help', 'OwnerNavigation', 7);
 
 MERGE dbo.Menus AS target
-USING @SeedMenus AS source
+USING (SELECT * FROM @SeedMenus WHERE ParentMenuCode IS NULL) AS source
 ON target.MenuCode = source.MenuCode
 WHEN MATCHED THEN
-    UPDATE SET ParentMenuId = @Parent, MenuName = source.MenuName, RoutePath = source.RoutePath, Icon = source.Icon, ModuleName = 'Security', DisplayOrder = source.DisplayOrder, IsVisible = 1, Status = 'Active'
+    UPDATE SET ParentMenuId = NULL, MenuName = source.MenuName, RoutePath = source.RoutePath, Icon = source.Icon, ModuleName = source.ModuleName, DisplayOrder = source.DisplayOrder, IsVisible = 1, Status = 'Active'
 WHEN NOT MATCHED THEN
     INSERT (ParentMenuId, MenuCode, MenuName, RoutePath, Icon, ModuleName, DisplayOrder, IsVisible, Status)
-    VALUES (@Parent, source.MenuCode, source.MenuName, source.RoutePath, source.Icon, 'Security', source.DisplayOrder, 1, 'Active');
-GO
+    VALUES (NULL, source.MenuCode, source.MenuName, source.RoutePath, source.Icon, source.ModuleName, source.DisplayOrder, 1, 'Active');
+
+DECLARE @MenuSeedPass INT = 0;
+WHILE @MenuSeedPass < 4
+BEGIN
+    MERGE dbo.Menus AS target
+    USING (
+        SELECT s.MenuCode, p.MenuId AS ParentMenuId, s.MenuName, s.RoutePath, s.Icon, s.ModuleName, s.DisplayOrder
+        FROM @SeedMenus s
+        JOIN dbo.Menus p ON p.MenuCode = s.ParentMenuCode
+        WHERE s.ParentMenuCode IS NOT NULL
+    ) AS source
+    ON target.MenuCode = source.MenuCode
+    WHEN MATCHED THEN
+        UPDATE SET ParentMenuId = source.ParentMenuId, MenuName = source.MenuName, RoutePath = source.RoutePath, Icon = source.Icon, ModuleName = source.ModuleName, DisplayOrder = source.DisplayOrder, IsVisible = 1, Status = 'Active'
+    WHEN NOT MATCHED THEN
+        INSERT (ParentMenuId, MenuCode, MenuName, RoutePath, Icon, ModuleName, DisplayOrder, IsVisible, Status)
+        VALUES (source.ParentMenuId, source.MenuCode, source.MenuName, source.RoutePath, source.Icon, source.ModuleName, source.DisplayOrder, 1, 'Active');
+
+    SET @MenuSeedPass += 1;
+END
+
+DECLARE @MenuPermissionSeed TABLE (MenuCode NVARCHAR(100) NOT NULL, PermissionCode NVARCHAR(100) NOT NULL);
+INSERT INTO @MenuPermissionSeed (MenuCode, PermissionCode)
+VALUES
+('SECURITY_USERS','user.view'),('SECURITY_ROLES','role.manage'),('SECURITY_PERMISSIONS','permission.manage'),('SECURITY_ROLE_PERMISSIONS','role.manage'),('SECURITY_MENU_PERMISSIONS','menu-access.manage'),('SECURITY_HOTEL_ACCESS','hotel-access.manage'),('SECURITY_CUSTOMER_ACCOUNTS','customer.account.view'),('SECURITY_LOGIN_ACTIVITY','session.manage'),('SECURITY_ACTIVE_SESSIONS','session.manage'),
+('ADMIN_BACKGROUND_JOBS','admin.manage'),('ADMIN_AUDIT_LOGS','admin.manage'),('ADMIN_ERROR_LOGS','admin.manage'),('ADMIN_FAILED_NOTIFICATIONS','admin.manage'),('ADMIN_FAILED_PAYMENTS','admin.manage'),('ADMIN_INVENTORY_TOOLS','admin.manage'),('ADMIN_DATA_RECALCULATION_TOOLS','admin.manage'),('ADMIN_SYSTEM_HEALTH','admin.manage'),('ADMIN_READINESS_CHECKLISTS','admin.manage'),
+('ADMIN_HOTELS_PROPERTIES','admin.manage'),('ADMIN_HOTEL_SETTINGS','admin.manage'),('ADMIN_BUILDINGS_WINGS','admin.manage'),('ADMIN_FLOORS','admin.manage'),('ADMIN_ROOM_TYPES','admin.manage'),('ADMIN_BED_TYPES','admin.manage'),('ADMIN_ROOM_VIEW_TYPES','admin.manage'),('ADMIN_ROOMS','admin.manage'),('ADMIN_MEAL_PLANS','admin.manage'),('ADMIN_CANCELLATION_NO_SHOW_POLICIES','admin.manage'),('ADMIN_RATE_PLANS','admin.manage'),('ADMIN_TAX_PROFILES','admin.manage'),('ADMIN_ROOM_RATE_CALENDAR','admin.manage'),('ADMIN_ROOM_INVENTORY_CALENDAR','admin.manage'),('ADMIN_CUSTOMER_TYPES','admin.manage'),('ADMIN_GUEST_TYPES','admin.manage'),('ADMIN_GUEST_CATEGORIES','admin.manage'),('ADMIN_DOCUMENT_TYPES','admin.manage'),('ADMIN_CORPORATE_CUSTOMERS','admin.manage'),('ADMIN_BOOKING_SOURCES','admin.manage'),('ADMIN_TRAVEL_AGENTS_OTA','admin.manage'),('ADMIN_PAYMENT_METHODS','admin.manage'),('ADMIN_PROMO_CODES_DISCOUNTS','admin.manage'),
+('ADMIN_DASHBOARD_ANALYTICAL','booking.view'),('ADMIN_DASHBOARD_MANAGEMENT','report.occupancy.view'),('ADMIN_DASHBOARD_FRONT_DESK','booking.view'),('ADMIN_DASHBOARD_REVENUE','report.revenue.view'),('ADMIN_DASHBOARD_HOUSEKEEPING','housekeeping.task.update'),('ADMIN_DASHBOARD_MAINTENANCE','maintenance.request.update'),
+('ADMIN_AVAILABILITY_SEARCH','booking.view'),('ADMIN_BOOKING_QUOTE_PRICE_CALCULATION','booking.create'),('ADMIN_NEW_RESERVATION','booking.create'),('ADMIN_WALK_IN_BOOKING','booking.create'),('ADMIN_BOOKING_PLANNER','booking.view'),('ADMIN_BOOKING_LIST','booking.view'),('ADMIN_CANCELLED_BOOKINGS','booking.view'),('ADMIN_NO_SHOW_BOOKINGS','booking.view'),('ADMIN_NO_SHOW_PENDING','booking.no-show'),('ADMIN_CHECK_IN','checkin.perform'),('ADMIN_ROOM_ASSIGNMENT','checkin.perform'),('ADMIN_ROOM_MOVE','checkin.perform'),('ADMIN_IN_HOUSE_GUESTS','booking.view'),('ADMIN_DEPARTURES_CHECKOUT','checkout.perform'),
+('ADMIN_PAYMENT_COLLECTION','payment.collect'),('ADMIN_GUEST_FOLIO','folio.view'),('ADMIN_POST_EXTRA_CHARGES','folio.post-charge'),('ADMIN_CHARGE_TYPE_MASTER','admin.manage'),('ADMIN_FOLIO_STATEMENT','folio.view'),('ADMIN_INVOICES','invoice.view'),('ADMIN_FOLIO_ADJUSTMENTS','folio.view'),('ADMIN_PAYMENT_HISTORY','payment.view'),('ADMIN_REFUND_DUE','payment.refund'),
+('ADMIN_HOUSEKEEPING_DASHBOARD','housekeeping.task.update'),('ADMIN_ROOM_CLEANING_TASKS','housekeeping.task.update'),('ADMIN_ROOM_STATUS_BOARD','housekeeping.task.update'),('ADMIN_MAINTENANCE_REQUESTS','maintenance.request.update'),('ADMIN_OUT_OF_SERVICE','maintenance.request.update'),('ADMIN_ROOM_STATUS_HISTORY','housekeeping.task.update'),
+('ADMIN_BOOKING_REPORT','report.booking.view'),('ADMIN_ARRIVAL_REPORT','report.booking.view'),('ADMIN_DEPARTURE_REPORT','report.booking.view'),('ADMIN_CANCELLATION_REPORT','report.booking.view'),('ADMIN_NO_SHOW_REPORT','report.booking.view'),('ADMIN_DAILY_OCCUPANCY_REPORT','report.occupancy.view'),('ADMIN_INVOICE_REPORT','report.revenue.view'),('ADMIN_PAYMENT_COLLECTION_REPORT','report.payment.view'),('ADMIN_TAX_REPORT','report.tax.view'),('ADMIN_BALANCE_DUE_REPORT','report.payment.view'),('ADMIN_HOUSEKEEPING_TASK_REPORT','report.housekeeping.view'),('ADMIN_MAINTENANCE_REQUEST_REPORT','report.housekeeping.view'),
+('ADMIN_COMMUNICATION_DASHBOARD','notification.manage'),('ADMIN_NOTIFICATION_TEMPLATES','notification.manage'),('ADMIN_NOTIFICATION_REMINDERS','notification.manage'),('ADMIN_IN_APP_NOTIFICATIONS','notification.manage'),('ADMIN_NOTIFICATION_QUEUE','notification.manage'),('ADMIN_NOTIFICATION_LOGS','notification.manage'),('ADMIN_MANUAL_SEND','notification.manage'),('ADMIN_PROVIDER_SETTINGS','notification.manage'),('ADMIN_NOTIFICATION_RULES','notification.manage'),
+('ADMIN_THEME_MASTER','admin.manage'),
+('OWNER_HOTELS_PROPERTIES','admin.manage'),('OWNER_HOTEL_SETTINGS','admin.manage'),('OWNER_BUILDINGS_WINGS','admin.manage'),('OWNER_FLOORS','admin.manage'),('OWNER_ROOM_TYPES','admin.manage'),('OWNER_BED_TYPES','admin.manage'),('OWNER_ROOM_VIEW_TYPES','admin.manage'),('OWNER_ROOMS','admin.manage'),('OWNER_MEAL_PLANS','admin.manage'),('OWNER_CANCELLATION_NO_SHOW_POLICIES','admin.manage'),('OWNER_RATE_PLANS','admin.manage'),('OWNER_TAX_PROFILES','admin.manage'),('OWNER_ROOM_RATE_CALENDAR','admin.manage'),('OWNER_ROOM_INVENTORY_CALENDAR','admin.manage'),('OWNER_CUSTOMER_TYPES','admin.manage'),('OWNER_GUEST_TYPES','admin.manage'),('OWNER_GUEST_CATEGORIES','admin.manage'),('OWNER_DOCUMENT_TYPES','admin.manage'),('OWNER_CORPORATE_CUSTOMERS','admin.manage'),('OWNER_BOOKING_SOURCES','admin.manage'),('OWNER_TRAVEL_AGENTS_OTA','admin.manage'),('OWNER_PAYMENT_METHODS','admin.manage'),('OWNER_PROMO_CODES_DISCOUNTS','admin.manage'),
+('OWNER_COMMUNICATION_DASHBOARD','notification.manage'),('OWNER_NOTIFICATION_TEMPLATES','notification.manage'),('OWNER_NOTIFICATION_REMINDERS','notification.manage'),('OWNER_IN_APP_NOTIFICATIONS','notification.manage'),('OWNER_NOTIFICATION_QUEUE','notification.manage'),('OWNER_NOTIFICATION_LOGS','notification.manage'),('OWNER_MANUAL_SEND','notification.manage'),('OWNER_PROVIDER_SETTINGS','notification.manage'),('OWNER_NOTIFICATION_RULES','notification.manage'),('OWNER_THEME_MASTER','admin.manage');
+
+DECLARE @GrantedRoleMenus TABLE (RoleId INT NOT NULL, MenuId UNIQUEIDENTIFIER NOT NULL, PRIMARY KEY (RoleId, MenuId));
+
+INSERT INTO @GrantedRoleMenus (RoleId, MenuId)
+SELECT DISTINCT r.RoleId, m.MenuId
+FROM dbo.RolePermissions rp
+JOIN dbo.Roles r ON r.RoleId = rp.RoleId
+JOIN dbo.Permissions p ON p.PermissionId = rp.PermissionId
+JOIN @MenuPermissionSeed seed ON seed.PermissionCode = p.PermissionCode
+JOIN dbo.Menus m ON m.MenuCode = seed.MenuCode
+WHERE rp.CanAccess = 1
+  AND COALESCE(r.Status, 'Active') = 'Active'
+  AND p.Status = 'Active'
+  AND COALESCE(r.IsDeleted, 0) = 0
+  AND r.RoleCode <> 'CUSTOMER'
+  AND (m.ModuleName <> 'OwnerNavigation' OR r.RoleCode = 'OWNER');
+
+INSERT INTO @GrantedRoleMenus (RoleId, MenuId)
+SELECT DISTINCT r.RoleId, m.MenuId
+FROM dbo.Roles r
+JOIN dbo.Menus m ON m.MenuCode IN ('ADMIN_HOME','ADMIN_HELP')
+WHERE r.RoleCode IN ('SUPER_ADMIN','OWNER','HOTEL_ADMIN','GENERAL_MANAGER','FRONT_DESK','RESERVATION_STAFF','ACCOUNTANT','HOUSEKEEPING_SUPERVISOR','HOUSEKEEPING_STAFF','MAINTENANCE_SUPERVISOR','MAINTENANCE_STAFF','STAFF')
+  AND NOT EXISTS (SELECT 1 FROM @GrantedRoleMenus existing WHERE existing.RoleId = r.RoleId AND existing.MenuId = m.MenuId);
+
+INSERT INTO @GrantedRoleMenus (RoleId, MenuId)
+SELECT DISTINCT r.RoleId, m.MenuId
+FROM dbo.Roles r
+JOIN dbo.Menus m ON m.MenuCode IN ('OWNER_HOME','OWNER_DASHBOARD','OWNER_REPORTS','OWNER_HELP')
+WHERE r.RoleCode = 'OWNER'
+  AND NOT EXISTS (SELECT 1 FROM @GrantedRoleMenus existing WHERE existing.RoleId = r.RoleId AND existing.MenuId = m.MenuId);
+
+;WITH Ancestors AS
+(
+    SELECT gr.RoleId, parent.MenuId, parent.ParentMenuId
+    FROM @GrantedRoleMenus gr
+    JOIN dbo.Menus child ON child.MenuId = gr.MenuId
+    JOIN dbo.Menus parent ON parent.MenuId = child.ParentMenuId
+    UNION ALL
+    SELECT a.RoleId, parent.MenuId, parent.ParentMenuId
+    FROM Ancestors a
+    JOIN dbo.Menus child ON child.MenuId = a.MenuId
+    JOIN dbo.Menus parent ON parent.MenuId = child.ParentMenuId
+)
+INSERT INTO @GrantedRoleMenus (RoleId, MenuId)
+SELECT DISTINCT RoleId, MenuId
+FROM Ancestors a
+WHERE NOT EXISTS (SELECT 1 FROM @GrantedRoleMenus existing WHERE existing.RoleId = a.RoleId AND existing.MenuId = a.MenuId);
 
 INSERT INTO dbo.RoleMenuPermissions (RoleId, MenuId, CanView, CanAdd, CanEdit, CanDelete, CanApprove, CanExport, CreatedOnUtc)
 SELECT r.RoleId, m.MenuId, 1, 1, 1, 1, 1, 1, SYSUTCDATETIME()
 FROM dbo.Roles r
 CROSS JOIN dbo.Menus m
-WHERE r.RoleCode IN ('SUPER_ADMIN','OWNER','HOTEL_ADMIN')
-  AND m.ModuleName = 'Security'
+WHERE ((
+        r.RoleCode IN ('SUPER_ADMIN','HOTEL_ADMIN') AND m.ModuleName = 'AdminNavigation'
+      )
+   OR (
+        r.RoleCode = 'OWNER' AND m.ModuleName IN ('AdminNavigation','OwnerNavigation')
+      ))
   AND NOT EXISTS (SELECT 1 FROM dbo.RoleMenuPermissions x WHERE x.RoleId = r.RoleId AND x.MenuId = m.MenuId);
+
+INSERT INTO dbo.RoleMenuPermissions (RoleId, MenuId, CanView, CanAdd, CanEdit, CanDelete, CanApprove, CanExport, CreatedOnUtc)
+SELECT gr.RoleId, gr.MenuId, 1, 0, 0, 0, 0, 0, SYSUTCDATETIME()
+FROM @GrantedRoleMenus gr
+WHERE NOT EXISTS (SELECT 1 FROM dbo.RoleMenuPermissions x WHERE x.RoleId = gr.RoleId AND x.MenuId = gr.MenuId);
+
+UPDATE rmp
+SET CanView = 0, CanAdd = 0, CanEdit = 0, CanDelete = 0, CanApprove = 0, CanExport = 0
+FROM dbo.RoleMenuPermissions rmp
+JOIN dbo.Roles r ON r.RoleId = rmp.RoleId
+JOIN dbo.Menus m ON m.MenuId = rmp.MenuId
+WHERE r.RoleCode = 'CUSTOMER'
+  AND m.ModuleName IN ('AdminNavigation','OwnerNavigation');
+
+UPDATE rmp
+SET CanView = 0, CanAdd = 0, CanEdit = 0, CanDelete = 0, CanApprove = 0, CanExport = 0
+FROM dbo.RoleMenuPermissions rmp
+JOIN dbo.Roles r ON r.RoleId = rmp.RoleId
+JOIN dbo.Menus m ON m.MenuId = rmp.MenuId
+WHERE r.RoleCode IN ('SUPER_ADMIN','HOTEL_ADMIN')
+  AND m.ModuleName = 'OwnerNavigation';
 GO
 
 CREATE OR ALTER PROCEDURE dbo.sp_IdentityAccess_User_GetByIdentifier
@@ -1056,6 +1349,7 @@ BEGIN
             FullName = @Name,
             FirstName = @First,
             LastName = @Last,
+            PasswordChangedOnUtc = CASE WHEN @PasswordHash IS NULL THEN PasswordChangedOnUtc ELSE @Now END,
             IsMfaEnabled = @IsMfaEnabled,
             Status = @Status,
             IsActive = CASE WHEN @Status = 'Active' THEN 1 ELSE 0 END,
@@ -1071,13 +1365,13 @@ BEGIN
         (
             UserId, UserType, UserName, NormalizedUserName, Email, NormalizedEmail, EmailConfirmed,
             MobileNumber, MobileConfirmed, PasswordHash, FullName, FirstName, LastName, Phone,
-            IsMfaEnabled, Status, IsActive, CreatedBy, CreatedOnUtc, CreatedAt, IsDeleted
+            PasswordChangedOnUtc, IsMfaEnabled, Status, IsActive, CreatedBy, CreatedOnUtc, CreatedAt, IsDeleted
         )
         VALUES
         (
             @NewId, @UserType, @UserName, @NormalizedUserName, @Email, @NormalizedEmail, CASE WHEN @Email IS NULL THEN 0 ELSE 1 END,
             @MobileNumber, CASE WHEN @MobileNumber IS NULL THEN 0 ELSE 1 END, COALESCE(@PasswordHash, ''), @Name, @First, @Last, @MobileNumber,
-            @IsMfaEnabled, @Status, CASE WHEN @Status = 'Active' THEN 1 ELSE 0 END, @ActorUserId, @Now, @Now, 0
+            CASE WHEN @PasswordHash IS NULL THEN NULL ELSE @Now END, @IsMfaEnabled, @Status, CASE WHEN @Status = 'Active' THEN 1 ELSE 0 END, @ActorUserId, @Now, @Now, 0
         );
 
         EXEC dbo.sp_IdentityAccess_Audit_Insert @ActorUserId, 'UserCreated', 'Users', @NewId, NULL, NULL, NULL, NULL, NULL, NULL;
@@ -1116,10 +1410,14 @@ GO
 CREATE OR ALTER PROCEDURE dbo.sp_IdentityAccess_User_SetStatus
     @UserId UNIQUEIDENTIFIER,
     @Status NVARCHAR(20),
-    @ActorUserId UNIQUEIDENTIFIER = NULL
+    @ActorUserId UNIQUEIDENTIFIER = NULL,
+    @Reason NVARCHAR(500) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
+    DECLARE @PreviousStatus NVARCHAR(20);
+    SELECT @PreviousStatus = Status FROM dbo.Users WHERE UserId = @UserId;
+
     UPDATE dbo.Users
     SET Status = @Status,
         IsActive = CASE WHEN @Status = 'Active' THEN 1 ELSE 0 END,
@@ -1128,7 +1426,17 @@ BEGIN
         ModifiedOnUtc = SYSUTCDATETIME()
     WHERE UserId = @UserId;
 
-    EXEC dbo.sp_IdentityAccess_Audit_Insert @ActorUserId, 'UserStatusChanged', 'Users', @UserId, NULL, NULL, NULL, NULL, NULL, NULL;
+    DECLARE @TrimmedReason NVARCHAR(500) = NULLIF(LTRIM(RTRIM(@Reason)), '');
+    DECLARE @BeforeValue NVARCHAR(MAX) = CASE WHEN @PreviousStatus IS NULL THEN NULL ELSE CONCAT('Status: ', @PreviousStatus) END;
+    DECLARE @AfterValue NVARCHAR(MAX) = CONCAT('Status: ', @Status, CASE WHEN @TrimmedReason IS NULL THEN '' ELSE CONCAT('; Reason: ', @TrimmedReason) END);
+
+    EXEC dbo.sp_IdentityAccess_Audit_Insert
+        @ActorUserId = @ActorUserId,
+        @Action = 'UserStatusChanged',
+        @EntityName = 'Users',
+        @EntityId = @UserId,
+        @BeforeValue = @BeforeValue,
+        @AfterValue = @AfterValue;
 END
 GO
 
@@ -1142,11 +1450,12 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SET @PageNumber = CASE WHEN @PageNumber < 1 THEN 1 ELSE @PageNumber END;
-    SET @PageSize = CASE WHEN @PageSize < 1 OR @PageSize > 200 THEN 25 ELSE @PageSize END;
+    SET @PageSize = CASE WHEN @PageSize < 1 THEN 25 WHEN @PageSize > 5000 THEN 5000 ELSE @PageSize END;
 
     ;WITH Filtered AS
     (
         SELECT u.UserId, u.FullName, u.UserName, u.Email, u.MobileNumber, u.UserType, u.Status, u.LastLoginOnUtc,
+               u.IsMfaEnabled, u.AccessFailedCount, u.PasswordChangedOnUtc, u.CreatedOnUtc, latestSession.LastActivityOnUtc, u.LockoutEndUtc,
                STRING_AGG(r.RoleName, ', ') WITHIN GROUP (ORDER BY r.RoleName) AS Roles,
                MAX(CASE WHEN hsa.IsPrimaryHotel = 1 THEN h.HotelName END) AS PrimaryHotel,
                MAX(CASE WHEN hsa.IsPrimaryHotel = 1 THEN hd.DepartmentName END) AS Department,
@@ -1157,11 +1466,31 @@ BEGIN
         LEFT JOIN dbo.HotelStaffAssignments hsa ON hsa.UserId = u.UserId AND hsa.Status = 'Active'
         LEFT JOIN dbo.Hotels h ON h.HotelId = hsa.HotelId
         LEFT JOIN dbo.HotelDepartments hd ON hd.Id = hsa.DepartmentId
+        OUTER APPLY (
+            SELECT MAX(COALESCE(s.LastActivityOnUtc, s.StartedOnUtc)) AS LastActivityOnUtc
+            FROM dbo.UserSessions s
+            WHERE s.UserId = u.UserId
+        ) latestSession
         WHERE u.IsDeleted = 0
-          AND (@Search IS NULL OR u.FullName LIKE '%' + @Search + '%' OR u.Email LIKE '%' + @Search + '%' OR u.UserName LIKE '%' + @Search + '%' OR u.MobileNumber LIKE '%' + @Search + '%')
+          AND (
+              @Search IS NULL
+              OR u.FullName LIKE '%' + @Search + '%'
+              OR u.Email LIKE '%' + @Search + '%'
+              OR u.UserName LIKE '%' + @Search + '%'
+              OR u.MobileNumber LIKE '%' + @Search + '%'
+              OR EXISTS (
+                  SELECT 1
+                  FROM dbo.UserRoles searchUr
+                  INNER JOIN dbo.Roles searchRole ON searchRole.RoleId = searchUr.RoleId
+                  WHERE searchUr.UserId = u.UserId
+                    AND COALESCE(searchUr.Status, 'Active') = 'Active'
+                    AND (searchRole.RoleName LIKE '%' + @Search + '%' OR searchRole.RoleCode LIKE '%' + @Search + '%')
+              )
+          )
           AND (@UserType IS NULL OR u.UserType = @UserType)
           AND (@Status IS NULL OR u.Status = @Status)
-        GROUP BY u.UserId, u.FullName, u.UserName, u.Email, u.MobileNumber, u.UserType, u.Status, u.LastLoginOnUtc
+        GROUP BY u.UserId, u.FullName, u.UserName, u.Email, u.MobileNumber, u.UserType, u.Status, u.LastLoginOnUtc,
+                 u.IsMfaEnabled, u.AccessFailedCount, u.PasswordChangedOnUtc, u.CreatedOnUtc, latestSession.LastActivityOnUtc, u.LockoutEndUtc
     )
     SELECT *
     FROM Filtered
@@ -1513,6 +1842,7 @@ BEGIN
     SET PasswordHash = @PasswordHash,
         AccessFailedCount = 0,
         LockoutEndUtc = NULL,
+        PasswordChangedOnUtc = SYSUTCDATETIME(),
         Status = 'Active',
         IsActive = 1,
         ModifiedBy = @ActorUserId,
@@ -1529,6 +1859,7 @@ GO
 
 CREATE OR ALTER PROCEDURE dbo.sp_IdentityAccess_CustomerAccounts_List
     @Search NVARCHAR(100) = NULL,
+    @Status NVARCHAR(20) = NULL,
     @PageNumber INT = 1,
     @PageSize INT = 25
 AS
@@ -1538,6 +1869,7 @@ BEGIN
            COUNT(*) OVER () AS TotalCount
     FROM dbo.CustomerAccounts ca
     WHERE (@Search IS NULL OR ca.MobileNumber LIKE '%' + @Search + '%' OR ca.Email LIKE '%' + @Search + '%')
+      AND (@Status IS NULL OR ca.Status = @Status)
     ORDER BY ca.CreatedOnUtc DESC
     OFFSET (@PageNumber - 1) * @PageSize ROWS FETCH NEXT @PageSize ROWS ONLY;
 END
@@ -1546,6 +1878,8 @@ GO
 CREATE OR ALTER PROCEDURE dbo.sp_IdentityAccess_LoginActivity_List
     @Search NVARCHAR(100) = NULL,
     @Status NVARCHAR(30) = NULL,
+    @FromDate DATETIME2(7) = NULL,
+    @ToDate DATETIME2(7) = NULL,
     @PageNumber INT = 1,
     @PageSize INT = 25
 AS
@@ -1557,6 +1891,8 @@ BEGIN
     LEFT JOIN dbo.Users u ON u.UserId = l.UserId
     WHERE (@Search IS NULL OR l.LoginIdentifier LIKE '%' + @Search + '%' OR u.FullName LIKE '%' + @Search + '%')
       AND (@Status IS NULL OR l.LoginStatus = @Status)
+      AND (@FromDate IS NULL OR l.CreatedOnUtc >= @FromDate)
+      AND (@ToDate IS NULL OR l.CreatedOnUtc < @ToDate)
     ORDER BY l.CreatedOnUtc DESC
     OFFSET (@PageNumber - 1) * @PageSize ROWS FETCH NEXT @PageSize ROWS ONLY;
 END
@@ -1609,26 +1945,27 @@ CREATE OR ALTER PROCEDURE dbo.sp_IdentityAccess_Audit_Insert
 AS
 BEGIN
     SET NOCOUNT ON;
-    INSERT INTO dbo.AuditLogs (ActorUserId, Action, EntityName, EntityId, HotelId, CorrelationId, IpAddress, UserAgent, BeforeValue, AfterValue)
+    INSERT INTO dbo.AuditLogs (UserId, ActionType, EntityName, EntityId, HotelId, TraceId, IpAddress, UserAgent, OldValueJson, NewValueJson)
     VALUES (@ActorUserId, @Action, @EntityName, CONVERT(NVARCHAR(100), @EntityId), @HotelId, @CorrelationId, @IpAddress, @UserAgent, @BeforeValue, @AfterValue);
 END
 GO
 
 CREATE OR ALTER PROCEDURE dbo.sp_IdentityAccess_Audit_List
     @Search NVARCHAR(100) = NULL,
+    @Status NVARCHAR(20) = NULL,
     @Action NVARCHAR(100) = NULL,
     @PageNumber INT = 1,
     @PageSize INT = 25
 AS
 BEGIN
     SET NOCOUNT ON;
-    SELECT a.AuditLogId, a.ActorUserId, u.FullName AS ActorName, a.Action, a.EntityName, a.EntityId, a.HotelId, h.HotelName, a.CorrelationId, a.IpAddress, a.UserAgent, a.BeforeValue, a.AfterValue, a.CreatedOnUtc,
+    SELECT a.Id AS AuditLogId, a.UserId AS ActorUserId, u.FullName AS ActorName, a.ActionType AS Action, a.EntityName, a.EntityId, a.HotelId, h.HotelName, a.TraceId AS CorrelationId, a.IpAddress, a.UserAgent, a.OldValueJson AS BeforeValue, a.NewValueJson AS AfterValue, a.CreatedOnUtc,
            COUNT(*) OVER () AS TotalCount
     FROM dbo.AuditLogs a
-    LEFT JOIN dbo.Users u ON u.UserId = a.ActorUserId
+    LEFT JOIN dbo.Users u ON u.UserId = a.UserId
     LEFT JOIN dbo.Hotels h ON h.HotelId = a.HotelId
     WHERE (@Search IS NULL OR a.EntityName LIKE '%' + @Search + '%' OR a.EntityId LIKE '%' + @Search + '%' OR u.FullName LIKE '%' + @Search + '%')
-      AND (@Action IS NULL OR a.Action = @Action)
+      AND (@Action IS NULL OR a.ActionType = @Action)
     ORDER BY a.CreatedOnUtc DESC
     OFFSET (@PageNumber - 1) * @PageSize ROWS FETCH NEXT @PageSize ROWS ONLY;
 END

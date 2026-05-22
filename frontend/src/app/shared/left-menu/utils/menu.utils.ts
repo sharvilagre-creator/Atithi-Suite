@@ -35,8 +35,9 @@ export function mapBackendMenuItems(items: readonly BackendLeftMenuItem[]): read
       .map(item => {
         const id =
           item.id ??
+          normalizeBackendIconId(item.icon ?? item.iconClass) ??
+          normalizeBackendMenuCode(item.menuCode) ??
           item.menuId ??
-          item.menuCode ??
           item.label ??
           item.menuName ??
           `menu-${item.sequence ?? item.displayOrder ?? 'item'}`;
@@ -50,7 +51,7 @@ export function mapBackendMenuItems(items: readonly BackendLeftMenuItem[]): read
           externalUrl: item.externalUrl ?? undefined,
           target: item.target ?? undefined,
           sequence: item.sequence ?? item.displayOrder,
-          accessScope: item.accessScope ?? item.menuCode ?? undefined,
+          accessScope: item.accessScope ?? item.menuCode ?? id,
           permissions: item.permissions ?? undefined,
           permissionMode: item.permissionMode ?? undefined,
           featureFlags: item.featureFlags ?? undefined,
@@ -222,6 +223,27 @@ export function getMenuItemRel(item: LeftMenuItem): string | null {
 
 export function normalizeKey(value: string): string {
   return value.trim().toLowerCase();
+}
+
+function normalizeBackendMenuCode(value: string | null | undefined): string | undefined {
+  const normalized = value?.trim().toLowerCase().replace(/_/g, '-');
+
+  if (!normalized) {
+    return undefined;
+  }
+
+  const withoutPortal = normalized.replace(/^(admin|owner)-/, '');
+  return withoutPortal === 'housekeeping-maintenance' ? 'housekeeping' : withoutPortal;
+}
+
+function normalizeBackendIconId(value: string | null | undefined): string | undefined {
+  const normalized = value?.trim().toLowerCase();
+
+  if (!normalized?.startsWith('submenu-') || !/^[a-z0-9-]+$/.test(normalized)) {
+    return undefined;
+  }
+
+  return normalized.slice('submenu-'.length);
 }
 
 function stripQueryAndFragment(url: string): string {

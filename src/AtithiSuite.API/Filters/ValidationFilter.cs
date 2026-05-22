@@ -1,3 +1,5 @@
+using System.Text.Json;
+using AtithiSuite.API.Middleware;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
@@ -5,24 +7,21 @@ namespace AtithiSuite.API.Filters;
 
 public class ValidationFilter : IActionFilter
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
     public void OnActionExecuting(ActionExecutingContext context)
     {
         if (!context.ModelState.IsValid)
         {
-            var errors = context.ModelState
-                .Where(ms => ms.Value?.Errors.Count > 0)
-                .ToDictionary(
-                    kvp => kvp.Key,
-                    kvp => kvp.Value!.Errors.Select(e => e.ErrorMessage).ToArray()
-                );
+            var response = ApiErrorResponseFactory.FromModelState(context.ModelState, ApiErrorResponseFactory.CurrentTraceId(context.HttpContext));
+            var json = JsonSerializer.Serialize(response, JsonOptions);
 
-            var problem = new ValidationProblemDetails(context.ModelState)
+            context.Result = new ContentResult
             {
-                Status = StatusCodes.Status422UnprocessableEntity,
-                Title  = "Validation failed"
+                Content = json,
+                ContentType = "application/json",
+                StatusCode = StatusCodes.Status422UnprocessableEntity
             };
-
-            context.Result = new UnprocessableEntityObjectResult(problem);
         }
     }
 

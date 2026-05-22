@@ -395,6 +395,7 @@ public sealed class CustomerReceiptDto
     public string CurrencyCode { get; set; } = "INR";
     public string PaymentStatus { get; set; } = string.Empty;
     public DateTime? PaidOnUtc { get; set; }
+    public string? DownloadUrl { get; set; }
 }
 
 public sealed class CustomerInvoiceDto

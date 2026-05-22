@@ -2,18 +2,15 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterOutlet } from '@angular/router';
 import { AuthService } from '../../../core/auth/auth.service';
 import { TranslationService } from '../../../core/services/translation.service';
-import { LeftMenuComponent, type LeftMenuItem } from '../../left-menu';
-import { LanguageSelectorComponent } from '../../components/language-selector/language-selector.component';
 import {
-  buildCommunicationMenu,
-  buildMastersSetupMenu,
-  buildSettingsMenu,
-  filterMenuByAccess,
-  findActiveMenuGroup,
-  findActiveMenuItem,
-  isMenuItemActive,
-} from '../../navigation/masters-setup-menu.config';
-import type { MenuNode } from '../../navigation/masters-setup-menu.config';
+  findActiveMenuPath,
+  findMenuItemById,
+  isLeftMenuItemActive,
+  LeftMenuComponent,
+  type LeftMenuItem,
+} from '../../left-menu';
+import { LanguageSelectorComponent } from '../../components/language-selector/language-selector.component';
+import { buildPortalLeftMenuItems } from '../../navigation/backend-navigation-menu';
 
 @Component({
   selector: 'app-owner-layout',
@@ -59,7 +56,7 @@ import type { MenuNode } from '../../navigation/masters-setup-menu.config';
                 (openIdsChange)="openedNodes.set($event)"
                 [closedIds]="closedNodes()"
                 (closedIdsChange)="closedNodes.set($event)"
-                [accordionIds]="topLevelMenuIds"
+                [accordionIds]="topLevelMenuIds()"
                 (itemSelected)="closeNav()"
               />
             </section>
@@ -76,47 +73,36 @@ export class OwnerLayoutComponent {
   readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly translations = inject(TranslationService);
-  readonly mastersMenu = filterMenuByAccess(buildMastersSetupMenu('owner'))!;
-  readonly communicationMenu = filterMenuByAccess(buildCommunicationMenu('owner'))!;
-  readonly settingsMenu = filterMenuByAccess(buildSettingsMenu('owner'))!;
-  readonly navigationMenus = [this.mastersMenu, this.communicationMenu, this.settingsMenu];
-  readonly topLevelMenuIds = this.navigationMenus.map(menu => menu.id);
   readonly openedNodes = signal<readonly string[]>([]);
   readonly closedNodes = signal<readonly string[]>([]);
   readonly navOpen = signal(false);
   readonly navExpanded = signal(true);
   readonly featureFlags = ['theme-preview'];
-  readonly leftMenuItems = computed(() => this.buildLeftMenuItems());
+  readonly leftMenuItems = computed(() => buildPortalLeftMenuItems(this.auth.currentUser()?.menus, 'owner'));
+  readonly topLevelMenuIds = computed(() => this.leftMenuItems().map(menu => menu.id));
+
+  get mastersMenu(): LeftMenuItem {
+    return this.menuItemById('masters-setup')!;
+  }
+
+  get settingsMenu(): LeftMenuItem {
+    return this.menuItemById('settings')!;
+  }
 
   isNodeOpen(nodeId: string) {
     return this.openedNodes().includes(nodeId) || (!this.closedNodes().includes(nodeId) && this.isNodeActive(nodeId));
   }
 
   isNodeActive(nodeId: string) {
-    return this.navigationMenus.some(menu => {
-      if (menu.id === nodeId) {
-        return Boolean(findActiveMenuItem(menu, this.router.url));
-      }
-
-      const child = menu.children?.find(item => item.id === nodeId);
-      if (child?.level === 'item') {
-        return isMenuItemActive(child, this.router.url);
-      }
-
-      return findActiveMenuGroup(menu, this.router.url)?.id === nodeId;
-    });
+    return this.activePath().some(item => item.id === nodeId);
   }
 
-  isItemActive(item: MenuNode) {
-    return isMenuItemActive(item, this.router.url);
+  isItemActive(item: LeftMenuItem | undefined) {
+    return Boolean(item && isLeftMenuItemActive(item, this.router.url));
   }
 
-  menuLabel(node: MenuNode) {
-    return this.translations.translateOrDefault(node.translationKey, node.label);
-  }
-
-  menuPurpose(node: MenuNode) {
-    return this.translations.translateOrDefault(node.purposeTranslationKey, node.purpose ?? '');
+  menuItemById(itemId: string) {
+    return findMenuItemById(this.leftMenuItems(), itemId);
   }
 
   text(key: string, defaultValue: string) {
@@ -130,8 +116,9 @@ export class OwnerLayoutComponent {
       return;
     }
 
-    if (this.topLevelMenuIds.includes(nodeId)) {
-      const siblingMenuIds = this.topLevelMenuIds.filter(item => item !== nodeId);
+    const topLevelMenuIds = this.topLevelMenuIds();
+    if (topLevelMenuIds.includes(nodeId)) {
+      const siblingMenuIds = topLevelMenuIds.filter(item => item !== nodeId);
 
       this.openedNodes.update(nodes => [
         ...nodes.filter(item => item !== nodeId && !siblingMenuIds.includes(item)),
@@ -184,59 +171,8 @@ export class OwnerLayoutComponent {
     this.auth.logout().subscribe();
   }
 
-  private buildLeftMenuItems(): readonly LeftMenuItem[] {
-    return [
-      {
-        id: 'home',
-        label: this.text('nav.home', 'Home'),
-        route: '/owner/dashboard',
-        iconClass: 'home',
-        sequence: 1,
-        accessScope: 'menu.home',
-      },
-      {
-        id: 'dashboard',
-        label: this.text('nav.dashboard', 'Dashboard'),
-        route: '/owner/hotel-dashboard',
-        iconClass: 'dashboard',
-        sequence: 2,
-        accessScope: 'menu.dashboard',
-      },
-      this.toLeftMenuItem(this.mastersMenu, 3),
-      this.toLeftMenuItem(this.communicationMenu, 4),
-      {
-        id: 'reports',
-        label: this.text('nav.reports', 'Reports'),
-        route: '/owner/bookings',
-        iconClass: 'reports',
-        sequence: 5,
-        accessScope: 'menu.reports',
-      },
-      this.toLeftMenuItem(this.settingsMenu, 6),
-      {
-        id: 'help',
-        label: this.text('nav.help', 'Help'),
-        route: '/owner/dashboard',
-        iconClass: 'help',
-        sequence: 7,
-        accessScope: 'menu.help',
-      },
-    ];
-  }
-
-  private toLeftMenuItem(node: MenuNode, sequence = node.sequence): LeftMenuItem {
-    return {
-      id: node.id,
-      label: this.menuLabel(node),
-      route: node.route,
-      activeMatchRoutes: node.activeMatchRoutes,
-      iconClass: node.iconClass,
-      sequence,
-      accessScope: node.accessScope,
-      disabled: node.availability === 'future',
-      description: this.menuPurpose(node) || undefined,
-      children: node.children?.map(child => this.toLeftMenuItem(child)),
-    };
+  private activePath() {
+    return findActiveMenuPath(this.leftMenuItems(), this.router.url);
   }
 
   private isEmailLike(value: string) {

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using AtithiSuite.API.Auth;
 using AtithiSuite.API.Tests.TestSupport;
 using AtithiSuite.Application.DTOs.Booking;
 using AtithiSuite.Application.Services;
@@ -57,6 +58,7 @@ public sealed class CheckInControllerEndpointsTests : IClassFixture<AtithiSuiteA
 
         var client = factory.CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.RolesHeader, "Staff");
+        client.DefaultRequestHeaders.Add(TestAuthHandler.PermissionsHeader, ProductionPermissions.CheckInPerform);
         var response = await client.PostAsJsonAsync($"/api/v1/bookings/{NewReservationTestData.BookingId}/assign-room", new AssignRoomRequest
         {
             BookingRoomLineId = NewReservationTestData.BookingRoomLineId,

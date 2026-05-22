@@ -1,5 +1,18 @@
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import {
+  AfterViewInit,
+  Component,
+  ElementRef,
+  EventEmitter,
+  HostListener,
+  Input,
+  OnChanges,
+  OnDestroy,
+  Output,
+  SimpleChanges,
+  inject,
+} from '@angular/core';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
+import { AmenityExportFormat, exportDomTable } from './table-export';
 
 export interface AmenityPageEvent {
   pageIndex: number;
@@ -12,29 +25,43 @@ export interface AmenityPageEvent {
   imports: [TranslatePipe],
   template: `
     <footer class="amenity-pager" [attr.aria-label]="'common.tablePagination' | t">
-      <label class="amenity-page-size">
-        <span>{{ 'common.itemsPerPage' | t }}</span>
-        <select [value]="pageSize" (change)="changePageSize($event)">
-          @for (option of pageSizeOptions; track option) {
-            <option [value]="option">{{ option }}</option>
-          }
-        </select>
-      </label>
+      <span class="amenity-page-range">Showing {{ startItem }} - {{ endItem }} {{ 'common.of' | t }} {{ length }}</span>
 
-      <span class="amenity-page-range">{{ startItem }} - {{ endItem }} {{ 'common.of' | t }} {{ length }}</span>
+      <section class="amenity-pager-tools">
+        <label class="amenity-page-size">
+          <span>Rows</span>
+          <select [value]="pageSize" (change)="changePageSize($event)">
+            @for (option of pageSizeOptions; track option) {
+              <option [value]="option">{{ option }}</option>
+            }
+          </select>
+        </label>
 
-      <section class="amenity-page-actions" [attr.aria-label]="'common.pageNavigation' | t">
-        <button class="amenity-page-button" type="button" [disabled]="!canPrevious" (click)="goPrevious()">{{ 'common.previous' | t }}</button>
-        <button class="amenity-page-button" type="button" [disabled]="!canNext" (click)="goNext()">{{ 'common.next' | t }}</button>
+        <section class="amenity-page-actions" [attr.aria-label]="'common.pageNavigation' | t">
+          <button class="amenity-page-button" type="button" [disabled]="!canPrevious" (click)="goPrevious()">{{ 'common.previous' | t }}</button>
+          <button class="amenity-page-button" type="button" [disabled]="!canNext" (click)="goNext()">{{ 'common.next' | t }}</button>
+        </section>
       </section>
     </footer>
   `,
 })
-export class AmenityPagerComponent {
+export class AmenityPagerComponent implements AfterViewInit, OnChanges, OnDestroy {
+  private readonly elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
+  private setupTimer: number | null = null;
+  private exportHost: HTMLSpanElement | null = null;
+  private exportButton: HTMLButtonElement | null = null;
+  private exportPopover: HTMLSpanElement | null = null;
+  private exportMenuOpen = false;
+  private readonly exportUnlisteners: Array<() => void> = [];
+
   @Input() length = 0;
   @Input() pageIndex = 0;
   @Input() pageSize = 8;
   @Input() pageSizeOptions: number[] = [8, 20, 50, 100];
+  @Input() enableExport = true;
+  @Input() enableDomSorting = true;
+  @Input() exportTitle = 'Listing';
+  @Input() exportFileName = 'listing';
   @Output() page = new EventEmitter<AmenityPageEvent>();
 
   get startItem() {
@@ -53,6 +80,25 @@ export class AmenityPagerComponent {
     return this.endItem < this.length;
   }
 
+  ngAfterViewInit() {
+    this.scheduleUiSetup();
+  }
+
+  ngOnChanges(_changes: SimpleChanges) {
+    this.scheduleUiSetup();
+    this.updateExportButtonState();
+  }
+
+  ngOnDestroy() {
+    if (this.setupTimer !== null) window.clearTimeout(this.setupTimer);
+    this.removeToolbarExport();
+  }
+
+  @HostListener('document:click')
+  closeToolbarExportMenu() {
+    this.setExportMenuOpen(false);
+  }
+
   goPrevious() {
     if (!this.canPrevious) return;
     this.page.emit({ pageIndex: this.pageIndex - 1, pageSize: this.pageSize });
@@ -69,4 +115,239 @@ export class AmenityPagerComponent {
     const nextPageIndex = Math.floor(firstVisibleItemIndex / nextPageSize);
     this.page.emit({ pageIndex: nextPageIndex, pageSize: nextPageSize });
   }
+
+  private scheduleUiSetup() {
+    if (this.setupTimer !== null) window.clearTimeout(this.setupTimer);
+    this.setupTimer = window.setTimeout(() => {
+      this.setupTimer = null;
+      this.setupDomSorting();
+      this.setupToolbarExport();
+    });
+  }
+
+  private setupToolbarExport() {
+    if (!this.enableExport) {
+      this.removeToolbarExport();
+      return;
+    }
+
+    const toolbar = this.findExportToolbar();
+    if (!toolbar) {
+      this.removeToolbarExport();
+      return;
+    }
+
+    if (!this.exportHost) this.createToolbarExport();
+    if (!this.exportHost) return;
+
+    const referenceNode = this.exportInsertionReference(toolbar);
+    if (this.exportHost.parentElement !== toolbar || this.exportHost.nextElementSibling !== referenceNode) {
+      toolbar.insertBefore(this.exportHost, referenceNode);
+    }
+    this.updateExportButtonState();
+  }
+
+  private createToolbarExport() {
+    const host = document.createElement('span');
+    host.className = 'amenity-export-menu amenity-toolbar-export-menu';
+
+    const button = document.createElement('button');
+    button.className = 'amenity-primary-button amenity-export-trigger';
+    button.type = 'button';
+    button.setAttribute('aria-haspopup', 'menu');
+    button.setAttribute('aria-expanded', 'false');
+    button.setAttribute('aria-label', 'Export');
+
+    const icon = document.createElement('span');
+    icon.className = 'amenity-export-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    const text = document.createElement('span');
+    text.textContent = 'Export';
+    const arrow = document.createElement('span');
+    arrow.className = 'amenity-export-arrow';
+    arrow.setAttribute('aria-hidden', 'true');
+    button.append(icon, text, arrow);
+
+    const popover = document.createElement('span');
+    popover.className = 'amenity-export-popover';
+    popover.setAttribute('role', 'menu');
+    popover.hidden = true;
+
+    (['Excel', 'Pdf', 'Csv'] as AmenityExportFormat[]).forEach(format => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.setAttribute('role', 'menuitem');
+      item.textContent = `Export to ${format}`;
+      const onClick = (event: MouseEvent) => {
+        event.stopPropagation();
+        this.exportTable(format);
+      };
+      item.addEventListener('click', onClick);
+      this.exportUnlisteners.push(() => item.removeEventListener('click', onClick));
+      popover.append(item);
+    });
+
+    const onButtonClick = (event: MouseEvent) => this.toggleExportMenu(event);
+    const onHostClick = (event: MouseEvent) => event.stopPropagation();
+    const onButtonKeydown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') this.setExportMenuOpen(false);
+    };
+    button.addEventListener('click', onButtonClick);
+    button.addEventListener('keydown', onButtonKeydown);
+    host.addEventListener('click', onHostClick);
+    this.exportUnlisteners.push(
+      () => button.removeEventListener('click', onButtonClick),
+      () => button.removeEventListener('keydown', onButtonKeydown),
+      () => host.removeEventListener('click', onHostClick)
+    );
+
+    host.append(button, popover);
+    this.exportHost = host;
+    this.exportButton = button;
+    this.exportPopover = popover;
+  }
+
+  private toggleExportMenu(event: MouseEvent) {
+    event.stopPropagation();
+    if (this.length === 0) return;
+    this.setExportMenuOpen(!this.exportMenuOpen);
+  }
+
+  private setExportMenuOpen(open: boolean) {
+    this.exportMenuOpen = open;
+    if (this.exportButton) this.exportButton.setAttribute('aria-expanded', String(open));
+    if (this.exportPopover) this.exportPopover.hidden = !open;
+  }
+
+  private exportTable(format: AmenityExportFormat) {
+    const table = this.findTable();
+    if (!table) return;
+    exportDomTable(table, format, this.exportTitle, this.exportFileName);
+    this.setExportMenuOpen(false);
+  }
+
+  private updateExportButtonState() {
+    if (!this.exportButton) return;
+    this.exportButton.disabled = this.length === 0;
+  }
+
+  private removeToolbarExport() {
+    this.setExportMenuOpen(false);
+    this.exportHost?.remove();
+    while (this.exportUnlisteners.length) this.exportUnlisteners.pop()?.();
+    this.exportHost = null;
+    this.exportButton = null;
+    this.exportPopover = null;
+  }
+
+  private findExportToolbar() {
+    const panel = this.elementRef.nativeElement.closest('.amenity-panel, .amenities-master-surface') as HTMLElement | null;
+    if (!panel) return null;
+
+    const selectors = [
+      '.amenity-panel-toolbar .toolbar-actions',
+      '.template-actions',
+      '.toolbar-actions',
+      '.provider-list-header',
+      '.rule-list-header',
+      '.reminder-list-header',
+      '.template-list-header',
+    ];
+    for (const selector of selectors) {
+      const toolbar = panel.querySelector(selector);
+      if (toolbar instanceof HTMLElement) return toolbar;
+    }
+    return null;
+  }
+
+  private exportInsertionReference(toolbar: HTMLElement) {
+    const isActionToolbar = toolbar.classList.contains('toolbar-actions') || toolbar.classList.contains('template-actions');
+    if (!isActionToolbar) return null;
+
+    const children = Array.from(toolbar.children).filter(child => child !== this.exportHost);
+    const searchIndex = children.findIndex(child => normalizeSortText(child.textContent ?? '').toLowerCase().includes('search'));
+    if (searchIndex >= 0) return (children[searchIndex + 1] as HTMLElement | undefined) ?? null;
+
+    const addControl = children.find(child => /\b(add|new)\b/i.test(child.textContent ?? ''));
+    if (addControl) return addControl as HTMLElement;
+
+    return (children[1] as HTMLElement | undefined) ?? null;
+  }
+
+  private setupDomSorting() {
+    if (!this.enableDomSorting) return;
+
+    const table = this.findTable();
+    const headers = Array.from(table?.tHead?.rows[0]?.cells ?? []) as HTMLTableCellElement[];
+    headers.forEach((header, index) => {
+      if (header.dataset['amenitySortBound'] === 'true' || this.isNonSortableHeader(header)) return;
+      header.dataset['amenitySortBound'] = 'true';
+      header.classList.add('amenity-dom-sortable');
+      header.tabIndex = 0;
+      header.addEventListener('click', () => this.sortDomTable(index, header));
+      header.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        this.sortDomTable(index, header);
+      });
+    });
+  }
+
+  private sortDomTable(columnIndex: number, activeHeader: HTMLTableCellElement) {
+    const table = this.findTable();
+    const body = table?.tBodies[0];
+    if (!table || !body) return;
+
+    const currentColumn = table.dataset['amenitySortColumn'];
+    const currentDirection = table.dataset['amenitySortDirection'];
+    const nextDirection = currentColumn === String(columnIndex) && currentDirection === 'asc' ? 'desc' : 'asc';
+    table.dataset['amenitySortColumn'] = String(columnIndex);
+    table.dataset['amenitySortDirection'] = nextDirection;
+
+    Array.from(table.tHead?.rows[0]?.cells ?? []).forEach(header => {
+      header.classList.remove('amenity-dom-sort-asc', 'amenity-dom-sort-desc');
+      header.setAttribute('aria-sort', 'none');
+    });
+    activeHeader.classList.add(nextDirection === 'asc' ? 'amenity-dom-sort-asc' : 'amenity-dom-sort-desc');
+    activeHeader.setAttribute('aria-sort', nextDirection === 'asc' ? 'ascending' : 'descending');
+
+    const multiplier = nextDirection === 'asc' ? 1 : -1;
+    Array.from(body.rows)
+      .sort((left, right) => multiplier * compareCellText(left.cells[columnIndex]?.textContent ?? '', right.cells[columnIndex]?.textContent ?? ''))
+      .forEach(row => body.appendChild(row));
+  }
+
+  private findTable() {
+    return this.elementRef.nativeElement.closest('.amenity-table-wrap')?.querySelector('table') as HTMLTableElement | null;
+  }
+
+  private isNonSortableHeader(header: HTMLTableCellElement) {
+    const label = (header.textContent ?? '').trim().toLowerCase();
+    return !label || ['action', 'actions', 'manage'].includes(label) || Boolean(header.querySelector('.amenity-sort-button, button, a, input, select'));
+  }
+}
+
+function compareCellText(left: string, right: string) {
+  const leftText = normalizeSortText(left);
+  const rightText = normalizeSortText(right);
+  const leftNumber = parseNumber(leftText);
+  const rightNumber = parseNumber(rightText);
+  if (leftNumber !== null && rightNumber !== null) return leftNumber - rightNumber;
+
+  const leftDate = Date.parse(leftText);
+  const rightDate = Date.parse(rightText);
+  if (Number.isFinite(leftDate) && Number.isFinite(rightDate)) return leftDate - rightDate;
+
+  return leftText.localeCompare(rightText, undefined, { numeric: true, sensitivity: 'base' });
+}
+
+function normalizeSortText(value: string) {
+  return value.replace(/\s+/g, ' ').trim();
+}
+
+function parseNumber(value: string) {
+  const cleaned = value.replace(/[\u20b9$,%\s,]/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(cleaned)) return null;
+  const parsed = Number(cleaned);
+  return Number.isFinite(parsed) ? parsed : null;
 }

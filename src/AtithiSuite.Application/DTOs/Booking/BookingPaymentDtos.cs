@@ -82,6 +82,7 @@ public sealed class CollectPaymentRequest
     public DateTime? PaidOnUtc { get; set; }
     public string? Remarks { get; set; }
     public string? BookingRowVersion { get; set; }
+    public string? IdempotencyKey { get; set; }
 }
 
 public sealed class CollectPaymentResponse
@@ -140,6 +141,7 @@ public sealed class PaymentReceiptResponse
     public DateTime? PaidOnUtc { get; set; }
     public string? Remarks { get; set; }
     public bool IsTaxInvoice { get; set; }
+    public string? DownloadUrl { get; set; }
 }
 
 public sealed class BookingPaymentDueFilter
@@ -260,6 +262,7 @@ public sealed class ProcessRefundRequest
     public string? GatewayTransactionId { get; set; }
     public string? Remarks { get; set; }
     public string? BookingRowVersion { get; set; }
+    public string? IdempotencyKey { get; set; }
 }
 
 public sealed class ProcessRefundResponse

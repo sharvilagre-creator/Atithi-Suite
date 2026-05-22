@@ -47,12 +47,14 @@ public sealed class CollectPaymentCommand
     public string? GatewayTransactionId { get; set; }
     public DateTime PaidOnUtc { get; set; }
     public string? Remarks { get; set; }
+    public string? IdempotencyKey { get; set; }
 }
 
 public sealed class CollectPaymentResult
 {
     public bool Conflict { get; set; }
     public string? Message { get; set; }
+    public bool Replayed { get; set; }
     public Guid PaymentId { get; set; }
     public string ReceiptNumber { get; set; } = string.Empty;
     public string BookingNumber { get; set; } = string.Empty;
@@ -164,12 +166,14 @@ public sealed class ProcessRefundCommand
     public string? TransactionReference { get; set; }
     public string? GatewayTransactionId { get; set; }
     public string? Remarks { get; set; }
+    public string? IdempotencyKey { get; set; }
 }
 
 public sealed class ProcessRefundResult
 {
     public bool Conflict { get; set; }
     public string? Message { get; set; }
+    public bool Replayed { get; set; }
     public Guid PaymentId { get; set; }
     public string RefundReceiptNumber { get; set; } = string.Empty;
     public string BookingNumber { get; set; } = string.Empty;

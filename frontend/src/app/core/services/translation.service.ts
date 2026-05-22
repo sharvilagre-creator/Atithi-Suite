@@ -23,6 +23,19 @@ export class TranslationService {
 
   translate(key: string, params?: Record<string, string | number>): string {
     const value = this.translations()[key] ?? this.fallbackTranslations()[key] ?? key;
+    return this.interpolate(value, params);
+  }
+
+  translateOrDefault(key: string | undefined, defaultValue: string, params?: Record<string, string | number>): string {
+    if (!key) {
+      return this.interpolate(defaultValue, params);
+    }
+
+    const translated = this.translate(key, params);
+    return translated === key ? this.interpolate(defaultValue, params) : translated;
+  }
+
+  private interpolate(value: string, params?: Record<string, string | number>) {
     if (!params) {
       return value;
     }
@@ -31,15 +44,6 @@ export class TranslationService {
       (message, [name, replacement]) => message.replaceAll(`{${name}}`, String(replacement)),
       value
     );
-  }
-
-  translateOrDefault(key: string | undefined, defaultValue: string, params?: Record<string, string | number>): string {
-    if (!key) {
-      return defaultValue;
-    }
-
-    const translated = this.translate(key, params);
-    return translated === key ? defaultValue : translated;
   }
 
   loadLanguage(languageCode: SupportedLanguageCode, asFallback = false) {

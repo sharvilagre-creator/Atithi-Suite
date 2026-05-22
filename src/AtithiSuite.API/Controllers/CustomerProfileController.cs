@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.Customer;
 using AtithiSuite.Application.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -17,7 +18,7 @@ public sealed class CustomerProfileController : ControllerBase
     public CustomerProfileController(ICustomerProfileService service) => _service = service;
 
     [HttpGet]
-    [EnableRateLimiting("SearchPolicy")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
     [ProducesResponseType(typeof(CustomerProfileDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -25,7 +26,7 @@ public sealed class CustomerProfileController : ControllerBase
         Ok(await _service.GetProfileAsync(CurrentUserId(), cancellationToken));
 
     [HttpPut]
-    [EnableRateLimiting("BookingPolicy")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
     [ProducesResponseType(typeof(CustomerProfileDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Update([FromBody] CustomerProfileUpdateRequest request, CancellationToken cancellationToken)

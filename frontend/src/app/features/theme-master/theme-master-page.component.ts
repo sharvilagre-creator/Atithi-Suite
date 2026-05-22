@@ -62,10 +62,10 @@ import { ThemePreviewComponent } from './theme-preview.component';
                     <td>{{ row.isCurrent ? 'Yes' : 'No' }}</td>
                     <td class="amenity-actions theme-actions">
                       <button class="amenity-row-action" type="button" (click)="preview(row)">Preview</button>
-                      <button class="amenity-row-action" type="button" (click)="edit(row)">Edit</button>
+                      <button class="amenity-row-action edit-icon-action" type="button" (click)="edit(row)">Edit</button>
                       <button class="amenity-row-action" type="button" (click)="toggleStatus(row)">{{ row.status === 'Active' ? 'Deactivate' : 'Activate' }}</button>
                       <button class="amenity-row-action" type="button" [disabled]="row.isCurrent || row.status !== 'Active'" (click)="selectCurrent(row)">Set Current</button>
-                      <button class="amenity-row-action warn" type="button" [disabled]="row.isCurrent" (click)="remove(row)">Delete</button>
+                      <button class="amenity-row-action warn delete-icon-action" type="button" [disabled]="row.isCurrent" (click)="remove(row)">Delete</button>
                     </td>
                   </tr>
                 </tbody>

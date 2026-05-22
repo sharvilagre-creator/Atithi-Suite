@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.Booking;
 using AtithiSuite.Application.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -16,6 +17,8 @@ public sealed class BookingPlannerController : ControllerBase
     public BookingPlannerController(IBookingPlannerService service) => _service = service;
 
     [HttpGet("/api/v1/hotels/{hotelId:guid}/booking-planner")]
+    [RequirePermission(ProductionPermissions.BookingView)]
+    [RequireHotelAccess]
     [EnableRateLimiting("SearchPolicy")]
     [ProducesResponseType(typeof(BookingPlannerResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(BookingPlannerErrorResponse), StatusCodes.Status400BadRequest)]
@@ -34,6 +37,8 @@ public sealed class BookingPlannerController : ControllerBase
     }
 
     [HttpGet("/api/v1/hotels/{hotelId:guid}/booking-summary/day")]
+    [RequirePermission(ProductionPermissions.BookingView)]
+    [RequireHotelAccess]
     [EnableRateLimiting("SearchPolicy")]
     [ProducesResponseType(typeof(BookingPlannerDaySummaryResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(BookingPlannerErrorResponse), StatusCodes.Status400BadRequest)]
@@ -52,6 +57,8 @@ public sealed class BookingPlannerController : ControllerBase
     }
 
     [HttpGet("/api/v1/hotels/{hotelId:guid}/booking-summary/month")]
+    [RequirePermission(ProductionPermissions.BookingView)]
+    [RequireHotelAccess]
     [EnableRateLimiting("SearchPolicy")]
     [ProducesResponseType(typeof(BookingPlannerMonthSummaryResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(BookingPlannerErrorResponse), StatusCodes.Status400BadRequest)]

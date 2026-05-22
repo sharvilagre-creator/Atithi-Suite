@@ -5,6 +5,7 @@ import type { CommunicationLookups, NotificationRule, UpsertNotificationRuleRequ
 import { CommunicationService } from '../../core/services/communication.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import { camelKey, channelLabel, countNoun, statusLabel, t, valueLabel } from './communication-i18n';
 
 interface RuleTab {
@@ -17,7 +18,7 @@ interface RuleTab {
 @Component({
   selector: 'app-notification-rules-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent],
   template: `
     <section class="amenity-panel rules-page">
       <nav class="communication-subtabs rule-tabs" [attr.aria-label]="t('communication.rules.aria', 'Notification rules')">
@@ -149,12 +150,21 @@ interface RuleTab {
                     </span>
                   </td>
                   <td class="amenity-actions">
-                    <button class="amenity-row-action" type="button" (click)="edit(row)">{{ t('common.edit', 'Edit') }}</button>
+                    <button class="amenity-row-action edit-icon-action" type="button" (click)="edit(row)">{{ t('common.edit', 'Edit') }}</button>
                   </td>
                 </tr>
               </tbody>
             </table>
           </section>
+          <app-amenity-pager
+            [length]="totalCount"
+            [pageIndex]="page - 1"
+            [pageSize]="pageSize"
+            [pageSizeOptions]="[20, 50, 100]"
+            [exportTitle]="t('communication.rules.notificationRules', 'Notification Rules')"
+            [exportFileName]="'notification-rules'"
+            (page)="changePage($event)"
+          />
         </section>
       }
     </section>
@@ -460,6 +470,8 @@ export class NotificationRulesPageComponent implements OnInit {
   loading = false;
   error = '';
   message = '';
+  page = 1;
+  pageSize = 20;
 
   get enabledCount() {
     return this.rows.filter(row => row.isEnabled && row.status === 'Active').length;
@@ -481,6 +493,7 @@ export class NotificationRulesPageComponent implements OnInit {
 
   setRuleTab(tab: RuleTab) {
     this.activeRuleTab = tab;
+    this.page = 1;
     this.resetDraft();
   }
 
@@ -489,14 +502,16 @@ export class NotificationRulesPageComponent implements OnInit {
     this.error = '';
     this.service
       .listNotificationRules({
-        page: 1,
-        pageSize: 100,
+        page: this.page,
+        pageSize: this.pageSize,
         hotelId: this.draft.hotelId || undefined,
       })
       .subscribe({
         next: result => {
           this.rows = result.items;
           this.totalCount = result.totalCount;
+          this.page = result.page;
+          this.pageSize = result.pageSize;
           this.loading = false;
         },
         error: () => {
@@ -504,6 +519,12 @@ export class NotificationRulesPageComponent implements OnInit {
           this.loading = false;
         },
       });
+  }
+
+  changePage(event: AmenityPageEvent) {
+    this.page = event.pageIndex + 1;
+    this.pageSize = event.pageSize;
+    this.load();
   }
 
   edit(row: NotificationRule) {

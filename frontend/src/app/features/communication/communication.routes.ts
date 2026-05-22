@@ -1,10 +1,12 @@
 import { Routes } from '@angular/router';
+import { permissionGuard } from '../../core/guards/permission.guard';
 import { CommunicationShellComponent } from './communication-shell.component';
 
 export const COMMUNICATION_ROUTES: Routes = [
   {
     path: '',
     component: CommunicationShellComponent,
+    canActivate: [permissionGuard('notification.manage')],
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
       {

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.Booking;
 using AtithiSuite.Application.DTOs.Reports;
 using AtithiSuite.Application.Services;
@@ -17,6 +18,8 @@ public sealed class ReportsDashboardController : ControllerBase
     public ReportsDashboardController(IReportsDashboardService service) => _service = service;
 
     [HttpGet("hotels/{hotelId:guid}/dashboard/management")]
+    [RequirePermission(ProductionPermissions.ReportView)]
+    [RequireHotelAccess]
     [Authorize(Policy = DashboardPermissions.ManagementView)]
     [ProducesResponseType(typeof(ManagementDashboardResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
@@ -24,6 +27,8 @@ public sealed class ReportsDashboardController : ControllerBase
         await Execute(() => _service.GetManagementDashboardAsync(hotelId, query, CurrentUserId(), cancellationToken));
 
     [HttpGet("hotels/{hotelId:guid}/dashboard/front-desk")]
+    [RequirePermission(ProductionPermissions.ReportView)]
+    [RequireHotelAccess]
     [Authorize(Policy = DashboardPermissions.FrontDeskView)]
     [ProducesResponseType(typeof(FrontDeskDashboardResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
@@ -31,6 +36,8 @@ public sealed class ReportsDashboardController : ControllerBase
         await Execute(() => _service.GetFrontDeskDashboardAsync(hotelId, query, CurrentUserId(), cancellationToken));
 
     [HttpGet("hotels/{hotelId:guid}/dashboard/revenue")]
+    [RequirePermission(ProductionPermissions.ReportView)]
+    [RequireHotelAccess]
     [Authorize(Policy = DashboardPermissions.RevenueView)]
     [ProducesResponseType(typeof(RevenueDashboardResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
@@ -38,6 +45,8 @@ public sealed class ReportsDashboardController : ControllerBase
         await Execute(() => _service.GetRevenueDashboardAsync(hotelId, query, CurrentUserId(), cancellationToken));
 
     [HttpGet("hotels/{hotelId:guid}/dashboard/housekeeping-summary")]
+    [RequirePermission(ProductionPermissions.ReportView)]
+    [RequireHotelAccess]
     [Authorize(Policy = DashboardPermissions.HousekeepingView)]
     [ProducesResponseType(typeof(HousekeepingDashboardSummaryResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
@@ -45,6 +54,8 @@ public sealed class ReportsDashboardController : ControllerBase
         await Execute(() => _service.GetHousekeepingSummaryAsync(hotelId, query, CurrentUserId(), cancellationToken));
 
     [HttpGet("hotels/{hotelId:guid}/dashboard/maintenance-summary")]
+    [RequirePermission(ProductionPermissions.ReportView)]
+    [RequireHotelAccess]
     [Authorize(Policy = DashboardPermissions.MaintenanceView)]
     [ProducesResponseType(typeof(MaintenanceDashboardSummaryResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
@@ -52,6 +63,7 @@ public sealed class ReportsDashboardController : ControllerBase
         await Execute(() => _service.GetMaintenanceSummaryAsync(hotelId, query, CurrentUserId(), cancellationToken));
 
     [HttpGet("reports/definitions")]
+    [RequirePermission(ProductionPermissions.ReportView)]
     [Authorize(Policy = ReportPermissions.DefinitionView)]
     [ProducesResponseType(typeof(IReadOnlyList<ReportDefinitionDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
@@ -59,6 +71,7 @@ public sealed class ReportsDashboardController : ControllerBase
         await Execute(() => _service.GetReportDefinitionsAsync(query, CurrentUserId(), cancellationToken));
 
     [HttpGet("reports/{reportCode}")]
+    [RequirePermission(ProductionPermissions.ReportView)]
     [Authorize(Policy = ReportPermissions.BookingView)]
     [ProducesResponseType(typeof(ReportResultDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
@@ -67,6 +80,7 @@ public sealed class ReportsDashboardController : ControllerBase
         await Execute(() => _service.ExecuteReportAsync(reportCode, query, CurrentUserId(), cancellationToken));
 
     [HttpPost("reports/{reportCode}/export")]
+    [RequirePermission(ProductionPermissions.ReportView)]
     [Authorize(Policy = ReportPermissions.Export)]
     [ProducesResponseType(typeof(ReportExportResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]

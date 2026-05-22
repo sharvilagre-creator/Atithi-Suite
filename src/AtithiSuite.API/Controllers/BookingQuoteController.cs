@@ -1,3 +1,4 @@
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.Booking;
 using AtithiSuite.Application.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -16,6 +17,8 @@ public sealed class BookingQuoteController : ControllerBase
     public BookingQuoteController(IBookingQuoteService service) => _service = service;
 
     [HttpPost("quote")]
+    [RequirePermission(ProductionPermissions.BookingCreate)]
+    [RequireHotelAccess]
     [EnableRateLimiting("BookingPolicy")]
     [ProducesResponseType(typeof(BookingQuoteResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(BookingQuoteErrorResponse), StatusCodes.Status400BadRequest)]

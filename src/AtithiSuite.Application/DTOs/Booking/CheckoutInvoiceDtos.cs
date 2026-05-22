@@ -282,6 +282,7 @@ public sealed class InvoiceDetailDto : InvoicePreviewDto
     public string? RoomNumbers { get; set; }
     public DateOnly CheckInDate { get; set; }
     public DateOnly CheckoutDate { get; set; }
+    public string? DownloadUrl { get; set; }
     public IReadOnlyList<InvoicePaymentDto> Payments { get; set; } = Array.Empty<InvoicePaymentDto>();
 }
 

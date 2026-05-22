@@ -22,14 +22,23 @@ public sealed class CustomerDocumentService : ICustomerDocumentService
         "image/jpeg",
         "image/png"
     };
+    private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".pdf",
+        ".jpg",
+        ".jpeg",
+        ".png"
+    };
 
     private readonly ICustomerDocumentRepository _repository;
     private readonly ICustomerIdentityScopeService _scopeService;
+    private readonly IFileAssetService? _fileAssets;
 
-    public CustomerDocumentService(ICustomerDocumentRepository repository, ICustomerIdentityScopeService scopeService)
+    public CustomerDocumentService(ICustomerDocumentRepository repository, ICustomerIdentityScopeService scopeService, IFileAssetService? fileAssets = null)
     {
         _repository = repository;
         _scopeService = scopeService;
+        _fileAssets = fileAssets;
     }
 
     public async Task<CustomerDocumentDto> GetVoucherAsync(Guid bookingId, Guid actorUserId, CancellationToken cancellationToken = default)
@@ -68,7 +77,7 @@ public sealed class CustomerDocumentService : ICustomerDocumentService
     public async Task<CustomerInvoiceDto> GetInvoiceDownloadAsync(Guid invoiceId, Guid actorUserId, CancellationToken cancellationToken = default)
     {
         var invoice = await GetInvoiceAsync(invoiceId, actorUserId, cancellationToken);
-        invoice.DownloadUrl = $"/api/v1/customer/invoices/{invoiceId}/download";
+        invoice.DownloadUrl = _fileAssets?.BuildSecureDownloadUrl(invoiceId, "Invoice") ?? $"/api/v1/customer/invoices/{invoiceId}/download";
         return invoice;
     }
 
@@ -80,8 +89,12 @@ public sealed class CustomerDocumentService : ICustomerDocumentService
         return receipt is null ? throw new CustomerApiNotFoundException("Receipt was not found.") : Map(receipt);
     }
 
-    public Task<CustomerReceiptDto> GetReceiptDownloadAsync(Guid paymentId, Guid actorUserId, CancellationToken cancellationToken = default) =>
-        GetReceiptAsync(paymentId, actorUserId, cancellationToken);
+    public async Task<CustomerReceiptDto> GetReceiptDownloadAsync(Guid paymentId, Guid actorUserId, CancellationToken cancellationToken = default)
+    {
+        var receipt = await GetReceiptAsync(paymentId, actorUserId, cancellationToken);
+        receipt.DownloadUrl = _fileAssets?.BuildSecureDownloadUrl(paymentId, "Receipt");
+        return receipt;
+    }
 
     public async Task<CustomerIdProofUploadResponse> UploadIdProofAsync(CustomerIdProofUploadCommand command, Guid actorUserId, CancellationToken cancellationToken = default)
     {
@@ -90,9 +103,13 @@ public sealed class CustomerDocumentService : ICustomerDocumentService
         if (command.DocumentTypeId <= 0) errors["documentTypeId"] = ["Document type is required."];
         if (string.IsNullOrWhiteSpace(command.DocumentNumber)) errors["documentNumber"] = ["Document number is required."];
         if (string.IsNullOrWhiteSpace(command.FileName)) errors["file"] = ["File is required."];
+        if (!string.IsNullOrWhiteSpace(command.FileName) && !AllowedExtensions.Contains(Path.GetExtension(command.FileName))) errors["file"] = ["Only PDF, JPEG, and PNG file extensions are supported."];
         if (string.IsNullOrWhiteSpace(command.ContentType) || !AllowedContentTypes.Contains(command.ContentType)) errors["file"] = ["Only PDF, JPEG, and PNG files are supported."];
         if (command.FileSizeInBytes <= 0) errors["file"] = ["File is required."];
         if (command.FileSizeInBytes > command.MaxFileSizeBytes) errors["file"] = [$"File size must be {command.MaxFileSizeBytes} bytes or less."];
+        if (!command.FileSignatureMatchesContentType) errors["file"] = ["File content does not match the declared type."];
+        var policy = _fileAssets?.ValidateUpload("GuestIdProof", command.FileName ?? string.Empty, command.ContentType, command.FileSizeInBytes);
+        if (policy is { IsAllowed: false }) errors["file"] = [policy.Message ?? "File upload is not allowed."];
         if (errors.Count > 0) throw new CustomerApiValidationException("ID proof upload is invalid.", errors);
 
         var scope = await _scopeService.ResolveAsync(actorUserId, cancellationToken);
@@ -165,4 +182,5 @@ public sealed class CustomerIdProofUploadCommand
     public string? ContentType { get; set; }
     public long FileSizeInBytes { get; set; }
     public long MaxFileSizeBytes { get; set; } = 5 * 1024 * 1024;
+    public bool FileSignatureMatchesContentType { get; set; } = true;
 }

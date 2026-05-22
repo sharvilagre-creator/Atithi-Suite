@@ -30,11 +30,13 @@ public sealed class CheckInService : ICheckInService
 
     private readonly ICheckInRepository _repository;
     private readonly ILogger<CheckInService> _logger;
+    private readonly IAuditLogService? _auditLogService;
 
-    public CheckInService(ICheckInRepository repository, ILogger<CheckInService> logger)
+    public CheckInService(ICheckInRepository repository, ILogger<CheckInService> logger, IAuditLogService? auditLogService = null)
     {
         _repository = repository;
         _logger = logger;
+        _auditLogService = auditLogService;
     }
 
     public async Task<IReadOnlyList<ArrivalBookingDto>> GetArrivalsAsync(CheckInListQuery query, CancellationToken cancellationToken = default)
@@ -161,6 +163,7 @@ public sealed class CheckInService : ICheckInService
                 OverrideHousekeeping = request.OverrideHousekeeping,
                 ActorUserId = actorUserId,
                 Remarks = Normalize(request.Remarks),
+                BookingRowVersion = DecodeRowVersion(request.BookingRowVersion)
             }, cancellationToken);
 
             if (result is null)
@@ -169,6 +172,16 @@ public sealed class CheckInService : ICheckInService
             }
 
             _logger.LogInformation("Room {RoomId} assigned to booking {BookingId}", request.RoomId, bookingId);
+            await AuditLogWriter.WriteAsync(_auditLogService, "RoomAssignment", AuditLogWriter.Create, actorUserId, entityId: result.AssignmentId, newValue: new
+            {
+                result.BookingId,
+                result.BookingNumber,
+                request.RoomId,
+                result.RoomNumber,
+                result.AssignmentStatus,
+                result.AssignedRooms,
+                result.RequiredRooms
+            }, cancellationToken: cancellationToken);
 
             return new RoomAssignmentResponse
             {
@@ -180,6 +193,7 @@ public sealed class CheckInService : ICheckInService
                 AssignmentStatus = result.AssignmentStatus,
                 AssignedRooms = result.AssignedRooms,
                 RequiredRooms = result.RequiredRooms,
+                RowVersion = EncodeRowVersion(result.RowVersion),
                 Message = "Room assigned successfully."
             };
         }
@@ -206,7 +220,8 @@ public sealed class CheckInService : ICheckInService
                 AssignmentId = assignmentId,
                 ActorUserId = actorUserId,
                 Reason = Normalize(request.Reason) ?? "Released",
-                Remarks = Normalize(request.Remarks)
+                Remarks = Normalize(request.Remarks),
+                AssignmentRowVersion = DecodeRowVersion(request.AssignmentRowVersion, "assignmentRowVersion")
             }, cancellationToken);
 
             if (!released)
@@ -215,6 +230,12 @@ public sealed class CheckInService : ICheckInService
             }
 
             _logger.LogInformation("Room assignment {AssignmentId} released", assignmentId);
+            await AuditLogWriter.WriteAsync(_auditLogService, "RoomAssignment", AuditLogWriter.StatusChange, actorUserId, entityId: assignmentId, newValue: new
+            {
+                AssignmentId = assignmentId,
+                Reason = request.Reason,
+                request.Remarks
+            }, cancellationToken: cancellationToken);
             return new OperationResponse { Message = "Room assignment released successfully." };
         }
         catch (CheckInRepositoryException ex) when (ex.IsConflict)
@@ -272,6 +293,17 @@ public sealed class CheckInService : ICheckInService
             }
 
             _logger.LogInformation("Booking {BookingId} checked in", bookingId);
+            await AuditLogWriter.WriteAsync(_auditLogService, "CheckIn", AuditLogWriter.StatusChange, actorUserId, entityId: bookingId, newValue: new
+            {
+                result.BookingId,
+                result.BookingNumber,
+                result.BookingStatus,
+                result.CheckedInOnUtc,
+                result.AssignedRoomNumbers,
+                request.GuestDocumentsVerified,
+                request.PaymentVerified,
+                request.BalanceAllowed
+            }, cancellationToken: cancellationToken);
 
             return new CheckInResponse
             {
@@ -550,7 +582,7 @@ public sealed class CheckInService : ICheckInService
     private static string? EncodeRowVersion(byte[]? rowVersion) =>
         rowVersion is null || rowVersion.Length == 0 ? null : Convert.ToBase64String(rowVersion);
 
-    private static byte[]? DecodeRowVersion(string? rowVersion)
+    private static byte[]? DecodeRowVersion(string? rowVersion, string fieldName = "bookingRowVersion")
     {
         if (string.IsNullOrWhiteSpace(rowVersion)) return null;
         try
@@ -561,7 +593,7 @@ public sealed class CheckInService : ICheckInService
         {
             throw new CheckInValidationException("Check-in request is invalid.", new Dictionary<string, string[]>
             {
-                ["bookingRowVersion"] = ["Booking row version is invalid."]
+                [fieldName] = ["Row version is invalid."]
             });
         }
     }

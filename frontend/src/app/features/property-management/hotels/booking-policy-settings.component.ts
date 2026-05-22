@@ -94,8 +94,8 @@ import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
                     <td>{{ row.defaultNoShowPolicyName || '-' }}</td>
                     <td>{{ statusTranslationKey(row.status) | t }}</td>
                     <td class="amenity-actions">
-                      <button class="amenity-row-action" type="button" (click)="openDialog(row)">{{ 'common.edit' | t }}</button>
-                      <button class="amenity-row-action warn" type="button" (click)="deleteSetting(row)">{{ 'common.delete' | t }}</button>
+                      <button class="amenity-row-action edit-icon-action" type="button" (click)="openDialog(row)">{{ 'common.edit' | t }}</button>
+                      <button class="amenity-row-action warn delete-icon-action" type="button" (click)="deleteSetting(row)">{{ 'common.delete' | t }}</button>
                     </td>
                   </tr>
                 }

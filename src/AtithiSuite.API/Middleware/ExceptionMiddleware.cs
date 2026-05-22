@@ -1,11 +1,11 @@
-using System.Net;
 using System.Text.Json;
-using Microsoft.AspNetCore.Mvc;
 
 namespace AtithiSuite.API.Middleware;
 
 public class ExceptionMiddleware
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
     private readonly RequestDelegate _next;
     private readonly ILogger<ExceptionMiddleware> _logger;
     private readonly IHostEnvironment _env;
@@ -26,12 +26,12 @@ public class ExceptionMiddleware
         catch (UnauthorizedAccessException ex)
         {
             _logger.LogWarning(ex, "Unauthorized access attempt");
-            await WriteProblemAsync(ctx, HttpStatusCode.Forbidden, "Forbidden", ex.Message);
+            await WriteErrorAsync(ctx, ex);
         }
         catch (KeyNotFoundException ex)
         {
             _logger.LogWarning(ex, "Resource not found");
-            await WriteProblemAsync(ctx, HttpStatusCode.NotFound, "Not Found", ex.Message);
+            await WriteErrorAsync(ctx, ex);
         }
         catch (OperationCanceledException ex) when (ctx.RequestAborted.IsCancellationRequested)
         {
@@ -44,23 +44,21 @@ public class ExceptionMiddleware
         catch (Exception ex)
         {
             _logger.LogError(ex, "Unhandled exception");
-            var detail = _env.IsDevelopment() ? ex.ToString() : "An unexpected error occurred.";
-            await WriteProblemAsync(ctx, HttpStatusCode.InternalServerError, "Server Error", detail);
+            await WriteErrorAsync(ctx, ex);
         }
     }
 
-    private static Task WriteProblemAsync(HttpContext ctx, HttpStatusCode status, string title, string detail)
+    private Task WriteErrorAsync(HttpContext ctx, Exception exception)
     {
-        ctx.Response.StatusCode  = (int)status;
-        ctx.Response.ContentType = "application/problem+json";
-
-        var problem = new ProblemDetails
+        if (ctx.Response.HasStarted)
         {
-            Status = (int)status,
-            Title  = title,
-            Detail = detail
-        };
+            return Task.CompletedTask;
+        }
 
-        return ctx.Response.WriteAsync(JsonSerializer.Serialize(problem));
+        var descriptor = ApiErrorResponseFactory.FromException(exception, ApiErrorResponseFactory.CurrentTraceId(ctx), _env.IsDevelopment());
+        ctx.Response.StatusCode = descriptor.StatusCode;
+        ctx.Response.ContentType = "application/json";
+
+        return ctx.Response.WriteAsync(JsonSerializer.Serialize(descriptor.Response, JsonOptions));
     }
 }

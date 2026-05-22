@@ -1,5 +1,7 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
+using AtithiSuite.Application.DTOs.SystemAdministration;
+using AtithiSuite.Application.Services;
 using AtithiSuite.Infrastructure.Data;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.AspNetCore.Authentication;
@@ -44,9 +46,11 @@ public sealed class AtithiSuiteApiFactory : WebApplicationFactory<Program>
         {
             services.RemoveAll<DbContextOptions<AppDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
+            services.RemoveAll<IAuditLogService>();
             services.RemoveAll<INotificationRepository>();
             services.RemoveAll<ILocalizationRepository>();
             services.AddDbContext<AppDbContext>(options => options.UseInMemoryDatabase(_databaseName));
+            services.AddSingleton<IAuditLogService, NoopAuditLogService>();
             services.AddScoped<INotificationRepository, InMemoryNotificationRepository>();
             services.AddSingleton<ILocalizationRepository, InMemoryLocalizationRepository>();
             services.AddAuthentication(options =>
@@ -85,7 +89,20 @@ public sealed class AtithiSuiteApiFactory : WebApplicationFactory<Program>
         var client = CreateAuthorizedClient("Customer");
         client.DefaultRequestHeaders.Add(TestAuthHandler.UserIdHeader, (userId ?? CustomerApiTestData.CustomerUserId).ToString());
         client.DefaultRequestHeaders.Add(TestAuthHandler.CustomerAccountIdHeader, CustomerApiTestData.CustomerId.ToString());
+        client.DefaultRequestHeaders.Add(TestAuthHandler.PermissionsHeader, "customer.api.access");
         return client;
+    }
+
+    private sealed class NoopAuditLogService : IAuditLogService
+    {
+        public Task<Guid> WriteAsync(AuditLogWriteRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Guid.NewGuid());
+
+        public Task<PagedResponse<AuditLogDto>> ListAsync(AuditLogListQuery query, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new PagedResponse<AuditLogDto>());
+
+        public Task<AuditLogDto?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+            Task.FromResult<AuditLogDto?>(null);
     }
 }
 
@@ -95,6 +112,8 @@ public sealed class TestAuthHandler : AuthenticationHandler<AuthenticationScheme
     public const string RolesHeader = "X-Test-Roles";
     public const string UserIdHeader = "X-Test-UserId";
     public const string CustomerAccountIdHeader = "X-Test-CustomerAccountId";
+    public const string PermissionsHeader = "X-Test-Permissions";
+    public const string HotelAccessHeader = "X-Test-HotelAccess";
 
     public TestAuthHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
@@ -124,6 +143,19 @@ public sealed class TestAuthHandler : AuthenticationHandler<AuthenticationScheme
         }
 
         claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
+        if (Request.Headers.TryGetValue(PermissionsHeader, out var rawPermissions))
+        {
+            claims.AddRange(rawPermissions.ToString()
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(permission => new Claim("permission", permission)));
+        }
+
+        if (Request.Headers.TryGetValue(HotelAccessHeader, out var rawHotelAccess))
+        {
+            claims.AddRange(rawHotelAccess.ToString()
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(hotelId => new Claim("hotel_access", hotelId)));
+        }
 
         var identity = new ClaimsIdentity(claims, SchemeName);
         var principal = new ClaimsPrincipal(identity);

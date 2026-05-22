@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.Booking;
 using AtithiSuite.Application.Services;
 using AtithiSuite.Core.Entities;
@@ -97,6 +98,8 @@ public class PaymentsController : ControllerBase
 
     [HttpGet("/api/v1/hotels/{hotelId:guid}/payments/bookings-due")]
     [Authorize(Roles = "Admin,Manager,Staff")]
+    [RequirePermission(ProductionPermissions.PaymentCollect)]
+    [RequireHotelAccess]
     [EnableRateLimiting("SearchPolicy")]
     [ProducesResponseType(typeof(BookingPaymentDueListResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(BookingPaymentErrorResponse), StatusCodes.Status400BadRequest)]
@@ -114,6 +117,8 @@ public class PaymentsController : ControllerBase
 
     [HttpGet("/api/v1/hotels/{hotelId:guid}/payments")]
     [Authorize(Roles = "Admin,Manager,Staff")]
+    [RequirePermission(ProductionPermissions.PaymentCollect)]
+    [RequireHotelAccess]
     [EnableRateLimiting("SearchPolicy")]
     [ProducesResponseType(typeof(PaymentHistoryResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(BookingPaymentErrorResponse), StatusCodes.Status400BadRequest)]
@@ -131,6 +136,7 @@ public class PaymentsController : ControllerBase
 
     [HttpGet("{paymentId:guid}/receipt")]
     [Authorize(Roles = "Admin,Manager,Staff")]
+    [RequirePermission(ProductionPermissions.PaymentCollect)]
     [EnableRateLimiting("SearchPolicy")]
     [ProducesResponseType(typeof(PaymentReceiptResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(BookingPaymentErrorResponse), StatusCodes.Status400BadRequest)]
@@ -153,6 +159,7 @@ public class PaymentsController : ControllerBase
 
     [HttpPost("{paymentId:guid}/send-receipt")]
     [Authorize(Roles = "Admin,Manager,Staff")]
+    [RequirePermission(ProductionPermissions.PaymentCollect)]
     [EnableRateLimiting("BookingPolicy")]
     [ProducesResponseType(typeof(BookingPaymentApiResponse<object>), StatusCodes.Status202Accepted)]
     [ProducesResponseType(typeof(BookingPaymentErrorResponse), StatusCodes.Status400BadRequest)]
@@ -170,6 +177,8 @@ public class PaymentsController : ControllerBase
 
     [HttpGet("/api/v1/hotels/{hotelId:guid}/refunds/due")]
     [Authorize(Roles = "Admin,Manager,Staff")]
+    [RequirePermission(ProductionPermissions.PaymentRefund)]
+    [RequireHotelAccess]
     [EnableRateLimiting("SearchPolicy")]
     [ProducesResponseType(typeof(RefundDueListResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(BookingPaymentErrorResponse), StatusCodes.Status400BadRequest)]

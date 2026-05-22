@@ -51,11 +51,13 @@ public sealed class NotificationService : INotificationService
     private static readonly HashSet<string> SummaryPeriods = new(StringComparer.OrdinalIgnoreCase) { "PreviousDay", "CurrentDay", "CurrentMonth" };
     private readonly INotificationRepository _repository;
     private readonly INotificationRenderingService _renderer;
+    private readonly IAuditLogService? _auditLogService;
 
-    public NotificationService(INotificationRepository repository, INotificationRenderingService renderer)
+    public NotificationService(INotificationRepository repository, INotificationRenderingService renderer, IAuditLogService? auditLogService = null)
     {
         _repository = repository;
         _renderer = renderer;
+        _auditLogService = auditLogService;
     }
 
     public async Task<NotificationDashboardResponse> GetDashboardAsync(NotificationDashboardQuery query, CancellationToken cancellationToken = default)
@@ -205,7 +207,24 @@ public sealed class NotificationService : INotificationService
             ActorId = actorId
         }, cancellationToken);
 
-        return record is null ? throw new NotificationNotFoundException("Provider settings were not saved.") : MapProvider(record);
+        if (record is null)
+        {
+            throw new NotificationNotFoundException("Provider settings were not saved.");
+        }
+
+        await AuditLogWriter.WriteAsync(_auditLogService, "NotificationProviderSetting", AuditLogWriter.Update, actorId, record.HotelId, record.Id, newValue: new
+        {
+            record.Id,
+            record.HotelId,
+            record.Channel,
+            record.ProviderName,
+            record.Environment,
+            request.IsDefault,
+            record.IsEnabled,
+            record.Status
+        }, cancellationToken: cancellationToken);
+
+        return MapProvider(record);
     }
 
     public async Task<NotificationOperationResponse> SendManualAsync(ManualNotificationRequest request, Guid actorId, CancellationToken cancellationToken = default)

@@ -125,8 +125,8 @@ import { channelLabel, countNoun, statusLabel, t, valueLabel } from './communica
                   <td [attr.data-label]="t('communication.common.default', 'Default')"><span class="default-badge" [class.off]="!row.isDefault">{{ defaultLabel(row.isDefault) }}</span></td>
                   <td [attr.data-label]="t('common.status', 'Status')"><span class="status-badge" [class.inactive]="row.status !== 'Active'">{{ statusLabel(row.status) }}</span></td>
                   <td class="amenity-actions">
-                    <button class="amenity-row-action" type="button" (click)="edit(row)">{{ t('common.edit', 'Edit') }}</button>
-                    <button class="amenity-row-action warn" type="button" (click)="remove(row)">{{ t('common.delete', 'Delete') }}</button>
+                    <button class="amenity-row-action edit-icon-action" type="button" (click)="edit(row)">{{ t('common.edit', 'Edit') }}</button>
+                    <button class="amenity-row-action warn delete-icon-action" type="button" (click)="remove(row)">{{ t('common.delete', 'Delete') }}</button>
                   </td>
                 </tr>
               </tbody>

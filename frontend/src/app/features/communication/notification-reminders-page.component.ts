@@ -11,6 +11,7 @@ import type {
 import { CommunicationService } from '../../core/services/communication.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import { camelKey, channelLabel, countNoun, statusLabel, t, valueLabel } from './communication-i18n';
 
 interface ReminderTab {
@@ -25,7 +26,7 @@ interface ReminderTab {
 @Component({
   selector: 'app-notification-reminders-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent],
   template: `
     <section class="amenity-panel communication-config-page reminders-page">
       <nav class="communication-subtabs reminder-tabs" [attr.aria-label]="t('communication.reminders.aria', 'Reminder settings')">
@@ -47,14 +48,14 @@ interface ReminderTab {
         <section class="reminder-filter-grid">
           <label>
             <span>{{ t('master.hotel', 'Hotel') }}</span>
-            <select class="amenity-select" [(ngModel)]="hotelId" (change)="load()">
+            <select class="amenity-select" [(ngModel)]="hotelId" (change)="page = 1; load()">
               <option value="">{{ t('master.selectHotel', 'Select Hotel') }}</option>
               <option *ngFor="let hotel of lookups.hotels" [value]="hotel.id">{{ hotel.name }}</option>
             </select>
           </label>
           <label>
             <span>{{ t('communication.common.channel', 'Channel') }}</span>
-            <select class="amenity-select" [(ngModel)]="channel" (change)="load()">
+            <select class="amenity-select" [(ngModel)]="channel" (change)="page = 1; load()">
               <option value="">{{ t('communication.common.allChannels', 'All Channels') }}</option>
               <option *ngFor="let item of channels" [value]="item">{{ channelLabel(item) }}</option>
             </select>
@@ -137,6 +138,15 @@ interface ReminderTab {
                 </tbody>
               </table>
             </section>
+            <app-amenity-pager
+              [length]="totalCount"
+              [pageIndex]="page - 1"
+              [pageSize]="pageSize"
+              [pageSizeOptions]="[20, 50, 100]"
+              [exportTitle]="t('communication.reminders.scheduleRules', 'Schedule Rules')"
+              [exportFileName]="'notification-reminders'"
+              (page)="changePage($event)"
+            />
           </section>
         }
 
@@ -506,6 +516,8 @@ export class NotificationRemindersPageComponent implements OnInit {
   summaryEmail = '';
   loading = false;
   error = '';
+  page = 1;
+  pageSize = 20;
 
   ngOnInit() {
     this.service.getLookups().subscribe({
@@ -522,6 +534,7 @@ export class NotificationRemindersPageComponent implements OnInit {
 
   selectTab(tab: ReminderTab) {
     this.activeTab = tab;
+    this.page = 1;
     this.syncDraftFromTab();
     this.load();
   }
@@ -534,13 +547,15 @@ export class NotificationRemindersPageComponent implements OnInit {
         hotelId: this.hotelId,
         reminderCode: this.activeTab.code,
         channel: this.channel || undefined,
-        page: 1,
-        pageSize: 50,
+        page: this.page,
+        pageSize: this.pageSize,
       })
       .subscribe({
         next: result => {
           this.rows = result.items;
           this.totalCount = result.totalCount;
+          this.page = result.page;
+          this.pageSize = result.pageSize;
           this.applySelectedSchedule(result.items);
           this.loading = false;
         },
@@ -553,6 +568,12 @@ export class NotificationRemindersPageComponent implements OnInit {
     this.service.listManagerSummarySchedules(this.hotelId).subscribe({
       next: result => (this.summaries = result.items),
     });
+  }
+
+  changePage(event: AmenityPageEvent) {
+    this.page = event.pageIndex + 1;
+    this.pageSize = event.pageSize;
+    this.load();
   }
 
   saveDefault() {

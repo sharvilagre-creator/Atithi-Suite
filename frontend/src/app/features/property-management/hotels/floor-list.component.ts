@@ -9,6 +9,7 @@ import { RoomApiService } from '../../../core/services/room-api.service';
 import { TranslationService } from '../../../core/services/translation.service';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { AmenityEmptyStateComponent } from '../../amenities-master/shared/amenity-empty-state.component';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-master/shared/amenity-pager.component';
 import { AmenityToastComponent, type AmenityToastType } from '../../amenities-master/shared/amenity-toast.component';
 
 interface FloorListRow extends FloorMaster {
@@ -24,7 +25,7 @@ interface FloorDraft extends UpsertFloorRequest {
 @Component({
   selector: 'app-property-floor-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityToastComponent],
+  imports: [CommonModule, FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent],
   styleUrl: './floor-list.component.css',
   template: `
     <section class="amenity-panel floor-list-panel">
@@ -35,7 +36,7 @@ interface FloorDraft extends UpsertFloorRequest {
             type="search"
             [ngModel]="search()"
             [placeholder]="'propertySetup.searchFloors' | t"
-            (ngModelChange)="search.set($event)"
+            (ngModelChange)="search.set($event); resetListPage()"
           />
         </label>
         <label class="amenity-toolbar-field">
@@ -49,7 +50,7 @@ interface FloorDraft extends UpsertFloorRequest {
         </label>
         <label class="amenity-toolbar-field">
           <span>{{ 'roomMaster.buildingWing' | t }}</span>
-          <select [ngModel]="buildingFilter()" (ngModelChange)="buildingFilter.set($event)">
+          <select [ngModel]="buildingFilter()" (ngModelChange)="buildingFilter.set($event); resetListPage()">
             <option [ngValue]="0">{{ 'roomMaster.allBuildings' | t }}</option>
             @for (building of filterBuildings(); track building.id) {
               <option [ngValue]="building.id">{{ building.buildingName }}</option>
@@ -58,7 +59,7 @@ interface FloorDraft extends UpsertFloorRequest {
         </label>
         <label class="amenity-toolbar-field">
           <span>{{ 'common.status' | t }}</span>
-          <select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)">
+          <select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event); resetListPage()">
             <option value="">{{ 'master.allStatus' | t }}</option>
             <option value="Active">{{ 'master.value.active' | t }}</option>
             <option value="Inactive">{{ 'master.value.inactive' | t }}</option>
@@ -97,7 +98,7 @@ interface FloorDraft extends UpsertFloorRequest {
                 </tr>
               </thead>
               <tbody>
-                @for (floor of filteredRows(); track floor.rowKey) {
+                @for (floor of pagedRows(); track floor.rowKey) {
                   <tr>
                     <td>{{ floor.hotelName }}</td>
                     <td>{{ floor.buildingName || '-' }}</td>
@@ -107,14 +108,23 @@ interface FloorDraft extends UpsertFloorRequest {
                     <td>{{ floor.displayOrder }}</td>
                     <td>{{ statusTranslationKey(floor.status) | t }}</td>
                     <td class="amenity-actions">
-                      <button class="amenity-row-action" type="button" (click)="openDialog(floor)">{{ 'common.edit' | t }}</button>
-                      <button class="amenity-row-action warn" type="button" (click)="removeFloor(floor)">{{ 'common.delete' | t }}</button>
+                      <button class="amenity-row-action edit-icon-action" type="button" (click)="openDialog(floor)">{{ 'common.edit' | t }}</button>
+                      <button class="amenity-row-action warn delete-icon-action" type="button" (click)="removeFloor(floor)">{{ 'common.delete' | t }}</button>
                     </td>
                   </tr>
                 }
               </tbody>
             </table>
           </section>
+          <app-amenity-pager
+            [length]="filteredRows().length"
+            [pageIndex]="page() - 1"
+            [pageSize]="pageSize()"
+            [pageSizeOptions]="[20, 50, 100]"
+            [exportTitle]="'Floors'"
+            [exportFileName]="'floors'"
+            (page)="changePage($event)"
+          />
         </section>
       }
 
@@ -213,6 +223,8 @@ export class PropertyFloorListComponent {
   readonly hotelFilter = signal('');
   readonly buildingFilter = signal(0);
   readonly statusFilter = signal('');
+  readonly page = signal(1);
+  readonly pageSize = signal(20);
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
   floorDraft: FloorDraft = this.emptyFloor();
@@ -243,6 +255,11 @@ export class PropertyFloorListComponent {
       const searchable = `${row.hotelName} ${row.hotelCode} ${row.buildingName ?? ''} ${row.floorCode} ${row.floorName}`.toUpperCase();
       return matchesHotel && matchesBuilding && matchesStatus && (!search || searchable.includes(search));
     });
+  });
+
+  readonly pagedRows = computed(() => {
+    const start = (this.page() - 1) * this.pageSize();
+    return this.filteredRows().slice(start, start + this.pageSize());
   });
 
   constructor() {
@@ -309,6 +326,7 @@ export class PropertyFloorListComponent {
   changeHotelFilter(hotelId: string) {
     this.hotelFilter.set(hotelId);
     this.buildingFilter.set(0);
+    this.resetListPage();
   }
 
   changeDraftHotel(hotelId: string) {
@@ -316,6 +334,15 @@ export class PropertyFloorListComponent {
     this.floorDraft.hotelId = hotelId;
     this.floorDraft.buildingId = this.firstBuildingId(hotelId);
     this.floorDraft.displayOrder = this.nextDisplayOrder(hotelId);
+  }
+
+  changePage(event: AmenityPageEvent) {
+    this.page.set(event.pageIndex + 1);
+    this.pageSize.set(event.pageSize);
+  }
+
+  resetListPage() {
+    this.page.set(1);
   }
 
   draftBuildings() {

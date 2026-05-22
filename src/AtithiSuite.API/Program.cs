@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using AtithiSuite.API.Auth;
 using AtithiSuite.API.Filters;
@@ -38,6 +39,8 @@ try
         .ReadFrom.Configuration(ctx.Configuration)
         .ReadFrom.Services(svc)
         .Enrich.FromLogContext()
+        .Enrich.WithProperty("Application", "AtithiSuite.API")
+        .Enrich.WithProperty("Environment", ctx.HostingEnvironment.EnvironmentName)
         .WriteTo.Console()
         .WriteTo.Seq(ctx.Configuration["Seq:ServerUrl"] ?? "http://localhost:5341"));
 
@@ -89,6 +92,12 @@ try
     builder.Services.AddScoped<ICustomerProfileService, CustomerProfileService>();
     builder.Services.AddScoped<ILocalizationService, LocalizationService>();
     builder.Services.AddScoped<IMasterDataTranslationService, MasterDataTranslationService>();
+    builder.Services.AddScoped<IProductionReadinessService, ProductionReadinessService>();
+    builder.Services.AddScoped<IAuditLogService, AuditLogService>();
+    builder.Services.AddScoped<IBackgroundJobAdminService, BackgroundJobAdminService>();
+    builder.Services.AddScoped<ISystemHealthService, SystemHealthService>();
+    builder.Services.AddScoped<IFileAssetService, FileAssetService>();
+    builder.Services.AddScoped<IPaymentWebhookSignatureValidator, PaymentWebhookSignatureValidator>();
 
     builder.Services.AddLocalization(options => options.ResourcesPath = "Resources");
     builder.Services.Configure<RequestLocalizationOptions>(options =>
@@ -213,14 +222,17 @@ try
         options.AddPolicy(NotificationPermissions.RemindersManage, policy => policy.RequireRole("Admin", "Manager"));
         options.AddPolicy(NotificationPermissions.ManualSend, policy => policy.RequireRole("Admin", "Manager", "Staff", "Accounts"));
         options.AddPolicy(NotificationPermissions.ProviderSettingsManage, policy => policy.RequireRole("Admin", "Manager"));
-        options.AddPolicy("customer.self-service", policy => policy.RequireRole("Customer"));
+        options.AddPolicy("customer.self-service", policy => policy
+            .RequireRole("Customer")
+            .AddRequirements(new PermissionRequirement(ProductionPermissions.CustomerApiAccess)));
     });
     builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
     builder.Services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
     builder.Services.AddScoped<IAuthorizationHandler, HotelAccessAuthorizationHandler>();
 
     // ── CORS ──────────────────────────────────────────────────────────────────
-    var allowedOrigins = builder.Configuration.GetSection("AllowedOrigins").Get<string[]>()
+    var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+        ?? builder.Configuration.GetSection("AllowedOrigins").Get<string[]>()
         ?? ["http://localhost:5173"];
 
     builder.Services.AddCors(opts => opts.AddPolicy("VueDev", policy =>
@@ -230,34 +242,95 @@ try
               .AllowCredentials()));
 
     // ── Rate Limiting ─────────────────────────────────────────────────────────
+    var rateLimiting = builder.Configuration.GetSection("RateLimiting");
     builder.Services.AddRateLimiter(opts =>
     {
         opts.AddFixedWindowLimiter("LoginPolicy", o =>
         {
-            o.Window          = TimeSpan.FromMinutes(1);
-            o.PermitLimit     = 5;
+            var settings = rateLimiting.GetSection("LoginPolicy");
+            o.Window          = TimeSpan.FromSeconds(settings.GetValue<int?>("WindowSeconds") ?? 60);
+            o.PermitLimit     = settings.GetValue<int?>("PermitLimit") ?? 5;
             o.QueueLimit      = 0;
             o.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
         });
 
         opts.AddFixedWindowLimiter("SearchPolicy", o =>
         {
-            o.Window          = TimeSpan.FromMinutes(1);
-            o.PermitLimit     = 30;
+            var settings = rateLimiting.GetSection("SearchPolicy");
+            o.Window          = TimeSpan.FromSeconds(settings.GetValue<int?>("WindowSeconds") ?? 60);
+            o.PermitLimit     = settings.GetValue<int?>("PermitLimit") ?? 30;
             o.QueueLimit      = 0;
             o.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
         });
 
         opts.AddFixedWindowLimiter("BookingPolicy", o =>
         {
-            o.Window          = TimeSpan.FromMinutes(1);
-            o.PermitLimit     = 10;
+            var settings = rateLimiting.GetSection("BookingPolicy");
+            o.Window          = TimeSpan.FromSeconds(settings.GetValue<int?>("WindowSeconds") ?? 60);
+            o.PermitLimit     = settings.GetValue<int?>("PermitLimit") ?? 10;
             o.QueueLimit      = 0;
             o.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
         });
 
+        opts.AddFixedWindowLimiter("PublicApiPolicy", o =>
+        {
+            var settings = rateLimiting.GetSection("PublicApiPolicy");
+            o.Window = TimeSpan.FromSeconds(settings.GetValue<int?>("WindowSeconds") ?? 60);
+            o.PermitLimit = settings.GetValue<int?>("PermitLimit") ?? 60;
+            o.QueueLimit = 0;
+            o.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
+        });
+
+        opts.AddFixedWindowLimiter("CustomerApiPolicy", o =>
+        {
+            var settings = rateLimiting.GetSection("CustomerApiPolicy");
+            o.Window = TimeSpan.FromSeconds(settings.GetValue<int?>("WindowSeconds") ?? 60);
+            o.PermitLimit = settings.GetValue<int?>("PermitLimit") ?? 60;
+            o.QueueLimit = 0;
+            o.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
+        });
+
+        opts.AddFixedWindowLimiter("UploadPolicy", o =>
+        {
+            var settings = rateLimiting.GetSection("UploadPolicy");
+            o.Window = TimeSpan.FromSeconds(settings.GetValue<int?>("WindowSeconds") ?? 60);
+            o.PermitLimit = settings.GetValue<int?>("PermitLimit") ?? 20;
+            o.QueueLimit = 0;
+            o.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
+        });
+
+        opts.AddFixedWindowLimiter("WebhookPolicy", o =>
+        {
+            var settings = rateLimiting.GetSection("WebhookPolicy");
+            o.Window = TimeSpan.FromSeconds(settings.GetValue<int?>("WindowSeconds") ?? 60);
+            o.PermitLimit = settings.GetValue<int?>("PermitLimit") ?? 120;
+            o.QueueLimit = 0;
+            o.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
+        });
+
         opts.RejectionStatusCode = 429;
+        opts.OnRejected = async (context, cancellationToken) =>
+        {
+            context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            context.HttpContext.Response.ContentType = "application/json";
+            var response = new AtithiSuite.Application.DTOs.SystemAdministration.ApiErrorResponse
+            {
+                Success = false,
+                Message = "Too many requests.",
+                Errors =
+                [
+                    new AtithiSuite.Application.DTOs.SystemAdministration.ApiErrorDetail
+                    {
+                        Code = AtithiSuite.Application.DTOs.SystemAdministration.ProductionErrorCodes.RateLimited
+                    }
+                ],
+                TraceId = ApiErrorResponseFactory.CurrentTraceId(context.HttpContext)
+            };
+            await context.HttpContext.Response.WriteAsync(JsonSerializer.Serialize(response, new JsonSerializerOptions(JsonSerializerDefaults.Web)), cancellationToken);
+        };
     });
+
+    builder.Services.AddHealthChecks();
 
     // ── Swagger / OpenAPI ─────────────────────────────────────────────────────
     builder.Services.AddEndpointsApiExplorer();
@@ -265,6 +338,8 @@ try
     {
         opts.SwaggerDoc("v1", new() { Title = "Atithi Suite API", Version = "v1" });
         opts.OperationFilter<LocalizationOpenApiOperationFilter>();
+        opts.OperationFilter<StandardErrorOpenApiOperationFilter>();
+        opts.OperationFilter<ProductionReadinessOpenApiOperationFilter>();
 
         // JWT Bearer input in Swagger
         opts.AddSecurityDefinition("Bearer", new Microsoft.OpenApi.Models.OpenApiSecurityScheme
@@ -296,6 +371,7 @@ try
     var app = builder.Build();
 
     app.UseMiddleware<ExceptionMiddleware>();
+    app.UseMiddleware<RequestTelemetryMiddleware>();
     app.UseSerilogRequestLogging();
     app.UseRequestLocalization(app.Services.GetRequiredService<IOptions<RequestLocalizationOptions>>().Value);
     app.Use(async (context, next) =>
@@ -332,6 +408,7 @@ try
     });
     app.UseCors("VueDev");
     app.UseRateLimiter();
+    app.UseMiddleware<StatusCodeEnvelopeMiddleware>();
     app.UseAuthentication();
     app.UseAuthorization();
     app.MapControllers();

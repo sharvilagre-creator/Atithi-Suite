@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Options;
@@ -89,29 +90,57 @@ public sealed class HotelAccessAuthorizationHandler : AuthorizationHandler<Hotel
         var userIdValue = context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? context.User.FindFirstValue("sub");
         if (!Guid.TryParse(userIdValue, out var userId)) return;
 
-        if (!TryResolveHotelId(httpContext, out var hotelId)) return;
+        var hotelId = await TryResolveHotelIdAsync(httpContext);
+        if (hotelId is null) return;
 
-        if (await _repository.HasHotelAccessAsync(userId, hotelId, httpContext.RequestAborted))
+        if (HasHotelAccessClaim(context.User, hotelId.Value) ||
+            await _repository.HasHotelAccessAsync(userId, hotelId.Value, httpContext.RequestAborted))
         {
             context.Succeed(requirement);
         }
     }
 
-    private static bool TryResolveHotelId(HttpContext context, out Guid hotelId)
+    private static async Task<Guid?> TryResolveHotelIdAsync(HttpContext context)
     {
-        hotelId = Guid.Empty;
         if (context.Request.RouteValues.TryGetValue("hotelId", out var routeValue) &&
-            Guid.TryParse(Convert.ToString(routeValue), out hotelId))
+            Guid.TryParse(Convert.ToString(routeValue), out var routeHotelId))
         {
-            return true;
+            return routeHotelId;
         }
 
         if (context.Request.Query.TryGetValue("hotelId", out var queryValue) &&
-            Guid.TryParse(queryValue.ToString(), out hotelId))
+            Guid.TryParse(queryValue.ToString(), out var queryHotelId))
         {
-            return true;
+            return queryHotelId;
         }
 
-        return false;
+        if (context.Request.ContentType?.Contains("application/json", StringComparison.OrdinalIgnoreCase) == true &&
+            context.Request.Body.CanRead)
+        {
+            try
+            {
+                context.Request.EnableBuffering();
+                using var document = await JsonDocument.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted);
+                context.Request.Body.Position = 0;
+                if (document.RootElement.ValueKind == JsonValueKind.Object &&
+                    document.RootElement.TryGetProperty("hotelId", out var hotelProperty) &&
+                    Guid.TryParse(hotelProperty.GetString(), out var bodyHotelId))
+                {
+                    return bodyHotelId;
+                }
+            }
+            catch (JsonException)
+            {
+                context.Request.Body.Position = 0;
+            }
+        }
+
+        return null;
     }
+
+    private static bool HasHotelAccessClaim(ClaimsPrincipal user, Guid hotelId) =>
+        user.Claims
+            .Where(claim => claim.Type is "hotel_id" or "hotel_access" or "hotel")
+            .SelectMany(claim => claim.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Any(value => Guid.TryParse(value, out var claimHotelId) && claimHotelId == hotelId);
 }
