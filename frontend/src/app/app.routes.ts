@@ -239,6 +239,7 @@ export const routes: Routes = [
       },
       {
         path: 'property/guest-customer',
+        canActivate: [permissionGuard('admin.manage')],
         loadChildren: () =>
           import('./features/guest-customer/guest-customer.routes').then(
             m => m.GUEST_CUSTOMER_ROUTES
@@ -246,6 +247,7 @@ export const routes: Routes = [
       },
       {
         path: 'property/source-channels',
+        canActivate: [permissionGuard('admin.manage')],
         loadChildren: () =>
           import('./features/source-channels/source-channels.routes').then(
             m => m.SOURCE_CHANNEL_ROUTES
@@ -253,6 +255,7 @@ export const routes: Routes = [
       },
       {
         path: 'property/billing-promotions',
+        canActivate: [permissionGuard('admin.manage')],
         loadChildren: () =>
           import('./features/billing-promotions/billing-promotions.routes').then(
             m => m.BILLING_PROMOTIONS_ROUTES
@@ -260,6 +263,7 @@ export const routes: Routes = [
       },
       {
         path: 'property/communication',
+        canActivate: [permissionGuard('notification.manage')],
         loadChildren: () =>
           import('./features/communication/communication.routes').then(
             m => m.COMMUNICATION_ROUTES
@@ -267,6 +271,7 @@ export const routes: Routes = [
       },
       {
         path: 'property/theme-master',
+        canActivate: [permissionGuard('admin.manage')],
         loadChildren: () =>
           import('./features/theme-master/theme-master.routes').then(
             m => m.THEME_MASTER_ROUTES
@@ -309,20 +314,30 @@ export const routes: Routes = [
       },
       {
         path: 'dashboards/management',
-        canActivate: [permissionGuard('report.occupancy.view')],
+        canActivate: [permissionGuard(['report.view', 'report.occupancy.view'])],
         loadComponent: loadReportsDashboardPage,
       },
       {
         path: 'dashboards/revenue',
-        canActivate: [permissionGuard('report.revenue.view')],
+        canActivate: [permissionGuard(['report.view', 'report.revenue.view'])],
         loadComponent: loadReportsDashboardPage,
       },
       {
         path: 'dashboards/:dashboardType',
+        canActivate: [permissionGuard(['report.view', 'booking.view', 'housekeeping.task.update', 'maintenance.request.update'])],
         loadComponent: loadReportsDashboardPage,
       },
       {
         path: 'reports/:reportCode',
+        canActivate: [permissionGuard([
+          'report.view',
+          'report.booking.view',
+          'report.occupancy.view',
+          'report.revenue.view',
+          'report.payment.view',
+          'report.tax.view',
+          'report.housekeeping.view',
+        ])],
         loadComponent: () =>
           import('./features/reports-dashboard/report-workbench-page.component').then(
             m => m.ReportWorkbenchPageComponent
@@ -394,7 +409,16 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'system-administration',
+        canActivate: [permissionGuard('admin.manage')],
+        loadChildren: () =>
+          import('./features/system-administration/system-administration.routes').then(
+            m => m.SYSTEM_ADMINISTRATION_ROUTES
+          ),
+      },
+      {
         path: 'amenities-master',
+        canActivate: [permissionGuard('admin.manage')],
         loadChildren: () =>
           import('./features/amenities-master/amenities-master.routes').then(
             m => m.AMENITIES_MASTER_ROUTES
@@ -402,6 +426,7 @@ export const routes: Routes = [
       },
       {
         path: 'property/hotels',
+        canActivate: [permissionGuard('admin.manage')],
         loadChildren: () =>
           import('./features/property-management/property-management.routes').then(
             m => m.PROPERTY_MANAGEMENT_ROUTES
@@ -409,6 +434,7 @@ export const routes: Routes = [
       },
       {
         path: 'property/rooms',
+        canActivate: [permissionGuard('admin.manage')],
         loadChildren: () =>
           import('./features/room-setup/room-setup.routes').then(
             m => m.ROOM_SETUP_ROUTES
@@ -416,6 +442,7 @@ export const routes: Routes = [
       },
       {
         path: 'property/rate-inventory',
+        canActivate: [permissionGuard('admin.manage')],
         loadChildren: () =>
           import('./features/rate-inventory/rate-inventory.routes').then(
             m => m.RATE_INVENTORY_ROUTES
@@ -458,6 +485,7 @@ export const routes: Routes = [
       },
       {
         path: 'billing',
+        canActivate: [permissionGuard(['payment.collect', 'payment.refund', 'booking.view', 'folio.post-charge', 'checkout.perform', 'admin.manage'])],
         loadChildren: () =>
           import('./features/billing-payments/billing-payments.routes').then(
             m => m.BILLING_PAYMENTS_ROUTES
@@ -480,6 +508,7 @@ export const routes: Routes = [
       },
       {
         path: 'availability-search',
+        canActivate: [permissionGuard('booking.view')],
         loadComponent: () =>
           import('./features/availability-search/availability-search-page.component').then(
             m => m.AvailabilitySearchPageComponent
@@ -492,6 +521,7 @@ export const routes: Routes = [
       },
       {
         path: 'front-office-booking-quote-price-calculation',
+        canActivate: [permissionGuard('booking.create')],
         loadComponent: () =>
           import('./features/booking-quote/booking-quote-page.component').then(
             m => m.BookingQuotePageComponent
@@ -499,6 +529,7 @@ export const routes: Routes = [
       },
       {
         path: 'front-office-new-reservation',
+        canActivate: [permissionGuard('booking.create')],
         loadComponent: () =>
           import('./features/new-reservation/new-reservation-page.component').then(
             m => m.NewReservationPageComponent
@@ -506,6 +537,7 @@ export const routes: Routes = [
       },
       {
         path: 'front-office/bookings/new',
+        canActivate: [permissionGuard('booking.create')],
         loadComponent: () =>
           import('./features/new-reservation/new-reservation-page.component').then(
             m => m.NewReservationPageComponent
@@ -513,6 +545,7 @@ export const routes: Routes = [
       },
       {
         path: 'front-office/bookings/planner',
+        canActivate: [permissionGuard('booking.view')],
         loadComponent: () =>
           import('./features/booking-planner/booking-planner-page.component').then(
             m => m.BookingPlannerPageComponent
@@ -525,6 +558,7 @@ export const routes: Routes = [
       },
       {
         path: 'front-office/walk-in',
+        canActivate: [permissionGuard('booking.create')],
         loadComponent: () =>
           import('./features/walk-in-booking/walk-in-booking-page.component').then(
             m => m.WalkInBookingPageComponent
@@ -537,6 +571,7 @@ export const routes: Routes = [
       },
       {
         path: 'front-office/bookings',
+        canActivate: [permissionGuard('booking.view')],
         loadComponent: () =>
           import('./features/booking-operations/booking-list-page.component').then(
             m => m.BookingListPageComponent
@@ -544,6 +579,7 @@ export const routes: Routes = [
       },
       {
         path: 'front-office/cancelled-bookings',
+        canActivate: [permissionGuard('booking.view')],
         loadComponent: () =>
           import('./features/booking-operations/booking-list-page.component').then(
             m => m.BookingListPageComponent
@@ -551,6 +587,7 @@ export const routes: Routes = [
       },
       {
         path: 'front-office/no-show-bookings',
+        canActivate: [permissionGuard('booking.view')],
         loadComponent: () =>
           import('./features/booking-operations/booking-list-page.component').then(
             m => m.BookingListPageComponent
@@ -558,6 +595,7 @@ export const routes: Routes = [
       },
       {
         path: 'front-office/no-show-pending',
+        canActivate: [permissionGuard('booking.no-show')],
         loadComponent: () =>
           import('./features/booking-lifecycle/no-show-pending-page.component').then(
             m => m.NoShowPendingPageComponent
@@ -580,6 +618,7 @@ export const routes: Routes = [
       },
       {
         path: 'front-office/bookings/:bookingId/view',
+        canActivate: [permissionGuard('booking.view')],
         loadComponent: () =>
           import('./features/booking-operations/booking-detail-page.component').then(
             m => m.BookingDetailPageComponent
@@ -587,6 +626,7 @@ export const routes: Routes = [
       },
       {
         path: 'front-office/bookings/:bookingId/edit',
+        canActivate: [permissionGuard('booking.edit')],
         loadComponent: () =>
           import('./features/booking-operations/booking-edit-page.component').then(
             m => m.BookingEditPageComponent
@@ -594,6 +634,7 @@ export const routes: Routes = [
       },
       {
         path: 'front-office/bookings/:bookingId/payment',
+        canActivate: [permissionGuard('payment.collect')],
         loadComponent: () =>
           import('./features/billing-payments/payment-collection-page.component').then(
             m => m.PaymentCollectionPageComponent
@@ -602,6 +643,7 @@ export const routes: Routes = [
       {
         path: 'front-office/bookings/:bookingId/check-in',
         data: { mode: 'check-in' },
+        canActivate: [permissionGuard('checkin.perform')],
         loadComponent: () =>
           import('./features/check-in/check-in-page.component').then(
             m => m.CheckInPageComponent
@@ -610,6 +652,7 @@ export const routes: Routes = [
       {
         path: 'front-office/bookings/:bookingId/checkout',
         data: { mode: 'checkout' },
+        canActivate: [permissionGuard('checkout.perform')],
         loadComponent: () =>
           import('./features/check-in/checkout-page.component').then(
             m => m.CheckoutPageComponent
@@ -617,6 +660,7 @@ export const routes: Routes = [
       },
       {
         path: 'front-office/bookings/:bookingId/cancel',
+        canActivate: [permissionGuard('booking.cancel')],
         loadComponent: () =>
           import('./features/booking-operations/booking-detail-page.component').then(
             m => m.BookingDetailPageComponent
@@ -625,6 +669,7 @@ export const routes: Routes = [
       {
         path: 'front-office/arrivals',
         data: { mode: 'check-in' },
+        canActivate: [permissionGuard('checkin.perform')],
         loadComponent: () =>
           import('./features/check-in/front-office-arrivals-page.component').then(
             m => m.FrontOfficeArrivalsPageComponent
@@ -633,6 +678,7 @@ export const routes: Routes = [
       {
         path: 'front-office/room-assignment',
         data: { mode: 'assignment' },
+        canActivate: [permissionGuard('checkin.perform')],
         loadComponent: () =>
           import('./features/check-in/room-assignment-page.component').then(
             m => m.RoomAssignmentPageComponent
@@ -640,6 +686,7 @@ export const routes: Routes = [
       },
       {
         path: 'front-office/room-move',
+        canActivate: [permissionGuard('checkin.perform')],
         loadComponent: () =>
           import('./features/check-in/room-move-page.component').then(
             m => m.RoomMovePageComponent
@@ -647,6 +694,7 @@ export const routes: Routes = [
       },
       {
         path: 'front-office/departures',
+        canActivate: [permissionGuard('checkout.perform')],
         loadComponent: () =>
           import('./features/check-in/departures-page.component').then(
             m => m.DeparturesPageComponent
@@ -655,6 +703,7 @@ export const routes: Routes = [
       {
         path: 'front-office/check-in',
         data: { mode: 'check-in' },
+        canActivate: [permissionGuard('checkin.perform')],
         loadComponent: () =>
           import('./features/check-in/check-in-page.component').then(
             m => m.CheckInPageComponent
@@ -662,6 +711,7 @@ export const routes: Routes = [
       },
       {
         path: 'front-office/in-house-guests',
+        canActivate: [permissionGuard('booking.view')],
         loadComponent: () =>
           import('./features/check-in/in-house-guests-page.component').then(
             m => m.InHouseGuestsPageComponent
@@ -669,6 +719,7 @@ export const routes: Routes = [
       },
       {
         path: 'front-office/bookings/:bookingId/checkout',
+        canActivate: [permissionGuard('checkout.perform')],
         loadComponent: () =>
           import('./features/check-in/checkout-page.component').then(
             m => m.CheckoutPageComponent
@@ -692,6 +743,7 @@ export const routes: Routes = [
       },
       {
         path: 'housekeeping-maintenance/dashboard',
+        canActivate: [permissionGuard('housekeeping.task.update')],
         loadComponent: () =>
           import('./features/housekeeping-maintenance/housekeeping-dashboard-page.component').then(
             m => m.HousekeepingDashboardPageComponent
@@ -699,6 +751,7 @@ export const routes: Routes = [
       },
       {
         path: 'housekeeping-maintenance/tasks',
+        canActivate: [permissionGuard('housekeeping.task.update')],
         loadComponent: () =>
           import('./features/housekeeping-maintenance/room-cleaning-tasks-page.component').then(
             m => m.RoomCleaningTasksPageComponent
@@ -706,6 +759,7 @@ export const routes: Routes = [
       },
       {
         path: 'housekeeping-maintenance/room-status-board',
+        canActivate: [permissionGuard('housekeeping.task.update')],
         loadComponent: () =>
           import('./features/housekeeping-maintenance/room-status-board-page.component').then(
             m => m.RoomStatusBoardPageComponent
@@ -713,6 +767,7 @@ export const routes: Routes = [
       },
       {
         path: 'housekeeping-maintenance/maintenance-requests',
+        canActivate: [permissionGuard('maintenance.request.update')],
         loadComponent: () =>
           import('./features/housekeeping-maintenance/maintenance-requests-page.component').then(
             m => m.MaintenanceRequestsPageComponent
@@ -720,6 +775,7 @@ export const routes: Routes = [
       },
       {
         path: 'housekeeping-maintenance/out-of-service',
+        canActivate: [permissionGuard('maintenance.request.update')],
         loadComponent: () =>
           import('./features/housekeeping-maintenance/out-of-service-page.component').then(
             m => m.OutOfServicePageComponent
@@ -727,6 +783,7 @@ export const routes: Routes = [
       },
       {
         path: 'housekeeping-maintenance/status-history',
+        canActivate: [permissionGuard('housekeeping.task.update')],
         loadComponent: () =>
           import('./features/housekeeping-maintenance/room-status-history-page.component').then(
             m => m.RoomStatusHistoryPageComponent

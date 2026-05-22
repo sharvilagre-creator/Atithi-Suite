@@ -15,7 +15,8 @@ public class AvailabilitySearchAuthorizationTests : IClassFixture<AtithiSuiteApi
     public async Task Search_ForCustomerRole_ReturnsForbidden()
     {
         await _factory.ResetDatabaseAsync(AvailabilitySearchTestData.SeedAvailableStay);
-        var client = _factory.CreateAuthorizedClient("Customer");
+        var client = _factory.CreateAuthorizedClient("Customer")
+            .WithHotelAccess(AvailabilitySearchTestData.HotelId);
 
         var response = await client.PostAsJsonAsync("/api/v1/availability/search", new
         {

@@ -87,8 +87,8 @@ import { SourceChannelUnsavedChangesService } from './source-channel-unsaved-cha
                   <td>{{ row.paymentTermsDays ?? '-' }}</td>
                   <td>{{ displayValue(row.status) }}</td>
                   <td class="amenity-actions">
-                    <button class="amenity-row-action" type="button" (click)="edit(row)">{{ t('common.edit', 'Edit') }}</button>
-                    <button class="amenity-row-action warn" type="button" (click)="remove(row)">{{ t('common.delete', 'Delete') }}</button>
+                    <button class="amenity-row-action edit-icon-action" type="button" (click)="edit(row)">{{ t('common.edit', 'Edit') }}</button>
+                    <button class="amenity-row-action warn delete-icon-action" type="button" (click)="remove(row)">{{ t('common.delete', 'Delete') }}</button>
                   </td>
                 </tr>
               </tbody>

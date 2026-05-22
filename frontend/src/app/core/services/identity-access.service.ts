@@ -39,8 +39,8 @@ export class IdentityAccessService {
     return this.http.put<void>(`${this.baseUrl}/users/${userId}`, request);
   }
 
-  lockUser(userId: string) {
-    return this.http.post<void>(`${this.baseUrl}/users/${userId}/lock`, {});
+  lockUser(userId: string, reason?: string) {
+    return this.http.post<void>(`${this.baseUrl}/users/${userId}/lock`, { reason });
   }
 
   unlockUser(userId: string) {

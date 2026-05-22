@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.Customer;
 using AtithiSuite.Application.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -22,7 +23,7 @@ public sealed class CustomerDocumentsController : ControllerBase
     }
 
     [HttpGet("bookings/{bookingId:guid}/voucher")]
-    [EnableRateLimiting("SearchPolicy")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
     [ProducesResponseType(typeof(CustomerDocumentDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Voucher(Guid bookingId, CancellationToken cancellationToken)
@@ -38,13 +39,13 @@ public sealed class CustomerDocumentsController : ControllerBase
     }
 
     [HttpGet("bookings/{bookingId:guid}/invoices")]
-    [EnableRateLimiting("SearchPolicy")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
     [ProducesResponseType(typeof(IReadOnlyList<CustomerInvoiceDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Invoices(Guid bookingId, CancellationToken cancellationToken) =>
         Ok(await _service.GetInvoicesAsync(bookingId, CurrentUserId(), cancellationToken));
 
     [HttpGet("invoices/{invoiceId:guid}")]
-    [EnableRateLimiting("SearchPolicy")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
     [ProducesResponseType(typeof(CustomerInvoiceDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Invoice(Guid invoiceId, CancellationToken cancellationToken)
@@ -60,7 +61,7 @@ public sealed class CustomerDocumentsController : ControllerBase
     }
 
     [HttpGet("invoices/{invoiceId:guid}/download")]
-    [EnableRateLimiting("SearchPolicy")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
     [ProducesResponseType(typeof(CustomerInvoiceDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> InvoiceDownload(Guid invoiceId, CancellationToken cancellationToken)
@@ -76,7 +77,7 @@ public sealed class CustomerDocumentsController : ControllerBase
     }
 
     [HttpGet("payments/{paymentId:guid}/receipt")]
-    [EnableRateLimiting("SearchPolicy")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
     [ProducesResponseType(typeof(CustomerReceiptDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Receipt(Guid paymentId, CancellationToken cancellationToken)
@@ -92,7 +93,7 @@ public sealed class CustomerDocumentsController : ControllerBase
     }
 
     [HttpGet("payments/{paymentId:guid}/receipt/download")]
-    [EnableRateLimiting("SearchPolicy")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
     [ProducesResponseType(typeof(CustomerReceiptDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ReceiptDownload(Guid paymentId, CancellationToken cancellationToken)
@@ -108,7 +109,7 @@ public sealed class CustomerDocumentsController : ControllerBase
     }
 
     [HttpPost("bookings/{bookingId:guid}/id-proof")]
-    [EnableRateLimiting("BookingPolicy")]
+    [EnableRateLimiting(ProductionRatePolicies.Upload)]
     [RequestSizeLimit(5 * 1024 * 1024)]
     [ProducesResponseType(typeof(CustomerIdProofUploadResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
@@ -134,7 +135,8 @@ public sealed class CustomerDocumentsController : ControllerBase
                 FileName = file?.FileName,
                 ContentType = file?.ContentType,
                 FileSizeInBytes = file?.Length ?? 0,
-                MaxFileSizeBytes = maxBytes
+                MaxFileSizeBytes = maxBytes,
+                FileSignatureMatchesContentType = await FileSignatureMatchesContentTypeAsync(file, cancellationToken)
             }, CurrentUserId(), cancellationToken);
             return Ok(response);
         }
@@ -158,5 +160,25 @@ public sealed class CustomerDocumentsController : ControllerBase
     {
         var value = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
         return Guid.TryParse(value, out var userId) ? userId : Guid.Empty;
+    }
+
+    private static async Task<bool> FileSignatureMatchesContentTypeAsync(IFormFile? file, CancellationToken cancellationToken)
+    {
+        if (file is null || file.Length == 0 || string.IsNullOrWhiteSpace(file.ContentType))
+        {
+            return true;
+        }
+
+        var buffer = new byte[Math.Min(file.ContentType.Equals("application/pdf", StringComparison.OrdinalIgnoreCase) ? 4 : 8, (int)Math.Min(file.Length, 8))];
+        await using var stream = file.OpenReadStream();
+        var read = await stream.ReadAsync(buffer, cancellationToken);
+
+        return file.ContentType.ToLowerInvariant() switch
+        {
+            "application/pdf" => read >= 4 && buffer[0] == 0x25 && buffer[1] == 0x50 && buffer[2] == 0x44 && buffer[3] == 0x46,
+            "image/jpeg" => read >= 3 && buffer[0] == 0xFF && buffer[1] == 0xD8 && buffer[2] == 0xFF,
+            "image/png" => read >= 8 && buffer[0] == 0x89 && buffer[1] == 0x50 && buffer[2] == 0x4E && buffer[3] == 0x47 && buffer[4] == 0x0D && buffer[5] == 0x0A && buffer[6] == 0x1A && buffer[7] == 0x0A,
+            _ => false
+        };
     }
 }

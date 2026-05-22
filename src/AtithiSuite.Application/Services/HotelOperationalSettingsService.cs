@@ -42,8 +42,13 @@ public interface IHotelOperationalSettingsService
 public sealed class HotelOperationalSettingsService : IHotelOperationalSettingsService
 {
     private readonly IHotelPropertyManagementRepository _repo;
+    private readonly IAuditLogService? _auditLogService;
 
-    public HotelOperationalSettingsService(IHotelPropertyManagementRepository repo) => _repo = repo;
+    public HotelOperationalSettingsService(IHotelPropertyManagementRepository repo, IAuditLogService? auditLogService = null)
+    {
+        _repo = repo;
+        _auditLogService = auditLogService;
+    }
 
     public async Task<HotelPropertyPagedResult<HotelOperationalSettingsDto>> GetSettingsAsync(
         HotelOperationalSettingsListQuery query,
@@ -142,6 +147,7 @@ public sealed class HotelOperationalSettingsService : IHotelOperationalSettingsS
 
         await _repo.AddOperationalSettingsAsync(setting, cancellationToken);
         await _repo.SaveChangesAsync(cancellationToken);
+        await AuditLogWriter.WriteAsync(_auditLogService, "HotelOperationalSettings", AuditLogWriter.Create, currentUserId, setting.HotelId, setting.Id, newValue: ToDto(setting), cancellationToken: cancellationToken);
 
         return ToDto(setting);
     }
@@ -159,6 +165,7 @@ public sealed class HotelOperationalSettingsService : IHotelOperationalSettingsS
 
         var targetHotel = await FindManageableHotelAsync(request.HotelId, currentUserId, canManageAll, cancellationToken);
         if (targetHotel is null) return null;
+        var before = ToDto(setting);
 
         if (request.HotelId != setting.HotelId)
         {
@@ -189,6 +196,7 @@ public sealed class HotelOperationalSettingsService : IHotelOperationalSettingsS
         setting.ModifiedOnUtc = DateTime.UtcNow;
 
         await _repo.SaveChangesAsync(cancellationToken);
+        await AuditLogWriter.WriteAsync(_auditLogService, "HotelOperationalSettings", AuditLogWriter.Update, currentUserId, setting.HotelId, setting.Id, before, ToDto(setting), cancellationToken);
         return ToDto(setting);
     }
 
@@ -201,11 +209,13 @@ public sealed class HotelOperationalSettingsService : IHotelOperationalSettingsS
         var setting = await ScopedSettings(currentUserId, canManageAll)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (setting is null) return false;
+        var before = ToDto(setting);
 
         setting.Status = "Inactive";
         setting.ModifiedBy = currentUserId;
         setting.ModifiedOnUtc = DateTime.UtcNow;
         await _repo.SaveChangesAsync(cancellationToken);
+        await AuditLogWriter.WriteAsync(_auditLogService, "HotelOperationalSettings", AuditLogWriter.StatusChange, currentUserId, setting.HotelId, setting.Id, before, ToDto(setting), cancellationToken);
         return true;
     }
 

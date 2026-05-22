@@ -52,7 +52,7 @@ import type { RateInventoryLookup } from '../../core/models/rate-inventory.model
                   <td>{{ yesNo(type.requiresQuantity) }}</td>
                   <td>{{ statusLabel(type.status) }}</td>
                   <td class="amenity-actions">
-                    <button class="amenity-row-action" type="button" (click)="edit(type)">{{ t('common.edit', 'Edit') }}</button>
+                    <button class="amenity-row-action edit-icon-action" type="button" (click)="edit(type)">{{ t('common.edit', 'Edit') }}</button>
                   </td>
                 </tr>
               </tbody>

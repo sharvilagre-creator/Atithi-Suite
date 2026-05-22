@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.Room;
 using AtithiSuite.Application.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -18,6 +19,7 @@ public class RoomsController : ControllerBase
         Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
     [Authorize(Roles = "Owner")]
+    [RequirePermission(ProductionPermissions.AdminManage)]
     [HttpPost("types")]
     public async Task<IActionResult> CreateRoomType([FromBody] CreateRoomTypeRequest request)
     {
@@ -26,6 +28,7 @@ public class RoomsController : ControllerBase
     }
 
     [Authorize(Roles = "Owner")]
+    [RequirePermission(ProductionPermissions.AdminManage)]
     [HttpPost]
     public async Task<IActionResult> CreateRoom([FromBody] CreateRoomRequest request)
     {
@@ -34,6 +37,7 @@ public class RoomsController : ControllerBase
     }
 
     [Authorize(Roles = "Owner")]
+    [RequirePermission(ProductionPermissions.AdminManage)]
     [HttpPut("{roomId:guid}/availability")]
     public async Task<IActionResult> BlockDates(Guid roomId, [FromBody] BlockDatesRequest request)
     {

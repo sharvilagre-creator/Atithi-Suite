@@ -42,11 +42,15 @@ public sealed class BookingPaymentService : IBookingPaymentService
 
     private readonly IBookingPaymentRepository _repository;
     private readonly ILogger<BookingPaymentService> _logger;
+    private readonly IAuditLogService? _auditLogService;
+    private readonly IFileAssetService? _fileAssets;
 
-    public BookingPaymentService(IBookingPaymentRepository repository, ILogger<BookingPaymentService> logger)
+    public BookingPaymentService(IBookingPaymentRepository repository, ILogger<BookingPaymentService> logger, IAuditLogService? auditLogService = null, IFileAssetService? fileAssets = null)
     {
         _repository = repository;
         _logger = logger;
+        _auditLogService = auditLogService;
+        _fileAssets = fileAssets;
     }
 
     public async Task<PaymentSummaryResponse> GetPaymentSummaryAsync(Guid bookingId, Guid actorId, CancellationToken cancellationToken = default)
@@ -99,13 +103,31 @@ public sealed class BookingPaymentService : IBookingPaymentService
             TransactionReference = NormalizeOptional(request.TransactionReference),
             GatewayTransactionId = NormalizeOptional(request.GatewayTransactionId),
             PaidOnUtc = request.PaidOnUtc ?? DateTime.UtcNow,
-            Remarks = NormalizeOptional(request.Remarks)
+            Remarks = NormalizeOptional(request.Remarks),
+            IdempotencyKey = NormalizeOptional(request.IdempotencyKey)
         }, cancellationToken);
 
         if (result is null) throw new BookingPaymentNotFoundException("Booking was not found.");
         if (result.Conflict) throw new BookingPaymentConflictException(result.Message ?? "Booking was updated by another user.");
 
         _logger.LogInformation("Payment collected for booking {BookingId} by {ActorId}", bookingId, actorId);
+        await AuditLogWriter.WriteAsync(_auditLogService, "BookingPayment", AuditLogWriter.Payment, actorId, summary.HotelId, result.PaymentId, oldValue: new
+        {
+            summary.BookingId,
+            summary.PaymentStatus,
+            summary.PaidAmount,
+            summary.BalanceAmount
+        }, newValue: new
+        {
+            result.PaymentId,
+            result.ReceiptNumber,
+            request.PaymentType,
+            request.PaymentAmount,
+            result.PaidAmount,
+            result.BalanceAmount,
+            result.PaymentStatus
+        }, cancellationToken: cancellationToken);
+
         return new BookingPaymentApiResponse<CollectPaymentResponse>
         {
             Success = true,
@@ -118,7 +140,11 @@ public sealed class BookingPaymentService : IBookingPaymentService
     {
         if (paymentId == Guid.Empty) throw new BookingPaymentValidationException("Payment id is required.", Error("paymentId", "Payment id is required."));
         var record = await _repository.GetReceiptAsync(paymentId, cancellationToken);
-        return record is null ? throw new BookingPaymentNotFoundException("Payment was not found.") : MapReceipt(record);
+        if (record is null) throw new BookingPaymentNotFoundException("Payment was not found.");
+
+        var receipt = MapReceipt(record);
+        receipt.DownloadUrl = _fileAssets?.BuildSecureDownloadUrl(paymentId, "Receipt");
+        return receipt;
     }
 
     public async Task<BookingPaymentDueListResponse> GetBookingsDueAsync(Guid hotelId, BookingPaymentDueFilter filter, Guid actorId, CancellationToken cancellationToken = default)
@@ -170,6 +196,7 @@ public sealed class BookingPaymentService : IBookingPaymentService
         var errors = new Dictionary<string, string[]>();
         var paymentMode = Normalize(request.PaymentMode);
         var currencyCode = Normalize(request.CurrencyCode);
+        var remarks = NormalizeOptional(request.Remarks);
 
         if (request.RefundMethodId <= 0) errors["refundMethodId"] = ["Refund method is required."];
         if (string.IsNullOrWhiteSpace(paymentMode) || !PaymentModes.Contains(paymentMode)) errors["paymentMode"] = ["Payment mode is not supported."];
@@ -178,6 +205,7 @@ public sealed class BookingPaymentService : IBookingPaymentService
         if (summary.RefundDueAmount <= 0) errors["refundDueAmount"] = ["Booking has no refund due."];
         if (!string.Equals(currencyCode, summary.CurrencyCode, StringComparison.OrdinalIgnoreCase)) errors["currencyCode"] = ["Currency must match booking currency."];
         if (RequiresTransactionReference(paymentMode) && string.IsNullOrWhiteSpace(request.TransactionReference)) errors["transactionReference"] = ["Transaction reference is required for this refund mode."];
+        if (remarks is null) errors["remarks"] = ["Refund reason is required."];
 
         var rowVersion = DecodeRowVersion(request.BookingRowVersion, "bookingRowVersion", errors, required: !string.IsNullOrWhiteSpace(summary.RowVersion));
         if (errors.Count > 0) throw new BookingPaymentValidationException("Refund request is invalid.", errors);
@@ -193,13 +221,29 @@ public sealed class BookingPaymentService : IBookingPaymentService
             CurrencyCode = currencyCode,
             TransactionReference = NormalizeOptional(request.TransactionReference),
             GatewayTransactionId = NormalizeOptional(request.GatewayTransactionId),
-            Remarks = NormalizeOptional(request.Remarks)
+            Remarks = remarks,
+            IdempotencyKey = NormalizeOptional(request.IdempotencyKey)
         }, cancellationToken);
 
         if (result is null) throw new BookingPaymentNotFoundException("Booking was not found.");
         if (result.Conflict) throw new BookingPaymentConflictException(result.Message ?? "Booking was updated by another user.");
 
         _logger.LogInformation("Refund processed for booking {BookingId} by {ActorId}", bookingId, actorId);
+        await AuditLogWriter.WriteAsync(_auditLogService, "BookingPayment", AuditLogWriter.Refund, actorId, summary.HotelId, result.PaymentId, oldValue: new
+        {
+            summary.BookingId,
+            summary.PaymentStatus,
+            summary.RefundDueAmount
+        }, newValue: new
+        {
+            result.PaymentId,
+            result.RefundReceiptNumber,
+            request.RefundAmount,
+            result.RefundDueAmount,
+            result.PaymentStatus,
+            Reason = remarks
+        }, cancellationToken: cancellationToken);
+
         return new BookingPaymentApiResponse<ProcessRefundResponse>
         {
             Success = true,
@@ -242,18 +286,19 @@ public sealed class BookingPaymentService : IBookingPaymentService
         return new PaymentHistoryResponse { HotelId = hotelId, Items = result.Items.Select(Map).ToList(), TotalCount = result.TotalCount };
     }
 
-    public Task<BookingPaymentApiResponse<object>> SendReceiptAsync(Guid paymentId, SendReceiptRequest request, Guid actorId, CancellationToken cancellationToken = default)
+    public async Task<BookingPaymentApiResponse<object>> SendReceiptAsync(Guid paymentId, SendReceiptRequest request, Guid actorId, CancellationToken cancellationToken = default)
     {
         if (paymentId == Guid.Empty) throw new BookingPaymentValidationException("Payment id is required.", Error("paymentId", "Payment id is required."));
         if (string.IsNullOrWhiteSpace(request.Channel)) throw new BookingPaymentValidationException("Receipt channel is required.", Error("channel", "Receipt channel is required."));
         if (string.IsNullOrWhiteSpace(request.Recipient)) throw new BookingPaymentValidationException("Recipient is required.", Error("recipient", "Recipient is required."));
 
-        return Task.FromResult(new BookingPaymentApiResponse<object>
+        await AuditLogWriter.WriteAsync(_auditLogService, "BookingPayment", AuditLogWriter.Print, actorId, entityId: paymentId, newValue: new { paymentId, request.Channel, request.Recipient }, cancellationToken: cancellationToken);
+        return new BookingPaymentApiResponse<object>
         {
             Success = true,
             Message = "Receipt send request accepted.",
             Data = new { paymentId, request.Channel, request.Recipient }
-        });
+        };
     }
 
     public static bool RequiresTransactionReference(string? paymentMode) =>

@@ -29,6 +29,12 @@ public sealed class SecurityUserDto
     public string UserType { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
     public DateTime? LastLoginOnUtc { get; set; }
+    public bool IsMfaEnabled { get; set; }
+    public int AccessFailedCount { get; set; }
+    public DateTime? PasswordChangedOnUtc { get; set; }
+    public DateTime CreatedOnUtc { get; set; }
+    public DateTime? LastActivityOnUtc { get; set; }
+    public DateTime? LockoutEndUtc { get; set; }
     public string? Roles { get; set; }
     public string? PrimaryHotel { get; set; }
     public string? Department { get; set; }
@@ -214,6 +220,11 @@ public sealed class ChangePasswordRequest
 public sealed class AdminResetPasswordRequest
 {
     public string TemporaryPassword { get; set; } = string.Empty;
+}
+
+public sealed class UserLockRequest
+{
+    public string? Reason { get; set; }
 }
 
 public sealed class CustomerAccountDto

@@ -30,10 +30,18 @@ public class NewReservationDailyRateInventoryTests
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null)
         {
-            var candidate = Path.Combine(directory.FullName, "database", "[sp_CreateBooking].sql");
-            if (File.Exists(candidate))
+            var candidates = new[]
             {
-                return File.ReadAllTextAsync(candidate);
+                Path.Combine(directory.FullName, "database", "[sp_CreateBooking].sql"),
+                Path.Combine(directory.FullName, "src", "AtithiSuite.Infrastructure", "Persistence", "Sql", "Booking", "sp_CreateBooking.sql")
+            };
+
+            foreach (var candidate in candidates)
+            {
+                if (File.Exists(candidate))
+                {
+                    return File.ReadAllTextAsync(candidate);
+                }
             }
 
             directory = directory.Parent;

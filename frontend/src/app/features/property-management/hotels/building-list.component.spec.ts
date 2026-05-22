@@ -1,12 +1,30 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
-import { createDefaultHotelWizardRequest } from '../../../core/models/hotel-property.model';
 import { HotelPropertyService } from '../../../core/services/hotel-property.service';
+import { RoomApiService } from '../../../core/services/room-api.service';
+import { TranslationService } from '../../../core/services/translation.service';
 import { BuildingListComponent } from './building-list.component';
+
+class FakeTranslationService {
+  translate(key: string) {
+    return key;
+  }
+
+  translateOrDefault(_key: string | undefined, defaultValue: string, params?: Record<string, string | number>) {
+    if (!params) return defaultValue;
+    return Object.entries(params).reduce(
+      (message, [name, replacement]) => message.replaceAll(`{${name}}`, String(replacement)),
+      defaultValue
+    );
+  }
+}
 
 describe('BuildingListComponent', () => {
   let fixture: ComponentFixture<BuildingListComponent>;
-  let updateHotel: ReturnType<typeof vi.fn>;
+  let listBuildings: ReturnType<typeof vi.fn>;
+  let createBuilding: ReturnType<typeof vi.fn>;
+  let updateBuilding: ReturnType<typeof vi.fn>;
+  let deleteBuilding: ReturnType<typeof vi.fn>;
 
   const hotel = {
     hotelId: 'hotel-1',
@@ -24,18 +42,10 @@ describe('BuildingListComponent', () => {
   };
 
   beforeEach(async () => {
-    const draft = createDefaultHotelWizardRequest();
-    draft.saveMode = 'Activate';
-    draft.hotel.hotelCode = hotel.hotelCode;
-    draft.hotel.hotelName = hotel.hotelName;
-    draft.hotel.defaultCurrencyCode = 'INR';
-    draft.hotel.timeZoneCode = 'Asia/Kolkata';
-    draft.hotel.defaultLanguageCode = 'en-IN';
-    draft.hotel.status = 'Active';
-    draft.address.country = 'India';
-    draft.buildings = [
+    const buildings = [
       {
         id: 7,
+        hotelId: hotel.hotelId,
         buildingCode: 'MAIN',
         buildingName: 'Main Tower',
         description: 'Primary block',
@@ -44,9 +54,10 @@ describe('BuildingListComponent', () => {
       },
     ];
 
-    updateHotel = vi.fn(() =>
-      of({ hotelId: hotel.hotelId, hotelCode: hotel.hotelCode, status: 'Active', recommendedNextStep: { label: '', route: '' } })
-    );
+    listBuildings = vi.fn(() => of(buildings));
+    createBuilding = vi.fn(() => of({ ...buildings[0], id: 8, buildingCode: 'ANNEX', buildingName: 'Annex Block' }));
+    updateBuilding = vi.fn(() => of(undefined));
+    deleteBuilding = vi.fn(() => of(undefined));
 
     await TestBed.configureTestingModule({
       imports: [BuildingListComponent],
@@ -55,10 +66,18 @@ describe('BuildingListComponent', () => {
           provide: HotelPropertyService,
           useValue: {
             listHotels: () => of({ items: [hotel], totalCount: 1, page: 1, pageSize: 100, size: 100 }),
-            getHotel: () => of(draft),
-            updateHotel,
           },
         },
+        {
+          provide: RoomApiService,
+          useValue: {
+            listBuildings,
+            createBuilding,
+            updateBuilding,
+            deleteBuilding,
+          },
+        },
+        { provide: TranslationService, useClass: FakeTranslationService },
       ],
     }).compileComponents();
 
@@ -83,17 +102,17 @@ describe('BuildingListComponent', () => {
 
     component.openDialog();
     expect(component.dialogOpen()).toBe(true);
-    expect(component.editingBuildingKey).toBeNull();
+    expect(component.editingBuilding).toBeNull();
 
     component.closeDialog();
     component.openDialog(component.filteredRows()[0]);
     expect(component.dialogOpen()).toBe(true);
-    expect(component.editingBuildingKey).toEqual(
+    expect(component.editingBuilding).toEqual(
       expect.objectContaining({ hotelId: hotel.hotelId, id: 7, buildingCode: 'MAIN' })
     );
   });
 
-  it('adds a building through the selected hotel aggregate', () => {
+  it('adds a building through the room setup API', () => {
     const component = fixture.componentInstance;
     component.buildingDraft = {
       hotelId: hotel.hotelId,
@@ -105,27 +124,18 @@ describe('BuildingListComponent', () => {
 
     component.saveBuilding();
 
-    expect(updateHotel).toHaveBeenCalledWith(
+    expect(createBuilding).toHaveBeenCalledWith(
       hotel.hotelId,
-      expect.objectContaining({
-        buildings: expect.arrayContaining([
-          expect.objectContaining({ buildingCode: 'ANNEX', buildingName: 'Annex Block' }),
-        ]),
-      })
+      expect.objectContaining({ buildingCode: 'ANNEX', buildingName: 'Annex Block' })
     );
   });
 
-  it('deletes a building through the selected hotel aggregate', () => {
+  it('deletes a building through the room setup API', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     const component = fixture.componentInstance;
 
     component.removeBuilding(component.filteredRows()[0]);
 
-    expect(updateHotel).toHaveBeenCalledWith(
-      hotel.hotelId,
-      expect.objectContaining({
-        buildings: [],
-      })
-    );
+    expect(deleteBuilding).toHaveBeenCalledWith(hotel.hotelId, 7);
   });
 });

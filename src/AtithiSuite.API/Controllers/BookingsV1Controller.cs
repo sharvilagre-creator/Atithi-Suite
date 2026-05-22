@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.Booking;
 using AtithiSuite.Application.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -33,6 +34,8 @@ public sealed class BookingsV1Controller : ControllerBase
     }
 
     [HttpGet("/api/v1/hotels/{hotelId:guid}/bookings")]
+    [RequirePermission(ProductionPermissions.BookingView)]
+    [RequireHotelAccess]
     [EnableRateLimiting("SearchPolicy")]
     [ProducesResponseType(typeof(BookingOperationsPagedResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status400BadRequest)]
@@ -51,6 +54,7 @@ public sealed class BookingsV1Controller : ControllerBase
     }
 
     [HttpGet("{bookingId:guid}")]
+    [RequirePermission(ProductionPermissions.BookingView)]
     [EnableRateLimiting("SearchPolicy")]
     [ProducesResponseType(typeof(BookingOperationsDetailResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status400BadRequest)]
@@ -74,6 +78,7 @@ public sealed class BookingsV1Controller : ControllerBase
     }
 
     [HttpPut("{bookingId:guid}/basic")]
+    [RequirePermission(ProductionPermissions.BookingEdit)]
     [EnableRateLimiting("BookingPolicy")]
     [ProducesResponseType(typeof(BookingOperationsDetailResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status400BadRequest)]
@@ -102,6 +107,7 @@ public sealed class BookingsV1Controller : ControllerBase
     }
 
     [HttpPut("{bookingId:guid}/customer")]
+    [RequirePermission(ProductionPermissions.BookingEdit)]
     [EnableRateLimiting("BookingPolicy")]
     [ProducesResponseType(typeof(BookingOperationsDetailResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status400BadRequest)]
@@ -130,6 +136,7 @@ public sealed class BookingsV1Controller : ControllerBase
     }
 
     [HttpPut("{bookingId:guid}/guests")]
+    [RequirePermission(ProductionPermissions.BookingEdit)]
     [EnableRateLimiting("BookingPolicy")]
     [ProducesResponseType(typeof(BookingOperationsDetailResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status400BadRequest)]
@@ -158,6 +165,7 @@ public sealed class BookingsV1Controller : ControllerBase
     }
 
     [HttpPost("{bookingId:guid}/modification-quote")]
+    [RequirePermission(ProductionPermissions.BookingEdit)]
     [EnableRateLimiting("BookingPolicy")]
     [ProducesResponseType(typeof(BookingModificationQuoteResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status400BadRequest)]
@@ -186,6 +194,7 @@ public sealed class BookingsV1Controller : ControllerBase
     }
 
     [HttpPost("{bookingId:guid}/cancellation-quote")]
+    [RequirePermission(ProductionPermissions.BookingCancel)]
     [EnableRateLimiting("BookingPolicy")]
     [ProducesResponseType(typeof(CancellationQuoteResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status400BadRequest)]
@@ -207,6 +216,7 @@ public sealed class BookingsV1Controller : ControllerBase
     }
 
     [HttpPost("{bookingId:guid}/cancel")]
+    [RequirePermission(ProductionPermissions.BookingCancel)]
     [EnableRateLimiting("BookingPolicy")]
     [ProducesResponseType(typeof(CancelBookingResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status400BadRequest)]
@@ -233,6 +243,8 @@ public sealed class BookingsV1Controller : ControllerBase
     }
 
     [HttpGet("/api/v1/hotels/{hotelId:guid}/bookings/no-show-candidates")]
+    [RequirePermission(ProductionPermissions.BookingNoShow)]
+    [RequireHotelAccess]
     [EnableRateLimiting("SearchPolicy")]
     [ProducesResponseType(typeof(NoShowCandidatesResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status400BadRequest)]
@@ -253,6 +265,7 @@ public sealed class BookingsV1Controller : ControllerBase
     }
 
     [HttpPost("{bookingId:guid}/no-show-quote")]
+    [RequirePermission(ProductionPermissions.BookingNoShow)]
     [EnableRateLimiting("BookingPolicy")]
     [ProducesResponseType(typeof(NoShowQuoteResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status400BadRequest)]
@@ -274,6 +287,7 @@ public sealed class BookingsV1Controller : ControllerBase
     }
 
     [HttpPost("{bookingId:guid}/mark-no-show")]
+    [RequirePermission(ProductionPermissions.BookingNoShow)]
     [EnableRateLimiting("BookingPolicy")]
     [ProducesResponseType(typeof(MarkNoShowResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(BookingOperationsErrorResponse), StatusCodes.Status400BadRequest)]
@@ -300,6 +314,7 @@ public sealed class BookingsV1Controller : ControllerBase
     }
 
     [HttpGet("{bookingId:guid}/payment-summary")]
+    [RequirePermission(ProductionPermissions.PaymentCollect)]
     [EnableRateLimiting("SearchPolicy")]
     [ProducesResponseType(typeof(PaymentSummaryResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(BookingPaymentErrorResponse), StatusCodes.Status400BadRequest)]
@@ -321,6 +336,7 @@ public sealed class BookingsV1Controller : ControllerBase
     }
 
     [HttpGet("{bookingId:guid}/payments")]
+    [RequirePermission(ProductionPermissions.PaymentCollect)]
     [EnableRateLimiting("SearchPolicy")]
     [ProducesResponseType(typeof(BookingPaymentsResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(BookingPaymentErrorResponse), StatusCodes.Status400BadRequest)]
@@ -337,6 +353,7 @@ public sealed class BookingsV1Controller : ControllerBase
     }
 
     [HttpPost("{bookingId:guid}/payments")]
+    [RequirePermission(ProductionPermissions.PaymentCollect)]
     [EnableRateLimiting("BookingPolicy")]
     [ProducesResponseType(typeof(BookingPaymentApiResponse<CollectPaymentResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(BookingPaymentErrorResponse), StatusCodes.Status400BadRequest)]
@@ -363,6 +380,7 @@ public sealed class BookingsV1Controller : ControllerBase
     }
 
     [HttpPost("{bookingId:guid}/refunds")]
+    [RequirePermission(ProductionPermissions.PaymentRefund)]
     [EnableRateLimiting("BookingPolicy")]
     [ProducesResponseType(typeof(BookingPaymentApiResponse<ProcessRefundResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(BookingPaymentErrorResponse), StatusCodes.Status400BadRequest)]
@@ -389,6 +407,7 @@ public sealed class BookingsV1Controller : ControllerBase
     }
 
     [HttpGet("{bookingId:guid}/refunds")]
+    [RequirePermission(ProductionPermissions.PaymentRefund)]
     [EnableRateLimiting("SearchPolicy")]
     [ProducesResponseType(typeof(BookingRefundsResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(BookingPaymentErrorResponse), StatusCodes.Status400BadRequest)]
@@ -405,6 +424,8 @@ public sealed class BookingsV1Controller : ControllerBase
     }
 
     [HttpPost]
+    [RequirePermission(ProductionPermissions.BookingCreate)]
+    [RequireHotelAccess]
     [EnableRateLimiting("BookingPolicy")]
     [ProducesResponseType(typeof(NewReservationResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
@@ -461,6 +482,7 @@ public sealed class BookingsV1Controller : ControllerBase
     }
 
     [HttpPost("{bookingId:guid}/confirm")]
+    [RequirePermission(ProductionPermissions.BookingEdit)]
     [EnableRateLimiting("BookingPolicy")]
     [ProducesResponseType(typeof(ConfirmReservationResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
@@ -489,6 +511,8 @@ public sealed class BookingsV1Controller : ControllerBase
     }
 
     [HttpPost("walk-in/quote")]
+    [RequirePermission(ProductionPermissions.BookingCreate)]
+    [RequireHotelAccess]
     [EnableRateLimiting("BookingPolicy")]
     [ProducesResponseType(typeof(WalkInQuoteResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
@@ -512,6 +536,8 @@ public sealed class BookingsV1Controller : ControllerBase
     }
 
     [HttpPost("walk-in/check-availability")]
+    [RequirePermission(ProductionPermissions.BookingCreate)]
+    [RequireHotelAccess]
     [EnableRateLimiting("BookingPolicy")]
     [ProducesResponseType(typeof(WalkInAvailabilityResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
@@ -535,6 +561,8 @@ public sealed class BookingsV1Controller : ControllerBase
     }
 
     [HttpPost("walk-in")]
+    [RequirePermission(ProductionPermissions.BookingCreate)]
+    [RequireHotelAccess]
     [EnableRateLimiting("BookingPolicy")]
     [ProducesResponseType(typeof(WalkInBookingResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
@@ -576,6 +604,7 @@ public sealed class BookingsV1Controller : ControllerBase
     }
 
     [HttpGet("/api/v1/guests/search")]
+    [RequirePermission(ProductionPermissions.BookingView)]
     [EnableRateLimiting("SearchPolicy")]
     [ProducesResponseType(typeof(IReadOnlyList<WalkInGuestSearchResult>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]

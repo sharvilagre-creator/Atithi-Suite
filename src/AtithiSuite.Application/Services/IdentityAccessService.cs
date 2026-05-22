@@ -13,7 +13,7 @@ public interface IIdentityAccessService
     Task<SecurityUserDetailDto?> GetUserAsync(Guid userId, CancellationToken cancellationToken = default);
     Task<Guid> SaveUserAsync(Guid? userId, SecurityUserSaveRequest request, Guid? actorUserId, CancellationToken cancellationToken = default);
     Task SetUserRolesAsync(Guid userId, IReadOnlyList<int> roleIds, Guid? actorUserId, CancellationToken cancellationToken = default);
-    Task LockUserAsync(Guid userId, Guid? actorUserId, CancellationToken cancellationToken = default);
+    Task LockUserAsync(Guid userId, string? reason, Guid? actorUserId, CancellationToken cancellationToken = default);
     Task UnlockUserAsync(Guid userId, Guid? actorUserId, CancellationToken cancellationToken = default);
     Task ResetUserPasswordAsync(Guid userId, AdminResetPasswordRequest request, Guid? actorUserId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<SecurityRoleDto>> ListRolesAsync(CancellationToken cancellationToken = default);
@@ -36,8 +36,13 @@ public interface IIdentityAccessService
 public sealed class IdentityAccessService : IIdentityAccessService
 {
     private readonly IIdentityAccessRepository _repository;
+    private readonly IAuditLogService? _auditLogService;
 
-    public IdentityAccessService(IIdentityAccessRepository repository) => _repository = repository;
+    public IdentityAccessService(IIdentityAccessRepository repository, IAuditLogService? auditLogService = null)
+    {
+        _repository = repository;
+        _auditLogService = auditLogService;
+    }
 
     public async Task<PagedResponse<SecurityUserDto>> ListUsersAsync(SecurityUserListQuery query, CancellationToken cancellationToken = default)
     {
@@ -60,6 +65,12 @@ public sealed class IdentityAccessService : IIdentityAccessService
             UserType = x.UserType,
             Status = x.Status,
             LastLoginOnUtc = x.LastLoginOnUtc,
+            IsMfaEnabled = x.IsMfaEnabled,
+            AccessFailedCount = x.AccessFailedCount,
+            PasswordChangedOnUtc = x.PasswordChangedOnUtc,
+            CreatedOnUtc = x.CreatedOnUtc,
+            LastActivityOnUtc = x.LastActivityOnUtc,
+            LockoutEndUtc = x.LockoutEndUtc,
             Roles = x.Roles,
             PrimaryHotel = x.PrimaryHotel,
             Department = x.Department
@@ -112,17 +123,38 @@ public sealed class IdentityAccessService : IIdentityAccessService
             await _repository.SetUserRolesAsync(savedUserId, request.RoleIds, actorUserId, cancellationToken);
         }
 
+        await AuditLogWriter.WriteAsync(_auditLogService, "Users", userId.HasValue ? AuditLogWriter.Update : AuditLogWriter.Create, actorUserId, entityId: savedUserId, newValue: new
+        {
+            savedUserId,
+            request.UserType,
+            request.UserName,
+            request.Email,
+            request.FullName,
+            request.IsMfaEnabled,
+            request.Status,
+            request.RoleIds
+        }, cancellationToken: cancellationToken);
+
         return savedUserId;
     }
 
-    public Task SetUserRolesAsync(Guid userId, IReadOnlyList<int> roleIds, Guid? actorUserId, CancellationToken cancellationToken = default) =>
-        _repository.SetUserRolesAsync(userId, roleIds, actorUserId, cancellationToken);
+    public async Task SetUserRolesAsync(Guid userId, IReadOnlyList<int> roleIds, Guid? actorUserId, CancellationToken cancellationToken = default)
+    {
+        await _repository.SetUserRolesAsync(userId, roleIds, actorUserId, cancellationToken);
+        await AuditLogWriter.WriteAsync(_auditLogService, "Users", AuditLogWriter.Update, actorUserId, entityId: userId, newValue: new { userId, roleIds }, cancellationToken: cancellationToken);
+    }
 
-    public Task LockUserAsync(Guid userId, Guid? actorUserId, CancellationToken cancellationToken = default) =>
-        _repository.SetUserStatusAsync(userId, "Locked", actorUserId, cancellationToken);
+    public async Task LockUserAsync(Guid userId, string? reason, Guid? actorUserId, CancellationToken cancellationToken = default)
+    {
+        await _repository.SetUserStatusAsync(userId, "Locked", actorUserId, Normalize(reason), cancellationToken);
+        await AuditLogWriter.WriteAsync(_auditLogService, "Users", AuditLogWriter.StatusChange, actorUserId, entityId: userId, newValue: new { userId, Status = "Locked", Reason = reason }, cancellationToken: cancellationToken);
+    }
 
-    public Task UnlockUserAsync(Guid userId, Guid? actorUserId, CancellationToken cancellationToken = default) =>
-        _repository.SetUserStatusAsync(userId, "Active", actorUserId, cancellationToken);
+    public async Task UnlockUserAsync(Guid userId, Guid? actorUserId, CancellationToken cancellationToken = default)
+    {
+        await _repository.SetUserStatusAsync(userId, "Active", actorUserId, cancellationToken: cancellationToken);
+        await AuditLogWriter.WriteAsync(_auditLogService, "Users", AuditLogWriter.StatusChange, actorUserId, entityId: userId, newValue: new { userId, Status = "Active" }, cancellationToken: cancellationToken);
+    }
 
     public async Task ResetUserPasswordAsync(Guid userId, AdminResetPasswordRequest request, Guid? actorUserId, CancellationToken cancellationToken = default)
     {
@@ -133,13 +165,15 @@ public sealed class IdentityAccessService : IIdentityAccessService
             ActorUserId = actorUserId,
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.TemporaryPassword, workFactor: 12)
         }, cancellationToken);
+        await AuditLogWriter.WriteAsync(_auditLogService, "Users", AuditLogWriter.Update, actorUserId, entityId: userId, newValue: new { userId, PasswordReset = true }, cancellationToken: cancellationToken);
     }
 
     public async Task<IReadOnlyList<SecurityRoleDto>> ListRolesAsync(CancellationToken cancellationToken = default) =>
         (await _repository.ListRolesAsync(cancellationToken)).Select(Map).ToList();
 
-    public Task<int> SaveRoleAsync(int? roleId, SecurityRoleSaveRequest request, Guid? actorUserId, CancellationToken cancellationToken = default) =>
-        _repository.SaveRoleAsync(new SecurityRoleSaveCommand
+    public async Task<int> SaveRoleAsync(int? roleId, SecurityRoleSaveRequest request, Guid? actorUserId, CancellationToken cancellationToken = default)
+    {
+        var savedRoleId = await _repository.SaveRoleAsync(new SecurityRoleSaveCommand
         {
             RoleId = roleId,
             RoleCode = request.RoleCode,
@@ -149,6 +183,9 @@ public sealed class IdentityAccessService : IIdentityAccessService
             Status = request.Status,
             ActorUserId = actorUserId
         }, cancellationToken);
+        await AuditLogWriter.WriteAsync(_auditLogService, "Roles", roleId.HasValue ? AuditLogWriter.Update : AuditLogWriter.Create, actorUserId, entityId: savedRoleId, newValue: request, cancellationToken: cancellationToken);
+        return savedRoleId;
+    }
 
     public async Task<IReadOnlyList<PermissionDto>> ListPermissionsAsync(CancellationToken cancellationToken = default) =>
         (await _repository.ListPermissionsAsync(cancellationToken)).Select(Map).ToList();
@@ -156,12 +193,15 @@ public sealed class IdentityAccessService : IIdentityAccessService
     public async Task<IReadOnlyList<PermissionDto>> GetRolePermissionsAsync(int roleId, CancellationToken cancellationToken = default) =>
         (await _repository.GetRolePermissionsAsync(roleId, cancellationToken)).Select(Map).ToList();
 
-    public Task SetRolePermissionsAsync(int roleId, RolePermissionSaveRequest request, Guid? actorUserId, CancellationToken cancellationToken = default) =>
-        _repository.SetRolePermissionsAsync(
+    public async Task SetRolePermissionsAsync(int roleId, RolePermissionSaveRequest request, Guid? actorUserId, CancellationToken cancellationToken = default)
+    {
+        await _repository.SetRolePermissionsAsync(
             roleId,
             request.Permissions.Select(x => new RolePermissionSetRecord { PermissionId = x.PermissionId, CanAccess = x.CanAccess }).ToList(),
             actorUserId,
             cancellationToken);
+        await AuditLogWriter.WriteAsync(_auditLogService, "Roles", AuditLogWriter.Update, actorUserId, entityId: roleId, newValue: new { roleId, request.Permissions }, cancellationToken: cancellationToken);
+    }
 
     public async Task<IReadOnlyList<MenuPermissionDto>> ListMenusAsync(CancellationToken cancellationToken = default) =>
         BuildMenuTree((await _repository.ListMenusAsync(cancellationToken)).Select(Map).ToList());
@@ -169,8 +209,9 @@ public sealed class IdentityAccessService : IIdentityAccessService
     public async Task<IReadOnlyList<MenuPermissionDto>> GetRoleMenusAsync(int roleId, CancellationToken cancellationToken = default) =>
         BuildMenuTree((await _repository.GetRoleMenuPermissionsAsync(roleId, cancellationToken)).Select(Map).ToList());
 
-    public Task SetRoleMenusAsync(int roleId, RoleMenuPermissionSaveRequest request, Guid? actorUserId, CancellationToken cancellationToken = default) =>
-        _repository.SetRoleMenuPermissionsAsync(
+    public async Task SetRoleMenusAsync(int roleId, RoleMenuPermissionSaveRequest request, Guid? actorUserId, CancellationToken cancellationToken = default)
+    {
+        await _repository.SetRoleMenuPermissionsAsync(
             roleId,
             request.Menus.Select(x => new MenuPermissionSetRecord
             {
@@ -184,12 +225,15 @@ public sealed class IdentityAccessService : IIdentityAccessService
             }).ToList(),
             actorUserId,
             cancellationToken);
+        await AuditLogWriter.WriteAsync(_auditLogService, "Roles", AuditLogWriter.Update, actorUserId, entityId: roleId, newValue: new { roleId, request.Menus }, cancellationToken: cancellationToken);
+    }
 
     public async Task<IReadOnlyList<HotelAccessDto>> GetHotelAccessAsync(Guid userId, CancellationToken cancellationToken = default) =>
         (await _repository.GetHotelAccessAsync(userId, cancellationToken)).Select(Map).ToList();
 
-    public Task SetHotelAccessAsync(Guid userId, HotelAccessSaveRequest request, Guid? actorUserId, CancellationToken cancellationToken = default) =>
-        _repository.SetHotelAccessAsync(
+    public async Task SetHotelAccessAsync(Guid userId, HotelAccessSaveRequest request, Guid? actorUserId, CancellationToken cancellationToken = default)
+    {
+        await _repository.SetHotelAccessAsync(
             userId,
             request.Hotels.Select(x => new HotelAccessSetRecord
             {
@@ -202,6 +246,8 @@ public sealed class IdentityAccessService : IIdentityAccessService
             }).ToList(),
             actorUserId,
             cancellationToken);
+        await AuditLogWriter.WriteAsync(_auditLogService, "Users", AuditLogWriter.Update, actorUserId, entityId: userId, newValue: new { userId, request.Hotels }, cancellationToken: cancellationToken);
+    }
 
     public async Task<PagedResponse<CustomerAccountDto>> ListCustomerAccountsAsync(SecurityListCommand query, CancellationToken cancellationToken = default)
     {

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.Customer;
 using AtithiSuite.Application.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -17,7 +18,7 @@ public sealed class CustomerBookingsController : ControllerBase
     public CustomerBookingsController(ICustomerBookingService service) => _service = service;
 
     [HttpGet]
-    [EnableRateLimiting("SearchPolicy")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
     [ProducesResponseType(typeof(CustomerPagedResult<CustomerBookingSummaryDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -35,7 +36,7 @@ public sealed class CustomerBookingsController : ControllerBase
     }
 
     [HttpPost]
-    [EnableRateLimiting("BookingPolicy")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
     [ProducesResponseType(typeof(CustomerBookingResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -64,7 +65,7 @@ public sealed class CustomerBookingsController : ControllerBase
     }
 
     [HttpGet("{bookingId:guid}")]
-    [EnableRateLimiting("SearchPolicy")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
     [ProducesResponseType(typeof(CustomerBookingDetailDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -87,7 +88,7 @@ public sealed class CustomerBookingsController : ControllerBase
     }
 
     [HttpGet("by-reference/{bookingNumber}")]
-    [EnableRateLimiting("SearchPolicy")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
     [ProducesResponseType(typeof(CustomerBookingDetailDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -108,7 +109,7 @@ public sealed class CustomerBookingsController : ControllerBase
     }
 
     [HttpPost("{bookingId:guid}/cancellation-quote")]
-    [EnableRateLimiting("BookingPolicy")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
     [ProducesResponseType(typeof(CustomerCancellationQuoteDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -129,7 +130,7 @@ public sealed class CustomerBookingsController : ControllerBase
     }
 
     [HttpPost("{bookingId:guid}/cancel")]
-    [EnableRateLimiting("BookingPolicy")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
     [ProducesResponseType(typeof(CustomerBookingDetailDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -155,7 +156,7 @@ public sealed class CustomerBookingsController : ControllerBase
     }
 
     [HttpPost("{bookingId:guid}/payments/initiate")]
-    [EnableRateLimiting("BookingPolicy")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
     [ProducesResponseType(typeof(CustomerPaymentSessionDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -181,7 +182,7 @@ public sealed class CustomerBookingsController : ControllerBase
     }
 
     [HttpPost("{bookingId:guid}/payments/confirm")]
-    [EnableRateLimiting("BookingPolicy")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
     [ProducesResponseType(typeof(CustomerPaymentSessionDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -202,7 +203,7 @@ public sealed class CustomerBookingsController : ControllerBase
     }
 
     [HttpGet("{bookingId:guid}/payments")]
-    [EnableRateLimiting("SearchPolicy")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
     [ProducesResponseType(typeof(IReadOnlyList<CustomerPaymentHistoryDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Payments(Guid bookingId, CancellationToken cancellationToken)

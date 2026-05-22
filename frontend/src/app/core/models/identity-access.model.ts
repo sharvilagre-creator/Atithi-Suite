@@ -9,6 +9,8 @@ export interface SecurityListQuery {
   search?: string;
   status?: string;
   action?: string;
+  fromDate?: string;
+  toDate?: string;
   pageNumber?: number;
   pageSize?: number;
 }
@@ -26,6 +28,12 @@ export interface SecurityUser {
   userType: string;
   status: string;
   lastLoginOnUtc?: string | null;
+  isMfaEnabled?: boolean;
+  accessFailedCount?: number;
+  passwordChangedOnUtc?: string | null;
+  createdOnUtc?: string | null;
+  lastActivityOnUtc?: string | null;
+  lockoutEndUtc?: string | null;
   roles?: string | null;
   primaryHotel?: string | null;
   department?: string | null;

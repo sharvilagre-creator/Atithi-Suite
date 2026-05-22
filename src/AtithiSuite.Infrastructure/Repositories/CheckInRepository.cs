@@ -454,9 +454,19 @@ public sealed class CheckInRepository : ICheckInRepository
 
         try
         {
+            var assignmentRowVersionSelect = await ColumnExistsAsync(connection, transaction, "BookingRoomAssignments", "RowVersion", cancellationToken)
+                ? "RowVersion"
+                : "CAST(0x AS varbinary(8)) AS RowVersion";
+
             var assignment = await connection.QuerySingleOrDefaultAsync<AssignmentReleaseSqlRow>(new CommandDefinition(
                 $"""
-                SELECT Id, BookingId, BookingRoomLineId, RoomId, AssignmentStatus
+                SELECT
+                    Id,
+                    BookingId,
+                    BookingRoomLineId,
+                    RoomId,
+                    AssignmentStatus,
+                    {assignmentRowVersionSelect}
                 FROM dbo.BookingRoomAssignments WITH (UPDLOCK, HOLDLOCK)
                 WHERE Id = @AssignmentId
                   AND AssignmentStatus IN ({PreCheckInAssignmentStatusSql})
@@ -469,6 +479,13 @@ public sealed class CheckInRepository : ICheckInRepository
             {
                 transaction.Rollback();
                 return false;
+            }
+
+            if (command.AssignmentRowVersion is not null &&
+                assignment.RowVersion is { Length: > 0 } &&
+                !assignment.RowVersion.SequenceEqual(command.AssignmentRowVersion))
+            {
+                throw new CheckInRepositoryException("Room assignment was updated by another user.", isConflict: true);
             }
 
             await connection.ExecuteAsync(new CommandDefinition(
@@ -1079,6 +1096,13 @@ public sealed class CheckInRepository : ICheckInRepository
             return null;
         }
 
+        if (command.BookingRowVersion is not null &&
+            booking.RowVersion.Length > 0 &&
+            !booking.RowVersion.SequenceEqual(command.BookingRowVersion))
+        {
+            throw new CheckInRepositoryException("Booking was updated by another user.", isConflict: true);
+        }
+
         if (booking.BookingStatus is "Cancelled" or "NoShow" or "CheckedOut" or "Expired" or "Failed")
         {
             throw new CheckInRepositoryException("Room cannot be assigned to a closed booking.", isConflict: true);
@@ -1504,6 +1528,15 @@ public sealed class CheckInRepository : ICheckInRepository
             transaction,
             cancellationToken: cancellationToken)) == 1;
 
+    private static async Task<bool> ColumnExistsAsync(IDbConnection connection, IDbTransaction? transaction, string tableName, string columnName, CancellationToken cancellationToken) =>
+        await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            """
+            SELECT CASE WHEN COL_LENGTH(CONCAT(N'dbo.', @TableName), @ColumnName) IS NULL THEN 0 ELSE 1 END
+            """,
+            new { TableName = tableName, ColumnName = columnName },
+            transaction,
+            cancellationToken: cancellationToken)) == 1;
+
     private static async Task<int> RequiredRoomCountAsync(IDbConnection connection, IDbTransaction transaction, Guid bookingId, CancellationToken cancellationToken) =>
         await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             """
@@ -1518,6 +1551,10 @@ public sealed class CheckInRepository : ICheckInRepository
 
     private static async Task<RoomAssignmentResult> BuildAssignmentResultAsync(IDbConnection connection, IDbTransaction transaction, BookingForUpdateSqlRow booking, string roomNumber, CancellationToken cancellationToken)
     {
+        var assignmentRowVersionSelect = await ColumnExistsAsync(connection, transaction, "BookingRoomAssignments", "RowVersion", cancellationToken)
+            ? "bra.RowVersion"
+            : "CAST(0x AS varbinary(8)) AS RowVersion";
+
         var counts = await connection.QuerySingleAsync<AssignmentCountSqlRow>(new CommandDefinition(
             """
             SELECT
@@ -1543,10 +1580,11 @@ public sealed class CheckInRepository : ICheckInRepository
             cancellationToken: cancellationToken));
 
         var identity = await connection.QuerySingleOrDefaultAsync<AssignmentIdentitySqlRow>(new CommandDefinition(
-            """
+            $"""
             SELECT TOP (1)
                 bra.Id AS AssignmentId,
-                bra.AssignmentStatus
+                bra.AssignmentStatus,
+                {assignmentRowVersionSelect}
             FROM dbo.BookingRoomAssignments bra
             INNER JOIN dbo.Rooms r ON r.RoomId = bra.RoomId
             WHERE bra.BookingId = @BookingId
@@ -1567,7 +1605,8 @@ public sealed class CheckInRepository : ICheckInRepository
             RoomNumber = roomNumber,
             AssignmentStatus = identity?.AssignmentStatus ?? "Assigned",
             AssignedRooms = counts.AssignedRooms,
-            RequiredRooms = counts.RequiredRooms
+            RequiredRooms = counts.RequiredRooms,
+            RowVersion = identity?.RowVersion ?? booking.RowVersion
         };
     }
 
@@ -1925,6 +1964,7 @@ public sealed class CheckInRepository : ICheckInRepository
     {
         public Guid AssignmentId { get; set; }
         public string AssignmentStatus { get; set; } = "Assigned";
+        public byte[]? RowVersion { get; set; }
     }
 
     private sealed class AssignmentReleaseSqlRow
@@ -1934,6 +1974,7 @@ public sealed class CheckInRepository : ICheckInRepository
         public Guid BookingRoomLineId { get; set; }
         public Guid RoomId { get; set; }
         public string AssignmentStatus { get; set; } = string.Empty;
+        public byte[]? RowVersion { get; set; }
     }
 
     private sealed class InHouseGuestSqlRow

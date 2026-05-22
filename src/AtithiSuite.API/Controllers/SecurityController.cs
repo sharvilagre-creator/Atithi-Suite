@@ -11,6 +11,7 @@ namespace AtithiSuite.API.Controllers;
 
 [ApiController]
 [Authorize]
+[RequirePermission(ProductionPermissions.AdminManage)]
 [Route("api/v1/security")]
 public sealed class SecurityController : ControllerBase
 {
@@ -64,9 +65,9 @@ public sealed class SecurityController : ControllerBase
 
     [HttpPost("users/{userId:guid}/lock")]
     [RequirePermission("user.lock")]
-    public async Task<IActionResult> Lock(Guid userId, CancellationToken cancellationToken)
+    public async Task<IActionResult> Lock(Guid userId, [FromBody] UserLockRequest? request, CancellationToken cancellationToken)
     {
-        await _service.LockUserAsync(userId, CurrentUserId(), cancellationToken);
+        await _service.LockUserAsync(userId, request?.Reason, CurrentUserId(), cancellationToken);
         return NoContent();
     }
 

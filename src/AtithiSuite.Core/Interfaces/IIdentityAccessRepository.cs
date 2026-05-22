@@ -21,7 +21,7 @@ public interface IIdentityAccessRepository
     Task<SecurityUserDetailRecord?> GetSecurityUserAsync(Guid userId, CancellationToken cancellationToken = default);
     Task<Guid> SaveUserAsync(SecurityUserSaveCommand command, CancellationToken cancellationToken = default);
     Task SetUserRolesAsync(Guid userId, IReadOnlyList<int> roleIds, Guid? actorUserId, CancellationToken cancellationToken = default);
-    Task SetUserStatusAsync(Guid userId, string status, Guid? actorUserId, CancellationToken cancellationToken = default);
+    Task SetUserStatusAsync(Guid userId, string status, Guid? actorUserId, string? reason = null, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<SecurityRoleRecord>> ListRolesAsync(CancellationToken cancellationToken = default);
     Task<int> SaveRoleAsync(SecurityRoleSaveCommand command, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<IdentityPermissionRecord>> ListPermissionsAsync(CancellationToken cancellationToken = default);
@@ -186,6 +186,7 @@ public sealed class IdentityPagedResult<T>
 public class SecurityListCommand
 {
     public string? Search { get; set; }
+    public string? Status { get; set; }
     public int PageNumber { get; set; } = 1;
     public int PageSize { get; set; } = 25;
 }
@@ -193,7 +194,6 @@ public class SecurityListCommand
 public sealed class SecurityUserListCommand : SecurityListCommand
 {
     public string? UserType { get; set; }
-    public string? Status { get; set; }
 }
 
 public sealed class SecurityUserListRecord
@@ -206,6 +206,12 @@ public sealed class SecurityUserListRecord
     public string UserType { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
     public DateTime? LastLoginOnUtc { get; set; }
+    public bool IsMfaEnabled { get; set; }
+    public int AccessFailedCount { get; set; }
+    public DateTime? PasswordChangedOnUtc { get; set; }
+    public DateTime CreatedOnUtc { get; set; }
+    public DateTime? LastActivityOnUtc { get; set; }
+    public DateTime? LockoutEndUtc { get; set; }
     public string? Roles { get; set; }
     public string? PrimaryHotel { get; set; }
     public string? Department { get; set; }
@@ -373,7 +379,8 @@ public sealed class PasswordUpdateCommand
 
 public sealed class LoginActivityListCommand : SecurityListCommand
 {
-    public string? Status { get; set; }
+    public DateTime? FromDate { get; set; }
+    public DateTime? ToDate { get; set; }
 }
 
 public sealed class LoginActivityRecord

@@ -22,11 +22,13 @@ public sealed class BookingLifecycleService : IBookingLifecycleService
 
     private readonly IBookingLifecycleRepository _repository;
     private readonly ILogger<BookingLifecycleService> _logger;
+    private readonly IAuditLogService? _auditLogService;
 
-    public BookingLifecycleService(IBookingLifecycleRepository repository, ILogger<BookingLifecycleService> logger)
+    public BookingLifecycleService(IBookingLifecycleRepository repository, ILogger<BookingLifecycleService> logger, IAuditLogService? auditLogService = null)
     {
         _repository = repository;
         _logger = logger;
+        _auditLogService = auditLogService;
     }
 
     public async Task<CancellationQuoteResponse> QuoteCancellationAsync(Guid bookingId, CancellationQuoteRequest request, Guid actorId, CancellationToken cancellationToken = default)
@@ -65,6 +67,23 @@ public sealed class BookingLifecycleService : IBookingLifecycleService
         if (result.Conflict) throw new BookingLifecycleConflictException(result.Message ?? "Booking was updated by another user.");
 
         _logger.LogInformation("Booking {BookingId} cancelled by {ActorId}", bookingId, actorId);
+        await AuditLogWriter.WriteAsync(_auditLogService, "Booking", AuditLogWriter.StatusChange, actorId, booking.HotelId, bookingId, oldValue: new
+        {
+            booking.BookingStatus,
+            booking.PaymentStatus,
+            booking.PaidAmount,
+            booking.BalanceAmount
+        }, newValue: new
+        {
+            result.BookingStatus,
+            result.PaymentStatus,
+            result.CancellationCharge,
+            result.RefundDueAmount,
+            result.BalanceToCollect,
+            result.InventoryReleased,
+            Reason = reason
+        }, cancellationToken: cancellationToken);
+
         return new CancelBookingResponse
         {
             BookingId = result.BookingId,
@@ -147,6 +166,23 @@ public sealed class BookingLifecycleService : IBookingLifecycleService
         if (result.Conflict) throw new BookingLifecycleConflictException(result.Message ?? "Booking was updated by another user.");
 
         _logger.LogInformation("Booking {BookingId} marked no-show by {ActorId}", bookingId, actorId);
+        await AuditLogWriter.WriteAsync(_auditLogService, "Booking", AuditLogWriter.StatusChange, actorId, booking.HotelId, bookingId, oldValue: new
+        {
+            booking.BookingStatus,
+            booking.PaymentStatus,
+            booking.PaidAmount,
+            booking.BalanceAmount
+        }, newValue: new
+        {
+            result.BookingStatus,
+            result.PaymentStatus,
+            result.NoShowCharge,
+            result.RefundDueAmount,
+            result.BalanceToCollect,
+            result.InventoryReleased,
+            Reason = reason
+        }, cancellationToken: cancellationToken);
+
         return new MarkNoShowResponse
         {
             BookingId = result.BookingId,

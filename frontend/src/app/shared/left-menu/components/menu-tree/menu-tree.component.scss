@@ -26,7 +26,7 @@
 }
 
 :host.left-menu-navigation .left-menu-list.is-nested .left-menu-list.is-nested {
-  background: var(--atithi-tab-background-color, #edf3f8);
+  background: color-mix(in srgb, var(--atithi-sidebar-nested-background-color, #f4f7fa) 88%, #fff);
 }
 
 :host.left-menu-navigation li {
@@ -53,12 +53,16 @@
 :host.left-menu-navigation .left-menu-list.is-nested > li.active-branch::before {
   content: "";
   position: absolute;
-  inset-block: 9px;
-  inset-inline-start: 18px;
+  inset-block: 7px;
+  inset-inline-start: 14px;
   z-index: 2;
   width: 3px;
   border-radius: 2px;
   background: var(--atithi-sidebar-accent-color, #1f85bc);
+}
+
+:host.left-menu-navigation .left-menu-list.is-nested > li {
+  border-block-start-color: color-mix(in srgb, var(--atithi-sidebar-border-color, #dfe6ee) 72%, transparent);
 }
 
 @media (max-width: 1023px) {

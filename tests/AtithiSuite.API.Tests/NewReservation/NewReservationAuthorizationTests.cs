@@ -15,7 +15,8 @@ public class NewReservationAuthorizationTests : IClassFixture<AtithiSuiteApiFact
     public async Task Create_ForCustomerRole_ReturnsForbidden()
     {
         await _factory.ResetDatabaseAsync();
-        var client = _factory.CreateAuthorizedClient("Customer");
+        var client = _factory.CreateAuthorizedClient("Customer")
+            .WithHotelAccess(NewReservationTestData.HotelId);
 
         var response = await client.PostAsJsonAsync("/api/v1/bookings", new
         {

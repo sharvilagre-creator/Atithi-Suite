@@ -132,12 +132,14 @@ public sealed class AssignRoomRequest
     public bool ReplaceExistingAssignment { get; set; } = true;
     public bool OverrideHousekeeping { get; set; }
     public string? Remarks { get; set; }
+    public string? BookingRowVersion { get; set; }
 }
 
 public sealed class ReleaseRoomAssignmentRequest
 {
     public string? Reason { get; set; }
     public string? Remarks { get; set; }
+    public string? AssignmentRowVersion { get; set; }
 }
 
 public sealed class CheckInRequest
@@ -166,6 +168,7 @@ public sealed class RoomAssignmentResponse
     public string AssignmentStatus { get; set; } = "Assigned";
     public int AssignedRooms { get; set; }
     public int RequiredRooms { get; set; }
+    public string? RowVersion { get; set; }
     public string Message { get; set; } = "Room assigned successfully.";
 }
 

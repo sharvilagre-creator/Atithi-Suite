@@ -16,6 +16,7 @@ import { HotelPropertyService } from '../../../core/services/hotel-property.serv
 import { RoomApiService } from '../../../core/services/room-api.service';
 import { TranslationService } from '../../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../../amenities-master/shared/amenity-empty-state.component';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-master/shared/amenity-pager.component';
 import { AmenityToastComponent, type AmenityToastType } from '../../amenities-master/shared/amenity-toast.component';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 
@@ -36,7 +37,7 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
 @Component({
   selector: 'app-room-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityToastComponent],
+  imports: [CommonModule, FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent],
   styleUrl: './room-list.component.css',
   template: `
     <section class="amenity-panel room-list-panel">
@@ -47,7 +48,7 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
             type="search"
             [ngModel]="search()"
             [placeholder]="'roomMaster.searchPlaceholder' | t"
-            (ngModelChange)="search.set($event)"
+            (ngModelChange)="search.set($event); resetListPage()"
           />
         </label>
         <label class="amenity-toolbar-field">
@@ -70,7 +71,7 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
         </label>
         <label class="amenity-toolbar-field">
           <span>{{ 'roomMaster.floor' | t }}</span>
-          <select [ngModel]="floorFilter()" (ngModelChange)="floorFilter.set($event)">
+          <select [ngModel]="floorFilter()" (ngModelChange)="floorFilter.set($event); resetListPage()">
             <option [ngValue]="0">{{ 'roomMaster.allFloors' | t }}</option>
             @for (floor of filterFloors(); track floor.id) {
               <option [ngValue]="floor.id">{{ floor.floorName }}</option>
@@ -86,7 +87,7 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
       <section class="room-secondary-filters">
         <label class="amenity-toolbar-field">
           <span>{{ 'master.roomType' | t }}</span>
-          <select [ngModel]="roomTypeFilter()" (ngModelChange)="roomTypeFilter.set($event)">
+          <select [ngModel]="roomTypeFilter()" (ngModelChange)="roomTypeFilter.set($event); resetListPage()">
             <option value="">{{ 'master.allRoomTypes' | t }}</option>
             @for (roomType of filterRoomTypes(); track roomType.roomTypeId) {
               <option [value]="roomType.roomTypeId">{{ roomType.roomTypeName }}</option>
@@ -95,7 +96,7 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
         </label>
         <label class="amenity-toolbar-field">
           <span>{{ 'roomMaster.occupancy' | t }}</span>
-          <select [ngModel]="occupancyFilter()" (ngModelChange)="occupancyFilter.set($event)">
+          <select [ngModel]="occupancyFilter()" (ngModelChange)="occupancyFilter.set($event); resetListPage()">
             <option value="">{{ 'roomMaster.allOccupancy' | t }}</option>
             @for (status of occupancyStatuses; track status) {
               <option [value]="status">{{ statusTranslationKey('occupancy', status) | t }}</option>
@@ -104,7 +105,7 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
         </label>
         <label class="amenity-toolbar-field">
           <span>{{ 'roomMaster.housekeeping' | t }}</span>
-          <select [ngModel]="housekeepingFilter()" (ngModelChange)="housekeepingFilter.set($event)">
+          <select [ngModel]="housekeepingFilter()" (ngModelChange)="housekeepingFilter.set($event); resetListPage()">
             <option value="">{{ 'roomMaster.allHousekeeping' | t }}</option>
             @for (status of housekeepingStatuses; track status) {
               <option [value]="status">{{ statusTranslationKey('housekeeping', status) | t }}</option>
@@ -113,7 +114,7 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
         </label>
         <label class="amenity-toolbar-field">
           <span>{{ 'roomMaster.maintenance' | t }}</span>
-          <select [ngModel]="maintenanceFilter()" (ngModelChange)="maintenanceFilter.set($event)">
+          <select [ngModel]="maintenanceFilter()" (ngModelChange)="maintenanceFilter.set($event); resetListPage()">
             <option value="">{{ 'roomMaster.allMaintenance' | t }}</option>
             @for (status of maintenanceStatuses; track status) {
               <option [value]="status">{{ statusTranslationKey('maintenance', status) | t }}</option>
@@ -122,7 +123,7 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
         </label>
         <label class="amenity-toolbar-field">
           <span>{{ 'roomMaster.operational' | t }}</span>
-          <select [ngModel]="operationalFilter()" (ngModelChange)="operationalFilter.set($event)">
+          <select [ngModel]="operationalFilter()" (ngModelChange)="operationalFilter.set($event); resetListPage()">
             <option value="">{{ 'roomMaster.allOperational' | t }}</option>
             @for (status of operationalStatuses; track status) {
               <option [value]="status">{{ statusTranslationKey('operational', status) | t }}</option>
@@ -131,7 +132,7 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
         </label>
         <label class="amenity-toolbar-field">
           <span>{{ 'roomMaster.booking' | t }}</span>
-          <select [ngModel]="availableFilter()" (ngModelChange)="availableFilter.set($event)">
+          <select [ngModel]="availableFilter()" (ngModelChange)="availableFilter.set($event); resetListPage()">
             <option value="">{{ 'roomMaster.allBooking' | t }}</option>
             <option value="yes">{{ 'roomMaster.available' | t }}</option>
             <option value="no">{{ 'roomMaster.notAvailable' | t }}</option>
@@ -171,7 +172,7 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
                 </tr>
               </thead>
               <tbody>
-                @for (room of filteredRows(); track room.rowKey) {
+                @for (room of pagedRows(); track room.rowKey) {
                   <tr>
                     <td>{{ room.hotelName }}</td>
                     <td>{{ room.buildingName }}</td>
@@ -191,14 +192,23 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
                     <td>{{ statusTranslationKey('operational', room.operationalStatus) | t }}</td>
                     <td>{{ room.isAvailableForBooking ? ('common.yes' | t) : ('common.no' | t) }}</td>
                     <td class="amenity-actions">
-                      <button class="amenity-row-action" type="button" (click)="openDialog(room)">{{ 'common.edit' | t }}</button>
-                      <button class="amenity-row-action warn" type="button" (click)="removeRoom(room)">{{ 'common.delete' | t }}</button>
+                      <button class="amenity-row-action edit-icon-action" type="button" (click)="openDialog(room)">{{ 'common.edit' | t }}</button>
+                      <button class="amenity-row-action warn delete-icon-action" type="button" (click)="removeRoom(room)">{{ 'common.delete' | t }}</button>
                     </td>
                   </tr>
                 }
               </tbody>
             </table>
           </section>
+          <app-amenity-pager
+            [length]="filteredRows().length"
+            [pageIndex]="page() - 1"
+            [pageSize]="pageSize()"
+            [pageSizeOptions]="[20, 50, 100]"
+            [exportTitle]="'Rooms'"
+            [exportFileName]="'rooms'"
+            (page)="changePage($event)"
+          />
         </section>
       }
 
@@ -408,6 +418,8 @@ export class RoomListComponent {
   readonly maintenanceFilter = signal('');
   readonly operationalFilter = signal('');
   readonly availableFilter = signal('');
+  readonly page = signal(1);
+  readonly pageSize = signal(20);
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
   roomDraft: RoomDraft = this.emptyRoom();
@@ -446,6 +458,11 @@ export class RoomListComponent {
         (!available || row.isAvailableForBooking === (available === 'yes')) &&
         (!search || searchable.includes(search));
     });
+  });
+
+  readonly pagedRows = computed(() => {
+    const start = (this.page() - 1) * this.pageSize();
+    return this.filteredRows().slice(start, start + this.pageSize());
   });
 
   constructor() {
@@ -518,11 +535,22 @@ export class RoomListComponent {
     this.buildingFilter.set(0);
     this.floorFilter.set(0);
     this.roomTypeFilter.set('');
+    this.resetListPage();
   }
 
   changeBuildingFilter(buildingId: number) {
     this.buildingFilter.set(Number(buildingId) || 0);
     this.floorFilter.set(0);
+    this.resetListPage();
+  }
+
+  changePage(event: AmenityPageEvent) {
+    this.page.set(event.pageIndex + 1);
+    this.pageSize.set(event.pageSize);
+  }
+
+  resetListPage() {
+    this.page.set(1);
   }
 
   changeDraftHotel(hotelId: string) {

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.Booking;
 using AtithiSuite.Application.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -20,8 +21,8 @@ public class BookingsController : ControllerBase
         Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
     [HttpPost]
-    [EnableRateLimiting("BookingPolicy")]
-    [Authorize(Roles = "Customer")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
+    [Authorize(Policy = "customer.self-service")]
     public async Task<IActionResult> Create([FromBody] CreateBookingRequest request)
     {
         var booking = await _bookingService.CreateAsync(request, CurrentUserId);
@@ -30,6 +31,8 @@ public class BookingsController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
+    [Authorize(Policy = "customer.self-service")]
     public async Task<IActionResult> GetById(Guid id)
     {
         var booking = await _bookingService.GetByIdAsync(id, CurrentUserId);
@@ -37,7 +40,8 @@ public class BookingsController : ControllerBase
     }
 
     [HttpGet("my")]
-    [Authorize(Roles = "Customer")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
+    [Authorize(Policy = "customer.self-service")]
     public async Task<IActionResult> GetMy()
     {
         var bookings = await _bookingService.GetMyBookingsAsync(CurrentUserId);
@@ -45,7 +49,8 @@ public class BookingsController : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
-    [Authorize(Roles = "Customer")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
+    [Authorize(Policy = "customer.self-service")]
     public async Task<IActionResult> Cancel(Guid id)
     {
         var (success, error) = await _bookingService.CancelAsync(id, CurrentUserId);
@@ -55,6 +60,7 @@ public class BookingsController : ControllerBase
 
     [HttpPost("expire-pending")]
     [Authorize(Roles = "Admin")]
+    [RequirePermission(ProductionPermissions.AdminManage)]
     public async Task<IActionResult> ExpirePending([FromQuery] int olderThanMinutes = 30)
     {
         var expiredCount = await _bookingService.ExpirePendingAsync(olderThanMinutes);
@@ -63,6 +69,8 @@ public class BookingsController : ControllerBase
 
     [HttpGet("hotel/{hotelId:guid}")]
     [Authorize(Roles = "Owner,Admin")]
+    [RequirePermission(ProductionPermissions.BookingView)]
+    [RequireHotelAccess]
     public async Task<IActionResult> GetByHotel(Guid hotelId)
     {
         var bookings = await _bookingService.GetByHotelAsync(hotelId, CurrentUserId);

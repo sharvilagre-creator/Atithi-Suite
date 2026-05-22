@@ -1,4 +1,5 @@
 using System.Net;
+using AtithiSuite.API.Auth;
 using AtithiSuite.API.Tests.TestSupport;
 using AtithiSuite.Application.DTOs.Reports;
 using AtithiSuite.Application.Services;
@@ -19,7 +20,9 @@ public sealed class ReportsDashboardAuthorizationTests : IClassFixture<AtithiSui
     [Fact]
     public async Task ManagementDashboard_ForOwnerRole_ReturnsOk()
     {
-        var client = CreateClient("Owner");
+        var client = CreateClient("Owner")
+            .WithPermissions(ProductionPermissions.ReportView)
+            .WithHotelAccess(HotelId);
 
         var response = await client.GetAsync($"/api/v1/hotels/{HotelId}/dashboard/management?fromDate=2026-04-30&toDate=2026-05-18");
 
@@ -29,7 +32,8 @@ public sealed class ReportsDashboardAuthorizationTests : IClassFixture<AtithiSui
     [Fact]
     public async Task ManagementDashboard_ForCustomerRole_ReturnsForbidden()
     {
-        var client = CreateClient("Customer");
+        var client = CreateClient("Customer")
+            .WithHotelAccess(HotelId);
 
         var response = await client.GetAsync($"/api/v1/hotels/{HotelId}/dashboard/management?fromDate=2026-04-30&toDate=2026-05-18");
 

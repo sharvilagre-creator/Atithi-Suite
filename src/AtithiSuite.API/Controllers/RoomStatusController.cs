@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.Booking;
 using AtithiSuite.Application.DTOs.Housekeeping;
 using AtithiSuite.Application.Services;
@@ -17,6 +18,8 @@ public sealed class RoomStatusController : ControllerBase
     public RoomStatusController(IRoomStatusService service) => _service = service;
 
     [HttpGet("hotels/{hotelId:guid}/housekeeping/room-status-board")]
+    [RequirePermission(ProductionPermissions.HousekeepingTaskUpdate)]
+    [RequireHotelAccess]
     [Authorize(Policy = HousekeepingPermissions.DashboardView)]
     [ProducesResponseType(typeof(RoomStatusBoardResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]

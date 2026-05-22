@@ -3,7 +3,14 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { of } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
+import type { UserMenu } from '../../../core/models/auth.model';
 import { ThemeMasterService } from '../../../core/services/theme-master.service';
+import {
+  buildAdminOperationMenus,
+  buildCommunicationMenu,
+  buildMastersSetupMenu,
+} from '../../navigation/masters-setup-menu.config';
+import type { MenuNode } from '../../navigation/masters-setup-menu.config';
 import { AdminLayoutComponent } from './admin-layout.component';
 
 const REVISED_GROUP_LABELS = [
@@ -98,6 +105,117 @@ const OPERATION_ITEM_LABELS = [
 })
 class TestRouteComponent {}
 
+const menuCode = (prefix: 'ADMIN' | 'OWNER', id: string) => `${prefix}_${id.toUpperCase().replace(/-/g, '_')}`;
+
+function toUserMenu(prefix: 'ADMIN' | 'OWNER', node: MenuNode, sequence = node.sequence): UserMenu {
+  return createUserMenu({
+    menuCode: menuCode(prefix, node.id),
+    menuName: node.label,
+    routePath: node.route ?? null,
+    icon: node.iconClass ?? null,
+    displayOrder: sequence,
+    children: node.children?.map(child => toUserMenu(prefix, child)) ?? [],
+  });
+}
+
+function createUserMenu(input: {
+  menuCode: string;
+  menuName: string;
+  routePath?: string | null;
+  icon?: string | null;
+  displayOrder: number;
+  children?: UserMenu[];
+}): UserMenu {
+  return {
+    menuId: input.menuCode,
+    menuCode: input.menuCode,
+    menuName: input.menuName,
+    routePath: input.routePath ?? null,
+    icon: input.icon ?? null,
+    displayOrder: input.displayOrder,
+    canView: true,
+    canAdd: true,
+    canEdit: true,
+    canDelete: true,
+    canApprove: true,
+    canExport: true,
+    children: input.children ?? [],
+  };
+}
+
+function adminMenusFixture(): UserMenu[] {
+  const operationOrder: Record<string, number> = {
+    dashboards: 5,
+    'front-office': 6,
+    'billing-payments': 7,
+    housekeeping: 8,
+    reports: 9,
+  };
+
+  return [
+    createUserMenu({ menuCode: 'ADMIN_HOME', menuName: 'Home', routePath: '/admin/overview', icon: 'home', displayOrder: 1 }),
+    createUserMenu({
+      menuCode: 'USER_SECURITY',
+      menuName: 'User & Security',
+      icon: 'security',
+      displayOrder: 2,
+      children: [
+        createUserMenu({ menuCode: 'SECURITY_USERS', menuName: 'Users', routePath: '/admin/identity-access', icon: 'submenu-security-users', displayOrder: 10 }),
+        createUserMenu({ menuCode: 'SECURITY_ROLES', menuName: 'Roles', routePath: '/admin/identity-access', icon: 'submenu-security-roles', displayOrder: 20 }),
+      ],
+    }),
+    createUserMenu({
+      menuCode: 'ADMIN_SYSTEM_ADMINISTRATION',
+      menuName: 'System Administration',
+      icon: 'settings',
+      displayOrder: 3,
+      children: [
+        createUserMenu({ menuCode: 'ADMIN_BACKGROUND_JOBS', menuName: 'Background Jobs', routePath: '/admin/system-administration/background-jobs', icon: 'submenu-background-jobs', displayOrder: 10 }),
+        createUserMenu({ menuCode: 'ADMIN_AUDIT_LOGS', menuName: 'Audit Logs', routePath: '/admin/system-administration/audit-logs', icon: 'submenu-audit-logs', displayOrder: 20 }),
+      ],
+    }),
+    toUserMenu('ADMIN', buildMastersSetupMenu('admin'), 4),
+    ...buildAdminOperationMenus().map(menu => toUserMenu('ADMIN', menu, operationOrder[menu.id] ?? menu.sequence)),
+    toUserMenu('ADMIN', buildCommunicationMenu('admin'), 10),
+    createUserMenu({
+      menuCode: 'ADMIN_SETTINGS',
+      menuName: 'Settings',
+      icon: 'settings',
+      displayOrder: 11,
+      children: [
+        createUserMenu({ menuCode: 'ADMIN_THEME_MASTER', menuName: 'Theme Master', routePath: '/admin/property/theme-master/themes', icon: 'submenu-theme-master', displayOrder: 1 }),
+      ],
+    }),
+    createUserMenu({ menuCode: 'ADMIN_HELP', menuName: 'Help', routePath: '/admin/overview', icon: 'help', displayOrder: 12 }),
+  ];
+}
+
+function frontDeskMenusFixture(): UserMenu[] {
+  return [
+    createUserMenu({ menuCode: 'ADMIN_HOME', menuName: 'Home', routePath: '/admin/overview', icon: 'home', displayOrder: 1 }),
+    createUserMenu({
+      menuCode: 'ADMIN_DASHBOARDS',
+      menuName: 'Dashboard',
+      icon: 'dashboard',
+      displayOrder: 5,
+      children: [
+        createUserMenu({ menuCode: 'ADMIN_DASHBOARD_FRONT_DESK', menuName: 'Front Desk', routePath: '/admin/dashboards/front-desk', icon: 'submenu-dashboard-front-desk', displayOrder: 3 }),
+      ],
+    }),
+    createUserMenu({
+      menuCode: 'ADMIN_FRONT_OFFICE',
+      menuName: 'Front Office',
+      icon: 'accounts',
+      displayOrder: 6,
+      children: [
+        createUserMenu({ menuCode: 'ADMIN_FRONT_OFFICE_AVAILABILITY_SEARCH', menuName: 'Availability Search', routePath: '/admin/availability-search', icon: 'submenu-front-office-availability-search', displayOrder: 1 }),
+        createUserMenu({ menuCode: 'ADMIN_FRONT_OFFICE_BOOKING_LIST', menuName: 'Booking List', routePath: '/admin/front-office/bookings', icon: 'submenu-front-office-booking-list', displayOrder: 6 }),
+      ],
+    }),
+    createUserMenu({ menuCode: 'ADMIN_HELP', menuName: 'Help', routePath: '/admin/overview', icon: 'help', displayOrder: 12 }),
+  ];
+}
+
 describe('AdminLayoutComponent', () => {
   let themeMasterService: { getCurrentTheme: ReturnType<typeof vi.fn> };
 
@@ -156,7 +274,7 @@ describe('AdminLayoutComponent', () => {
                 'user.view',
               ],
               hotels: [],
-              menus: [],
+              menus: adminMenusFixture(),
               accessToken: 'token',
             }),
             hasAnyPermission: () => true,
@@ -229,7 +347,7 @@ describe('AdminLayoutComponent', () => {
           userType: 'Staff',
           permissions: ['booking.view', 'checkin.view', 'checkout.view', 'payment.view', 'room.view'],
           hotels: [],
-          menus: [],
+          menus: frontDeskMenusFixture(),
           accessToken: 'token',
         }),
         hasAnyPermission: (permissions: string | readonly string[]) => {
@@ -318,6 +436,7 @@ describe('AdminLayoutComponent', () => {
     expect(menuText).toEqual([
       'Home',
       'User & Security',
+      'System Administration',
       'Masters / Setup',
       'Dashboard',
       'Front Office',

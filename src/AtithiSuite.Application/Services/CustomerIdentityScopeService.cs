@@ -21,6 +21,11 @@ public sealed class CustomerIdentityScopeService : ICustomerIdentityScopeService
         }
 
         var scope = await _repository.GetCustomerScopeAsync(userId, cancellationToken);
+        if (scope.UserId != userId)
+        {
+            throw new CustomerApiForbiddenException("Customer identity scope does not match the current user.");
+        }
+
         if (!scope.HasLinkedIdentity)
         {
             throw new CustomerApiForbiddenException("No customer profile is linked to the current user.");

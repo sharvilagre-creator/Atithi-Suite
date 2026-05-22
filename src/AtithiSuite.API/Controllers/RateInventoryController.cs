@@ -1,3 +1,4 @@
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.RateInventory;
 using AtithiSuite.Application.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -8,6 +9,7 @@ namespace AtithiSuite.API.Controllers;
 [ApiController]
 [Route("api/v1/rate-inventory")]
 [Authorize(Roles = RoomSetupAuthorization.SetupRoles)]
+[RequirePermission(ProductionPermissions.AdminManage)]
 public sealed class RateInventoryController : ControllerBase
 {
     private readonly IRateInventoryService _service;

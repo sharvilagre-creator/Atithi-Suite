@@ -31,11 +31,13 @@ public sealed class GuestFolioService : IGuestFolioService
 
     private readonly IGuestFolioRepository _repository;
     private readonly ILogger<GuestFolioService> _logger;
+    private readonly IAuditLogService? _auditLogService;
 
-    public GuestFolioService(IGuestFolioRepository repository, ILogger<GuestFolioService> logger)
+    public GuestFolioService(IGuestFolioRepository repository, ILogger<GuestFolioService> logger, IAuditLogService? auditLogService = null)
     {
         _repository = repository;
         _logger = logger;
+        _auditLogService = auditLogService;
     }
 
     public async Task<ChargeTypeListResponse> GetChargeTypesAsync(Guid hotelId, ChargeTypeListQuery query, Guid actorId, CancellationToken cancellationToken = default)
@@ -148,6 +150,17 @@ public sealed class GuestFolioService : IGuestFolioService
         if (result is null) throw new GuestFolioNotFoundException("Folio was not found.");
         if (result.Conflict) throw new GuestFolioConflictException(result.Message ?? "Folio was updated by another user.");
         _logger.LogInformation("Folio charge posted for folio {FolioId} by {ActorId}", folioId, actorId);
+        await AuditLogWriter.WriteAsync(_auditLogService, "FolioCharge", AuditLogWriter.Create, actorId, entityId: result.ChargeId, newValue: new
+        {
+            FolioId = folioId,
+            result.ChargeId,
+            request.ChargeTypeId,
+            request.Description,
+            request.Quantity,
+            request.UnitAmount,
+            request.DiscountAmount,
+            request.ChargeSource
+        }, cancellationToken: cancellationToken);
         return new GuestFolioApiResponse<PostFolioChargeResponse> { Success = true, Message = "Charge posted successfully.", Data = Map(result) };
     }
 
@@ -168,6 +181,12 @@ public sealed class GuestFolioService : IGuestFolioService
         }, cancellationToken);
         if (result is null) throw new GuestFolioNotFoundException("Charge was not found.");
         if (result.Conflict) throw new GuestFolioConflictException(result.Message ?? "Charge cannot be voided.");
+        await AuditLogWriter.WriteAsync(_auditLogService, "FolioCharge", AuditLogWriter.Update, actorId, entityId: chargeId, newValue: new
+        {
+            ChargeId = chargeId,
+            result.ChargeStatus,
+            request.VoidReason
+        }, cancellationToken: cancellationToken);
         return new GuestFolioApiResponse<VoidFolioChargeResponse> { Success = true, Message = "Charge voided successfully.", Data = Map(result) };
     }
 

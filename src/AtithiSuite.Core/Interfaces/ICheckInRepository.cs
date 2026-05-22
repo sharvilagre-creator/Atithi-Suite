@@ -163,6 +163,7 @@ public sealed class RoomAssignmentCommand
     public bool OverrideHousekeeping { get; set; }
     public Guid ActorUserId { get; set; }
     public string? Remarks { get; set; }
+    public byte[]? BookingRowVersion { get; set; }
 }
 
 public sealed class ReleaseRoomAssignmentCommand
@@ -171,6 +172,7 @@ public sealed class ReleaseRoomAssignmentCommand
     public Guid ActorUserId { get; set; }
     public string? Reason { get; set; }
     public string? Remarks { get; set; }
+    public byte[]? AssignmentRowVersion { get; set; }
 }
 
 public sealed class CheckInCommand
@@ -201,6 +203,7 @@ public sealed class RoomAssignmentResult
     public string AssignmentStatus { get; set; } = "Assigned";
     public int AssignedRooms { get; set; }
     public int RequiredRooms { get; set; }
+    public byte[]? RowVersion { get; set; }
 }
 
 public sealed class CheckInResult

@@ -10,6 +10,7 @@ import { RoomApiService } from '../../../core/services/room-api.service';
 import { TranslationService } from '../../../core/services/translation.service';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { AmenityEmptyStateComponent } from '../../amenities-master/shared/amenity-empty-state.component';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-master/shared/amenity-pager.component';
 import { AmenityToastComponent, type AmenityToastType } from '../../amenities-master/shared/amenity-toast.component';
 
 interface BuildingListRow extends BuildingSelector {
@@ -25,7 +26,7 @@ interface BuildingDraft extends UpsertBuildingRequest {
 @Component({
   selector: 'app-building-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityToastComponent],
+  imports: [CommonModule, FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent],
   styleUrl: './building-list.component.css',
   template: `
     <section class="amenity-panel building-list-panel">
@@ -36,12 +37,12 @@ interface BuildingDraft extends UpsertBuildingRequest {
             type="search"
             [ngModel]="search()"
             [placeholder]="'propertySetup.searchBuildings' | t"
-            (ngModelChange)="search.set($event)"
+            (ngModelChange)="search.set($event); resetListPage()"
           />
         </label>
         <label class="amenity-toolbar-field">
           <span>{{ 'master.hotel' | t }}</span>
-          <select [ngModel]="hotelFilter()" (ngModelChange)="hotelFilter.set($event)">
+          <select [ngModel]="hotelFilter()" (ngModelChange)="hotelFilter.set($event); resetListPage()">
             <option value="">{{ 'master.allHotels' | t }}</option>
             @for (hotel of hotels(); track hotel.hotelId) {
               <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
@@ -50,7 +51,7 @@ interface BuildingDraft extends UpsertBuildingRequest {
         </label>
         <label class="amenity-toolbar-field">
           <span>{{ 'common.status' | t }}</span>
-          <select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)">
+          <select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event); resetListPage()">
             <option value="">{{ 'master.allStatus' | t }}</option>
             <option value="Active">{{ 'master.value.active' | t }}</option>
             <option value="Inactive">{{ 'master.value.inactive' | t }}</option>
@@ -90,7 +91,7 @@ interface BuildingDraft extends UpsertBuildingRequest {
                 </tr>
               </thead>
               <tbody>
-                @for (building of filteredRows(); track building.rowKey) {
+                @for (building of pagedRows(); track building.rowKey) {
                   <tr>
                     <td>{{ building.hotelName }}</td>
                     <td>{{ building.buildingCode }}</td>
@@ -99,14 +100,23 @@ interface BuildingDraft extends UpsertBuildingRequest {
                     <td>{{ building.displayOrder }}</td>
                     <td>{{ statusTranslationKey(building.status) | t }}</td>
                     <td class="amenity-actions">
-                      <button class="amenity-row-action" type="button" (click)="openDialog(building)">{{ 'common.edit' | t }}</button>
-                      <button class="amenity-row-action warn" type="button" (click)="removeBuilding(building)">{{ 'common.delete' | t }}</button>
+                      <button class="amenity-row-action edit-icon-action" type="button" (click)="openDialog(building)">{{ 'common.edit' | t }}</button>
+                      <button class="amenity-row-action warn delete-icon-action" type="button" (click)="removeBuilding(building)">{{ 'common.delete' | t }}</button>
                     </td>
                   </tr>
                 }
               </tbody>
             </table>
           </section>
+          <app-amenity-pager
+            [length]="filteredRows().length"
+            [pageIndex]="page() - 1"
+            [pageSize]="pageSize()"
+            [pageSizeOptions]="[20, 50, 100]"
+            [exportTitle]="'Buildings'"
+            [exportFileName]="'buildings'"
+            (page)="changePage($event)"
+          />
         </section>
       }
 
@@ -192,6 +202,8 @@ export class BuildingListComponent {
   readonly search = signal('');
   readonly hotelFilter = signal('');
   readonly statusFilter = signal('');
+  readonly page = signal(1);
+  readonly pageSize = signal(20);
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
   buildingDraft: BuildingDraft = this.emptyBuilding();
@@ -208,6 +220,11 @@ export class BuildingListComponent {
       const searchable = `${row.hotelName} ${row.hotelCode} ${row.buildingCode} ${row.buildingName} ${row.description ?? ''}`.toUpperCase();
       return matchesHotel && matchesStatus && (!search || searchable.includes(search));
     });
+  });
+
+  readonly pagedRows = computed(() => {
+    const start = (this.page() - 1) * this.pageSize();
+    return this.filteredRows().slice(start, start + this.pageSize());
   });
 
   constructor() {
@@ -259,6 +276,15 @@ export class BuildingListComponent {
     if (this.editingBuilding) return;
     this.buildingDraft.hotelId = hotelId;
     this.buildingDraft.displayOrder = this.nextDisplayOrder(hotelId);
+  }
+
+  changePage(event: AmenityPageEvent) {
+    this.page.set(event.pageIndex + 1);
+    this.pageSize.set(event.pageSize);
+  }
+
+  resetListPage() {
+    this.page.set(1);
   }
 
   openDialog(building: BuildingListRow | null = null) {

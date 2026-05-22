@@ -26,11 +26,13 @@ public sealed class RoomBlockService : IRoomBlockService
 
     private readonly IRoomBlockRepository _repository;
     private readonly ILogger<RoomBlockService> _logger;
+    private readonly IAuditLogService? _auditLogService;
 
-    public RoomBlockService(IRoomBlockRepository repository, ILogger<RoomBlockService> logger)
+    public RoomBlockService(IRoomBlockRepository repository, ILogger<RoomBlockService> logger, IAuditLogService? auditLogService = null)
     {
         _repository = repository;
         _logger = logger;
+        _auditLogService = auditLogService;
     }
 
     public async Task<RoomBlockListResponse> GetBlocksAsync(Guid hotelId, RoomBlockListQuery query, Guid actorId, CancellationToken cancellationToken = default)
@@ -100,7 +102,9 @@ public sealed class RoomBlockService : IRoomBlockService
             ActorUserId = actorId
         }, cancellationToken);
 
-        return CreatedOrNotFound(result, "Room blocked.");
+        var response = CreatedOrNotFound(result, "Room blocked.");
+        await AuditLogWriter.WriteAsync(_auditLogService, "RoomMaintenanceBlock", AuditLogWriter.Create, actorId, request.HotelId, response.Data.Id, newValue: response.Data, cancellationToken: cancellationToken);
+        return response;
     }
 
     public Task<HousekeepingApiResponse<RoomMaintenanceBlockDto>> ReleaseBlockAsync(Guid blockId, ReleaseRoomBlockRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
@@ -133,7 +137,15 @@ public sealed class RoomBlockService : IRoomBlockService
             Remarks = HousekeepingService.NormalizeOptional(request.Remarks)
         }, cancellationToken);
 
-        return CreatedOrNotFound(result, message);
+        var response = CreatedOrNotFound(result, message);
+        await AuditLogWriter.WriteAsync(_auditLogService, "RoomMaintenanceBlock", AuditLogWriter.StatusChange, actorId, response.Data.HotelId, blockId, newValue: new
+        {
+            response.Data.Id,
+            response.Data.BlockStatus,
+            request.ReleaseRemarks,
+            request.Remarks
+        }, cancellationToken: cancellationToken);
+        return response;
     }
 
     private HousekeepingApiResponse<RoomMaintenanceBlockDto> CreatedOrNotFound(RoomMaintenanceBlockResult? result, string message)

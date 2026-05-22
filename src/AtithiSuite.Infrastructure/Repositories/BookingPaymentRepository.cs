@@ -53,6 +53,33 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
                 return null;
             }
 
+            var duplicatePayment = await FindDuplicatePaymentAsync(
+                connection,
+                transaction,
+                schema,
+                booking.BookingId,
+                "In",
+                command.IdempotencyKey,
+                command.TransactionReference,
+                command.GatewayTransactionId,
+                cancellationToken);
+            if (duplicatePayment is not null)
+            {
+                transaction.Commit();
+                return new CollectPaymentResult
+                {
+                    Replayed = true,
+                    PaymentId = duplicatePayment.PaymentId,
+                    ReceiptNumber = duplicatePayment.ReceiptNumber ?? string.Empty,
+                    BookingNumber = booking.BookingNumber,
+                    PaidAmount = booking.PaidAmount,
+                    BalanceAmount = booking.BalanceAmount,
+                    RefundDueAmount = booking.RefundDueAmount,
+                    PaymentStatus = booking.PaymentStatus,
+                    RowVersion = booking.RowVersion
+                };
+            }
+
             if (booking.RowVersion.Length > 0 && command.RowVersion.Length > 0 && !booking.RowVersion.SequenceEqual(command.RowVersion))
             {
                 transaction.Rollback();
@@ -77,6 +104,7 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
                 ReceiptNumber = receiptNumber,
                 TransactionReference = command.TransactionReference,
                 GatewayTransactionId = command.GatewayTransactionId,
+                IdempotencyKey = command.IdempotencyKey,
                 PaidOnUtc = command.PaidOnUtc,
                 Remarks = command.Remarks,
                 ActorId = command.ActorId,
@@ -201,6 +229,31 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
                 return null;
             }
 
+            var duplicateRefund = await FindDuplicatePaymentAsync(
+                connection,
+                transaction,
+                schema,
+                booking.BookingId,
+                "Out",
+                command.IdempotencyKey,
+                command.TransactionReference,
+                command.GatewayTransactionId,
+                cancellationToken);
+            if (duplicateRefund is not null)
+            {
+                transaction.Commit();
+                return new ProcessRefundResult
+                {
+                    Replayed = true,
+                    PaymentId = duplicateRefund.PaymentId,
+                    RefundReceiptNumber = duplicateRefund.ReceiptNumber ?? string.Empty,
+                    BookingNumber = booking.BookingNumber,
+                    RefundDueAmount = booking.RefundDueAmount,
+                    PaymentStatus = booking.PaymentStatus,
+                    RowVersion = booking.RowVersion
+                };
+            }
+
             if (booking.RowVersion.Length > 0 && command.RowVersion.Length > 0 && !booking.RowVersion.SequenceEqual(command.RowVersion))
             {
                 transaction.Rollback();
@@ -231,6 +284,7 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
                 ReceiptNumber = receiptNumber,
                 TransactionReference = command.TransactionReference,
                 GatewayTransactionId = command.GatewayTransactionId,
+                IdempotencyKey = command.IdempotencyKey,
                 PaidOnUtc = now,
                 Remarks = command.Remarks,
                 ActorId = command.ActorId,
@@ -502,6 +556,7 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
         AddInsert(columns, insertColumns, values, "ReceiptNumber", "@ReceiptNumber");
         AddInsert(columns, insertColumns, values, "TransactionReference", "@TransactionReference");
         AddInsert(columns, insertColumns, values, "GatewayTransactionId", "@GatewayTransactionId");
+        AddInsert(columns, insertColumns, values, "IdempotencyKey", "@IdempotencyKey");
         AddInsert(columns, insertColumns, values, "PaidOnUtc", "@PaidOnUtc");
         AddInsert(columns, insertColumns, values, "Remarks", "@Remarks");
         AddInsert(columns, insertColumns, values, "CreatedBy", "@ActorId");
@@ -509,6 +564,70 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
 
         var sql = $"INSERT INTO dbo.BookingPayments ({string.Join(", ", insertColumns)}) VALUES ({string.Join(", ", values)});";
         await connection.ExecuteAsync(new CommandDefinition(sql, args, transaction, cancellationToken: cancellationToken));
+    }
+
+    private static async Task<DuplicatePaymentSqlRow?> FindDuplicatePaymentAsync(
+        IDbConnection connection,
+        IDbTransaction transaction,
+        PaymentSchema schema,
+        Guid bookingId,
+        string paymentDirection,
+        string? idempotencyKey,
+        string? transactionReference,
+        string? gatewayTransactionId,
+        CancellationToken cancellationToken)
+    {
+        var predicates = new List<string>();
+        var parameters = new DynamicParameters();
+        parameters.Add("BookingId", bookingId);
+        parameters.Add("PaymentDirection", paymentDirection);
+
+        if (schema.PaymentColumns.Contains("IdempotencyKey") && !string.IsNullOrWhiteSpace(idempotencyKey))
+        {
+            predicates.Add("bp.IdempotencyKey = @IdempotencyKey");
+            parameters.Add("IdempotencyKey", idempotencyKey);
+        }
+
+        if (schema.PaymentColumns.Contains("GatewayTransactionId") && !string.IsNullOrWhiteSpace(gatewayTransactionId))
+        {
+            predicates.Add("bp.GatewayTransactionId = @GatewayTransactionId");
+            parameters.Add("GatewayTransactionId", gatewayTransactionId);
+        }
+
+        if (schema.PaymentColumns.Contains("TransactionReference") && !string.IsNullOrWhiteSpace(transactionReference))
+        {
+            predicates.Add("bp.TransactionReference = @TransactionReference");
+            parameters.Add("TransactionReference", transactionReference);
+        }
+
+        if (predicates.Count == 0)
+        {
+            return null;
+        }
+
+        var directionFilter = schema.PaymentColumns.Contains("PaymentDirection")
+            ? "AND bp.PaymentDirection = @PaymentDirection"
+            : string.Empty;
+        var statusFilter = schema.PaymentColumns.Contains("PaymentStatus")
+            ? "AND ISNULL(bp.PaymentStatus, '') NOT IN ('Failed','Cancelled')"
+            : string.Empty;
+        var receiptNumber = PaymentColumn(schema, "ReceiptNumber", "NULL");
+
+        return await connection.QueryFirstOrDefaultAsync<DuplicatePaymentSqlRow>(new CommandDefinition(
+            $"""
+            SELECT TOP (1)
+                {PaymentIdExpression(schema)} AS PaymentId,
+                {receiptNumber} AS ReceiptNumber
+            FROM dbo.BookingPayments bp WITH (UPDLOCK, HOLDLOCK)
+            WHERE bp.BookingId = @BookingId
+              {directionFilter}
+              {statusFilter}
+              AND ({string.Join(" OR ", predicates)})
+            ORDER BY COALESCE(bp.PaidOnUtc, bp.CreatedOnUtc) DESC
+            """,
+            parameters,
+            transaction,
+            cancellationToken: cancellationToken));
     }
 
     private static void AddInsert(HashSet<string> availableColumns, List<string> insertColumns, List<string> values, string column, string value)
@@ -1135,10 +1254,17 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
         public string ReceiptNumber { get; set; } = string.Empty;
         public string? TransactionReference { get; set; }
         public string? GatewayTransactionId { get; set; }
+        public string? IdempotencyKey { get; set; }
         public DateTime PaidOnUtc { get; set; }
         public string? Remarks { get; set; }
         public Guid ActorId { get; set; }
         public DateTime Now { get; set; }
+    }
+
+    private sealed class DuplicatePaymentSqlRow
+    {
+        public Guid PaymentId { get; set; }
+        public string? ReceiptNumber { get; set; }
     }
 
     private sealed record PaymentSchema(

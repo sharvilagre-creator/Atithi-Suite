@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.RoomSetup;
 using AtithiSuite.Application.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -9,6 +10,7 @@ namespace AtithiSuite.API.Controllers;
 [ApiController]
 [Route("api/v1")]
 [Authorize(Roles = RoomSetupAuthorization.SetupRoles)]
+[RequirePermission(ProductionPermissions.AdminManage)]
 public class RoomSetupController : ControllerBase
 {
     private readonly IRoomSetupService _roomSetupService;
@@ -118,10 +120,12 @@ public class RoomSetupController : ControllerBase
     }
 
     [HttpGet("hotels/{hotelId:guid}/buildings")]
+    [RequireHotelAccess]
     public async Task<IActionResult> GetBuildings(Guid hotelId, CancellationToken cancellationToken) =>
         Ok(await _roomSetupService.GetBuildingsAsync(hotelId, cancellationToken));
 
     [HttpPost("hotels/{hotelId:guid}/buildings")]
+    [RequireHotelAccess]
     public async Task<IActionResult> CreateBuilding(Guid hotelId, [FromBody] UpsertBuildingRequest request, CancellationToken cancellationToken)
     {
         try
@@ -140,6 +144,7 @@ public class RoomSetupController : ControllerBase
     }
 
     [HttpPut("hotels/{hotelId:guid}/buildings/{id:long}")]
+    [RequireHotelAccess]
     public async Task<IActionResult> UpdateBuilding(Guid hotelId, long id, [FromBody] UpsertBuildingRequest request, CancellationToken cancellationToken)
     {
         try
@@ -158,6 +163,7 @@ public class RoomSetupController : ControllerBase
     }
 
     [HttpDelete("hotels/{hotelId:guid}/buildings/{id:long}")]
+    [RequireHotelAccess]
     public async Task<IActionResult> DeleteBuilding(Guid hotelId, long id, CancellationToken cancellationToken)
     {
         var deleted = await _roomSetupService.SoftDeleteBuildingAsync(hotelId, id, CurrentUserId(), cancellationToken);
@@ -165,10 +171,12 @@ public class RoomSetupController : ControllerBase
     }
 
     [HttpGet("hotels/{hotelId:guid}/floors")]
+    [RequireHotelAccess]
     public async Task<IActionResult> GetFloors(Guid hotelId, [FromQuery] RoomSetupListQuery query, CancellationToken cancellationToken) =>
         Ok(await _roomSetupService.GetFloorsAsync(hotelId, query, cancellationToken));
 
     [HttpPost("hotels/{hotelId:guid}/floors")]
+    [RequireHotelAccess]
     public async Task<IActionResult> CreateFloor(Guid hotelId, [FromBody] UpsertFloorRequest request, CancellationToken cancellationToken)
     {
         try
@@ -187,6 +195,7 @@ public class RoomSetupController : ControllerBase
     }
 
     [HttpPut("hotels/{hotelId:guid}/floors/{id:long}")]
+    [RequireHotelAccess]
     public async Task<IActionResult> UpdateFloor(Guid hotelId, long id, [FromBody] UpsertFloorRequest request, CancellationToken cancellationToken)
     {
         try
@@ -205,6 +214,7 @@ public class RoomSetupController : ControllerBase
     }
 
     [HttpDelete("hotels/{hotelId:guid}/floors/{id:long}")]
+    [RequireHotelAccess]
     public async Task<IActionResult> DeleteFloor(Guid hotelId, long id, CancellationToken cancellationToken)
     {
         var deleted = await _roomSetupService.SoftDeleteFloorAsync(hotelId, id, cancellationToken);
@@ -212,10 +222,12 @@ public class RoomSetupController : ControllerBase
     }
 
     [HttpGet("hotels/{hotelId:guid}/room-types")]
+    [RequireHotelAccess]
     public async Task<IActionResult> GetRoomTypes(Guid hotelId, [FromQuery] RoomSetupListQuery query, CancellationToken cancellationToken) =>
         Ok(await _roomSetupService.GetRoomTypesAsync(hotelId, query, cancellationToken));
 
     [HttpPost("hotels/{hotelId:guid}/room-types")]
+    [RequireHotelAccess]
     public async Task<IActionResult> CreateRoomType(Guid hotelId, [FromBody] UpsertRoomTypeMasterRequest request, CancellationToken cancellationToken)
     {
         try
@@ -234,6 +246,7 @@ public class RoomSetupController : ControllerBase
     }
 
     [HttpPut("hotels/{hotelId:guid}/room-types/{roomTypeId:guid}")]
+    [RequireHotelAccess]
     public async Task<IActionResult> UpdateRoomType(Guid hotelId, Guid roomTypeId, [FromBody] UpsertRoomTypeMasterRequest request, CancellationToken cancellationToken)
     {
         try
@@ -252,6 +265,7 @@ public class RoomSetupController : ControllerBase
     }
 
     [HttpDelete("hotels/{hotelId:guid}/room-types/{roomTypeId:guid}")]
+    [RequireHotelAccess]
     public async Task<IActionResult> DeleteRoomType(Guid hotelId, Guid roomTypeId, CancellationToken cancellationToken)
     {
         var deleted = await _roomSetupService.SoftDeleteRoomTypeAsync(hotelId, roomTypeId, cancellationToken);
@@ -259,6 +273,7 @@ public class RoomSetupController : ControllerBase
     }
 
     [HttpGet("hotels/{hotelId:guid}/rooms")]
+    [RequireHotelAccess]
     public async Task<IActionResult> GetRooms(Guid hotelId, [FromQuery] RoomMasterListQuery query, CancellationToken cancellationToken) =>
         Ok(await _roomSetupService.GetRoomsAsync(hotelId, query, cancellationToken));
 
@@ -288,6 +303,7 @@ public class RoomSetupController : ControllerBase
     }
 
     [HttpPost("hotels/{hotelId:guid}/rooms")]
+    [RequireHotelAccess]
     public async Task<IActionResult> CreateHotelRoom(Guid hotelId, [FromBody] UpsertRoomMasterRequest request, CancellationToken cancellationToken)
     {
         try
@@ -306,6 +322,7 @@ public class RoomSetupController : ControllerBase
     }
 
     [HttpPost("hotels/{hotelId:guid}/rooms/bulk-create")]
+    [RequireHotelAccess]
     public async Task<IActionResult> BulkCreateHotelRooms(Guid hotelId, [FromBody] BulkRoomCreateRequest request, CancellationToken cancellationToken)
     {
         try
@@ -324,6 +341,7 @@ public class RoomSetupController : ControllerBase
     }
 
     [HttpPatch("hotels/{hotelId:guid}/rooms/statuses")]
+    [RequireHotelAccess]
     public async Task<IActionResult> UpdateHotelRoomStatuses(Guid hotelId, [FromBody] RoomStatusUpdateRequest request, CancellationToken cancellationToken)
     {
         try
@@ -360,6 +378,7 @@ public class RoomSetupController : ControllerBase
     }
 
     [HttpPut("hotels/{hotelId:guid}/rooms/{roomId:guid}")]
+    [RequireHotelAccess]
     public async Task<IActionResult> UpdateHotelRoom(Guid hotelId, Guid roomId, [FromBody] UpsertRoomMasterRequest request, CancellationToken cancellationToken)
     {
         try
@@ -396,6 +415,7 @@ public class RoomSetupController : ControllerBase
     }
 
     [HttpDelete("hotels/{hotelId:guid}/rooms/{roomId:guid}")]
+    [RequireHotelAccess]
     public async Task<IActionResult> DeleteHotelRoom(Guid hotelId, Guid roomId, CancellationToken cancellationToken)
     {
         try

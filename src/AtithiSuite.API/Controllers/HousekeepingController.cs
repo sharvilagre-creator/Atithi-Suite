@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.Booking;
 using AtithiSuite.Application.DTOs.Housekeeping;
 using AtithiSuite.Application.Services;
@@ -18,6 +19,7 @@ public sealed class HousekeepingController : ControllerBase
     public HousekeepingController(IHousekeepingService service) => _service = service;
 
     [HttpGet("hotels/{hotelId:guid}/housekeeping/dashboard")]
+    [RequireHotelAccess]
     [Authorize(Policy = HousekeepingPermissions.DashboardView)]
     [ProducesResponseType(typeof(HousekeepingDashboardResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
@@ -25,6 +27,8 @@ public sealed class HousekeepingController : ControllerBase
         await Execute(() => _service.GetDashboardAsync(hotelId, query, CurrentUserId(), cancellationToken));
 
     [HttpGet("hotels/{hotelId:guid}/housekeeping/tasks")]
+    [RequirePermission(ProductionPermissions.HousekeepingTaskUpdate)]
+    [RequireHotelAccess]
     [Authorize(Policy = HousekeepingPermissions.TaskView)]
     [ProducesResponseType(typeof(HousekeepingTaskListResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
@@ -32,6 +36,7 @@ public sealed class HousekeepingController : ControllerBase
         await Execute(() => _service.GetTasksAsync(hotelId, query, CurrentUserId(), cancellationToken));
 
     [HttpPost("housekeeping/tasks")]
+    [RequirePermission(ProductionPermissions.HousekeepingTaskUpdate)]
     [Authorize(Policy = HousekeepingPermissions.TaskCreate)]
     [ProducesResponseType(typeof(HousekeepingApiResponse<HousekeepingTaskDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
@@ -40,31 +45,37 @@ public sealed class HousekeepingController : ControllerBase
         await Execute(() => _service.CreateTaskAsync(request, CurrentUserId(), cancellationToken));
 
     [HttpPost("housekeeping/tasks/{taskId:guid}/assign")]
+    [RequirePermission(ProductionPermissions.HousekeepingTaskUpdate)]
     [Authorize(Policy = HousekeepingPermissions.TaskAssign)]
     public async Task<IActionResult> AssignTask(Guid taskId, [FromBody] AssignHousekeepingTaskRequest request, CancellationToken cancellationToken) =>
         await Execute(() => _service.AssignTaskAsync(taskId, request, CurrentUserId(), cancellationToken));
 
     [HttpPost("housekeeping/tasks/{taskId:guid}/start")]
+    [RequirePermission(ProductionPermissions.HousekeepingTaskUpdate)]
     [Authorize(Policy = HousekeepingPermissions.TaskStart)]
     public async Task<IActionResult> StartTask(Guid taskId, [FromBody] HousekeepingTaskActionRequest request, CancellationToken cancellationToken) =>
         await Execute(() => _service.StartTaskAsync(taskId, request, CurrentUserId(), cancellationToken));
 
     [HttpPost("housekeeping/tasks/{taskId:guid}/complete")]
+    [RequirePermission(ProductionPermissions.HousekeepingTaskUpdate)]
     [Authorize(Policy = HousekeepingPermissions.TaskComplete)]
     public async Task<IActionResult> CompleteTask(Guid taskId, [FromBody] HousekeepingTaskActionRequest request, CancellationToken cancellationToken) =>
         await Execute(() => _service.CompleteTaskAsync(taskId, request, CurrentUserId(), cancellationToken));
 
     [HttpPost("housekeeping/tasks/{taskId:guid}/inspect")]
+    [RequirePermission(ProductionPermissions.HousekeepingTaskUpdate)]
     [Authorize(Policy = HousekeepingPermissions.TaskInspect)]
     public async Task<IActionResult> InspectTask(Guid taskId, [FromBody] HousekeepingTaskActionRequest request, CancellationToken cancellationToken) =>
         await Execute(() => _service.InspectTaskAsync(taskId, request, CurrentUserId(), cancellationToken));
 
     [HttpPost("housekeeping/tasks/{taskId:guid}/fail-inspection")]
+    [RequirePermission(ProductionPermissions.HousekeepingTaskUpdate)]
     [Authorize(Policy = HousekeepingPermissions.TaskFailInspection)]
     public async Task<IActionResult> FailInspection(Guid taskId, [FromBody] FailInspectionRequest request, CancellationToken cancellationToken) =>
         await Execute(() => _service.FailInspectionAsync(taskId, request, CurrentUserId(), cancellationToken));
 
     [HttpPost("housekeeping/tasks/{taskId:guid}/cancel")]
+    [RequirePermission(ProductionPermissions.HousekeepingTaskUpdate)]
     [Authorize(Policy = HousekeepingPermissions.TaskAssign)]
     public async Task<IActionResult> CancelTask(Guid taskId, [FromBody] HousekeepingTaskActionRequest request, CancellationToken cancellationToken) =>
         await Execute(() => _service.CancelTaskAsync(taskId, request, CurrentUserId(), cancellationToken));

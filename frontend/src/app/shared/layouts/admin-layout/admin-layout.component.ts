@@ -2,19 +2,15 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterOutlet } from '@angular/router';
 import { AuthService } from '../../../core/auth/auth.service';
 import { TranslationService } from '../../../core/services/translation.service';
-import { LeftMenuComponent, type LeftMenuItem } from '../../left-menu';
-import { LanguageSelectorComponent } from '../../components/language-selector/language-selector.component';
 import {
-  buildAdminOperationMenus,
-  buildCommunicationMenu,
-  buildMastersSetupMenu,
-  buildSettingsMenu,
-  filterMenuByAccess,
-  findActiveMenuGroup,
-  findActiveMenuItem,
-  isMenuItemActive,
-} from '../../navigation/masters-setup-menu.config';
-import type { MenuAccessRule, MenuNode } from '../../navigation/masters-setup-menu.config';
+  findActiveMenuPath,
+  findMenuItemById,
+  isLeftMenuItemActive,
+  LeftMenuComponent,
+  type LeftMenuItem,
+} from '../../left-menu';
+import { LanguageSelectorComponent } from '../../components/language-selector/language-selector.component';
+import { buildPortalLeftMenuItems } from '../../navigation/backend-navigation-menu';
 
 @Component({
   selector: 'app-admin-layout',
@@ -60,7 +56,7 @@ import type { MenuAccessRule, MenuNode } from '../../navigation/masters-setup-me
                 (openIdsChange)="openedNodes.set($event)"
                 [closedIds]="closedNodes()"
                 (closedIdsChange)="closedNodes.set($event)"
-                [accordionIds]="topLevelMenuIds"
+                [accordionIds]="topLevelMenuIds()"
                 (itemSelected)="closeNav()"
               />
             </section>
@@ -77,56 +73,46 @@ export class AdminLayoutComponent {
   readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly translations = inject(TranslationService);
-  readonly mastersMenu = filterMenuByAccess(buildMastersSetupMenu('admin'))!;
-  readonly communicationMenu = filterMenuByAccess(buildCommunicationMenu('admin'))!;
-  readonly operationMenus = this.buildOperationMenus();
-  readonly settingsMenu = filterMenuByAccess(buildSettingsMenu('admin'))!;
-  readonly navigationMenus = [this.mastersMenu, ...this.operationMenus, this.settingsMenu];
-  readonly topLevelMenuIds = this.navigationMenus.map(menu => menu.id);
   readonly openedNodes = signal<readonly string[]>([]);
   readonly closedNodes = signal<readonly string[]>([]);
   readonly navOpen = signal(false);
   readonly navExpanded = signal(true);
   readonly featureFlags = ['reports-dashboard', 'theme-preview'];
-  readonly leftMenuItems = computed(() => this.buildLeftMenuItems());
+  readonly leftMenuItems = computed(() => buildPortalLeftMenuItems(this.auth.currentUser()?.menus, 'admin'));
+  readonly topLevelMenuIds = computed(() => this.leftMenuItems().map(menu => menu.id));
+
+  get mastersMenu(): LeftMenuItem {
+    return this.menuItemById('masters-setup')!;
+  }
+
+  get settingsMenu(): LeftMenuItem {
+    return this.menuItemById('settings')!;
+  }
+
+  get operationMenus() {
+    return ['dashboards', 'front-office', 'billing-payments', 'housekeeping', 'reports', 'communication']
+      .map(menuId => this.menuItemById(menuId))
+      .filter((menu): menu is LeftMenuItem => menu !== undefined);
+  }
 
   isNodeOpen(nodeId: string) {
     return this.openedNodes().includes(nodeId) || (!this.closedNodes().includes(nodeId) && this.isNodeActive(nodeId));
   }
 
   isNodeActive(nodeId: string) {
-    return this.navigationMenus.some(menu => {
-      if (menu.id === nodeId) {
-        return Boolean(findActiveMenuItem(menu, this.router.url));
-      }
-
-      const child = menu.children?.find(item => item.id === nodeId);
-      if (child?.level === 'item') {
-        return isMenuItemActive(child, this.router.url);
-      }
-
-      return findActiveMenuGroup(menu, this.router.url)?.id === nodeId;
-    });
+    return this.activePath().some(item => item.id === nodeId);
   }
 
-  isItemActive(item: MenuNode) {
-    return isMenuItemActive(item, this.router.url);
+  isItemActive(item: LeftMenuItem | undefined) {
+    return Boolean(item && isLeftMenuItemActive(item, this.router.url));
   }
 
-  menuLabel(node: MenuNode) {
-    return this.translations.translateOrDefault(node.translationKey, node.label);
-  }
-
-  menuPurpose(node: MenuNode) {
-    return this.translations.translateOrDefault(node.purposeTranslationKey, node.purpose ?? '');
+  menuItemById(itemId: string) {
+    return findMenuItemById(this.leftMenuItems(), itemId);
   }
 
   text(key: string, defaultValue: string) {
     return this.translations.translateOrDefault(key, defaultValue);
-  }
-
-  canShowSecurity() {
-    return this.auth.hasAnyPermission(['user.view', 'role.manage', 'permission.manage']);
   }
 
   toggleNode(nodeId: string) {
@@ -136,8 +122,9 @@ export class AdminLayoutComponent {
       return;
     }
 
-    if (this.topLevelMenuIds.includes(nodeId)) {
-      const siblingMenuIds = this.topLevelMenuIds.filter(item => item !== nodeId);
+    const topLevelMenuIds = this.topLevelMenuIds();
+    if (topLevelMenuIds.includes(nodeId)) {
+      const siblingMenuIds = topLevelMenuIds.filter(item => item !== nodeId);
 
       this.openedNodes.update(nodes => [
         ...nodes.filter(item => item !== nodeId && !siblingMenuIds.includes(item)),
@@ -190,108 +177,11 @@ export class AdminLayoutComponent {
     this.auth.logout().subscribe();
   }
 
-  private buildLeftMenuItems(): readonly LeftMenuItem[] {
-    const items: LeftMenuItem[] = [
-      {
-        id: 'home',
-        label: this.text('nav.home', 'Home'),
-        route: '/admin/overview',
-        iconClass: 'home',
-        sequence: 1,
-        accessScope: 'menu.home',
-      },
-    ];
-
-    if (this.canShowSecurity()) {
-      items.push({
-        id: 'identity-access',
-        label: this.text('nav.user-security', 'User & Security'),
-        route: '/admin/identity-access',
-        iconClass: 'security',
-        sequence: 3,
-        accessScope: 'menu.identity-access',
-        permissions: ['user.view', 'role.manage', 'permission.manage'],
-        permissionMode: 'any',
-      });
-    }
-
-    items.push(
-      this.toLeftMenuItem(this.mastersMenu, 4),
-      ...this.operationMenus.map(menu => this.toLeftMenuItem(menu, menu.sequence + 10)),
-      this.toLeftMenuItem(this.settingsMenu, 90),
-      {
-        id: 'help',
-        label: this.text('nav.help', 'Help'),
-        route: '/admin/overview',
-        iconClass: 'help',
-        sequence: 100,
-        accessScope: 'menu.help',
-      }
-    );
-
-    return items;
-  }
-
-  private toLeftMenuItem(node: MenuNode, sequence = node.sequence): LeftMenuItem {
-    return {
-      id: node.id,
-      label: this.menuLabel(node),
-      route: node.route,
-      activeMatchRoutes: node.activeMatchRoutes,
-      iconClass: node.iconClass,
-      sequence,
-      accessScope: node.accessScope,
-      disabled: node.availability === 'future',
-      description: this.menuPurpose(node) || undefined,
-      children: node.children?.map(child => this.toLeftMenuItem(child)),
-    };
-  }
-
-  private buildOperationMenus() {
-    return [...buildAdminOperationMenus(), this.communicationMenu]
-      .map(menu => filterMenuByAccess(menu, this.operationMenuRules()))
-      .filter((menu): menu is MenuNode => menu !== null);
-  }
-
-  private operationMenuRules(): readonly MenuAccessRule[] {
-    const rules: MenuAccessRule[] = [];
-
-    for (const [targetId, permissions] of Object.entries(DASHBOARD_MENU_ACCESS)) {
-      if (!this.auth.hasAnyPermission(permissions)) {
-        rules.push({ targetId, allowed: false });
-      }
-    }
-
-    for (const [targetId, permissions] of Object.entries(REPORT_MENU_ACCESS)) {
-      if (!this.auth.hasAnyPermission(permissions)) {
-        rules.push({ targetId, allowed: false });
-      }
-    }
-
-    return rules;
+  private activePath() {
+    return findActiveMenuPath(this.leftMenuItems(), this.router.url);
   }
 
   private isEmailLike(value: string) {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
   }
 }
-
-const DASHBOARD_MENU_ACCESS: Record<string, readonly string[]> = {
-  'dashboard-management': ['report.occupancy.view'],
-  'dashboard-revenue': ['report.revenue.view'],
-};
-
-const REPORT_MENU_ACCESS: Record<string, readonly string[]> = {
-  'reports-reservation-report': ['report.booking.view'],
-  'reports-arrival-report': ['report.booking.view'],
-  'reports-departure-report': ['report.booking.view'],
-  'reports-cancellation-report': ['report.booking.view'],
-  'reports-no-show-report': ['report.booking.view'],
-  'reports-occupancy-report': ['report.occupancy.view'],
-  'reports-revenue-report': ['report.revenue.view'],
-  'reports-payment-report': ['report.payment.view'],
-  'reports-tax-report': ['report.tax.view'],
-  'reports-balance-due-report': ['report.payment.view'],
-  'reports-housekeeping-task-report': ['report.housekeeping.view'],
-  'reports-maintenance-request-report': ['report.housekeeping.view'],
-};

@@ -5,12 +5,13 @@ import type { CommunicationLookups, NotificationProviderLookup, NotificationProv
 import { CommunicationService } from '../../core/services/communication.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import { channelLabel, statusLabel, t, valueLabel } from './communication-i18n';
 
 @Component({
   selector: 'app-provider-settings-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent],
   template: `
     <section class="amenity-panel provider-page">
       <nav class="communication-subtabs provider-tabs" [attr.aria-label]="t('communication.provider.aria', 'Provider settings')">
@@ -127,7 +128,7 @@ import { channelLabel, statusLabel, t, valueLabel } from './communication-i18n';
                 </tr>
               </thead>
               <tbody>
-                <tr *ngFor="let row of rows" (click)="edit(row)">
+                <tr *ngFor="let row of pagedRows()" (click)="edit(row)">
                   <td [attr.data-label]="t('communication.common.channel', 'Channel')"><span class="channel-badge">{{ channelLabel(row.channel) }}</span></td>
                   <td [attr.data-label]="t('communication.provider.provider', 'Provider')" class="provider-name-cell">
                     <strong>{{ row.providerName }}</strong>
@@ -148,6 +149,15 @@ import { channelLabel, statusLabel, t, valueLabel } from './communication-i18n';
               </tbody>
             </table>
           </section>
+          <app-amenity-pager
+            [length]="rows.length"
+            [pageIndex]="page - 1"
+            [pageSize]="pageSize"
+            [pageSizeOptions]="[20, 50, 100]"
+            [exportTitle]="t('communication.provider.configuredProviders', 'Configured Providers')"
+            [exportFileName]="'provider-settings'"
+            (page)="changePage($event)"
+          />
         </section>
       }
     </section>
@@ -458,6 +468,8 @@ export class ProviderSettingsPageComponent implements OnInit {
   error = '';
   message = '';
   messageIsError = false;
+  page = 1;
+  pageSize = 20;
 
   get activeProviderLabel() {
     const tab = this.providerTabs.find(item => item.value === this.channel);
@@ -494,6 +506,7 @@ export class ProviderSettingsPageComponent implements OnInit {
     this.draft = this.emptyDraft();
     this.message = '';
     this.messageIsError = false;
+    this.page = 1;
     this.load();
   }
 
@@ -503,6 +516,7 @@ export class ProviderSettingsPageComponent implements OnInit {
     this.service.getNotificationProviders(undefined, this.channel).subscribe({
       next: rows => {
         this.rows = rows;
+        this.ensurePageInRange();
         this.loading = false;
       },
       error: () => {
@@ -516,6 +530,16 @@ export class ProviderSettingsPageComponent implements OnInit {
     this.draft = { ...row, isDefault: false };
     this.message = '';
     this.messageIsError = false;
+  }
+
+  changePage(event: AmenityPageEvent) {
+    this.page = event.pageIndex + 1;
+    this.pageSize = event.pageSize;
+  }
+
+  pagedRows() {
+    const start = (this.page - 1) * this.pageSize;
+    return this.rows.slice(start, start + this.pageSize);
   }
 
   resetDraft() {
@@ -579,6 +603,11 @@ export class ProviderSettingsPageComponent implements OnInit {
   private trimToNull(value: string | null | undefined) {
     const trimmed = value?.trim();
     return trimmed ? trimmed : null;
+  }
+
+  private ensurePageInRange() {
+    const totalPages = Math.max(1, Math.ceil(this.rows.length / this.pageSize));
+    if (this.page > totalPages) this.page = totalPages;
   }
 
   t(key: string, fallback: string, params?: Record<string, string | number>) {

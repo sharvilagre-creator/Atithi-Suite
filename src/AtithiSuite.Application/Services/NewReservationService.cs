@@ -58,15 +58,18 @@ public sealed class NewReservationService : INewReservationService
     private readonly INewReservationRepository _repository;
     private readonly IBookingQuoteService _quoteService;
     private readonly ILogger<NewReservationService> _logger;
+    private readonly IAuditLogService? _auditLogService;
 
     public NewReservationService(
         INewReservationRepository repository,
         IBookingQuoteService quoteService,
-        ILogger<NewReservationService> logger)
+        ILogger<NewReservationService> logger,
+        IAuditLogService? auditLogService = null)
     {
         _repository = repository;
         _quoteService = quoteService;
         _logger = logger;
+        _auditLogService = auditLogService;
     }
 
     public async Task<NewReservationResponse> CreateAsync(NewReservationRequest request, Guid actorUserId, CancellationToken cancellationToken = default)
@@ -112,6 +115,18 @@ public sealed class NewReservationService : INewReservationService
                 result.BookingId,
                 request.Rooms,
                 quote.Nights);
+
+            await AuditLogWriter.WriteAsync(_auditLogService, "Booking", AuditLogWriter.Create, actorUserId, result.HotelId, result.BookingId, newValue: new
+            {
+                result.BookingId,
+                result.BookingNumber,
+                result.HotelId,
+                request.CheckInDate,
+                request.CheckoutDate,
+                request.Rooms,
+                request.BookingAction,
+                quote.GrandTotalAmount
+            }, cancellationToken: cancellationToken);
 
             return MapCreateResponse(result, quote);
         }
@@ -163,6 +178,17 @@ public sealed class NewReservationService : INewReservationService
             }
 
             _logger.LogInformation("Reservation confirmed for booking {BookingId}", bookingId);
+            await AuditLogWriter.WriteAsync(_auditLogService, "Booking", AuditLogWriter.StatusChange, actorUserId, entityId: bookingId, newValue: new
+            {
+                result.BookingId,
+                result.BookingNumber,
+                result.BookingStatus,
+                result.PaymentStatus,
+                result.AmountPaid,
+                result.BalanceAmount,
+                request.SourceAction
+            }, cancellationToken: cancellationToken);
+
             return new ConfirmReservationResponse
             {
                 BookingId = result.BookingId,

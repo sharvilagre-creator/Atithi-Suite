@@ -60,19 +60,22 @@ public sealed class CommunicationService : ICommunicationService
     private readonly INotificationRenderingService _renderer;
     private readonly INotificationEventPublisher _eventPublisher;
     private readonly ILogger<CommunicationService> _logger;
+    private readonly IAuditLogService? _auditLogService;
 
     public CommunicationService(
         ICommunicationRepository repo,
         INotificationRepository notificationRepository,
         INotificationRenderingService renderer,
         INotificationEventPublisher eventPublisher,
-        ILogger<CommunicationService> logger)
+        ILogger<CommunicationService> logger,
+        IAuditLogService? auditLogService = null)
     {
         _repo = repo;
         _notificationRepository = notificationRepository;
         _renderer = renderer;
         _eventPublisher = eventPublisher;
         _logger = logger;
+        _auditLogService = auditLogService;
     }
 
     public async Task<CommunicationLookupsDto> GetLookupsAsync(CancellationToken cancellationToken = default)
@@ -142,6 +145,16 @@ public sealed class CommunicationService : ICommunicationService
             ?? throw CommunicationValidationException.For("templateCode", "Notification template could not be saved.");
 
         _logger.LogInformation("Notification template {TemplateCode} created", saved.TemplateCode);
+        await AuditLogWriter.WriteAsync(_auditLogService, "NotificationTemplate", AuditLogWriter.Create, hotelId: saved.HotelId, entityId: saved.Id, newValue: new
+        {
+            saved.Id,
+            saved.HotelId,
+            saved.TemplateCode,
+            saved.TemplateType,
+            saved.Channel,
+            saved.LanguageCode,
+            saved.Status
+        }, cancellationToken: cancellationToken);
         return ToDto(saved, await GetVariablesByTemplateTypeAsync(saved.TemplateType, cancellationToken));
     }
 
@@ -162,13 +175,29 @@ public sealed class CommunicationService : ICommunicationService
         if (saved is null) return false;
 
         _logger.LogInformation("Notification template {TemplateCode} updated", saved.TemplateCode);
+        await AuditLogWriter.WriteAsync(_auditLogService, "NotificationTemplate", AuditLogWriter.Update, hotelId: saved.HotelId, entityId: saved.Id, newValue: new
+        {
+            saved.Id,
+            saved.HotelId,
+            saved.TemplateCode,
+            saved.TemplateType,
+            saved.Channel,
+            saved.LanguageCode,
+            saved.Status
+        }, cancellationToken: cancellationToken);
         return true;
     }
 
     public async Task<bool> DeleteNotificationTemplateAsync(Guid id, CancellationToken cancellationToken = default)
     {
         if (id == Guid.Empty) return false;
-        return await _notificationRepository.DeleteTemplateAsync(id, actorId: null, cancellationToken);
+        var deleted = await _notificationRepository.DeleteTemplateAsync(id, actorId: null, cancellationToken);
+        if (deleted)
+        {
+            await AuditLogWriter.WriteAsync(_auditLogService, "NotificationTemplate", AuditLogWriter.Delete, entityId: id, cancellationToken: cancellationToken);
+        }
+
+        return deleted;
     }
 
     public async Task<NotificationTemplatePreviewResponse> PreviewNotificationTemplateAsync(Guid id, NotificationTemplatePreviewRequest request, CancellationToken cancellationToken = default)

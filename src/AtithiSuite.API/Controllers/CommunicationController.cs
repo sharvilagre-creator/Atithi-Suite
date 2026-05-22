@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.Communication;
 using AtithiSuite.Application.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -16,10 +17,12 @@ public sealed class CommunicationController : ControllerBase
     public CommunicationController(ICommunicationService service) => _service = service;
 
     [HttpGet("communication/lookups")]
+    [RequirePermission(ProductionPermissions.NotificationManage)]
     public async Task<IActionResult> GetLookups(CancellationToken cancellationToken) =>
         Ok(await _service.GetLookupsAsync(cancellationToken));
 
     [HttpGet("notification-templates")]
+    [RequirePermission(ProductionPermissions.NotificationManage)]
     public async Task<IActionResult> GetNotificationTemplates([FromQuery] NotificationTemplateListQuery query, CancellationToken cancellationToken)
     {
         try
@@ -30,6 +33,7 @@ public sealed class CommunicationController : ControllerBase
     }
 
     [HttpPost("notification-templates")]
+    [RequirePermission(ProductionPermissions.NotificationManage)]
     public async Task<IActionResult> CreateNotificationTemplate([FromBody] UpsertNotificationTemplateRequest request, CancellationToken cancellationToken)
     {
         try
@@ -42,6 +46,7 @@ public sealed class CommunicationController : ControllerBase
     }
 
     [HttpPut("notification-templates/{id:guid}")]
+    [RequirePermission(ProductionPermissions.NotificationManage)]
     public async Task<IActionResult> UpdateNotificationTemplate(Guid id, [FromBody] UpsertNotificationTemplateRequest request, CancellationToken cancellationToken)
     {
         try
@@ -53,10 +58,12 @@ public sealed class CommunicationController : ControllerBase
     }
 
     [HttpDelete("notification-templates/{id:guid}")]
+    [RequirePermission(ProductionPermissions.NotificationManage)]
     public async Task<IActionResult> DeleteNotificationTemplate(Guid id, CancellationToken cancellationToken) =>
         await _service.DeleteNotificationTemplateAsync(id, cancellationToken) ? NoContent() : NotFound();
 
     [HttpPost("notification-templates/{id:guid}/preview")]
+    [RequirePermission(ProductionPermissions.NotificationManage)]
     public async Task<IActionResult> PreviewNotificationTemplate(Guid id, [FromBody] NotificationTemplatePreviewRequest request, CancellationToken cancellationToken)
     {
         try
@@ -67,6 +74,7 @@ public sealed class CommunicationController : ControllerBase
     }
 
     [HttpPost("notification-templates/{id:guid}/test-send")]
+    [RequirePermission(ProductionPermissions.NotificationManage)]
     public async Task<IActionResult> TestSendNotificationTemplate(Guid id, [FromBody] NotificationTemplateTestSendRequest request, CancellationToken cancellationToken)
     {
         try

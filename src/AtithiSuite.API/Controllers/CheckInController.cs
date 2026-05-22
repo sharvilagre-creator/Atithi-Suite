@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.Booking;
 using AtithiSuite.Application.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -37,6 +38,8 @@ public sealed class CheckInController : ControllerBase
     }
 
     [HttpGet("hotels/{hotelId:guid}/arrivals")]
+    [RequirePermission(ProductionPermissions.BookingView)]
+    [RequireHotelAccess]
     [ProducesResponseType(typeof(ArrivalListResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> GetHotelArrivals(Guid hotelId, [FromQuery] CheckInListQuery query, CancellationToken cancellationToken)
@@ -73,6 +76,7 @@ public sealed class CheckInController : ControllerBase
 
     [HttpPost("bookings/{bookingId:guid}/assign-room")]
     [HttpPost("bookings/{bookingId:guid}/room-assignments")]
+    [RequirePermission(ProductionPermissions.CheckInPerform)]
     [EnableRateLimiting("BookingPolicy")]
     [ProducesResponseType(typeof(RoomAssignmentResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
@@ -165,6 +169,7 @@ public sealed class CheckInController : ControllerBase
     }
 
     [HttpPost("bookings/{bookingId:guid}/check-in")]
+    [RequirePermission(ProductionPermissions.CheckInPerform)]
     [EnableRateLimiting("BookingPolicy")]
     [ProducesResponseType(typeof(CheckInResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
@@ -191,6 +196,8 @@ public sealed class CheckInController : ControllerBase
     }
 
     [HttpGet("hotels/{hotelId:guid}/in-house-guests")]
+    [RequirePermission(ProductionPermissions.BookingView)]
+    [RequireHotelAccess]
     [ProducesResponseType(typeof(InHouseGuestsResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> GetInHouseGuests(Guid hotelId, [FromQuery] InHouseGuestsQuery query, CancellationToken cancellationToken)
