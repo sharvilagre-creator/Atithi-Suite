@@ -1,4 +1,5 @@
 import type { RoomType } from './room.model';
+import type { CustomerPaymentSession } from './customer-api.model';
 
 export interface Amenity {
   id: string;
@@ -100,7 +101,11 @@ export interface Booking {
   taxAmount: number;
   serviceFee: number;
   totalAmount: number;
-  status: 'Confirmed' | 'Pending' | 'Cancelled';
+  status: 'Confirmed' | 'Pending' | 'PendingPayment' | 'Failed' | 'Expired' | 'Cancelled';
+  bookingStatus?: string;
+  paymentStatus?: string;
+  holdExpiresOnUtc?: string | null;
+  paymentSession?: CustomerPaymentSession | null;
   createdAt: string;
 }
 

@@ -144,6 +144,8 @@ describe('OwnerLayoutComponent', () => {
           provide: AuthService,
           useValue: {
             currentUser: () => ({ email: 'owner@example.com', name: 'Owner User', menus: ownerMenusFixture(), permissions: [] }),
+            isAuthenticated: () => false,
+            isCustomer: () => false,
             logout: () => of(null),
           },
         },
@@ -304,11 +306,11 @@ describe('OwnerLayoutComponent', () => {
     expect(themeMaster.getAttribute('data-access-scope')).toBe('menu.settings.theme-master');
   });
 
-  it('loads the current theme when the Owner shell initializes', () => {
+  it('does not eagerly load theme data when the Owner shell initializes', () => {
     const fixture = TestBed.createComponent(OwnerLayoutComponent);
     fixture.detectChanges();
 
-    expect(themeMasterService.getCurrentTheme).toHaveBeenCalled();
+    expect(themeMasterService.getCurrentTheme).not.toHaveBeenCalled();
   });
 
   it('toggles Masters / Setup and nested groups open and closed', () => {

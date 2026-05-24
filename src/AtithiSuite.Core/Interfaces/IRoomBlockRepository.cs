@@ -6,6 +6,7 @@ public interface IRoomBlockRepository
     Task<RoomMaintenanceBlockResult?> CreateBlockAsync(CreateRoomBlockCommand command, CancellationToken cancellationToken = default);
     Task<RoomMaintenanceBlockResult?> ReleaseBlockAsync(RoomBlockActionCommand command, CancellationToken cancellationToken = default);
     Task<RoomMaintenanceBlockResult?> CancelBlockAsync(RoomBlockActionCommand command, CancellationToken cancellationToken = default);
+    Task<int> ExpireDueBlocksAsync(DateOnly businessDate, Guid actorUserId, CancellationToken cancellationToken = default);
 }
 
 public sealed class RoomBlockListCommand

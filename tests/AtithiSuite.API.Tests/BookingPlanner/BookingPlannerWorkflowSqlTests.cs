@@ -1,0 +1,103 @@
+using Xunit;
+
+namespace AtithiSuite.API.Tests.BookingPlanner;
+
+public sealed class BookingPlannerWorkflowSqlTests
+{
+    [Fact]
+    public void MoveProcedures_ValidateReadinessOverlapPolicyAndAuditInsideTransactions()
+    {
+        var sql = MutationSql();
+
+        Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_MovePreview", sql);
+        Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_Move", sql);
+        Assert.Contains("@BookingRowVersion VARBINARY(8)", sql);
+        Assert.Contains("RowVersion <> @BookingRowVersion", sql);
+        Assert.Contains("OperationalStatus", sql);
+        Assert.Contains("HousekeepingStatus", sql);
+        Assert.Contains("MaintenanceStatus", sql);
+        Assert.Contains("AssignedFromDate < @NewCheckoutDate", sql);
+        Assert.Contains("AssignedToDate > @NewCheckInDate", sql);
+        Assert.Contains("HotelOperationalSettings", sql);
+        Assert.Contains("Stay does not satisfy hotel minimum booking nights.", sql);
+        Assert.Contains("BEGIN TRANSACTION", sql);
+        Assert.Contains("ROLLBACK TRANSACTION", sql);
+        Assert.Contains("N'DragMove'", sql);
+        Assert.Contains("BookingPlannerActionLogs", sql);
+    }
+
+    [Fact]
+    public void ResizeProcedures_ProtectInventoryStayPolicyPaymentAndAuditRules()
+    {
+        var sql = MutationSql();
+
+        Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_ResizePreview", sql);
+        Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_Resize", sql);
+        Assert.Contains("Checked-in shorten stay must use early checkout.", sql);
+        Assert.Contains("HotelOperationalSettings", sql);
+        Assert.Contains("Stay exceeds hotel maximum booking nights.", sql);
+        Assert.Contains("Inventory is not available for the resized dates.", sql);
+        Assert.Contains("Transaction protects inventory release/reserve, rate replacement, totals, payment status, and audit.", sql);
+        Assert.Contains("N'Resize'", sql);
+        Assert.Contains("BookingPlannerActionLogs", sql);
+    }
+
+    [Fact]
+    public void SplitMergeProcedures_UseSegmentMetadataAdjacencyRoomTypeAndAuditRules()
+    {
+        var sql = MutationSql();
+
+        Assert.Contains("ParentAssignmentId", sql);
+        Assert.Contains("SplitGroupId", sql);
+        Assert.Contains("SegmentNumber", sql);
+        Assert.Contains("IsSplitSegment", sql);
+        Assert.Contains("IX_BookingRoomAssignments_SplitGroup", sql);
+        Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_RoomSplitPreview", sql);
+        Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_RoomSplit", sql);
+        Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_RoomMergePreview", sql);
+        Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_RoomMerge", sql);
+        Assert.Contains("Different room type split requires manager-approved price preview.", sql);
+        Assert.Contains("RoomMoveHistories", sql);
+        Assert.Contains("Selected room segments are not adjacent.", sql);
+        Assert.Contains("Selected room segments have incompatible room types.", sql);
+        Assert.Contains("AssignmentStatus = N'Changed'", sql);
+        Assert.Contains("N'SplitRoom'", sql);
+        Assert.Contains("N'MergeRoom'", sql);
+        Assert.Contains("BookingPlannerActionLogs", sql);
+    }
+
+    [Fact]
+    public void RepositoryWrapsPlannerSqlConflictsForHttp409()
+    {
+        var source = File.ReadAllText(FindSourceFile("src", "AtithiSuite.Infrastructure", "Repositories", "BookingPlannerRepository.cs"));
+
+        Assert.Contains("catch (SqlException ex) when (IsPlannerConflict(ex))", source);
+        Assert.Contains("throw new BookingPlannerConflictException", source);
+        Assert.Contains("exception.Number is >= 51000 and <= 51399", source);
+    }
+
+    private static string MutationSql() => File.ReadAllText(FindSourceFile(
+        "src",
+        "AtithiSuite.Infrastructure",
+        "Persistence",
+        "Sql",
+        "BookingPlanner",
+        "advanced-booking-planner-mutations.sql"));
+
+    private static string FindSourceFile(params string[] parts)
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            var candidate = Path.Combine([directory.FullName, .. parts]);
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new FileNotFoundException($"Could not locate {Path.Combine(parts)} from the test output directory.");
+    }
+}

@@ -4,6 +4,7 @@ import type {
   CustomerAvailabilityOption,
   CustomerAvailabilitySearchRequest,
   CustomerAvailabilitySearchResponse,
+  BookingPaymentStatus,
   CustomerBookingCreateRequest,
   CustomerBookingDetail,
   CustomerBookingListQuery,
@@ -59,6 +60,14 @@ export class CustomerBookingApiService {
     return this.http.post<CustomerBookingResponse>(`${this.customerUrl}/bookings`, normalizeCreate(request));
   }
 
+  createOnlineBooking(request: CustomerBookingCreateRequest) {
+    return this.http.post<CustomerBookingResponse>(`${this.customerUrl}/bookings/online`, normalizeCreate({
+      ...request,
+      paymentOption: 'PayNow',
+      termsAccepted: request.termsAccepted ?? true,
+    }));
+  }
+
   listBookings(query: Partial<CustomerBookingListQuery> = {}) {
     return this.http.get<CustomerPagedResult<CustomerBookingSummary>>(`${this.customerUrl}/bookings`, {
       params: toParams(query),
@@ -91,6 +100,21 @@ export class CustomerBookingApiService {
       `${this.customerUrl}/bookings/${bookingId}/payments/initiate`,
       trimPayload(request)
     );
+  }
+
+  createPaymentSession(bookingId: string, request: CustomerPaymentInitiateRequest) {
+    return this.http.post<CustomerPaymentSession>(
+      `${this.customerUrl}/bookings/${bookingId}/payment-session`,
+      trimPayload(request)
+    );
+  }
+
+  getPaymentStatus(bookingId: string) {
+    return this.http.get<BookingPaymentStatus>(`${this.customerUrl}/bookings/${bookingId}/payment-status`);
+  }
+
+  getPaymentSession(paymentSessionId: string) {
+    return this.http.get<CustomerPaymentSession>(`${this.customerUrl}/payment-sessions/${paymentSessionId}`);
   }
 
   confirmPayment(bookingId: string, request: CustomerPaymentConfirmRequest) {
@@ -154,6 +178,9 @@ function normalizeCreate(request: CustomerBookingCreateRequest): CustomerBooking
     promoCode: trimToNull(request.promoCode),
     availabilityOptionId: trimToNull(request.availabilityOptionId),
     quoteToken: trimToNull(request.quoteToken),
+    gatewayProviderCode: trimToNull(request.gatewayProviderCode),
+    idempotencyKey: trimToNull(request.idempotencyKey),
+    termsAccepted: request.termsAccepted ?? request.paymentOption === 'PayNow',
     guest: trimPayload(request.guest),
     additionalGuests: request.additionalGuests?.map(trimPayload) ?? [],
     specialRequests: trimToNull(request.specialRequests),

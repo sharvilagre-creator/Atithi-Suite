@@ -98,7 +98,10 @@ public sealed class RoomBlockRepository : IRoomBlockRepository
             }
 
             EnsureRowVersion(room.RowVersion, command.RoomRowVersion);
-            if (room.OccupancyStatus.Equals("Occupied", StringComparison.OrdinalIgnoreCase))
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            if (room.OccupancyStatus.Equals("Occupied", StringComparison.OrdinalIgnoreCase) &&
+                command.FromDate <= today &&
+                command.ToDate > today)
             {
                 throw new HousekeepingRepositoryException("Occupied rooms cannot be blocked without manager override.", isConflict: true);
             }
@@ -262,42 +265,138 @@ public sealed class RoomBlockRepository : IRoomBlockRepository
         }
     }
 
+    public async Task<int> ExpireDueBlocksAsync(DateOnly businessDate, Guid actorUserId, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        var blockIds = (await connection.QueryAsync<Guid>(new CommandDefinition(
+            """
+            SELECT Id
+            FROM dbo.RoomMaintenanceBlocks
+            WHERE BlockStatus = 'Active'
+              AND ToDate <= @BusinessDate
+            ORDER BY ToDate, FromDate;
+            """,
+            new { businessDate },
+            cancellationToken: cancellationToken))).ToList();
+
+        var expiredCount = 0;
+        foreach (var blockId in blockIds)
+        {
+            using var transaction = connection.BeginTransaction(IsolationLevel.Serializable);
+            try
+            {
+                var block = await LoadBlockForUpdateAsync(connection, transaction, blockId, cancellationToken);
+                if (block is null ||
+                    !block.BlockStatus.Equals("Active", StringComparison.OrdinalIgnoreCase) ||
+                    block.ToDate > businessDate)
+                {
+                    transaction.Rollback();
+                    continue;
+                }
+
+                var room = await LoadRoomAsync(connection, transaction, block.RoomId, block.HotelId, cancellationToken)
+                    ?? throw new HousekeepingRepositoryException("Blocked room could not be found.", isConflict: true);
+
+                await UpdateInventoryAsync(connection, transaction, block.HotelId, room.RoomTypeId, block.FromDate, block.ToDate, delta: -1, actorUserId, cancellationToken);
+                await connection.ExecuteAsync(new CommandDefinition(
+                    """
+                    UPDATE dbo.RoomMaintenanceBlocks
+                    SET BlockStatus = 'Expired',
+                        ReleasedOnUtc = SYSUTCDATETIME(),
+                        ReleasedBy = NULL,
+                        ReleaseRemarks = COALESCE(ReleaseRemarks, @ReleaseRemarks),
+                        ModifiedBy = @ActorUserId,
+                        ModifiedOnUtc = SYSUTCDATETIME()
+                    WHERE Id = @BlockId;
+                    """,
+                    new
+                    {
+                        BlockId = block.Id,
+                        ReleaseRemarks = $"Automatically expired on business date {businessDate:yyyy-MM-dd}.",
+                        ActorUserId = ToNullableActor(actorUserId)
+                    },
+                    transaction,
+                    cancellationToken: cancellationToken));
+
+                if (!await HasAnyOtherActiveBlockAsync(connection, transaction, block.RoomId, block.Id, cancellationToken))
+                {
+                    await UpdateRoomStatusesAsync(
+                        connection,
+                        transaction,
+                        room,
+                        "None",
+                        "Dirty",
+                        "Room block expired automatically",
+                        $"Block ended on {block.ToDate:yyyy-MM-dd}; room requires inspection or cleaning.",
+                        "RoomBlock",
+                        block.Id,
+                        actorUserId,
+                        cancellationToken);
+
+                    await InsertReleaseCleaningTaskAsync(
+                        connection,
+                        transaction,
+                        block,
+                        new RoomBlockActionCommand
+                        {
+                            BlockId = block.Id,
+                            ActorUserId = actorUserId,
+                            ReleaseRemarks = "Created after automatic room block expiry."
+                        },
+                        cancellationToken);
+                }
+
+                transaction.Commit();
+                expiredCount++;
+            }
+            catch
+            {
+                RollbackQuietly(transaction);
+                throw;
+            }
+        }
+
+        return expiredCount;
+    }
+
     private static async Task UpdateInventoryAsync(IDbConnection connection, IDbTransaction transaction, Guid hotelId, Guid roomTypeId, DateOnly fromDate, DateOnly toDate, int delta, Guid actorUserId, CancellationToken cancellationToken)
     {
         for (var date = fromDate; date < toDate; date = date.AddDays(1))
         {
-            await connection.ExecuteAsync(new CommandDefinition(
-                """
-                IF NOT EXISTS
-                (
-                    SELECT 1
-                    FROM dbo.RoomInventories WITH (UPDLOCK, HOLDLOCK)
-                    WHERE HotelId = @HotelId AND RoomTypeId = @RoomTypeId AND InventoryDate = @InventoryDate
-                )
-                BEGIN
-                    INSERT INTO dbo.RoomInventories
-                        (Id, HotelId, RoomTypeId, InventoryDate, TotalRooms, BookedRooms, BlockedRooms, StopSell, Status, CreatedBy, CreatedOnUtc)
-                    SELECT NEWID(), @HotelId, @RoomTypeId, @InventoryDate,
-                           COUNT(1), 0, 0, 0, 'Active', @ActorUserId, SYSUTCDATETIME()
-                    FROM dbo.Rooms
-                    WHERE HotelId = @HotelId
-                      AND RoomTypeId = @RoomTypeId
-                      AND ISNULL(IsDeleted, 0) = 0
-                      AND ISNULL(OperationalStatus, 'Active') = 'Active';
-                END;
-                """,
-                new
-                {
-                    hotelId,
-                    roomTypeId,
-                    InventoryDate = date,
-                    delta,
-                    actorUserId
-                },
-                transaction,
-                cancellationToken: cancellationToken));
+            if (delta > 0)
+            {
+                await connection.ExecuteAsync(new CommandDefinition(
+                    """
+                    IF NOT EXISTS
+                    (
+                        SELECT 1
+                        FROM dbo.RoomInventories WITH (UPDLOCK, HOLDLOCK)
+                        WHERE HotelId = @HotelId AND RoomTypeId = @RoomTypeId AND InventoryDate = @InventoryDate
+                    )
+                    BEGIN
+                        INSERT INTO dbo.RoomInventories
+                            (Id, HotelId, RoomTypeId, InventoryDate, TotalRooms, BookedRooms, BlockedRooms, StopSell, Status, CreatedBy, CreatedOnUtc)
+                        SELECT NEWID(), @HotelId, @RoomTypeId, @InventoryDate,
+                               COUNT(1), 0, 0, 0, 'Active', @ActorUserId, SYSUTCDATETIME()
+                        FROM dbo.Rooms
+                        WHERE HotelId = @HotelId
+                          AND RoomTypeId = @RoomTypeId
+                          AND ISNULL(IsDeleted, 0) = 0
+                          AND ISNULL(OperationalStatus, 'Active') = 'Active';
+                    END;
+                    """,
+                    new
+                    {
+                        hotelId,
+                        roomTypeId,
+                        InventoryDate = date,
+                        ActorUserId = ToNullableActor(actorUserId)
+                    },
+                    transaction,
+                    cancellationToken: cancellationToken));
+            }
 
-            var inventory = await connection.QuerySingleAsync<InventoryValidationSqlRow>(new CommandDefinition(
+            var inventory = await connection.QuerySingleOrDefaultAsync<InventoryValidationSqlRow>(new CommandDefinition(
                 """
                 SELECT
                     ri.TotalRooms,
@@ -321,9 +420,22 @@ public sealed class RoomBlockRepository : IRoomBlockRepository
                 transaction,
                 cancellationToken: cancellationToken));
 
+            if (inventory is null)
+            {
+                if (delta < 0)
+                {
+                    continue;
+                }
+
+                throw new HousekeepingRepositoryException("Room inventory could not be prepared for the block.", isConflict: true);
+            }
+
             var totalRooms = Math.Max(inventory.TotalRooms, inventory.ActiveRoomCount);
-            var blockedRooms = inventory.BlockedRooms + delta;
-            if (blockedRooms < 0 || inventory.BookedRooms + blockedRooms > totalRooms)
+            var blockedRooms = delta < 0
+                ? Math.Max(0, inventory.BlockedRooms + delta)
+                : inventory.BlockedRooms + delta;
+
+            if (delta > 0 && (blockedRooms < 0 || inventory.BookedRooms + blockedRooms > totalRooms))
             {
                 throw new HousekeepingRepositoryException("Room block would make inventory unavailable count invalid.", isConflict: true);
             }
@@ -346,7 +458,7 @@ public sealed class RoomBlockRepository : IRoomBlockRepository
                     InventoryDate = date,
                     TotalRooms = totalRooms,
                     BlockedRooms = blockedRooms,
-                    actorUserId
+                    ActorUserId = ToNullableActor(actorUserId)
                 },
                 transaction,
                 cancellationToken: cancellationToken));
@@ -384,6 +496,19 @@ public sealed class RoomBlockRepository : IRoomBlockRepository
             transaction,
             cancellationToken: cancellationToken)) > 0;
 
+    private static async Task<bool> HasAnyOtherActiveBlockAsync(IDbConnection connection, IDbTransaction transaction, Guid roomId, Guid excludedBlockId, CancellationToken cancellationToken) =>
+        await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            """
+            SELECT COUNT(1)
+            FROM dbo.RoomMaintenanceBlocks WITH (UPDLOCK, HOLDLOCK)
+            WHERE RoomId = @RoomId
+              AND Id <> @ExcludedBlockId
+              AND BlockStatus = 'Active';
+            """,
+            new { roomId, excludedBlockId },
+            transaction,
+            cancellationToken: cancellationToken)) > 0;
+
     private static async Task InsertReleaseCleaningTaskAsync(IDbConnection connection, IDbTransaction transaction, RoomMaintenanceBlockResult block, RoomBlockActionCommand command, CancellationToken cancellationToken) =>
         await connection.ExecuteAsync(new CommandDefinition(
             """
@@ -398,7 +523,7 @@ public sealed class RoomBlockRepository : IRoomBlockRepository
                 block.RoomId,
                 TaskNumber = GenerateNumber("HKB"),
                 Remarks = command.ReleaseRemarks ?? "Created after room block release.",
-                command.ActorUserId
+                ActorUserId = ToNullableActor(command.ActorUserId)
             },
             transaction,
             cancellationToken: cancellationToken));
@@ -424,7 +549,7 @@ public sealed class RoomBlockRepository : IRoomBlockRepository
                 room.RoomId,
                 maintenanceStatus,
                 housekeepingStatus,
-                actorUserId
+                ActorUserId = ToNullableActor(actorUserId)
             },
             transaction,
             cancellationToken: cancellationToken));
@@ -467,7 +592,7 @@ public sealed class RoomBlockRepository : IRoomBlockRepository
                 remarks,
                 sourceType,
                 sourceId,
-                actorUserId
+                ActorUserId = ToNullableActor(actorUserId)
             },
             transaction,
             cancellationToken: cancellationToken));
@@ -578,6 +703,9 @@ public sealed class RoomBlockRepository : IRoomBlockRepository
             : "OutOfService";
 
     private static string GenerateNumber(string prefix) => $"{prefix}-{DateTime.UtcNow:yyyyMMddHHmmssfff}-{Random.Shared.Next(1000, 9999)}";
+
+    private static Guid? ToNullableActor(Guid actorUserId) =>
+        actorUserId == Guid.Empty ? null : actorUserId;
 
     private static void RollbackQuietly(IDbTransaction transaction)
     {

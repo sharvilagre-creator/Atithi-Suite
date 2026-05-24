@@ -9,41 +9,49 @@ namespace AtithiSuite.API.Controllers;
 
 [ApiController]
 [AllowAnonymous]
+[Route("api/v1/public/payments/webhooks")]
 [Route("api/v1/webhooks/payments")]
 public sealed class PaymentWebhooksController : ControllerBase
 {
-    private readonly IPaymentWebhookSignatureValidator _signatureValidator;
+    private readonly IPaymentGatewayApplicationService _paymentGatewayService;
 
-    public PaymentWebhooksController(IPaymentWebhookSignatureValidator signatureValidator) => _signatureValidator = signatureValidator;
+    public PaymentWebhooksController(IPaymentGatewayApplicationService paymentGatewayService) => _paymentGatewayService = paymentGatewayService;
 
-    [HttpPost("{provider}")]
+    [HttpPost("{providerCode}")]
     [EnableRateLimiting(ProductionRatePolicies.Webhook)]
-    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> Receive(string provider, CancellationToken cancellationToken)
+    public async Task<IActionResult> Receive(string providerCode, CancellationToken cancellationToken)
     {
         using var reader = new StreamReader(Request.Body);
         var payload = await reader.ReadToEndAsync(cancellationToken);
-        var timestamp = Request.Headers["X-Webhook-Timestamp"].FirstOrDefault() ?? Request.Headers["Stripe-Signature-Timestamp"].FirstOrDefault();
-        var signature = Request.Headers["X-Webhook-Signature"].FirstOrDefault() ?? Request.Headers["Stripe-Signature"].FirstOrDefault();
+        var headers = Request.Headers.ToDictionary(x => x.Key, x => x.Value.ToString(), StringComparer.OrdinalIgnoreCase);
 
-        if (!_signatureValidator.IsValid(new PaymentWebhookSignatureValidationRequest
+        try
         {
-            Provider = provider,
-            Payload = payload,
-            Timestamp = timestamp ?? string.Empty,
-            Signature = signature ?? string.Empty
-        }))
+            var result = await _paymentGatewayService.ProcessWebhookAsync(providerCode, payload, headers, cancellationToken);
+            if (!result.Accepted)
+            {
+                return BadRequest(new ApiErrorResponse
+                {
+                    Success = false,
+                    Message = result.Message,
+                    Errors = [new ApiErrorDetail { Code = ProductionErrorCodes.Forbidden, Field = "signature" }],
+                    TraceId = HttpContext.TraceIdentifier
+                });
+            }
+
+            return Ok(new { status = result.Duplicate ? "Duplicate" : "Processed", provider = providerCode, message = result.Message });
+        }
+        catch (PaymentGatewayValidationException ex)
         {
             return BadRequest(new ApiErrorResponse
             {
                 Success = false,
-                Message = "Invalid payment webhook signature.",
-                Errors = [new ApiErrorDetail { Code = ProductionErrorCodes.Forbidden, Field = "signature" }],
+                Message = ex.Message,
+                Errors = ex.Errors.SelectMany(x => x.Value.Select(_ => new ApiErrorDetail { Code = ProductionErrorCodes.ValidationError, Field = x.Key })).ToList(),
                 TraceId = HttpContext.TraceIdentifier
             });
         }
-
-        return Accepted(new { status = "Accepted", provider });
     }
 }

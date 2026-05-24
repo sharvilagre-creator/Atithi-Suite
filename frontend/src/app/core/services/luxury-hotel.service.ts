@@ -3,6 +3,8 @@ import { catchError, delay, map, of, switchMap } from 'rxjs';
 import type { BookingDraft } from '../models/booking.model';
 import type {
   CustomerAvailabilityOption,
+  CustomerBookingCreateRequest,
+  CustomerBookingDetail,
   CustomerBookingResponse,
   PublicHotelDetail,
   PublicHotelSummary,
@@ -413,7 +415,8 @@ export class LuxuryHotelService {
     promoCode: string
   ) {
     if (draft.ratePlanId) {
-      return this.customerApi.createBooking({
+      const paymentOption: CustomerBookingCreateRequest['paymentOption'] = paymentMethod === 'Pay at hotel' ? 'PayAtHotel' : 'PayNow';
+      const request: CustomerBookingCreateRequest = {
         hotelId: draft.hotelId,
         roomTypeId: draft.roomTypeId,
         ratePlanId: draft.ratePlanId,
@@ -427,7 +430,10 @@ export class LuxuryHotelService {
         rooms: draft.rooms ?? 1,
         extraBeds: draft.extraBeds ?? 0,
         promoCode: promoCode || draft.promoCode || null,
-        paymentOption: paymentMethod === 'Pay at hotel' ? 'PayAtHotel' : 'PayNow',
+        paymentOption,
+        gatewayProviderCode: paymentOption === 'PayNow' ? 'RAZORPAY' : null,
+        idempotencyKey: paymentOption === 'PayNow' ? idempotencyKey() : null,
+        termsAccepted: paymentOption === 'PayNow',
         guest: {
           firstName: guest.firstName,
           lastName: guest.lastName,
@@ -436,8 +442,13 @@ export class LuxuryHotelService {
         },
         specialRequests: guest.specialRequests,
         sendEmail: true,
-      }).pipe(
-        map(response => mapApiBooking(response, draft, guest, paymentMethod, selectedAddOns)),
+      };
+      const createRequest = paymentOption === 'PayNow'
+        ? this.customerApi.createOnlineBooking(request)
+        : this.customerApi.createBooking(request);
+
+      return createRequest.pipe(
+        map(response => this.rememberBooking(mapApiBooking(response, draft, guest, paymentMethod, selectedAddOns))),
         catchError(() => of(this.createLocalBooking(draft, guest, paymentMethod, selectedAddOns, promoCode)).pipe(delay(520)))
       );
     }
@@ -483,7 +494,17 @@ export class LuxuryHotelService {
   }
 
   getBooking(id: string) {
-    return of(this.bookings.find(booking => booking.bookingId === id || booking.bookingReference === id) ?? null).pipe(delay(220));
+    const local = this.bookings.find(booking => booking.bookingId === id || booking.bookingReference === id);
+    if (local) return of(local).pipe(delay(220));
+
+    const remote = isGuid(id)
+      ? this.customerApi.getBooking(id)
+      : this.customerApi.getBookingByReference(id);
+
+    return remote.pipe(
+      map(response => this.rememberBooking(mapApiBookingDetail(response))),
+      catchError(() => of(null).pipe(delay(220)))
+    );
   }
 
   calculatePrice(draft: BookingDraft, selectedAddOns: BookingAddOn[] = [], promoCode = '') {
@@ -577,6 +598,17 @@ export class LuxuryHotelService {
       : [];
 
     return of(availableRooms);
+  }
+
+  private rememberBooking(booking: Booking) {
+    const index = this.bookings.findIndex(item => item.bookingId === booking.bookingId || item.bookingReference === booking.bookingReference);
+    if (index >= 0) {
+      this.bookings.splice(index, 1, booking);
+    } else {
+      this.bookings.unshift(booking);
+    }
+
+    return booking;
   }
 }
 
@@ -698,6 +730,7 @@ function mapApiBooking(
   selectedAddOns: BookingAddOn[]
 ): Booking {
   const total = response.grandTotalAmount ?? draft.totalAmount ?? 0;
+  const bookingStatus = response.bookingStatus || (response.paymentSession ? 'PendingPayment' : 'Confirmed');
   return {
     bookingId: response.bookingId,
     bookingReference: response.bookingNumber,
@@ -718,8 +751,68 @@ function mapApiBooking(
     taxAmount: draft.tax ?? 0,
     serviceFee: 0,
     totalAmount: total,
-    status: 'Confirmed',
+    status: mapBookingStatus(bookingStatus),
+    bookingStatus,
+    paymentStatus: response.paymentStatus,
+    holdExpiresOnUtc: response.paymentSession?.expiresOnUtc ?? null,
+    paymentSession: response.paymentSession ?? null,
     createdAt: toDateInput(new Date()),
+  };
+}
+
+function mapApiBookingDetail(response: CustomerBookingDetail): Booking {
+  const room = response.roomLines[0];
+  const guest = splitGuestName(response.guestName);
+  return {
+    bookingId: response.bookingId,
+    bookingReference: response.bookingNumber,
+    hotelName: response.hotelName,
+    roomId: response.roomTypeId ?? room?.roomTypeId ?? '',
+    roomName: response.roomTypeName || room?.roomTypeName || 'Room',
+    roomImageUrl: response.heroImageUrl ?? hotel.heroImageUrl,
+    checkIn: response.checkInDate,
+    checkOut: response.checkoutDate,
+    nights: response.nights || nightsBetween(response.checkInDate, response.checkoutDate),
+    guests: response.guests,
+    rooms: response.rooms,
+    guest: {
+      firstName: guest.firstName,
+      lastName: guest.lastName,
+      email: response.guestEmail ?? '',
+      phone: response.guestMobileNumber ?? '',
+      specialRequests: response.specialRequests ?? undefined,
+    },
+    addOns: [],
+    paymentMethod: response.paymentStatus === 'Paid' ? 'Online payment' : 'Online payment pending',
+    baseAmount: response.grandTotalAmount,
+    discountAmount: 0,
+    taxAmount: 0,
+    serviceFee: 0,
+    totalAmount: response.grandTotalAmount,
+    status: mapBookingStatus(response.bookingStatus),
+    bookingStatus: response.bookingStatus,
+    paymentStatus: response.paymentStatus,
+    holdExpiresOnUtc: null,
+    paymentSession: null,
+    createdAt: toDateInput(new Date()),
+  };
+}
+
+function mapBookingStatus(status: string): Booking['status'] {
+  const normalized = status.trim().toLowerCase();
+  if (normalized === 'confirmed') return 'Confirmed';
+  if (normalized === 'cancelled' || normalized === 'canceled') return 'Cancelled';
+  if (normalized === 'failed') return 'Failed';
+  if (normalized === 'expired') return 'Expired';
+  if (normalized === 'hold' || normalized === 'pendingpayment' || normalized === 'pending payment') return 'PendingPayment';
+  return 'Pending';
+}
+
+function splitGuestName(value?: string | null) {
+  const parts = (value ?? '').trim().split(/\s+/).filter(Boolean);
+  return {
+    firstName: parts[0] ?? 'Guest',
+    lastName: parts.slice(1).join(' '),
   };
 }
 
@@ -791,6 +884,18 @@ function nightlyRoomRate(roomCharges: number, nights: number, roomCount: number)
 
 function normalizeKey(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function isGuid(value: string) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+function idempotencyKey() {
+  if (globalThis.crypto && 'randomUUID' in globalThis.crypto) {
+    return globalThis.crypto.randomUUID();
+  }
+
+  return `web-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
 }
 
 function nightsBetween(checkIn: string, checkOut: string) {

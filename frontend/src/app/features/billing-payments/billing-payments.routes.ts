@@ -61,4 +61,22 @@ export const BILLING_PAYMENTS_ROUTES: Routes = [
     loadComponent: () =>
       import('./refund-due-page.component').then(m => m.RefundDuePageComponent),
   },
+  {
+    path: 'online-payment-sessions',
+    canActivate: [permissionGuard('payment-gateway.session.view')],
+    loadComponent: () =>
+      import('./online-payment-sessions-page.component').then(m => m.OnlinePaymentSessionsPageComponent),
+  },
+  {
+    path: 'gateway-events',
+    canActivate: [permissionGuard('payment-gateway.event.view')],
+    loadComponent: () =>
+      import('./payment-gateway-events-page.component').then(m => m.PaymentGatewayEventsPageComponent),
+  },
+  {
+    path: 'gateway-settings',
+    canActivate: [permissionGuard('payment-gateway.settings.view')],
+    loadComponent: () =>
+      import('./payment-gateway-settings-page.component').then(m => m.PaymentGatewaySettingsPageComponent),
+  },
 ];

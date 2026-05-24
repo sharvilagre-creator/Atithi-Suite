@@ -179,6 +179,9 @@ export interface CustomerBookingCreateRequest {
   extraBeds?: number | null;
   promoCode?: string | null;
   paymentOption: 'PayNow' | 'PayAtHotel';
+  gatewayProviderCode?: string | null;
+  idempotencyKey?: string | null;
+  termsAccepted?: boolean;
   guest: CustomerGuestInput;
   additionalGuests?: CustomerAdditionalGuestInput[];
   specialRequests?: string | null;
@@ -248,6 +251,7 @@ export interface CustomerBookingDetail extends CustomerBookingSummary {
 
 export interface CustomerBookingResponse extends CustomerBookingDetail {
   message: string;
+  paymentSession?: CustomerPaymentSession | null;
 }
 
 export interface CustomerBookingRoom {
@@ -294,18 +298,51 @@ export interface CustomerCancelBookingRequest {
 
 export interface CustomerPaymentInitiateRequest {
   paymentPurpose: string;
+  gatewayProviderCode?: string | null;
   returnUrl?: string | null;
   cancelUrl?: string | null;
+  idempotencyKey?: string | null;
 }
 
 export interface CustomerPaymentSession {
   paymentSessionId: string;
   bookingId: string;
+  bookingNumber?: string | null;
+  provider?: string | null;
+  gatewayOrderId?: string | null;
   amountDue: number;
+  amountInSubUnits: number;
   currencyCode: string;
   providerName: string;
   status: string;
   expiresOnUtc: string;
+  checkoutOptions?: CustomerPaymentCheckoutOptions | null;
+}
+
+export interface CustomerPaymentCheckoutOptions {
+  key: string;
+  orderId: string;
+  name: string;
+  description: string;
+  amount?: number;
+  amountInSubUnits?: number;
+  currencyCode?: string;
+  prefill: CustomerPaymentCheckoutPrefill;
+}
+
+export interface CustomerPaymentCheckoutPrefill {
+  name?: string | null;
+  email?: string | null;
+  contact?: string | null;
+}
+
+export interface BookingPaymentStatus {
+  bookingId: string;
+  bookingStatus: string;
+  paymentStatus: string;
+  paymentSessionId?: string | null;
+  paymentSessionStatus?: string | null;
+  holdExpiresOnUtc?: string | null;
 }
 
 export interface CustomerPaymentConfirmRequest {

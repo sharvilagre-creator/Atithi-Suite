@@ -485,7 +485,17 @@ export const routes: Routes = [
       },
       {
         path: 'billing',
-        canActivate: [permissionGuard(['payment.collect', 'payment.refund', 'booking.view', 'folio.post-charge', 'checkout.perform', 'admin.manage'])],
+        canActivate: [permissionGuard([
+          'payment.collect',
+          'payment.refund',
+          'booking.view',
+          'folio.post-charge',
+          'checkout.perform',
+          'admin.manage',
+          'payment-gateway.session.view',
+          'payment-gateway.event.view',
+          'payment-gateway.settings.view',
+        ])],
         loadChildren: () =>
           import('./features/billing-payments/billing-payments.routes').then(
             m => m.BILLING_PAYMENTS_ROUTES

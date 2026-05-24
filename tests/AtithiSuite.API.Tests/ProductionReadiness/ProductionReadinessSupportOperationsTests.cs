@@ -29,7 +29,7 @@ public sealed class ProductionReadinessSupportOperationsTests
     }
 
     [Fact]
-    public async Task Failed_payments_require_hotel_scope_and_retry_records_safe_operation()
+    public async Task Failed_payments_are_hotel_scoped_and_retry_records_safe_operation()
     {
         var repository = new CapturingProductionReadinessRepository();
         var payments = new CapturingBookingPaymentRepository();
@@ -37,8 +37,9 @@ public sealed class ProductionReadinessSupportOperationsTests
         var hotelId = Guid.NewGuid();
         var actorId = Guid.NewGuid();
 
-        await Assert.ThrowsAsync<ProductionReadinessValidationException>(() =>
-            service.ListFailedPaymentsAsync(new FailedPaymentQuery(), CancellationToken.None));
+        var unscopedList = await service.ListFailedPaymentsAsync(new FailedPaymentQuery(), CancellationToken.None);
+        Assert.Empty(unscopedList.Items);
+        Assert.Null(payments.LastPaymentHistoryCommand);
 
         var list = await service.ListFailedPaymentsAsync(new FailedPaymentQuery { HotelId = hotelId, Page = 1, PageSize = 5 }, CancellationToken.None);
         var retry = await service.RetryFailedPaymentAsync(payments.PaymentId, actorId, new SupportOperationRequest { HotelId = hotelId, Reason = "Gateway timeout cleared" }, CancellationToken.None);

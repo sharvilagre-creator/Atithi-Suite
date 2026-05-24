@@ -1,0 +1,149 @@
+openapi: 3.0.3
+info:
+  title: Atithi Suite Payment Gateway API
+  version: v1
+paths:
+  /api/v1/customer/bookings/online:
+    post:
+      summary: Create online booking hold and payment session
+      security:
+        - bearerAuth: []
+      responses:
+        "201":
+          description: Booking hold and payment session created
+        "400":
+          description: Validation failed
+        "409":
+          description: Availability, hold, or idempotency conflict
+  /api/v1/customer/bookings/{bookingId}/payment-session:
+    post:
+      summary: Create or retry payment session for an owned booking
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Payment session created
+        "403":
+          description: Booking is not owned by customer
+        "409":
+          description: Hold expired or no payable amount
+  /api/v1/customer/payment-sessions/{paymentSessionId}:
+    get:
+      summary: Get owned payment session status
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: paymentSessionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Payment session status
+        "404":
+          description: Session not found
+  /api/v1/customer/bookings/{bookingId}/payment-status:
+    get:
+      summary: Poll customer booking payment status
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Booking and latest payment session status
+  /api/v1/public/payments/webhooks/{providerCode}:
+    post:
+      summary: Receive gateway webhook with raw body signature verification
+      parameters:
+        - name: providerCode
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Event recorded/processed or duplicate safely acknowledged
+        "400":
+          description: Signature or payload validation failed
+  /api/v1/admin/payment-sessions:
+    get:
+      summary: List online payment sessions
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Filtered payment session list
+  /api/v1/admin/payment-sessions/{paymentSessionId}/reconcile:
+    post:
+      summary: Reconcile one payment session with provider status
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: paymentSessionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Reconciliation result
+  /api/v1/admin/payment-gateway-events:
+    get:
+      summary: List gateway webhook events
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Filtered gateway event list
+  /api/v1/admin/payment-gateway-events/{eventId}:
+    get:
+      summary: Get gateway webhook event payload and processing details
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Gateway event detail
+  /api/v1/admin/payment-gateway-settings:
+    get:
+      summary: List gateway settings
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Gateway settings list
+    post:
+      summary: Create or update gateway setting with secret references only
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Setting saved
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

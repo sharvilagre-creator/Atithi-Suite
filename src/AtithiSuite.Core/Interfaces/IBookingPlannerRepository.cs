@@ -5,6 +5,15 @@ public interface IBookingPlannerRepository
     Task<BookingPlannerResult> GetPlannerAsync(BookingPlannerCommand command, CancellationToken cancellationToken = default);
     Task<BookingPlannerDaySummaryResult> GetDaySummaryAsync(BookingPlannerDaySummaryCommand command, CancellationToken cancellationToken = default);
     Task<BookingPlannerMonthSummaryResult> GetMonthSummaryAsync(BookingPlannerMonthSummaryCommand command, CancellationToken cancellationToken = default);
+    Task<BookingPlannerMovePreviewRecord> PreviewMoveAsync(BookingPlannerMovePreviewCommand command, CancellationToken cancellationToken = default);
+    Task<BookingPlannerMoveApplyRecord> MoveAsync(BookingPlannerMoveCommand command, CancellationToken cancellationToken = default);
+    Task<BookingPlannerResizePreviewRecord> PreviewResizeAsync(BookingPlannerResizePreviewCommand command, CancellationToken cancellationToken = default);
+    Task<BookingPlannerResizeApplyRecord> ResizeAsync(BookingPlannerResizeCommand command, CancellationToken cancellationToken = default);
+    Task<BookingPlannerQuickViewRecord?> GetQuickViewAsync(Guid bookingId, Guid actorId, CancellationToken cancellationToken = default);
+    Task<BookingPlannerSplitPreviewRecord> PreviewSplitAsync(BookingPlannerSplitPreviewCommand command, CancellationToken cancellationToken = default);
+    Task<BookingPlannerSplitApplyRecord> SplitAsync(BookingPlannerSplitCommand command, CancellationToken cancellationToken = default);
+    Task<BookingPlannerMergePreviewRecord> PreviewMergeAsync(BookingPlannerMergePreviewCommand command, CancellationToken cancellationToken = default);
+    Task<BookingPlannerMergeApplyRecord> MergeAsync(BookingPlannerMergeCommand command, CancellationToken cancellationToken = default);
 }
 
 public class BookingPlannerFilterCommand
@@ -82,6 +91,8 @@ public class BookingPlannerRoomRecord
 public sealed class BookingPlannerBookingRecord
 {
     public Guid BookingId { get; set; }
+    public Guid? BookingRoomLineId { get; set; }
+    public Guid? RoomAssignmentId { get; set; }
     public string BookingNumber { get; set; } = string.Empty;
     public string GuestName { get; set; } = string.Empty;
     public string? MobileNumber { get; set; }
@@ -102,6 +113,12 @@ public sealed class BookingPlannerBookingRecord
     public string? BookingType { get; set; }
     public string? SpecialRequest { get; set; }
     public TimeOnly? ExpectedArrivalTime { get; set; }
+    public string AssignmentStatus { get; set; } = string.Empty;
+    public byte[] BookingRowVersion { get; set; } = [];
+    public bool CanDrag { get; set; }
+    public bool CanResize { get; set; }
+    public bool CanSplit { get; set; }
+    public bool CanMerge { get; set; }
 }
 
 public sealed class BookingPlannerBlockRecord
@@ -151,4 +168,202 @@ public sealed class BookingPlannerRoomStatusRecord : BookingPlannerRoomRecord
     public string? UpcomingBookingNumber { get; set; }
     public string? UpcomingGuestName { get; set; }
     public DateOnly? UpcomingCheckInDate { get; set; }
+}
+
+public sealed class BookingPlannerMovePreviewCommand
+{
+    public Guid BookingId { get; set; }
+    public Guid RoomAssignmentId { get; set; }
+    public Guid FromRoomId { get; set; }
+    public Guid ToRoomId { get; set; }
+    public DateOnly OldCheckInDate { get; set; }
+    public DateOnly OldCheckoutDate { get; set; }
+    public DateOnly NewCheckInDate { get; set; }
+    public DateOnly NewCheckoutDate { get; set; }
+    public byte[] BookingRowVersion { get; set; } = [];
+    public Guid ActorId { get; set; }
+}
+
+public sealed class BookingPlannerMoveCommand
+{
+    public Guid BookingId { get; set; }
+    public Guid RoomAssignmentId { get; set; }
+    public Guid ToRoomId { get; set; }
+    public DateOnly NewCheckInDate { get; set; }
+    public DateOnly NewCheckoutDate { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public byte[] BookingRowVersion { get; set; } = [];
+    public string? PreviewToken { get; set; }
+    public Guid ActorId { get; set; }
+}
+
+public sealed class BookingPlannerMovePreviewRecord
+{
+    public bool CanMove { get; set; }
+    public bool RequiresConfirmation { get; set; } = true;
+    public bool RequiresManagerApproval { get; set; }
+    public string MovementType { get; set; } = "RoomChange";
+    public decimal OldTotalAmount { get; set; }
+    public decimal NewTotalAmount { get; set; }
+    public decimal DifferenceAmount { get; set; }
+    public string PaymentImpact { get; set; } = "NoChange";
+    public string InventoryImpact { get; set; } = "Available";
+    public IReadOnlyList<string> Warnings { get; set; } = Array.Empty<string>();
+    public IReadOnlyList<string> Errors { get; set; } = Array.Empty<string>();
+    public string? PreviewToken { get; set; }
+}
+
+public sealed class BookingPlannerMoveApplyRecord
+{
+    public Guid BookingId { get; set; }
+    public string BookingNumber { get; set; } = string.Empty;
+    public string NewRoomNumber { get; set; } = string.Empty;
+    public DateOnly NewCheckInDate { get; set; }
+    public DateOnly NewCheckoutDate { get; set; }
+    public decimal NewGrandTotal { get; set; }
+    public string PaymentStatus { get; set; } = string.Empty;
+    public byte[] BookingRowVersion { get; set; } = [];
+}
+
+public sealed class BookingPlannerResizePreviewCommand
+{
+    public Guid BookingId { get; set; }
+    public Guid RoomAssignmentId { get; set; }
+    public DateOnly OldCheckInDate { get; set; }
+    public DateOnly OldCheckoutDate { get; set; }
+    public DateOnly NewCheckInDate { get; set; }
+    public DateOnly NewCheckoutDate { get; set; }
+    public byte[] BookingRowVersion { get; set; } = [];
+    public Guid ActorId { get; set; }
+}
+
+public sealed class BookingPlannerResizeCommand
+{
+    public Guid BookingId { get; set; }
+    public Guid RoomAssignmentId { get; set; }
+    public DateOnly NewCheckInDate { get; set; }
+    public DateOnly NewCheckoutDate { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public byte[] BookingRowVersion { get; set; } = [];
+    public string? PreviewToken { get; set; }
+    public Guid ActorId { get; set; }
+}
+
+public sealed class BookingPlannerResizePreviewRecord
+{
+    public bool CanResize { get; set; }
+    public string ResizeType { get; set; } = "ExtendStay";
+    public int OldNights { get; set; }
+    public int NewNights { get; set; }
+    public decimal OldTotalAmount { get; set; }
+    public decimal NewTotalAmount { get; set; }
+    public decimal DifferenceAmount { get; set; }
+    public bool InventoryAvailable { get; set; }
+    public string PaymentImpact { get; set; } = "NoChange";
+    public IReadOnlyList<string> Warnings { get; set; } = Array.Empty<string>();
+    public IReadOnlyList<string> Errors { get; set; } = Array.Empty<string>();
+    public string? PreviewToken { get; set; }
+}
+
+public sealed class BookingPlannerResizeApplyRecord
+{
+    public Guid BookingId { get; set; }
+    public string BookingNumber { get; set; } = string.Empty;
+    public DateOnly NewCheckInDate { get; set; }
+    public DateOnly NewCheckoutDate { get; set; }
+    public int NewNights { get; set; }
+    public decimal NewGrandTotal { get; set; }
+    public string PaymentStatus { get; set; } = string.Empty;
+    public byte[] BookingRowVersion { get; set; } = [];
+}
+
+public sealed class BookingPlannerQuickViewRecord
+{
+    public Guid BookingId { get; set; }
+    public string BookingNumber { get; set; } = string.Empty;
+    public string GuestName { get; set; } = string.Empty;
+    public string BookingStatus { get; set; } = string.Empty;
+    public string PaymentStatus { get; set; } = string.Empty;
+    public DateOnly CheckInDate { get; set; }
+    public DateOnly CheckoutDate { get; set; }
+    public decimal BalanceAmount { get; set; }
+    public byte[] BookingRowVersion { get; set; } = [];
+    public IReadOnlyList<string> AllowedActions { get; set; } = Array.Empty<string>();
+}
+
+public class BookingPlannerSplitPreviewCommand
+{
+    public Guid BookingId { get; set; }
+    public Guid CurrentRoomAssignmentId { get; set; }
+    public DateOnly SplitDate { get; set; }
+    public Guid NewRoomId { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public byte[] BookingRowVersion { get; set; } = [];
+    public Guid ActorId { get; set; }
+}
+
+public sealed class BookingPlannerSplitCommand : BookingPlannerSplitPreviewCommand
+{
+    public string? PreviewToken { get; set; }
+}
+
+public sealed class BookingPlannerSplitPreviewRecord
+{
+    public bool CanSplit { get; set; }
+    public DateOnly SplitDate { get; set; }
+    public IReadOnlyList<BookingPlannerSegmentRecord> Segments { get; set; } = Array.Empty<BookingPlannerSegmentRecord>();
+    public string PriceImpact { get; set; } = "NoChange";
+    public IReadOnlyList<string> Warnings { get; set; } = Array.Empty<string>();
+    public IReadOnlyList<string> Errors { get; set; } = Array.Empty<string>();
+    public string? PreviewToken { get; set; }
+}
+
+public sealed class BookingPlannerSplitApplyRecord
+{
+    public bool Success { get; set; }
+    public string Message { get; set; } = string.Empty;
+    public IReadOnlyList<BookingPlannerSegmentRecord> Segments { get; set; } = Array.Empty<BookingPlannerSegmentRecord>();
+}
+
+public class BookingPlannerMergePreviewCommand
+{
+    public Guid BookingId { get; set; }
+    public IReadOnlyList<Guid> AssignmentIds { get; set; } = Array.Empty<Guid>();
+    public Guid TargetRoomId { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public byte[] BookingRowVersion { get; set; } = [];
+    public Guid ActorId { get; set; }
+}
+
+public sealed class BookingPlannerMergeCommand : BookingPlannerMergePreviewCommand
+{
+    public string? PreviewToken { get; set; }
+}
+
+public sealed class BookingPlannerMergePreviewRecord
+{
+    public bool CanMerge { get; set; }
+    public DateOnly MergedFromDate { get; set; }
+    public DateOnly MergedToDate { get; set; }
+    public string TargetRoomNumber { get; set; } = string.Empty;
+    public string AvailabilityImpact { get; set; } = "Available";
+    public string PriceImpact { get; set; } = "NoChange";
+    public IReadOnlyList<string> Warnings { get; set; } = Array.Empty<string>();
+    public IReadOnlyList<string> Errors { get; set; } = Array.Empty<string>();
+    public string? PreviewToken { get; set; }
+}
+
+public sealed class BookingPlannerMergeApplyRecord
+{
+    public bool Success { get; set; }
+    public string Message { get; set; } = string.Empty;
+    public BookingPlannerSegmentRecord Segment { get; set; } = new();
+}
+
+public sealed class BookingPlannerSegmentRecord
+{
+    public Guid? RoomAssignmentId { get; set; }
+    public string RoomNumber { get; set; } = string.Empty;
+    public DateOnly FromDate { get; set; }
+    public DateOnly ToDate { get; set; }
 }

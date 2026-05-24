@@ -187,6 +187,7 @@ public sealed class ProductionReadinessSqlScriptTests
         string[] requiredJobs =
         [
             "BookingHoldExpiryJob",
+            "RoomBlockExpiryJob",
             "NotificationDispatchJob",
             "NotificationRetryJob",
             "CheckInReminderJob",

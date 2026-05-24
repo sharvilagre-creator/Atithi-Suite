@@ -1,7 +1,29 @@
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { CommunicationService } from '../../core/services/communication.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { NotificationTemplatePageComponent } from './notification-template-page.component';
+
+class FakeTranslationService {
+  private readonly labels: Record<string, string> = {
+    'communication.channel.inApp': 'In-app',
+  };
+
+  translate(key: string, params?: Record<string, string | number>) {
+    return this.interpolate(this.labels[key] ?? key, params);
+  }
+
+  translateOrDefault(key: string | undefined, fallback: string, params?: Record<string, string | number>) {
+    return this.interpolate(key ? this.labels[key] ?? fallback : fallback, params);
+  }
+
+  private interpolate(value: string, params?: Record<string, string | number>) {
+    return Object.entries(params ?? {}).reduce(
+      (message, [name, replacement]) => message.replaceAll(`{${name}}`, String(replacement)),
+      value
+    );
+  }
+}
 
 describe('NotificationTemplatePageComponent', () => {
   it('shows channel tabs and loads template rows', async () => {
@@ -17,7 +39,10 @@ describe('NotificationTemplatePageComponent', () => {
 
     await TestBed.configureTestingModule({
       imports: [NotificationTemplatePageComponent],
-      providers: [{ provide: CommunicationService, useValue: service as unknown as CommunicationService }],
+      providers: [
+        { provide: CommunicationService, useValue: service as unknown as CommunicationService },
+        { provide: TranslationService, useClass: FakeTranslationService },
+      ],
     }).compileComponents();
 
     const fixture = TestBed.createComponent(NotificationTemplatePageComponent);

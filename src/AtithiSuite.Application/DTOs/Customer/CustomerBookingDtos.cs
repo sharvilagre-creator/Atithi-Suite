@@ -209,6 +209,9 @@ public sealed class CustomerBookingCreateRequest
     public int ExtraBeds { get; set; }
     public string? PromoCode { get; set; }
     public string PaymentOption { get; set; } = "PayAtHotel";
+    public string? GatewayProviderCode { get; set; }
+    public string? IdempotencyKey { get; set; }
+    public bool TermsAccepted { get; set; }
     public CustomerGuestInputDto Guest { get; set; } = new();
     public List<CustomerAdditionalGuestInputDto> AdditionalGuests { get; set; } = new();
     public string? SpecialRequests { get; set; }
@@ -305,6 +308,7 @@ public sealed class CustomerBookingActionStateDto
 public sealed class CustomerBookingResponse : CustomerBookingDetailDto
 {
     public string Message { get; set; } = string.Empty;
+    public CustomerPaymentSessionDto? PaymentSession { get; set; }
 }
 
 public sealed class CustomerDocumentDto
@@ -349,19 +353,42 @@ public sealed class CustomerCancelBookingRequest
 public sealed class CustomerPaymentInitiateRequest
 {
     public string PaymentPurpose { get; set; } = "BookingAdvance";
+    public string? GatewayProviderCode { get; set; }
     public string? ReturnUrl { get; set; }
     public string? CancelUrl { get; set; }
+    public string? IdempotencyKey { get; set; }
 }
 
 public sealed class CustomerPaymentSessionDto
 {
     public string PaymentSessionId { get; set; } = string.Empty;
     public Guid BookingId { get; set; }
+    public string? BookingNumber { get; set; }
+    public string? Provider { get; set; }
+    public string? GatewayOrderId { get; set; }
     public decimal AmountDue { get; set; }
+    public long AmountInSubUnits { get; set; }
     public string CurrencyCode { get; set; } = "INR";
     public string ProviderName { get; set; } = string.Empty;
     public string Status { get; set; } = "Pending";
     public DateTime ExpiresOnUtc { get; set; }
+    public CustomerPaymentCheckoutOptionsDto? CheckoutOptions { get; set; }
+}
+
+public sealed class CustomerPaymentCheckoutOptionsDto
+{
+    public string Key { get; set; } = string.Empty;
+    public string OrderId { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public CustomerPaymentCheckoutPrefillDto Prefill { get; set; } = new();
+}
+
+public sealed class CustomerPaymentCheckoutPrefillDto
+{
+    public string? Name { get; set; }
+    public string? Email { get; set; }
+    public string? Contact { get; set; }
 }
 
 public sealed class CustomerPaymentConfirmRequest

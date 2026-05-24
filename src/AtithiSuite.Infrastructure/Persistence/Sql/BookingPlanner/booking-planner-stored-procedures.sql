@@ -41,6 +41,8 @@ BEGIN
     CREATE TABLE #PlannerBookings
     (
         BookingId UNIQUEIDENTIFIER NOT NULL,
+        BookingRoomLineId UNIQUEIDENTIFIER NULL,
+        RoomAssignmentId UNIQUEIDENTIFIER NULL,
         BookingNumber NVARCHAR(50) NOT NULL,
         GuestName NVARCHAR(220) NOT NULL,
         MobileNumber NVARCHAR(50) NULL,
@@ -60,7 +62,13 @@ BEGIN
         BookingSourceName NVARCHAR(150) NULL,
         BookingType NVARCHAR(30) NULL,
         SpecialRequest NVARCHAR(1000) NULL,
-        ExpectedArrivalTime TIME NULL
+        ExpectedArrivalTime TIME NULL,
+        AssignmentStatus NVARCHAR(30) NOT NULL,
+        BookingRowVersion VARBINARY(8) NULL,
+        CanDrag BIT NOT NULL,
+        CanResize BIT NOT NULL,
+        CanSplit BIT NOT NULL,
+        CanMerge BIT NOT NULL
     );
 
     INSERT INTO #PlannerRooms
@@ -143,7 +151,11 @@ BEGIN
         SELECT DISTINCT
             bra.BookingId,
             bra.BookingRoomLineId,
-            bra.RoomId
+            bra.Id AS RoomAssignmentId,
+            bra.RoomId,
+            COALESCE(bra.AssignedFromDate, b.CheckInDate) AS AssignedFromDate,
+            COALESCE(bra.AssignedToDate, b.CheckoutDate) AS AssignedToDate,
+            bra.AssignmentStatus
         FROM dbo.BookingRoomAssignments bra
         INNER JOIN FilteredBookings b ON b.BookingId = bra.BookingId
         WHERE bra.AssignmentStatus IN (N'Active', N'Assigned', N'CheckedIn')
@@ -151,15 +163,29 @@ BEGIN
         SELECT DISTINCT
             brl.BookingId,
             COALESCE(brl.Id, brl.BookingRoomLineId) AS BookingRoomLineId,
-            brl.RoomId
+            NULL AS RoomAssignmentId,
+            brl.RoomId,
+            b.CheckInDate AS AssignedFromDate,
+            b.CheckoutDate AS AssignedToDate,
+            N'Assigned' AS AssignmentStatus
         FROM dbo.BookingRoomLines brl
         INNER JOIN FilteredBookings b ON b.BookingId = brl.BookingId
         WHERE brl.RoomId IS NOT NULL
           AND ISNULL(brl.LineStatus, N'Active') <> N'Cancelled'
+          AND NOT EXISTS
+          (
+              SELECT 1
+              FROM dbo.BookingRoomAssignments existingAssignment
+              WHERE existingAssignment.BookingId = brl.BookingId
+                AND existingAssignment.BookingRoomLineId = COALESCE(brl.Id, brl.BookingRoomLineId)
+                AND existingAssignment.AssignmentStatus IN (N'Active', N'Assigned', N'CheckedIn')
+          )
     )
     INSERT INTO #PlannerBookings
     SELECT DISTINCT
         b.BookingId,
+        ar.BookingRoomLineId,
+        ar.RoomAssignmentId,
         ISNULL(b.BookingNumber, N'') AS BookingNumber,
         LTRIM(RTRIM(COALESCE(NULLIF(CONCAT(pg.FirstName, N' ', pg.LastName), N' '), NULLIF(CONCAT(c.FirstName, N' ', c.LastName), N' '), c.CompanyName, N''))) AS GuestName,
         COALESCE(pg.MobileNumber, pg.Phone, c.MobileNumber, c.Phone) AS MobileNumber,
@@ -167,9 +193,9 @@ BEGIN
         r.RoomNumber,
         COALESCE(r.RoomTypeId, brl.RoomTypeId) AS RoomTypeId,
         ISNULL(rt.RoomTypeName, ISNULL(brl.RoomTypeNameSnapshot, N'Room')) AS RoomTypeName,
-        b.CheckInDate,
-        b.CheckoutDate,
-        DATEDIFF(DAY, b.CheckInDate, b.CheckoutDate) AS Nights,
+        ar.AssignedFromDate AS CheckInDate,
+        ar.AssignedToDate AS CheckoutDate,
+        DATEDIFF(DAY, ar.AssignedFromDate, ar.AssignedToDate) AS Nights,
         b.BookingStatus,
         b.PaymentStatus,
         COALESCE(b.GrandTotalAmount, b.TotalAmount, 0) AS GrandTotalAmount,
@@ -179,7 +205,13 @@ BEGIN
         bs.BookingSourceName,
         b.BookingType,
         b.SpecialRequest,
-        b.ExpectedArrivalTime
+        b.ExpectedArrivalTime,
+        ISNULL(ar.AssignmentStatus, N'Assigned') AS AssignmentStatus,
+        b.RowVersion AS BookingRowVersion,
+        CASE WHEN ar.RoomAssignmentId IS NOT NULL AND b.BookingStatus IN (N'Confirmed', N'Hold', N'PendingPayment', N'CheckedIn') THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END AS CanDrag,
+        CASE WHEN b.BookingStatus IN (N'Draft', N'Hold', N'PendingPayment', N'Confirmed', N'CheckedIn') THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END AS CanResize,
+        CASE WHEN ar.RoomAssignmentId IS NOT NULL AND b.BookingStatus IN (N'Confirmed', N'CheckedIn') THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END AS CanSplit,
+        CASE WHEN ar.RoomAssignmentId IS NOT NULL AND b.BookingStatus IN (N'Confirmed', N'CheckedIn') THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END AS CanMerge
     FROM FilteredBookings b
     INNER JOIN AssignmentRows ar ON ar.BookingId = b.BookingId
     INNER JOIN dbo.Rooms r ON r.RoomId = ar.RoomId
@@ -224,6 +256,8 @@ BEGIN
     INSERT INTO #PlannerBookings
     SELECT
         b.BookingId,
+        NULL AS BookingRoomLineId,
+        NULL AS RoomAssignmentId,
         ISNULL(b.BookingNumber, N'') AS BookingNumber,
         LTRIM(RTRIM(COALESCE(NULLIF(CONCAT(pg.FirstName, N' ', pg.LastName), N' '), NULLIF(CONCAT(c.FirstName, N' ', c.LastName), N' '), c.CompanyName, N''))) AS GuestName,
         COALESCE(pg.MobileNumber, pg.Phone, c.MobileNumber, c.Phone) AS MobileNumber,
@@ -243,7 +277,13 @@ BEGIN
         bs.BookingSourceName,
         b.BookingType,
         b.SpecialRequest,
-        b.ExpectedArrivalTime
+        b.ExpectedArrivalTime,
+        N'Unassigned' AS AssignmentStatus,
+        b.RowVersion AS BookingRowVersion,
+        CAST(0 AS BIT) AS CanDrag,
+        CASE WHEN b.BookingStatus IN (N'Draft', N'Hold', N'PendingPayment', N'Confirmed', N'CheckedIn') THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END AS CanResize,
+        CAST(0 AS BIT) AS CanSplit,
+        CAST(0 AS BIT) AS CanMerge
     FROM FilteredBookings b
     LEFT JOIN dbo.Customers c ON c.CustomerId = b.CustomerId
     LEFT JOIN dbo.BookingSources bs ON bs.Id = b.BookingSourceId

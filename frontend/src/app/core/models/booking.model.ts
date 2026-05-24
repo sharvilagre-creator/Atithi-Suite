@@ -1,4 +1,12 @@
-export type BookingStatus = 'Pending' | 'Confirmed' | 'Cancelled' | 'Refunded';
+export type BookingStatus =
+  | 'Pending'
+  | 'Hold'
+  | 'PendingPayment'
+  | 'Confirmed'
+  | 'Failed'
+  | 'Expired'
+  | 'Cancelled'
+  | 'Refunded';
 
 export interface CreateBookingRequest {
   hotelId: string;
@@ -75,6 +83,9 @@ export interface BookingSummary {
   rooms?: number;
   paymentMethod?: string;
   cancellationPolicy?: string;
+  paymentStatus?: string;
+  paymentSessionStatus?: string;
+  holdExpiresOnUtc?: string;
 }
 
 export interface PaymentInfo {

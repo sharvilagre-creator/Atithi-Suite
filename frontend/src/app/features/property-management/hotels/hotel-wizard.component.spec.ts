@@ -4,7 +4,35 @@ import { of } from 'rxjs';
 import { createDefaultHotelWizardRequest } from '../../../core/models/hotel-property.model';
 import { HotelLookupService } from '../../../core/services/hotel-lookup.service';
 import { HotelPropertyService } from '../../../core/services/hotel-property.service';
+import { TranslationService } from '../../../core/services/translation.service';
 import { HotelWizardComponent } from './hotel-wizard.component';
+
+class FakeTranslationService {
+  private readonly labels: Record<string, string> = {
+    'hotelWizard.tab.basic': 'Basic Details',
+    'hotelWizard.tab.address': 'Address & Contact',
+    'hotelWizard.tab.operations': 'Operations & Policy',
+    'hotelWizard.tab.billing': 'Billing & Tax',
+    'hotelWizard.tab.sequences': 'Number Sequences',
+    'hotelWizard.tab.amenities': 'Amenities & Media',
+    'hotelWizard.tab.buildings': 'Buildings',
+  };
+
+  translate(key: string, params?: Record<string, string | number>) {
+    return this.interpolate(this.labels[key] ?? key, params);
+  }
+
+  translateOrDefault(key: string | undefined, fallback: string, params?: Record<string, string | number>) {
+    return this.interpolate(key ? this.labels[key] ?? fallback : fallback, params);
+  }
+
+  private interpolate(value: string, params?: Record<string, string | number>) {
+    return Object.entries(params ?? {}).reduce(
+      (message, [name, replacement]) => message.replaceAll(`{${name}}`, String(replacement)),
+      value
+    );
+  }
+}
 
 describe('HotelWizardComponent Building Master', () => {
   let fixture: ComponentFixture<HotelWizardComponent>;
@@ -42,6 +70,7 @@ describe('HotelWizardComponent Building Master', () => {
             getHotel: () => of(createDefaultHotelWizardRequest()),
           },
         },
+        { provide: TranslationService, useClass: FakeTranslationService },
       ],
     }).compileComponents();
 

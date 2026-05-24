@@ -3,7 +3,42 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { of } from 'rxjs';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { ReportsDashboardService } from '../../core/services/reports-dashboard.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { ReportsDashboardPageComponent } from './dashboard-page.component';
+
+class FakeTranslationService {
+  private readonly labels: Record<string, string> = {
+    'reports.dashboard.bookingSources': 'Booking Sources',
+    'reports.dashboard.occupancyTrend': 'Occupancy Trend',
+    'reports.dashboard.paymentSplit': 'Payment Split',
+    'reports.dashboard.revenueTrend': 'Revenue Trend',
+    'reports.dashboard.roomTypePerformance': 'Room Type Performance',
+    'reports.dashboard.roomType': 'Room Type',
+    'reports.dashboard.sold': 'Sold',
+    'reports.dashboard.revenue': 'Revenue',
+    'reports.dashboard.adr': 'ADR',
+    'reports.dashboard.revPar': 'RevPAR',
+    'reports.filters.groupBy': 'Group By',
+    'reports.groupBy.day': 'Day',
+    'reports.groupBy.week': 'Week',
+    'reports.groupBy.month': 'Month',
+  };
+
+  translate(key: string, params?: Record<string, string | number>) {
+    return this.interpolate(this.labels[key] ?? key, params);
+  }
+
+  translateOrDefault(key: string | undefined, fallback: string, params?: Record<string, string | number>) {
+    return this.interpolate(key ? this.labels[key] ?? fallback : fallback, params);
+  }
+
+  private interpolate(value: string, params?: Record<string, string | number>) {
+    return Object.entries(params ?? {}).reduce(
+      (message, [name, replacement]) => message.replaceAll(`{${name}}`, String(replacement)),
+      value
+    );
+  }
+}
 
 describe('ReportsDashboardPageComponent', () => {
   it('renders front desk KPI cards and operational panels', async () => {
@@ -66,6 +101,7 @@ async function createFixture(dashboardType: string): Promise<{
       { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ dashboardType })) } },
       { provide: RateInventoryService, useValue: rateInventoryService() },
       { provide: ReportsDashboardService, useValue: api },
+      { provide: TranslationService, useClass: FakeTranslationService },
     ],
   }).compileComponents();
 

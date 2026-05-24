@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { of, throwError } from 'rxjs';
 
 import { BillingPromotionsService } from '../../core/services/billing-promotions.service';
@@ -12,9 +12,11 @@ import { WalkInBookingPageComponent } from './walk-in-booking-page.component';
 describe('WalkInBookingPageComponent', () => {
   let fixture: ComponentFixture<WalkInBookingPageComponent>;
   let walkInService: ReturnType<typeof walkInBookingService>;
+  let activatedRoute: { snapshot: { queryParamMap: ReturnType<typeof convertToParamMap> } };
 
   beforeEach(async () => {
     walkInService = walkInBookingService();
+    activatedRoute = { snapshot: { queryParamMap: convertToParamMap({}) } };
 
     await TestBed.configureTestingModule({
       imports: [WalkInBookingPageComponent],
@@ -25,10 +27,41 @@ describe('WalkInBookingPageComponent', () => {
         { provide: GuestCustomerService, useValue: guestCustomerService() },
         { provide: BillingPromotionsService, useValue: billingPromotionsService() },
         { provide: Router, useValue: { navigate: vi.fn(), navigateByUrl: vi.fn() } },
+        { provide: ActivatedRoute, useValue: activatedRoute },
       ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(WalkInBookingPageComponent);
+  });
+
+  it('opens from room rack with selected room and date prefilled', () => {
+    activatedRoute.snapshot.queryParamMap = convertToParamMap({
+      hotelId: 'hotel-1',
+      roomId: 'room-101',
+      roomTypeId: 'room-type-1',
+      checkInDate: '2026-05-13',
+      checkoutDate: '2026-05-14',
+      preferredRoom: '101',
+    });
+
+    fixture.detectChanges();
+
+    const component = fixture.componentInstance;
+    expect(component.request.hotelId).toBe('hotel-1');
+    expect(component.request.checkInDate).toBe('2026-05-13');
+    expect(component.request.checkoutDate).toBe('2026-05-14');
+    expect(component.request.roomTypeId).toBe('room-type-1');
+    expect(component.request.roomId).toBe('room-101');
+    expect(walkInService.checkAvailability).toHaveBeenCalledWith({
+      hotelId: 'hotel-1',
+      checkInDate: '2026-05-13',
+      checkoutDate: '2026-05-14',
+      adults: 1,
+      children: 0,
+      infants: 0,
+      roomTypeId: 'room-type-1',
+      ratePlanId: null,
+    });
   });
 
   it('checks availability before a room is selected and populates assignable rooms', () => {

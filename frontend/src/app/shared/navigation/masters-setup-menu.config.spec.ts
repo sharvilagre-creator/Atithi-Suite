@@ -72,8 +72,8 @@ const EXPECTED_ITEM_IDS = [
   'promo-codes-discounts',
 ];
 
-const EXPECTED_SETTINGS_ITEM_LABELS = ['Theme Master'];
-const EXPECTED_SETTINGS_ITEM_IDS = ['theme-master'];
+const EXPECTED_SETTINGS_ITEM_LABELS = ['Theme Master', 'System Administration'];
+const EXPECTED_SETTINGS_ITEM_IDS = ['theme-master', 'system-administration'];
 
 const EXPECTED_COMMUNICATION_ITEM_LABELS = [
   'Dashboard',
@@ -111,6 +111,7 @@ const EXPECTED_OPERATION_ITEM_LABELS = [
   'Booking Quote / Price Calculation',
   'New Reservation',
   'Walk-in Booking',
+  'Booking Planner',
   'Booking List',
   'Cancelled Bookings',
   'No-show Bookings',
@@ -129,6 +130,9 @@ const EXPECTED_OPERATION_ITEM_LABELS = [
   'Folio Adjustments',
   'Payment History',
   'Refund Due',
+  'Online Payment Sessions',
+  'Payment Gateway Events',
+  'Payment Gateway Settings',
   'Housekeeping Dashboard',
   'Room Cleaning Tasks',
   'Room Status Board',
@@ -185,7 +189,7 @@ describe('masters setup menu catalog', () => {
     expect(nodes.every(node => Boolean(node.id && node.label && node.accessScope))).toBe(true);
   });
 
-  it('keeps Theme Master directly under the Settings menu', () => {
+  it('keeps Settings items directly under the Settings menu', () => {
     const menu = buildSettingsMenu('admin');
     const items = flattenMenuItems(menu);
 
@@ -197,7 +201,10 @@ describe('masters setup menu catalog', () => {
     expect(menu.children?.every(item => item.level === 'item')).toBe(true);
     expect(items.map(item => item.label)).toEqual(EXPECTED_SETTINGS_ITEM_LABELS);
     expect(items.map(item => item.id)).toEqual(EXPECTED_SETTINGS_ITEM_IDS);
-    expect(items.map(item => item.accessScope)).toEqual(['menu.settings.theme-master']);
+    expect(items.map(item => item.accessScope)).toEqual([
+      'menu.settings.theme-master',
+      'menu.settings.system-administration',
+    ]);
   });
 
   it('maps available Admin and Owner routes with their route prefixes', () => {
@@ -305,6 +312,7 @@ describe('masters setup menu catalog', () => {
 
     expect(adminItems.find(item => item.id === 'theme-master')?.route).toBe('/admin/property/theme-master/themes');
     expect(ownerItems.find(item => item.id === 'theme-master')?.route).toBe('/owner/property/theme-master/themes');
+    expect(adminItems.find(item => item.id === 'system-administration')?.route).toBe('/admin/system-administration');
   });
 
   it('finds the active item and group from direct routes', () => {

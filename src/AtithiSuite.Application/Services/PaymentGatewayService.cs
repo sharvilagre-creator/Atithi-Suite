@@ -1,0 +1,872 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using AtithiSuite.Application.DTOs.Customer;
+using AtithiSuite.Application.DTOs.Payments;
+using AtithiSuite.Core.Entities;
+using AtithiSuite.Core.Interfaces;
+using Microsoft.Extensions.Logging;
+
+namespace AtithiSuite.Application.Services;
+
+public interface IPaymentGatewayService
+{
+    Task<CreateGatewayOrderResult> CreateOrderAsync(CreateGatewayOrderRequest request, CancellationToken cancellationToken = default);
+    Task<VerifyPaymentResult> VerifyPaymentAsync(VerifyPaymentRequest request, CancellationToken cancellationToken = default);
+    Task<VerifyWebhookResult> VerifyWebhookAsync(VerifyWebhookRequest request, CancellationToken cancellationToken = default);
+    Task<RefundResult> CreateRefundAsync(CreateRefundRequest request, CancellationToken cancellationToken = default);
+    Task<GatewayPaymentStatusResult> GetPaymentStatusAsync(string gatewayPaymentId, CancellationToken cancellationToken = default);
+}
+
+public interface IPaymentGatewayFactory
+{
+    IPaymentGatewayService GetService(string providerCode);
+}
+
+public interface IPaymentGatewayApplicationService
+{
+    long ToSubUnits(decimal amount, string currencyCode);
+    Task<PaymentSessionDto> CreatePaymentSessionForBookingAsync(CustomerOwnedBookingRecord booking, CreateCustomerPaymentSessionRequest request, Guid actorUserId, CancellationToken cancellationToken = default);
+    Task<PaymentSessionDto> GetPaymentSessionAsync(Guid paymentSessionId, Guid actorUserId, Func<Guid, Guid, CancellationToken, Task<bool>> ownershipCheck, CancellationToken cancellationToken = default);
+    Task<BookingPaymentStatusDto> GetBookingPaymentStatusAsync(CustomerOwnedBookingRecord booking, CancellationToken cancellationToken = default);
+    Task<PaymentGatewayWebhookResult> ProcessWebhookAsync(string providerCode, string rawPayload, IReadOnlyDictionary<string, string> headers, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<PaymentGatewayProviderDto>> ListProvidersAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<PaymentGatewaySettingDto>> ListSettingsAsync(Guid? hotelId, CancellationToken cancellationToken = default);
+    Task<PaymentGatewaySettingDto> SaveSettingAsync(SavePaymentGatewaySettingRequest request, Guid actorId, CancellationToken cancellationToken = default);
+    Task<PaymentGatewayPagedResult<PaymentSessionDto>> ListSessionsAsync(PaymentSessionListQueryDto query, CancellationToken cancellationToken = default);
+    Task<PaymentGatewayPagedResult<PaymentGatewayEventDto>> ListEventsAsync(PaymentGatewayEventListQueryDto query, bool includePayload, CancellationToken cancellationToken = default);
+    Task<PaymentGatewayEventDto?> GetEventAsync(Guid eventId, CancellationToken cancellationToken = default);
+    Task<PaymentReconcileResponse> ReconcileAsync(Guid paymentSessionId, Guid actorId, CancellationToken cancellationToken = default);
+    Task<PaymentGatewayRefundDto> CreateRefundAsync(Guid bookingId, CreatePaymentGatewayRefundRequest request, Guid actorId, CancellationToken cancellationToken = default);
+    Task<int> ExpireHoldsAsync(DateTime utcNow, Guid actorId, CancellationToken cancellationToken = default);
+}
+
+public sealed class PaymentGatewayApplicationService : IPaymentGatewayApplicationService
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly HashSet<string> ActiveSessionStatuses = new(StringComparer.OrdinalIgnoreCase) { "Created", "Initiated", "Authorized" };
+
+    private readonly IPaymentGatewayRepository _repository;
+    private readonly IPaymentGatewayFactory _factory;
+    private readonly INotificationEventPublisher _notifications;
+    private readonly ILogger<PaymentGatewayApplicationService> _logger;
+
+    public PaymentGatewayApplicationService(
+        IPaymentGatewayRepository repository,
+        IPaymentGatewayFactory factory,
+        INotificationEventPublisher notifications,
+        ILogger<PaymentGatewayApplicationService> logger)
+    {
+        _repository = repository;
+        _factory = factory;
+        _notifications = notifications;
+        _logger = logger;
+    }
+
+    public long ToSubUnits(decimal amount, string currencyCode)
+    {
+        var normalized = (currencyCode ?? "INR").Trim().ToUpperInvariant();
+        return normalized switch
+        {
+            "JPY" => (long)Math.Round(amount, 0, MidpointRounding.AwayFromZero),
+            _ => (long)Math.Round(amount * 100m, 0, MidpointRounding.AwayFromZero)
+        };
+    }
+
+    public async Task<PaymentSessionDto> CreatePaymentSessionForBookingAsync(CustomerOwnedBookingRecord booking, CreateCustomerPaymentSessionRequest request, Guid actorUserId, CancellationToken cancellationToken = default)
+    {
+        if (booking.BalanceAmount <= 0)
+        {
+            throw new PaymentGatewayValidationException("This booking has no payable balance.", Error("bookingId", "No payable balance is due."));
+        }
+
+        if (booking.BookingStatus.Equals("Expired", StringComparison.OrdinalIgnoreCase) ||
+            booking.BookingStatus.Equals("Cancelled", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new PaymentGatewayConflictException("Payment cannot be created for the current booking status.");
+        }
+
+        var latest = await _repository.GetLatestPaymentSessionForBookingAsync(booking.BookingId, cancellationToken);
+        if (latest is not null && ActiveSessionStatuses.Contains(latest.PaymentSessionStatus) && latest.ExpiresOnUtc > DateTime.UtcNow)
+        {
+            return MapSession(latest, BuildCheckout(latest));
+        }
+
+        var setting = await _repository.GetDefaultSettingAsync(booking.HotelId, Normalize(request.ProviderCode), cancellationToken)
+            ?? throw new PaymentGatewayConflictException("No active payment gateway setting is configured for this hotel.");
+        var amount = Money(booking.BalanceAmount);
+        var subUnits = ToSubUnits(amount, booking.CurrencyCode);
+        var expires = DateTime.UtcNow.AddMinutes(15);
+        var sessionNumber = $"PS-{DateTime.UtcNow:yyyyMMddHHmmss}-{RandomNumberGenerator.GetInt32(1000, 9999)}";
+
+        var session = await _repository.CreatePaymentSessionAsync(new CreatePaymentSessionCommand
+        {
+            HotelId = booking.HotelId,
+            BookingId = booking.BookingId,
+            PaymentGatewaySettingId = setting.Id,
+            ProviderId = setting.ProviderId,
+            SessionNumber = sessionNumber,
+            Amount = amount,
+            AmountInSubUnits = subUnits,
+            CurrencyCode = booking.CurrencyCode,
+            PaymentPurpose = Normalize(request.PaymentPurpose) ?? "BookingPayment",
+            CustomerName = booking.GuestName,
+            CustomerEmail = booking.GuestEmail,
+            CustomerMobile = booking.GuestMobileNumber,
+            ReturnUrl = Normalize(request.ReturnUrl),
+            CancelUrl = Normalize(request.CancelUrl),
+            ExpiresOnUtc = expires,
+            IdempotencyKey = Normalize(request.IdempotencyKey),
+            CreatedBy = actorUserId
+        }, cancellationToken);
+
+        var provider = _factory.GetService(setting.ProviderCode);
+        var orderRequest = new CreateGatewayOrderRequest
+        {
+            ProviderCode = setting.ProviderCode,
+            ApiKeyReference = setting.ApiKeyReference,
+            SecretReference = setting.SecretReference,
+            Amount = amount,
+            AmountInSubUnits = subUnits,
+            CurrencyCode = booking.CurrencyCode,
+            Receipt = session.SessionNumber,
+            BookingId = booking.BookingId,
+            BookingNumber = booking.BookingNumber,
+            HotelId = booking.HotelId,
+            CustomerName = booking.GuestName,
+            CustomerEmail = booking.GuestEmail,
+            CustomerMobile = booking.GuestMobileNumber
+        };
+        var order = await provider.CreateOrderAsync(orderRequest, cancellationToken);
+        await _repository.UpdatePaymentSessionProviderAsync(new UpdatePaymentSessionProviderCommand
+        {
+            PaymentSessionId = session.PaymentSessionId,
+            GatewayOrderId = order.GatewayOrderId,
+            PaymentSessionStatus = "Created",
+            ProviderRequestJson = JsonSerializer.Serialize(orderRequest, JsonOptions),
+            ProviderResponseJson = order.RawResponseJson,
+            ModifiedBy = actorUserId
+        }, cancellationToken);
+
+        session = await _repository.GetPaymentSessionAsync(session.PaymentSessionId, cancellationToken) ?? session;
+        return MapSession(session, BuildCheckout(session, order.PublicKey));
+    }
+
+    public async Task<PaymentSessionDto> GetPaymentSessionAsync(Guid paymentSessionId, Guid actorUserId, Func<Guid, Guid, CancellationToken, Task<bool>> ownershipCheck, CancellationToken cancellationToken = default)
+    {
+        var session = await _repository.GetPaymentSessionAsync(paymentSessionId, cancellationToken)
+            ?? throw new PaymentGatewayNotFoundException("Payment session was not found.");
+        if (!await ownershipCheck(session.BookingId, actorUserId, cancellationToken))
+        {
+            throw new PaymentGatewayForbiddenException("Payment session does not belong to this customer.");
+        }
+
+        return MapSession(session, BuildCheckout(session));
+    }
+
+    public async Task<BookingPaymentStatusDto> GetBookingPaymentStatusAsync(CustomerOwnedBookingRecord booking, CancellationToken cancellationToken = default)
+    {
+        var latest = await _repository.GetLatestPaymentSessionForBookingAsync(booking.BookingId, cancellationToken);
+        return new BookingPaymentStatusDto
+        {
+            BookingId = booking.BookingId,
+            BookingStatus = booking.BookingStatus,
+            PaymentStatus = booking.PaymentStatus,
+            PaymentSessionId = latest?.PaymentSessionId,
+            PaymentSessionStatus = latest?.PaymentSessionStatus,
+            HoldExpiresOnUtc = latest?.ExpiresOnUtc
+        };
+    }
+
+    public async Task<PaymentGatewayWebhookResult> ProcessWebhookAsync(string providerCode, string rawPayload, IReadOnlyDictionary<string, string> headers, CancellationToken cancellationToken = default)
+    {
+        var provider = await _repository.GetProviderAsync(providerCode, cancellationToken)
+            ?? throw new PaymentGatewayValidationException("Payment provider is not supported.", Error("providerCode", "Provider is not supported."));
+        var extracted = GatewayWebhookParser.Parse(provider.ProviderCode, rawPayload);
+        PaymentSessionRecord? session = null;
+        if (!string.IsNullOrWhiteSpace(extracted.GatewayOrderId))
+        {
+            session = await _repository.GetPaymentSessionByGatewayOrderAsync(provider.Id, extracted.GatewayOrderId!, cancellationToken);
+        }
+
+        var signatureHeader = Header(headers, "X-Razorpay-Signature") ?? Header(headers, "Stripe-Signature") ?? Header(headers, "X-Webhook-Signature");
+        var verify = await _factory.GetService(provider.ProviderCode).VerifyWebhookAsync(new VerifyWebhookRequest
+        {
+            ProviderCode = provider.ProviderCode,
+            RawPayload = rawPayload,
+            Headers = headers,
+            WebhookSecretReference = session?.WebhookSecretReference,
+            SignatureHeader = signatureHeader
+        }, cancellationToken);
+
+        var eventRecord = await _repository.InsertGatewayEventAsync(new RecordPaymentGatewayEventCommand
+        {
+            HotelId = session?.HotelId,
+            ProviderId = provider.Id,
+            EventId = extracted.EventId,
+            EventType = extracted.EventType,
+            GatewayOrderId = extracted.GatewayOrderId,
+            GatewayPaymentId = extracted.GatewayPaymentId,
+            PaymentSessionId = session?.PaymentSessionId,
+            BookingId = session?.BookingId,
+            RawPayload = rawPayload,
+            HeadersJson = JsonSerializer.Serialize(headers, JsonOptions),
+            SignatureHeader = signatureHeader,
+            IsSignatureVerified = verify.IsVerified,
+            ProcessingStatus = verify.IsDuplicate ? "Duplicate" : verify.IsVerified ? "Verified" : "Failed",
+            ErrorMessage = verify.ErrorMessage
+        }, cancellationToken);
+
+        if (eventRecord.ProcessingStatus.Equals("Duplicate", StringComparison.OrdinalIgnoreCase))
+        {
+            return new PaymentGatewayWebhookResult { Accepted = true, Duplicate = true, Message = "Duplicate webhook acknowledged." };
+        }
+
+        if (!verify.IsVerified)
+        {
+            return new PaymentGatewayWebhookResult { Accepted = false, Message = verify.ErrorMessage ?? "Webhook signature verification failed." };
+        }
+
+        if (session is null)
+        {
+            return new PaymentGatewayWebhookResult { Accepted = true, Message = "Webhook stored; no matching payment session was found." };
+        }
+
+        if (extracted.IsPaid)
+        {
+            if (extracted.AmountInSubUnits.HasValue && extracted.AmountInSubUnits.Value != session.AmountInSubUnits)
+            {
+                await _repository.MarkPaymentFailedAsync(new MarkGatewayPaymentFailedCommand
+                {
+                    PaymentSessionId = session.PaymentSessionId,
+                    PaymentGatewayEventId = eventRecord.PaymentGatewayEventId,
+                    GatewayPaymentId = extracted.GatewayPaymentId,
+                    FailureCode = "AMOUNT_MISMATCH",
+                    FailureReason = "Gateway amount does not match payment session amount.",
+                    ActorId = Guid.Empty
+                }, cancellationToken);
+                return new PaymentGatewayWebhookResult { Accepted = true, Message = "Webhook stored as failed because amount mismatch was detected." };
+            }
+
+            var result = await _repository.ProcessSuccessfulPaymentAsync(new ProcessGatewayPaymentSuccessCommand
+            {
+                PaymentSessionId = session.PaymentSessionId,
+                PaymentGatewayEventId = eventRecord.PaymentGatewayEventId,
+                GatewayPaymentId = extracted.GatewayPaymentId ?? string.Empty,
+                Amount = session.Amount,
+                AmountInSubUnits = session.AmountInSubUnits,
+                CurrencyCode = session.CurrencyCode,
+                PaymentMethod = extracted.PaymentMethod,
+                ActorId = Guid.Empty,
+                PaidOnUtc = DateTime.UtcNow
+            }, cancellationToken);
+
+            await QueuePaymentNotificationsAsync(result, cancellationToken);
+            return new PaymentGatewayWebhookResult { Accepted = true, Message = result.Replayed ? "Payment already processed." : "Payment processed successfully." };
+        }
+
+        if (extracted.IsFailed)
+        {
+            await _repository.MarkPaymentFailedAsync(new MarkGatewayPaymentFailedCommand
+            {
+                PaymentSessionId = session.PaymentSessionId,
+                PaymentGatewayEventId = eventRecord.PaymentGatewayEventId,
+                GatewayPaymentId = extracted.GatewayPaymentId,
+                FailureCode = extracted.FailureCode,
+                FailureReason = extracted.FailureReason,
+                ActorId = Guid.Empty
+            }, cancellationToken);
+            await _notifications.PublishAsync(new NotificationEventPayload
+            {
+                EventCode = "PAYMENT_FAILED",
+                HotelId = session.HotelId,
+                RelatedEntityType = "Booking",
+                RelatedEntityId = session.BookingId,
+                Subject = "Payment failed",
+                Body = "Your online payment could not be completed."
+            }, cancellationToken);
+            return new PaymentGatewayWebhookResult { Accepted = true, Message = "Payment failure recorded." };
+        }
+
+        return new PaymentGatewayWebhookResult { Accepted = true, Message = "Webhook stored; event type ignored for payment confirmation." };
+    }
+
+    public async Task<IReadOnlyList<PaymentGatewayProviderDto>> ListProvidersAsync(CancellationToken cancellationToken = default) =>
+        (await _repository.ListProvidersAsync(cancellationToken)).Select(Map).ToList();
+
+    public async Task<IReadOnlyList<PaymentGatewaySettingDto>> ListSettingsAsync(Guid? hotelId, CancellationToken cancellationToken = default) =>
+        (await _repository.ListSettingsAsync(hotelId, cancellationToken)).Select(Map).ToList();
+
+    public async Task<PaymentGatewaySettingDto> SaveSettingAsync(SavePaymentGatewaySettingRequest request, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        if (request.HotelId == Guid.Empty) throw new PaymentGatewayValidationException("Hotel is required.", Error("hotelId", "Hotel is required."));
+        if (string.IsNullOrWhiteSpace(request.ProviderCode)) throw new PaymentGatewayValidationException("Provider is required.", Error("providerCode", "Provider is required."));
+        if (string.IsNullOrWhiteSpace(request.ApiKeyReference)) throw new PaymentGatewayValidationException("API key reference is required.", Error("apiKeyReference", "API key reference is required."));
+        if (string.IsNullOrWhiteSpace(request.SecretReference)) throw new PaymentGatewayValidationException("Secret reference is required.", Error("secretReference", "Secret reference is required."));
+        if (string.IsNullOrWhiteSpace(request.WebhookSecretReference)) throw new PaymentGatewayValidationException("Webhook secret reference is required.", Error("webhookSecretReference", "Webhook secret reference is required."));
+
+        return Map(await _repository.SaveSettingAsync(new SavePaymentGatewaySettingCommand
+        {
+            Id = request.Id,
+            HotelId = request.HotelId,
+            ProviderCode = request.ProviderCode.Trim().ToUpperInvariant(),
+            Environment = Normalize(request.Environment) ?? "Sandbox",
+            MerchantId = Normalize(request.MerchantId),
+            ApiKeyReference = Normalize(request.ApiKeyReference),
+            SecretReference = Normalize(request.SecretReference),
+            WebhookSecretReference = Normalize(request.WebhookSecretReference),
+            WebhookUrl = Normalize(request.WebhookUrl),
+            SuccessRedirectUrl = Normalize(request.SuccessRedirectUrl),
+            FailureRedirectUrl = Normalize(request.FailureRedirectUrl),
+            IsDefault = request.IsDefault,
+            IsEnabled = request.IsEnabled,
+            Status = Normalize(request.Status) ?? "Active",
+            ActorId = actorId
+        }, cancellationToken));
+    }
+
+    public async Task<PaymentGatewayPagedResult<PaymentSessionDto>> ListSessionsAsync(PaymentSessionListQueryDto query, CancellationToken cancellationToken = default)
+    {
+        var result = await _repository.ListPaymentSessionsAsync(new PaymentSessionListQuery
+        {
+            HotelId = query.HotelId,
+            ProviderCode = Normalize(query.ProviderCode),
+            PaymentSessionStatus = Normalize(query.PaymentSessionStatus),
+            BookingNumber = Normalize(query.BookingNumber),
+            GatewayOrderId = Normalize(query.GatewayOrderId),
+            GatewayPaymentId = Normalize(query.GatewayPaymentId),
+            CustomerMobile = Normalize(query.CustomerMobile),
+            DateFrom = query.DateFrom,
+            DateTo = query.DateTo,
+            PageNumber = Page(query.Page),
+            PageSize = PageSize(query.PageSize)
+        }, cancellationToken);
+        return new PaymentGatewayPagedResult<PaymentSessionDto>
+        {
+            Items = result.Items.Select(x => MapSession(x, null)).ToList(),
+            TotalCount = result.TotalCount,
+            Page = result.PageNumber,
+            PageSize = result.PageSize
+        };
+    }
+
+    public async Task<PaymentGatewayPagedResult<PaymentGatewayEventDto>> ListEventsAsync(PaymentGatewayEventListQueryDto query, bool includePayload, CancellationToken cancellationToken = default)
+    {
+        var result = await _repository.ListGatewayEventsAsync(new PaymentGatewayEventListQuery
+        {
+            HotelId = query.HotelId,
+            ProviderCode = Normalize(query.ProviderCode),
+            EventType = Normalize(query.EventType),
+            ProcessingStatus = Normalize(query.ProcessingStatus),
+            GatewayOrderId = Normalize(query.GatewayOrderId),
+            GatewayPaymentId = Normalize(query.GatewayPaymentId),
+            BookingNumber = Normalize(query.BookingNumber),
+            DateFrom = query.DateFrom,
+            DateTo = query.DateTo,
+            PageNumber = Page(query.Page),
+            PageSize = PageSize(query.PageSize)
+        }, cancellationToken);
+        return new PaymentGatewayPagedResult<PaymentGatewayEventDto>
+        {
+            Items = result.Items.Select(x => Map(x, includePayload)).ToList(),
+            TotalCount = result.TotalCount,
+            Page = result.PageNumber,
+            PageSize = result.PageSize
+        };
+    }
+
+    public async Task<PaymentGatewayEventDto?> GetEventAsync(Guid eventId, CancellationToken cancellationToken = default)
+    {
+        var record = await _repository.GetGatewayEventAsync(eventId, cancellationToken);
+        return record is null ? null : Map(record, includePayload: true);
+    }
+
+    public async Task<PaymentReconcileResponse> ReconcileAsync(Guid paymentSessionId, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        var session = await _repository.GetPaymentSessionAsync(paymentSessionId, cancellationToken)
+            ?? throw new PaymentGatewayNotFoundException("Payment session was not found.");
+        if (string.IsNullOrWhiteSpace(session.GatewayPaymentId))
+        {
+            return new PaymentReconcileResponse { PaymentSessionId = paymentSessionId, Status = session.PaymentSessionStatus, Message = "No gateway payment id is recorded yet." };
+        }
+
+        var providerStatus = await _factory.GetService(session.ProviderCode).GetPaymentStatusAsync(session.GatewayPaymentId, cancellationToken);
+        if (providerStatus.IsPaid && session.PaymentSessionStatus != "Paid")
+        {
+            await _repository.ProcessSuccessfulPaymentAsync(new ProcessGatewayPaymentSuccessCommand
+            {
+                PaymentSessionId = session.PaymentSessionId,
+                GatewayPaymentId = session.GatewayPaymentId,
+                Amount = session.Amount,
+                AmountInSubUnits = session.AmountInSubUnits,
+                CurrencyCode = session.CurrencyCode,
+                ActorId = actorId,
+                PaidOnUtc = DateTime.UtcNow
+            }, cancellationToken);
+            return new PaymentReconcileResponse { PaymentSessionId = paymentSessionId, Status = "Paid", Message = "Payment session reconciled as paid." };
+        }
+
+        return new PaymentReconcileResponse { PaymentSessionId = paymentSessionId, Status = session.PaymentSessionStatus, Message = "No safe reconciliation change was applied." };
+    }
+
+    public async Task<PaymentGatewayRefundDto> CreateRefundAsync(Guid bookingId, CreatePaymentGatewayRefundRequest request, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        if (bookingId == Guid.Empty)
+        {
+            throw new PaymentGatewayValidationException("Booking is required.", Error("bookingId", "Booking is required."));
+        }
+
+        if (request.RefundAmount <= 0)
+        {
+            throw new PaymentGatewayValidationException("Refund amount is invalid.", Error("refundAmount", "Refund amount must be greater than zero."));
+        }
+
+        var candidate = await _repository.GetRefundCandidateAsync(bookingId, request.PaymentSessionId, cancellationToken)
+            ?? throw new PaymentGatewayConflictException("No paid gateway payment is available for refund.");
+        if (candidate.RefundDueAmount <= 0)
+        {
+            throw new PaymentGatewayConflictException("Booking has no refund due.");
+        }
+
+        var currencyCode = Normalize(request.CurrencyCode) ?? candidate.CurrencyCode;
+        if (!currencyCode.Equals(candidate.CurrencyCode, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new PaymentGatewayValidationException("Refund currency is invalid.", Error("currencyCode", "Currency must match the original booking."));
+        }
+
+        var amount = Money(request.RefundAmount);
+        if (amount > candidate.RefundDueAmount)
+        {
+            throw new PaymentGatewayValidationException("Refund amount exceeds refund due.", Error("refundAmount", "Refund amount cannot exceed refund due amount."));
+        }
+
+        var providerRequest = new CreateRefundRequest
+        {
+            GatewayPaymentId = candidate.GatewayPaymentId,
+            Amount = amount,
+            AmountInSubUnits = ToSubUnits(amount, currencyCode),
+            CurrencyCode = currencyCode,
+            Reason = Normalize(request.RefundReason)
+        };
+
+        var refund = await _repository.CreateGatewayRefundAsync(new CreateGatewayRefundCommand
+        {
+            HotelId = candidate.HotelId,
+            BookingId = candidate.BookingId,
+            PaymentSessionId = candidate.PaymentSessionId,
+            ProviderId = candidate.ProviderId,
+            GatewayPaymentId = candidate.GatewayPaymentId,
+            RefundAmount = amount,
+            RefundAmountInSubUnits = providerRequest.AmountInSubUnits,
+            CurrencyCode = currencyCode,
+            RefundReason = providerRequest.Reason,
+            ProviderRequestJson = JsonSerializer.Serialize(providerRequest, JsonOptions),
+            RequestedBy = actorId
+        }, cancellationToken);
+
+        try
+        {
+            var result = await _factory.GetService(candidate.ProviderCode).CreateRefundAsync(providerRequest, cancellationToken);
+            refund = await _repository.CompleteGatewayRefundAsync(new CompleteGatewayRefundCommand
+            {
+                PaymentGatewayRefundId = refund.PaymentGatewayRefundId,
+                GatewayRefundId = result.GatewayRefundId,
+                RefundStatus = MapRefundStatus(result.Status),
+                ProviderResponseJson = result.RawResponseJson,
+                FailureReason = MapRefundStatus(result.Status) == "Failed" ? result.RawResponseJson : null,
+                ActorId = actorId
+            }, cancellationToken);
+
+            if (!refund.RefundStatus.Equals("Failed", StringComparison.OrdinalIgnoreCase))
+            {
+                await _notifications.PublishAsync(new NotificationEventPayload
+                {
+                    EventCode = "REFUND_PROCESSED",
+                    HotelId = refund.HotelId,
+                    RelatedEntityType = "Booking",
+                    RelatedEntityId = refund.BookingId,
+                    Subject = $"Refund {refund.RefundStatus.ToLowerInvariant()} for {refund.BookingNumber}",
+                    Body = "An online payment gateway refund has been recorded."
+                }, cancellationToken);
+            }
+
+            return Map(refund);
+        }
+        catch (Exception ex)
+        {
+            await _repository.CompleteGatewayRefundAsync(new CompleteGatewayRefundCommand
+            {
+                PaymentGatewayRefundId = refund.PaymentGatewayRefundId,
+                RefundStatus = "Failed",
+                FailureReason = ex.Message,
+                ActorId = actorId
+            }, cancellationToken);
+            throw;
+        }
+    }
+
+    public Task<int> ExpireHoldsAsync(DateTime utcNow, Guid actorId, CancellationToken cancellationToken = default) =>
+        _repository.ExpirePaymentHoldsAsync(utcNow, actorId, cancellationToken);
+
+    private async Task QueuePaymentNotificationsAsync(PaymentSuccessProcessingResult result, CancellationToken cancellationToken)
+    {
+        await _notifications.PublishAsync(new NotificationEventPayload
+        {
+            EventCode = "BOOKING_CONFIRMED",
+            RelatedEntityType = "Booking",
+            RelatedEntityId = result.BookingId,
+            Subject = $"Booking {result.BookingNumber} confirmed",
+            Body = "Your booking is confirmed after online payment verification."
+        }, cancellationToken);
+
+        await _notifications.PublishAsync(new NotificationEventPayload
+        {
+            EventCode = "PAYMENT_RECEIVED",
+            RelatedEntityType = "Booking",
+            RelatedEntityId = result.BookingId,
+            Subject = $"Payment received for {result.BookingNumber}",
+            Body = "Your online payment has been received."
+        }, cancellationToken);
+    }
+
+    private static PaymentCheckoutOptionsDto? BuildCheckout(PaymentSessionRecord session, string? publicKey = null)
+    {
+        if (string.IsNullOrWhiteSpace(session.GatewayOrderId))
+        {
+            return null;
+        }
+
+        return new PaymentCheckoutOptionsDto
+        {
+            Key = publicKey ?? string.Empty,
+            OrderId = session.GatewayOrderId!,
+            Name = "Atithi Suite",
+            Description = $"Booking {session.BookingNumber}",
+            Amount = session.Amount,
+            AmountInSubUnits = session.AmountInSubUnits,
+            CurrencyCode = session.CurrencyCode,
+            Prefill = new PaymentCheckoutPrefillDto
+            {
+                Name = session.CustomerName,
+                Email = session.CustomerEmail,
+                Contact = session.CustomerMobile
+            }
+        };
+    }
+
+    private static PaymentSessionDto MapSession(PaymentSessionRecord record, PaymentCheckoutOptionsDto? checkout) => new()
+    {
+        PaymentSessionId = record.PaymentSessionId,
+        HotelId = record.HotelId,
+        BookingId = record.BookingId,
+        BookingNumber = record.BookingNumber,
+        ProviderCode = record.ProviderCode,
+        ProviderName = record.ProviderName,
+        SessionNumber = record.SessionNumber,
+        GatewayOrderId = record.GatewayOrderId,
+        GatewayPaymentId = record.GatewayPaymentId,
+        Amount = record.Amount,
+        AmountInSubUnits = record.AmountInSubUnits,
+        CurrencyCode = record.CurrencyCode,
+        PaymentPurpose = record.PaymentPurpose,
+        PaymentSessionStatus = record.PaymentSessionStatus,
+        CustomerName = record.CustomerName,
+        CustomerEmail = record.CustomerEmail,
+        CustomerMobile = record.CustomerMobile,
+        ExpiresOnUtc = record.ExpiresOnUtc,
+        InitiatedOnUtc = record.InitiatedOnUtc,
+        FailureCode = record.FailureCode,
+        FailureReason = record.FailureReason,
+        CheckoutOptions = checkout
+    };
+
+    private static PaymentGatewayProviderDto Map(PaymentGatewayProviderRecord record) => new()
+    {
+        Id = record.Id,
+        ProviderCode = record.ProviderCode,
+        ProviderName = record.ProviderName,
+        SupportsRefund = record.SupportsRefund,
+        SupportsWebhook = record.SupportsWebhook,
+        SupportsPartialPayment = record.SupportsPartialPayment,
+        DisplayOrder = record.DisplayOrder,
+        Status = record.Status
+    };
+
+    private static PaymentGatewaySettingDto Map(PaymentGatewaySettingRecord record) => new()
+    {
+        Id = record.Id,
+        HotelId = record.HotelId,
+        ProviderId = record.ProviderId,
+        ProviderCode = record.ProviderCode,
+        ProviderName = record.ProviderName,
+        Environment = record.Environment,
+        MerchantId = record.MerchantId,
+        ApiKeyReference = record.ApiKeyReference,
+        SecretReference = record.SecretReference,
+        WebhookSecretReference = record.WebhookSecretReference,
+        WebhookUrl = record.WebhookUrl,
+        SuccessRedirectUrl = record.SuccessRedirectUrl,
+        FailureRedirectUrl = record.FailureRedirectUrl,
+        IsDefault = record.IsDefault,
+        IsEnabled = record.IsEnabled,
+        Status = record.Status,
+        CreatedOnUtc = record.CreatedOnUtc,
+        ModifiedOnUtc = record.ModifiedOnUtc
+    };
+
+    private static PaymentGatewayEventDto Map(PaymentGatewayEventRecord record, bool includePayload) => new()
+    {
+        PaymentGatewayEventId = record.PaymentGatewayEventId,
+        HotelId = record.HotelId,
+        ProviderCode = record.ProviderCode,
+        ProviderName = record.ProviderName,
+        EventId = record.EventId,
+        EventType = record.EventType,
+        GatewayOrderId = record.GatewayOrderId,
+        GatewayPaymentId = record.GatewayPaymentId,
+        PaymentSessionId = record.PaymentSessionId,
+        BookingId = record.BookingId,
+        BookingNumber = record.BookingNumber,
+        RawPayload = includePayload ? record.RawPayload : null,
+        HeadersJson = includePayload ? record.HeadersJson : null,
+        IsSignatureVerified = record.IsSignatureVerified,
+        ProcessingStatus = record.ProcessingStatus,
+        ProcessedOnUtc = record.ProcessedOnUtc,
+        ErrorMessage = record.ErrorMessage,
+        ReceivedOnUtc = record.ReceivedOnUtc
+    };
+
+    private static PaymentGatewayRefundDto Map(PaymentGatewayRefundRecord record) => new()
+    {
+        PaymentGatewayRefundId = record.PaymentGatewayRefundId,
+        HotelId = record.HotelId,
+        BookingId = record.BookingId,
+        BookingNumber = record.BookingNumber,
+        PaymentSessionId = record.PaymentSessionId,
+        BookingPaymentId = record.BookingPaymentId,
+        ProviderCode = record.ProviderCode,
+        ProviderName = record.ProviderName,
+        GatewayPaymentId = record.GatewayPaymentId,
+        GatewayRefundId = record.GatewayRefundId,
+        RefundAmount = record.RefundAmount,
+        RefundAmountInSubUnits = record.RefundAmountInSubUnits,
+        CurrencyCode = record.CurrencyCode,
+        RefundReason = record.RefundReason,
+        RefundStatus = record.RefundStatus,
+        RequestedOnUtc = record.RequestedOnUtc,
+        ProcessedOnUtc = record.ProcessedOnUtc,
+        FailedOnUtc = record.FailedOnUtc,
+        FailureReason = record.FailureReason,
+        RefundReceiptNumber = record.RefundReceiptNumber,
+        RefundDueAmount = record.RefundDueAmount,
+        PaymentStatus = record.PaymentStatus
+    };
+
+    private static decimal Money(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
+    private static string MapRefundStatus(string status) =>
+        status.Equals("Processed", StringComparison.OrdinalIgnoreCase) ||
+        status.Equals("Succeeded", StringComparison.OrdinalIgnoreCase) ||
+        status.Equals("Success", StringComparison.OrdinalIgnoreCase)
+            ? "Processed"
+            : status.Equals("Failed", StringComparison.OrdinalIgnoreCase)
+                ? "Failed"
+                : "Processing";
+    private static int Page(int value) => value < 1 ? 1 : value;
+    private static int PageSize(int value) => value is < 1 or > 200 ? 25 : value;
+    private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    private static Dictionary<string, string[]> Error(string field, string message) => new() { [field] = [message] };
+    private static string? Header(IReadOnlyDictionary<string, string> headers, string name) =>
+        headers.TryGetValue(name, out var value) ? value : headers.FirstOrDefault(x => x.Key.Equals(name, StringComparison.OrdinalIgnoreCase)).Value;
+}
+
+public sealed class CreateGatewayOrderRequest
+{
+    public string ProviderCode { get; set; } = string.Empty;
+    public string? ApiKeyReference { get; set; }
+    public string? SecretReference { get; set; }
+    public decimal Amount { get; set; }
+    public long AmountInSubUnits { get; set; }
+    public string CurrencyCode { get; set; } = "INR";
+    public string Receipt { get; set; } = string.Empty;
+    public Guid BookingId { get; set; }
+    public string BookingNumber { get; set; } = string.Empty;
+    public Guid HotelId { get; set; }
+    public string? CustomerName { get; set; }
+    public string? CustomerEmail { get; set; }
+    public string? CustomerMobile { get; set; }
+}
+
+public sealed class CreateGatewayOrderResult
+{
+    public string GatewayOrderId { get; set; } = string.Empty;
+    public string Status { get; set; } = "created";
+    public string? PublicKey { get; set; }
+    public string RawResponseJson { get; set; } = "{}";
+}
+
+public sealed class VerifyPaymentRequest
+{
+    public string? SecretReference { get; set; }
+    public string GatewayOrderId { get; set; } = string.Empty;
+    public string GatewayPaymentId { get; set; } = string.Empty;
+    public string GatewaySignature { get; set; } = string.Empty;
+}
+
+public sealed class VerifyPaymentResult
+{
+    public bool IsVerified { get; set; }
+    public string? ErrorMessage { get; set; }
+}
+
+public sealed class VerifyWebhookRequest
+{
+    public string ProviderCode { get; set; } = string.Empty;
+    public string RawPayload { get; set; } = string.Empty;
+    public IReadOnlyDictionary<string, string> Headers { get; set; } = new Dictionary<string, string>();
+    public string? WebhookSecretReference { get; set; }
+    public string? SignatureHeader { get; set; }
+}
+
+public sealed class VerifyWebhookResult
+{
+    public bool IsVerified { get; set; }
+    public bool IsDuplicate { get; set; }
+    public string? ErrorMessage { get; set; }
+}
+
+public sealed class CreateRefundRequest
+{
+    public string GatewayPaymentId { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+    public long AmountInSubUnits { get; set; }
+    public string CurrencyCode { get; set; } = "INR";
+    public string? Reason { get; set; }
+}
+
+public sealed class RefundResult
+{
+    public string? GatewayRefundId { get; set; }
+    public string Status { get; set; } = "Requested";
+    public string RawResponseJson { get; set; } = "{}";
+}
+
+public sealed class GatewayPaymentStatusResult
+{
+    public string GatewayPaymentId { get; set; } = string.Empty;
+    public string Status { get; set; } = "unknown";
+    public bool IsPaid { get; set; }
+    public decimal? Amount { get; set; }
+    public long? AmountInSubUnits { get; set; }
+    public string? CurrencyCode { get; set; }
+}
+
+public sealed class PaymentGatewayWebhookResult
+{
+    public bool Accepted { get; set; }
+    public bool Duplicate { get; set; }
+    public string Message { get; set; } = string.Empty;
+}
+
+public sealed class GatewayWebhookPayload
+{
+    public string? EventId { get; set; }
+    public string EventType { get; set; } = "unknown";
+    public string? GatewayOrderId { get; set; }
+    public string? GatewayPaymentId { get; set; }
+    public long? AmountInSubUnits { get; set; }
+    public string? CurrencyCode { get; set; }
+    public string? PaymentMethod { get; set; }
+    public bool IsPaid { get; set; }
+    public bool IsFailed { get; set; }
+    public string? FailureCode { get; set; }
+    public string? FailureReason { get; set; }
+}
+
+public static class GatewayWebhookParser
+{
+    public static GatewayWebhookPayload Parse(string providerCode, string rawPayload)
+    {
+        using var document = JsonDocument.Parse(string.IsNullOrWhiteSpace(rawPayload) ? "{}" : rawPayload);
+        var root = document.RootElement;
+        var eventType = ReadString(root, "event") ?? ReadString(root, "type") ?? "unknown";
+        var eventId = ReadString(root, "id") ?? ReadString(root, "event_id");
+        var payment = TryGet(root, "payload", "payment", "entity") ?? TryGet(root, "data", "object") ?? root;
+        var orderId = ReadString(payment, "order_id") ?? ReadString(payment, "razorpay_order_id") ?? ReadString(root, "razorpay_order_id");
+        var paymentId = ReadString(payment, "id") ?? ReadString(payment, "payment_id") ?? ReadString(root, "razorpay_payment_id");
+        var status = ReadString(payment, "status") ?? eventType;
+
+        return new GatewayWebhookPayload
+        {
+            EventId = eventId,
+            EventType = eventType,
+            GatewayOrderId = orderId,
+            GatewayPaymentId = paymentId,
+            AmountInSubUnits = ReadInt64(payment, "amount"),
+            CurrencyCode = ReadString(payment, "currency"),
+            PaymentMethod = ReadString(payment, "method"),
+            IsPaid = eventType.Contains("captured", StringComparison.OrdinalIgnoreCase) ||
+                     eventType.Contains("paid", StringComparison.OrdinalIgnoreCase) ||
+                     status.Equals("captured", StringComparison.OrdinalIgnoreCase) ||
+                     status.Equals("paid", StringComparison.OrdinalIgnoreCase),
+            IsFailed = eventType.Contains("failed", StringComparison.OrdinalIgnoreCase) ||
+                       status.Equals("failed", StringComparison.OrdinalIgnoreCase),
+            FailureCode = ReadString(payment, "error_code"),
+            FailureReason = ReadString(payment, "error_description") ?? ReadString(payment, "failure_reason")
+        };
+    }
+
+    private static JsonElement? TryGet(JsonElement element, params string[] path)
+    {
+        var current = element;
+        foreach (var segment in path)
+        {
+            if (current.ValueKind != JsonValueKind.Object || !current.TryGetProperty(segment, out current))
+            {
+                return null;
+            }
+        }
+
+        return current;
+    }
+
+    private static string? ReadString(JsonElement element, string property) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value) && value.ValueKind != JsonValueKind.Null
+            ? value.ToString()
+            : null;
+
+    private static long? ReadInt64(JsonElement element, string property)
+    {
+        if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(property, out var value))
+        {
+            return null;
+        }
+
+        return value.ValueKind switch
+        {
+            JsonValueKind.Number when value.TryGetInt64(out var number) => number,
+            JsonValueKind.String when long.TryParse(value.GetString(), out var number) => number,
+            _ => null
+        };
+    }
+}
+
+public sealed class PaymentGatewayValidationException : Exception
+{
+    public PaymentGatewayValidationException(string message, IDictionary<string, string[]> errors) : base(message) => Errors = errors.ToDictionary(x => x.Key, x => x.Value);
+    public Dictionary<string, string[]> Errors { get; }
+}
+
+public sealed class PaymentGatewayConflictException : Exception
+{
+    public PaymentGatewayConflictException(string message) : base(message) { }
+}
+
+public sealed class PaymentGatewayNotFoundException : Exception
+{
+    public PaymentGatewayNotFoundException(string message) : base(message) { }
+}
+
+public sealed class PaymentGatewayForbiddenException : UnauthorizedAccessException
+{
+    public PaymentGatewayForbiddenException(string message) : base(message) { }
+}

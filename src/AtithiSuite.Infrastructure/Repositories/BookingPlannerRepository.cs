@@ -1,7 +1,9 @@
 using System.Data;
+using AtithiSuite.Application.Services;
 using AtithiSuite.Core.Interfaces;
 using AtithiSuite.Infrastructure.Persistence;
 using Dapper;
+using Microsoft.Data.SqlClient;
 
 namespace AtithiSuite.Infrastructure.Repositories;
 
@@ -118,6 +120,172 @@ public sealed class BookingPlannerRepository : IBookingPlannerRepository
         };
     }
 
+    public async Task<BookingPlannerMovePreviewRecord> PreviewMoveAsync(BookingPlannerMovePreviewCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        using var multi = await connection.QueryMultipleAsync(new CommandDefinition(
+            "dbo.sp_BookingPlanner_MovePreview",
+            command,
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken));
+        var preview = await multi.ReadFirstOrDefaultAsync<BookingPlannerMovePreviewRecord>() ?? new BookingPlannerMovePreviewRecord { CanMove = false };
+        preview.Warnings = (await multi.ReadAsync<string>()).ToList();
+        preview.Errors = (await multi.ReadAsync<string>()).ToList();
+        return preview;
+    }
+
+    public async Task<BookingPlannerMoveApplyRecord> MoveAsync(BookingPlannerMoveCommand command, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var connection = _db.CreateConnection();
+            return await connection.QueryFirstAsync<BookingPlannerMoveApplyRecord>(new CommandDefinition(
+                "dbo.sp_BookingPlanner_Move",
+                command,
+                commandType: CommandType.StoredProcedure,
+                cancellationToken: cancellationToken));
+        }
+        catch (SqlException ex) when (IsPlannerConflict(ex))
+        {
+            throw new BookingPlannerConflictException(SafeSqlMessage(ex), ex);
+        }
+    }
+
+    public async Task<BookingPlannerResizePreviewRecord> PreviewResizeAsync(BookingPlannerResizePreviewCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        using var multi = await connection.QueryMultipleAsync(new CommandDefinition(
+            "dbo.sp_BookingPlanner_ResizePreview",
+            command,
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken));
+        var preview = await multi.ReadFirstOrDefaultAsync<BookingPlannerResizePreviewRecord>() ?? new BookingPlannerResizePreviewRecord { CanResize = false };
+        preview.Warnings = (await multi.ReadAsync<string>()).ToList();
+        preview.Errors = (await multi.ReadAsync<string>()).ToList();
+        return preview;
+    }
+
+    public async Task<BookingPlannerResizeApplyRecord> ResizeAsync(BookingPlannerResizeCommand command, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var connection = _db.CreateConnection();
+            return await connection.QueryFirstAsync<BookingPlannerResizeApplyRecord>(new CommandDefinition(
+                "dbo.sp_BookingPlanner_Resize",
+                command,
+                commandType: CommandType.StoredProcedure,
+                cancellationToken: cancellationToken));
+        }
+        catch (SqlException ex) when (IsPlannerConflict(ex))
+        {
+            throw new BookingPlannerConflictException(SafeSqlMessage(ex), ex);
+        }
+    }
+
+    public async Task<BookingPlannerQuickViewRecord?> GetQuickViewAsync(Guid bookingId, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        using var multi = await connection.QueryMultipleAsync(new CommandDefinition(
+            "dbo.sp_BookingPlanner_QuickView",
+            new { BookingId = bookingId, ActorId = actorId },
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken));
+        var record = await multi.ReadFirstOrDefaultAsync<BookingPlannerQuickViewRecord>();
+        if (record is null)
+        {
+            return null;
+        }
+
+        record.AllowedActions = (await multi.ReadAsync<string>()).ToList();
+        return record;
+    }
+
+    public async Task<BookingPlannerSplitPreviewRecord> PreviewSplitAsync(BookingPlannerSplitPreviewCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        using var multi = await connection.QueryMultipleAsync(new CommandDefinition(
+            "dbo.sp_BookingPlanner_RoomSplitPreview",
+            command,
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken));
+        var preview = await multi.ReadFirstOrDefaultAsync<BookingPlannerSplitPreviewRecord>() ?? new BookingPlannerSplitPreviewRecord { CanSplit = false };
+        preview.Segments = (await multi.ReadAsync<BookingPlannerSegmentRecord>()).ToList();
+        preview.Warnings = (await multi.ReadAsync<string>()).ToList();
+        preview.Errors = (await multi.ReadAsync<string>()).ToList();
+        return preview;
+    }
+
+    public async Task<BookingPlannerSplitApplyRecord> SplitAsync(BookingPlannerSplitCommand command, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var connection = _db.CreateConnection();
+            using var multi = await connection.QueryMultipleAsync(new CommandDefinition(
+                "dbo.sp_BookingPlanner_RoomSplit",
+                command,
+                commandType: CommandType.StoredProcedure,
+                cancellationToken: cancellationToken));
+            var result = await multi.ReadFirstOrDefaultAsync<BookingPlannerSplitApplyRecord>() ?? new BookingPlannerSplitApplyRecord();
+            result.Segments = (await multi.ReadAsync<BookingPlannerSegmentRecord>()).ToList();
+            return result;
+        }
+        catch (SqlException ex) when (IsPlannerConflict(ex))
+        {
+            throw new BookingPlannerConflictException(SafeSqlMessage(ex), ex);
+        }
+    }
+
+    public async Task<BookingPlannerMergePreviewRecord> PreviewMergeAsync(BookingPlannerMergePreviewCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        using var multi = await connection.QueryMultipleAsync(new CommandDefinition(
+            "dbo.sp_BookingPlanner_RoomMergePreview",
+            new
+            {
+                command.BookingId,
+                AssignmentIdsCsv = string.Join(",", command.AssignmentIds),
+                command.TargetRoomId,
+                command.Reason,
+                command.BookingRowVersion,
+                command.ActorId
+            },
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken));
+        var preview = await multi.ReadFirstOrDefaultAsync<BookingPlannerMergePreviewRecord>() ?? new BookingPlannerMergePreviewRecord { CanMerge = false };
+        preview.Warnings = (await multi.ReadAsync<string>()).ToList();
+        preview.Errors = (await multi.ReadAsync<string>()).ToList();
+        return preview;
+    }
+
+    public async Task<BookingPlannerMergeApplyRecord> MergeAsync(BookingPlannerMergeCommand command, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var connection = _db.CreateConnection();
+            using var multi = await connection.QueryMultipleAsync(new CommandDefinition(
+                "dbo.sp_BookingPlanner_RoomMerge",
+                new
+                {
+                    command.BookingId,
+                    AssignmentIdsCsv = string.Join(",", command.AssignmentIds),
+                    command.TargetRoomId,
+                    command.Reason,
+                    command.BookingRowVersion,
+                    command.PreviewToken,
+                    command.ActorId
+                },
+                commandType: CommandType.StoredProcedure,
+                cancellationToken: cancellationToken));
+            var result = await multi.ReadFirstOrDefaultAsync<BookingPlannerMergeApplyRecord>() ?? new BookingPlannerMergeApplyRecord();
+            result.Segment = await multi.ReadFirstOrDefaultAsync<BookingPlannerSegmentRecord>() ?? new BookingPlannerSegmentRecord();
+            return result;
+        }
+        catch (SqlException ex) when (IsPlannerConflict(ex))
+        {
+            throw new BookingPlannerConflictException(SafeSqlMessage(ex), ex);
+        }
+    }
+
     private static IReadOnlyList<BookingPlannerBookingRecord> DistinctBookings(IEnumerable<BookingPlannerBookingRecord> bookings) =>
         bookings
             .GroupBy(booking => booking.BookingId)
@@ -134,6 +302,12 @@ public sealed class BookingPlannerRepository : IBookingPlannerRepository
         (status.Equals("Confirmed", StringComparison.OrdinalIgnoreCase) ||
          status.Equals("Hold", StringComparison.OrdinalIgnoreCase) ||
          status.Equals("PendingPayment", StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsPlannerConflict(SqlException exception) =>
+        exception.Number is >= 51000 and <= 51399;
+
+    private static string SafeSqlMessage(SqlException exception) =>
+        exception.Errors.Count > 0 ? exception.Errors[0].Message : exception.Message;
 
     private static IReadOnlyList<BookingPlannerRoomStatusRecord> BuildRoomStatuses(
         IReadOnlyList<BookingPlannerRoomRecord> rooms,

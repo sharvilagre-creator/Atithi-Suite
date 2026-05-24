@@ -1,30 +1,47 @@
 import { CommonModule } from '@angular/common';
 import { ScrollingModule } from '@angular/cdk/scrolling';
-import { Component, HostListener, OnInit, inject } from '@angular/core';
+import { Component, HostBinding, HostListener, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { catchError, finalize, forkJoin, of } from 'rxjs';
 import type { PaymentReceipt, PaymentSummary } from '../../core/models/booking-payment.model';
+import type { AvailabilitySearchResult } from '../../core/models/availability-search.model';
+import {
+  HOUSEKEEPING_STATUSES,
+  MAINTENANCE_STATUSES,
+  OPERATIONAL_STATUSES,
+  ROOM_BLOCK_TYPES,
+  TASK_PRIORITIES,
+} from '../../core/models/housekeeping-maintenance.model';
 import type {
   BookingPlannerBlock,
   BookingPlannerBooking,
   BookingPlannerDailySummary,
   BookingPlannerDaySummaryResponse,
+  BookingPlannerMovePreviewResponse,
   BookingPlannerQuery,
+  BookingPlannerResizePreviewResponse,
   BookingPlannerResponse,
   BookingPlannerRoom,
+  BookingPlannerRoomMergePreviewResponse,
+  BookingPlannerRoomSplitPreviewResponse,
+  BookingPlannerRoomSegment,
   BookingPlannerRoomStatus,
   BookingPlannerView,
 } from '../../core/models/booking-planner.model';
+import type { WalkInAssignableRoom } from '../../core/models/walk-in-booking.model';
 import type { RateInventoryLookup } from '../../core/models/rate-inventory.model';
 import type { FloorMaster } from '../../core/models/room-setup.model';
 import type { BookingSource } from '../../core/models/source-channel.model';
+import { AvailabilitySearchService } from '../../core/services/availability-search.service';
 import { BookingPaymentService } from '../../core/services/booking-payment.service';
 import { BookingPlannerService } from '../../core/services/booking-planner.service';
+import { HousekeepingMaintenanceService } from '../../core/services/housekeeping-maintenance.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { RoomApiService } from '../../core/services/room-api.service';
 import { SourceChannelService } from '../../core/services/source-channel.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { WalkInBookingService } from '../../core/services/walk-in-booking.service';
 import { CollectPaymentDialogComponent } from '../billing-payments/collect-payment-dialog.component';
 import { PaymentReceiptDialogComponent } from '../billing-payments/payment-receipt-dialog.component';
 
@@ -78,6 +95,134 @@ interface RackRoomData {
 type RackRow =
   | { kind: 'group'; key: string; label: string; meta: string }
   | { kind: 'room'; key: string; data: RackRoomData };
+
+type RackWorkflowType = 'move' | 'resize' | 'split' | 'merge';
+type RackContextType = 'empty' | 'booking' | 'room' | 'date';
+type RackQuickActionType = 'walk-in' | 'reservation';
+type RackQuickActionStatus = 'Idle' | 'Checking' | 'Available' | 'Unavailable' | 'Error';
+type RackDirectActionType = 'block-room' | 'maintenance-request' | 'room-status';
+type RackWorkflowTone = 'neutral' | 'info' | 'positive' | 'warning' | 'danger';
+
+interface RackWorkflowChange {
+  label: string;
+  before: string;
+  after: string;
+  badge?: string;
+  tone?: RackWorkflowTone;
+}
+
+interface RackWorkflowMetric {
+  label: string;
+  value: string;
+  hint?: string;
+  tone?: RackWorkflowTone;
+}
+
+interface RackWorkflowDialog {
+  type: RackWorkflowType;
+  title: string;
+  booking?: BookingPlannerBooking;
+  changes?: RackWorkflowChange[];
+  impactItems?: RackWorkflowMetric[];
+  currentLines: string[];
+  newLines: string[];
+  impactLines: string[];
+  warnings: string[];
+  errors: string[];
+  canApply: boolean;
+  reason: string;
+  reasonPlaceholder?: string;
+  applyLabel: string;
+  previewToken?: string | null;
+  payload: Record<string, unknown>;
+}
+
+interface RackDragState {
+  booking: BookingPlannerBooking;
+  originalRoomId: string;
+  originalCheckInDate: string;
+  originalCheckoutDate: string;
+}
+
+interface RackResizeState {
+  booking: BookingPlannerBooking;
+  edge: 'left' | 'right';
+  startClientX: number;
+  draftCheckInDate: string;
+  draftCheckoutDate: string;
+}
+
+interface RackContextMenu {
+  type: RackContextType;
+  x: number;
+  y: number;
+  booking?: BookingPlannerBooking;
+  room?: BookingPlannerRoom;
+  date?: string;
+}
+
+interface RackQuickActionDrawer {
+  type: RackQuickActionType;
+  room: BookingPlannerRoom | null;
+  checkInDate: string;
+  checkoutDate: string;
+  adults: number;
+  children: number;
+  ratePlanId: string;
+  guestName: string;
+  mobileNumber: string;
+  email: string;
+  notes: string;
+  status: RackQuickActionStatus;
+  message: string;
+  availableRooms: number;
+  totalAmount: number | null;
+  availabilityOptionId?: string | null;
+  selectedRoomTypeId?: string | null;
+  selectedRoomTypeName?: string | null;
+  selectedRatePlanName?: string | null;
+}
+
+interface RackDirectActionDrawer {
+  type: RackDirectActionType;
+  room: BookingPlannerRoom;
+  date: string;
+  blockType: string;
+  blockReason: string;
+  blockFromDate: string;
+  blockToDate: string;
+  blockDescription: string;
+  issueType: string;
+  priority: string;
+  maintenanceDescription: string;
+  createRoomBlock: boolean;
+  maintenanceBlockType: string;
+  maintenanceFromDate: string;
+  maintenanceToDate: string;
+  maintenanceRemarks: string;
+  housekeepingStatus: string;
+  maintenanceStatus: string;
+  operationalStatus: string;
+  isAvailableForBooking: '' | 'true' | 'false';
+  statusReason: string;
+  overrideAllowed: boolean;
+}
+
+interface RackSplitDialog {
+  booking: BookingPlannerBooking;
+  splitDate: string;
+  newRoomId: string;
+  reason: string;
+  preview?: BookingPlannerRoomSplitPreviewResponse;
+}
+
+interface RackMergeDialog {
+  booking: BookingPlannerBooking;
+  assignmentIds: string[];
+  targetRoomId: string;
+  reason: string;
+  preview?: BookingPlannerRoomMergePreviewResponse;
+}
 
 @Component({
   selector: 'app-booking-planner-page',
@@ -454,14 +599,20 @@ type RackRow =
               <div class="rack-header" [style.--days]="visibleDates.length">
                 <div class="room-header">{{ t('frontOffice.common.room', 'Room') }}</div>
                 @for (date of visibleDates; track date) {
-                  <button type="button" class="date-header" (click)="openDateSummary(date)" [class.today]="isToday(date)">
+                  <button
+                    type="button"
+                    class="date-header"
+                    (click)="openDateSummary(date)"
+                    (contextmenu)="openDateContext($event, date)"
+                    [class.today]="isToday(date)"
+                  >
                     <strong>{{ weekday(date) }}</strong>
                     <span>{{ dayMonth(date) }}</span>
                   </button>
                 }
               </div>
 
-              <cdk-virtual-scroll-viewport class="rack-viewport" itemSize="52" minBufferPx="260" maxBufferPx="520">
+              <cdk-virtual-scroll-viewport class="rack-viewport" itemSize="96" minBufferPx="480" maxBufferPx="960">
                 <div
                   *cdkVirtualFor="let row of rackRows; trackBy: trackRackRow"
                   class="rack-row"
@@ -475,7 +626,7 @@ type RackRow =
                     </div>
                   } @else {
                   @let room = row.data.room;
-                  <button type="button" class="room-cell" (click)="openRoomDrawer(row.data.room)">
+                  <button type="button" class="room-cell" (click)="openRoomDrawer(row.data.room)" (contextmenu)="openRoomContext($event, row.data.room)">
                     <strong>{{ row.data.room.roomNumber }}</strong>
                     <span>{{ row.data.room.roomTypeName }}</span>
                     <small>{{ label(room.housekeepingStatus) }} · {{ label(room.maintenanceStatus) }}</small>
@@ -489,7 +640,12 @@ type RackRow =
                         [class.today]="isToday(date)"
                         [class.busy]="row.data.blockedDates[date]"
                         [class.occupied]="row.data.busyDates[date] && !row.data.blockedDates[date]"
-                        (click)="openEmptyCell(room, date)"
+                        [class.drag-target]="draggingBooking && canDropBookingOnCell(room, date)"
+                        [class.drag-conflict]="draggingBooking && !canDropBookingOnCell(room, date)"
+                        (click)="openEmptyCell($event, room, date)"
+                        (contextmenu)="openEmptyCellContext($event, room, date)"
+                        (dragover)="allowBookingDrop($event, room, date)"
+                        (drop)="dropBookingOnCell($event, room, date)"
                         [attr.aria-label]="room.roomNumber + ' ' + date + ' ' + (row.data.busyDates[date] ? t('frontOffice.bookingPlanner.occupiedOrBlocked', 'Occupied or blocked') : t('frontOffice.bookingPlanner.emptyCellHint', 'Click empty cell to create reservation'))"
                         [attr.data-tooltip]="row.data.busyDates[date] ? null : t('frontOffice.bookingPlanner.emptyCellHint', 'Click empty cell to create reservation')"
                       ></button>
@@ -502,12 +658,41 @@ type RackRow =
                         [ngClass]="bar.className"
                         [style.grid-column]="bar.gridColumn"
                         [style.--lane]="bar.lane"
+                        [attr.draggable]="bar.booking.canDrag && !isResizingBooking(bar.booking) ? 'true' : null"
+                        [class.workflow-disabled]="!bar.booking.canDrag"
+                        [class.can-resize]="bar.booking.canResize"
+                        [class.dragging]="isDraggingBooking(bar.booking)"
+                        [class.resizing]="isResizingBooking(bar.booking)"
+                        (dragstart)="startBookingDrag($event, bar.booking)"
+                        (dragend)="endBookingDrag()"
                         (click)="openBookingDrawer(bar.booking); $event.stopPropagation()"
+                        (contextmenu)="openBookingContext($event, bar.booking)"
                       >
                         @let booking = bar.booking;
+                        @if (booking.canResize) {
+                          <span
+                            class="resize-handle left"
+                            (pointerdown)="startBookingResize($event, booking, 'left')"
+                            (click)="$event.stopPropagation()"
+                            title="Resize check-in date"
+                            aria-hidden="true"
+                          ></span>
+                        }
                         <strong>{{ bar.booking.guestName || bar.booking.bookingNumber }}</strong>
                         <small>{{ booking.bookingNumber }} / {{ label(booking.bookingStatus) }} / {{ booking.roomTypeName }}</small>
                         <span>{{ booking.roomNumber || booking.roomTypeName }} · {{ label(booking.paymentStatus) }}</span>
+                        @if (isResizingBooking(booking)) {
+                          <em class="resize-range">{{ resizeState?.draftCheckInDate }} - {{ resizeState?.draftCheckoutDate }}</em>
+                        }
+                        @if (booking.canResize) {
+                          <span
+                            class="resize-handle right"
+                            (pointerdown)="startBookingResize($event, booking, 'right')"
+                            (click)="$event.stopPropagation()"
+                            title="Resize checkout date"
+                            aria-hidden="true"
+                          ></span>
+                        }
                       </button>
                     }
 
@@ -717,6 +902,12 @@ type RackRow =
           @if (canRoomMoveBooking(selectedBooking)) {
             <button type="button" class="secondary-btn" (click)="roomMove(selectedBooking)">{{ t('frontOffice.common.roomMove', 'Room Move') }}</button>
           }
+          @if (canSplitBooking(selectedBooking)) {
+            <button type="button" class="secondary-btn" (click)="openSplitWorkflow(selectedBooking)">{{ t('frontOffice.bookingPlanner.splitRoomStay', 'Split Room Stay') }}</button>
+          }
+          @if (canMergeBooking(selectedBooking)) {
+            <button type="button" class="secondary-btn" (click)="openMergeWorkflow(selectedBooking)">{{ t('frontOffice.bookingPlanner.mergeRoomSegments', 'Merge Room Segments') }}</button>
+          }
           <button type="button" class="secondary-btn" disabled>{{ t('frontOffice.common.printVoucher', 'Print Voucher') }}</button>
           <button type="button" class="secondary-btn" disabled>{{ t('frontOffice.common.sendConfirmation', 'Send Confirmation') }}</button>
         </div>
@@ -750,7 +941,11 @@ type RackRow =
         <div class="drawer-actions">
           <button type="button" class="secondary-btn" (click)="goRoomStatus(selectedRoom, 'Clean')">{{ t('frontOffice.common.markClean', 'Mark Clean') }}</button>
           <button type="button" class="secondary-btn" (click)="goRoomStatus(selectedRoom, 'Dirty')">{{ t('frontOffice.common.markDirty', 'Mark Dirty') }}</button>
-          <button type="button" class="secondary-btn" (click)="goBlockRoom(selectedRoom)">{{ t('frontOffice.common.blockRoom', 'Block Room') }}</button>
+          @if (canOpenRoomBlockAction(selectedRoom)) {
+            <button type="button" class="secondary-btn" (click)="goBlockRoom(selectedRoom)">{{ t('frontOffice.common.blockRoom', 'Block Room') }}</button>
+          } @else {
+            <button type="button" class="secondary-btn" disabled>{{ t('frontOffice.bookingPlanner.roomAlreadyBlocked', 'Room Blocked') }}</button>
+          }
           <button type="button" class="secondary-btn" (click)="goMaintenance(selectedRoom)">{{ t('frontOffice.common.maintenance', 'Maintenance') }}</button>
           <button type="button" class="primary-btn" (click)="viewRoom(selectedRoom)">{{ t('frontOffice.common.viewRoom', 'View Room') }}</button>
         </div>
@@ -782,6 +977,498 @@ type RackRow =
           <button type="button" class="primary-btn" (click)="openDay(selectedDateSummary.businessDate)">{{ t('frontOffice.bookingPlanner.openDayView', 'Open Day View') }}</button>
         </div>
       </aside>
+    }
+
+    @if (quickAction) {
+      <div class="drawer-backdrop" (click)="closeQuickAction()"></div>
+      <aside class="side-drawer quick-action-drawer" aria-live="polite" role="dialog" aria-modal="true">
+        <div class="drawer-header">
+          <div>
+            <span>{{ quickAction.type === 'walk-in' ? 'Front desk' : 'Reservation' }}</span>
+            <h2>{{ quickActionTitle() }}</h2>
+          </div>
+          <button type="button" class="icon-btn" (click)="closeQuickAction()" aria-label="Close">x</button>
+        </div>
+
+        <div class="quick-action-body">
+          <div class="quick-action-summary">
+            <div>
+              <span>Room</span>
+              <strong>{{ quickActionRoomTitle() }}</strong>
+              <small>{{ quickActionRoomSubtitle() }}</small>
+            </div>
+            <div>
+              <span>Stay</span>
+              <strong>{{ quickAction.checkInDate }} to {{ quickAction.checkoutDate }}</strong>
+              <small>{{ quickActionNights() }} {{ quickActionNights() === 1 ? 'night' : 'nights' }}</small>
+            </div>
+            <div>
+              <span>Status</span>
+              <strong>{{ label(quickAction.status) }}</strong>
+              <small>{{ quickAction.message || quickActionSubtitle() }}</small>
+            </div>
+          </div>
+
+          <div class="quick-action-form">
+            <label>
+              <span>Check-in</span>
+              <input type="date" name="quickCheckInDate" [(ngModel)]="quickAction.checkInDate" (ngModelChange)="quickActionChanged()" />
+            </label>
+            <label>
+              <span>Checkout</span>
+              <input type="date" name="quickCheckoutDate" [(ngModel)]="quickAction.checkoutDate" (ngModelChange)="quickActionChanged()" />
+            </label>
+            <label>
+              <span>Adults</span>
+              <input type="number" name="quickAdults" min="1" [(ngModel)]="quickAction.adults" (ngModelChange)="quickActionChanged()" />
+            </label>
+            <label>
+              <span>Children</span>
+              <input type="number" name="quickChildren" min="0" [(ngModel)]="quickAction.children" (ngModelChange)="quickActionChanged()" />
+            </label>
+            <label class="full">
+              <span>Rate Plan</span>
+              <select name="quickRatePlanId" [(ngModel)]="quickAction.ratePlanId" (ngModelChange)="quickActionChanged()">
+                <option value="">Select rate plan</option>
+                @for (ratePlan of ratePlans; track ratePlan.id) {
+                  <option [value]="ratePlan.id">{{ ratePlan.name }}</option>
+                }
+              </select>
+            </label>
+            <label>
+              <span>Guest Name</span>
+              <input name="quickGuestName" [(ngModel)]="quickAction.guestName" />
+            </label>
+            <label>
+              <span>Mobile</span>
+              <input name="quickMobileNumber" [(ngModel)]="quickAction.mobileNumber" />
+            </label>
+            <label class="full">
+              <span>Email</span>
+              <input name="quickEmail" type="email" [(ngModel)]="quickAction.email" />
+            </label>
+            <label class="full">
+              <span>Notes</span>
+              <textarea name="quickNotes" rows="3" [(ngModel)]="quickAction.notes"></textarea>
+            </label>
+          </div>
+
+          <div class="quick-action-status" [ngClass]="quickActionStatusClass()">
+            <strong>{{ quickAction.message || 'Ready' }}</strong>
+            @if (quickAction.totalAmount !== null) {
+              <span>{{ money(quickAction.totalAmount) }}</span>
+            }
+          </div>
+        </div>
+
+        <div class="drawer-actions quick-drawer-actions">
+          <button type="button" class="secondary-btn" (click)="checkQuickActionAvailability()" [disabled]="workflowBusy">
+            {{ workflowBusy ? 'Checking...' : 'Check Availability' }}
+          </button>
+          <button type="button" class="primary-btn" (click)="openFullQuickActionForm()">{{ quickActionPrimaryLabel() }}</button>
+          <button type="button" class="secondary-btn" (click)="closeQuickAction()">Cancel</button>
+        </div>
+      </aside>
+    }
+
+    @if (directAction) {
+      <div class="drawer-backdrop" (click)="closeDirectAction()"></div>
+      <aside class="side-drawer quick-action-drawer direct-action-drawer" aria-live="polite" role="dialog" aria-modal="true">
+        <div class="drawer-header">
+          <div>
+            <span>{{ t('frontOffice.bookingPlanner.directCalendarEdit', 'Direct calendar edit') }}</span>
+            <h2>{{ directActionTitle() }}</h2>
+          </div>
+          <button type="button" class="icon-btn" (click)="closeDirectAction()" aria-label="Close">x</button>
+        </div>
+
+        <div class="quick-action-body">
+          <div class="quick-action-summary">
+            <div>
+              <span>Room</span>
+              <strong>{{ directAction.room.roomNumber }}</strong>
+              <small>{{ directAction.room.roomTypeName }}</small>
+            </div>
+            <div>
+              <span>Date</span>
+              <strong>{{ formatDisplayDate(directAction.date) }}</strong>
+              <small>{{ directAction.room.floorName || directAction.room.buildingName || '--' }}</small>
+            </div>
+            <div>
+              <span>Current Status</span>
+              <strong>{{ label(directAction.room.housekeepingStatus) }} / {{ label(directAction.room.maintenanceStatus) }}</strong>
+              <small>{{ directAction.room.isAvailableForBooking ? 'Available for booking' : 'Not available for booking' }}</small>
+            </div>
+          </div>
+
+          @if (directAction.type === 'block-room') {
+            <div class="quick-action-form">
+              <label>
+                <span>Block Type</span>
+                <select name="directBlockType" [(ngModel)]="directAction.blockType">
+                  @for (type of directBlockTypes; track type) {
+                    <option [value]="type">{{ label(type) }}</option>
+                  }
+                </select>
+              </label>
+              <label>
+                <span>From Date</span>
+                <input type="date" name="directBlockFromDate" [(ngModel)]="directAction.blockFromDate" />
+              </label>
+              <label>
+                <span>To Date</span>
+                <input type="date" name="directBlockToDate" [(ngModel)]="directAction.blockToDate" />
+              </label>
+              <label class="full">
+                <span>Reason <b>*</b></span>
+                <input name="directBlockReason" [(ngModel)]="directAction.blockReason" placeholder="Example: Room requires maintenance block" />
+              </label>
+              <label class="full">
+                <span>Description</span>
+                <textarea name="directBlockDescription" rows="3" [(ngModel)]="directAction.blockDescription"></textarea>
+              </label>
+            </div>
+          }
+
+          @if (directAction.type === 'maintenance-request') {
+            <div class="quick-action-form">
+              <label>
+                <span>Issue Type <b>*</b></span>
+                <input name="directIssueType" [(ngModel)]="directAction.issueType" placeholder="Example: AC repair" />
+              </label>
+              <label>
+                <span>Priority</span>
+                <select name="directPriority" [(ngModel)]="directAction.priority">
+                  @for (priority of directPriorities; track priority) {
+                    <option [value]="priority">{{ label(priority) }}</option>
+                  }
+                </select>
+              </label>
+              <label class="full">
+                <span>Description <b>*</b></span>
+                <textarea name="directMaintenanceDescription" rows="3" [(ngModel)]="directAction.maintenanceDescription" placeholder="Describe the maintenance issue"></textarea>
+              </label>
+              <label class="direct-check full">
+                <input type="checkbox" name="directCreateRoomBlock" [(ngModel)]="directAction.createRoomBlock" />
+                <span>Create room block for this maintenance request</span>
+              </label>
+              @if (directAction.createRoomBlock) {
+                <label>
+                  <span>Block Type</span>
+                  <select name="directMaintenanceBlockType" [(ngModel)]="directAction.maintenanceBlockType">
+                    @for (type of directBlockTypes; track type) {
+                      <option [value]="type">{{ label(type) }}</option>
+                    }
+                  </select>
+                </label>
+                <label>
+                  <span>From Date</span>
+                  <input type="date" name="directMaintenanceFromDate" [(ngModel)]="directAction.maintenanceFromDate" />
+                </label>
+                <label>
+                  <span>To Date</span>
+                  <input type="date" name="directMaintenanceToDate" [(ngModel)]="directAction.maintenanceToDate" />
+                </label>
+              }
+              <label class="full">
+                <span>Remarks</span>
+                <textarea name="directMaintenanceRemarks" rows="2" [(ngModel)]="directAction.maintenanceRemarks"></textarea>
+              </label>
+            </div>
+          }
+
+          @if (directAction.type === 'room-status') {
+            <div class="quick-action-form">
+              <label>
+                <span>Housekeeping</span>
+                <select name="directHousekeepingStatus" [(ngModel)]="directAction.housekeepingStatus">
+                  @for (status of directHousekeepingStatuses; track status) {
+                    <option [value]="status">{{ label(status) }}</option>
+                  }
+                </select>
+              </label>
+              <label>
+                <span>Maintenance</span>
+                <select name="directMaintenanceStatus" [(ngModel)]="directAction.maintenanceStatus">
+                  @for (status of directMaintenanceStatuses; track status) {
+                    <option [value]="status">{{ label(status) }}</option>
+                  }
+                </select>
+              </label>
+              <label>
+                <span>Operational</span>
+                <select name="directOperationalStatus" [(ngModel)]="directAction.operationalStatus">
+                  @for (status of directOperationalStatuses; track status) {
+                    <option [value]="status">{{ label(status) }}</option>
+                  }
+                </select>
+              </label>
+              <label>
+                <span>Booking Availability</span>
+                <select name="directAvailableForBooking" [(ngModel)]="directAction.isAvailableForBooking">
+                  <option value="true">Available</option>
+                  <option value="false">Not available</option>
+                </select>
+              </label>
+              <label class="direct-check full">
+                <input type="checkbox" name="directOverrideAllowed" [(ngModel)]="directAction.overrideAllowed" />
+                <span>Allow override if backend finds a status conflict</span>
+              </label>
+              <label class="full">
+                <span>Reason <b>*</b></span>
+                <textarea name="directStatusReason" rows="3" [(ngModel)]="directAction.statusReason" placeholder="Example: Room inspected by supervisor"></textarea>
+              </label>
+            </div>
+          }
+        </div>
+
+        <div class="drawer-actions quick-drawer-actions">
+          <button type="button" class="primary-btn" (click)="applyDirectAction()" [disabled]="workflowBusy || !canApplyDirectAction()">
+            {{ workflowBusy ? 'Saving...' : directActionApplyLabel() }}
+          </button>
+          <button type="button" class="secondary-btn" (click)="closeDirectAction()">Cancel</button>
+        </div>
+      </aside>
+    }
+
+    @if (contextMenu) {
+      <div class="context-scrim" (click)="closeContextMenu()"></div>
+      <nav class="rack-context-menu" [style.left.px]="contextMenu.x" [style.top.px]="contextMenu.y" aria-label="Room rack actions" role="menu">
+        <div class="context-menu-head">
+          <span>{{ contextMenuHeader() }}</span>
+          <strong>{{ contextMenuTitle() }}</strong>
+          @if (contextMenuSubtitle()) {
+            <small>{{ contextMenuSubtitle() }}</small>
+          }
+        </div>
+        @if (contextMenu.type === 'empty') {
+          <button type="button" class="context-action primary-action" role="menuitem" (click)="createReservationFromContext(true)"><span>W</span><strong>Walk-in Booking</strong></button>
+          <button type="button" class="context-action" role="menuitem" (click)="createReservationFromContext(false)"><span>+</span><strong>New Reservation</strong></button>
+          <button type="button" class="context-action" role="menuitem" (click)="blockRoomFromContext()"><span>B</span><strong>Block Room</strong></button>
+          <button type="button" class="context-action" role="menuitem" (click)="maintenanceFromContext()"><span>M</span><strong>Maintenance Request</strong></button>
+          <button type="button" class="context-action" role="menuitem" (click)="viewRoomFromContext()"><span>i</span><strong>View Room</strong></button>
+        }
+        @if (contextMenu.type === 'booking' && contextMenu.booking) {
+          <button type="button" class="context-action primary-action" role="menuitem" (click)="openBookingQuickView(contextMenu.booking)"><span>Q</span><strong>Quick View</strong></button>
+          <button type="button" class="context-action" role="menuitem" (click)="editBooking(contextMenu.booking)"><span>E</span><strong>Edit Booking</strong></button>
+          @if (canCollectPayment(contextMenu.booking)) {
+            <button type="button" class="context-action" role="menuitem" (click)="collectPayment(contextMenu.booking)"><span>$</span><strong>Collect Payment</strong></button>
+          }
+          @if (canCheckInBooking(contextMenu.booking)) {
+            <button type="button" class="context-action" role="menuitem" (click)="checkIn(contextMenu.booking)"><span>In</span><strong>Check-in</strong></button>
+          }
+          @if (canCheckoutBooking(contextMenu.booking)) {
+            <button type="button" class="context-action" role="menuitem" (click)="checkout(contextMenu.booking)"><span>Out</span><strong>Checkout</strong></button>
+          }
+          @if (canSplitBooking(contextMenu.booking)) {
+            <button type="button" class="context-action" role="menuitem" (click)="openSplitWorkflow(contextMenu.booking)"><span>S</span><strong>Split Room Stay</strong></button>
+          }
+          @if (canMergeBooking(contextMenu.booking)) {
+            <button type="button" class="context-action" role="menuitem" (click)="openMergeWorkflow(contextMenu.booking)"><span>G</span><strong>Merge Room Segments</strong></button>
+          }
+        }
+        @if (contextMenu.type === 'room' && contextMenu.room) {
+          <button type="button" class="context-action primary-action" role="menuitem" (click)="openRoomDrawer(contextMenu.room)"><span>i</span><strong>View Room</strong></button>
+          <button type="button" class="context-action" role="menuitem" (click)="goRoomStatus(contextMenu.room, 'Dirty')"><span>D</span><strong>Mark Dirty</strong></button>
+          <button type="button" class="context-action" role="menuitem" (click)="goRoomStatus(contextMenu.room, 'Clean')"><span>C</span><strong>Mark Clean</strong></button>
+          @if (canOpenRoomBlockAction(contextMenu.room)) {
+            <button type="button" class="context-action" role="menuitem" (click)="goBlockRoom(contextMenu.room)"><span>B</span><strong>Block Room</strong></button>
+          } @else {
+            <button type="button" class="context-action" role="menuitem" disabled><span>B</span><strong>Room Blocked</strong></button>
+          }
+          <button type="button" class="context-action" role="menuitem" (click)="goMaintenance(contextMenu.room)"><span>M</span><strong>Maintenance Request</strong></button>
+        }
+        @if (contextMenu.type === 'date' && contextMenu.date) {
+          <button type="button" class="context-action primary-action" role="menuitem" (click)="openDay(contextMenu.date)"><span>A</span><strong>View Arrivals</strong></button>
+          <button type="button" class="context-action" role="menuitem" (click)="openDay(contextMenu.date)"><span>D</span><strong>View Departures</strong></button>
+          <button type="button" class="context-action" role="menuitem" (click)="openDateSummary(contextMenu.date)"><span>O</span><strong>View Occupancy</strong></button>
+          <button type="button" class="context-action" role="menuitem" (click)="createBookingForDate(contextMenu.date)"><span>+</span><strong>Create Booking</strong></button>
+        }
+      </nav>
+    }
+
+    @if (workflowDialog) {
+      <div class="modal-backdrop" (click)="closeWorkflowDialog()"></div>
+      <section class="workflow-modal" role="dialog" aria-modal="true">
+        <div class="workflow-header">
+          <div>
+            <span>{{ workflowDialog.booking?.bookingNumber || t('frontOffice.bookingPlanner.workflow', 'Planner Workflow') }}</span>
+            <h2>{{ workflowDialog.title }}</h2>
+            @if (workflowDialog.booking?.guestName) {
+              <p class="workflow-guest">
+                <span>{{ t('frontOffice.common.guest', 'Guest') }}</span>
+                <strong>{{ displayGuestName(workflowDialog.booking?.guestName) }}</strong>
+              </p>
+            }
+          </div>
+          <button type="button" class="icon-btn" (click)="closeWorkflowDialog()" aria-label="Close">x</button>
+        </div>
+        @if (workflowDialog.changes?.length) {
+          <div class="workflow-change-panel">
+            @for (change of workflowDialog.changes; track change.label) {
+              <article class="workflow-change-card">
+                <span>{{ change.label }}</span>
+                <div class="workflow-change-values">
+                  <strong>{{ change.before }}</strong>
+                  <i aria-hidden="true">→</i>
+                  <strong>{{ change.after }}</strong>
+                </div>
+                @if (change.badge) {
+                  <em [ngClass]="'tone-' + (change.tone || 'neutral')">{{ change.badge }}</em>
+                }
+              </article>
+            }
+          </div>
+        } @else {
+          <div class="workflow-grid">
+            <div>
+              <h3>Current</h3>
+              @for (line of workflowDialog.currentLines; track line) {
+                <p>{{ line }}</p>
+              }
+            </div>
+            <div>
+              <h3>New</h3>
+              @for (line of workflowDialog.newLines; track line) {
+                <p>{{ line }}</p>
+              }
+            </div>
+          </div>
+        }
+        <div class="workflow-impact" [class.workflow-impact-modern]="workflowDialog.impactItems?.length">
+          <h3>Impact</h3>
+          @if (workflowDialog.impactItems?.length) {
+            <div class="workflow-impact-list">
+              @for (item of workflowDialog.impactItems; track item.label) {
+                <article [ngClass]="'tone-' + (item.tone || 'neutral')">
+                  <span>{{ item.label }}</span>
+                  <strong>{{ item.value }}</strong>
+                  @if (item.hint) {
+                    <small>{{ item.hint }}</small>
+                  }
+                </article>
+              }
+            </div>
+          } @else {
+            @for (line of workflowDialog.impactLines; track line) {
+              <p>{{ line }}</p>
+            }
+          }
+          @for (warning of workflowDialog.warnings; track warning) {
+            <p class="warning-line">{{ warning }}</p>
+          }
+          @for (error of workflowDialog.errors; track error) {
+            <p class="error-line">{{ error }}</p>
+          }
+        </div>
+        <label class="reason-field">
+          <span>Reason <strong>*</strong></span>
+          <textarea
+            [(ngModel)]="workflowDialog.reason"
+            rows="3"
+            [attr.placeholder]="workflowDialog.reasonPlaceholder || 'Enter reason for audit trail'"
+          ></textarea>
+          <small>Required for audit trail.</small>
+        </label>
+        <div class="workflow-actions">
+          <button type="button" class="secondary-btn" (click)="closeWorkflowDialog()">Cancel</button>
+          <button type="button" class="primary-btn" [disabled]="workflowBusy || !workflowDialog.canApply || !workflowDialog.reason.trim()" (click)="applyWorkflowDialog()">
+            {{ workflowBusy ? t('common.processing', 'Processing') : workflowDialog.applyLabel }}
+          </button>
+        </div>
+      </section>
+    }
+
+    @if (splitDialog) {
+      <div class="modal-backdrop" (click)="closeSplitMergeDialogs()"></div>
+      <section class="workflow-modal" role="dialog" aria-modal="true">
+        <div class="workflow-header">
+          <div>
+            <span>{{ splitDialog.booking.bookingNumber }}</span>
+            <h2>Split Room Stay</h2>
+            @if (splitDialog.booking.guestName) {
+              <p class="workflow-guest">
+                <span>{{ t('frontOffice.common.guest', 'Guest') }}</span>
+                <strong>{{ displayGuestName(splitDialog.booking.guestName) }}</strong>
+              </p>
+            }
+          </div>
+          <button type="button" class="icon-btn" (click)="closeSplitMergeDialogs()" aria-label="Close">x</button>
+        </div>
+        <div class="split-setup-summary">
+          <article>
+            <span>Current Stay</span>
+            <strong>{{ splitCurrentRoomLabel(splitDialog.booking) }}</strong>
+            <small>{{ formatDateRange(splitDialog.booking.checkInDate, splitDialog.booking.checkoutDate) }}</small>
+          </article>
+          <article>
+            <span>Planned Segments</span>
+            <strong>{{ splitCurrentRoomLabel(splitDialog.booking) }}: {{ formatDateRange(splitDialog.booking.checkInDate, splitDialog.splitDate) }}</strong>
+            <small>{{ splitSelectedRoomLabel(splitDialog) }}: {{ formatDateRange(splitDialog.splitDate, splitDialog.booking.checkoutDate) }}</small>
+          </article>
+        </div>
+        <div class="workflow-grid split-setup-fields">
+          <label>
+            <span>Split Date</span>
+            <input type="date" [(ngModel)]="splitDialog.splitDate" />
+          </label>
+          <label>
+            <span>Second Segment Room</span>
+            <select [(ngModel)]="splitDialog.newRoomId">
+              @for (room of splitCandidateRooms(splitDialog.booking); track room.roomId) {
+                <option [value]="room.roomId">{{ room.roomNumber }} - {{ room.roomTypeName }}</option>
+              }
+            </select>
+          </label>
+        </div>
+        <label class="reason-field">
+          <span>Reason <strong>*</strong></span>
+          <textarea
+            [(ngModel)]="splitDialog.reason"
+            rows="3"
+            [attr.placeholder]="t('frontOffice.bookingPlanner.splitReasonPlaceholder', 'Example: Room maintenance required')"
+          ></textarea>
+          <small>Required for audit trail.</small>
+        </label>
+        <div class="workflow-actions">
+          <button type="button" class="secondary-btn" (click)="closeSplitMergeDialogs()">Cancel</button>
+          <button type="button" class="primary-btn" [disabled]="workflowBusy || !splitDialog.newRoomId" (click)="previewSplitWorkflow()">Preview Split</button>
+        </div>
+      </section>
+    }
+
+    @if (mergeDialog) {
+      <div class="modal-backdrop" (click)="closeSplitMergeDialogs()"></div>
+      <section class="workflow-modal" role="dialog" aria-modal="true">
+        <div class="workflow-header">
+          <div>
+            <span>{{ mergeDialog.booking.bookingNumber }}</span>
+            <h2>Merge Room Segments</h2>
+          </div>
+          <button type="button" class="icon-btn" (click)="closeSplitMergeDialogs()" aria-label="Close">x</button>
+        </div>
+        <div class="workflow-segments">
+          @for (segment of segmentsForBooking(mergeDialog.booking.bookingId); track segment.roomAssignmentId || segment.roomNumber) {
+            <p>{{ segment.roomNumber }} | {{ segment.fromDate }} to {{ segment.toDate }}</p>
+          }
+        </div>
+        <label>
+          <span>Target Room</span>
+          <select [(ngModel)]="mergeDialog.targetRoomId">
+            @for (room of mergeCandidateRooms(mergeDialog.booking); track room.roomId) {
+              <option [value]="room.roomId">{{ room.roomNumber }} - {{ room.roomTypeName }}</option>
+            }
+          </select>
+        </label>
+        <label class="reason-field">
+          <span>Reason</span>
+          <textarea [(ngModel)]="mergeDialog.reason" rows="3"></textarea>
+        </label>
+        <div class="workflow-actions">
+          <button type="button" class="secondary-btn" (click)="closeSplitMergeDialogs()">Cancel</button>
+          <button type="button" class="primary-btn" [disabled]="workflowBusy || mergeDialog.assignmentIds.length < 2" (click)="previewMergeWorkflow()">Preview Merge</button>
+        </div>
+      </section>
     }
 
     @if (selectedPaymentSummary) {
@@ -1388,11 +2075,12 @@ type RackRow =
     }
 
     .rack-row {
+      min-height: 96px;
       border-bottom: 1px solid #e5edf6;
     }
 
     .rack-row.group-row {
-      min-height: 48px;
+      min-height: 96px;
       background: #edf2f8;
     }
 
@@ -1404,7 +2092,7 @@ type RackRow =
       align-items: center;
       justify-content: space-between;
       grid-column: 1 / -1;
-      min-height: 48px;
+      min-height: 96px;
       padding: 0 16px;
       color: #1f2a3a;
       background: #edf2f8;
@@ -1421,7 +2109,7 @@ type RackRow =
       display: grid;
       align-content: center;
       gap: 2px;
-      min-height: 52px;
+      min-height: 96px;
       border-top: 0;
       border-bottom: 0;
       border-left: 0;
@@ -1446,12 +2134,12 @@ type RackRow =
       display: grid;
       grid-column: 2 / -1;
       grid-template-columns: repeat(var(--days), minmax(106px, 1fr));
-      min-height: 52px;
+      min-height: 96px;
     }
 
     .rack-day-cell {
       grid-row: 1;
-      min-height: 52px;
+      min-height: 96px;
       border: 0;
       border-right: 1px solid #eef2f7;
       background: #ffffff;
@@ -1467,21 +2155,35 @@ type RackRow =
       position: relative;
       z-index: 2;
       grid-row: 1;
-      align-self: start;
+      align-self: center;
       display: grid;
       gap: 1px;
-      min-height: 34px;
-      margin: calc(5px + (var(--lane, 0) * 6px)) 5px 0;
+      min-height: 56px;
+      margin: calc(var(--lane, 0) * 8px) 8px;
       border: 1px solid rgba(23, 32, 51, 0.08);
-      border-left: 4px solid currentColor;
+      border-top: 0;
+      border-left: 1px solid rgba(23, 32, 51, 0.08);
       border-radius: 6px;
-      padding: 5px 7px;
+      padding: 9px 10px 8px 16px;
       color: #172033;
       background: #d9f0f7;
-      box-shadow: 0 8px 18px rgba(15, 23, 42, 0.12);
+      box-shadow: 0 5px 12px rgba(15, 23, 42, 0.1);
       cursor: pointer;
       overflow: hidden;
       text-align: left;
+    }
+
+    .booking-bar::after,
+    .block-bar::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 10px;
+      bottom: 10px;
+      width: 4px;
+      border-radius: 0 999px 999px 0;
+      background: currentColor;
+      pointer-events: none;
     }
 
     .booking-bar strong,
@@ -1715,8 +2417,11 @@ export class BookingPlannerPageComponent implements OnInit {
   private readonly plannerService = inject(BookingPlannerService);
   private readonly paymentService = inject(BookingPaymentService);
   private readonly rateInventoryService = inject(RateInventoryService);
+  private readonly walkInService = inject(WalkInBookingService);
+  private readonly availabilitySearchService = inject(AvailabilitySearchService);
   private readonly sourceChannelService = inject(SourceChannelService);
   private readonly roomApiService = inject(RoomApiService);
+  private readonly housekeepingService = inject(HousekeepingMaintenanceService);
   private readonly translationService = inject(TranslationService);
   private readonly router = inject(Router);
 
@@ -1732,6 +2437,11 @@ export class BookingPlannerPageComponent implements OnInit {
   readonly bookingStatuses = ['Draft', 'Hold', 'PendingPayment', 'Confirmed', 'CheckedIn', 'CheckedOut', 'Cancelled', 'NoShow', 'Expired', 'Failed'];
   readonly paymentStatuses = ['Unpaid', 'Partial', 'PartiallyPaid', 'Paid', 'RefundDue', 'Refunded', 'Failed'];
   readonly monthWeekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  readonly directBlockTypes = ROOM_BLOCK_TYPES;
+  readonly directPriorities = TASK_PRIORITIES;
+  readonly directHousekeepingStatuses = HOUSEKEEPING_STATUSES;
+  readonly directMaintenanceStatuses = MAINTENANCE_STATUSES;
+  readonly directOperationalStatuses = OPERATIONAL_STATUSES;
   readonly legendItems: LegendItem[] = [
     { label: 'Confirmed', className: 'status-confirmed' },
     { label: 'Checked-in', className: 'status-checked-in' },
@@ -1754,6 +2464,7 @@ export class BookingPlannerPageComponent implements OnInit {
 
   hotels: RateInventoryLookup[] = [];
   roomTypes: RateInventoryLookup[] = [];
+  ratePlans: RateInventoryLookup[] = [];
   floors: FloorMaster[] = [];
   bookingSources: BookingSource[] = [];
 
@@ -1784,7 +2495,21 @@ export class BookingPlannerPageComponent implements OnInit {
   fullView = false;
   loading = false;
   loadingLookups = false;
+  workflowBusy = false;
   errorMessage = '';
+  draggingBooking: RackDragState | null = null;
+  resizeState: RackResizeState | null = null;
+  workflowDialog: RackWorkflowDialog | null = null;
+  contextMenu: RackContextMenu | null = null;
+  quickAction: RackQuickActionDrawer | null = null;
+  directAction: RackDirectActionDrawer | null = null;
+  splitDialog: RackSplitDialog | null = null;
+  mergeDialog: RackMergeDialog | null = null;
+
+  @HostBinding('class.planner-full-view-active')
+  get plannerFullViewActive(): boolean {
+    return this.fullView;
+  }
 
   ngOnInit(): void {
     this.applyRangeForView();
@@ -2060,6 +2785,17 @@ export class BookingPlannerPageComponent implements OnInit {
       || this.blocksForRoom(roomId).some(block => this.isDateWithinStay(date, block.fromDate, block.toDate));
   }
 
+  canOpenRoomBlockAction(room: BookingPlannerRoom): boolean {
+    const maintenanceStatus = (room.maintenanceStatus || '').toLowerCase();
+    const housekeepingStatus = (room.housekeepingStatus || '').toLowerCase();
+    const operationalStatus = (room.operationalStatus || '').toLowerCase();
+
+    return operationalStatus === 'active'
+      && housekeepingStatus !== 'blocked'
+      && !['undermaintenance', 'outofservice', 'outoforder', 'maintenance'].includes(maintenanceStatus)
+      && !this.blocksForRoom(room.roomId).some(block => this.rangesOverlap(block.fromDate, block.toDate));
+  }
+
   isMaintenanceBlock(block: BookingPlannerBlock): boolean {
     return this.response.maintenanceBlocks.some(item => item.id === block.id);
   }
@@ -2150,20 +2886,1470 @@ export class BookingPlannerPageComponent implements OnInit {
     return blocked;
   }
 
-  openEmptyCell(room: BookingPlannerRoom, date: string): void {
+  openEmptyCell(eventOrRoom: MouseEvent | BookingPlannerRoom, roomOrDate: BookingPlannerRoom | string, date?: string): void {
+    if ('preventDefault' in eventOrRoom) {
+      eventOrRoom.preventDefault();
+      eventOrRoom.stopPropagation();
+      this.openEmptyCellContext(eventOrRoom, roomOrDate as BookingPlannerRoom, date ?? this.selectedDate);
+      return;
+    }
+
+    this.openQuickActionFromCell(eventOrRoom, roomOrDate as string, 'reservation');
+  }
+
+  createReservationFromCell(room: BookingPlannerRoom, date: string, walkIn: boolean): void {
+    this.openQuickActionFromCell(room, date, walkIn ? 'walk-in' : 'reservation');
+  }
+
+  openQuickActionFromCell(room: BookingPlannerRoom, date: string, type: RackQuickActionType): void {
     if (this.isCellBusy(room.roomId, date)) {
       return;
     }
 
-    void this.router.navigate(['/admin/front-office/bookings/new'], {
-      queryParams: {
+    this.closeContextMenu();
+    this.selectedBooking = null;
+    this.selectedRoom = null;
+    this.selectedDateSummary = null;
+
+    this.quickAction = {
+      type,
+      room,
+      checkInDate: date,
+      checkoutDate: this.addDays(date, 1),
+      adults: 1,
+      children: 0,
+      ratePlanId: this.defaultRatePlanId(),
+      guestName: '',
+      mobileNumber: '',
+      email: '',
+      notes: '',
+      status: 'Idle',
+      message: type === 'walk-in'
+        ? 'Room and date selected for walk-in.'
+        : 'Room and date selected for reservation.',
+      availableRooms: 0,
+      totalAmount: null,
+      availabilityOptionId: null,
+      selectedRoomTypeId: room.roomTypeId,
+      selectedRoomTypeName: room.roomTypeName,
+      selectedRatePlanName: null,
+    };
+
+    this.checkQuickActionAvailability();
+  }
+
+  openQuickActionFromDate(date: string): void {
+    this.closeContextMenu();
+    this.selectedBooking = null;
+    this.selectedRoom = null;
+    this.selectedDateSummary = null;
+
+    this.quickAction = {
+      type: 'reservation',
+      room: null,
+      checkInDate: date,
+      checkoutDate: this.addDays(date, 1),
+      adults: 1,
+      children: 0,
+      ratePlanId: '',
+      guestName: '',
+      mobileNumber: '',
+      email: '',
+      notes: '',
+      status: 'Idle',
+      message: 'Date selected. Availability will choose the room type in the booking flow.',
+      availableRooms: 0,
+      totalAmount: null,
+      availabilityOptionId: null,
+      selectedRoomTypeId: null,
+      selectedRoomTypeName: null,
+      selectedRatePlanName: null,
+    };
+
+    this.checkQuickActionAvailability();
+  }
+
+  contextMenuHeader(): string {
+    switch (this.contextMenu?.type) {
+      case 'booking':
+        return 'Booking actions';
+      case 'room':
+        return 'Room actions';
+      case 'date':
+        return 'Date actions';
+      default:
+        return 'Empty cell';
+    }
+  }
+
+  contextMenuTitle(): string {
+    const menu = this.contextMenu;
+    if (!menu) {
+      return '';
+    }
+
+    if (menu.booking) {
+      return `${menu.booking.guestName} - ${menu.booking.bookingNumber}`;
+    }
+
+    if (menu.room) {
+      return `Room ${menu.room.roomNumber}`;
+    }
+
+    if (menu.date) {
+      return this.formatDisplayDate(menu.date);
+    }
+
+    return '';
+  }
+
+  contextMenuSubtitle(): string {
+    const menu = this.contextMenu;
+    if (!menu) {
+      return '';
+    }
+
+    if (menu.type === 'empty' && menu.room && menu.date) {
+      return `${menu.room.roomTypeName} - ${this.formatDisplayDate(menu.date)}`;
+    }
+
+    if (menu.booking) {
+      return `${menu.booking.roomNumber || 'Unassigned'} - ${this.formatDateRange(menu.booking.checkInDate, menu.booking.checkoutDate)}`;
+    }
+
+    if (menu.room) {
+      return `${menu.room.roomTypeName} - ${this.label(menu.room.housekeepingStatus)}`;
+    }
+
+    return '';
+  }
+
+  openEmptyCellContext(event: MouseEvent, room: BookingPlannerRoom, date: string): void {
+    event.preventDefault();
+    event.stopPropagation();
+    if (this.isCellBusy(room.roomId, date)) {
+      this.errorMessage = this.t('frontOffice.bookingPlanner.cellBusy', 'Selected room/date is occupied or blocked.');
+      return;
+    }
+
+    this.contextMenu = { type: 'empty', ...this.contextMenuPosition(event, 260, 320), room, date };
+  }
+
+  openBookingContext(event: MouseEvent, booking: BookingPlannerBooking): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.contextMenu = { type: 'booking', ...this.contextMenuPosition(event, 276, 360), booking };
+  }
+
+  openRoomContext(event: MouseEvent, room: BookingPlannerRoom): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.contextMenu = { type: 'room', ...this.contextMenuPosition(event, 260, 320), room };
+  }
+
+  openDateContext(event: MouseEvent, date: string): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.contextMenu = { type: 'date', ...this.contextMenuPosition(event, 250, 280), date };
+  }
+
+  closeContextMenu(): void {
+    this.contextMenu = null;
+  }
+
+  createReservationFromContext(walkIn: boolean): void {
+    const room = this.contextMenu?.room;
+    const date = this.contextMenu?.date;
+    this.closeContextMenu();
+    if (room && date) {
+      this.createReservationFromCell(room, date, walkIn);
+    }
+  }
+
+  blockRoomFromContext(): void {
+    const room = this.contextMenu?.room;
+    const date = this.contextMenu?.date;
+    this.closeContextMenu();
+    if (room) {
+      this.openDirectBlockRoom(room, date ?? this.selectedDate);
+    }
+  }
+
+  maintenanceFromContext(): void {
+    const room = this.contextMenu?.room;
+    const date = this.contextMenu?.date;
+    this.closeContextMenu();
+    if (room) {
+      this.openDirectMaintenanceRequest(room, date ?? this.selectedDate);
+    }
+  }
+
+  viewRoomFromContext(): void {
+    const room = this.contextMenu?.room;
+    this.closeContextMenu();
+    if (room) {
+      this.openRoomDrawer(room);
+    }
+  }
+
+  createBookingForDate(date: string): void {
+    this.closeContextMenu();
+    this.openQuickActionFromDate(date);
+  }
+
+  quickActionTitle(): string {
+    if (!this.quickAction) {
+      return '';
+    }
+
+    return this.quickAction.type === 'walk-in' ? 'Walk-in Booking' : 'New Reservation';
+  }
+
+  quickActionSubtitle(): string {
+    if (!this.quickAction) {
+      return '';
+    }
+
+    return `${this.quickActionRoomTitle()} - ${this.formatDisplayDate(this.quickAction.checkInDate)}`;
+  }
+
+  quickActionRoomTitle(): string {
+    if (!this.quickAction) {
+      return '';
+    }
+
+    if (this.quickAction.room) {
+      return this.quickAction.room.roomNumber;
+    }
+
+    return this.quickAction.selectedRoomTypeName || 'Any available room';
+  }
+
+  quickActionRoomSubtitle(): string {
+    if (!this.quickAction) {
+      return '';
+    }
+
+    if (this.quickAction.room) {
+      return this.quickAction.room.roomTypeName;
+    }
+
+    return this.quickAction.selectedRatePlanName || 'Choose room type in reservation form';
+  }
+
+  quickActionPrimaryLabel(): string {
+    return this.quickAction?.type === 'walk-in' ? 'Open Walk-in Form' : 'Open Reservation Form';
+  }
+
+  quickActionNights(): number {
+    if (!this.quickAction) {
+      return 0;
+    }
+
+    return Math.max(0, this.daysBetween(this.quickAction.checkInDate, this.quickAction.checkoutDate));
+  }
+
+  quickActionStatusClass(): string {
+    return this.quickAction ? `status-${this.quickAction.status.toLowerCase()}` : 'status-idle';
+  }
+
+  quickActionChanged(): void {
+    if (!this.quickAction) {
+      return;
+    }
+
+    this.quickAction.status = 'Idle';
+    this.quickAction.message = 'Review details and check availability.';
+    this.quickAction.availableRooms = 0;
+    this.quickAction.totalAmount = null;
+    this.quickAction.availabilityOptionId = null;
+  }
+
+  closeQuickAction(): void {
+    this.quickAction = null;
+  }
+
+  checkQuickActionAvailability(): void {
+    const action = this.quickAction;
+    if (!action) {
+      return;
+    }
+
+    if (!this.hotelId || !action.checkInDate || !action.checkoutDate || this.quickActionNights() <= 0) {
+      action.status = 'Error';
+      action.message = 'Select a valid stay date range.';
+      return;
+    }
+
+    action.status = 'Checking';
+    action.message = 'Checking backend availability...';
+    action.totalAmount = null;
+    this.workflowBusy = true;
+
+    if (action.type === 'walk-in') {
+      if (!action.room) {
+        action.status = 'Error';
+        action.message = 'Select a room for walk-in booking.';
+        this.workflowBusy = false;
+        return;
+      }
+
+      const rackRoom = action.room;
+      this.walkInService.checkAvailability({
         hotelId: this.hotelId,
-        roomId: room.roomId,
-        roomTypeId: room.roomTypeId,
-        checkInDate: date,
-        preferredRoom: room.roomNumber,
+        checkInDate: action.checkInDate,
+        checkoutDate: action.checkoutDate,
+        adults: Number(action.adults || 1),
+        children: Number(action.children || 0),
+        infants: 0,
+        roomTypeId: rackRoom.roomTypeId,
+        ratePlanId: action.ratePlanId || null,
+      })
+        .pipe(finalize(() => (this.workflowBusy = false)))
+        .subscribe({
+          next: response => {
+            const selectedRoomAvailable = response.availableRooms.some(room => this.walkInRoomMatchesRackRoom(room, rackRoom));
+            const hasAssignableRooms = response.availableRooms.length > 0;
+            action.availableRooms = response.availableRooms.length;
+            action.status = selectedRoomAvailable || hasAssignableRooms ? 'Available' : 'Unavailable';
+            action.message = selectedRoomAvailable
+              ? `Room ${rackRoom.roomNumber} is available.`
+              : hasAssignableRooms
+                ? `Room type is available. Continue to confirm room ${rackRoom.roomNumber}.`
+                : 'Selected room is not currently assignable for this stay.';
+          },
+          error: error => {
+            action.status = 'Error';
+            action.message = this.apiMessage(error, 'Availability check failed.');
+          },
+        });
+      return;
+    }
+
+    this.availabilitySearchService.search({
+      hotelId: this.hotelId,
+      checkInDate: action.checkInDate,
+      checkoutDate: action.checkoutDate,
+      adults: Number(action.adults || 1),
+      children: Number(action.children || 0),
+      rooms: 1,
+      roomTypeId: action.room?.roomTypeId ?? null,
+      ratePlanId: action.ratePlanId || null,
+    })
+      .pipe(finalize(() => (this.workflowBusy = false)))
+      .subscribe({
+        next: response => {
+          const selected = this.preferredAvailabilityResult(response.items, action.ratePlanId);
+          action.availableRooms = selected?.availableRooms ?? 0;
+          action.totalAmount = selected?.totalAmount ?? null;
+          action.availabilityOptionId = selected?.optionId ?? null;
+          action.selectedRoomTypeId = selected?.roomTypeId ?? action.room?.roomTypeId ?? null;
+          action.selectedRoomTypeName = selected?.roomTypeName ?? action.room?.roomTypeName ?? null;
+          action.selectedRatePlanName = selected?.ratePlanName ?? null;
+          if (selected && !action.ratePlanId) {
+            action.ratePlanId = selected.ratePlanId;
+          }
+          action.status = selected ? 'Available' : 'Unavailable';
+          action.message = selected
+            ? action.room
+              ? 'Room type is available for this reservation.'
+              : `${selected.roomTypeName} is available for this date.`
+            : 'No availability found for the selected stay.';
+        },
+        error: error => {
+          action.status = 'Error';
+          action.message = this.apiMessage(error, 'Availability check failed.');
+        },
+      });
+  }
+
+  openFullQuickActionForm(): void {
+    if (!this.quickAction) {
+      return;
+    }
+
+    const action = this.quickAction;
+    const queryParams = {
+      hotelId: this.hotelId || null,
+      roomId: action.room?.roomId ?? null,
+      roomTypeId: action.room?.roomTypeId ?? action.selectedRoomTypeId ?? null,
+      ratePlanId: action.ratePlanId || null,
+      checkInDate: action.checkInDate,
+      checkoutDate: action.checkoutDate,
+      preferredRoom: action.room?.roomNumber ?? null,
+      adults: action.adults,
+      children: action.children,
+      guestName: action.guestName || null,
+      mobileNumber: action.mobileNumber || null,
+      email: action.email || null,
+      notes: action.notes || null,
+      availabilityOptionId: action.availabilityOptionId || null,
+    };
+    const route = action.type === 'walk-in'
+      ? '/admin/front-office/walk-in'
+      : '/admin/front-office/bookings/new';
+
+    this.closeQuickAction();
+    void this.router.navigate([route], { queryParams });
+  }
+
+  openDirectBlockRoom(room: BookingPlannerRoom, date = this.selectedDate): void {
+    this.openDirectAction(room, date, 'block-room');
+  }
+
+  openDirectMaintenanceRequest(room: BookingPlannerRoom, date = this.selectedDate): void {
+    this.openDirectAction(room, date, 'maintenance-request');
+  }
+
+  openDirectRoomStatus(room: BookingPlannerRoom, housekeepingStatus = room.housekeepingStatus): void {
+    const action = this.buildDirectAction(room, this.selectedDate, 'room-status');
+    action.housekeepingStatus = housekeepingStatus || room.housekeepingStatus || 'Clean';
+    action.statusReason = housekeepingStatus
+      ? `Marked room ${this.label(housekeepingStatus).toLowerCase()} from planner`
+      : '';
+    this.setDirectAction(action);
+  }
+
+  directActionTitle(): string {
+    switch (this.directAction?.type) {
+      case 'block-room':
+        return this.t('frontOffice.common.blockRoom', 'Block Room');
+      case 'maintenance-request':
+        return this.t('frontOffice.common.maintenanceRequest', 'Maintenance Request');
+      case 'room-status':
+        return this.t('frontOffice.common.changeRoomStatus', 'Change Room Status');
+      default:
+        return '';
+    }
+  }
+
+  directActionApplyLabel(): string {
+    switch (this.directAction?.type) {
+      case 'block-room':
+        return this.t('frontOffice.bookingPlanner.saveRoomBlock', 'Save Room Block');
+      case 'maintenance-request':
+        return this.t('frontOffice.bookingPlanner.saveMaintenanceRequest', 'Save Request');
+      case 'room-status':
+        return this.t('frontOffice.bookingPlanner.updateRoomStatus', 'Update Status');
+      default:
+        return this.t('common.save', 'Save');
+    }
+  }
+
+  canApplyDirectAction(): boolean {
+    const action = this.directAction;
+    if (!action || !this.hotelId) {
+      return false;
+    }
+
+    if (action.type === 'block-room') {
+      return !!action.blockType && !!action.blockReason.trim() && !!action.blockFromDate && action.blockToDate > action.blockFromDate;
+    }
+
+    if (action.type === 'maintenance-request') {
+      const hasCoreFields = !!action.issueType.trim() && !!action.maintenanceDescription.trim() && !!action.priority;
+      const hasValidBlock = !action.createRoomBlock || (!!action.maintenanceBlockType && !!action.maintenanceFromDate && action.maintenanceToDate > action.maintenanceFromDate);
+      return hasCoreFields && hasValidBlock;
+    }
+
+    return !!action.statusReason.trim()
+      && !!action.housekeepingStatus
+      && !!action.maintenanceStatus
+      && !!action.operationalStatus
+      && !!action.isAvailableForBooking;
+  }
+
+  closeDirectAction(): void {
+    this.directAction = null;
+  }
+
+  applyDirectAction(): void {
+    const action = this.directAction;
+    if (!action || !this.canApplyDirectAction()) {
+      return;
+    }
+
+    this.workflowBusy = true;
+    this.errorMessage = '';
+
+    if (action.type === 'block-room') {
+      this.housekeepingService.createRoomBlock(action.room.roomId, {
+        hotelId: this.hotelId,
+        blockType: action.blockType,
+        reason: action.blockReason,
+        fromDate: action.blockFromDate,
+        toDate: action.blockToDate,
+        description: action.blockDescription || null,
+      })
+        .pipe(finalize(() => (this.workflowBusy = false)))
+        .subscribe({
+          next: () => this.finishDirectActionSuccess(),
+          error: error => this.errorMessage = this.apiMessage(error, this.t('frontOffice.bookingPlanner.roomBlockSaveFailed', 'Unable to block room from planner.')),
+        });
+      return;
+    }
+
+    if (action.type === 'maintenance-request') {
+      this.housekeepingService.createMaintenanceRequest({
+        hotelId: this.hotelId,
+        roomId: action.room.roomId,
+        issueType: action.issueType,
+        priority: action.priority,
+        description: action.maintenanceDescription,
+        createRoomBlock: action.createRoomBlock,
+        blockType: action.createRoomBlock ? action.maintenanceBlockType : null,
+        fromDate: action.createRoomBlock ? action.maintenanceFromDate : null,
+        toDate: action.createRoomBlock ? action.maintenanceToDate : null,
+        remarks: action.maintenanceRemarks || null,
+      })
+        .pipe(finalize(() => (this.workflowBusy = false)))
+        .subscribe({
+          next: () => this.finishDirectActionSuccess(),
+          error: error => this.errorMessage = this.apiMessage(error, this.t('frontOffice.bookingPlanner.maintenanceSaveFailed', 'Unable to create maintenance request from planner.')),
+        });
+      return;
+    }
+
+    this.roomApiService.updateRoomStatuses(this.hotelId, {
+      hotelId: this.hotelId,
+      roomIds: [action.room.roomId],
+      housekeepingStatus: action.housekeepingStatus,
+      maintenanceStatus: action.maintenanceStatus,
+      operationalStatus: action.operationalStatus,
+      isAvailableForBooking: action.isAvailableForBooking === 'true',
+      reason: action.statusReason,
+      overrideAllowed: action.overrideAllowed,
+    })
+      .pipe(finalize(() => (this.workflowBusy = false)))
+      .subscribe({
+        next: result => {
+          if (result.skippedCount > 0 && result.updatedCount === 0) {
+            this.errorMessage = result.skippedRooms.map(item => item.reason).filter(Boolean).join(' ') || this.t('frontOffice.bookingPlanner.roomStatusSkipped', 'Room status was not updated.');
+            return;
+          }
+
+          this.finishDirectActionSuccess();
+        },
+        error: error => this.errorMessage = this.apiMessage(error, this.t('frontOffice.bookingPlanner.roomStatusSaveFailed', 'Unable to update room status from planner.')),
+      });
+  }
+
+  private openDirectAction(room: BookingPlannerRoom, date: string, type: RackDirectActionType): void {
+    this.setDirectAction(this.buildDirectAction(room, date, type));
+  }
+
+  private setDirectAction(action: RackDirectActionDrawer): void {
+    this.closeContextMenu();
+    this.closeQuickAction();
+    this.selectedBooking = null;
+    this.selectedRoom = null;
+    this.selectedDateSummary = null;
+    this.directAction = action;
+  }
+
+  private buildDirectAction(room: BookingPlannerRoom, date: string, type: RackDirectActionType): RackDirectActionDrawer {
+    const startDate = date || this.selectedDate;
+    const endDate = this.addDays(startDate, 1);
+
+    return {
+      type,
+      room,
+      date: startDate,
+      blockType: 'OutOfService',
+      blockReason: '',
+      blockFromDate: startDate,
+      blockToDate: endDate,
+      blockDescription: '',
+      issueType: 'Maintenance',
+      priority: 'Normal',
+      maintenanceDescription: '',
+      createRoomBlock: true,
+      maintenanceBlockType: 'OutOfService',
+      maintenanceFromDate: startDate,
+      maintenanceToDate: endDate,
+      maintenanceRemarks: '',
+      housekeepingStatus: room.housekeepingStatus || 'Clean',
+      maintenanceStatus: room.maintenanceStatus || 'None',
+      operationalStatus: room.operationalStatus || 'Active',
+      isAvailableForBooking: room.isAvailableForBooking ? 'true' : 'false',
+      statusReason: '',
+      overrideAllowed: false,
+    };
+  }
+
+  private finishDirectActionSuccess(): void {
+    this.directAction = null;
+    this.load();
+  }
+
+  private preferredAvailabilityResult(items: AvailabilitySearchResult[], ratePlanId: string | null | undefined): AvailabilitySearchResult | null {
+    const availableItems = items.filter(item => item.availableRooms > 0);
+    if (!availableItems.length) {
+      return null;
+    }
+
+    return ratePlanId
+      ? availableItems.find(item => item.ratePlanId === ratePlanId) || availableItems[0]
+      : availableItems[0];
+  }
+
+  private walkInRoomMatchesRackRoom(availableRoom: WalkInAssignableRoom, rackRoom: BookingPlannerRoom): boolean {
+    const runtimeRoom = availableRoom as WalkInAssignableRoom & {
+      id?: string | null;
+      Id?: string | null;
+      RoomId?: string | null;
+      RoomNumber?: string | null;
+      RoomDisplayName?: string | null;
+    };
+    const availableIds = [
+      runtimeRoom.roomId,
+      runtimeRoom.id,
+      runtimeRoom.RoomId,
+      runtimeRoom.Id,
+    ].map(value => this.normalizeMatchValue(value));
+    const rackId = this.normalizeMatchValue(rackRoom.roomId);
+
+    if (rackId && availableIds.some(value => value === rackId)) {
+      return true;
+    }
+
+    const rackNumber = this.normalizeMatchValue(rackRoom.roomNumber);
+    const availableNumbers = [
+      runtimeRoom.roomNumber,
+      runtimeRoom.RoomNumber,
+      runtimeRoom.roomDisplayName,
+      runtimeRoom.RoomDisplayName,
+    ].map(value => this.normalizeMatchValue(value));
+
+    return !!rackNumber && availableNumbers.some(value => value === rackNumber);
+  }
+
+  private normalizeMatchValue(value: string | null | undefined): string {
+    return (value || '').trim().toLowerCase();
+  }
+
+  startBookingDrag(event: DragEvent, booking: BookingPlannerBooking): void {
+    if (this.resizeState || this.isResizeHandleEvent(event) || !this.canDragBooking(booking) || !booking.roomId) {
+      event.preventDefault();
+      return;
+    }
+
+    this.closeContextMenu();
+    this.draggingBooking = {
+      booking,
+      originalRoomId: booking.roomId,
+      originalCheckInDate: booking.checkInDate,
+      originalCheckoutDate: booking.checkoutDate,
+    };
+    event.dataTransfer?.setData('text/plain', booking.bookingId);
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+    }
+  }
+
+  endBookingDrag(): void {
+    this.draggingBooking = null;
+  }
+
+  canDropBookingOnCell(room: BookingPlannerRoom, date: string): boolean {
+    const state = this.draggingBooking;
+    if (!state || !this.canDragBooking(state.booking)) {
+      return false;
+    }
+
+    const booking = state.booking;
+    const newCheckoutDate = this.addDays(date, Math.max(1, this.daysBetween(booking.checkInDate, booking.checkoutDate)));
+    if (this.isCheckedInStatus(booking.bookingStatus) && (date !== booking.checkInDate || room.roomId === booking.roomId)) {
+      return false;
+    }
+
+    return this.roomCanAcceptPlannerMove(room)
+      && !this.hasCellConflict(room.roomId, date, newCheckoutDate, booking.bookingId);
+  }
+
+  allowBookingDrop(event: DragEvent, room: BookingPlannerRoom, date: string): void {
+    if (this.canDropBookingOnCell(room, date)) {
+      event.preventDefault();
+      if (event.dataTransfer) {
+        event.dataTransfer.dropEffect = 'move';
+      }
+    }
+  }
+
+  dropBookingOnCell(event: DragEvent, room: BookingPlannerRoom, date: string): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const state = this.draggingBooking;
+    const canDrop = this.canDropBookingOnCell(room, date);
+    this.draggingBooking = null;
+    if (!state || !canDrop) {
+      this.errorMessage = this.t('frontOffice.bookingPlanner.moveNotAllowed', 'Booking cannot be moved to the selected room/date.');
+      return;
+    }
+
+    this.previewMoveWorkflow(state.booking, room, date);
+  }
+
+  startBookingResize(event: PointerEvent, booking: BookingPlannerBooking, edge: 'left' | 'right'): void {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!this.canResizeBooking(booking)) {
+      return;
+    }
+
+    const target = event.currentTarget as HTMLElement | null;
+    target?.setPointerCapture?.(event.pointerId);
+
+    this.resizeState = {
+      booking,
+      edge,
+      startClientX: event.clientX,
+      draftCheckInDate: booking.checkInDate,
+      draftCheckoutDate: booking.checkoutDate,
+    };
+  }
+
+  @HostListener('document:pointermove', ['$event'])
+  updateBookingResize(event: PointerEvent): void {
+    if (!this.resizeState) {
+      return;
+    }
+
+    const dayDelta = Math.round((event.clientX - this.resizeState.startClientX) / this.rackDateColumnWidth());
+    const booking = this.resizeState.booking;
+    const draftCheckInDate = this.resizeState.edge === 'left' ? this.addDays(booking.checkInDate, dayDelta) : booking.checkInDate;
+    const draftCheckoutDate = this.resizeState.edge === 'right' ? this.addDays(booking.checkoutDate, dayDelta) : booking.checkoutDate;
+    if (draftCheckoutDate <= draftCheckInDate) {
+      return;
+    }
+
+    this.resizeState = { ...this.resizeState, draftCheckInDate, draftCheckoutDate };
+  }
+
+  @HostListener('document:pointerup')
+  finishBookingResize(): void {
+    const state = this.resizeState;
+    if (!state) {
+      return;
+    }
+
+    this.resizeState = null;
+    if (state.draftCheckInDate === state.booking.checkInDate && state.draftCheckoutDate === state.booking.checkoutDate) {
+      return;
+    }
+
+    this.previewResizeWorkflow(state.booking, state.draftCheckInDate, state.draftCheckoutDate);
+  }
+
+  private previewMoveWorkflow(booking: BookingPlannerBooking, targetRoom: BookingPlannerRoom, newCheckInDate: string): void {
+    if (!booking.roomId || !booking.roomAssignmentId || !booking.bookingRowVersion) {
+      this.errorMessage = this.t('frontOffice.bookingPlanner.moveMetadataMissing', 'Booking is missing assignment metadata. Refresh the room rack and try again.');
+      return;
+    }
+
+    const nights = Math.max(1, this.daysBetween(booking.checkInDate, booking.checkoutDate));
+    const newCheckoutDate = this.addDays(newCheckInDate, nights);
+    this.workflowBusy = true;
+    this.errorMessage = '';
+    this.plannerService.movePreview({
+      hotelId: this.hotelId || null,
+      bookingId: booking.bookingId,
+      roomAssignmentId: booking.roomAssignmentId,
+      fromRoomId: booking.roomId,
+      toRoomId: targetRoom.roomId,
+      oldCheckInDate: booking.checkInDate,
+      oldCheckoutDate: booking.checkoutDate,
+      newCheckInDate,
+      newCheckoutDate,
+      bookingRowVersion: booking.bookingRowVersion,
+    })
+      .pipe(finalize(() => (this.workflowBusy = false)))
+      .subscribe({
+        next: preview => {
+          this.workflowDialog = this.moveDialogFromPreview(booking, targetRoom, newCheckInDate, newCheckoutDate, preview);
+        },
+        error: error => {
+          this.errorMessage = this.apiMessage(error, this.t('frontOffice.bookingPlanner.movePreviewFailed', 'Unable to preview booking move.'));
+        },
+      });
+  }
+
+  private previewResizeWorkflow(booking: BookingPlannerBooking, newCheckInDate: string, newCheckoutDate: string): void {
+    if (!booking.roomAssignmentId || !booking.bookingRowVersion) {
+      this.errorMessage = this.t('frontOffice.bookingPlanner.resizeMetadataMissing', 'Booking is missing assignment metadata. Refresh the room rack and try again.');
+      return;
+    }
+
+    this.workflowBusy = true;
+    this.errorMessage = '';
+    this.plannerService.resizePreview({
+      hotelId: this.hotelId || null,
+      bookingId: booking.bookingId,
+      roomAssignmentId: booking.roomAssignmentId,
+      oldCheckInDate: booking.checkInDate,
+      oldCheckoutDate: booking.checkoutDate,
+      newCheckInDate,
+      newCheckoutDate,
+      bookingRowVersion: booking.bookingRowVersion,
+    })
+      .pipe(finalize(() => (this.workflowBusy = false)))
+      .subscribe({
+        next: preview => {
+          this.workflowDialog = this.resizeDialogFromPreview(booking, newCheckInDate, newCheckoutDate, preview);
+        },
+        error: error => {
+          this.errorMessage = this.apiMessage(error, this.t('frontOffice.bookingPlanner.resizePreviewFailed', 'Unable to preview booking resize.'));
+        },
+      });
+  }
+
+  applyWorkflowDialog(): void {
+    const dialog = this.workflowDialog;
+    if (!dialog || !dialog.reason.trim()) {
+      return;
+    }
+
+    this.workflowBusy = true;
+    this.errorMessage = '';
+
+    if (dialog.type === 'move') {
+      const payload = dialog.payload as {
+        hotelId?: string | null;
+        bookingId: string;
+        roomAssignmentId: string;
+        toRoomId: string;
+        newCheckInDate: string;
+        newCheckoutDate: string;
+        bookingRowVersion: string;
+      };
+      this.plannerService.move({ ...payload, reason: dialog.reason.trim(), previewToken: dialog.previewToken })
+        .pipe(finalize(() => (this.workflowBusy = false)))
+        .subscribe({
+          next: () => this.finishWorkflowSuccess(),
+          error: error => this.errorMessage = this.apiMessage(error, this.t('frontOffice.bookingPlanner.moveApplyFailed', 'Unable to move booking.')),
+        });
+      return;
+    }
+
+    if (dialog.type === 'resize') {
+      const payload = dialog.payload as {
+        hotelId?: string | null;
+        bookingId: string;
+        roomAssignmentId: string;
+        newCheckInDate: string;
+        newCheckoutDate: string;
+        bookingRowVersion: string;
+      };
+      this.plannerService.resize({ ...payload, reason: dialog.reason.trim(), previewToken: dialog.previewToken })
+        .pipe(finalize(() => (this.workflowBusy = false)))
+        .subscribe({
+          next: () => this.finishWorkflowSuccess(),
+          error: error => this.errorMessage = this.apiMessage(error, this.t('frontOffice.bookingPlanner.resizeApplyFailed', 'Unable to resize booking.')),
+        });
+      return;
+    }
+
+    if (dialog.type === 'split') {
+      const payload = dialog.payload as {
+        hotelId?: string | null;
+        bookingId: string;
+        currentRoomAssignmentId: string;
+        splitDate: string;
+        newRoomId: string;
+        bookingRowVersion: string;
+      };
+      this.plannerService.split(payload.bookingId, {
+        hotelId: payload.hotelId,
+        currentRoomAssignmentId: payload.currentRoomAssignmentId,
+        splitDate: payload.splitDate,
+        newRoomId: payload.newRoomId,
+        reason: dialog.reason.trim(),
+        bookingRowVersion: payload.bookingRowVersion,
+        previewToken: dialog.previewToken,
+      })
+        .pipe(finalize(() => (this.workflowBusy = false)))
+        .subscribe({
+          next: () => this.finishWorkflowSuccess(),
+          error: error => this.errorMessage = this.apiMessage(error, this.t('frontOffice.bookingPlanner.splitApplyFailed', 'Unable to split room stay.')),
+        });
+      return;
+    }
+
+    const payload = dialog.payload as {
+      hotelId?: string | null;
+      bookingId: string;
+      assignmentIds: string[];
+      targetRoomId: string;
+      bookingRowVersion: string;
+    };
+    this.plannerService.merge(payload.bookingId, {
+      hotelId: payload.hotelId,
+      assignmentIds: payload.assignmentIds,
+      targetRoomId: payload.targetRoomId,
+      reason: dialog.reason.trim(),
+      bookingRowVersion: payload.bookingRowVersion,
+      previewToken: dialog.previewToken,
+    })
+      .pipe(finalize(() => (this.workflowBusy = false)))
+      .subscribe({
+        next: () => this.finishWorkflowSuccess(),
+        error: error => this.errorMessage = this.apiMessage(error, this.t('frontOffice.bookingPlanner.mergeApplyFailed', 'Unable to merge room segments.')),
+      });
+  }
+
+  closeWorkflowDialog(): void {
+    if (this.workflowBusy) {
+      return;
+    }
+
+    this.workflowDialog = null;
+  }
+
+  openSplitWorkflow(booking: BookingPlannerBooking): void {
+    this.closeContextMenu();
+    if (!this.canSplitBooking(booking) || !booking.roomAssignmentId || !booking.bookingRowVersion) {
+      this.errorMessage = this.t('frontOffice.bookingPlanner.splitNotAllowed', 'This booking cannot be split from the room rack.');
+      return;
+    }
+
+    const candidates = this.splitCandidateRooms(booking);
+    if (!candidates.length) {
+      this.errorMessage = this.t('frontOffice.bookingPlanner.noSplitRooms', 'No same-room-type target room is available in the current rack.');
+      return;
+    }
+
+    this.splitDialog = {
+      booking,
+      splitDate: this.addDays(booking.checkInDate, 1),
+      newRoomId: candidates[0].roomId,
+      reason: '',
+    };
+    this.selectedBooking = null;
+  }
+
+  previewSplitWorkflow(): void {
+    const dialog = this.splitDialog;
+    if (!dialog || !dialog.booking.roomAssignmentId || !dialog.booking.bookingRowVersion) {
+      return;
+    }
+
+    this.workflowBusy = true;
+    this.plannerService.splitPreview(dialog.booking.bookingId, {
+      hotelId: this.hotelId || null,
+      currentRoomAssignmentId: dialog.booking.roomAssignmentId,
+      splitDate: dialog.splitDate,
+      newRoomId: dialog.newRoomId,
+      reason: dialog.reason,
+      bookingRowVersion: dialog.booking.bookingRowVersion,
+    })
+      .pipe(finalize(() => (this.workflowBusy = false)))
+      .subscribe({
+        next: preview => {
+          this.splitDialog = null;
+          this.workflowDialog = this.splitDialogFromPreview(dialog, preview);
+        },
+        error: error => {
+          this.errorMessage = this.apiMessage(error, this.t('frontOffice.bookingPlanner.splitPreviewFailed', 'Unable to preview room split.'));
+        },
+      });
+  }
+
+  openMergeWorkflow(booking: BookingPlannerBooking): void {
+    this.closeContextMenu();
+    const segments = this.segmentsForBooking(booking.bookingId);
+    const assignmentIds = segments.map(segment => segment.roomAssignmentId).filter((id): id is string => !!id);
+    if (!this.canMergeBooking(booking) || assignmentIds.length < 2 || !booking.bookingRowVersion) {
+      this.errorMessage = this.t('frontOffice.bookingPlanner.mergeNotAllowed', 'This booking does not have adjacent room segments to merge.');
+      return;
+    }
+
+    this.mergeDialog = {
+      booking,
+      assignmentIds,
+      targetRoomId: this.response.rooms.find(room => room.roomNumber === segments[0].roomNumber)?.roomId ?? booking.roomId ?? '',
+      reason: '',
+    };
+    this.selectedBooking = null;
+  }
+
+  previewMergeWorkflow(): void {
+    const dialog = this.mergeDialog;
+    if (!dialog || !dialog.booking.bookingRowVersion) {
+      return;
+    }
+
+    this.workflowBusy = true;
+    this.plannerService.mergePreview(dialog.booking.bookingId, {
+      hotelId: this.hotelId || null,
+      assignmentIds: dialog.assignmentIds,
+      targetRoomId: dialog.targetRoomId,
+      reason: dialog.reason,
+      bookingRowVersion: dialog.booking.bookingRowVersion,
+    })
+      .pipe(finalize(() => (this.workflowBusy = false)))
+      .subscribe({
+        next: preview => {
+          this.mergeDialog = null;
+          this.workflowDialog = this.mergeDialogFromPreview(dialog, preview);
+        },
+        error: error => {
+          this.errorMessage = this.apiMessage(error, this.t('frontOffice.bookingPlanner.mergePreviewFailed', 'Unable to preview room merge.'));
+        },
+      });
+  }
+
+  closeSplitMergeDialogs(): void {
+    if (this.workflowBusy) {
+      return;
+    }
+
+    this.splitDialog = null;
+    this.mergeDialog = null;
+  }
+
+  splitCandidateRooms(booking: BookingPlannerBooking): BookingPlannerRoom[] {
+    return this.response.rooms.filter(room =>
+      room.roomId !== booking.roomId &&
+      room.roomTypeId === booking.roomTypeId &&
+      this.roomCanAcceptPlannerMove(room)
+    );
+  }
+
+  splitCurrentRoomLabel(booking: BookingPlannerBooking): string {
+    return booking.roomNumber
+      ? `${booking.roomNumber} - ${booking.roomTypeName}`
+      : booking.roomTypeName;
+  }
+
+  splitSelectedRoomLabel(dialog: RackSplitDialog): string {
+    const room = this.response.rooms.find(item => item.roomId === dialog.newRoomId);
+    if (!room) {
+      return this.t('frontOffice.bookingPlanner.selectRoom', 'Select room');
+    }
+
+    return `${room.roomNumber} - ${room.roomTypeName}`;
+  }
+
+  mergeCandidateRooms(booking: BookingPlannerBooking): BookingPlannerRoom[] {
+    const segmentRoomNumbers = new Set(this.segmentsForBooking(booking.bookingId).map(segment => segment.roomNumber));
+    return this.response.rooms.filter(room => segmentRoomNumbers.has(room.roomNumber) || room.roomId === booking.roomId);
+  }
+
+  segmentsForBooking(bookingId: string): BookingPlannerRoomSegment[] {
+    return this.response.bookings
+      .filter(booking => booking.bookingId === bookingId && booking.roomAssignmentId)
+      .sort((left, right) => left.checkInDate.localeCompare(right.checkInDate))
+      .map(booking => ({
+        roomAssignmentId: booking.roomAssignmentId,
+        roomNumber: booking.roomNumber || booking.roomTypeName,
+        fromDate: booking.checkInDate,
+        toDate: booking.checkoutDate,
+      }));
+  }
+
+  private moveDialogFromPreview(
+    booking: BookingPlannerBooking,
+    targetRoom: BookingPlannerRoom,
+    newCheckInDate: string,
+    newCheckoutDate: string,
+    preview: BookingPlannerMovePreviewResponse
+  ): RackWorkflowDialog {
+    const amountDelta = preview.differenceAmount ?? 0;
+    const amountTone: RackWorkflowTone = amountDelta > 0 ? 'warning' : amountDelta < 0 ? 'positive' : 'neutral';
+    const dateChanged = booking.checkInDate !== newCheckInDate || booking.checkoutDate !== newCheckoutDate;
+    const roomChanged = booking.roomId !== targetRoom.roomId;
+    const inventoryImpactLabel = this.label(preview.inventoryImpact);
+    const normalizedInventoryImpact = inventoryImpactLabel.toLowerCase();
+    const inventoryAvailable = normalizedInventoryImpact.includes('available') && !normalizedInventoryImpact.includes('unavailable');
+    const currentRoom = booking.roomNumber
+      ? `${booking.roomNumber} - ${booking.roomTypeName}`
+      : booking.roomTypeName;
+    const newRoom = `${targetRoom.roomNumber} - ${targetRoom.roomTypeName}`;
+
+    return {
+      type: 'move',
+      title: this.t('frontOffice.bookingPlanner.movePreview', 'Move Booking Preview'),
+      booking,
+      changes: [
+        {
+          label: this.t('frontOffice.common.room', 'Room'),
+          before: currentRoom,
+          after: newRoom,
+          badge: roomChanged
+            ? this.t('frontOffice.bookingPlanner.roomChange', 'Room Change')
+            : this.t('frontOffice.bookingPlanner.sameRoom', 'Same Room'),
+          tone: roomChanged ? 'info' : 'neutral',
+        },
+        {
+          label: this.t('frontOffice.bookingPlanner.stayDates', 'Stay Dates'),
+          before: this.formatDateRange(booking.checkInDate, booking.checkoutDate),
+          after: this.formatDateRange(newCheckInDate, newCheckoutDate),
+          badge: dateChanged
+            ? this.t('frontOffice.bookingPlanner.dateChange', 'Date Change')
+            : this.t('frontOffice.bookingPlanner.sameDates', 'Same Dates'),
+          tone: dateChanged ? 'warning' : 'neutral',
+        },
+      ],
+      impactItems: [
+        {
+          label: this.t('frontOffice.bookingPlanner.amountChange', 'Amount Change'),
+          value: this.signedMoney(amountDelta),
+          hint: `${this.money(preview.oldTotalAmount)} -> ${this.money(preview.newTotalAmount)}`,
+          tone: amountTone,
+        },
+        {
+          label: this.t('frontOffice.bookingPlanner.inventory', 'Inventory'),
+          value: inventoryImpactLabel,
+          hint: inventoryAvailable
+            ? this.t('frontOffice.bookingPlanner.inventoryAvailableHint', 'Room inventory can cover the changed stay.')
+            : this.t('frontOffice.bookingPlanner.inventoryUnavailableHint', 'Inventory conflict must be resolved before applying.'),
+          tone: inventoryAvailable ? 'positive' : 'danger',
+        },
+        {
+          label: this.t('frontOffice.bookingPlanner.paymentImpact', 'Payment Impact'),
+          value: this.label(preview.paymentImpact),
+          hint: amountDelta === 0
+            ? this.t('frontOffice.bookingPlanner.noPaymentChange', 'No balance or refund change.')
+            : amountDelta > 0
+              ? this.t('frontOffice.bookingPlanner.balanceWillIncrease', 'Guest balance will increase.')
+              : this.t('frontOffice.bookingPlanner.refundMayBeDue', 'Refund or balance adjustment may be due.'),
+          tone: amountTone,
+        },
+      ],
+      currentLines: [
+        `Room: ${currentRoom}`,
+        `Dates: ${booking.checkInDate} to ${booking.checkoutDate}`,
+      ],
+      newLines: [
+        `Room: ${newRoom}`,
+        `Dates: ${newCheckInDate} to ${newCheckoutDate}`,
+      ],
+      impactLines: [
+        `Movement: ${this.label(preview.movementType)}`,
+        `Old Total: ${this.money(preview.oldTotalAmount)}`,
+        `New Total: ${this.money(preview.newTotalAmount)}`,
+        `Difference: ${this.money(preview.differenceAmount)}`,
+        `Inventory: ${this.label(preview.inventoryImpact)}`,
+        `Payment: ${this.label(preview.paymentImpact)}`,
+      ],
+      warnings: preview.warnings ?? [],
+      errors: preview.errors ?? [],
+      canApply: preview.canMove && !(preview.errors?.length),
+      reason: '',
+      reasonPlaceholder: this.t('frontOffice.bookingPlanner.moveReasonPlaceholder', 'Example: Guest requested room change'),
+      applyLabel: this.t('frontOffice.bookingPlanner.confirmMove', 'Confirm Move'),
+      previewToken: preview.previewToken,
+      payload: {
+        hotelId: this.hotelId || null,
+        bookingId: booking.bookingId,
+        roomAssignmentId: booking.roomAssignmentId || '',
+        toRoomId: targetRoom.roomId,
+        newCheckInDate,
+        newCheckoutDate,
+        bookingRowVersion: booking.bookingRowVersion || '',
       },
-    });
+    };
+  }
+
+  private resizeDialogFromPreview(
+    booking: BookingPlannerBooking,
+    newCheckInDate: string,
+    newCheckoutDate: string,
+    preview: BookingPlannerResizePreviewResponse
+  ): RackWorkflowDialog {
+    const nightDelta = preview.newNights - preview.oldNights;
+    const amountDelta = preview.differenceAmount ?? 0;
+    const resizeTone: RackWorkflowTone = amountDelta > 0 ? 'warning' : amountDelta < 0 ? 'positive' : 'neutral';
+
+    return {
+      type: 'resize',
+      title: this.t('frontOffice.bookingPlanner.resizePreview', 'Resize Booking Preview'),
+      booking,
+      changes: [
+        {
+          label: this.t('frontOffice.bookingPlanner.stayDates', 'Stay Dates'),
+          before: this.formatDateRange(booking.checkInDate, booking.checkoutDate),
+          after: this.formatDateRange(newCheckInDate, newCheckoutDate),
+          badge: this.label(preview.resizeType),
+          tone: 'info',
+        },
+        {
+          label: this.t('frontOffice.bookingPlanner.nights', 'Nights'),
+          before: this.nightLabel(preview.oldNights),
+          after: this.nightLabel(preview.newNights),
+          badge: this.deltaNightLabel(nightDelta),
+          tone: nightDelta > 0 ? 'warning' : nightDelta < 0 ? 'positive' : 'neutral',
+        },
+      ],
+      impactItems: [
+        {
+          label: this.t('frontOffice.bookingPlanner.amountChange', 'Amount Change'),
+          value: this.signedMoney(amountDelta),
+          hint: `${this.money(preview.oldTotalAmount)} → ${this.money(preview.newTotalAmount)}`,
+          tone: resizeTone,
+        },
+        {
+          label: this.t('frontOffice.bookingPlanner.inventory', 'Inventory'),
+          value: preview.inventoryAvailable ? this.t('common.available', 'Available') : this.t('common.unavailable', 'Unavailable'),
+          hint: preview.inventoryAvailable
+            ? this.t('frontOffice.bookingPlanner.inventoryAvailableHint', 'Room inventory can cover the changed stay.')
+            : this.t('frontOffice.bookingPlanner.inventoryUnavailableHint', 'Inventory conflict must be resolved before applying.'),
+          tone: preview.inventoryAvailable ? 'positive' : 'danger',
+        },
+        {
+          label: this.t('frontOffice.bookingPlanner.paymentImpact', 'Payment Impact'),
+          value: this.label(preview.paymentImpact),
+          hint: amountDelta === 0
+            ? this.t('frontOffice.bookingPlanner.noPaymentChange', 'No balance or refund change.')
+            : amountDelta > 0
+              ? this.t('frontOffice.bookingPlanner.balanceWillIncrease', 'Guest balance will increase.')
+              : this.t('frontOffice.bookingPlanner.refundMayBeDue', 'Refund or balance adjustment may be due.'),
+          tone: resizeTone,
+        },
+      ],
+      currentLines: [
+        `Dates: ${booking.checkInDate} to ${booking.checkoutDate}`,
+        `Nights: ${booking.nights}`,
+      ],
+      newLines: [
+        `Dates: ${newCheckInDate} to ${newCheckoutDate}`,
+        `Nights: ${preview.newNights}`,
+      ],
+      impactLines: [
+        `Type: ${this.label(preview.resizeType)}`,
+        `Old Total: ${this.money(preview.oldTotalAmount)}`,
+        `New Total: ${this.money(preview.newTotalAmount)}`,
+        `Difference: ${this.money(preview.differenceAmount)}`,
+        `Inventory: ${preview.inventoryAvailable ? 'Available' : 'Unavailable'}`,
+        `Payment: ${this.label(preview.paymentImpact)}`,
+      ],
+      warnings: preview.warnings ?? [],
+      errors: preview.errors ?? [],
+      canApply: preview.canResize && !(preview.errors?.length),
+      reason: '',
+      reasonPlaceholder: this.resizeReasonPlaceholder(preview.resizeType),
+      applyLabel: this.t('frontOffice.bookingPlanner.applyChange', 'Apply Change'),
+      previewToken: preview.previewToken,
+      payload: {
+        hotelId: this.hotelId || null,
+        bookingId: booking.bookingId,
+        roomAssignmentId: booking.roomAssignmentId || '',
+        newCheckInDate,
+        newCheckoutDate,
+        bookingRowVersion: booking.bookingRowVersion || '',
+      },
+    };
+  }
+
+  private splitDialogFromPreview(dialog: RackSplitDialog, preview: BookingPlannerRoomSplitPreviewResponse): RackWorkflowDialog {
+    const currentRoom = this.splitCurrentRoomLabel(dialog.booking);
+    const targetRoom = this.response.rooms.find(room => room.roomId === dialog.newRoomId);
+    const targetRoomLabel = targetRoom ? `${targetRoom.roomNumber} - ${targetRoom.roomTypeName}` : this.splitSelectedRoomLabel(dialog);
+    const segmentCount = preview.segments.length || 2;
+    const segmentSummary = preview.segments.length
+      ? preview.segments.map(segment => `${segment.roomNumber}: ${this.formatDateRange(segment.fromDate, segment.toDate)}`).join(' | ')
+      : `${currentRoom}: ${this.formatDateRange(dialog.booking.checkInDate, preview.splitDate)} | ${targetRoomLabel}: ${this.formatDateRange(preview.splitDate, dialog.booking.checkoutDate)}`;
+    const priceImpact = this.label(preview.priceImpact);
+    const priceNoChange = priceImpact.toLowerCase() === 'no change';
+    const sameRoomType = !targetRoom || targetRoom.roomTypeId === dialog.booking.roomTypeId;
+
+    return {
+      type: 'split',
+      title: this.t('frontOffice.bookingPlanner.splitPreview', 'Split Room Stay Preview'),
+      booking: dialog.booking,
+      changes: [
+        {
+          label: this.t('frontOffice.bookingPlanner.roomPath', 'Room Path'),
+          before: `${currentRoom}: ${this.formatDateRange(dialog.booking.checkInDate, dialog.booking.checkoutDate)}`,
+          after: segmentSummary,
+          badge: this.t('frontOffice.bookingPlanner.splitStay', 'Split Stay'),
+          tone: 'info',
+        },
+        {
+          label: this.t('frontOffice.bookingPlanner.moveDate', 'Move Date'),
+          before: this.t('frontOffice.bookingPlanner.singleAssignment', 'Single assignment'),
+          after: this.formatDisplayDate(preview.splitDate),
+          badge: this.t('frontOffice.bookingPlanner.midStayRoomMove', 'Mid-stay room move'),
+          tone: 'warning',
+        },
+      ],
+      impactItems: [
+        {
+          label: this.t('frontOffice.bookingPlanner.segments', 'Segments'),
+          value: `${segmentCount} ${segmentCount === 1 ? 'segment' : 'segments'}`,
+          hint: segmentSummary,
+          tone: 'info',
+        },
+        {
+          label: this.t('frontOffice.bookingPlanner.priceImpact', 'Price Impact'),
+          value: priceImpact,
+          hint: priceNoChange
+            ? this.t('frontOffice.bookingPlanner.sameRoomTypePriceHint', 'Same room type split keeps pricing unchanged.')
+            : this.t('frontOffice.bookingPlanner.reviewPriceImpactHint', 'Review rate and approval impact before applying.'),
+          tone: priceNoChange ? 'positive' : 'warning',
+        },
+        {
+          label: this.t('frontOffice.bookingPlanner.targetRoom', 'Target Room'),
+          value: targetRoomLabel,
+          hint: sameRoomType
+            ? this.t('frontOffice.bookingPlanner.sameRoomTypeSplitHint', 'Second segment stays in the same room type.')
+            : this.t('frontOffice.bookingPlanner.roomTypeChangeApprovalHint', 'Room type changes may require approval.'),
+          tone: sameRoomType ? 'neutral' : 'warning',
+        },
+      ],
+      currentLines: [
+        `Room: ${currentRoom}`,
+        `Stay: ${dialog.booking.checkInDate} to ${dialog.booking.checkoutDate}`,
+      ],
+      newLines: preview.segments.length
+        ? preview.segments.map(segment => `${segment.roomNumber}: ${segment.fromDate} to ${segment.toDate}`)
+        : [
+            `${currentRoom}: ${dialog.booking.checkInDate} to ${preview.splitDate}`,
+            `${targetRoomLabel}: ${preview.splitDate} to ${dialog.booking.checkoutDate}`,
+          ],
+      impactLines: [
+        `Split Date: ${preview.splitDate}`,
+        `Price: ${priceImpact}`,
+      ],
+      warnings: preview.warnings ?? [],
+      errors: preview.errors ?? [],
+      canApply: preview.canSplit && !(preview.errors?.length),
+      reason: dialog.reason,
+      reasonPlaceholder: this.t('frontOffice.bookingPlanner.splitReasonPlaceholder', 'Example: Room maintenance required'),
+      applyLabel: this.t('frontOffice.bookingPlanner.confirmSplit', 'Confirm Split'),
+      previewToken: preview.previewToken,
+      payload: {
+        hotelId: this.hotelId || null,
+        bookingId: dialog.booking.bookingId,
+        currentRoomAssignmentId: dialog.booking.roomAssignmentId || '',
+        splitDate: dialog.splitDate,
+        newRoomId: dialog.newRoomId,
+        bookingRowVersion: dialog.booking.bookingRowVersion || '',
+      },
+    };
+  }
+
+  private mergeDialogFromPreview(dialog: RackMergeDialog, preview: BookingPlannerRoomMergePreviewResponse): RackWorkflowDialog {
+    return {
+      type: 'merge',
+      title: this.t('frontOffice.bookingPlanner.mergePreview', 'Merge Room Segments Preview'),
+      booking: dialog.booking,
+      currentLines: this.segmentsForBooking(dialog.booking.bookingId).map(segment => `${segment.roomNumber}: ${segment.fromDate} to ${segment.toDate}`),
+      newLines: [`${preview.targetRoomNumber}: ${preview.mergedFromDate} to ${preview.mergedToDate}`],
+      impactLines: [
+        `Availability: ${this.label(preview.availabilityImpact)}`,
+        `Price: ${this.label(preview.priceImpact)}`,
+      ],
+      warnings: preview.warnings ?? [],
+      errors: preview.errors ?? [],
+      canApply: preview.canMerge && !(preview.errors?.length),
+      reason: dialog.reason,
+      reasonPlaceholder: this.t('frontOffice.bookingPlanner.mergeReasonPlaceholder', 'Example: Same room available for full stay'),
+      applyLabel: this.t('frontOffice.bookingPlanner.confirmMerge', 'Confirm Merge'),
+      previewToken: preview.previewToken,
+      payload: {
+        hotelId: this.hotelId || null,
+        bookingId: dialog.booking.bookingId,
+        assignmentIds: dialog.assignmentIds,
+        targetRoomId: dialog.targetRoomId,
+        bookingRowVersion: dialog.booking.bookingRowVersion || '',
+      },
+    };
+  }
+
+  private finishWorkflowSuccess(): void {
+    this.workflowDialog = null;
+    this.closeDrawers();
+    this.load();
+  }
+
+  private canDragBooking(booking: BookingPlannerBooking): boolean {
+    return !!booking.canDrag && !!booking.roomId && !!booking.roomAssignmentId && !!booking.bookingRowVersion;
+  }
+
+  private canResizeBooking(booking: BookingPlannerBooking): boolean {
+    return !!booking.canResize && !!booking.roomAssignmentId && !!booking.bookingRowVersion && !['CheckedOut', 'Cancelled', 'NoShow'].includes(booking.bookingStatus);
+  }
+
+  private isResizeHandleEvent(event: Event): boolean {
+    return event.target instanceof Element && !!event.target.closest('.resize-handle');
+  }
+
+  private resizeReasonPlaceholder(resizeType: string | null | undefined): string {
+    const normalized = (resizeType || '').toLowerCase();
+    if (normalized === 'extendstay') {
+      return this.t('frontOffice.bookingPlanner.extendStayReasonPlaceholder', 'Example: Guest extended stay');
+    }
+
+    if (normalized === 'shortenstay') {
+      return this.t('frontOffice.bookingPlanner.shortenStayReasonPlaceholder', 'Example: Guest requested shorter stay');
+    }
+
+    if (normalized === 'earliercheckin') {
+      return this.t('frontOffice.bookingPlanner.earlierCheckInReasonPlaceholder', 'Example: Guest requested earlier arrival');
+    }
+
+    if (normalized === 'latercheckin') {
+      return this.t('frontOffice.bookingPlanner.laterCheckInReasonPlaceholder', 'Example: Guest postponed arrival');
+    }
+
+    return this.t('frontOffice.bookingPlanner.resizeReasonPlaceholder', 'Example: Guest requested stay date change');
+  }
+
+  private defaultRatePlanId(): string {
+    return this.ratePlans[0]?.id || '';
+  }
+
+  private contextMenuPosition(event: MouseEvent, expectedWidth: number, expectedHeight: number): { x: number; y: number } {
+    const gap = 8;
+    const viewportWidth = window.innerWidth || expectedWidth + gap * 2;
+    const viewportHeight = window.innerHeight || expectedHeight + gap * 2;
+    const x = Math.max(gap, Math.min(event.clientX + 6, viewportWidth - expectedWidth - gap));
+    const y = Math.max(gap, Math.min(event.clientY + 6, viewportHeight - expectedHeight - gap));
+    return { x, y };
+  }
+
+  isDraggingBooking(booking: BookingPlannerBooking): boolean {
+    return this.draggingBooking?.booking.bookingId === booking.bookingId;
+  }
+
+  isResizingBooking(booking: BookingPlannerBooking): boolean {
+    return this.resizeState?.booking.bookingId === booking.bookingId;
+  }
+
+  canSplitBooking(booking: BookingPlannerBooking): boolean {
+    return !!booking.canSplit && !!booking.roomAssignmentId && !!booking.bookingRowVersion && ['Confirmed', 'CheckedIn'].includes(booking.bookingStatus);
+  }
+
+  canMergeBooking(booking: BookingPlannerBooking): boolean {
+    return !!booking.canMerge && !!booking.bookingRowVersion && this.segmentsForBooking(booking.bookingId).length > 1;
+  }
+
+  private roomCanAcceptPlannerMove(room: BookingPlannerRoom): boolean {
+    return room.operationalStatus === 'Active'
+      && ['Clean', 'Inspected'].includes(room.housekeepingStatus)
+      && room.maintenanceStatus === 'None'
+      && room.isAvailableForBooking;
+  }
+
+  private hasCellConflict(roomId: string, startDate: string, endDate: string, ignoredBookingId: string): boolean {
+    const bookingConflict = this.response.bookings.some(booking =>
+      booking.bookingId !== ignoredBookingId &&
+      booking.roomId === roomId &&
+      booking.checkInDate < endDate &&
+      booking.checkoutDate > startDate
+    );
+    const blockConflict = [...this.response.roomBlocks, ...this.response.maintenanceBlocks].some(block =>
+      block.roomId === roomId &&
+      block.fromDate < endDate &&
+      block.toDate > startDate
+    );
+
+    return bookingConflict || blockConflict;
+  }
+
+  private rackDateColumnWidth(): number {
+    return 106;
   }
 
   openDay(date: string): void {
@@ -2177,6 +4363,7 @@ export class BookingPlannerPageComponent implements OnInit {
   openDateSummary(date: string): void {
     this.selectedBooking = null;
     this.selectedRoom = null;
+    this.directAction = null;
     this.selectedDateSummary = this.response.dailySummaries.find(summary => summary.businessDate === date) ?? {
       businessDate: date,
       totalBookings: 0,
@@ -2192,12 +4379,41 @@ export class BookingPlannerPageComponent implements OnInit {
   openBookingDrawer(booking: BookingPlannerBooking): void {
     this.selectedRoom = null;
     this.selectedDateSummary = null;
+    this.directAction = null;
     this.selectedBooking = booking;
+  }
+
+  openBookingQuickView(booking: BookingPlannerBooking): void {
+    this.closeContextMenu();
+    this.workflowBusy = true;
+    this.plannerService.quickView(booking.bookingId, this.hotelId || null)
+      .pipe(finalize(() => (this.workflowBusy = false)))
+      .subscribe({
+        next: quickView => {
+          this.selectedRoom = null;
+          this.selectedDateSummary = null;
+          this.selectedBooking = {
+            ...booking,
+            bookingNumber: quickView.bookingNumber,
+            guestName: quickView.guestName,
+            bookingStatus: quickView.bookingStatus,
+            paymentStatus: quickView.paymentStatus,
+            checkInDate: quickView.checkInDate,
+            checkoutDate: quickView.checkoutDate,
+            balanceAmount: quickView.balanceAmount,
+            bookingRowVersion: quickView.bookingRowVersion,
+          };
+        },
+        error: error => {
+          this.errorMessage = this.apiMessage(error, this.t('frontOffice.bookingPlanner.quickViewFailed', 'Unable to open booking quick view.'));
+        },
+      });
   }
 
   openRoomDrawer(room: BookingPlannerRoom): void {
     this.selectedBooking = null;
     this.selectedDateSummary = null;
+    this.directAction = null;
     const dayRoom = this.dayRooms().find(item => item.roomId === room.roomId);
     this.selectedRoom = dayRoom ?? {
       ...room,
@@ -2216,6 +4432,8 @@ export class BookingPlannerPageComponent implements OnInit {
     this.selectedBooking = null;
     this.selectedRoom = null;
     this.selectedDateSummary = null;
+    this.quickAction = null;
+    this.directAction = null;
   }
 
   viewBooking(booking: BookingPlannerBooking): void {
@@ -2333,21 +4551,20 @@ export class BookingPlannerPageComponent implements OnInit {
   }
 
   goRoomStatus(room: BookingPlannerRoom, status: string): void {
-    void this.router.navigate(['/admin/housekeeping-maintenance/room-status-board'], {
-      queryParams: { roomId: room.roomId, status },
-    });
+    this.openDirectRoomStatus(room, status);
   }
 
   goBlockRoom(room: BookingPlannerRoom): void {
-    void this.router.navigate(['/admin/housekeeping-maintenance/out-of-service'], {
-      queryParams: { roomId: room.roomId },
-    });
+    if (!this.canOpenRoomBlockAction(room)) {
+      this.errorMessage = this.t('frontOffice.bookingPlanner.roomAlreadyBlockedMessage', 'Room already has an active block or maintenance status.');
+      return;
+    }
+
+    this.openDirectBlockRoom(room);
   }
 
   goMaintenance(room: BookingPlannerRoom): void {
-    void this.router.navigate(['/admin/housekeeping-maintenance/maintenance-requests'], {
-      queryParams: { roomId: room.roomId },
-    });
+    this.openDirectMaintenanceRequest(room);
   }
 
   viewRoom(room: BookingPlannerRoom): void {
@@ -2455,6 +4672,42 @@ export class BookingPlannerPageComponent implements OnInit {
     }).format(value ?? 0);
   }
 
+  signedMoney(value: number | null | undefined): string {
+    const amount = value ?? 0;
+    if (amount === 0) {
+      return this.money(0);
+    }
+
+    return `${amount > 0 ? '+' : '-'}${this.money(Math.abs(amount))}`;
+  }
+
+  nightLabel(value: number | null | undefined): string {
+    const nights = value ?? 0;
+    return `${nights} ${nights === 1 ? 'night' : 'nights'}`;
+  }
+
+  deltaNightLabel(value: number): string {
+    if (value === 0) {
+      return this.t('frontOffice.bookingPlanner.noNightChange', 'No night change');
+    }
+
+    const absolute = Math.abs(value);
+    const unit = absolute === 1 ? 'night' : 'nights';
+    return `${value > 0 ? '+' : '-'}${absolute} ${unit}`;
+  }
+
+  displayGuestName(value: string | null | undefined): string {
+    const name = (value || '').trim();
+    if (!name) {
+      return '--';
+    }
+
+    return name
+      .split(/\s+/)
+      .map(part => part.length <= 2 && part === part.toUpperCase() ? part : part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+      .join(' ');
+  }
+
   weekday(date: string): string {
     return new Intl.DateTimeFormat('en-IN', { weekday: 'short' }).format(this.parseDateInput(date));
   }
@@ -2469,6 +4722,10 @@ export class BookingPlannerPageComponent implements OnInit {
 
   formatDisplayDate(date: string): string {
     return new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).format(this.parseDateInput(date));
+  }
+
+  formatDateRange(fromDate: string, toDate: string): string {
+    return `${this.formatDisplayDate(fromDate)} to ${this.formatDisplayDate(toDate)}`;
   }
 
   isToday(date: string): boolean {
@@ -2497,16 +4754,22 @@ export class BookingPlannerPageComponent implements OnInit {
   private loadHotelLookups(): void {
     if (!this.hotelId) {
       this.roomTypes = [];
+      this.ratePlans = [];
       this.floors = [];
       return;
     }
 
     forkJoin({
       roomTypes: this.rateInventoryService.listRoomTypeLookups(this.hotelId).pipe(catchError(() => of([] as RateInventoryLookup[]))),
+      ratePlans: this.rateInventoryService.listRatePlanLookups(this.hotelId).pipe(catchError(() => of([] as RateInventoryLookup[]))),
       floors: this.roomApiService.listFloors(this.hotelId, { page: 1, size: 200, status: 'Active' }).pipe(catchError(() => of({ items: [] as FloorMaster[] }))),
     }).subscribe(result => {
       this.roomTypes = result.roomTypes;
+      this.ratePlans = result.ratePlans;
       this.floors = result.floors.items;
+      if (this.quickAction?.room && !this.quickAction.ratePlanId) {
+        this.quickAction.ratePlanId = this.defaultRatePlanId();
+      }
     });
   }
 
@@ -2566,7 +4829,11 @@ export class BookingPlannerPageComponent implements OnInit {
 
   private upcomingBookingRecordForRoom(roomId: string): BookingPlannerBooking | null {
     return this.response.bookings
-      .filter(booking => booking.roomId === roomId && booking.checkInDate >= this.selectedDate)
+      .filter(booking => (
+        booking.roomId === roomId
+        && booking.checkInDate >= this.selectedDate
+        && !this.isDateWithinStay(this.selectedDate, booking.checkInDate, booking.checkoutDate)
+      ))
       .sort((left, right) => left.checkInDate.localeCompare(right.checkInDate))[0] ?? null;
   }
 
