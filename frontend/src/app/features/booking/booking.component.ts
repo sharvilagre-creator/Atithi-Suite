@@ -3,7 +3,8 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { BookingDraftService } from '../../core/services/booking-draft.service';
 import { LuxuryHotelService } from '../../core/services/luxury-hotel.service';
-import type { BookingAddOn } from '../../core/models/customer-hotel.model';
+import type { Booking, BookingAddOn } from '../../core/models/customer-hotel.model';
+import type { CustomerPaymentSession } from '../../core/models/customer-api.model';
 import { BookingSummaryComponent } from '../../shared/components/booking-summary/booking-summary.component';
 import { PriceBreakdownComponent } from '../../shared/components/price-breakdown/price-breakdown.component';
 import { InrCurrencyPipe } from '../../shared/pipes/inr-currency.pipe';
@@ -141,7 +142,7 @@ export class BookingComponent {
   readonly couponCode = signal('');
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
-  readonly paymentMethods = ['Credit card', 'UPI', 'Pay at hotel'];
+  readonly paymentMethods = ['Online payment', 'UPI', 'Pay at hotel'];
 
   readonly selectedAddOns = computed(() =>
     this.addOns().filter(addOn => this.selectedAddOnIds().includes(addOn.id))
@@ -157,7 +158,7 @@ export class BookingComponent {
     phone: ['', Validators.required],
     specialRequests: [''],
     promoCode: [''],
-    paymentMethod: ['Credit card', Validators.required],
+    paymentMethod: ['Online payment', Validators.required],
   });
 
   constructor() {
@@ -212,15 +213,117 @@ export class BookingComponent {
         value.promoCode
       )
       .subscribe({
-        next: booking => {
-          this.bookingDraftService.clear();
-          this.loading.set(false);
-          this.router.navigate(['/bookings/confirmation', booking.bookingId]);
-        },
+        next: booking => void this.handleCreatedBooking(booking),
         error: () => {
           this.error.set('We could not confirm the booking. Please try again.');
           this.loading.set(false);
         },
       });
+  }
+
+  private async handleCreatedBooking(booking: Booking) {
+    this.bookingDraftService.clear();
+    const session = booking.paymentSession;
+    if (session?.checkoutOptions) {
+      const opened = await this.openGatewayCheckout(booking, session);
+      this.loading.set(false);
+      if (!opened) {
+        await this.navigateToConfirmation(booking, session, 'pending');
+      }
+      return;
+    }
+
+    this.loading.set(false);
+    await this.navigateToConfirmation(booking, null, null);
+  }
+
+  private async openGatewayCheckout(booking: Booking, session: CustomerPaymentSession) {
+    const checkout = session.checkoutOptions;
+    if (!checkout || !(await this.loadRazorpayScript()) || !window.Razorpay) {
+      return false;
+    }
+
+    const widget = new window.Razorpay({
+      key: checkout.key,
+      amount: checkout.amountInSubUnits ?? session.amountInSubUnits,
+      currency: checkout.currencyCode ?? session.currencyCode,
+      name: checkout.name,
+      description: checkout.description,
+      order_id: checkout.orderId,
+      prefill: checkout.prefill,
+      handler: () => {
+        void this.navigateToConfirmation(booking, session, 'verifying');
+      },
+      modal: {
+        ondismiss: () => {
+          void this.navigateToConfirmation(booking, session, 'pending');
+        },
+      },
+    });
+    widget.on?.('payment.failed', () => {
+      void this.navigateToConfirmation(booking, session, 'failed');
+    });
+    widget.open();
+    return true;
+  }
+
+  private navigateToConfirmation(booking: Booking, session: CustomerPaymentSession | null, payment?: string | null) {
+    const queryParams = session
+      ? { paymentSessionId: session.paymentSessionId, payment: payment ?? 'verifying' }
+      : undefined;
+    return queryParams
+      ? this.router.navigate(['/bookings/confirmation', booking.bookingId], { queryParams })
+      : this.router.navigate(['/bookings/confirmation', booking.bookingId]);
+  }
+
+  private loadRazorpayScript() {
+    if (window.Razorpay) return Promise.resolve(true);
+
+    const existing = document.querySelector<HTMLScriptElement>('script[data-razorpay-checkout="true"]');
+    if (existing) {
+      return new Promise<boolean>(resolve => {
+        existing.addEventListener('load', () => resolve(true), { once: true });
+        existing.addEventListener('error', () => resolve(false), { once: true });
+      });
+    }
+
+    return new Promise<boolean>(resolve => {
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.async = true;
+      script.dataset['razorpayCheckout'] = 'true';
+      script.addEventListener('load', () => resolve(true), { once: true });
+      script.addEventListener('error', () => resolve(false), { once: true });
+      document.head.appendChild(script);
+    });
+  }
+}
+
+interface RazorpayWidget {
+  open(): void;
+  on?(eventName: 'payment.failed', handler: () => void): void;
+}
+
+interface RazorpayOptions {
+  key: string;
+  amount: number;
+  currency: string;
+  name: string;
+  description: string;
+  order_id: string;
+  prefill: {
+    name?: string | null;
+    email?: string | null;
+    contact?: string | null;
+  };
+  handler: () => void;
+  modal: {
+    ondismiss: () => void;
+  };
+}
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: RazorpayOptions) => RazorpayWidget;
   }
 }

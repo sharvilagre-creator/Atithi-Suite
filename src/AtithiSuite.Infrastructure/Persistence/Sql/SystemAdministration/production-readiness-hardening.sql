@@ -554,6 +554,7 @@ GO
 MERGE dbo.BackgroundJobDefinitions AS target
 USING (VALUES
     ('BookingHoldExpiryJob', 'Booking Hold Expiry'),
+    ('RoomBlockExpiryJob', 'Room Block Expiry'),
     ('NotificationDispatchJob', 'Notification Dispatch'),
     ('NotificationRetryJob', 'Notification Retry'),
     ('CheckInReminderJob', 'Check-in Reminder'),

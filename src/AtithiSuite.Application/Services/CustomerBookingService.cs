@@ -1,6 +1,7 @@
 using AtithiSuite.Application.DTOs.Availability;
 using AtithiSuite.Application.DTOs.Booking;
 using AtithiSuite.Application.DTOs.Customer;
+using AtithiSuite.Application.DTOs.Payments;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.Extensions.Logging;
 
@@ -21,6 +22,8 @@ public interface ICustomerBookingService
     Task<CustomerBookingDetailDto> CancelAsync(Guid bookingId, CustomerCancelBookingRequest request, Guid actorUserId, CancellationToken cancellationToken = default);
     Task<CustomerPaymentSessionDto> InitiatePaymentAsync(Guid bookingId, CustomerPaymentInitiateRequest request, Guid actorUserId, CancellationToken cancellationToken = default);
     Task<CustomerPaymentSessionDto> ConfirmPaymentAsync(Guid bookingId, CustomerPaymentConfirmRequest request, Guid actorUserId, CancellationToken cancellationToken = default);
+    Task<CustomerPaymentSessionDto> GetPaymentSessionAsync(Guid paymentSessionId, Guid actorUserId, CancellationToken cancellationToken = default);
+    Task<BookingPaymentStatusDto> GetPaymentStatusAsync(Guid bookingId, Guid actorUserId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<CustomerPaymentHistoryDto>> GetPaymentHistoryAsync(Guid bookingId, Guid actorUserId, CancellationToken cancellationToken = default);
 }
 
@@ -65,6 +68,7 @@ public sealed class CustomerBookingService : ICustomerBookingService
     private readonly INewReservationService _reservationService;
     private readonly IBookingLifecycleService _lifecycleService;
     private readonly INotificationEventPublisher _notificationPublisher;
+    private readonly IPaymentGatewayApplicationService _paymentGatewayService;
     private readonly ILogger<CustomerBookingService> _logger;
 
     public CustomerBookingService(
@@ -75,6 +79,7 @@ public sealed class CustomerBookingService : ICustomerBookingService
         INewReservationService reservationService,
         IBookingLifecycleService lifecycleService,
         INotificationEventPublisher notificationPublisher,
+        IPaymentGatewayApplicationService paymentGatewayService,
         ILogger<CustomerBookingService> logger)
     {
         _repository = repository;
@@ -84,6 +89,7 @@ public sealed class CustomerBookingService : ICustomerBookingService
         _reservationService = reservationService;
         _lifecycleService = lifecycleService;
         _notificationPublisher = notificationPublisher;
+        _paymentGatewayService = paymentGatewayService;
         _logger = logger;
     }
 
@@ -255,9 +261,27 @@ public sealed class CustomerBookingService : ICustomerBookingService
         try
         {
             var created = await _reservationService.CreateAsync(reservation, actorUserId, cancellationToken);
-            await PublishBookingNotificationAsync(created, request, publicHotel.HotelName, cancellationToken);
+            var response = MapCreated(created, publicHotel.HotelName, room.RoomTypeName);
+            if (paymentOption.Equals("PayNow", StringComparison.OrdinalIgnoreCase))
+            {
+                response.PaymentSession = MapPaymentSession(await _paymentGatewayService.CreatePaymentSessionForBookingAsync(
+                    MapCreatedBooking(created, publicHotel.HotelName, room.RoomTypeName, request),
+                    new CreateCustomerPaymentSessionRequest
+                    {
+                        PaymentPurpose = "BookingPayment",
+                        ProviderCode = Normalize(request.GatewayProviderCode),
+                        IdempotencyKey = Normalize(request.IdempotencyKey)
+                    },
+                    actorUserId,
+                    cancellationToken));
+            }
+            else
+            {
+                await PublishBookingNotificationAsync(created, request, publicHotel.HotelName, cancellationToken);
+            }
+
             _logger.LogInformation("Customer booking {BookingId} created by user {UserId}", created.BookingId, actorUserId);
-            return MapCreated(created, publicHotel.HotelName, room.RoomTypeName);
+            return response;
         }
         catch (NewReservationValidationException ex)
         {
@@ -395,17 +419,16 @@ public sealed class CustomerBookingService : ICustomerBookingService
             throw new CustomerApiConflictException("This booking has no payment balance due.");
         }
 
-        var session = await _repository.CreatePaymentSessionAsync(new CustomerPaymentSessionCommand
+        var session = await _paymentGatewayService.CreatePaymentSessionForBookingAsync(booking, new CreateCustomerPaymentSessionRequest
         {
-            BookingId = bookingId,
-            ActorUserId = actorUserId,
-            AmountDue = booking.BalanceAmount,
-            CurrencyCode = booking.CurrencyCode,
+            PaymentPurpose = Normalize(request.PaymentPurpose) ?? "BookingPayment",
+            ProviderCode = Normalize(request.GatewayProviderCode),
             ReturnUrl = Normalize(request.ReturnUrl),
-            CancelUrl = Normalize(request.CancelUrl)
-        }, cancellationToken);
+            CancelUrl = Normalize(request.CancelUrl),
+            IdempotencyKey = Normalize(request.IdempotencyKey)
+        }, actorUserId, cancellationToken);
 
-        return Map(session);
+        return MapPaymentSession(session);
     }
 
     public async Task<CustomerPaymentSessionDto> ConfirmPaymentAsync(Guid bookingId, CustomerPaymentConfirmRequest request, Guid actorUserId, CancellationToken cancellationToken = default)
@@ -414,6 +437,10 @@ public sealed class CustomerBookingService : ICustomerBookingService
         if (string.IsNullOrWhiteSpace(request.PaymentSessionId))
         {
             throw Validation("paymentSessionId", "Payment session id is required.");
+        }
+        if (!Guid.TryParse(request.PaymentSessionId, out var paymentSessionId))
+        {
+            throw Validation("paymentSessionId", "Payment session id is invalid.");
         }
 
         await _notificationPublisher.PublishAsync(new NotificationEventPayload
@@ -427,14 +454,16 @@ public sealed class CustomerBookingService : ICustomerBookingService
             Body = "Your payment is being verified."
         }, cancellationToken);
 
-        return new CustomerPaymentSessionDto
-        {
-            BookingId = bookingId,
-            PaymentSessionId = request.PaymentSessionId,
-            ProviderName = "ConfiguredGateway",
-            Status = "PendingReconciliation",
-            ExpiresOnUtc = DateTime.UtcNow.AddMinutes(15)
-        };
+        return MapPaymentSession(await _paymentGatewayService.GetPaymentSessionAsync(paymentSessionId, actorUserId, OwnsBookingAsync, cancellationToken));
+    }
+
+    public async Task<CustomerPaymentSessionDto> GetPaymentSessionAsync(Guid paymentSessionId, Guid actorUserId, CancellationToken cancellationToken = default) =>
+        MapPaymentSession(await _paymentGatewayService.GetPaymentSessionAsync(paymentSessionId, actorUserId, OwnsBookingAsync, cancellationToken));
+
+    public async Task<BookingPaymentStatusDto> GetPaymentStatusAsync(Guid bookingId, Guid actorUserId, CancellationToken cancellationToken = default)
+    {
+        var booking = await EnsureOwnedAsync(bookingId, actorUserId, cancellationToken);
+        return await _paymentGatewayService.GetBookingPaymentStatusAsync(booking, cancellationToken);
     }
 
     public async Task<IReadOnlyList<CustomerPaymentHistoryDto>> GetPaymentHistoryAsync(Guid bookingId, Guid actorUserId, CancellationToken cancellationToken = default)
@@ -450,6 +479,12 @@ public sealed class CustomerBookingService : ICustomerBookingService
         var scope = await _scopeService.ResolveAsync(actorUserId, cancellationToken);
         var booking = await _repository.GetOwnedBookingAsync(bookingId, scope, cancellationToken);
         return booking ?? throw new CustomerApiNotFoundException("Booking was not found.");
+    }
+
+    private async Task<bool> OwnsBookingAsync(Guid bookingId, Guid actorUserId, CancellationToken cancellationToken)
+    {
+        var scope = await _scopeService.ResolveAsync(actorUserId, cancellationToken);
+        return await _repository.GetOwnedBookingAsync(bookingId, scope, cancellationToken) is not null;
     }
 
     private async Task<CustomerBookingDetailDto> HydrateBookingAsync(CustomerOwnedBookingRecord booking, CancellationToken cancellationToken)
@@ -495,6 +530,10 @@ public sealed class CustomerBookingService : ICustomerBookingService
         if (request.Infants < 0) errors["infants"] = ["Infants cannot be negative."];
         if (string.IsNullOrWhiteSpace(request.Guest.FirstName)) errors["guest.firstName"] = ["Guest first name is required."];
         if (string.IsNullOrWhiteSpace(request.Guest.MobileNumber)) errors["guest.mobileNumber"] = ["Guest mobile number is required."];
+        if (request.PaymentOption.Equals("PayNow", StringComparison.OrdinalIgnoreCase) && !request.TermsAccepted)
+        {
+            errors["termsAccepted"] = ["Terms must be accepted before online payment."];
+        }
 
         if (request.AdditionalData is not null)
         {
@@ -550,6 +589,8 @@ public sealed class CustomerBookingService : ICustomerBookingService
             RoomLineNumber = 1
         }));
 
+        var payNow = paymentOption.Equals("PayNow", StringComparison.OrdinalIgnoreCase);
+
         return new NewReservationRequest
         {
             HotelId = request.HotelId,
@@ -572,8 +613,9 @@ public sealed class CustomerBookingService : ICustomerBookingService
             CancellationPolicyId = quote.CancellationPolicy?.PolicyId,
             NoShowPolicyId = quote.NoShowPolicy?.PolicyId,
             PaymentOption = paymentOption,
-            BookingAction = "ConfirmBooking",
-            ConfirmBooking = true,
+            BookingAction = payNow ? "HoldBooking" : "ConfirmBooking",
+            ConfirmBooking = !payNow,
+            HoldExpiresOnUtc = payNow ? DateTime.UtcNow.AddMinutes(15) : null,
             SendEmail = request.SendEmail,
             SendSms = request.SendSms,
             SendWhatsApp = request.SendWhatsApp,
@@ -857,6 +899,61 @@ public sealed class CustomerBookingService : ICustomerBookingService
         ],
         Actions = BuildActions(response.BookingStatus, response.BalanceAmount),
         Message = response.Message
+    };
+
+    private static CustomerOwnedBookingRecord MapCreatedBooking(NewReservationResponse response, string hotelName, string roomTypeName, CustomerBookingCreateRequest request) => new()
+    {
+        BookingId = response.BookingId,
+        BookingNumber = response.BookingNumber,
+        HotelId = response.HotelId,
+        HotelName = hotelName,
+        CustomerId = response.CustomerId,
+        PrimaryGuestId = response.PrimaryGuestId,
+        RoomTypeId = response.RoomLines.FirstOrDefault()?.RoomTypeId,
+        RoomTypeName = roomTypeName,
+        CheckInDate = response.CheckInDate,
+        CheckoutDate = response.CheckoutDate,
+        Nights = response.Nights,
+        Rooms = response.RoomLines.Sum(x => x.Rooms == 0 ? x.NumberOfRooms : x.Rooms),
+        Guests = response.Guests.Count,
+        BookingStatus = response.BookingStatus,
+        PaymentStatus = response.PaymentStatus,
+        CurrencyCode = response.CurrencyCode,
+        GrandTotalAmount = response.GrandTotalAmount,
+        PaidAmount = response.PaidAmount,
+        BalanceAmount = response.BalanceAmount,
+        RefundDueAmount = response.RefundDueAmount,
+        GuestName = $"{request.Guest.FirstName} {request.Guest.LastName}".Trim(),
+        GuestEmail = Normalize(request.Guest.Email),
+        GuestMobileNumber = request.Guest.MobileNumber
+    };
+
+    private static CustomerPaymentSessionDto MapPaymentSession(PaymentSessionDto session) => new()
+    {
+        PaymentSessionId = session.PaymentSessionId.ToString(),
+        BookingId = session.BookingId,
+        BookingNumber = session.BookingNumber,
+        Provider = session.ProviderCode,
+        ProviderName = session.ProviderName,
+        GatewayOrderId = session.GatewayOrderId,
+        AmountDue = session.Amount,
+        AmountInSubUnits = session.AmountInSubUnits,
+        CurrencyCode = session.CurrencyCode,
+        Status = session.PaymentSessionStatus,
+        ExpiresOnUtc = session.ExpiresOnUtc ?? DateTime.UtcNow,
+        CheckoutOptions = session.CheckoutOptions is null ? null : new CustomerPaymentCheckoutOptionsDto
+        {
+            Key = session.CheckoutOptions.Key,
+            OrderId = session.CheckoutOptions.OrderId,
+            Name = session.CheckoutOptions.Name,
+            Description = session.CheckoutOptions.Description,
+            Prefill = new CustomerPaymentCheckoutPrefillDto
+            {
+                Name = session.CheckoutOptions.Prefill.Name,
+                Email = session.CheckoutOptions.Prefill.Email,
+                Contact = session.CheckoutOptions.Prefill.Contact
+            }
+        }
     };
 
     private static CustomerBookingSummaryDto MapSummary(CustomerOwnedBookingRecord booking) => new()

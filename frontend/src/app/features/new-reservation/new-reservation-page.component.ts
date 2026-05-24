@@ -1907,7 +1907,71 @@ export class NewReservationPageComponent implements OnInit {
       this.request.hotelId = this.route.snapshot.queryParamMap.get('hotelId') || '';
     }
 
+    this.applyRackQueryPrefill();
     this.loadLookups(this.request.hotelId || undefined);
+  }
+
+  private applyRackQueryPrefill(): void {
+    const params = this.route.snapshot.queryParamMap;
+    const hotelId = params.get('hotelId');
+    const roomTypeId = params.get('roomTypeId');
+    const ratePlanId = params.get('ratePlanId');
+    const roomId = params.get('roomId');
+    const checkInDate = params.get('checkInDate');
+    const checkoutDate = params.get('checkoutDate');
+    const adults = Number(params.get('adults') || 0);
+    const children = Number(params.get('children') || 0);
+    const guestName = params.get('guestName');
+    const mobileNumber = params.get('mobileNumber');
+    const email = params.get('email');
+    const notes = params.get('notes');
+    const availabilityOptionId = params.get('availabilityOptionId');
+
+    if (hotelId) this.request.hotelId = hotelId;
+    if (roomTypeId) this.request.roomTypeId = roomTypeId;
+    if (ratePlanId) this.request.ratePlanId = ratePlanId;
+    if (roomId) this.request.assignedRoomId = roomId;
+    if (checkInDate) this.request.checkInDate = checkInDate;
+    if (checkoutDate) this.request.checkoutDate = checkoutDate;
+    if (adults > 0) this.request.adults = adults;
+    if (children >= 0) this.request.children = children;
+    if (availabilityOptionId) this.request.availabilityOptionId = availabilityOptionId;
+    if (notes) {
+      this.request.specialRequest = notes;
+      this.request.specialRequests = notes;
+    }
+
+    if (roomTypeId || ratePlanId) {
+      this.roomDraft = {
+        ...this.emptyRoomLine(),
+        roomTypeId: roomTypeId || this.request.roomTypeId,
+        ratePlanId: ratePlanId || this.request.ratePlanId,
+        numberOfRooms: 1,
+        adults: Number(this.request.adults || 1),
+        children: Number(this.request.children || 0),
+      };
+      this.request.roomLines = [{ ...this.roomDraft }];
+      this.request.rooms = 1;
+      this.request.totalRooms = 1;
+    }
+
+    if (guestName || mobileNumber || email) {
+      const [firstName, ...lastName] = (guestName || '').trim().split(/\s+/);
+      this.request.customer.firstName = firstName || this.request.customer.firstName;
+      this.request.customer.lastName = lastName.join(' ') || this.request.customer.lastName;
+      this.request.customer.mobileNumber = mobileNumber || this.request.customer.mobileNumber;
+      this.request.customer.phone = mobileNumber || this.request.customer.phone;
+      this.request.customer.email = email || this.request.customer.email;
+      this.request.guests[0] = this.withGuestDefaults({
+        ...(this.request.guests[0] ?? {}),
+        firstName: firstName || this.request.guests[0]?.firstName || '',
+        lastName: lastName.join(' ') || this.request.guests[0]?.lastName || null,
+        mobileNumber: mobileNumber || this.request.guests[0]?.mobileNumber || null,
+        email: email || this.request.guests[0]?.email || null,
+        isPrimary: true,
+        isPrimaryGuest: true,
+      });
+    }
   }
 
   goToStep(index: number): void {

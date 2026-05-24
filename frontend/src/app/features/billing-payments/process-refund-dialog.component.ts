@@ -5,6 +5,7 @@ import type { PaymentMode, ProcessRefundResponse, RefundDueBooking } from '../..
 import { BookingPaymentService } from '../../core/services/booking-payment.service';
 import type { PaymentMethodMaster } from '../../core/models/billing-promotions.model';
 import { BillingPromotionsService } from '../../core/services/billing-promotions.service';
+import { PaymentGatewayService } from '../../core/services/payment-gateway.service';
 import { TranslationService } from '../../core/services/translation.service';
 
 @Component({
@@ -51,6 +52,7 @@ import { TranslationService } from '../../core/services/translation.service';
 })
 export class ProcessRefundDialogComponent implements OnInit, OnChanges {
   private readonly api = inject(BookingPaymentService);
+  private readonly gatewayApi = inject(PaymentGatewayService);
   private readonly billingApi = inject(BillingPromotionsService);
   private readonly translations = inject(TranslationService);
 
@@ -67,7 +69,7 @@ export class ProcessRefundDialogComponent implements OnInit, OnChanges {
   errorMessage = '';
 
   get requiresReference() {
-    return ['Card', 'UPI', 'BankTransfer', 'PaymentGateway'].includes(this.paymentMode);
+    return ['Card', 'UPI', 'BankTransfer'].includes(this.paymentMode);
   }
 
   ngOnInit() {
@@ -115,6 +117,26 @@ export class ProcessRefundDialogComponent implements OnInit, OnChanges {
     }
     if (!this.remarks.trim()) {
       this.errorMessage = this.t('billingPayments.processRefund.reasonRequired', 'Refund reason is required.');
+      return;
+    }
+
+    if (this.paymentMode === 'PaymentGateway') {
+      this.gatewayApi.createRefund(this.booking.bookingId, {
+        refundAmount: this.refundAmount,
+        currencyCode: 'INR',
+        refundReason: this.remarks.trim(),
+        idempotencyKey: `refund-${this.booking.bookingId}-${Date.now()}`,
+      }).subscribe({
+        next: result => this.completed.emit({
+          paymentId: result.data.bookingPaymentId ?? result.data.paymentGatewayRefundId,
+          refundReceiptNumber: result.data.refundReceiptNumber ?? result.data.gatewayRefundId ?? '',
+          bookingNumber: result.data.bookingNumber,
+          refundDueAmount: result.data.refundDueAmount,
+          paymentStatus: result.data.paymentStatus,
+          rowVersion: this.booking?.rowVersion ?? '',
+        }),
+        error: error => this.errorMessage = apiMessage(error, this.t('billingPayments.processRefund.error', 'Unable to process refund.')),
+      });
       return;
     }
 

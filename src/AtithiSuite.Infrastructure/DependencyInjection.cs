@@ -5,6 +5,7 @@ using AtithiSuite.Infrastructure.BackgroundJobs;
 using AtithiSuite.Infrastructure.Data;
 using AtithiSuite.Infrastructure.Notifications;
 using AtithiSuite.Infrastructure.Persistence;
+using AtithiSuite.Infrastructure.Payments;
 using AtithiSuite.Infrastructure.Repositories;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -78,6 +79,13 @@ public static class DependencyInjection
             options.ProcessingTimeoutMinutes = ReadInt(config["Notifications:ProcessingTimeoutMinutes"], 10);
         });
         services.AddHostedService<NotificationDispatchWorker>();
+        services.Configure<RoomBlockExpiryJobOptions>(options =>
+        {
+            options.Enabled = ReadBool(config["RoomBlocks:ExpiryEnabled"], true);
+            options.PollIntervalMinutes = ReadInt(config["RoomBlocks:ExpiryIntervalMinutes"], 60);
+            options.TimeZoneId = config["RoomBlocks:ExpiryTimeZoneId"] ?? "India Standard Time";
+        });
+        services.AddHostedService<RoomBlockExpiryWorker>();
         services.AddScoped<INewReservationRepository, NewReservationRepository>();
         services.AddScoped<IWalkInBookingRepository, WalkInBookingRepository>();
         services.AddScoped<ICheckInRepository, CheckInRepository>();
@@ -94,6 +102,9 @@ public static class DependencyInjection
         services.AddScoped<IProductionReadinessRepository, ProductionReadinessRepository>();
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
         services.AddScoped<IBackgroundJobRepository, BackgroundJobRepository>();
+        services.AddScoped<IPaymentGatewayRepository, PaymentGatewayRepository>();
+        services.AddScoped<RazorpayPaymentGatewayService>();
+        services.AddScoped<IPaymentGatewayFactory, PaymentGatewayFactory>();
         services.AddProductionReadinessBackgroundJobs();
 
         return services;

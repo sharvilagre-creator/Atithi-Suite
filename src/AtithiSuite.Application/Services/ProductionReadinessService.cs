@@ -165,7 +165,7 @@ public sealed class ProductionReadinessService : IProductionReadinessService
 
         if (!query.HotelId.HasValue || query.HotelId.Value == Guid.Empty)
         {
-            throw new ProductionReadinessValidationException("Hotel id is required.", Error("hotelId", "Hotel id is required."));
+            return Empty<FailedPaymentDto>(query);
         }
           
         var page = NormalizePage(query.Page);

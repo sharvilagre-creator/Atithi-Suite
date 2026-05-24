@@ -1,3 +1,4 @@
+using AtithiSuite.Application.Services;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -31,9 +32,30 @@ public abstract class ProductionReadinessBackgroundJob : IProductionReadinessBac
     }
 }
 
-public sealed class BookingHoldExpiryJob : ProductionReadinessBackgroundJob
+public sealed class BookingHoldExpiryJob : IProductionReadinessBackgroundJob
 {
-    public BookingHoldExpiryJob(IBackgroundJobRepository backgroundJobs, ILogger<BookingHoldExpiryJob> logger) : base(nameof(BookingHoldExpiryJob), backgroundJobs, logger) { }
+    private readonly IBackgroundJobRepository _backgroundJobs;
+    private readonly IPaymentGatewayApplicationService _paymentGatewayService;
+    private readonly ILogger<BookingHoldExpiryJob> _logger;
+
+    public BookingHoldExpiryJob(
+        IBackgroundJobRepository backgroundJobs,
+        IPaymentGatewayApplicationService paymentGatewayService,
+        ILogger<BookingHoldExpiryJob> logger)
+    {
+        _backgroundJobs = backgroundJobs;
+        _paymentGatewayService = paymentGatewayService;
+        _logger = logger;
+    }
+
+    public string JobName => "BookingPaymentHoldExpiryJob";
+
+    public async Task ExecuteAsync(CancellationToken cancellationToken = default)
+    {
+        var expired = await _paymentGatewayService.ExpireHoldsAsync(DateTime.UtcNow, Guid.Empty, cancellationToken);
+        await _backgroundJobs.UpdateHeartbeatAsync(JobName, "Healthy", $"Expired {expired} unpaid booking payment holds.", cancellationToken);
+        _logger.LogInformation("Booking hold expiry job expired {ExpiredCount} unpaid holds", expired);
+    }
 }
 
 public sealed class NotificationRetryJob : ProductionReadinessBackgroundJob
@@ -86,6 +108,8 @@ public static class ProductionReadinessJobRegistration
     public static IServiceCollection AddProductionReadinessBackgroundJobs(this IServiceCollection services)
     {
         services.AddScoped<IProductionReadinessBackgroundJob, BookingHoldExpiryJob>();
+        services.AddScoped<RoomBlockExpiryJob>();
+        services.AddScoped<IProductionReadinessBackgroundJob>(sp => sp.GetRequiredService<RoomBlockExpiryJob>());
         services.AddScoped<IProductionReadinessBackgroundJob, NotificationRetryJob>();
         services.AddScoped<IProductionReadinessBackgroundJob, CheckInReminderJob>();
         services.AddScoped<IProductionReadinessBackgroundJob, CheckoutReminderJob>();

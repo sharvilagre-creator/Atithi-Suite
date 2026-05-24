@@ -44,11 +44,17 @@ export class FailedPaymentsPageComponent implements OnInit {
   errorMessage = '';
 
   ngOnInit() {
-    this.load();
+    this.errorMessage = 'Enter a hotel ID to view failed payments.';
   }
 
   load() {
     this.errorMessage = '';
+    if (!this.hotelId.trim()) {
+      this.items = [];
+      this.errorMessage = 'Enter a hotel ID to view failed payments.';
+      return;
+    }
+
     this.api.listFailedPayments({ hotelId: this.hotelId || undefined, page: 1, pageSize: 25 }).subscribe({
       next: result => this.items = result.items,
       error: error => this.errorMessage = this.api.standardErrorMessage(error, 'Failed payments require a hotel filter.'),

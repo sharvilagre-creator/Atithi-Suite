@@ -5,10 +5,32 @@ public static class ProductionPermissions
     public const string BookingView = "booking.view";
     public const string BookingCreate = "booking.create";
     public const string BookingEdit = "booking.edit";
+    public const string BookingModifyStay = "booking.modify-stay";
+    public const string BookingModifyRoomType = "booking.modify-room-type";
     public const string BookingCancel = "booking.cancel";
     public const string BookingNoShow = "booking.no-show";
+    public const string PlannerView = "planner.view";
+    public const string PlannerDragMove = "planner.drag-move";
+    public const string PlannerResizeBooking = "planner.resize-booking";
+    public const string PlannerDirectCreateBooking = "planner.direct-create-booking";
+    public const string PlannerDirectBlockRoom = "planner.direct-block-room";
+    public const string PlannerDirectMaintenance = "planner.direct-maintenance";
+    public const string PlannerSplitRoom = "planner.split-room";
+    public const string PlannerMergeRoom = "planner.merge-room";
+    public const string PlannerOverrideConflict = "planner.override-conflict";
+    public const string RoomAssignmentChange = "room.assignment.change";
+    public const string RoomMove = "room.move";
+    public const string RoomBlockCreate = "room.block.create";
     public const string PaymentCollect = "payment.collect";
     public const string PaymentRefund = "payment.refund";
+    public const string PaymentGatewaySettingsView = "payment-gateway.settings.view";
+    public const string PaymentGatewaySettingsManage = "payment-gateway.settings.manage";
+    public const string PaymentGatewaySessionView = "payment-gateway.session.view";
+    public const string PaymentGatewaySessionReconcile = "payment-gateway.session.reconcile";
+    public const string PaymentGatewayEventView = "payment-gateway.event.view";
+    public const string PaymentGatewayEventRetry = "payment-gateway.event.retry";
+    public const string PaymentGatewayRefundCreate = "payment-gateway.refund.create";
+    public const string PaymentGatewayRefundView = "payment-gateway.refund.view";
     public const string CheckInPerform = "checkin.perform";
     public const string CheckoutPerform = "checkout.perform";
     public const string FolioPostCharge = "folio.post-charge";
@@ -31,4 +53,3 @@ public static class ProductionRatePolicies
     public const string Upload = "UploadPolicy";
     public const string Webhook = "WebhookPolicy";
 }
-

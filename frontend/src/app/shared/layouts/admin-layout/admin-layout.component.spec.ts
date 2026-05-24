@@ -61,6 +61,7 @@ const OPERATION_ITEM_LABELS = [
   'Booking Quote / Price Calculation',
   'New Reservation',
   'Walk-in Booking',
+  'Booking Planner',
   'Booking List',
   'Cancelled Bookings',
   'No-show Bookings',
@@ -79,6 +80,9 @@ const OPERATION_ITEM_LABELS = [
   'Folio Adjustments',
   'Payment History',
   'Refund Due',
+  'Online Payment Sessions',
+  'Payment Gateway Events',
+  'Payment Gateway Settings',
   'Housekeeping Dashboard',
   'Room Cleaning Tasks',
   'Room Status Board',
@@ -278,6 +282,8 @@ describe('AdminLayoutComponent', () => {
               accessToken: 'token',
             }),
             hasAnyPermission: () => true,
+            isAuthenticated: () => false,
+            isCustomer: () => false,
             logout: () => of(null),
           },
         },
@@ -349,15 +355,17 @@ describe('AdminLayoutComponent', () => {
           hotels: [],
           menus: frontDeskMenusFixture(),
           accessToken: 'token',
-        }),
-        hasAnyPermission: (permissions: string | readonly string[]) => {
-          const values = Array.isArray(permissions) ? permissions : [permissions];
-          const granted = ['booking.view', 'checkin.view', 'checkout.view', 'payment.view', 'room.view'];
-          return values.some(permission => granted.includes(permission));
+          }),
+          hasAnyPermission: (permissions: string | readonly string[]) => {
+            const values = Array.isArray(permissions) ? permissions : [permissions];
+            const granted = ['booking.view', 'checkin.view', 'checkout.view', 'payment.view', 'room.view'];
+            return values.some(permission => granted.includes(permission));
+          },
+          isAuthenticated: () => false,
+          isCustomer: () => false,
+          logout: () => of(null),
         },
-        logout: () => of(null),
-      },
-    });
+      });
 
     const fixture = TestBed.createComponent(AdminLayoutComponent);
     fixture.detectChanges();
@@ -530,11 +538,11 @@ describe('AdminLayoutComponent', () => {
     expect(themeMaster.getAttribute('data-access-scope')).toBe('menu.settings.theme-master');
   });
 
-  it('loads the current theme when the Admin shell initializes', () => {
+  it('does not eagerly load theme data when the Admin shell initializes', () => {
     const fixture = TestBed.createComponent(AdminLayoutComponent);
     fixture.detectChanges();
 
-    expect(themeMasterService.getCurrentTheme).toHaveBeenCalled();
+    expect(themeMasterService.getCurrentTheme).not.toHaveBeenCalled();
   });
 
   it('toggles Masters / Setup and nested groups open and closed', () => {

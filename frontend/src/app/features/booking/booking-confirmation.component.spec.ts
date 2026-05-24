@@ -1,7 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { Observable, of } from 'rxjs';
+import type { BookingPaymentStatus } from '../../core/models/customer-api.model';
 import type { Booking } from '../../core/models/customer-hotel.model';
+import { CustomerBookingApiService } from '../../core/services/customer-booking-api.service';
 import { LuxuryHotelService } from '../../core/services/luxury-hotel.service';
 import { BookingConfirmationComponent } from './booking-confirmation.component';
 
@@ -22,6 +24,33 @@ describe('BookingConfirmationComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Booking not found');
   });
 
+  it('shows backend verification while polling payment status', async () => {
+    const pending = {
+      ...booking(),
+      status: 'PendingPayment' as const,
+      bookingStatus: 'PendingPayment',
+      paymentStatus: 'Pending',
+    };
+    const customerApi = {
+      getPaymentStatus: vi.fn(() => of({
+        bookingId: pending.bookingId,
+        bookingStatus: 'Confirmed',
+        paymentStatus: 'Paid',
+        paymentSessionId: 'session-1',
+        paymentSessionStatus: 'Paid',
+      })),
+    };
+
+    const { fixture } = await setup(pending, { paymentSessionId: 'session-1', payment: 'verifying' }, customerApi);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent as string;
+    expect(customerApi.getPaymentStatus).toHaveBeenCalledWith('SDA-100001');
+    expect(text).toContain('Backend payment status:');
+    expect(text).toContain('Paid');
+  });
+
   it('prints the page when downloading an invoice', async () => {
     const { fixture } = await setup(booking());
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
@@ -33,14 +62,29 @@ describe('BookingConfirmationComponent', () => {
   });
 });
 
-async function setup(response: Booking | null): Promise<{ fixture: ComponentFixture<BookingConfirmationComponent> }> {
+async function setup(
+  response: Booking | null,
+  queryParams: Record<string, string> = {},
+  customerApi: { getPaymentStatus: (bookingId: string) => Observable<BookingPaymentStatus> } = {
+    getPaymentStatus: vi.fn(() => of({ bookingId: '', bookingStatus: 'PendingPayment', paymentStatus: 'Pending' })),
+  }
+): Promise<{ fixture: ComponentFixture<BookingConfirmationComponent> }> {
   TestBed.resetTestingModule();
   await TestBed.configureTestingModule({
     imports: [BookingConfirmationComponent],
     providers: [
       provideRouter([]),
-      { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ bookingId: 'SDA-100001' }) } } },
+      {
+        provide: ActivatedRoute,
+        useValue: {
+          snapshot: {
+            paramMap: convertToParamMap({ bookingId: 'SDA-100001' }),
+            queryParamMap: convertToParamMap(queryParams),
+          },
+        },
+      },
       { provide: LuxuryHotelService, useValue: { getBooking: vi.fn(() => of(response)) } },
+      { provide: CustomerBookingApiService, useValue: customerApi },
     ],
   }).compileComponents();
 

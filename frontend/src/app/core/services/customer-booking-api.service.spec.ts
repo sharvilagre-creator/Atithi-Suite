@@ -68,7 +68,28 @@ describe('CustomerBookingApiService', () => {
     }).subscribe();
     const create = http.expectOne('/api/v1/customer/bookings');
     expect(create.request.method).toBe('POST');
+    expect(create.request.body.termsAccepted).toBe(false);
     create.flush({});
+
+    service.createOnlineBooking({
+      hotelId: 'hotel-1',
+      roomTypeId: 'room-1',
+      ratePlanId: 'rate-1',
+      checkInDate: '2026-06-01',
+      checkoutDate: '2026-06-04',
+      adults: 2,
+      rooms: 1,
+      paymentOption: 'PayNow',
+      gatewayProviderCode: ' RAZORPAY ',
+      idempotencyKey: ' idem-1 ',
+      guest: { firstName: ' Asha ', mobileNumber: '+919876543210' },
+    }).subscribe();
+    const online = http.expectOne('/api/v1/customer/bookings/online');
+    expect(online.request.method).toBe('POST');
+    expect(online.request.body.gatewayProviderCode).toBe('RAZORPAY');
+    expect(online.request.body.idempotencyKey).toBe('idem-1');
+    expect(online.request.body.termsAccepted).toBe(true);
+    online.flush({});
 
     service.getBooking('booking-1').subscribe();
     const detail = http.expectOne('/api/v1/customer/bookings/booking-1');
@@ -84,5 +105,20 @@ describe('CustomerBookingApiService', () => {
     const payment = http.expectOne('/api/v1/customer/bookings/booking-1/payments/initiate');
     expect(payment.request.method).toBe('POST');
     payment.flush({});
+
+    service.createPaymentSession('booking-1', { paymentPurpose: 'BookingPayment', gatewayProviderCode: 'RAZORPAY' }).subscribe();
+    const session = http.expectOne('/api/v1/customer/bookings/booking-1/payment-session');
+    expect(session.request.method).toBe('POST');
+    session.flush({});
+
+    service.getPaymentStatus('booking-1').subscribe();
+    const status = http.expectOne('/api/v1/customer/bookings/booking-1/payment-status');
+    expect(status.request.method).toBe('GET');
+    status.flush({});
+
+    service.getPaymentSession('session-1').subscribe();
+    const sessionLookup = http.expectOne('/api/v1/customer/payment-sessions/session-1');
+    expect(sessionLookup.request.method).toBe('GET');
+    sessionLookup.flush({});
   });
 });

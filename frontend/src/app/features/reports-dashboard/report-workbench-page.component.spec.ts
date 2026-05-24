@@ -3,7 +3,32 @@ import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { ReportsDashboardService } from '../../core/services/reports-dashboard.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { ReportWorkbenchPageComponent } from './report-workbench-page.component';
+
+class FakeTranslationService {
+  private readonly labels: Record<string, string> = {
+    'reports.summary.totalRecords': 'Total Records',
+    'reports.summary.totalAmount': 'Total Amount',
+    'reports.summary.totalPaid': 'Total Paid',
+    'reports.summary.totalBalance': 'Total Balance',
+  };
+
+  translate(key: string, params?: Record<string, string | number>) {
+    return this.interpolate(this.labels[key] ?? key, params);
+  }
+
+  translateOrDefault(key: string | undefined, fallback: string, params?: Record<string, string | number>) {
+    return this.interpolate(key ? this.labels[key] ?? fallback : fallback, params);
+  }
+
+  private interpolate(value: string, params?: Record<string, string | number>) {
+    return Object.entries(params ?? {}).reduce(
+      (message, [name, replacement]) => message.replaceAll(`{${name}}`, String(replacement)),
+      value
+    );
+  }
+}
 
 describe('ReportWorkbenchPageComponent', () => {
   let fixture: ComponentFixture<ReportWorkbenchPageComponent>;
@@ -21,6 +46,7 @@ describe('ReportWorkbenchPageComponent', () => {
         { provide: RateInventoryService, useValue: rateInventoryService() },
         { provide: ReportsDashboardService, useValue: api },
         { provide: Router, useValue: router },
+        { provide: TranslationService, useClass: FakeTranslationService },
       ],
     }).compileComponents();
 

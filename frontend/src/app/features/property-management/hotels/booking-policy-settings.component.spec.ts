@@ -2,8 +2,52 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Observable, of, throwError } from 'rxjs';
 import { HotelPropertyService } from '../../../core/services/hotel-property.service';
 import { HotelBookingPolicySettingsService } from '../../../core/services/hotel-booking-policy-settings.service';
+import { TranslationService } from '../../../core/services/translation.service';
 import { BookingPolicySettingsComponent } from './booking-policy-settings.component';
 import type { HotelBookingPolicySettingsRow } from '../../../core/models/hotel-booking-policy-settings.model';
+
+class FakeTranslationService {
+  private readonly labels: Record<string, string> = {
+    'common.actions': 'Actions',
+    'common.all': 'All',
+    'common.delete': 'Delete',
+    'common.edit': 'Edit',
+    'common.no': 'No',
+    'common.search': 'Search',
+    'common.status': 'Status',
+    'common.yes': 'Yes',
+    'hotelSettings.addBookingPolicy': 'Add Policy',
+    'hotelSettings.childrenAllowed': 'Children Allowed',
+    'hotelSettings.defaultCancellationPolicy': 'Default Cancellation Policy',
+    'hotelSettings.defaultNoShowPolicy': 'Default No-show Policy',
+    'hotelSettings.idProofAt.Both': 'Both',
+    'hotelSettings.idProofRequired': 'ID Proof Required',
+    'hotelSettings.idProofRequiredAt': 'ID Proof Required At',
+    'hotelSettings.minimumGuestAge': 'Minimum Guest Age',
+    'hotelSettings.noBookingPoliciesFound': 'No booking policy settings found',
+    'hotelSettings.petsAllowed': 'Pets Allowed',
+    'hotelSettings.smokingAllowed': 'Smoking Allowed',
+    'hotelSettings.unableToLoadBookingPolicies': 'Unable to load booking policy settings',
+    'master.hotelName': 'Hotel Name',
+    'master.value.active': 'Active',
+    'master.value.inactive': 'Inactive',
+  };
+
+  translate(key: string, params?: Record<string, string | number>) {
+    return this.interpolate(this.labels[key] ?? key, params);
+  }
+
+  translateOrDefault(key: string | undefined, fallback: string, params?: Record<string, string | number>) {
+    return this.interpolate(key ? this.labels[key] ?? fallback : fallback, params);
+  }
+
+  private interpolate(value: string, params?: Record<string, string | number>) {
+    return Object.entries(params ?? {}).reduce(
+      (message, [name, replacement]) => message.replaceAll(`{${name}}`, String(replacement)),
+      value
+    );
+  }
+}
 
 describe('BookingPolicySettingsComponent', () => {
   let fixture: ComponentFixture<BookingPolicySettingsComponent>;
@@ -66,6 +110,7 @@ describe('BookingPolicySettingsComponent', () => {
             listCancellationPolicies: () => of([{ id: '101', code: 'FLEX_24H', name: 'Flexible 24 Hours', status: 'Active' }]),
           },
         },
+        { provide: TranslationService, useClass: FakeTranslationService },
       ],
     }).compileComponents();
   });
@@ -115,7 +160,7 @@ describe('BookingPolicySettingsComponent', () => {
     add.click();
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('Add Hotel Booking Policy Settings');
+    expect(fixture.nativeElement.textContent).toContain('Add Policy');
     expect(fixture.componentInstance.dialogOpen()).toBe(true);
   });
 

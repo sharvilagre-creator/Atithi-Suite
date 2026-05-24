@@ -97,6 +97,7 @@ try
     builder.Services.AddScoped<IBackgroundJobAdminService, BackgroundJobAdminService>();
     builder.Services.AddScoped<ISystemHealthService, SystemHealthService>();
     builder.Services.AddScoped<IFileAssetService, FileAssetService>();
+    builder.Services.AddScoped<IPaymentGatewayApplicationService, PaymentGatewayApplicationService>();
     builder.Services.AddScoped<IPaymentWebhookSignatureValidator, PaymentWebhookSignatureValidator>();
 
     builder.Services.AddLocalization(options => options.ResourcesPath = "Resources");

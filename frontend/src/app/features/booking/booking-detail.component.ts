@@ -1,8 +1,10 @@
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import type { CustomerPaymentSession } from '../../core/models/customer-api.model';
 import { CustomerBookingMockService } from '../../core/services/customer-booking-mock.service';
 import type { CustomerBookingSummary } from '../../core/models/customer-booking.model';
+import { CustomerBookingApiService } from '../../core/services/customer-booking-api.service';
 import { InrCurrencyPipe } from '../../shared/pipes/inr-currency.pipe';
 
 @Component({
@@ -73,6 +75,34 @@ import { InrCurrencyPipe } from '../../shared/pipes/inr-currency.pipe';
                 </div>
               </div>
               <p class="mt-4 rounded-xl bg-slate-50 p-3 text-xs font-semibold text-slate-600">Paid by {{ booking()!.paymentMethod }}</p>
+              @if (isHoldExpired()) {
+                <div class="mt-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-semibold text-rose-800">
+                  This payment hold has expired. The room inventory was released, so please start a new booking.
+                </div>
+              } @else if (canRetryPayment()) {
+                <div class="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
+                  <p class="text-sm font-black text-amber-950">Payment is pending</p>
+                  @if (booking()!.holdExpiresOnUtc) {
+                    <p class="mt-1 text-xs font-semibold text-amber-800">
+                      Hold expires {{ booking()!.holdExpiresOnUtc | date:'dd MMM yyyy, h:mm a' }}.
+                    </p>
+                  }
+                  <button
+                    type="button"
+                    (click)="retryPayment()"
+                    [disabled]="retrying()"
+                    class="mt-4 w-full rounded-lg bg-teal-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-teal-800 disabled:cursor-wait disabled:opacity-60"
+                  >
+                    @if (retrying()) { Creating secure session... } @else { Retry payment }
+                  </button>
+                  @if (retryMessage()) {
+                    <p class="mt-3 text-xs font-semibold text-amber-800">{{ retryMessage() }}</p>
+                  }
+                  @if (retryError()) {
+                    <p class="mt-3 text-xs font-semibold text-rose-700">{{ retryError() }}</p>
+                  }
+                </div>
+              }
               @if (booking()!.status === 'Confirmed') {
                 <button type="button" (click)="cancelBooking()" class="mt-5 w-full rounded-lg border border-rose-200 px-5 py-3 text-sm font-bold text-rose-700 transition hover:bg-rose-50">
                   Cancel booking
@@ -87,10 +117,15 @@ import { InrCurrencyPipe } from '../../shared/pipes/inr-currency.pipe';
 })
 export class BookingDetailComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly customerBooking = inject(CustomerBookingMockService);
+  private readonly customerApi = inject(CustomerBookingApiService);
 
   readonly booking = signal<CustomerBookingSummary | null>(null);
   readonly loading = signal(true);
+  readonly retrying = signal(false);
+  readonly retryMessage = signal<string | null>(null);
+  readonly retryError = signal<string | null>(null);
 
   ngOnInit() {
     const id = this.route.snapshot.paramMap.get('bookingId');
@@ -108,5 +143,124 @@ export class BookingDetailComponent implements OnInit {
     const booking = this.booking();
     if (!booking) return;
     this.customerBooking.cancelBooking(booking.bookingId).subscribe(updated => this.booking.set(updated));
+  }
+
+  canRetryPayment() {
+    const booking = this.booking();
+    if (!booking || this.isHoldExpired()) return false;
+
+    const status = booking.status;
+    const paymentStatus = booking.paymentStatus;
+    const method = booking.paymentMethod?.toLowerCase() ?? '';
+    return (
+      method.includes('online') ||
+      method.includes('gateway') ||
+      status === 'Hold' ||
+      status === 'PendingPayment' ||
+      status === 'Failed' ||
+      paymentStatus === 'Pending' ||
+      paymentStatus === 'Failed' ||
+      paymentStatus === 'Unpaid'
+    );
+  }
+
+  isHoldExpired() {
+    const booking = this.booking();
+    if (!booking) return false;
+    if (booking.status === 'Expired' || booking.paymentSessionStatus === 'Expired') return true;
+    if (!booking.holdExpiresOnUtc) return false;
+    return new Date(booking.holdExpiresOnUtc).getTime() <= Date.now();
+  }
+
+  retryPayment() {
+    const booking = this.booking();
+    if (!booking || !this.canRetryPayment()) return;
+
+    this.retrying.set(true);
+    this.retryError.set(null);
+    this.retryMessage.set(null);
+    this.customerApi.createPaymentSession(booking.bookingId, {
+      paymentPurpose: 'BookingPayment',
+      gatewayProviderCode: 'RAZORPAY',
+      returnUrl: `${window.location.origin}/bookings/confirmation/${booking.bookingId}`,
+      cancelUrl: `${window.location.origin}/bookings/${booking.bookingId}`,
+      idempotencyKey: `retry-${booking.bookingId}-${Date.now()}`,
+    }).subscribe({
+      next: session => void this.handleRetrySession(booking, session),
+      error: () => {
+        this.retrying.set(false);
+        this.retryError.set('We could not create a new payment session. Please try again before the hold expires.');
+      },
+    });
+  }
+
+  private async handleRetrySession(booking: CustomerBookingSummary, session: CustomerPaymentSession) {
+    this.retryMessage.set('Secure checkout is opening. Confirmation still depends on gateway verification.');
+    const opened = await this.openGatewayCheckout(booking, session);
+    this.retrying.set(false);
+    if (!opened) {
+      await this.navigateToConfirmation(booking.bookingId, session, 'pending');
+    }
+  }
+
+  private async openGatewayCheckout(booking: CustomerBookingSummary, session: CustomerPaymentSession) {
+    const checkout = session.checkoutOptions;
+    if (!checkout || !(await this.loadRazorpayScript()) || !window.Razorpay) {
+      return false;
+    }
+
+    const widget = new window.Razorpay({
+      key: checkout.key,
+      amount: checkout.amountInSubUnits ?? session.amountInSubUnits,
+      currency: checkout.currencyCode ?? session.currencyCode,
+      name: checkout.name,
+      description: checkout.description,
+      order_id: checkout.orderId,
+      prefill: checkout.prefill,
+      handler: () => {
+        void this.navigateToConfirmation(booking.bookingId, session, 'verifying');
+      },
+      modal: {
+        ondismiss: () => {
+          void this.navigateToConfirmation(booking.bookingId, session, 'pending');
+        },
+      },
+    });
+    widget.on?.('payment.failed', () => {
+      void this.navigateToConfirmation(booking.bookingId, session, 'failed');
+    });
+    widget.open();
+    return true;
+  }
+
+  private navigateToConfirmation(bookingId: string, session: CustomerPaymentSession, payment: string) {
+    return this.router.navigate(['/bookings/confirmation', bookingId], {
+      queryParams: {
+        paymentSessionId: session.paymentSessionId,
+        payment,
+      },
+    });
+  }
+
+  private loadRazorpayScript() {
+    if (window.Razorpay) return Promise.resolve(true);
+
+    const existing = document.querySelector<HTMLScriptElement>('script[data-razorpay-checkout="true"]');
+    if (existing) {
+      return new Promise<boolean>(resolve => {
+        existing.addEventListener('load', () => resolve(true), { once: true });
+        existing.addEventListener('error', () => resolve(false), { once: true });
+      });
+    }
+
+    return new Promise<boolean>(resolve => {
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.async = true;
+      script.dataset['razorpayCheckout'] = 'true';
+      script.addEventListener('load', () => resolve(true), { once: true });
+      script.addEventListener('error', () => resolve(false), { once: true });
+      document.head.appendChild(script);
+    });
   }
 }

@@ -1,0 +1,78 @@
+using AtithiSuite.Application.Services;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace AtithiSuite.API.Tests.PaymentGateway;
+
+public sealed class PaymentGatewayWebhookTests
+{
+    [Fact]
+    public async Task ProcessWebhookAsync_VerifiedCapturedPayment_InsertsPaymentAndConfirmsBooking()
+    {
+        var repo = new RecordingPaymentGatewayRepository();
+        var gateway = new RecordingPaymentGatewayService();
+        var notifications = new RecordingNotifications();
+        var service = CreateService(repo, gateway, notifications);
+
+        var result = await service.ProcessWebhookAsync("RAZORPAY", CapturedPayload("evt_paid_1"), Headers());
+
+        Assert.True(result.Accepted);
+        Assert.Equal("Payment processed successfully.", result.Message);
+        var success = Assert.Single(repo.SuccessCommands);
+        Assert.Equal(RecordingPaymentGatewayRepository.SessionId, success.PaymentSessionId);
+        Assert.Equal("pay_test_1", success.GatewayPaymentId);
+        Assert.Equal(200000, success.AmountInSubUnits);
+        Assert.Equal("sig_test", Assert.Single(gateway.WebhookRequests).SignatureHeader);
+        Assert.Contains(notifications.Published, item => item.EventCode == "BOOKING_CONFIRMED");
+        Assert.Contains(notifications.Published, item => item.EventCode == "PAYMENT_RECEIVED");
+    }
+
+    [Fact]
+    public async Task ProcessWebhookAsync_DuplicateWebhook_IsAcknowledgedWithoutDuplicatePayment()
+    {
+        var repo = new RecordingPaymentGatewayRepository();
+        var service = CreateService(repo, new RecordingPaymentGatewayService(), new RecordingNotifications());
+        var payload = CapturedPayload("evt_duplicate_1");
+
+        var first = await service.ProcessWebhookAsync("RAZORPAY", payload, Headers());
+        var duplicate = await service.ProcessWebhookAsync("RAZORPAY", payload, Headers());
+
+        Assert.True(first.Accepted);
+        Assert.True(duplicate.Accepted);
+        Assert.True(duplicate.Duplicate);
+        Assert.Equal("Duplicate webhook acknowledged.", duplicate.Message);
+        Assert.Single(repo.SuccessCommands);
+        Assert.Equal(2, repo.InsertedEvents.Count);
+        Assert.Equal("Duplicate", repo.GatewayEvent?.ProcessingStatus);
+    }
+
+    internal static string CapturedPayload(string eventId, long amount = 200000) => $$"""
+        {
+          "id": "{{eventId}}",
+          "event": "payment.captured",
+          "payload": {
+            "payment": {
+              "entity": {
+                "id": "pay_test_1",
+                "order_id": "order_test_1",
+                "amount": {{amount}},
+                "currency": "INR",
+                "status": "captured",
+                "method": "upi"
+              }
+            }
+          }
+        }
+        """;
+
+    internal static IReadOnlyDictionary<string, string> Headers() => new Dictionary<string, string>
+    {
+        ["X-Razorpay-Signature"] = "sig_test"
+    };
+
+    private static PaymentGatewayApplicationService CreateService(
+        RecordingPaymentGatewayRepository repo,
+        RecordingPaymentGatewayService gateway,
+        RecordingNotifications notifications) =>
+        new(repo, new RecordingPaymentGatewayFactory(gateway), notifications, NullLogger<PaymentGatewayApplicationService>.Instance);
+}

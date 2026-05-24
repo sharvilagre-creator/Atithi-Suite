@@ -1,5 +1,55 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TranslationService } from '../../../core/services/translation.service';
 import { BookingPolicySettingsDialogComponent } from './booking-policy-settings-dialog.component';
+
+class FakeTranslationService {
+  private readonly labels: Record<string, string> = {
+    'common.cancel': 'Cancel',
+    'common.save': 'Save',
+    'common.status': 'Status',
+    'hotelSettings.addBookingPolicy': 'Add Booking Policy',
+    'hotelSettings.ageInvalid': 'Age must be 0 or more',
+    'hotelSettings.bookingPolicyFlags': 'Booking Policy Flags',
+    'hotelSettings.childAgeInvalid': 'Child age limit must be 0 or more',
+    'hotelSettings.childAgeLimit': 'Child Age Limit',
+    'hotelSettings.childrenAllowed': 'Children Allowed',
+    'hotelSettings.defaultCancellationPolicy': 'Default Cancellation Policy',
+    'hotelSettings.defaultNoShowPolicy': 'Default No-show Policy',
+    'hotelSettings.idProofAt.Booking': 'Booking',
+    'hotelSettings.idProofAt.Both': 'Both',
+    'hotelSettings.idProofAt.CheckIn': 'Check-in',
+    'hotelSettings.idProofRequired': 'ID Proof Required',
+    'hotelSettings.idProofRequiredAt': 'ID Proof Required At',
+    'hotelSettings.localIdAllowed': 'Local ID Allowed',
+    'hotelSettings.minimumGuestAge': 'Minimum Guest Age',
+    'hotelSettings.petsAllowed': 'Pets Allowed',
+    'hotelSettings.privacyPolicyText': 'Privacy Policy Text',
+    'hotelSettings.smokingAllowed': 'Smoking Allowed',
+    'hotelSettings.termsAndConditions': 'Terms and Conditions',
+    'hotelSettings.unmarriedCouplesAllowed': 'Unmarried Couples Allowed',
+    'master.hotel': 'Hotel',
+    'master.selectHotel': 'Select Hotel',
+    'master.value.active': 'Active',
+    'master.value.inactive': 'Inactive',
+    'master.value.none': 'None',
+    'propertySetup.hotelRequired': 'Hotel is required',
+  };
+
+  translate(key: string, params?: Record<string, string | number>) {
+    return this.interpolate(this.labels[key] ?? key, params);
+  }
+
+  translateOrDefault(key: string | undefined, fallback: string, params?: Record<string, string | number>) {
+    return this.interpolate(key ? this.labels[key] ?? fallback : fallback, params);
+  }
+
+  private interpolate(value: string, params?: Record<string, string | number>) {
+    return Object.entries(params ?? {}).reduce(
+      (message, [name, replacement]) => message.replaceAll(`{${name}}`, String(replacement)),
+      value
+    );
+  }
+}
 
 describe('BookingPolicySettingsDialogComponent', () => {
   let fixture: ComponentFixture<BookingPolicySettingsDialogComponent>;
@@ -17,6 +67,7 @@ describe('BookingPolicySettingsDialogComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [BookingPolicySettingsDialogComponent],
+      providers: [{ provide: TranslationService, useClass: FakeTranslationService }],
     }).compileComponents();
 
     fixture = TestBed.createComponent(BookingPolicySettingsDialogComponent);

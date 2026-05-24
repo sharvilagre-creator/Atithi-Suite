@@ -2,9 +2,26 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import type {
   BookingPlannerDaySummaryResponse,
+  BookingPlannerMovePreviewRequest,
+  BookingPlannerMovePreviewResponse,
+  BookingPlannerMoveRequest,
+  BookingPlannerMoveResponse,
   BookingPlannerMonthSummaryResponse,
   BookingPlannerQuery,
+  BookingPlannerQuickViewResponse,
+  BookingPlannerResizePreviewRequest,
+  BookingPlannerResizePreviewResponse,
+  BookingPlannerResizeRequest,
+  BookingPlannerResizeResponse,
   BookingPlannerResponse,
+  BookingPlannerRoomMergePreviewRequest,
+  BookingPlannerRoomMergePreviewResponse,
+  BookingPlannerRoomMergeRequest,
+  BookingPlannerRoomMergeResponse,
+  BookingPlannerRoomSplitPreviewRequest,
+  BookingPlannerRoomSplitPreviewResponse,
+  BookingPlannerRoomSplitRequest,
+  BookingPlannerRoomSplitResponse,
 } from '../models/booking-planner.model';
 
 @Injectable({ providedIn: 'root' })
@@ -28,6 +45,44 @@ export class BookingPlannerService {
     return this.http.get<BookingPlannerMonthSummaryResponse>(`${this.baseUrl}/hotels/${hotelId}/booking-summary/month`, {
       params: toPlannerParams(query).set('year', query.year).set('month', query.month),
     });
+  }
+
+  movePreview(request: BookingPlannerMovePreviewRequest) {
+    return this.http.post<BookingPlannerMovePreviewResponse>(`${this.baseUrl}/booking-planner/move-preview`, request);
+  }
+
+  move(request: BookingPlannerMoveRequest) {
+    return this.http.post<BookingPlannerMoveResponse>(`${this.baseUrl}/booking-planner/move`, request);
+  }
+
+  resizePreview(request: BookingPlannerResizePreviewRequest) {
+    return this.http.post<BookingPlannerResizePreviewResponse>(`${this.baseUrl}/booking-planner/resize-preview`, request);
+  }
+
+  resize(request: BookingPlannerResizeRequest) {
+    return this.http.post<BookingPlannerResizeResponse>(`${this.baseUrl}/booking-planner/resize`, request);
+  }
+
+  quickView(bookingId: string, hotelId?: string | null) {
+    return this.http.get<BookingPlannerQuickViewResponse>(`${this.baseUrl}/bookings/${bookingId}/quick-view`, {
+      params: hotelId ? new HttpParams().set('hotelId', hotelId) : undefined,
+    });
+  }
+
+  splitPreview(bookingId: string, request: BookingPlannerRoomSplitPreviewRequest) {
+    return this.http.post<BookingPlannerRoomSplitPreviewResponse>(`${this.baseUrl}/bookings/${bookingId}/room-split-preview`, request);
+  }
+
+  split(bookingId: string, request: BookingPlannerRoomSplitRequest) {
+    return this.http.post<BookingPlannerRoomSplitResponse>(`${this.baseUrl}/bookings/${bookingId}/room-split`, request);
+  }
+
+  mergePreview(bookingId: string, request: BookingPlannerRoomMergePreviewRequest) {
+    return this.http.post<BookingPlannerRoomMergePreviewResponse>(`${this.baseUrl}/bookings/${bookingId}/room-merge-preview`, request);
+  }
+
+  merge(bookingId: string, request: BookingPlannerRoomMergeRequest) {
+    return this.http.post<BookingPlannerRoomMergeResponse>(`${this.baseUrl}/bookings/${bookingId}/room-merge`, request);
   }
 }
 

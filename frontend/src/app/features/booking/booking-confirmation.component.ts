@@ -1,7 +1,10 @@
 import { DatePipe } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Subscription, catchError, of, switchMap, timer } from 'rxjs';
+import type { BookingPaymentStatus } from '../../core/models/customer-api.model';
 import type { Booking } from '../../core/models/customer-hotel.model';
+import { CustomerBookingApiService } from '../../core/services/customer-booking-api.service';
 import { LuxuryHotelService } from '../../core/services/luxury-hotel.service';
 import { InrCurrencyPipe } from '../../shared/pipes/inr-currency.pipe';
 
@@ -19,6 +22,12 @@ import { InrCurrencyPipe } from '../../shared/pipes/inr-currency.pipe';
 
     <section class="bg-[#f7f3ee] px-5 py-16 sm:px-8 lg:px-10">
       <div class="mx-auto max-w-[980px]">
+        @if (verificationPending()) {
+          <div class="mb-6 border border-amber-200 bg-amber-50 px-5 py-4 text-sm font-bold text-amber-900">
+            Payment is being verified by the gateway. We will confirm the booking after backend verification is complete.
+          </div>
+        }
+
         @if (loading()) {
           <div class="h-[520px] animate-pulse bg-[#efe7de]"></div>
         } @else if (!booking()) {
@@ -32,7 +41,9 @@ import { InrCurrencyPipe } from '../../shared/pipes/inr-currency.pipe';
             <div class="grid md:grid-cols-[320px_1fr]">
               <img [src]="booking()!.roomImageUrl" [alt]="booking()!.roomName" class="h-full min-h-80 w-full object-cover" />
               <div class="p-7 sm:p-9">
-                <div class="mb-6 inline-flex bg-[#f2fbf2] px-4 py-2 text-sm font-black uppercase text-green-800">Success</div>
+                <div [class]="statusBadgeClass()">
+                  {{ statusLabel() }}
+                </div>
                 <p class="text-xs font-black uppercase text-[#ff8a2a]">Booking ID</p>
                 <h2 class="mt-2 text-3xl font-black uppercase text-[#1d1a17]">{{ booking()!.bookingReference }}</h2>
                 <p class="mt-2 text-sm font-bold text-[#73685e]">{{ booking()!.bookingId }}</p>
@@ -68,6 +79,9 @@ import { InrCurrencyPipe } from '../../shared/pipes/inr-currency.pipe';
                   <p><strong>Email:</strong> {{ booking()!.guest.email }}</p>
                   <p><strong>Phone:</strong> {{ booking()!.guest.phone }}</p>
                   <p><strong>Payment:</strong> {{ booking()!.paymentMethod }}</p>
+                  @if (paymentStatus()) {
+                    <p><strong>Backend payment status:</strong> {{ paymentStatus() }}</p>
+                  }
                 </div>
 
                 <div class="mt-8 grid gap-3 sm:grid-cols-2">
@@ -86,12 +100,16 @@ import { InrCurrencyPipe } from '../../shared/pipes/inr-currency.pipe';
     </section>
   `,
 })
-export class BookingConfirmationComponent implements OnInit {
+export class BookingConfirmationComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly hotelService = inject(LuxuryHotelService);
+  private readonly customerApi = inject(CustomerBookingApiService);
+  private polling?: Subscription;
 
   readonly booking = signal<Booking | null>(null);
   readonly loading = signal(true);
+  readonly verificationPending = signal(false);
+  readonly paymentStatus = signal<string | null>(null);
 
   ngOnInit() {
     const id = this.route.snapshot.paramMap.get('bookingId');
@@ -102,11 +120,86 @@ export class BookingConfirmationComponent implements OnInit {
 
     this.hotelService.getBooking(id).subscribe(booking => {
       this.booking.set(booking);
+      this.paymentStatus.set(booking?.paymentStatus ?? null);
+      if (booking && this.shouldPollPayment(booking)) {
+        this.startPaymentPolling(booking.bookingId);
+      }
       this.loading.set(false);
     });
   }
 
+  ngOnDestroy() {
+    this.polling?.unsubscribe();
+  }
+
   downloadInvoice() {
     window.print();
+  }
+
+  statusLabel() {
+    const booking = this.booking();
+    if (!booking) return 'Pending';
+    if (booking.status === 'Confirmed') return 'Success';
+    if (booking.status === 'Failed') return 'Payment failed';
+    if (booking.status === 'Expired') return 'Hold expired';
+    return 'Verifying payment';
+  }
+
+  statusBadgeClass() {
+    const booking = this.booking();
+    const tone = booking?.status === 'Confirmed'
+      ? 'bg-[#f2fbf2] text-green-800'
+      : booking?.status === 'Failed' || booking?.status === 'Expired'
+        ? 'bg-red-50 text-red-800'
+        : 'bg-amber-50 text-amber-900';
+    return `mb-6 inline-flex px-4 py-2 text-sm font-black uppercase ${tone}`;
+  }
+
+  private shouldPollPayment(booking: Booking) {
+    const queryPayment = this.route.snapshot.queryParamMap?.get('payment');
+    return Boolean(
+      this.route.snapshot.queryParamMap?.get('paymentSessionId') ||
+      queryPayment === 'verifying' ||
+      queryPayment === 'pending' ||
+      booking.status === 'PendingPayment' ||
+      booking.bookingStatus === 'PendingPayment' ||
+      booking.paymentSession
+    );
+  }
+
+  private startPaymentPolling(bookingId: string) {
+    this.verificationPending.set(true);
+    this.polling?.unsubscribe();
+    this.polling = timer(0, 3000).pipe(
+      switchMap(() => this.customerApi.getPaymentStatus(bookingId).pipe(catchError(() => of(null))))
+    ).subscribe(status => {
+      if (!status) return;
+      this.applyPaymentStatus(status);
+    });
+  }
+
+  private applyPaymentStatus(status: BookingPaymentStatus) {
+    this.paymentStatus.set(status.paymentStatus);
+    const booking = this.booking();
+    if (booking) {
+      this.booking.set({
+        ...booking,
+        status: status.bookingStatus === 'Confirmed'
+          ? 'Confirmed'
+          : status.bookingStatus === 'Failed'
+            ? 'Failed'
+            : status.bookingStatus === 'Expired'
+              ? 'Expired'
+              : 'PendingPayment',
+        bookingStatus: status.bookingStatus,
+        paymentStatus: status.paymentStatus,
+        holdExpiresOnUtc: status.holdExpiresOnUtc ?? booking.holdExpiresOnUtc,
+      });
+    }
+
+    if (['Confirmed', 'Failed', 'Expired', 'Cancelled'].includes(status.bookingStatus) || status.paymentStatus === 'Paid') {
+      this.verificationPending.set(false);
+      this.polling?.unsubscribe();
+    }
   }
 }

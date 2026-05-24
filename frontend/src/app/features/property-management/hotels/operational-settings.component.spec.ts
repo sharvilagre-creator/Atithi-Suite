@@ -2,8 +2,51 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Observable, of, throwError } from 'rxjs';
 import { HotelPropertyService } from '../../../core/services/hotel-property.service';
 import { HotelOperationalSettingsService } from '../../../core/services/hotel-operational-settings.service';
+import { TranslationService } from '../../../core/services/translation.service';
 import { OperationalSettingsComponent } from './operational-settings.component';
 import type { HotelOperationalSettingsRow } from '../../../core/models/hotel-operational-settings.model';
+
+class FakeTranslationService {
+  private readonly labels: Record<string, string> = {
+    'common.actions': 'Actions',
+    'common.all': 'All',
+    'common.delete': 'Delete',
+    'common.edit': 'Edit',
+    'common.no': 'No',
+    'common.search': 'Search',
+    'common.status': 'Status',
+    'common.yes': 'Yes',
+    'hotelSettings.addOperationalSetting': 'Add Setting',
+    'hotelSettings.autoRoomAssignment': 'Auto Room Assignment',
+    'hotelSettings.checkInTime': 'Check-in Time',
+    'hotelSettings.checkoutRoomStatus.Dirty': 'Dirty',
+    'hotelSettings.checkoutTime': 'Checkout Time',
+    'hotelSettings.defaultCheckoutRoomStatus': 'Default Checkout Room Status',
+    'hotelSettings.maximumNights': 'Maximum Nights',
+    'hotelSettings.minimumNights': 'Minimum Nights',
+    'hotelSettings.overbookingAllowed': 'Overbooking Allowed',
+    'hotelSettings.sameDayBooking': 'Same Day Booking',
+    'hotelSettings.unableToLoadOperationalSettings': 'Unable to load operational settings',
+    'master.hotelName': 'Hotel Name',
+    'master.value.active': 'Active',
+    'master.value.inactive': 'Inactive',
+  };
+
+  translate(key: string, params?: Record<string, string | number>) {
+    return this.interpolate(this.labels[key] ?? key, params);
+  }
+
+  translateOrDefault(key: string | undefined, fallback: string, params?: Record<string, string | number>) {
+    return this.interpolate(key ? this.labels[key] ?? fallback : fallback, params);
+  }
+
+  private interpolate(value: string, params?: Record<string, string | number>) {
+    return Object.entries(params ?? {}).reduce(
+      (message, [name, replacement]) => message.replaceAll(`{${name}}`, String(replacement)),
+      value
+    );
+  }
+}
 
 describe('OperationalSettingsComponent', () => {
   let fixture: ComponentFixture<OperationalSettingsComponent>;
@@ -60,6 +103,7 @@ describe('OperationalSettingsComponent', () => {
             listHotels: () => of({ items: [hotel], totalCount: 1, page: 1, pageSize: 100, size: 100 }),
           },
         },
+        { provide: TranslationService, useClass: FakeTranslationService },
       ],
     }).compileComponents();
 

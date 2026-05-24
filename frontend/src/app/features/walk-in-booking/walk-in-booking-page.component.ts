@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { catchError, forkJoin, of } from 'rxjs';
 
 import type { PaymentMethodMaster } from '../../core/models/billing-promotions.model';
@@ -32,6 +32,12 @@ function todayIso(): string {
 function tomorrowIso(): string {
   const date = new Date();
   date.setDate(date.getDate() + 1);
+  return localDateIso(date);
+}
+
+function addDaysIso(value: string, days: number): string {
+  const date = new Date(`${value}T00:00:00`);
+  date.setDate(date.getDate() + days);
   return localDateIso(date);
 }
 
@@ -537,6 +543,7 @@ export class WalkInBookingPageComponent implements OnInit {
   private readonly guestCustomer = inject(GuestCustomerService);
   private readonly billingPromotions = inject(BillingPromotionsService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly translations = inject(TranslationService);
 
   hotels: RateInventoryLookup[] = [];
@@ -564,8 +571,10 @@ export class WalkInBookingPageComponent implements OnInit {
   };
 
   request: WalkInBookingRequest = this.emptyRequest();
+  private shouldLoadRackAvailability = false;
 
   ngOnInit(): void {
+    this.applyRackPrefill();
     this.loadLookups();
   }
 
@@ -582,6 +591,10 @@ export class WalkInBookingPageComponent implements OnInit {
     }).subscribe(({ roomTypes, ratePlans }) => {
       this.roomTypes = roomTypes;
       this.ratePlans = ratePlans;
+      if (this.shouldLoadRackAvailability && this.request.roomTypeId) {
+        this.shouldLoadRackAvailability = false;
+        this.checkAvailability();
+      }
     });
   }
 
@@ -655,6 +668,9 @@ export class WalkInBookingPageComponent implements OnInit {
     }).subscribe({
       next: response => {
         this.availableRooms = response.availableRooms;
+        if (this.request.roomId && !response.availableRooms.some(room => room.roomId === this.request.roomId)) {
+          this.request.roomId = null;
+        }
         if (!this.request.roomId && response.availableRooms.length) {
           this.request.roomId = response.availableRooms[0].roomId;
         }
@@ -1106,9 +1122,68 @@ export class WalkInBookingPageComponent implements OnInit {
     });
   }
 
+  private applyRackPrefill(): void {
+    const params = this.route.snapshot.queryParamMap;
+    const hotelId = params.get('hotelId');
+    const roomTypeId = params.get('roomTypeId');
+    const roomId = params.get('roomId');
+    const checkInDate = params.get('checkInDate');
+    const checkoutDate = params.get('checkoutDate');
+    const ratePlanId = params.get('ratePlanId');
+    const adults = Number(params.get('adults') || 0);
+    const children = Number(params.get('children') || 0);
+    const guestName = params.get('guestName');
+    const mobileNumber = params.get('mobileNumber');
+    const email = params.get('email');
+    const notes = params.get('notes');
+
+    if (hotelId) {
+      this.request.hotelId = hotelId;
+    }
+    if (roomTypeId) {
+      this.request.roomTypeId = roomTypeId;
+    }
+    if (roomId) {
+      this.request.roomId = roomId;
+    }
+    if (ratePlanId) {
+      this.request.ratePlanId = ratePlanId;
+    }
+    if (checkInDate) {
+      this.request.checkInDate = checkInDate;
+      this.request.checkoutDate = checkoutDate || addDaysIso(checkInDate, 1);
+    } else if (checkoutDate) {
+      this.request.checkoutDate = checkoutDate;
+    }
+    if (adults > 0) {
+      this.request.adults = adults;
+    }
+    if (children >= 0) {
+      this.request.children = children;
+    }
+    if (guestName) {
+      const [firstName, ...lastName] = guestName.trim().split(/\s+/);
+      this.request.guest.firstName = firstName || '';
+      this.request.guest.lastName = lastName.join(' ') || null;
+    }
+    if (mobileNumber) {
+      this.request.guest.mobileNumber = mobileNumber;
+    }
+    if (email) {
+      this.request.guest.email = email;
+    }
+    if (notes) {
+      this.request.specialRequest = notes;
+    }
+
+    this.shouldLoadRackAvailability = !!(this.request.hotelId && this.request.roomTypeId);
+  }
+
   private applyDefaults(): void {
     if (!this.request.hotelId && this.hotels.length) {
       this.request.hotelId = this.hotels[0].id;
+    }
+    if (this.request.hotelId) {
       this.hotelChanged();
     }
     const source = this.bookingSources.find(item => `${item.bookingSourceName} ${item.bookingSourceCode}`.toLowerCase().includes('walk'))
