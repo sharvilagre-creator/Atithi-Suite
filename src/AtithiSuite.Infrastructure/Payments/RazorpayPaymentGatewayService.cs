@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using AtithiSuite.Application.Services;
@@ -9,45 +10,83 @@ namespace AtithiSuite.Infrastructure.Payments;
 
 public sealed class RazorpayPaymentGatewayService : IPaymentGatewayService
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
     private readonly IConfiguration _configuration;
     private readonly ILogger<RazorpayPaymentGatewayService> _logger;
+    private readonly HttpClient _httpClient;
 
-    public RazorpayPaymentGatewayService(IConfiguration configuration, ILogger<RazorpayPaymentGatewayService> logger)
+    public RazorpayPaymentGatewayService(IConfiguration configuration, ILogger<RazorpayPaymentGatewayService> logger, HttpClient httpClient)
     {
         _configuration = configuration;
         _logger = logger;
+        _httpClient = httpClient;
     }
 
-    public Task<CreateGatewayOrderResult> CreateOrderAsync(CreateGatewayOrderRequest request, CancellationToken cancellationToken = default)
+    public async Task<CreateGatewayOrderResult> CreateOrderAsync(CreateGatewayOrderRequest request, CancellationToken cancellationToken = default)
     {
         var publicKey = ResolveSecret(request.ApiKeyReference) ?? _configuration["Payments:Razorpay:KeyId"] ?? string.Empty;
-        var orderId = $"order_atithi_{Guid.NewGuid():N}"[..30];
-        var response = new
+        var keySecret = ResolveSecret(request.SecretReference) ?? _configuration["Payments:Razorpay:KeySecret"] ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(publicKey))
         {
-            id = orderId,
-            entity = "order",
+            throw Validation("Razorpay API key is not configured.", "apiKeyReference", "Configure the API key reference or Payments:Razorpay:KeyId.");
+        }
+
+        if (string.IsNullOrWhiteSpace(keySecret))
+        {
+            throw Validation("Razorpay API secret is not configured.", "secretReference", "Configure the secret reference or Payments:Razorpay:KeySecret.");
+        }
+
+        var payload = new
+        {
             amount = request.AmountInSubUnits,
-            amount_paid = 0,
-            amount_due = request.AmountInSubUnits,
             currency = request.CurrencyCode,
             receipt = request.Receipt,
-            status = "created",
-            notes = new
+            notes = new Dictionary<string, string?>
             {
-                bookingId = request.BookingId,
-                bookingNumber = request.BookingNumber,
-                hotelId = request.HotelId
+                ["bookingId"] = request.BookingId.ToString(),
+                ["bookingNumber"] = request.BookingNumber,
+                ["hotelId"] = request.HotelId.ToString()
             }
         };
 
-        _logger.LogInformation("Created Razorpay-compatible payment order for booking {BookingId} receipt {Receipt}", request.BookingId, request.Receipt);
-        return Task.FromResult(new CreateGatewayOrderResult
+        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, "v1/orders")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(payload, JsonOptions), Encoding.UTF8, "application/json")
+        };
+        httpRequest.Headers.Authorization = new AuthenticationHeaderValue(
+            "Basic",
+            Convert.ToBase64String(Encoding.ASCII.GetBytes($"{publicKey}:{keySecret}")));
+
+        using var httpResponse = await _httpClient.SendAsync(httpRequest, cancellationToken);
+        var responseJson = await httpResponse.Content.ReadAsStringAsync(cancellationToken);
+        if (!httpResponse.IsSuccessStatusCode)
+        {
+            _logger.LogWarning(
+                "Razorpay order creation failed for booking {BookingId} receipt {Receipt}. Status {StatusCode}.",
+                request.BookingId,
+                request.Receipt,
+                (int)httpResponse.StatusCode);
+            throw Validation("Razorpay order creation failed.", "gateway", TryReadGatewayError(responseJson) ?? $"Razorpay returned HTTP {(int)httpResponse.StatusCode}.");
+        }
+
+        using var document = JsonDocument.Parse(string.IsNullOrWhiteSpace(responseJson) ? "{}" : responseJson);
+        var root = document.RootElement;
+        var orderId = ReadString(root, "id");
+        if (string.IsNullOrWhiteSpace(orderId))
+        {
+            throw Validation("Razorpay order creation failed.", "gateway", "Razorpay response did not include an order id.");
+        }
+
+        var status = ReadString(root, "status") ?? "created";
+        _logger.LogInformation("Created Razorpay payment order {GatewayOrderId} for booking {BookingId} receipt {Receipt}", orderId, request.BookingId, request.Receipt);
+        return new CreateGatewayOrderResult
         {
             GatewayOrderId = orderId,
-            Status = "created",
+            Status = status,
             PublicKey = publicKey,
-            RawResponseJson = JsonSerializer.Serialize(response, new JsonSerializerOptions(JsonSerializerDefaults.Web))
-        });
+            RawResponseJson = responseJson
+        };
     }
 
     public Task<VerifyPaymentResult> VerifyPaymentAsync(VerifyPaymentRequest request, CancellationToken cancellationToken = default)
@@ -122,7 +161,58 @@ public sealed class RazorpayPaymentGatewayService : IPaymentGatewayService
             return _configuration[trimmed[7..]];
         }
 
+        if (trimmed.StartsWith("KeyVault:", StringComparison.OrdinalIgnoreCase))
+        {
+            var secretName = trimmed[9..].Trim();
+            return _configuration[$"KeyVault:{secretName}"] ??
+                _configuration[$"Secrets:{secretName}"] ??
+                _configuration[secretName] ??
+                Environment.GetEnvironmentVariable(secretName) ??
+                ResolveKnownLocalAlias(secretName);
+        }
+
         return _configuration[trimmed];
+    }
+
+    private string? ResolveKnownLocalAlias(string secretName)
+    {
+        return secretName switch
+        {
+            "RazorpayKeyId" => _configuration["Payments:Razorpay:KeyId"],
+            "RazorpayKeySecret" => _configuration["Payments:Razorpay:KeySecret"],
+            "RazorpayWebhookSecret" => _configuration["Payments:Razorpay:WebhookSecret"],
+            _ => null
+        };
+    }
+
+    private static PaymentGatewayValidationException Validation(string message, string field, string error) =>
+        new(message, new Dictionary<string, string[]> { [field] = [error] });
+
+    private static string? ReadString(JsonElement element, string property) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value) && value.ValueKind != JsonValueKind.Null
+            ? value.ToString()
+            : null;
+
+    private static string? TryReadGatewayError(string responseJson)
+    {
+        if (string.IsNullOrWhiteSpace(responseJson))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(responseJson);
+            var root = document.RootElement;
+            var error = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("error", out var errorValue)
+                ? errorValue
+                : root;
+            return ReadString(error, "description") ?? ReadString(error, "reason") ?? ReadString(error, "message");
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     private static string HmacHex(string secret, string value)

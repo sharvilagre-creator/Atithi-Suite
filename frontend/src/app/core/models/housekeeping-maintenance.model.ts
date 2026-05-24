@@ -85,6 +85,7 @@ export interface HousekeepingTaskListQuery {
   floorId?: number | null;
   roomTypeId?: string | null;
   search?: string | null;
+  overdueOnly?: boolean | null;
   pageNumber?: number | null;
   pageSize?: number | null;
 }

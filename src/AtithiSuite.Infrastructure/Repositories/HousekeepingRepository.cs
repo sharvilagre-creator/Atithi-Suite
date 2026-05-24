@@ -131,6 +131,12 @@ public sealed class HousekeepingRepository : IHousekeepingRepository
         if (command.AssignedTo.HasValue) where.Add("t.AssignedTo = @AssignedTo");
         if (command.FloorId.HasValue) where.Add("r.FloorId = @FloorId");
         if (command.RoomTypeId.HasValue) where.Add("r.RoomTypeId = @RoomTypeId");
+        if (command.OverdueOnly)
+        {
+            where.Add("t.ScheduledDate < @OverdueBeforeDate");
+            where.Add("t.TaskStatus IN ('Pending','Assigned','InProgress','InspectionPending','FailedInspection')");
+            parameters.Add("OverdueBeforeDate", DateTime.UtcNow.Date);
+        }
         if (!string.IsNullOrWhiteSpace(command.Search))
         {
             where.Add("(r.RoomNumber LIKE @Search OR t.TaskNumber LIKE @Search)");

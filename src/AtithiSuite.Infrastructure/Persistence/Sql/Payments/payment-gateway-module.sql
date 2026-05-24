@@ -450,7 +450,7 @@ BEGIN
     BEGIN
         EXEC sp_executesql N'
             MERGE dbo.BackgroundJobDefinitions AS target
-            USING (VALUES (N''BookingPaymentHoldExpiryJob'', N''Booking payment hold expiry'', N''Expires unpaid online booking holds and payment sessions.'', NULL, 1, 1, 1, N''SkipIfRunning'', 3))
+            USING (VALUES (N''BookingHoldExpiryJob'', N''Booking hold expiry'', N''Expires unpaid online booking holds and payment sessions.'', NULL, 1, 1, 1, N''SkipIfRunning'', 3))
                 AS source (JobName, DisplayName, Description, CronExpression, IsEnabled, AllowManualRun, AllowRetry, ConcurrencyPolicy, MaxRetryCount)
             ON target.JobName = source.JobName
             WHEN MATCHED THEN UPDATE SET
@@ -470,7 +470,7 @@ BEGIN
     BEGIN
         EXEC sp_executesql N'
             MERGE dbo.BackgroundJobDefinitions AS target
-            USING (VALUES (N''BookingPaymentHoldExpiryJob'', N''Booking payment hold expiry'', N''Expires unpaid online booking holds and payment sessions.'', NULL, 1, 1, 1, N''SkipIfRunning'', 3))
+            USING (VALUES (N''BookingHoldExpiryJob'', N''Booking hold expiry'', N''Expires unpaid online booking holds and payment sessions.'', NULL, 1, 1, 1, N''SkipIfRunning'', 3))
                 AS source (JobName, DisplayName, Description, ScheduleExpression, IsEnabled, AllowManualRun, AllowRetry, ConcurrencyPolicy, MaxRetryCount)
             ON target.JobName = source.JobName
             WHEN MATCHED THEN UPDATE SET
@@ -485,6 +485,19 @@ BEGIN
             WHEN NOT MATCHED THEN
                 INSERT (JobName, DisplayName, Description, ScheduleExpression, IsEnabled, AllowManualRun, AllowRetry, ConcurrencyPolicy, MaxRetryCount)
                 VALUES (source.JobName, source.DisplayName, source.Description, source.ScheduleExpression, source.IsEnabled, source.AllowManualRun, source.AllowRetry, source.ConcurrencyPolicy, source.MaxRetryCount);';
+    END
+
+    IF EXISTS (SELECT 1 FROM dbo.BackgroundJobDefinitions WHERE JobName = N'BookingPaymentHoldExpiryJob')
+    BEGIN
+        IF OBJECT_ID('dbo.BackgroundJobRuns', 'U') IS NOT NULL
+        BEGIN
+            UPDATE dbo.BackgroundJobRuns
+            SET JobName = N'BookingHoldExpiryJob'
+            WHERE JobName = N'BookingPaymentHoldExpiryJob';
+        END
+
+        DELETE FROM dbo.BackgroundJobDefinitions
+        WHERE JobName = N'BookingPaymentHoldExpiryJob';
     END
 END
 GO

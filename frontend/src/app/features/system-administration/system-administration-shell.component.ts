@@ -177,6 +177,42 @@ interface SystemAdministrationTab {
         min-width: 0;
       }
 
+      :host ::ng-deep .system-admin-metrics {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+        gap: 8px;
+        min-width: 0;
+      }
+
+      :host ::ng-deep .system-admin-metric {
+        min-height: 64px;
+        border: 1px solid var(--system-admin-soft-line);
+        border-radius: 6px;
+        background: #f8fafc;
+        padding: 10px;
+        display: grid;
+        gap: 6px;
+        align-content: center;
+      }
+
+      :host ::ng-deep .system-admin-metric span,
+      :host ::ng-deep .system-admin-muted {
+        display: block;
+        color: #64748b;
+        font-size: 12px;
+        line-height: 1.3;
+      }
+
+      :host ::ng-deep .system-admin-metric strong {
+        color: #0b2038;
+        font-size: 20px;
+        line-height: 1;
+      }
+
+      :host ::ng-deep .system-admin-metric.attention strong {
+        color: #b42318;
+      }
+
       :host ::ng-deep .system-admin-toolbar h4,
       :host ::ng-deep .system-admin-subsection h5 {
         margin: 0;
@@ -317,6 +353,16 @@ interface SystemAdministrationTab {
       :host ::ng-deep .status-pill.off {
         background: #f1f5f9;
         color: #475569;
+      }
+
+      :host ::ng-deep .status-pill.warn {
+        background: #fff4e5;
+        color: #a15c00;
+      }
+
+      :host ::ng-deep .status-pill.running {
+        background: #e0f2fe;
+        color: #075985;
       }
 
       :host ::ng-deep .system-admin-subsection {

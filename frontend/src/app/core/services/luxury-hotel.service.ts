@@ -66,7 +66,7 @@ const publicWebsiteHotelByDestination: Record<string, PublicHotelSummary> = {
     state: 'Maharashtra',
     country: 'India',
     currencyCode: 'INR',
-    lowestPricePerNight: 9800,
+    lowestPricePerNight: 1,
     imageUrls: [hotel.heroImageUrl],
     amenities: hotel.amenities.map(item => item.label),
     payAtHotelAvailable: true,
@@ -86,7 +86,7 @@ const rooms: Room[] = [
     'Deluxe Room',
     '260 sq. ft. city and garden-facing comfort designed for unhurried business and leisure stays.',
     2,
-    9800,
+    1,
     260,
     'King bed or twin beds',
     [
@@ -446,6 +446,12 @@ export class LuxuryHotelService {
       const createRequest = paymentOption === 'PayNow'
         ? this.customerApi.createOnlineBooking(request)
         : this.customerApi.createBooking(request);
+
+      if (paymentOption === 'PayNow') {
+        return createRequest.pipe(
+          map(response => this.rememberBooking(mapApiBooking(response, draft, guest, paymentMethod, selectedAddOns)))
+        );
+      }
 
       return createRequest.pipe(
         map(response => this.rememberBooking(mapApiBooking(response, draft, guest, paymentMethod, selectedAddOns))),

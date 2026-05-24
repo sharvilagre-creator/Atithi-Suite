@@ -18,13 +18,30 @@ class FakeProductionReadinessService {
     {
       jobName: 'NotificationDispatchJob',
       displayName: 'Notification Dispatch',
-      status: 'Failed',
+      status: 'Degraded',
+      lastRunStatus: 'Failed',
+      lastHeartbeatOnUtc: '2026-05-22T00:05:00Z',
+      heartbeatStatus: 'Degraded',
+      heartbeatMessage: 'Provider queue is backing up.',
       isEnabled: true,
       canRunNow: true,
       canRetry: true,
       concurrencyPolicy: 'SkipIfRunning',
       maxRetryCount: 3,
       errorMessage: 'Provider timeout',
+    },
+    {
+      jobName: 'HousekeepingOverdueTaskJob',
+      displayName: 'Housekeeping Overdue Task',
+      status: 'Degraded',
+      lastRunStatus: 'Succeeded',
+      heartbeatStatus: 'Degraded',
+      heartbeatMessage: 'Found 2 overdue housekeeping task(s) across 2 hotel(s).',
+      isEnabled: true,
+      canRunNow: true,
+      canRetry: true,
+      concurrencyPolicy: 'SkipIfRunning',
+      maxRetryCount: 3,
     },
   ]));
   listBackgroundJobRuns = vi.fn(() => of({
@@ -91,6 +108,7 @@ describe('BackgroundJobsPageComponent', () => {
       imports: [BackgroundJobsPageComponent],
       providers: [
         { provide: ProductionReadinessService, useValue: service },
+        provideRouter([]),
       ],
     }).compileComponents();
 
@@ -104,6 +122,8 @@ describe('BackgroundJobsPageComponent', () => {
     const retry = buttons.find(button => button.textContent?.trim() === 'Retry')!;
 
     expect(fixture.nativeElement.textContent).toContain('Notification Dispatch');
+    expect(fixture.nativeElement.textContent).toContain('Provider queue is backing up.');
+    expect(fixture.nativeElement.querySelector('a[href="/admin/housekeeping-maintenance/tasks?overdueOnly=true"]')).toBeTruthy();
     runNow.click();
     retry.click();
 

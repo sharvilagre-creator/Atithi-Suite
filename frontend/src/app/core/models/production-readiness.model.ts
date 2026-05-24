@@ -86,6 +86,10 @@ export interface BackgroundJob {
   lastRunOnUtc?: string | null;
   nextRunOnUtc?: string | null;
   status: string;
+  lastRunStatus?: string | null;
+  lastHeartbeatOnUtc?: string | null;
+  heartbeatStatus?: string | null;
+  heartbeatMessage?: string | null;
   durationMs?: number | null;
   errorMessage?: string | null;
   isEnabled: boolean;

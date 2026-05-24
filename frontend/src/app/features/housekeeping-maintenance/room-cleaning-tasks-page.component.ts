@@ -64,7 +64,7 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
         </label>
         <label>
           <span>{{ 'housekeeping.taskDate' | t }}</span>
-          <input type="date" [(ngModel)]="taskDate" />
+          <input type="date" [(ngModel)]="taskDate" [disabled]="overdueOnly" />
         </label>
         <label>
           <span>{{ 'housekeeping.taskType' | t }}</span>
@@ -90,6 +90,10 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
         <label>
           <span>{{ 'common.search' | t }}</span>
           <input [(ngModel)]="search" [placeholder]="'housekeeping.searchRoomOrTask' | t" />
+        </label>
+        <label class="hm-checkbox">
+          <span>{{ 'housekeeping.overdueOnly' | t }}</span>
+          <input type="checkbox" [ngModel]="overdueOnly" (ngModelChange)="setOverdueOnly($event)" />
         </label>
         <button class="hm-primary" type="button" (click)="load()" [disabled]="!hotelId || loading">
           {{ loading ? ('common.searching' | t) : ('common.search' | t) }}
@@ -220,6 +224,8 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
     .hm-toolbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; align-items: end; min-width: 0; padding: 12px; border: 1px solid #c8d3df; background: #fff; }
     label { display: grid; min-width: 0; gap: 5px; color: #435872; font-size: 12px; font-weight: 900; }
     input, select { width: 100%; min-width: 0; height: 38px; box-sizing: border-box; border: 1px solid #b9c7d6; background: #fff; color: #10243a; padding: 0 10px; font: inherit; }
+    .hm-checkbox { display: flex; min-height: 38px; align-items: center; gap: 9px; align-self: end; }
+    .hm-checkbox input { width: 18px; height: 18px; min-width: 18px; padding: 0; accent-color: #0c4a6e; }
     input:focus, select:focus { outline: 2px solid #95c3d5; outline-offset: 1px; }
     button, a { min-height: 34px; box-sizing: border-box; border: 1px solid #8fa1b6; background: #fff; color: #102d4e; padding: 7px 10px; font-weight: 900; text-align: center; text-decoration: none; white-space: nowrap; }
     .hm-primary { width: 100%; height: 38px; border-color: #0c4a6e; background: #0c4a6e; color: #fff; }
@@ -322,6 +328,7 @@ export class RoomCleaningTasksPageComponent implements OnInit {
   taskStatus = '';
   priority = '';
   search = '';
+  overdueOnly = false;
   loading = false;
   errorMessage = '';
   rows: HousekeepingTask[] = [];
@@ -361,13 +368,22 @@ export class RoomCleaningTasksPageComponent implements OnInit {
       this.priority && `${this.t('housekeeping.priority', 'Priority')}: ${this.priorityLabel(this.priority)}`,
       this.roomId && `${this.t('housekeeping.room', 'Room')}: ${this.selectedRoomLabel}`,
       this.search && `${this.t('common.search', 'Search')}: ${this.search}`,
+      this.overdueOnly && this.t('housekeeping.overdueOnly', 'Overdue only'),
     ].filter(Boolean);
     return filters.length ? filters.join(' | ') : this.t('housekeeping.allCleaningTasks', 'All cleaning tasks');
   }
 
   ngOnInit() {
-    this.hotelId = this.route.snapshot.queryParamMap.get('hotelId') ?? '';
-    this.roomId = this.route.snapshot.queryParamMap.get('roomId') ?? '';
+    const params = this.route.snapshot.queryParamMap;
+    this.hotelId = params.get('hotelId') ?? '';
+    this.roomId = params.get('roomId') ?? '';
+    this.taskDate = params.get('taskDate') ?? this.taskDate;
+    this.taskType = params.get('taskType') ?? '';
+    this.taskStatus = params.get('taskStatus') ?? '';
+    this.priority = params.get('priority') ?? '';
+    this.search = params.get('search') ?? '';
+    this.overdueOnly = params.get('overdueOnly') === 'true' || params.get('overdue') === 'true';
+    if (this.overdueOnly) this.taskDate = '';
     this.loadHotels();
   }
 
@@ -420,10 +436,11 @@ export class RoomCleaningTasksPageComponent implements OnInit {
     this.loading = true;
     this.errorMessage = '';
     this.service.tasks(this.hotelId, {
-      taskDate: this.taskDate,
+      taskDate: this.overdueOnly ? '' : this.taskDate,
       taskType: this.taskType,
       taskStatus: this.taskStatus,
       priority: this.priority,
+      overdueOnly: this.overdueOnly,
       search: this.selectedRoomNumber() || this.search,
     }).subscribe({
       next: response => {
@@ -447,6 +464,15 @@ export class RoomCleaningTasksPageComponent implements OnInit {
   complete(task: HousekeepingTask) { this.service.completeTask(task.id, { taskRowVersion: task.rowVersion }).subscribe(() => this.load()); }
   inspect(task: HousekeepingTask) { this.service.inspectTask(task.id, { taskRowVersion: task.rowVersion }).subscribe(() => this.load()); }
   cancel(task: HousekeepingTask) { this.service.cancelTask(task.id, { taskRowVersion: task.rowVersion }).subscribe(() => this.load()); }
+
+  setOverdueOnly(value: boolean) {
+    this.overdueOnly = !!value;
+    if (this.overdueOnly) {
+      this.taskDate = '';
+    } else if (!this.taskDate) {
+      this.taskDate = new Date().toISOString().slice(0, 10);
+    }
+  }
 
   fail(task: HousekeepingTask) {
     const failureReason = window.prompt(this.t('housekeeping.prompt.failureReason', 'Failure reason'), task.failureReason || '');

@@ -115,6 +115,10 @@ public sealed class BackgroundJobDto
     public DateTime? LastRunOnUtc { get; set; }
     public DateTime? NextRunOnUtc { get; set; }
     public string Status { get; set; } = "Unknown";
+    public string? LastRunStatus { get; set; }
+    public DateTime? LastHeartbeatOnUtc { get; set; }
+    public string? HeartbeatStatus { get; set; }
+    public string? HeartbeatMessage { get; set; }
     public int? DurationMs { get; set; }
     public string? ErrorMessage { get; set; }
     public bool IsEnabled { get; set; }

@@ -8,17 +8,19 @@ import { AuthFormComponent, type AuthFormValue } from '../../shared/components/a
   standalone: true,
   imports: [AuthFormComponent],
   template: `
-    @if (message()) {
-      <p class="mb-4 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm font-semibold text-teal-800">{{ message() }}</p>
-    }
-    <app-auth-form mode="register" (formSubmit)="submit($event)" />
+    <div class="w-full space-y-4">
+      @if (message()) {
+        <p class="rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm font-semibold text-teal-800">{{ message() }}</p>
+      }
+      <app-auth-form mode="register" (formSubmit)="submit($event)" />
+    </div>
   `,
 })
 export class RegisterComponent {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
 
-  readonly message = signal('Demo registration creates a local customer session.');
+  readonly message = signal('');
 
   submit(value: AuthFormValue) {
     const [firstName, ...rest] = value.name.trim().split(/\s+/);

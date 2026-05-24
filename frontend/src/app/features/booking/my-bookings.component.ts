@@ -12,7 +12,7 @@ type BookingTab = BookingStatus | 'All';
   standalone: true,
   imports: [RouterLink, BookingCardComponent],
   template: `
-    <section class="bg-slate-50 py-8">
+    <section class="bg-slate-50 pb-8 pt-28">
       <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>

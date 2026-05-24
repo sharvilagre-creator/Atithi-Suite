@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { BookingDraftService } from '../../core/services/booking-draft.service';
@@ -214,8 +215,8 @@ export class BookingComponent {
       )
       .subscribe({
         next: booking => void this.handleCreatedBooking(booking),
-        error: () => {
-          this.error.set('We could not confirm the booking. Please try again.');
+        error: error => {
+          this.error.set(this.bookingErrorMessage(error));
           this.loading.set(false);
         },
       });
@@ -296,6 +297,17 @@ export class BookingComponent {
       script.addEventListener('error', () => resolve(false), { once: true });
       document.head.appendChild(script);
     });
+  }
+
+  private bookingErrorMessage(error: unknown) {
+    if (error instanceof HttpErrorResponse) {
+      const message = typeof error.error?.message === 'string' ? error.error.message : null;
+      if (message) {
+        return message;
+      }
+    }
+
+    return 'We could not create the payment session. Please check gateway settings and try again.';
   }
 }
 

@@ -119,6 +119,7 @@ public sealed class HousekeepingTaskListQuery
     public int? FloorId { get; set; }
     public Guid? RoomTypeId { get; set; }
     public string? Search { get; set; }
+    public bool OverdueOnly { get; set; }
     public int PageNumber { get; set; } = 1;
     public int PageSize { get; set; } = 50;
 }

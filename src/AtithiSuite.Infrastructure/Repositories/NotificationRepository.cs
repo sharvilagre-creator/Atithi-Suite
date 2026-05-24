@@ -154,6 +154,17 @@ public sealed class NotificationRepository : INotificationRepository
         return rows.ToList();
     }
 
+    public async Task<IReadOnlyList<NotificationQueueRecord>> RetryFailedDueAsync(NotificationRetryFailedDueCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        var rows = await connection.QueryAsync<NotificationQueueRecord>(new CommandDefinition(
+            "dbo.sp_NotificationQueue_RetryFailedDue",
+            command,
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken));
+        return rows.ToList();
+    }
+
     public async Task MarkSentAsync(NotificationMarkSentCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();

@@ -16,6 +16,7 @@ public sealed class NotificationRepositoryStoredProcedureTests
         "dbo.sp_NotificationQueue_List",
         "dbo.sp_NotificationQueue_Get",
         "dbo.sp_NotificationQueue_ClaimDue",
+        "dbo.sp_NotificationQueue_RetryFailedDue",
         "dbo.sp_NotificationQueue_MarkSent",
         "dbo.sp_NotificationQueue_MarkFailed",
         "dbo.sp_NotificationQueue_Retry",
@@ -85,6 +86,43 @@ public sealed class NotificationRepositoryStoredProcedureTests
         {
             Assert.Contains($"CREATE OR ALTER PROCEDURE {procedure}", sql);
         }
+    }
+
+    [Fact]
+    public void RetryFailedDueProcedure_RequeuesOnlyRetryableFailedNotifications()
+    {
+        var sql = File.ReadAllText(Path.Combine(
+            FindRepoRoot(),
+            "src",
+            "AtithiSuite.Infrastructure",
+            "Persistence",
+            "Sql",
+            "Communication",
+            "notification-module-stored-procedures.sql"));
+
+        Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_NotificationQueue_RetryFailedDue", sql);
+        Assert.Contains("QueueStatus = 'Failed'", sql);
+        Assert.Contains("AttemptCount < MaxAttempts", sql);
+        Assert.Contains("SET QueueStatus = 'Pending'", sql);
+        Assert.Contains("READPAST, ROWLOCK, READCOMMITTEDLOCK", sql);
+        Assert.Contains("SET TRANSACTION ISOLATION LEVEL READ COMMITTED", sql);
+    }
+
+    [Fact]
+    public void SqlScript_UsesLocalizationDefaultLanguageForNotificationTemplates()
+    {
+        var sql = File.ReadAllText(Path.Combine(
+            FindRepoRoot(),
+            "src",
+            "AtithiSuite.Infrastructure",
+            "Persistence",
+            "Sql",
+            "Communication",
+            "notification-module-stored-procedures.sql"));
+
+        Assert.Contains("DEFAULT 'en-IN'", sql);
+        Assert.Contains("'BOOKING_CONFIRMED','Booking Confirmation Email','BookingConfirmation','Email','en-IN'", sql);
+        Assert.Contains("@LanguageCode NVARCHAR(10) = 'en-IN'", sql);
     }
 
     private static int Count(string source, string value)

@@ -126,6 +126,7 @@ public sealed class HousekeepingService : IHousekeepingService
             FloorId = query.FloorId,
             RoomTypeId = query.RoomTypeId,
             Search = NormalizeOptional(query.Search),
+            OverdueOnly = query.OverdueOnly,
             PageNumber = pageNumber,
             PageSize = pageSize
         }, cancellationToken);

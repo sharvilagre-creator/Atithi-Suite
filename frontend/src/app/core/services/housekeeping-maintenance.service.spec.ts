@@ -19,7 +19,7 @@ describe('HousekeepingMaintenanceService', () => {
 
   it('loads dashboard and tasks with trimmed query parameters', () => {
     service.dashboard('hotel-1', { housekeepingStatus: ' Dirty ', maintenanceStatus: 'None', date: '2026-05-14' }).subscribe();
-    service.tasks('hotel-1', { taskStatus: ' Pending ', search: ' 101 ', pageNumber: 2 }).subscribe();
+    service.tasks('hotel-1', { taskStatus: ' Pending ', search: ' 101 ', overdueOnly: true, pageNumber: 2 }).subscribe();
 
     const dashboard = http.expectOne(req =>
       req.url === '/api/v1/hotels/hotel-1/housekeeping/dashboard' &&
@@ -33,6 +33,7 @@ describe('HousekeepingMaintenanceService', () => {
       req.url === '/api/v1/hotels/hotel-1/housekeeping/tasks' &&
       req.params.get('taskStatus') === 'Pending' &&
       req.params.get('search') === '101' &&
+      req.params.get('overdueOnly') === 'true' &&
       req.params.get('pageNumber') === '2'
     );
     expect(tasks.request.method).toBe('GET');

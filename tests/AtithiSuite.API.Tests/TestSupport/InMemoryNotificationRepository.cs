@@ -134,6 +134,9 @@ public sealed class InMemoryNotificationRepository : INotificationRepository
     public Task<IReadOnlyList<NotificationQueueRecord>> ClaimDueQueueAsync(NotificationClaimDueCommand command, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<NotificationQueueRecord>>([]);
 
+    public Task<IReadOnlyList<NotificationQueueRecord>> RetryFailedDueAsync(NotificationRetryFailedDueCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<NotificationQueueRecord>>([]);
+
     public Task MarkSentAsync(NotificationMarkSentCommand command, CancellationToken cancellationToken = default) => Task.CompletedTask;
     public Task MarkFailedAsync(NotificationMarkFailedCommand command, CancellationToken cancellationToken = default) => Task.CompletedTask;
     public Task<NotificationQueueRecord?> RetryAsync(Guid id, Guid? actorId, string? reason, CancellationToken cancellationToken = default) => Task.FromResult<NotificationQueueRecord?>(null);

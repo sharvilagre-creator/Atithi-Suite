@@ -302,6 +302,9 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_BackgroundJobRuns_Job_Date' AND object_id = OBJECT_ID('dbo.BackgroundJobRuns'))
     CREATE INDEX IX_BackgroundJobRuns_Job_Date ON dbo.BackgroundJobRuns (JobName, StartedOnUtc DESC);
 GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_HealthCheckSnapshots_Component_Date' AND object_id = OBJECT_ID('dbo.HealthCheckSnapshots'))
+    CREATE INDEX IX_HealthCheckSnapshots_Component_Date ON dbo.HealthCheckSnapshots (ComponentType, ComponentName, CheckedOnUtc DESC);
+GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_FileAssets_RelatedEntity' AND object_id = OBJECT_ID('dbo.FileAssets'))
     CREATE INDEX IX_FileAssets_RelatedEntity ON dbo.FileAssets (RelatedEntityName, RelatedEntityId, Visibility, Status);
 GO
@@ -553,23 +556,27 @@ GO
 
 MERGE dbo.BackgroundJobDefinitions AS target
 USING (VALUES
-    ('BookingHoldExpiryJob', 'Booking Hold Expiry'),
-    ('RoomBlockExpiryJob', 'Room Block Expiry'),
-    ('NotificationDispatchJob', 'Notification Dispatch'),
-    ('NotificationRetryJob', 'Notification Retry'),
-    ('CheckInReminderJob', 'Check-in Reminder'),
-    ('CheckoutReminderJob', 'Checkout Reminder'),
-    ('PaymentReminderJob', 'Payment Reminder'),
-    ('DailyManagerSummaryJob', 'Daily Manager Summary'),
-    ('HousekeepingOverdueTaskJob', 'Housekeeping Overdue Task'),
-    ('MaintenanceOverdueRequestJob', 'Maintenance Overdue Request'),
-    ('ReportAggregationJob', 'Report Aggregation'),
-    ('DatabaseCleanupJob', 'Database Cleanup')
-) AS source (JobName, DisplayName)
+    ('BookingHoldExpiryJob', 'Booking Hold Expiry', 'Every 5 minutes'),
+    ('RoomBlockExpiryJob', 'Room Block Expiry', 'Every 60 minutes'),
+    ('NotificationDispatchJob', 'Notification Dispatch', 'Every 60 seconds'),
+    ('NotificationRetryJob', 'Notification Retry', 'Every 5 minutes'),
+    ('CheckInReminderJob', 'Check-in Reminder', 'Every 15 minutes'),
+    ('CheckoutReminderJob', 'Checkout Reminder', 'Every 15 minutes'),
+    ('PaymentReminderJob', 'Payment Reminder', 'Every 30 minutes'),
+    ('DailyManagerSummaryJob', 'Daily Manager Summary', 'Every 15 minutes'),
+    ('HousekeepingOverdueTaskJob', 'Housekeeping Overdue Task', 'Every 30 minutes'),
+    ('MaintenanceOverdueRequestJob', 'Maintenance Overdue Request', 'Every 30 minutes'),
+    ('ReportAggregationJob', 'Report Aggregation', 'Every 1440 minutes'),
+    ('DatabaseCleanupJob', 'Database Cleanup', 'Every 1440 minutes')
+) AS source (JobName, DisplayName, ScheduleExpression)
 ON target.JobName = source.JobName
+WHEN MATCHED THEN
+    UPDATE SET DisplayName = source.DisplayName,
+               Description = CONCAT(source.DisplayName, ' production background job.'),
+               ScheduleExpression = source.ScheduleExpression
 WHEN NOT MATCHED THEN
     INSERT (JobName, DisplayName, Description, ScheduleExpression, IsEnabled, AllowManualRun, AllowRetry, ConcurrencyPolicy, MaxRetryCount)
-    VALUES (source.JobName, source.DisplayName, CONCAT(source.DisplayName, ' production background job.'), NULL, 1, 1, 1, 'SkipIfRunning', 3);
+    VALUES (source.JobName, source.DisplayName, CONCAT(source.DisplayName, ' production background job.'), source.ScheduleExpression, 1, 1, 1, 'SkipIfRunning', 3);
 GO
 
 IF OBJECT_ID('dbo.Permissions', 'U') IS NOT NULL
@@ -786,8 +793,22 @@ BEGIN
     SET NOCOUNT ON;
     SELECT d.JobName, d.DisplayName, d.Description, d.ScheduleExpression,
            lastRun.StartedOnUtc AS LastRunOnUtc, d.NextRunOnUtc,
-           COALESCE(lastRun.Status, CASE WHEN d.IsEnabled = 1 THEN 'Queued' ELSE 'Disabled' END) AS Status,
-           lastRun.DurationMs, lastRun.ErrorMessage,
+           CASE
+               WHEN d.IsEnabled = 0 THEN 'Disabled'
+               WHEN lastRun.Status = 'Running' THEN 'Running'
+               WHEN lastRun.Status IN ('Failed', 'Cancelled') THEN lastRun.Status
+               WHEN heartbeat.Status IN ('Unhealthy', 'Failed') THEN 'Failed'
+               WHEN heartbeat.Status = 'Degraded' THEN 'Degraded'
+               WHEN lastRun.Status = 'Succeeded' THEN COALESCE(heartbeat.Status, 'Healthy')
+               WHEN heartbeat.Status IS NOT NULL THEN heartbeat.Status
+               ELSE COALESCE(lastRun.Status, 'Queued')
+           END AS Status,
+           lastRun.Status AS LastRunStatus,
+           heartbeat.CheckedOnUtc AS LastHeartbeatOnUtc,
+           heartbeat.Status AS HeartbeatStatus,
+           heartbeat.Message AS HeartbeatMessage,
+           lastRun.DurationMs,
+           lastRun.ErrorMessage,
            d.IsEnabled, d.AllowManualRun, d.AllowRetry, d.ConcurrencyPolicy, d.MaxRetryCount, d.CreatedOnUtc, d.ModifiedOnUtc
     FROM dbo.BackgroundJobDefinitions d
     OUTER APPLY (
@@ -796,6 +817,13 @@ BEGIN
         WHERE r.JobName = d.JobName
         ORDER BY r.StartedOnUtc DESC
     ) lastRun
+    OUTER APPLY (
+        SELECT TOP (1) h.CheckedOnUtc, h.Status, h.Message
+        FROM dbo.HealthCheckSnapshots h
+        WHERE h.ComponentType = 'Worker'
+          AND h.ComponentName = d.JobName
+        ORDER BY h.CheckedOnUtc DESC
+    ) heartbeat
     ORDER BY d.DisplayName;
 END
 GO
@@ -881,8 +909,22 @@ BEGIN
 
     SELECT d.JobName, d.DisplayName, d.Description, d.ScheduleExpression,
            lastRun.StartedOnUtc AS LastRunOnUtc, d.NextRunOnUtc,
-           COALESCE(lastRun.Status, CASE WHEN d.IsEnabled = 1 THEN 'Queued' ELSE 'Disabled' END) AS Status,
-           lastRun.DurationMs, lastRun.ErrorMessage,
+           CASE
+               WHEN d.IsEnabled = 0 THEN 'Disabled'
+               WHEN lastRun.Status = 'Running' THEN 'Running'
+               WHEN lastRun.Status IN ('Failed', 'Cancelled') THEN lastRun.Status
+               WHEN heartbeat.Status IN ('Unhealthy', 'Failed') THEN 'Failed'
+               WHEN heartbeat.Status = 'Degraded' THEN 'Degraded'
+               WHEN lastRun.Status = 'Succeeded' THEN COALESCE(heartbeat.Status, 'Healthy')
+               WHEN heartbeat.Status IS NOT NULL THEN heartbeat.Status
+               ELSE COALESCE(lastRun.Status, 'Queued')
+           END AS Status,
+           lastRun.Status AS LastRunStatus,
+           heartbeat.CheckedOnUtc AS LastHeartbeatOnUtc,
+           heartbeat.Status AS HeartbeatStatus,
+           heartbeat.Message AS HeartbeatMessage,
+           lastRun.DurationMs,
+           lastRun.ErrorMessage,
            d.IsEnabled, d.AllowManualRun, d.AllowRetry, d.ConcurrencyPolicy, d.MaxRetryCount, d.CreatedOnUtc, d.ModifiedOnUtc
     FROM dbo.BackgroundJobDefinitions d
     OUTER APPLY (
@@ -891,6 +933,13 @@ BEGIN
         WHERE r.JobName = d.JobName
         ORDER BY r.StartedOnUtc DESC
     ) lastRun
+    OUTER APPLY (
+        SELECT TOP (1) h.CheckedOnUtc, h.Status, h.Message
+        FROM dbo.HealthCheckSnapshots h
+        WHERE h.ComponentType = 'Worker'
+          AND h.ComponentName = d.JobName
+        ORDER BY h.CheckedOnUtc DESC
+    ) heartbeat
     WHERE d.JobName = @JobName;
 END
 GO
@@ -1290,5 +1339,108 @@ BEGIN
     WHERE Scope = @Scope AND IdempotencyKey = @IdempotencyKey;
 
     COMMIT TRANSACTION;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_System_DatabaseCleanup_Run
+    @NowUtc DATETIME2(7) = NULL,
+    @ApiErrorRetentionDays INT = 90,
+    @BackgroundJobRunRetentionDays INT = 30,
+    @NotificationLogRetentionDays INT = 180,
+    @NotificationQueueRetentionDays INT = 30,
+    @IdempotencyRetentionDays INT = 7,
+    @SupportOperationRetentionDays INT = 180,
+    @ReportExportRetentionDays INT = 30
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    SET @NowUtc = ISNULL(@NowUtc, SYSUTCDATETIME());
+    SET @ApiErrorRetentionDays = CASE WHEN @ApiErrorRetentionDays < 7 THEN 7 ELSE @ApiErrorRetentionDays END;
+    SET @BackgroundJobRunRetentionDays = CASE WHEN @BackgroundJobRunRetentionDays < 7 THEN 7 ELSE @BackgroundJobRunRetentionDays END;
+    SET @NotificationLogRetentionDays = CASE WHEN @NotificationLogRetentionDays < 30 THEN 30 ELSE @NotificationLogRetentionDays END;
+    SET @NotificationQueueRetentionDays = CASE WHEN @NotificationQueueRetentionDays < 7 THEN 7 ELSE @NotificationQueueRetentionDays END;
+    SET @IdempotencyRetentionDays = CASE WHEN @IdempotencyRetentionDays < 1 THEN 1 ELSE @IdempotencyRetentionDays END;
+    SET @SupportOperationRetentionDays = CASE WHEN @SupportOperationRetentionDays < 30 THEN 30 ELSE @SupportOperationRetentionDays END;
+    SET @ReportExportRetentionDays = CASE WHEN @ReportExportRetentionDays < 7 THEN 7 ELSE @ReportExportRetentionDays END;
+
+    DECLARE @ApiErrorLogsDeleted INT = 0;
+    DECLARE @BackgroundJobRunsDeleted INT = 0;
+    DECLARE @NotificationLogsDeleted INT = 0;
+    DECLARE @NotificationQueueDeleted INT = 0;
+    DECLARE @IdempotencyRecordsDeleted INT = 0;
+    DECLARE @SupportOperationLogsDeleted INT = 0;
+    DECLARE @ReportExportHistoriesDeleted INT = 0;
+
+    IF OBJECT_ID(N'dbo.ApiErrorLogs', N'U') IS NOT NULL
+    BEGIN
+        DELETE FROM dbo.ApiErrorLogs
+        WHERE CreatedOnUtc < DATEADD(DAY, -@ApiErrorRetentionDays, @NowUtc);
+        SET @ApiErrorLogsDeleted = @@ROWCOUNT;
+    END
+
+    IF OBJECT_ID(N'dbo.BackgroundJobRuns', N'U') IS NOT NULL
+    BEGIN
+        DELETE FROM dbo.BackgroundJobRuns
+        WHERE StartedOnUtc < DATEADD(DAY, -@BackgroundJobRunRetentionDays, @NowUtc)
+          AND Status IN ('Succeeded','Failed','Cancelled','Disabled','Skipped');
+        SET @BackgroundJobRunsDeleted = @@ROWCOUNT;
+    END
+
+    IF OBJECT_ID(N'dbo.NotificationLogs', N'U') IS NOT NULL
+    BEGIN
+        DELETE FROM dbo.NotificationLogs
+        WHERE CreatedOnUtc < DATEADD(DAY, -@NotificationLogRetentionDays, @NowUtc);
+        SET @NotificationLogsDeleted = @@ROWCOUNT;
+    END
+
+    IF OBJECT_ID(N'dbo.NotificationQueue', N'U') IS NOT NULL
+    BEGIN
+        DELETE q
+        FROM dbo.NotificationQueue q
+        WHERE q.CreatedOnUtc < DATEADD(DAY, -@NotificationQueueRetentionDays, @NowUtc)
+          AND q.QueueStatus IN ('Sent','Failed','Cancelled','Skipped')
+          AND NOT EXISTS
+          (
+              SELECT 1
+              FROM dbo.NotificationLogs l
+              WHERE l.QueueId = q.Id
+          );
+        SET @NotificationQueueDeleted = @@ROWCOUNT;
+    END
+
+    IF OBJECT_ID(N'dbo.IdempotencyRecords', N'U') IS NOT NULL
+    BEGIN
+        DELETE FROM dbo.IdempotencyRecords
+        WHERE Status IN ('Succeeded','Failed','Expired')
+          AND ISNULL(CompletedOnUtc, CreatedOnUtc) < DATEADD(DAY, -@IdempotencyRetentionDays, @NowUtc);
+        SET @IdempotencyRecordsDeleted = @@ROWCOUNT;
+    END
+
+    IF OBJECT_ID(N'dbo.SupportOperationLogs', N'U') IS NOT NULL
+    BEGIN
+        DELETE FROM dbo.SupportOperationLogs
+        WHERE CreatedOnUtc < DATEADD(DAY, -@SupportOperationRetentionDays, @NowUtc)
+          AND Status IN ('Succeeded','Failed');
+        SET @SupportOperationLogsDeleted = @@ROWCOUNT;
+    END
+
+    IF OBJECT_ID(N'dbo.ReportExportHistories', N'U') IS NOT NULL
+    BEGIN
+        DELETE FROM dbo.ReportExportHistories
+        WHERE RequestedOnUtc < DATEADD(DAY, -@ReportExportRetentionDays, @NowUtc)
+          AND ExportStatus IN ('Completed','Failed');
+        SET @ReportExportHistoriesDeleted = @@ROWCOUNT;
+    END
+
+    SELECT @ApiErrorLogsDeleted AS ApiErrorLogsDeleted,
+           @BackgroundJobRunsDeleted AS BackgroundJobRunsDeleted,
+           @NotificationLogsDeleted AS NotificationLogsDeleted,
+           @NotificationQueueDeleted AS NotificationQueueDeleted,
+           @IdempotencyRecordsDeleted AS IdempotencyRecordsDeleted,
+           @SupportOperationLogsDeleted AS SupportOperationLogsDeleted,
+           @ReportExportHistoriesDeleted AS ReportExportHistoriesDeleted,
+           @ApiErrorLogsDeleted + @BackgroundJobRunsDeleted + @NotificationLogsDeleted + @NotificationQueueDeleted + @IdempotencyRecordsDeleted + @SupportOperationLogsDeleted + @ReportExportHistoriesDeleted AS TotalDeleted;
 END
 GO

@@ -12,6 +12,7 @@ public sealed class ReportsDashboardRepositoryTests
     [InlineData("dbo.sp_Dashboard_Revenue")]
     [InlineData("dbo.sp_Dashboard_HousekeepingSummary")]
     [InlineData("dbo.sp_Dashboard_MaintenanceSummary")]
+    [InlineData("dbo.sp_Report_AggregateDailyHotelStatistics")]
     [InlineData("dbo.sp_Report_GetDefinitions")]
     [InlineData("dbo.sp_Report_Execute")]
     [InlineData("dbo.sp_Report_CreateExportHistory")]

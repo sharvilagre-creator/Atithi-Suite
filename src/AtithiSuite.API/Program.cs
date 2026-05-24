@@ -224,8 +224,7 @@ try
         options.AddPolicy(NotificationPermissions.ManualSend, policy => policy.RequireRole("Admin", "Manager", "Staff", "Accounts"));
         options.AddPolicy(NotificationPermissions.ProviderSettingsManage, policy => policy.RequireRole("Admin", "Manager"));
         options.AddPolicy("customer.self-service", policy => policy
-            .RequireRole("Customer")
-            .AddRequirements(new PermissionRequirement(ProductionPermissions.CustomerApiAccess)));
+            .RequireRole("Customer"));
     });
     builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
     builder.Services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();

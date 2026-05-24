@@ -218,6 +218,9 @@ public sealed class ReportsDashboardServiceTests
             });
         }
 
+        public Task<ReportAggregationRunResult> AggregateDailyHotelStatisticsAsync(ReportAggregationCommand command, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new ReportAggregationRunResult { BusinessDate = command.BusinessDate, AggregatedCount = 1 });
+
         public Task<IReadOnlyList<ReportDefinitionResult>> GetReportDefinitionsAsync(ReportDefinitionsCommand command, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<ReportDefinitionResult>>(
             [
