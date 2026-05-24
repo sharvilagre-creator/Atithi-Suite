@@ -29,7 +29,7 @@ BEGIN
         TemplateName NVARCHAR(150) NOT NULL,
         TemplateType NVARCHAR(50) NOT NULL,
         Channel NVARCHAR(20) NOT NULL,
-        LanguageCode NVARCHAR(10) NOT NULL CONSTRAINT DF_NotificationTemplates_LanguageCode DEFAULT 'en',
+        LanguageCode NVARCHAR(10) NOT NULL CONSTRAINT DF_NotificationTemplates_LanguageCode DEFAULT 'en-IN',
         SubjectTemplate NVARCHAR(300) NULL,
         BodyTemplate NVARCHAR(MAX) NOT NULL,
         Subject NVARCHAR(300) NULL,
@@ -855,7 +855,7 @@ MERGE dbo.NotificationTemplates AS target
 USING
 (
     VALUES
-    ('BOOKING_CONFIRMED','Booking Confirmation Email','BookingConfirmation','Email','en',
+    ('BOOKING_CONFIRMED','Booking Confirmation Email','BookingConfirmation','Email','en-IN',
         'Booking Confirmed - {{BookingNumber}}',
         'Dear {{GuestName}},' + CHAR(13) + CHAR(10) + CHAR(13) + CHAR(10) +
         'Your booking at {{HotelName}} is confirmed.' + CHAR(13) + CHAR(10) +
@@ -864,13 +864,13 @@ USING
         'Checkout: {{CheckoutDate}}' + CHAR(13) + CHAR(10) +
         'Total Amount: {{GrandTotalAmount}}' + CHAR(13) + CHAR(10) + CHAR(13) + CHAR(10) +
         'Thank you,' + CHAR(13) + CHAR(10) + '{{HotelName}}'),
-    ('BOOKING_CANCELLED','Booking Cancellation Email','BookingCancellation','Email','en',
+    ('BOOKING_CANCELLED','Booking Cancellation Email','BookingCancellation','Email','en-IN',
         'Booking Cancelled - {{BookingNumber}}',
         'Dear {{GuestName}},' + CHAR(13) + CHAR(10) + CHAR(13) + CHAR(10) +
         'Your booking {{BookingNumber}} has been cancelled.' + CHAR(13) + CHAR(10) +
         'For assistance, contact {{HotelPhone}}.' + CHAR(13) + CHAR(10) + CHAR(13) + CHAR(10) +
         '{{HotelName}}'),
-    ('PAYMENT_RECEIVED','Payment Receipt Email','PaymentReceipt','Email','en',
+    ('PAYMENT_RECEIVED','Payment Receipt Email','PaymentReceipt','Email','en-IN',
         'Payment Received - {{ReceiptNumber}}',
         'Dear {{GuestName}},' + CHAR(13) + CHAR(10) + CHAR(13) + CHAR(10) +
         'We have received your payment.' + CHAR(13) + CHAR(10) +
@@ -878,13 +878,13 @@ USING
         'Receipt Number: {{ReceiptNumber}}' + CHAR(13) + CHAR(10) +
         'Amount Paid: {{PaymentAmount}}' + CHAR(13) + CHAR(10) + CHAR(13) + CHAR(10) +
         'Thank you,' + CHAR(13) + CHAR(10) + '{{HotelName}}'),
-    ('REFUND_PROCESSED','Refund Processed Email','RefundProcessed','Email','en',
+    ('REFUND_PROCESSED','Refund Processed Email','RefundProcessed','Email','en-IN',
         'Refund Processed - {{BookingNumber}}',
         'Dear {{GuestName}},' + CHAR(13) + CHAR(10) + CHAR(13) + CHAR(10) +
         'Your refund for booking {{BookingNumber}} has been processed.' + CHAR(13) + CHAR(10) +
         'Refund Amount: {{RefundAmount}}' + CHAR(13) + CHAR(10) + CHAR(13) + CHAR(10) +
         '{{HotelName}}'),
-    ('INVOICE_GENERATED','Invoice Generated Email','InvoiceGenerated','Email','en',
+    ('INVOICE_GENERATED','Invoice Generated Email','InvoiceGenerated','Email','en-IN',
         'Invoice Generated - {{InvoiceNumber}}',
         'Dear {{GuestName}},' + CHAR(13) + CHAR(10) + CHAR(13) + CHAR(10) +
         'Your invoice has been generated.' + CHAR(13) + CHAR(10) +
@@ -896,10 +896,11 @@ USING
 ON target.HotelId IS NULL
    AND target.TemplateCode = source.TemplateCode
    AND target.Channel = source.Channel
-   AND COALESCE(target.LanguageCode, 'en') = source.LanguageCode
+   AND COALESCE(target.LanguageCode, 'en-IN') = source.LanguageCode
 WHEN MATCHED THEN UPDATE SET
     TemplateName = source.TemplateName,
     TemplateType = source.TemplateType,
+    LanguageCode = source.LanguageCode,
     SubjectTemplate = source.SubjectTemplate,
     BodyTemplate = source.BodyTemplate,
     Subject = source.SubjectTemplate,
@@ -934,7 +935,7 @@ BEGIN
     SELECT
         nt.Id, nt.HotelId, h.HotelName,
         nt.TemplateCode, nt.TemplateName, nt.TemplateType, nt.Channel,
-        COALESCE(nt.LanguageCode, 'en') AS LanguageCode,
+        COALESCE(nt.LanguageCode, 'en-IN') AS LanguageCode,
         COALESCE(nt.SubjectTemplate, nt.Subject) AS SubjectTemplate,
         COALESCE(nt.BodyTemplate, nt.Body) AS BodyTemplate,
         ISNULL(nt.IsHtml, 0) AS IsHtml,
@@ -947,10 +948,10 @@ BEGIN
       AND (@TemplateCode IS NULL OR nt.TemplateCode = @TemplateCode)
       AND (@TemplateType IS NULL OR nt.TemplateType = @TemplateType)
       AND (@Channel IS NULL OR nt.Channel = @Channel)
-      AND (@LanguageCode IS NULL OR COALESCE(nt.LanguageCode, 'en') = @LanguageCode)
+      AND (@LanguageCode IS NULL OR COALESCE(nt.LanguageCode, 'en-IN') = @LanguageCode)
       AND (@Status IS NULL OR nt.Status = @Status)
       AND (@Search IS NULL OR nt.TemplateCode LIKE CONCAT('%', @Search, '%') OR nt.TemplateName LIKE CONCAT('%', @Search, '%'))
-    ORDER BY nt.TemplateCode, nt.Channel, COALESCE(nt.LanguageCode, 'en')
+    ORDER BY nt.TemplateCode, nt.Channel, COALESCE(nt.LanguageCode, 'en-IN')
     OFFSET (@Page - 1) * @PageSize ROWS FETCH NEXT @PageSize ROWS ONLY;
 END
 GO
@@ -963,7 +964,7 @@ BEGIN
     SELECT TOP 1
         nt.Id, nt.HotelId, h.HotelName,
         nt.TemplateCode, nt.TemplateName, nt.TemplateType, nt.Channel,
-        COALESCE(nt.LanguageCode, 'en') AS LanguageCode,
+        COALESCE(nt.LanguageCode, 'en-IN') AS LanguageCode,
         COALESCE(nt.SubjectTemplate, nt.Subject) AS SubjectTemplate,
         COALESCE(nt.BodyTemplate, nt.Body) AS BodyTemplate,
         ISNULL(nt.IsHtml, 0) AS IsHtml,
@@ -981,7 +982,7 @@ CREATE OR ALTER PROCEDURE dbo.sp_NotificationTemplate_Save
     @TemplateName NVARCHAR(150),
     @TemplateType NVARCHAR(50),
     @Channel NVARCHAR(20),
-    @LanguageCode NVARCHAR(10) = 'en',
+    @LanguageCode NVARCHAR(10) = 'en-IN',
     @SubjectTemplate NVARCHAR(300) = NULL,
     @BodyTemplate NVARCHAR(MAX),
     @IsHtml BIT = 0,
@@ -998,7 +999,7 @@ BEGIN
         INSERT INTO dbo.NotificationTemplates
             (Id, HotelId, TemplateCode, TemplateName, TemplateType, Channel, LanguageCode, SubjectTemplate, BodyTemplate, Subject, Body, IsHtml, IsDefault, Status, CreatedBy, CreatedOnUtc)
         VALUES
-            (@Id, @HotelId, UPPER(@TemplateCode), @TemplateName, @TemplateType, @Channel, ISNULL(@LanguageCode, 'en'), @SubjectTemplate, @BodyTemplate, @SubjectTemplate, @BodyTemplate, @IsHtml, @IsDefault, @Status, @ActorId, SYSUTCDATETIME());
+            (@Id, @HotelId, UPPER(@TemplateCode), @TemplateName, @TemplateType, @Channel, ISNULL(@LanguageCode, 'en-IN'), @SubjectTemplate, @BodyTemplate, @SubjectTemplate, @BodyTemplate, @IsHtml, @IsDefault, @Status, @ActorId, SYSUTCDATETIME());
     END
     ELSE
     BEGIN
@@ -1008,7 +1009,7 @@ BEGIN
             TemplateName = @TemplateName,
             TemplateType = @TemplateType,
             Channel = @Channel,
-            LanguageCode = ISNULL(@LanguageCode, 'en'),
+            LanguageCode = ISNULL(@LanguageCode, 'en-IN'),
             SubjectTemplate = @SubjectTemplate,
             BodyTemplate = @BodyTemplate,
             Subject = @SubjectTemplate,
@@ -1138,10 +1139,12 @@ CREATE OR ALTER PROCEDURE dbo.sp_NotificationQueue_ClaimDue
 AS
 BEGIN
     SET NOCOUNT ON;
+    SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+
     ;WITH DueRows AS
     (
         SELECT TOP (@BatchSize) *
-        FROM dbo.NotificationQueue WITH (UPDLOCK, READPAST, ROWLOCK)
+        FROM dbo.NotificationQueue WITH (UPDLOCK, READPAST, ROWLOCK, READCOMMITTEDLOCK)
         WHERE (QueueStatus = 'Pending' AND ScheduledOnUtc <= @NowUtc)
            OR (QueueStatus = 'Processing' AND LastAttemptOnUtc < DATEADD(MINUTE, -@ProcessingTimeoutMinutes, @NowUtc))
         ORDER BY CASE Priority WHEN 'Urgent' THEN 0 WHEN 'High' THEN 1 WHEN 'Normal' THEN 2 ELSE 3 END, ScheduledOnUtc
@@ -1170,6 +1173,31 @@ BEGIN
         (QueueId, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, RelatedEntityType, RelatedEntityId, DeliveryStatus, ProviderName, ProviderMessageId, SentOnUtc)
     SELECT Id, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, RelatedEntityType, RelatedEntityId, 'Sent', @ProviderName, @ProviderMessageId, @SentOnUtc
     FROM dbo.NotificationQueue WHERE Id = @QueueId;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_NotificationQueue_RetryFailedDue
+    @BatchSize INT = 25,
+    @NowUtc DATETIME2(7)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+
+    ;WITH RetryRows AS
+    (
+        SELECT TOP (@BatchSize) *
+        FROM dbo.NotificationQueue WITH (UPDLOCK, READPAST, ROWLOCK, READCOMMITTEDLOCK)
+        WHERE QueueStatus = 'Failed'
+          AND AttemptCount < MaxAttempts
+          AND ScheduledOnUtc <= @NowUtc
+        ORDER BY CASE Priority WHEN 'Urgent' THEN 0 WHEN 'High' THEN 1 WHEN 'Normal' THEN 2 ELSE 3 END, ScheduledOnUtc
+    )
+    UPDATE RetryRows
+    SET QueueStatus = 'Pending',
+        ScheduledOnUtc = @NowUtc,
+        LastError = NULL
+    OUTPUT inserted.*;
 END
 GO
 

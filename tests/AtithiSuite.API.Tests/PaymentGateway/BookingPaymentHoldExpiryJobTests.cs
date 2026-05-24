@@ -23,8 +23,8 @@ public sealed class BookingPaymentHoldExpiryJobTests
 
         await job.ExecuteAsync();
 
-        Assert.Equal("BookingPaymentHoldExpiryJob", job.JobName);
-        Assert.Equal("BookingPaymentHoldExpiryJob", backgroundJobs.LastJobName);
+        Assert.Equal("BookingHoldExpiryJob", job.JobName);
+        Assert.Equal("BookingHoldExpiryJob", backgroundJobs.LastJobName);
         Assert.Equal("Healthy", backgroundJobs.LastStatus);
         Assert.Contains("Expired 3 unpaid booking payment holds", backgroundJobs.LastMessage);
     }

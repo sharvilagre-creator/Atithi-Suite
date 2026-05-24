@@ -103,7 +103,8 @@ public sealed class RoomBlockService : IRoomBlockService
         }, cancellationToken);
 
         var response = CreatedOrNotFound(result, "Room blocked.");
-        await AuditLogWriter.WriteAsync(_auditLogService, "RoomMaintenanceBlock", AuditLogWriter.Create, actorId, request.HotelId, response.Data.Id, newValue: response.Data, cancellationToken: cancellationToken);
+        var block = response.Data ?? throw new HousekeepingNotFoundException("Room block was not found.");
+        await AuditLogWriter.WriteAsync(_auditLogService, "RoomMaintenanceBlock", AuditLogWriter.Create, actorId, request.HotelId, block.Id, newValue: block, cancellationToken: cancellationToken);
         return response;
     }
 
@@ -138,10 +139,11 @@ public sealed class RoomBlockService : IRoomBlockService
         }, cancellationToken);
 
         var response = CreatedOrNotFound(result, message);
-        await AuditLogWriter.WriteAsync(_auditLogService, "RoomMaintenanceBlock", AuditLogWriter.StatusChange, actorId, response.Data.HotelId, blockId, newValue: new
+        var block = response.Data ?? throw new HousekeepingNotFoundException("Room block was not found.");
+        await AuditLogWriter.WriteAsync(_auditLogService, "RoomMaintenanceBlock", AuditLogWriter.StatusChange, actorId, block.HotelId, blockId, newValue: new
         {
-            response.Data.Id,
-            response.Data.BlockStatus,
+            block.Id,
+            block.BlockStatus,
             request.ReleaseRemarks,
             request.Remarks
         }, cancellationToken: cancellationToken);

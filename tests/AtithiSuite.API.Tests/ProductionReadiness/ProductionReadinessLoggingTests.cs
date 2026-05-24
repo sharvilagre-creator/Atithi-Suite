@@ -148,6 +148,9 @@ public sealed class ProductionReadinessLoggingTests
         public Task<IdempotencyRecord?> FailIdempotencyRecordAsync(string scope, string idempotencyKey, string? responseJson, CancellationToken cancellationToken = default) =>
             Task.FromResult<IdempotencyRecord?>(new IdempotencyRecord { Scope = scope, IdempotencyKey = idempotencyKey, Status = "Failed", ResponseJson = responseJson });
 
+        public Task<DatabaseCleanupResult> RunDatabaseCleanupAsync(DatabaseCleanupCommand command, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new DatabaseCleanupResult());
+
         public Task<PagedResult<FileAssetRecord>> ListFileAssetsAsync(FileAssetQuery query, CancellationToken cancellationToken = default) =>
             Task.FromResult(new PagedResult<FileAssetRecord>());
 

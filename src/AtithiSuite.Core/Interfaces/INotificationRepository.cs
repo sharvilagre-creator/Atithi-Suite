@@ -12,6 +12,7 @@ public interface INotificationRepository
     Task<NotificationQueueListResult> GetQueueAsync(NotificationQueueListCommand command, CancellationToken cancellationToken = default);
     Task<NotificationQueueRecord?> GetQueueItemAsync(Guid id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<NotificationQueueRecord>> ClaimDueQueueAsync(NotificationClaimDueCommand command, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<NotificationQueueRecord>> RetryFailedDueAsync(NotificationRetryFailedDueCommand command, CancellationToken cancellationToken = default);
     Task MarkSentAsync(NotificationMarkSentCommand command, CancellationToken cancellationToken = default);
     Task MarkFailedAsync(NotificationMarkFailedCommand command, CancellationToken cancellationToken = default);
     Task<NotificationQueueRecord?> RetryAsync(Guid id, Guid? actorId, string? reason, CancellationToken cancellationToken = default);
@@ -175,6 +176,12 @@ public sealed class NotificationClaimDueCommand
     public int BatchSize { get; set; } = 25;
     public DateTime NowUtc { get; set; } = DateTime.UtcNow;
     public int ProcessingTimeoutMinutes { get; set; } = 10;
+}
+
+public sealed class NotificationRetryFailedDueCommand
+{
+    public int BatchSize { get; set; } = 25;
+    public DateTime NowUtc { get; set; } = DateTime.UtcNow;
 }
 
 public sealed class NotificationMarkSentCommand

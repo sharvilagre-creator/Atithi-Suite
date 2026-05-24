@@ -203,6 +203,7 @@ function toParams(query: object) {
   Object.entries(query).forEach(([key, value]) => {
     if (typeof value === 'string' && value.trim()) params = params.set(key, value.trim());
     if (typeof value === 'number') params = params.set(key, String(value));
+    if (typeof value === 'boolean' && value) params = params.set(key, 'true');
   });
   return params;
 }

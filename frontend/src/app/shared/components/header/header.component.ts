@@ -1,5 +1,6 @@
-import { Component, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
+import { AuthService } from '../../../core/auth/auth.service';
 import { LanguageSelectorComponent } from '../language-selector/language-selector.component';
 
 interface NavItem {
@@ -70,6 +71,31 @@ interface NavItem {
         <a routerLink="/booking-search" class="shrink-0 bg-[#ff8a2a] px-5 py-3 text-xs font-black uppercase text-black shadow-[0_14px_34px_rgba(255,138,42,.2)] transition hover:-translate-y-0.5 hover:bg-[#ffa051] 2xl:px-6">
           Book Online
         </a>
+
+        <div class="flex shrink-0 items-center gap-2 text-[10px] font-black uppercase 2xl:text-xs">
+          @if (auth.isAuthenticated()) {
+            <a
+              [routerLink]="auth.isCustomer() ? '/bookings/my' : auth.defaultAuthenticatedUrl()"
+              class="whitespace-nowrap border border-white/25 px-3 py-2 text-white/85 transition hover:border-[#ff8a2a] hover:text-[#ff8a2a]"
+            >
+              {{ auth.isCustomer() ? 'My Bookings' : 'Dashboard' }}
+            </a>
+            <button
+              type="button"
+              (click)="logout()"
+              class="whitespace-nowrap border border-white/25 px-3 py-2 text-white/85 transition hover:border-[#ff8a2a] hover:text-[#ff8a2a]"
+            >
+              Logout
+            </button>
+          } @else {
+            <a routerLink="/auth/login" class="whitespace-nowrap border border-white/25 px-3 py-2 text-white/85 transition hover:border-[#ff8a2a] hover:text-[#ff8a2a]">
+              Login
+            </a>
+            <a routerLink="/auth/register" class="whitespace-nowrap bg-white px-3 py-2 text-black transition hover:bg-[#ff8a2a]">
+              Sign Up
+            </a>
+          }
+        </div>
         <app-language-selector class="text-white" />
       </div>
 
@@ -81,6 +107,25 @@ interface NavItem {
                 {{ item.label }}
               </a>
             }
+            @if (auth.isAuthenticated()) {
+              <a
+                [routerLink]="auth.isCustomer() ? '/bookings/my' : auth.defaultAuthenticatedUrl()"
+                (click)="menuOpen.set(false)"
+                class="px-2 py-3 text-white/80 hover:bg-white/5 hover:text-[#ff8a2a]"
+              >
+                {{ auth.isCustomer() ? 'My Bookings' : 'Dashboard' }}
+              </a>
+              <button type="button" (click)="logout(); menuOpen.set(false)" class="px-2 py-3 text-left text-white/80 hover:bg-white/5 hover:text-[#ff8a2a]">
+                Logout
+              </button>
+            } @else {
+              <a routerLink="/auth/login" (click)="menuOpen.set(false)" class="px-2 py-3 text-white/80 hover:bg-white/5 hover:text-[#ff8a2a]">
+                Login
+              </a>
+              <a routerLink="/auth/register" (click)="menuOpen.set(false)" class="px-2 py-3 text-white/80 hover:bg-white/5 hover:text-[#ff8a2a]">
+                Sign Up
+              </a>
+            }
           </div>
         </nav>
       }
@@ -88,6 +133,7 @@ interface NavItem {
   `,
 })
 export class HeaderComponent {
+  readonly auth = inject(AuthService);
   readonly menuOpen = signal(false);
 
   readonly leftNav: NavItem[] = [
@@ -107,4 +153,8 @@ export class HeaderComponent {
   ];
 
   readonly mobileNav: NavItem[] = [...this.leftNav, ...this.rightNav, { label: 'Contact', routerLink: '/contact' }];
+
+  logout() {
+    this.auth.logout().subscribe();
+  }
 }

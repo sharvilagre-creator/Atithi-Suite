@@ -104,6 +104,7 @@ public sealed class ProductionReadinessSupportOperationsTests
         public Task<IdempotencyRecord?> GetIdempotencyRecordAsync(string scope, string idempotencyKey, CancellationToken cancellationToken = default) => Task.FromResult<IdempotencyRecord?>(null);
         public Task<IdempotencyRecord?> CompleteIdempotencyRecordAsync(string scope, string idempotencyKey, string? responseJson, CancellationToken cancellationToken = default) => Task.FromResult<IdempotencyRecord?>(null);
         public Task<IdempotencyRecord?> FailIdempotencyRecordAsync(string scope, string idempotencyKey, string? responseJson, CancellationToken cancellationToken = default) => Task.FromResult<IdempotencyRecord?>(null);
+        public Task<DatabaseCleanupResult> RunDatabaseCleanupAsync(DatabaseCleanupCommand command, CancellationToken cancellationToken = default) => Task.FromResult(new DatabaseCleanupResult());
         public Task<PagedResult<FileAssetRecord>> ListFileAssetsAsync(FileAssetQuery query, CancellationToken cancellationToken = default) => Task.FromResult(new PagedResult<FileAssetRecord>());
         public Task<FileAssetRecord?> GetFileAssetAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult<FileAssetRecord?>(null);
         public Task<IReadOnlyList<ReadinessChecklistRunRecord>> ListReadinessChecklistRunsAsync(ReadinessChecklistRunQuery query, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ReadinessChecklistRunRecord>>([]);
@@ -166,6 +167,7 @@ public sealed class ProductionReadinessSupportOperationsTests
         public Task<NotificationQueueRecord?> EnqueueAsync(NotificationEnqueueCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<NotificationQueueRecord?> GetQueueItemAsync(Guid id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<NotificationQueueRecord>> ClaimDueQueueAsync(NotificationClaimDueCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<NotificationQueueRecord>> RetryFailedDueAsync(NotificationRetryFailedDueCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task MarkSentAsync(NotificationMarkSentCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task MarkFailedAsync(NotificationMarkFailedCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<NotificationQueueRecord?> CancelAsync(Guid id, Guid? actorId, string? reason, CancellationToken cancellationToken = default) => throw new NotSupportedException();

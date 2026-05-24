@@ -126,6 +126,7 @@ public sealed class BookingNotificationEventTests
         public Task<NotificationQueueListResult> GetQueueAsync(NotificationQueueListCommand command, CancellationToken cancellationToken = default) => Task.FromResult(new NotificationQueueListResult());
         public Task<NotificationQueueRecord?> GetQueueItemAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult<NotificationQueueRecord?>(null);
         public Task<IReadOnlyList<NotificationQueueRecord>> ClaimDueQueueAsync(NotificationClaimDueCommand command, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<NotificationQueueRecord>>([]);
+        public Task<IReadOnlyList<NotificationQueueRecord>> RetryFailedDueAsync(NotificationRetryFailedDueCommand command, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<NotificationQueueRecord>>([]);
         public Task MarkSentAsync(NotificationMarkSentCommand command, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task MarkFailedAsync(NotificationMarkFailedCommand command, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<NotificationQueueRecord?> RetryAsync(Guid id, Guid? actorId, string? reason, CancellationToken cancellationToken = default) => Task.FromResult<NotificationQueueRecord?>(null);

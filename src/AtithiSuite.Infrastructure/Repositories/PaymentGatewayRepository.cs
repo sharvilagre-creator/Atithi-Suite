@@ -51,7 +51,7 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
     public async Task<PaymentGatewaySettingRecord?> GetDefaultSettingAsync(Guid hotelId, string? providerCode, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        var sql = SettingsSelect() + """
+        var sql = SettingsSelect() + " " + """
             WHERE s.HotelId = @HotelId
               AND s.IsEnabled = 1
               AND s.Status = 'Active'

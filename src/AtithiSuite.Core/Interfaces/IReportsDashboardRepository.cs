@@ -7,6 +7,7 @@ public interface IReportsDashboardRepository
     Task<RevenueDashboardResult> GetRevenueDashboardAsync(DashboardDateRangeCommand command, CancellationToken cancellationToken = default);
     Task<ReportsHousekeepingDashboardSummaryResult> GetHousekeepingSummaryAsync(FrontDeskDashboardCommand command, CancellationToken cancellationToken = default);
     Task<MaintenanceDashboardSummaryResult> GetMaintenanceSummaryAsync(FrontDeskDashboardCommand command, CancellationToken cancellationToken = default);
+    Task<ReportAggregationRunResult> AggregateDailyHotelStatisticsAsync(ReportAggregationCommand command, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ReportDefinitionResult>> GetReportDefinitionsAsync(ReportDefinitionsCommand command, CancellationToken cancellationToken = default);
     Task<ReportResult?> ExecuteReportAsync(ReportCommand command, CancellationToken cancellationToken = default);
     Task<ReportExportResult?> CreateExportAsync(ReportExportCommand command, CancellationToken cancellationToken = default);
@@ -26,6 +27,17 @@ public sealed class FrontDeskDashboardCommand
     public Guid HotelId { get; set; }
     public string LanguageCode { get; set; } = "en-IN";
     public DateOnly BusinessDate { get; set; }
+}
+
+public sealed class ReportAggregationCommand
+{
+    public DateOnly BusinessDate { get; set; }
+}
+
+public sealed class ReportAggregationRunResult
+{
+    public DateOnly BusinessDate { get; set; }
+    public int AggregatedCount { get; set; }
 }
 
 public sealed class ManagementDashboardResult

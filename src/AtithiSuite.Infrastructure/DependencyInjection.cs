@@ -86,6 +86,29 @@ public static class DependencyInjection
             options.TimeZoneId = config["RoomBlocks:ExpiryTimeZoneId"] ?? "India Standard Time";
         });
         services.AddHostedService<RoomBlockExpiryWorker>();
+        services.Configure<BackgroundJobSchedulerOptions>(options =>
+        {
+            options.Enabled = ReadBool(config["BackgroundJobs:Enabled"], true);
+            options.PollIntervalSeconds = ReadInt(config["BackgroundJobs:PollIntervalSeconds"], 30);
+            options.Jobs.Clear();
+
+            foreach (var section in config.GetSection("BackgroundJobs").GetChildren())
+            {
+                if (!section.GetChildren().Any())
+                {
+                    continue;
+                }
+
+                options.Jobs[section.Key] = new BackgroundJobScheduleOptions
+                {
+                    Enabled = ReadBool(section["Enabled"], false),
+                    IntervalSeconds = ReadNullableInt(section["IntervalSeconds"]),
+                    IntervalMinutes = ReadNullableInt(section["IntervalMinutes"]),
+                    Cron = section["Cron"]
+                };
+            }
+        });
+        services.AddHostedService<BackgroundJobSchedulerWorker>();
         services.AddScoped<INewReservationRepository, NewReservationRepository>();
         services.AddScoped<IWalkInBookingRepository, WalkInBookingRepository>();
         services.AddScoped<ICheckInRepository, CheckInRepository>();
@@ -103,8 +126,13 @@ public static class DependencyInjection
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
         services.AddScoped<IBackgroundJobRepository, BackgroundJobRepository>();
         services.AddScoped<IPaymentGatewayRepository, PaymentGatewayRepository>();
-        services.AddScoped<RazorpayPaymentGatewayService>();
+        services.AddHttpClient<RazorpayPaymentGatewayService>(client =>
+        {
+            client.BaseAddress = new Uri(config["Payments:Razorpay:BaseUrl"] ?? "https://api.razorpay.com/");
+            client.Timeout = TimeSpan.FromSeconds(ReadInt(config["Payments:Razorpay:TimeoutSeconds"], 30));
+        });
         services.AddScoped<IPaymentGatewayFactory, PaymentGatewayFactory>();
+        services.AddScoped<IBackgroundJobExecutionDispatcher, BackgroundJobExecutionDispatcher>();
         services.AddProductionReadinessBackgroundJobs();
 
         return services;
@@ -115,4 +143,7 @@ public static class DependencyInjection
 
     private static int ReadInt(string? value, int fallback) =>
         int.TryParse(value, out var parsed) ? parsed : fallback;
+
+    private static int? ReadNullableInt(string? value) =>
+        int.TryParse(value, out var parsed) ? parsed : null;
 }

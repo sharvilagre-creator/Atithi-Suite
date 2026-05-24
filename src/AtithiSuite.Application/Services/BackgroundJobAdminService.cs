@@ -13,11 +13,28 @@ public interface IBackgroundJobAdminService
     Task<BackgroundJobDto> SetEnabledAsync(string jobName, Guid actorId, BackgroundJobEnabledRequest request, CancellationToken cancellationToken = default);
 }
 
+public interface IBackgroundJobExecutionDispatcher
+{
+    Task<BackgroundJobRunRecord> ExecuteAsync(BackgroundJobRunRecord run, CancellationToken cancellationToken = default);
+}
+
 public sealed class BackgroundJobAdminService : IBackgroundJobAdminService
 {
     private readonly IBackgroundJobRepository _repository;
+    private readonly IBackgroundJobExecutionDispatcher? _executionDispatcher;
 
-    public BackgroundJobAdminService(IBackgroundJobRepository repository) => _repository = repository;
+    public BackgroundJobAdminService(IBackgroundJobRepository repository)
+        : this(repository, null)
+    {
+    }
+
+    public BackgroundJobAdminService(
+        IBackgroundJobRepository repository,
+        IBackgroundJobExecutionDispatcher? executionDispatcher = null)
+    {
+        _repository = repository;
+        _executionDispatcher = executionDispatcher;
+    }
 
     public async Task<IReadOnlyList<BackgroundJobDto>> ListJobsAsync(CancellationToken cancellationToken = default)
     {
@@ -110,6 +127,7 @@ public sealed class BackgroundJobAdminService : IBackgroundJobAdminService
         var status = runningRuns.TotalCount > 0 && definition.ConcurrencyPolicy.Equals("SkipIfRunning", StringComparison.OrdinalIgnoreCase)
             ? "Skipped"
             : "Queued";
+        var shouldExecute = _executionDispatcher is not null && !status.Equals("Skipped", StringComparison.OrdinalIgnoreCase);
 
         var run = await _repository.CreateRunAsync(new BackgroundJobRunRecord
         {
@@ -117,9 +135,14 @@ public sealed class BackgroundJobAdminService : IBackgroundJobAdminService
             TriggerType = triggerType,
             TriggeredByUserId = actorId,
             ParentRunId = parentRunId,
-            Status = status,
+            Status = shouldExecute ? "Running" : status,
             ErrorMessage = status == "Skipped" ? "Skipped because another run is already active." : null
         }, cancellationToken) ?? throw new ProductionReadinessNotFoundException("Background job was not found.");
+
+        if (shouldExecute)
+        {
+            run = await _executionDispatcher!.ExecuteAsync(run, cancellationToken);
+        }
 
         return Map(run);
     }
@@ -133,6 +156,10 @@ public sealed class BackgroundJobAdminService : IBackgroundJobAdminService
         LastRunOnUtc = record.LastRunOnUtc,
         NextRunOnUtc = record.NextRunOnUtc,
         Status = record.Status,
+        LastRunStatus = record.LastRunStatus,
+        LastHeartbeatOnUtc = record.LastHeartbeatOnUtc,
+        HeartbeatStatus = record.HeartbeatStatus,
+        HeartbeatMessage = record.HeartbeatMessage,
         DurationMs = record.DurationMs,
         ErrorMessage = record.ErrorMessage,
         IsEnabled = record.IsEnabled,

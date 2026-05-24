@@ -165,6 +165,16 @@ public sealed class ProductionReadinessRepository : IProductionReadinessReposito
             cancellationToken: cancellationToken));
     }
 
+    public async Task<DatabaseCleanupResult> RunDatabaseCleanupAsync(DatabaseCleanupCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        return await connection.QueryFirstAsync<DatabaseCleanupResult>(new CommandDefinition(
+            "dbo.sp_System_DatabaseCleanup_Run",
+            command,
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken));
+    }
+
     public async Task<PagedResult<FileAssetRecord>> ListFileAssetsAsync(FileAssetQuery query, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();

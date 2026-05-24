@@ -91,6 +91,30 @@ BEGIN
     );
 END;
 
+INSERT INTO dbo.HotelNumberSequences
+(
+    HotelId, SequenceType, Prefix, Suffix, StartingNumber, CurrentNumber,
+    NumberLength, ResetFrequency, LastResetDate, FormatPreview, Status, CreatedBy, CreatedOnUtc
+)
+SELECT
+    @HotelId, v.SequenceType, v.Prefix, NULL, 1, 100, 6,
+    v.ResetFrequency, v.LastResetDate, v.FormatPreview, N'Active', @CreatedBy, SYSUTCDATETIME()
+FROM
+(
+    VALUES
+        (N'Booking', N'BK-',  N'Yearly', CONVERT(date, '2026-01-01'), N'BK-2026-000100'),
+        (N'Guest',   N'GST-', N'Never',  CONVERT(date, NULL),         N'GST-000100'),
+        (N'Invoice', N'INV-', N'Yearly', CONVERT(date, '2026-01-01'), N'INV-2026-000100'),
+        (N'Receipt', N'RCT-', N'Yearly', CONVERT(date, '2026-01-01'), N'RCT-2026-000100')
+) AS v(SequenceType, Prefix, ResetFrequency, LastResetDate, FormatPreview)
+WHERE NOT EXISTS
+(
+    SELECT 1
+    FROM dbo.HotelNumberSequences existing
+    WHERE existing.HotelId = @HotelId
+      AND existing.SequenceType = v.SequenceType
+);
+
 DECLARE @RoomTypes TABLE
 (
     RoomTypeId uniqueidentifier NOT NULL PRIMARY KEY,

@@ -64,7 +64,8 @@ public sealed class ProductionReadinessSqlScriptTests
             "sp_System_Idempotency_TryCreate",
             "sp_System_Idempotency_Get",
             "sp_System_Idempotency_Complete",
-            "sp_System_Idempotency_Fail"
+            "sp_System_Idempotency_Fail",
+            "sp_System_DatabaseCleanup_Run"
         ];
 
         foreach (var procedure in requiredProcedures)
@@ -131,6 +132,7 @@ public sealed class ProductionReadinessSqlScriptTests
             "IX_ApiErrorLogs_Status_Date",
             "IX_ApiErrorLogs_TraceId",
             "IX_BackgroundJobRuns_Job_Date",
+            "IX_HealthCheckSnapshots_Component_Date",
             "IX_FileAssets_RelatedEntity",
             "UQ_IdempotencyRecords_Scope_Key",
             "UQ_Bookings_Hotel_BookingNumber",
@@ -170,7 +172,8 @@ public sealed class ProductionReadinessSqlScriptTests
             "ALTER TABLE dbo.BookingRoomAssignments ADD RowVersion",
             "WITH (UPDLOCK, HOLDLOCK)",
             "@ExistingRequestHash <> @RequestHash",
-            "THROW 51080"
+            "THROW 51080",
+            "lastRun.Status IN ('Failed', 'Cancelled') THEN lastRun.Status"
         ];
 
         foreach (var guard in requiredGuards)
@@ -211,6 +214,8 @@ public sealed class ProductionReadinessSqlScriptTests
         Assert.Contains("'Queued','Running','Succeeded','Failed','Cancelled','Disabled','Skipped'", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("DurationMs = DATEDIFF(MILLISECOND, StartedOnUtc, SYSUTCDATETIME())", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("sp_System_BackgroundJobHeartbeat_Upsert", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("LastHeartbeatOnUtc", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("HeartbeatMessage", sql, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

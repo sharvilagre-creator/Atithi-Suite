@@ -2,6 +2,10 @@ using AtithiSuite.Application.DTOs.SystemAdministration;
 using AtithiSuite.Application.Services;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
+using AtithiSuite.Infrastructure.BackgroundJobs;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace AtithiSuite.API.Tests.ProductionReadiness;
@@ -24,6 +28,22 @@ public sealed class ProductionReadinessBackgroundJobTests
         Assert.Equal("Retry", retry.TriggerType);
         Assert.Equal(failedRunId, retry.ParentRunId);
         Assert.All(repository.CreatedRuns, run => Assert.Equal(actorId, run.TriggeredByUserId));
+    }
+
+    [Fact]
+    public async Task Run_now_executes_registered_dispatcher_when_configured()
+    {
+        var repository = new CapturingBackgroundJobRepository();
+        var dispatcher = new CompletingBackgroundJobExecutionDispatcher();
+        var service = new BackgroundJobAdminService(repository, dispatcher);
+        var actorId = Guid.NewGuid();
+
+        var run = await service.RunNowAsync("NotificationDispatchJob", actorId, new BackgroundJobActionRequest(), CancellationToken.None);
+
+        Assert.Equal("Running", repository.CreatedRuns.Single().Status);
+        Assert.Equal("Succeeded", run.Status);
+        Assert.NotNull(run.CompletedOnUtc);
+        Assert.Equal(repository.CreatedRuns.Single().Id, dispatcher.LastRunId);
     }
 
     [Fact]
@@ -56,6 +76,174 @@ public sealed class ProductionReadinessBackgroundJobTests
             service.RunNowAsync("NotificationDispatchJob", actorId, new BackgroundJobActionRequest(), CancellationToken.None));
     }
 
+    [Fact]
+    public async Task List_jobs_surfaces_latest_heartbeat_metadata_for_dashboard()
+    {
+        var repository = new CapturingBackgroundJobRepository();
+        repository.Definition.Status = "Degraded";
+        repository.Definition.HeartbeatStatus = "Degraded";
+        repository.Definition.HeartbeatMessage = "Provider queue is backing up.";
+        repository.Definition.LastHeartbeatOnUtc = DateTime.UtcNow.AddMinutes(-2);
+        repository.Definition.LastRunStatus = "Succeeded";
+        var service = new BackgroundJobAdminService(repository);
+
+        var job = Assert.Single(await service.ListJobsAsync(CancellationToken.None));
+
+        Assert.Equal("Degraded", job.Status);
+        Assert.Equal("Degraded", job.HeartbeatStatus);
+        Assert.Equal("Provider queue is backing up.", job.HeartbeatMessage);
+        Assert.NotNull(job.LastHeartbeatOnUtc);
+        Assert.Equal("Succeeded", job.LastRunStatus);
+    }
+
+    [Fact]
+    public async Task Execution_dispatcher_runs_matching_job_and_completes_run()
+    {
+        var repository = new CapturingBackgroundJobRepository();
+        var job = new CapturingBackgroundJob("NotificationDispatchJob");
+        var services = new ServiceCollection()
+            .AddSingleton<IBackgroundJobRepository>(repository)
+            .AddSingleton<IProductionReadinessBackgroundJob>(job)
+            .BuildServiceProvider();
+        var dispatcher = new BackgroundJobExecutionDispatcher(
+            services.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<BackgroundJobExecutionDispatcher>.Instance);
+        var run = new BackgroundJobRunRecord
+        {
+            Id = Guid.NewGuid(),
+            JobName = "NotificationDispatchJob",
+            Status = "Running",
+            StartedOnUtc = DateTime.UtcNow
+        };
+
+        var completed = await dispatcher.ExecuteAsync(run, CancellationToken.None);
+
+        Assert.True(job.WasExecuted);
+        Assert.Equal("Succeeded", completed.Status);
+        Assert.Contains(repository.CompletedRuns, item => item.RunId == run.Id && item.Status == "Succeeded");
+    }
+
+    [Fact]
+    public async Task Scheduler_executes_due_interval_job_as_scheduled_run()
+    {
+        var repository = new CapturingBackgroundJobRepository();
+        var dispatcher = new CompletingBackgroundJobExecutionDispatcher();
+        var worker = CreateScheduler(repository, dispatcher);
+        var options = new BackgroundJobSchedulerOptions();
+        options.Jobs["NotificationDispatchJob"] = new BackgroundJobScheduleOptions { Enabled = true, IntervalSeconds = 60 };
+
+        var runs = await worker.RunDueJobsAsync(options, DateTime.UtcNow, CancellationToken.None);
+
+        Assert.Single(runs);
+        Assert.Single(repository.CreatedRuns);
+        Assert.Equal("Scheduled", repository.CreatedRuns[0].TriggerType);
+        Assert.Equal("Running", repository.CreatedRuns[0].Status);
+        Assert.Equal("Succeeded", runs[0].Status);
+        Assert.Equal(repository.CreatedRuns[0].Id, dispatcher.LastRunId);
+    }
+
+    [Fact]
+    public async Task Scheduler_records_skipped_run_when_skip_if_running_job_is_active()
+    {
+        var repository = new CapturingBackgroundJobRepository { RunningCount = 1 };
+        var dispatcher = new CompletingBackgroundJobExecutionDispatcher();
+        var worker = CreateScheduler(repository, dispatcher);
+        var options = new BackgroundJobSchedulerOptions();
+        options.Jobs["NotificationDispatchJob"] = new BackgroundJobScheduleOptions { Enabled = true, IntervalSeconds = 60 };
+
+        var runs = await worker.RunDueJobsAsync(options, DateTime.UtcNow, CancellationToken.None);
+
+        Assert.Single(runs);
+        Assert.Single(repository.CreatedRuns);
+        Assert.Equal("Skipped", runs[0].Status);
+        Assert.Contains("already active", runs[0].ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(dispatcher.LastRunId);
+    }
+
+    [Fact]
+    public async Task Scheduler_records_hourly_heartbeat_for_cron_jobs_until_cron_execution_is_supported()
+    {
+        var repository = new CapturingBackgroundJobRepository();
+        var worker = CreateScheduler(repository, new CompletingBackgroundJobExecutionDispatcher());
+        var options = new BackgroundJobSchedulerOptions();
+        options.Jobs["ReportAggregationJob"] = new BackgroundJobScheduleOptions { Enabled = true, Cron = "0 2 * * *" };
+
+        var runs = await worker.RunDueJobsAsync(options, DateTime.UtcNow, CancellationToken.None);
+
+        Assert.Empty(runs);
+        Assert.Empty(repository.CreatedRuns);
+        var heartbeat = Assert.Single(repository.Heartbeats);
+        Assert.Equal("ReportAggregationJob", heartbeat.JobName);
+        Assert.Equal("Degraded", heartbeat.Status);
+    }
+
+    [Fact]
+    public async Task ReportAggregationJob_AggregatesDailyHotelStatisticsAndRecordsHeartbeat()
+    {
+        var backgroundJobs = new CapturingBackgroundJobRepository();
+        var reports = new CapturingReportsDashboardRepository
+        {
+            AggregationResult = new ReportAggregationRunResult
+            {
+                BusinessDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1),
+                AggregatedCount = 2
+            }
+        };
+        var job = new ReportAggregationJob(
+            backgroundJobs,
+            reports,
+            NullLogger<ReportAggregationJob>.Instance);
+
+        await job.ExecuteAsync();
+
+        Assert.Single(reports.AggregationCommands);
+        var heartbeat = Assert.Single(backgroundJobs.Heartbeats);
+        Assert.Equal("ReportAggregationJob", heartbeat.JobName);
+        Assert.Equal("Healthy", heartbeat.Status);
+        Assert.Contains("2 hotel", heartbeat.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task DatabaseCleanupJob_RunsCleanupAndRecordsDeletedCount()
+    {
+        var backgroundJobs = new CapturingBackgroundJobRepository();
+        var repository = new CapturingProductionReadinessRepository
+        {
+            CleanupResult = new DatabaseCleanupResult
+            {
+                ApiErrorLogsDeleted = 2,
+                BackgroundJobRunsDeleted = 3,
+                TotalDeleted = 5
+            }
+        };
+        var job = new DatabaseCleanupJob(
+            backgroundJobs,
+            repository,
+            NullLogger<DatabaseCleanupJob>.Instance);
+
+        await job.ExecuteAsync();
+
+        Assert.NotNull(repository.LastCleanupCommand);
+        var heartbeat = Assert.Single(backgroundJobs.Heartbeats);
+        Assert.Equal("DatabaseCleanupJob", heartbeat.JobName);
+        Assert.Equal("Healthy", heartbeat.Status);
+        Assert.Contains("Deleted 5 expired operational record", heartbeat.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Appsettings_schedules_reminder_jobs_for_background_execution()
+    {
+        var appsettings = File.ReadAllText(ProductionReadinessTestPaths.Source("src", "AtithiSuite.API", "appsettings.json"));
+
+        foreach (var jobName in new[] { "CheckInReminderJob", "CheckoutReminderJob", "PaymentReminderJob", "DailyManagerSummaryJob", "ReportAggregationJob", "DatabaseCleanupJob" })
+        {
+            Assert.Contains($"\"{jobName}\"", appsettings);
+        }
+
+        Assert.DoesNotContain("\"ReportAggregationJob\": { \"Enabled\": true, \"Cron\"", appsettings, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"DatabaseCleanupJob\": { \"Enabled\": true, \"Cron\"", appsettings, StringComparison.OrdinalIgnoreCase);
+    }
+
     private sealed class CapturingBackgroundJobRepository : IBackgroundJobRepository
     {
         private readonly BackgroundJobDefinitionRecord _definition = new()
@@ -73,6 +261,9 @@ public sealed class ProductionReadinessBackgroundJobTests
         public int RunningCount { get; set; }
         public string? LastSetEnabledReason { get; private set; }
         public List<BackgroundJobRunRecord> CreatedRuns { get; } = [];
+        public List<(Guid RunId, string Status, string? ErrorMessage)> CompletedRuns { get; } = [];
+        public List<(string JobName, string Status, string? Message)> Heartbeats { get; } = [];
+        public BackgroundJobDefinitionRecord Definition => _definition;
 
         public Task<IReadOnlyList<BackgroundJobDefinitionRecord>> ListDefinitionsAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<BackgroundJobDefinitionRecord>>([_definition]);
@@ -94,8 +285,15 @@ public sealed class ProductionReadinessBackgroundJobTests
             return Task.FromResult<BackgroundJobRunRecord?>(run);
         }
 
-        public Task<BackgroundJobRunRecord?> CompleteRunAsync(Guid runId, string status, string? errorMessage, CancellationToken cancellationToken = default) =>
-            Task.FromResult<BackgroundJobRunRecord?>(null);
+        public Task<BackgroundJobRunRecord?> CompleteRunAsync(Guid runId, string status, string? errorMessage, CancellationToken cancellationToken = default)
+        {
+            CompletedRuns.Add((runId, status, errorMessage));
+            var run = CreatedRuns.FirstOrDefault(item => item.Id == runId) ?? new BackgroundJobRunRecord { Id = runId };
+            run.Status = status;
+            run.ErrorMessage = errorMessage;
+            run.CompletedOnUtc = DateTime.UtcNow;
+            return Task.FromResult<BackgroundJobRunRecord?>(run);
+        }
 
         public Task<BackgroundJobDefinitionRecord?> SetEnabledAsync(string jobName, bool isEnabled, Guid actorId, string? reason, CancellationToken cancellationToken = default)
         {
@@ -105,7 +303,118 @@ public sealed class ProductionReadinessBackgroundJobTests
             return Task.FromResult<BackgroundJobDefinitionRecord?>(_definition);
         }
 
-        public Task UpdateHeartbeatAsync(string jobName, string status, string? message, CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
+        public Task UpdateHeartbeatAsync(string jobName, string status, string? message, CancellationToken cancellationToken = default)
+        {
+            Heartbeats.Add((jobName, status, message));
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class CompletingBackgroundJobExecutionDispatcher : IBackgroundJobExecutionDispatcher
+    {
+        public Guid? LastRunId { get; private set; }
+
+        public Task<BackgroundJobRunRecord> ExecuteAsync(BackgroundJobRunRecord run, CancellationToken cancellationToken = default)
+        {
+            LastRunId = run.Id;
+            return Task.FromResult(new BackgroundJobRunRecord
+            {
+                Id = run.Id,
+                JobName = run.JobName,
+                TriggerType = run.TriggerType,
+                TriggeredByUserId = run.TriggeredByUserId,
+                ParentRunId = run.ParentRunId,
+                StartedOnUtc = run.StartedOnUtc,
+                Status = "Succeeded",
+                CompletedOnUtc = DateTime.UtcNow
+            });
+        }
+    }
+
+    private sealed class CapturingBackgroundJob : IProductionReadinessBackgroundJob
+    {
+        public CapturingBackgroundJob(string jobName) => JobName = jobName;
+
+        public string JobName { get; }
+        public bool WasExecuted { get; private set; }
+
+        public Task ExecuteAsync(CancellationToken cancellationToken = default)
+        {
+            WasExecuted = true;
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class CapturingReportsDashboardRepository : IReportsDashboardRepository
+    {
+        public ReportAggregationRunResult AggregationResult { get; init; } = new();
+        public List<ReportAggregationCommand> AggregationCommands { get; } = [];
+
+        public Task<ReportAggregationRunResult> AggregateDailyHotelStatisticsAsync(ReportAggregationCommand command, CancellationToken cancellationToken = default)
+        {
+            AggregationCommands.Add(command);
+            return Task.FromResult(AggregationResult);
+        }
+
+        public Task<ManagementDashboardResult> GetManagementDashboardAsync(DashboardDateRangeCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<FrontDeskDashboardResult> GetFrontDeskDashboardAsync(FrontDeskDashboardCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<RevenueDashboardResult> GetRevenueDashboardAsync(DashboardDateRangeCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<ReportsHousekeepingDashboardSummaryResult> GetHousekeepingSummaryAsync(FrontDeskDashboardCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<MaintenanceDashboardSummaryResult> GetMaintenanceSummaryAsync(FrontDeskDashboardCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<ReportDefinitionResult>> GetReportDefinitionsAsync(ReportDefinitionsCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<ReportResult?> ExecuteReportAsync(ReportCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<ReportExportResult?> CreateExportAsync(ReportExportCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    private sealed class CapturingProductionReadinessRepository : IProductionReadinessRepository
+    {
+        public DatabaseCleanupResult CleanupResult { get; init; } = new();
+        public DatabaseCleanupCommand? LastCleanupCommand { get; private set; }
+
+        public Task<DatabaseCleanupResult> RunDatabaseCleanupAsync(DatabaseCleanupCommand command, CancellationToken cancellationToken = default)
+        {
+            LastCleanupCommand = command;
+            return Task.FromResult(CleanupResult);
+        }
+
+        public Task<Guid> InsertApiErrorLogAsync(ApiErrorLogRecord record, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<PagedResult<ApiErrorLogRecord>> ListApiErrorLogsAsync(ApiErrorLogQuery query, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<ApiErrorLogRecord?> GetApiErrorLogAsync(Guid id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<Guid> InsertSupportOperationAsync(SupportOperationLogRecord record, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<PagedResult<SupportOperationLogRecord>> ListSupportOperationsAsync(PagedQuery query, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IdempotencyRecord?> TryCreateIdempotencyRecordAsync(IdempotencyRecord record, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IdempotencyRecord?> GetIdempotencyRecordAsync(string scope, string idempotencyKey, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IdempotencyRecord?> CompleteIdempotencyRecordAsync(string scope, string idempotencyKey, string? responseJson, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IdempotencyRecord?> FailIdempotencyRecordAsync(string scope, string idempotencyKey, string? responseJson, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<PagedResult<FileAssetRecord>> ListFileAssetsAsync(FileAssetQuery query, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<FileAssetRecord?> GetFileAssetAsync(Guid id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<ReadinessChecklistRunRecord>> ListReadinessChecklistRunsAsync(ReadinessChecklistRunQuery query, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<ReadinessChecklistItemRecord>> ListReadinessChecklistItemsAsync(Guid runId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<ReadinessChecklistRunRecord?> CreateReadinessChecklistRunAsync(ReadinessChecklistCreateCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<ReadinessChecklistItemRecord?> UpdateReadinessChecklistItemAsync(ReadinessChecklistItemUpdateCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<ReadinessChecklistRunRecord?> ApproveReadinessChecklistRunAsync(ReadinessChecklistApprovalCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    private static BackgroundJobSchedulerWorker CreateScheduler(
+        IBackgroundJobRepository repository,
+        IBackgroundJobExecutionDispatcher dispatcher)
+    {
+        var services = new ServiceCollection()
+            .AddSingleton(repository)
+            .AddSingleton(dispatcher)
+            .BuildServiceProvider();
+
+        return new BackgroundJobSchedulerWorker(
+            services.GetRequiredService<IServiceScopeFactory>(),
+            new FixedOptionsMonitor<BackgroundJobSchedulerOptions>(new BackgroundJobSchedulerOptions()),
+            NullLogger<BackgroundJobSchedulerWorker>.Instance);
+    }
+
+    private sealed class FixedOptionsMonitor<T> : IOptionsMonitor<T>
+    {
+        public FixedOptionsMonitor(T value) => CurrentValue = value;
+        public T CurrentValue { get; }
+        public T Get(string? name) => CurrentValue;
+        public IDisposable? OnChange(Action<T, string?> listener) => null;
     }
 }

@@ -102,6 +102,16 @@ public sealed class ReportsDashboardRepository : IReportsDashboardRepository
         return result ?? new MaintenanceDashboardSummaryResult { HotelId = command.HotelId, BusinessDate = command.BusinessDate };
     }
 
+    public async Task<ReportAggregationRunResult> AggregateDailyHotelStatisticsAsync(ReportAggregationCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        return await connection.QueryFirstAsync<ReportAggregationRunResult>(new CommandDefinition(
+            "dbo.sp_Report_AggregateDailyHotelStatistics",
+            new { command.BusinessDate },
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken));
+    }
+
     public async Task<IReadOnlyList<ReportDefinitionResult>> GetReportDefinitionsAsync(ReportDefinitionsCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
