@@ -72,14 +72,14 @@ public sealed class SystemAdministrationController : ControllerBase
         string jobName,
         [FromBody] BackgroundJobActionRequest? request,
         CancellationToken cancellationToken) =>
-        Ok(await _backgroundJobs.RunNowAsync(jobName, CurrentUserId(), request ?? new BackgroundJobActionRequest(), cancellationToken));
+        Accepted(await _backgroundJobs.RunNowAsync(jobName, CurrentUserId(), request ?? new BackgroundJobActionRequest(), cancellationToken));
 
     [HttpPost("background-jobs/{jobName}/retry")]
     public async Task<ActionResult<BackgroundJobRunDto>> RetryBackgroundJob(
         string jobName,
         [FromBody] BackgroundJobActionRequest? request,
         CancellationToken cancellationToken) =>
-        Ok(await _backgroundJobs.RetryAsync(jobName, CurrentUserId(), request ?? new BackgroundJobActionRequest(), cancellationToken));
+        Accepted(await _backgroundJobs.RetryAsync(jobName, CurrentUserId(), request ?? new BackgroundJobActionRequest(), cancellationToken));
 
     [HttpPatch("background-jobs/{jobName}/enabled")]
     public async Task<ActionResult<BackgroundJobDto>> SetBackgroundJobEnabled(

@@ -60,6 +60,7 @@ export class AmenityPagerComponent implements AfterViewInit, OnChanges, OnDestro
   @Input() pageSizeOptions: number[] = [8, 20, 50, 100];
   @Input() enableExport = true;
   @Input() enableDomSorting = true;
+  @Input() enableDomPagination = false;
   @Input() exportTitle = 'Listing';
   @Input() exportFileName = 'listing';
   @Output() page = new EventEmitter<AmenityPageEvent>();
@@ -85,6 +86,7 @@ export class AmenityPagerComponent implements AfterViewInit, OnChanges, OnDestro
   }
 
   ngOnChanges(_changes: SimpleChanges) {
+    if (this.enableDomPagination) this.clampPageIndex();
     this.scheduleUiSetup();
     this.updateExportButtonState();
   }
@@ -101,19 +103,29 @@ export class AmenityPagerComponent implements AfterViewInit, OnChanges, OnDestro
 
   goPrevious() {
     if (!this.canPrevious) return;
-    this.page.emit({ pageIndex: this.pageIndex - 1, pageSize: this.pageSize });
+    const nextPageIndex = this.pageIndex - 1;
+    this.pageIndex = nextPageIndex;
+    this.page.emit({ pageIndex: nextPageIndex, pageSize: this.pageSize });
+    this.scheduleUiSetup();
   }
 
   goNext() {
     if (!this.canNext) return;
-    this.page.emit({ pageIndex: this.pageIndex + 1, pageSize: this.pageSize });
+    const nextPageIndex = this.pageIndex + 1;
+    this.pageIndex = nextPageIndex;
+    this.page.emit({ pageIndex: nextPageIndex, pageSize: this.pageSize });
+    this.scheduleUiSetup();
   }
 
   changePageSize(event: Event) {
     const nextPageSize = Number((event.target as HTMLSelectElement).value) || 8;
     const firstVisibleItemIndex = this.pageIndex * this.pageSize;
     const nextPageIndex = Math.floor(firstVisibleItemIndex / nextPageSize);
-    this.page.emit({ pageIndex: nextPageIndex, pageSize: nextPageSize });
+    this.pageIndex = nextPageIndex;
+    this.pageSize = nextPageSize;
+    this.clampPageIndex();
+    this.page.emit({ pageIndex: this.pageIndex, pageSize: nextPageSize });
+    this.scheduleUiSetup();
   }
 
   private scheduleUiSetup() {
@@ -122,6 +134,7 @@ export class AmenityPagerComponent implements AfterViewInit, OnChanges, OnDestro
       this.setupTimer = null;
       this.setupDomSorting();
       this.setupToolbarExport();
+      this.applyDomPagination();
     });
   }
 
@@ -315,15 +328,37 @@ export class AmenityPagerComponent implements AfterViewInit, OnChanges, OnDestro
     Array.from(body.rows)
       .sort((left, right) => multiplier * compareCellText(left.cells[columnIndex]?.textContent ?? '', right.cells[columnIndex]?.textContent ?? ''))
       .forEach(row => body.appendChild(row));
+    this.applyDomPagination();
   }
 
   private findTable() {
-    return this.elementRef.nativeElement.closest('.amenity-table-wrap')?.querySelector('table') as HTMLTableElement | null;
+    return this.elementRef.nativeElement
+      .closest('.amenity-table-wrap, .app-list-table-wrap, .system-admin-table-wrap, .ops-table-wrap, .arrival-table-wrap, .hm-table-wrap, .gateway-table-wrap')
+      ?.querySelector('table') as HTMLTableElement | null;
   }
 
   private isNonSortableHeader(header: HTMLTableCellElement) {
     const label = (header.textContent ?? '').trim().toLowerCase();
     return !label || ['action', 'actions', 'manage'].includes(label) || Boolean(header.querySelector('.amenity-sort-button, button, a, input, select'));
+  }
+
+  private applyDomPagination() {
+    if (!this.enableDomPagination) return;
+
+    const body = this.findTable()?.tBodies[0];
+    if (!body) return;
+
+    this.clampPageIndex();
+    const start = this.pageIndex * this.pageSize;
+    const end = start + this.pageSize;
+    Array.from(body.rows).forEach((row, index) => {
+      row.hidden = index < start || index >= end;
+    });
+  }
+
+  private clampPageIndex() {
+    const totalPages = Math.max(1, Math.ceil(this.length / this.pageSize));
+    this.pageIndex = Math.max(0, Math.min(this.pageIndex, totalPages - 1));
   }
 }
 

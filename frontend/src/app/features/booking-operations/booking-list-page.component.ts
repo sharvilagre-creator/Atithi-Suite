@@ -12,6 +12,7 @@ import { GuestCustomerService } from '../../core/services/guest-customer.service
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { SourceChannelService } from '../../core/services/source-channel.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
 type QuickFilter =
   | 'today'
@@ -30,7 +31,7 @@ type QuickFilter =
 @Component({
   selector: 'app-booking-list-page',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, AmenityPagerComponent],
   template: `
     <section class="ops-page">
       <header class="ops-header">
@@ -243,13 +244,15 @@ type QuickFilter =
             </table>
           </div>
         }
-        <footer class="pager">
-          <span>{{ t('frontOffice.common.page', 'Page') }} {{ response.pageNumber }} {{ t('common.of', 'of') }} {{ totalPages() }} - {{ response.totalRecords }} {{ t('frontOffice.common.records', 'records') }}</span>
-          <div>
-            <button type="button" class="secondary-btn" (click)="page(-1)" [disabled]="loading || currentPage() <= 1">{{ t('common.previous', 'Previous') }}</button>
-            <button type="button" class="secondary-btn" (click)="page(1)" [disabled]="loading || currentPage() >= totalPages()">{{ t('common.next', 'Next') }}</button>
-          </div>
-        </footer>
+        <app-amenity-pager
+          [length]="response.totalRecords"
+          [pageIndex]="currentPage() - 1"
+          [pageSize]="response.pageSize || filters.pageSize || 20"
+          [pageSizeOptions]="[20, 50, 100]"
+          [enableExport]="false"
+          [enableDomSorting]="false"
+          (page)="changePage($event)"
+        />
       </section>
 
       @if (quickView) {
@@ -295,7 +298,7 @@ type QuickFilter =
     .ops-header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
     h1 { margin: 0; font-size: 22px; color: #031c38; text-transform: uppercase; }
     .ops-header p { margin: 6px 0 0; color: #5f6b7a; font-size: 13px; }
-    .header-actions, .filter-actions, .quick-filters, .pager, .actions, .drawer-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .header-actions, .filter-actions, .quick-filters, .actions, .drawer-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .filters { display: grid; grid-template-columns: repeat(6, minmax(150px, 1fr)); gap: 10px; border: 1px solid #cbd5e1; background: #f8fafc; padding: 12px; min-width: 0; }
     .search-field { grid-column: span 2; }
     label { display: grid; gap: 5px; color: #475569; font-size: 12px; font-weight: 700; }
@@ -311,22 +314,22 @@ type QuickFilter =
     .summary-grid div { border: 1px solid #cbd5e1; background: #fff; padding: 10px; }
     .summary-grid span { display: block; color: #64748b; font-size: 12px; font-weight: 700; }
     .summary-grid strong { display: block; margin-top: 4px; color: #0f172a; font-size: 16px; }
-    .grid-panel { display: grid; grid-template-rows: minmax(0, 1fr) auto; border: 1px solid #cbd5e1; background: #fff; min-width: 0; min-height: 0; }
+    .grid-panel { display: grid; grid-template-rows: minmax(0, 1fr) auto; border: 1px solid var(--atithi-list-table-border-color, #b9cfdf); border-top: 2px solid var(--atithi-list-table-accent-color, #0b6fa4); background: var(--atithi-list-table-row-background-color, #fff); min-width: 0; min-height: 0; }
     .table-wrap { width: 100%; max-width: 100%; max-height: min(60vh, 660px); overflow: auto; -webkit-overflow-scrolling: touch; scrollbar-color: #91a5b9 #e6edf4; scrollbar-width: thin; }
     .table-wrap::-webkit-scrollbar { width: 10px; height: 10px; }
     .table-wrap::-webkit-scrollbar-track { background: #e6edf4; }
     .table-wrap::-webkit-scrollbar-thumb { border: 2px solid #e6edf4; border-radius: 999px; background: #91a5b9; }
-    table { width: 100%; min-width: max(1540px, 100%); border-collapse: collapse; font-size: 13px; }
-    th { position: sticky; top: 0; z-index: 1; background: #edf2f7; color: #24364b; text-align: left; white-space: nowrap; }
-    th, td { border-top: 1px solid #e2e8f0; padding: 10px; vertical-align: top; }
-    td { overflow-wrap: anywhere; }
-    th button, .link-btn { border: 0; background: transparent; color: #062c55; font-weight: 800; cursor: pointer; padding: 0; }
+    table { width: 100%; min-width: max(1540px, 100%); border-collapse: collapse; background: var(--atithi-list-table-row-background-color, #fff); color: var(--atithi-list-table-cell-text-color, #0f172a); font-size: 13px; }
+    th { position: sticky; top: 0; z-index: 1; border-bottom: 1px solid var(--atithi-list-table-border-color, #b9cfdf); background: var(--atithi-list-table-header-background-color, #edf5fb); color: var(--atithi-list-table-header-text-color, #0b3d63); text-align: left; white-space: nowrap; }
+    th, td { padding: 10px; vertical-align: top; }
+    td { border-bottom: 1px solid var(--atithi-list-table-cell-border-color, #dfeaf3); color: var(--atithi-list-table-cell-text-color, #0f172a); overflow-wrap: anywhere; }
+    tbody tr:nth-child(even) { background: var(--atithi-list-table-row-alt-background-color, #f8fbfe); }
+    th button, .link-btn { border: 0; background: transparent; color: var(--atithi-list-table-header-text-color, #0b3d63); font-weight: 800; cursor: pointer; padding: 0; }
     tbody tr { cursor: pointer; }
-    tbody tr:hover, tbody tr.selected { background: #f1f7ff; }
+    tbody tr:hover, tbody tr.selected { background: var(--atithi-list-table-row-hover-background-color, #edf7fc); }
     .badge { display: inline-flex; border: 1px solid #cbd5e1; background: #eef2f7; padding: 4px 7px; font-size: 12px; font-weight: 800; white-space: nowrap; }
     .badge.booking { border-color: #bfdbfe; background: #eff6ff; color: #1e3a8a; }
     .badge.payment { border-color: #bbf7d0; background: #f0fdf4; color: #166534; }
-    .pager { justify-content: space-between; border-top: 1px solid #e2e8f0; padding: 10px 12px; color: #64748b; font-size: 13px; }
     .loading-row, .empty-state { min-height: 220px; display: grid; place-items: center; text-align: center; }
     .loading-row span { width: 28px; height: 28px; border: 3px solid #cbd5e1; border-top-color: #062c55; border-radius: 50%; animation: spin .8s linear infinite; }
     .empty-state h2 { margin: 0; font-size: 16px; }
@@ -369,9 +372,6 @@ type QuickFilter =
       td.actions { display: flex; align-items: stretch; }
       td.actions::before { flex: 0 0 112px; padding-top: 7px; }
       .actions .secondary-btn { flex: 1 1 88px; min-width: 0; white-space: normal; }
-      .pager { display: grid; justify-items: stretch; }
-      .pager div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-      .pager button { width: 100%; }
     }
     @media (max-width: 520px) {
       .ops-page { padding: 8px; padding-bottom: 70px; }
@@ -524,8 +524,14 @@ export class BookingListPageComponent implements OnInit {
     this.load();
   }
 
+  changePage(event: AmenityPageEvent) {
+    this.filters.pageNumber = event.pageIndex + 1;
+    this.filters.pageSize = event.pageSize;
+    this.load();
+  }
+
   totalPages() {
-    return Math.max(1, Math.ceil(this.response.totalRecords / this.response.pageSize));
+    return Math.max(1, Math.ceil(this.response.totalRecords / (this.response.pageSize || this.filters.pageSize || 20)));
   }
 
   currentPage() {
@@ -672,7 +678,7 @@ function emptyResponse(): BookingOperationsPagedResponse {
       totalBalance: 0,
     },
     pageNumber: 1,
-    pageSize: 25,
+    pageSize: 20,
     totalRecords: 0,
   };
 }
@@ -695,7 +701,7 @@ function defaultFilters(): BookingOperationsListQuery {
     customerTypeId: null,
     search: null,
     pageNumber: 1,
-    pageSize: 25,
+    pageSize: 20,
     sortBy: 'CreatedOnUtc',
     sortDirection: 'desc',
   };

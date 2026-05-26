@@ -8,11 +8,12 @@ import { HotelPropertyService } from '../../core/services/hotel-property.service
 import { HousekeepingMaintenanceService } from '../../core/services/housekeeping-maintenance.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { TranslatePipe } from '../../shared/pipes/translate.pipe';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
 @Component({
   selector: 'app-room-status-board-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe],
+  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe, AmenityPagerComponent],
   template: `
     <section class="hm-page">
       <header class="hm-heading">
@@ -79,7 +80,7 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
             @for (status of operationalStatuses; track status) { <option [value]="status">{{ statusTranslationKey('operational', status) | t }}</option> }
           </select>
         </label>
-        <button class="hm-primary" type="button" (click)="load()" [disabled]="!hotelId || loading">
+        <button class="hm-primary" type="button" (click)="applyFilters()" [disabled]="!hotelId || loading">
           {{ loading ? ('common.searching' | t) : ('common.search' | t) }}
         </button>
       </section>
@@ -119,7 +120,7 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
               </tr>
             </thead>
             <tbody>
-              @for (row of rows; track row.roomId) {
+              @for (row of pagedRows; track row.roomId) {
                 <tr>
                   <td><strong class="hm-room-number">{{ row.roomNumber }}</strong></td>
                   <td>{{ row.roomTypeName }}</td>
@@ -145,7 +146,7 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
         </section>
 
         <section class="hm-room-cards">
-          @for (row of rows; track row.roomId) {
+          @for (row of pagedRows; track row.roomId) {
             <article class="hm-room-card">
               <header>
                 <section>
@@ -176,6 +177,16 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
             <section class="hm-empty">{{ loading ? ('housekeeping.loadingRooms' | t) : ('roomMaster.noRoomsFound' | t) }}</section>
           }
         </section>
+
+        <app-amenity-pager
+          [length]="rows.length"
+          [pageIndex]="pageIndex"
+          [pageSize]="pageSize"
+          [pageSizeOptions]="[20, 50, 100]"
+          [enableExport]="false"
+          [enableDomSorting]="false"
+          (page)="changePage($event)"
+        />
       </section>
     </section>
   `,
@@ -286,6 +297,8 @@ export class RoomStatusBoardPageComponent implements OnInit {
   loading = false;
   errorMessage = '';
   rows: RoomStatusBoardRow[] = [];
+  page = 1;
+  pageSize = 20;
 
   get selectedHotelName() {
     return this.hotels.find(hotel => hotel.hotelId === this.hotelId)?.hotelName ?? this.t('master.selectHotel', 'Select Hotel');
@@ -327,6 +340,19 @@ export class RoomStatusBoardPageComponent implements OnInit {
     ];
   }
 
+  get pageCount() {
+    return Math.max(1, Math.ceil(this.rows.length / this.pageSize));
+  }
+
+  get pageIndex() {
+    return Math.min(this.page, this.pageCount) - 1;
+  }
+
+  get pagedRows() {
+    const start = this.pageIndex * this.pageSize;
+    return this.rows.slice(start, start + this.pageSize);
+  }
+
   get selectedFilterLabel() {
     const filters = [
       this.occupancyStatus && `${this.t('roomMaster.occupancy', 'Occupancy')}: ${this.statusLabel('occupancy', this.occupancyStatus)}`,
@@ -343,7 +369,13 @@ export class RoomStatusBoardPageComponent implements OnInit {
 
   changeHotel(hotelId: string) {
     this.hotelId = hotelId;
+    this.resetPagination();
     if (hotelId) this.load();
+  }
+
+  applyFilters() {
+    this.resetPagination();
+    this.load();
   }
 
   private loadHotels() {
@@ -384,11 +416,20 @@ export class RoomStatusBoardPageComponent implements OnInit {
     return `roomStatus.${group}.${status}`;
   }
 
+  changePage(event: AmenityPageEvent) {
+    this.page = event.pageIndex + 1;
+    this.pageSize = event.pageSize;
+  }
+
   private statusLabel(group: string, status: string) {
     return this.t(this.statusTranslationKey(group, status), status.replace(/([a-z])([A-Z])/g, '$1 $2'));
   }
 
   private t(key: string, fallback: string, params?: Record<string, string | number>) {
     return this.translations.translateOrDefault(key, fallback, params);
+  }
+
+  private resetPagination() {
+    this.page = 1;
   }
 }

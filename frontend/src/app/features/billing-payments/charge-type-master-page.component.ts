@@ -144,16 +144,12 @@ import type { RateInventoryLookup } from '../../core/models/rate-inventory.model
     .charge-toolbar { grid-template-columns: minmax(260px, 30%) minmax(180px, 260px) auto; }
     .charge-toolbar select, .charge-type-modal select { width: 100%; height: 38px; padding: 0 34px 0 10px; border: 1px solid #a9a9a9; border-radius: 0; background: #fff; color: #111827; font-family: Raleway, Arial, sans-serif; font-size: 13px; outline: 0; }
     .charge-type-panel .amenity-primary-button { border-bottom: 3px solid #b98422; background: #062c55; color: #fff; }
-    .charge-type-panel .amenity-table-wrap { align-self: start; border: 2px solid #062c55; background: #062c55; }
-    .charge-type-panel .amenity-grid thead th { border-bottom: 3px solid #b98422; background: #062c55; color: #fff; }
-    .charge-type-panel .amenity-grid tbody tr { background: #eeeeee; }
-    .charge-type-panel .amenity-grid tbody tr:nth-child(even) { background: #e0e0e0; }
-    .charge-type-panel .amenity-grid tbody td { border-color: #a7a7a7; }
+    .charge-type-panel .amenity-table-wrap { align-self: start; }
     .charge-type-modal { width: min(920px, calc(100vw - 48px)); }
     .charge-type-modal-body { display: grid; grid-template-columns: repeat(3, minmax(220px, 1fr)); gap: 14px 18px; }
     .charge-check-grid { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(160px, 1fr)); gap: 10px 18px; }
     .charge-check-grid label { display: flex; align-items: center; gap: 8px; color: #111827; font-size: 13px; }
-    .charge-table-scroll { overflow-x: auto; overflow-y: auto; background: #eeeeee; }
+    .charge-table-scroll { overflow-x: auto; overflow-y: auto; background: var(--atithi-list-table-row-background-color); }
     .charge-type-grid { min-width: 1180px; }
     .charge-type-grid strong { display: block; font-weight: 700; }
     .charge-type-grid .amenity-actions { display: flex; gap: 8px; white-space: nowrap; }

@@ -93,33 +93,38 @@ import type { ChargeSource, ChargeType, GuestFolioDetail } from '../../core/mode
     </section>
   `,
   styles: [`
+    :host { display: table-cell; width: auto; min-width: 0; vertical-align: top; background: #eef3f7; }
     .post-charge-panel {
-      --amenity-navy: #062c55;
-      --amenity-navy-light: #0b3c70;
-      --amenity-gold: #d9a441;
-      --amenity-gold-dark: #b98422;
-      --amenity-table-green: #062c55;
-      --amenity-table-green-dark: #041f3f;
-      --amenity-row-gray: #eeeeee;
-      --amenity-row-gray-alt: #e0e0e0;
-      --amenity-line: #a7a7a7;
-      --amenity-soft-line: #d7d7d7;
       gap: 14px;
-      min-height: calc(100vh - 158px);
-      padding: 0 10px 14px;
-      border: 1px solid #d7d7d7;
-      background: #e0e0e0;
-      color: #000;
+      align-content: start;
+      min-height: calc(100vh - 60px);
+      padding: clamp(10px, 1.4vw, 16px);
+      padding-bottom: clamp(90px, 10vh, 130px);
+      border: 0;
+      background: #eef3f7;
+      color: #13263b;
       font-family: Raleway, Arial, sans-serif;
     }
-    .post-charge-toolbar { grid-template-columns: minmax(280px, 36%) auto; }
-    .post-charge-panel .amenity-primary-button { border-bottom: 3px solid #b98422; background: #062c55; color: #fff; }
-    .charge-form { display: grid; grid-template-columns: repeat(3, minmax(220px, 1fr)); gap: 14px 18px; padding: 14px; border: 1px solid #d6d6d6; background: #fff; }
+    .post-charge-toolbar {
+      grid-template-columns: minmax(280px, 36%) auto;
+      align-items: end;
+      padding: 12px;
+      border: 1px solid var(--atithi-list-table-border-color, #b9cfdf);
+      background: #fff;
+    }
+    .post-charge-toolbar .toolbar-actions { align-self: end; justify-content: flex-end; }
+    .post-charge-panel .amenity-primary-button { border-bottom: 3px solid var(--atithi-button-bottom-accent-color, #d9a441); background: #062c55; color: #fff; }
+    .post-charge-panel app-amenity-empty-state {
+      display: block;
+      border: 1px solid var(--atithi-list-table-border-color, #b9cfdf);
+      background: #fff;
+    }
+    .charge-form { display: grid; grid-template-columns: repeat(3, minmax(220px, 1fr)); gap: 14px 18px; padding: 14px; border: 1px solid var(--atithi-list-table-border-color, #b9cfdf); background: #fff; }
     .folio-context-grid { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(160px, 1fr)); gap: 10px; }
-    .folio-context-grid div { border: 1px solid #d6d6d6; background: #fff; padding: 10px; }
-    .folio-context-grid span { display: block; color: #5f6571; font-size: 12px; font-weight: 700; }
+    .folio-context-grid div { border: 1px solid var(--atithi-list-table-cell-border-color, #dfeaf3); border-top: 3px solid var(--atithi-list-table-accent-color, #0b6fa4); background: #fff; padding: 10px; }
+    .folio-context-grid span { display: block; color: var(--atithi-list-table-muted-text-color, #6a7b8f); font-size: 12px; font-weight: 700; }
     .folio-context-grid strong { display: block; margin-top: 4px; color: #111827; font-size: 14px; font-weight: 700; }
-    .charge-form select { width: 100%; height: 38px; padding: 0 34px 0 10px; border: 1px solid #a9a9a9; border-radius: 0; background: #fff; color: #111827; font-family: Raleway, Arial, sans-serif; font-size: 13px; outline: 0; }
+    .charge-form select { width: 100%; height: 38px; padding: 0 34px 0 10px; border: 1px solid var(--atithi-form-control-border-color, #b9c7d6); border-radius: 0; background: #fff; color: #111827; font-family: Raleway, Arial, sans-serif; font-size: 13px; outline: 0; }
     .span-3, .form-actions { grid-column: 1 / -1; }
     .form-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .status-message { color: #0f5132; font-size: 13px; font-weight: 700; }

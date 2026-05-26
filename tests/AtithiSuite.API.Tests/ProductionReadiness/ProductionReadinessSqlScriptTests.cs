@@ -46,6 +46,10 @@ public sealed class ProductionReadinessSqlScriptTests
             "sp_System_BackgroundJobs_List",
             "sp_System_BackgroundJobRuns_List",
             "sp_System_BackgroundJobRun_Create",
+            "sp_System_BackgroundJobRun_EnqueueScheduled",
+            "sp_System_BackgroundJobRun_ClaimNext",
+            "sp_System_BackgroundJobRun_Heartbeat",
+            "sp_System_BackgroundJobRuns_MarkStale",
             "sp_System_BackgroundJobRun_Complete",
             "sp_System_BackgroundJob_SetEnabled",
             "sp_System_BackgroundJobHeartbeat_Upsert",
@@ -173,7 +177,10 @@ public sealed class ProductionReadinessSqlScriptTests
             "WITH (UPDLOCK, HOLDLOCK)",
             "@ExistingRequestHash <> @RequestHash",
             "THROW 51080",
-            "lastRun.Status IN ('Failed', 'Cancelled') THEN lastRun.Status"
+            "lastRun.Status IN ('Failed', 'Cancelled', 'TimedOut') THEN lastRun.Status",
+            "sys.sp_getapplock",
+            "LeaseUntilUtc",
+            "HeartbeatOnUtc"
         ];
 
         foreach (var guard in requiredGuards)
@@ -211,11 +218,13 @@ public sealed class ProductionReadinessSqlScriptTests
         Assert.Contains("CK_BackgroundJobDefinitions_ConcurrencyPolicy", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("SkipIfRunning", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("CK_BackgroundJobRuns_Status", sql, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("'Queued','Running','Succeeded','Failed','Cancelled','Disabled','Skipped'", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("'Queued','Running','Succeeded','Failed','Cancelled','Disabled','Skipped','TimedOut'", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("DurationMs = DATEDIFF(MILLISECOND, StartedOnUtc, SYSUTCDATETIME())", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("sp_System_BackgroundJobHeartbeat_Upsert", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("LastHeartbeatOnUtc", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("HeartbeatMessage", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("IX_BackgroundJobRuns_Queue", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("IX_BackgroundJobRuns_RunningLease", sql, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

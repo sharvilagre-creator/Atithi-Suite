@@ -51,8 +51,8 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
       } @else if (!rows.length) {
         <app-amenity-empty-state title="No payment sessions found" message="Adjust the filters to review online payment attempts." />
       } @else {
-        <section class="gateway-table-wrap">
-          <table class="gateway-grid">
+        <section class="app-list-table-wrap gateway-table-wrap">
+          <table class="app-list-table gateway-grid">
             <thead>
               <tr>
                 <th>Session Number</th>

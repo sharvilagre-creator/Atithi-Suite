@@ -34,6 +34,9 @@ import { ProcessRefundDialogComponent } from './process-refund-dialog.component'
           <button type="button" class="amenity-primary-button" (click)="applySearch()" [disabled]="!hotelId">{{ t('common.search', 'Search') }}</button>
         </section>
       </header>
+      @if (noticeMessage) {
+        <p class="refund-due-notice">{{ noticeMessage }}</p>
+      }
 
       @if (errorMessage) {
         <app-amenity-empty-state [title]="t('billingPayments.refundDue.unableToLoad', 'Unable to load refunds due')" [message]="errorMessage" />
@@ -97,12 +100,9 @@ import { ProcessRefundDialogComponent } from './process-refund-dialog.component'
     .refund-due-toolbar { grid-template-columns: minmax(180px, 260px) minmax(260px, 35%) auto; }
     .refund-due-toolbar select { width: 100%; height: 38px; padding: 0 34px 0 10px; border: 1px solid #a9a9a9; border-radius: 0; background: #fff; color: #111827; font-family: Raleway, Arial, sans-serif; font-size: 13px; outline: 0; }
     .refund-due-panel .amenity-primary-button { border-bottom: 3px solid #b98422; background: #062c55; color: #fff; }
-    .refund-due-panel .amenity-table-wrap { align-self: start; border: 2px solid #062c55; background: #062c55; }
-    .refund-due-panel .amenity-grid thead th { border-bottom: 3px solid #b98422; background: #062c55; color: #fff; }
-    .refund-due-panel .amenity-grid tbody tr { background: #eeeeee; }
-    .refund-due-panel .amenity-grid tbody tr:nth-child(even) { background: #e0e0e0; }
-    .refund-due-panel .amenity-grid tbody td { border-color: #a7a7a7; }
-    .refund-due-table-scroll { overflow-x: auto; overflow-y: auto; background: #eeeeee; }
+    .refund-due-panel .amenity-table-wrap { align-self: start; }
+    .refund-due-notice { margin: 0; border: 1px solid #7dd3c7; background: #ecfdf9; padding: 10px 12px; color: #065f56; font-weight: 800; }
+    .refund-due-table-scroll { overflow-x: auto; overflow-y: auto; background: var(--atithi-list-table-row-background-color); }
     .refund-due-grid { min-width: 1120px; }
     .refund-due-grid .amenity-actions { display: flex; gap: 8px; white-space: nowrap; }
     @media (max-width: 1280px) { .refund-due-toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -125,6 +125,7 @@ export class RefundDuePageComponent implements OnInit {
   receipt: PaymentReceipt | null = null;
   loadingLookups = false;
   errorMessage = '';
+  noticeMessage = '';
 
   ngOnInit() {
     this.loadHotels();
@@ -176,6 +177,12 @@ export class RefundDuePageComponent implements OnInit {
   refundCompleted(paymentId: string) {
     this.selectedBooking = null;
     this.load();
+    if (!paymentId) {
+      this.noticeMessage = this.t('billingPayments.refundDue.gatewayPending', 'Refund request sent to the gateway. Refund due will update after provider confirmation.');
+      return;
+    }
+
+    this.noticeMessage = '';
     this.api.receipt(paymentId).subscribe({
       next: receipt => this.receipt = receipt,
       error: error => this.errorMessage = apiMessage(error, this.t('billingPayments.refundDue.receiptLoadError', 'Refund processed, but receipt could not be loaded.')),

@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using AtithiSuite.API.Auth;
 using AtithiSuite.API.Tests.TestSupport;
 using Xunit;
 
@@ -15,7 +16,7 @@ public class AvailabilitySearchPricingEndpointsTests : IClassFixture<AtithiSuite
     public async Task Search_CalculatesBaseTaxDiscountAndTotal()
     {
         await _factory.ResetDatabaseAsync(AvailabilitySearchTestData.SeedWithPromo);
-        var client = _factory.CreateAuthorizedClient("Staff");
+        var client = OperationalAvailabilityClient();
 
         var response = await client.PostAsJsonAsync("/api/v1/availability/search", new
         {
@@ -36,4 +37,9 @@ public class AvailabilitySearchPricingEndpointsTests : IClassFixture<AtithiSuite
         Assert.Equal(900m, item.GetProperty("discount").GetDecimal());
         Assert.Equal(9180m, item.GetProperty("totalAmount").GetDecimal());
     }
+
+    private HttpClient OperationalAvailabilityClient() =>
+        _factory.CreateAuthorizedClient("Staff")
+            .WithPermissions(ProductionPermissions.BookingView)
+            .WithHotelAccess(AvailabilitySearchTestData.HotelId);
 }

@@ -107,6 +107,7 @@ public sealed class BackgroundJobRunRecord
     public string JobName { get; set; } = string.Empty;
     public string TriggerType { get; set; } = "Scheduled";
     public Guid? TriggeredByUserId { get; set; }
+    public DateTime? ScheduledForUtc { get; set; }
     public DateTime StartedOnUtc { get; set; }
     public DateTime? CompletedOnUtc { get; set; }
     public int? DurationMs { get; set; }
@@ -114,6 +115,9 @@ public sealed class BackgroundJobRunRecord
     public string? ErrorMessage { get; set; }
     public string? TraceId { get; set; }
     public Guid? ParentRunId { get; set; }
+    public DateTime? HeartbeatOnUtc { get; set; }
+    public DateTime? LeaseUntilUtc { get; set; }
+    public string? WorkerId { get; set; }
     public int TotalCount { get; set; }
 }
 
@@ -123,6 +127,37 @@ public sealed class BackgroundJobRunQuery : PagedQuery
     public string? Status { get; set; }
     public DateTime? FromUtc { get; set; }
     public DateTime? ToUtc { get; set; }
+}
+
+public sealed class BackgroundJobScheduleRunCommand
+{
+    public string JobName { get; set; } = string.Empty;
+    public DateTime UtcNow { get; set; }
+    public DateTime? ScheduledForUtc { get; set; }
+    public DateTime? NextRunOnUtc { get; set; }
+    public int? MinimumIntervalSeconds { get; set; }
+    public string? TraceId { get; set; }
+}
+
+public sealed class BackgroundJobClaimCommand
+{
+    public string WorkerId { get; set; } = string.Empty;
+    public DateTime UtcNow { get; set; }
+    public int LeaseSeconds { get; set; } = 180;
+}
+
+public sealed class BackgroundJobHeartbeatCommand
+{
+    public Guid RunId { get; set; }
+    public string WorkerId { get; set; } = string.Empty;
+    public DateTime UtcNow { get; set; }
+    public int LeaseSeconds { get; set; } = 180;
+}
+
+public sealed class BackgroundJobStaleRunCommand
+{
+    public DateTime UtcNow { get; set; }
+    public int StaleAfterSeconds { get; set; } = 900;
 }
 
 public sealed class HealthCheckSnapshotRecord

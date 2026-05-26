@@ -52,8 +52,8 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
       } @else if (!rows.length) {
         <app-amenity-empty-state title="No gateway events found" message="Webhook events will appear here after delivery." />
       } @else {
-        <section class="gateway-table-wrap">
-          <table class="gateway-grid">
+        <section class="app-list-table-wrap gateway-table-wrap">
+          <table class="app-list-table gateway-grid">
             <thead>
               <tr>
                 <th>Received On</th>

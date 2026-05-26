@@ -14,11 +14,12 @@ import { BookingDraftService } from '../../core/services/booking-draft.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
+import { AmenityPagerComponent } from '../amenities-master/shared/amenity-pager.component';
 
 @Component({
   selector: 'app-availability-search-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent],
   template: `
     <section class="availability-page">
       <header class="availability-page-header">
@@ -153,10 +154,17 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
                     </tr>
                   }
                 </tbody>
-              </table>
-            </section>
+            </table>
           </section>
-        }
+          <app-amenity-pager
+            [length]="response.items.length"
+            [pageSize]="20"
+            [pageSizeOptions]="[20, 50, 100]"
+            [enableDomPagination]="true"
+            [enableExport]="false"
+          />
+        </section>
+      }
       </section>
     </section>
   `,

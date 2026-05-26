@@ -261,35 +261,40 @@ interface SystemAdministrationTab {
       :host ::ng-deep .system-admin-table-wrap {
         overflow-x: auto;
         max-width: 100%;
-        border: 1px solid var(--system-admin-soft-line);
-        background: #fff;
+        border: 1px solid var(--atithi-list-table-border-color);
+        border-top: 2px solid var(--atithi-list-table-accent-color);
+        background: var(--atithi-list-table-row-background-color);
       }
 
       :host ::ng-deep .system-admin-table {
         width: 100%;
         min-width: 760px;
         border-collapse: collapse;
-        color: #1f2937;
+        color: var(--atithi-list-table-cell-text-color);
         font-size: 13px;
       }
 
       :host ::ng-deep .system-admin-table thead th {
-        background: #f1f5f9;
-        color: #0b2038;
+        background: var(--atithi-list-table-header-background-color);
+        color: var(--atithi-list-table-header-text-color);
         font-weight: 800;
         text-transform: uppercase;
       }
 
       :host ::ng-deep .system-admin-table th,
       :host ::ng-deep .system-admin-table td {
-        border-bottom: 1px solid var(--system-admin-soft-line);
+        border-bottom: 1px solid var(--atithi-list-table-cell-border-color);
         padding: 9px 8px;
         text-align: left;
         vertical-align: top;
       }
 
       :host ::ng-deep .system-admin-table tbody tr:nth-child(even) {
-        background: #fbfdff;
+        background: var(--atithi-list-table-row-alt-background-color);
+      }
+
+      :host ::ng-deep .system-admin-table tbody tr:hover {
+        background: var(--atithi-list-table-row-hover-background-color);
       }
 
       :host ::ng-deep .system-admin-actions {

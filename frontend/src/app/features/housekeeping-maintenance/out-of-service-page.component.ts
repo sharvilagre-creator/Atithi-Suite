@@ -10,11 +10,12 @@ import { HousekeepingMaintenanceService } from '../../core/services/housekeeping
 import { RoomApiService } from '../../core/services/room-api.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { TranslatePipe } from '../../shared/pipes/translate.pipe';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
 @Component({
   selector: 'app-out-of-service-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe],
+  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe, AmenityPagerComponent],
   template: `
     <section class="hm-page">
       <header class="hm-heading">
@@ -84,7 +85,7 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
           <span>{{ 'common.to' | t }}</span>
           <input type="date" [(ngModel)]="toDate" />
         </label>
-        <button class="hm-primary" type="button" (click)="load()" [disabled]="!hotelId || loading">
+        <button class="hm-primary" type="button" (click)="applyFilters()" [disabled]="!hotelId || loading">
           {{ loading ? ('common.searching' | t) : ('common.search' | t) }}
         </button>
       </header>
@@ -171,7 +172,7 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
               </tr>
             </thead>
             <tbody>
-              @for (block of rows; track block.id) {
+              @for (block of pagedRows; track block.id) {
                 <tr>
                   <td><strong class="hm-room-number">{{ block.roomNumber }}</strong><span>{{ block.roomTypeName }}</span></td>
                   <td><span class="hm-type" [ngClass]="typeClass(block.blockType)">{{ blockTypeLabel(block.blockType) }}</span></td>
@@ -193,7 +194,7 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
         </section>
 
         <section class="hm-block-cards">
-          @for (block of rows; track block.id) {
+          @for (block of pagedRows; track block.id) {
             <article class="hm-block-card">
               <header>
                 <section>
@@ -224,6 +225,16 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
             <section class="hm-empty">{{ loading ? ('housekeeping.loadingBlocks' | t) : ('housekeeping.noRoomBlocksFound' | t) }}</section>
           }
         </section>
+
+        <app-amenity-pager
+          [length]="rows.length"
+          [pageIndex]="pageIndex"
+          [pageSize]="pageSize"
+          [pageSizeOptions]="[20, 50, 100]"
+          [enableExport]="false"
+          [enableDomSorting]="false"
+          (page)="changePage($event)"
+        />
       </section>
     </section>
   `,
@@ -354,6 +365,8 @@ export class OutOfServicePageComponent implements OnInit {
   loading = false;
   errorMessage = '';
   rows: RoomMaintenanceBlock[] = [];
+  page = 1;
+  pageSize = 20;
   form = {
     roomId: '',
     blockType: 'OutOfService',
@@ -409,6 +422,19 @@ export class OutOfServicePageComponent implements OnInit {
     ];
   }
 
+  get pageCount() {
+    return Math.max(1, Math.ceil(this.rows.length / this.pageSize));
+  }
+
+  get pageIndex() {
+    return Math.min(this.page, this.pageCount) - 1;
+  }
+
+  get pagedRows() {
+    const start = this.pageIndex * this.pageSize;
+    return this.rows.slice(start, start + this.pageSize);
+  }
+
   get selectedFilterLabel() {
     const filters = [
       this.roomIdFilter && `${this.t('housekeeping.room', 'Room')}: ${this.selectedRoomLabel}`,
@@ -432,10 +458,16 @@ export class OutOfServicePageComponent implements OnInit {
     this.roomIdFilter = '';
     this.form.roomId = '';
     this.rooms = [];
+    this.resetPagination();
     if (hotelId) {
       this.loadRooms();
       this.load();
     }
+  }
+
+  applyFilters() {
+    this.resetPagination();
+    this.load();
   }
 
   private loadHotels() {
@@ -505,6 +537,11 @@ export class OutOfServicePageComponent implements OnInit {
     this.service.cancelRoomBlock(block.id, { blockRowVersion: block.rowVersion, remarks }).subscribe(() => this.load());
   }
 
+  changePage(event: AmenityPageEvent) {
+    this.page = event.pageIndex + 1;
+    this.pageSize = event.pageSize;
+  }
+
   blockedNights(block: RoomMaintenanceBlock) {
     const diff = Date.parse(block.toDate) - Date.parse(block.fromDate);
     if (Number.isNaN(diff)) return 0;
@@ -533,5 +570,9 @@ export class OutOfServicePageComponent implements OnInit {
 
   private t(key: string, fallback: string, params?: Record<string, string | number>) {
     return this.translations.translateOrDefault(key, fallback, params);
+  }
+
+  private resetPagination() {
+    this.page = 1;
   }
 }

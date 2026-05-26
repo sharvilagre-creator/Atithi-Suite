@@ -15,6 +15,7 @@ import { RoomApiService } from '../../../core/services/room-api.service';
 import { TranslationService } from '../../../core/services/translation.service';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { AmenityEmptyStateComponent } from '../../amenities-master/shared/amenity-empty-state.component';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-master/shared/amenity-pager.component';
 import { AmenityToastComponent, type AmenityToastType } from '../../amenities-master/shared/amenity-toast.component';
 
 const OCCUPANCY_STATUSES = ['Vacant', 'Occupied', 'Reserved', 'DueIn', 'DueOut', 'CheckedOut'];
@@ -40,7 +41,7 @@ interface StatusDraft {
 @Component({
   selector: 'app-room-status-update',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityToastComponent],
+  imports: [CommonModule, FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent],
   styleUrl: './room-status-update.component.css',
   template: `
     <section class="amenity-panel room-status-panel">
@@ -245,7 +246,7 @@ interface StatusDraft {
                 </tr>
               </thead>
               <tbody>
-                @for (room of filteredRows(); track room.rowKey) {
+                @for (room of pagedRows(); track room.rowKey) {
                   <tr [class.selected]="selected().has(room.roomId)">
                     <td class="select-cell">
                       <input
@@ -275,6 +276,13 @@ interface StatusDraft {
               </tbody>
             </table>
           </section>
+          <app-amenity-pager
+            [length]="filteredRows().length"
+            [pageIndex]="pageIndex()"
+            [pageSize]="pageSize()"
+            [pageSizeOptions]="[20, 50, 100]"
+            (page)="changePage($event)"
+          />
         </section>
       }
     </section>
@@ -309,6 +317,8 @@ export class RoomStatusUpdateComponent {
   readonly maintenanceFilter = signal('');
   readonly operationalFilter = signal('');
   readonly availableFilter = signal('');
+  readonly pageNumber = signal(1);
+  readonly pageSize = signal(20);
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
   draft: StatusDraft = this.emptyDraft();
@@ -349,13 +359,22 @@ export class RoomStatusUpdateComponent {
     return this.rows().filter(row => selected.has(row.roomId));
   });
 
+  readonly pageCount = computed(() => Math.max(1, Math.ceil(this.filteredRows().length / this.pageSize())));
+
+  readonly pageIndex = computed(() => Math.min(this.pageNumber(), this.pageCount()) - 1);
+
+  readonly pagedRows = computed(() => {
+    const start = this.pageIndex() * this.pageSize();
+    return this.filteredRows().slice(start, start + this.pageSize());
+  });
+
   readonly allFilteredSelected = computed(() => {
-    const rows = this.filteredRows();
+    const rows = this.pagedRows();
     return rows.length > 0 && rows.every(row => this.selected().has(row.roomId));
   });
 
   readonly someFilteredSelected = computed(() => {
-    const rows = this.filteredRows();
+    const rows = this.pagedRows();
     return rows.some(row => this.selected().has(row.roomId)) && !this.allFilteredSelected();
   });
 
@@ -448,10 +467,15 @@ export class RoomStatusUpdateComponent {
 
   toggleFiltered(checked: boolean) {
     const next = new Set(this.selected());
-    for (const row of this.filteredRows()) {
+    for (const row of this.pagedRows()) {
       checked ? next.add(row.roomId) : next.delete(row.roomId);
     }
     this.selected.set(next);
+  }
+
+  changePage(event: AmenityPageEvent) {
+    this.pageNumber.set(event.pageIndex + 1);
+    this.pageSize.set(event.pageSize);
   }
 
   applyStatusUpdate() {

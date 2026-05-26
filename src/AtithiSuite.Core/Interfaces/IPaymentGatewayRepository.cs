@@ -14,8 +14,10 @@ public interface IPaymentGatewayRepository
     Task<PaymentSessionRecord?> GetPaymentSessionAsync(Guid paymentSessionId, CancellationToken cancellationToken = default);
     Task<PaymentSessionRecord?> GetLatestPaymentSessionForBookingAsync(Guid bookingId, CancellationToken cancellationToken = default);
     Task<PaymentSessionRecord?> GetPaymentSessionByGatewayOrderAsync(int providerId, string gatewayOrderId, CancellationToken cancellationToken = default);
+    Task<PaymentSessionRecord?> GetPaymentSessionByGatewayPaymentAsync(int providerId, string gatewayPaymentId, CancellationToken cancellationToken = default);
     Task<PagedResult<PaymentSessionListRecord>> ListPaymentSessionsAsync(PaymentSessionListQuery query, CancellationToken cancellationToken = default);
     Task<PaymentGatewayEventRecord> InsertGatewayEventAsync(RecordPaymentGatewayEventCommand command, CancellationToken cancellationToken = default);
+    Task MarkGatewayEventAsync(Guid eventId, string processingStatus, string? errorMessage, CancellationToken cancellationToken = default);
     Task<PagedResult<PaymentGatewayEventRecord>> ListGatewayEventsAsync(PaymentGatewayEventListQuery query, CancellationToken cancellationToken = default);
     Task<PaymentGatewayEventRecord?> GetGatewayEventAsync(Guid eventId, CancellationToken cancellationToken = default);
     Task<PaymentSuccessProcessingResult> ProcessSuccessfulPaymentAsync(ProcessGatewayPaymentSuccessCommand command, CancellationToken cancellationToken = default);
@@ -25,6 +27,7 @@ public interface IPaymentGatewayRepository
     Task<PaymentGatewayRefundRecord> CreateGatewayRefundAsync(CreateGatewayRefundCommand command, CancellationToken cancellationToken = default);
     Task<PaymentGatewayRefundRecord> CompleteGatewayRefundAsync(CompleteGatewayRefundCommand command, CancellationToken cancellationToken = default);
     Task<PaymentGatewayRefundRecord?> GetGatewayRefundAsync(Guid paymentGatewayRefundId, CancellationToken cancellationToken = default);
+    Task<PaymentGatewayRefundRecord?> GetGatewayRefundByGatewayRefundIdAsync(int providerId, string gatewayRefundId, CancellationToken cancellationToken = default);
 }
 
 public sealed class PaymentGatewayProviderRecord
@@ -272,6 +275,7 @@ public sealed class GatewayRefundCandidateRecord
     public string ProviderCode { get; set; } = string.Empty;
     public string ProviderName { get; set; } = string.Empty;
     public string GatewayPaymentId { get; set; } = string.Empty;
+    public string? ApiKeyReference { get; set; }
     public string? SecretReference { get; set; }
     public decimal PaidAmount { get; set; }
     public decimal GrandTotalAmount { get; set; }
@@ -300,6 +304,7 @@ public sealed class CompleteGatewayRefundCommand
     public string RefundStatus { get; set; } = "Processing";
     public string? ProviderResponseJson { get; set; }
     public string? FailureReason { get; set; }
+    public Guid? PaymentGatewayEventId { get; set; }
     public Guid ActorId { get; set; }
 }
 

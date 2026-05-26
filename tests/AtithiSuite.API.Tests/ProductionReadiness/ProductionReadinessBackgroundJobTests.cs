@@ -31,23 +31,21 @@ public sealed class ProductionReadinessBackgroundJobTests
     }
 
     [Fact]
-    public async Task Run_now_executes_registered_dispatcher_when_configured()
+    public async Task Run_now_queues_without_executing_inside_http_request()
     {
         var repository = new CapturingBackgroundJobRepository();
-        var dispatcher = new CompletingBackgroundJobExecutionDispatcher();
-        var service = new BackgroundJobAdminService(repository, dispatcher);
+        var service = new BackgroundJobAdminService(repository);
         var actorId = Guid.NewGuid();
 
         var run = await service.RunNowAsync("NotificationDispatchJob", actorId, new BackgroundJobActionRequest(), CancellationToken.None);
 
-        Assert.Equal("Running", repository.CreatedRuns.Single().Status);
-        Assert.Equal("Succeeded", run.Status);
-        Assert.NotNull(run.CompletedOnUtc);
-        Assert.Equal(repository.CreatedRuns.Single().Id, dispatcher.LastRunId);
+        Assert.Equal("Queued", repository.CreatedRuns.Single().Status);
+        Assert.Equal("Queued", run.Status);
+        Assert.Null(run.CompletedOnUtc);
     }
 
     [Fact]
-    public async Task Skip_if_running_records_skipped_run_instead_of_queueing_duplicate_work()
+    public async Task Run_now_queues_even_when_another_run_is_active()
     {
         var repository = new CapturingBackgroundJobRepository
         {
@@ -57,8 +55,8 @@ public sealed class ProductionReadinessBackgroundJobTests
 
         var run = await service.RunNowAsync("NotificationDispatchJob", Guid.NewGuid(), new BackgroundJobActionRequest(), CancellationToken.None);
 
-        Assert.Equal("Skipped", run.Status);
-        Assert.Contains("already active", run.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("Queued", run.Status);
+        Assert.Single(repository.CreatedRuns);
     }
 
     [Fact]
@@ -104,9 +102,11 @@ public sealed class ProductionReadinessBackgroundJobTests
         var services = new ServiceCollection()
             .AddSingleton<IBackgroundJobRepository>(repository)
             .AddSingleton<IProductionReadinessBackgroundJob>(job)
+            .AddSingleton<IOptionsMonitor<BackgroundJobSchedulerOptions>>(new FixedOptionsMonitor<BackgroundJobSchedulerOptions>(new BackgroundJobSchedulerOptions()))
             .BuildServiceProvider();
         var dispatcher = new BackgroundJobExecutionDispatcher(
             services.GetRequiredService<IServiceScopeFactory>(),
+            services.GetRequiredService<IOptionsMonitor<BackgroundJobSchedulerOptions>>(),
             NullLogger<BackgroundJobExecutionDispatcher>.Instance);
         var run = new BackgroundJobRunRecord
         {
@@ -161,20 +161,20 @@ public sealed class ProductionReadinessBackgroundJobTests
     }
 
     [Fact]
-    public async Task Scheduler_records_hourly_heartbeat_for_cron_jobs_until_cron_execution_is_supported()
+    public async Task Scheduler_enqueues_due_cron_job_as_scheduled_run()
     {
         var repository = new CapturingBackgroundJobRepository();
         var worker = CreateScheduler(repository, new CompletingBackgroundJobExecutionDispatcher());
         var options = new BackgroundJobSchedulerOptions();
-        options.Jobs["ReportAggregationJob"] = new BackgroundJobScheduleOptions { Enabled = true, Cron = "0 2 * * *" };
+        options.Jobs["NotificationDispatchJob"] = new BackgroundJobScheduleOptions { Enabled = true, Cron = "0 2 * * *", TimeZoneId = "India Standard Time" };
 
-        var runs = await worker.RunDueJobsAsync(options, DateTime.UtcNow, CancellationToken.None);
+        var runs = await worker.RunDueJobsAsync(options, new DateTime(2026, 05, 25, 20, 30, 00, DateTimeKind.Utc), CancellationToken.None);
 
-        Assert.Empty(runs);
-        Assert.Empty(repository.CreatedRuns);
-        var heartbeat = Assert.Single(repository.Heartbeats);
-        Assert.Equal("ReportAggregationJob", heartbeat.JobName);
-        Assert.Equal("Degraded", heartbeat.Status);
+        Assert.Single(runs);
+        Assert.Single(repository.CreatedRuns);
+        Assert.Equal("Scheduled", repository.CreatedRuns[0].TriggerType);
+        Assert.NotNull(repository.CreatedRuns[0].ScheduledForUtc);
+        Assert.Equal("Succeeded", runs[0].Status);
     }
 
     [Fact]
@@ -235,13 +235,13 @@ public sealed class ProductionReadinessBackgroundJobTests
     {
         var appsettings = File.ReadAllText(ProductionReadinessTestPaths.Source("src", "AtithiSuite.API", "appsettings.json"));
 
-        foreach (var jobName in new[] { "CheckInReminderJob", "CheckoutReminderJob", "PaymentReminderJob", "DailyManagerSummaryJob", "ReportAggregationJob", "DatabaseCleanupJob" })
+        foreach (var jobName in new[] { "RoomBlockExpiryJob", "CheckInReminderJob", "CheckoutReminderJob", "PaymentReminderJob", "DailyManagerSummaryJob", "ReportAggregationJob", "DatabaseCleanupJob" })
         {
             Assert.Contains($"\"{jobName}\"", appsettings);
         }
 
-        Assert.DoesNotContain("\"ReportAggregationJob\": { \"Enabled\": true, \"Cron\"", appsettings, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("\"DatabaseCleanupJob\": { \"Enabled\": true, \"Cron\"", appsettings, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"ReportAggregationJob\": { \"Enabled\": true, \"Cron\"", appsettings, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"DatabaseCleanupJob\": { \"Enabled\": true, \"Cron\"", appsettings, StringComparison.OrdinalIgnoreCase);
     }
 
     private sealed class CapturingBackgroundJobRepository : IBackgroundJobRepository
@@ -259,9 +259,12 @@ public sealed class ProductionReadinessBackgroundJobTests
         };
 
         public int RunningCount { get; set; }
+        public int StaleCount { get; set; }
         public string? LastSetEnabledReason { get; private set; }
         public List<BackgroundJobRunRecord> CreatedRuns { get; } = [];
         public List<(Guid RunId, string Status, string? ErrorMessage)> CompletedRuns { get; } = [];
+        public List<BackgroundJobHeartbeatCommand> HeartbeatCommands { get; } = [];
+        public BackgroundJobStaleRunCommand? LastStaleRunCommand { get; private set; }
         public List<(string JobName, string Status, string? Message)> Heartbeats { get; } = [];
         public BackgroundJobDefinitionRecord Definition => _definition;
 
@@ -283,6 +286,68 @@ public sealed class ProductionReadinessBackgroundJobTests
             run.StartedOnUtc = DateTime.UtcNow;
             CreatedRuns.Add(run);
             return Task.FromResult<BackgroundJobRunRecord?>(run);
+        }
+
+        public Task<BackgroundJobRunRecord?> EnqueueScheduledRunAsync(BackgroundJobScheduleRunCommand command, CancellationToken cancellationToken = default)
+        {
+            var run = new BackgroundJobRunRecord
+            {
+                Id = Guid.NewGuid(),
+                JobName = command.JobName,
+                TriggerType = "Scheduled",
+                ScheduledForUtc = command.ScheduledForUtc,
+                StartedOnUtc = command.UtcNow,
+                Status = RunningCount > 0 && !_definition.ConcurrencyPolicy.Equals("Queue", StringComparison.OrdinalIgnoreCase) ? "Skipped" : "Queued",
+                ErrorMessage = RunningCount > 0 && !_definition.ConcurrencyPolicy.Equals("Queue", StringComparison.OrdinalIgnoreCase)
+                    ? "Skipped because another run is already active."
+                    : null,
+                CompletedOnUtc = RunningCount > 0 && !_definition.ConcurrencyPolicy.Equals("Queue", StringComparison.OrdinalIgnoreCase) ? command.UtcNow : null
+            };
+            CreatedRuns.Add(run);
+            return Task.FromResult<BackgroundJobRunRecord?>(run);
+        }
+
+        public Task<BackgroundJobRunRecord?> ClaimNextQueuedRunAsync(BackgroundJobClaimCommand command, CancellationToken cancellationToken = default)
+        {
+            var run = CreatedRuns.FirstOrDefault(item => item.Status.Equals("Queued", StringComparison.OrdinalIgnoreCase));
+            if (run is null)
+            {
+                return Task.FromResult<BackgroundJobRunRecord?>(null);
+            }
+
+            if (RunningCount > 0 && !_definition.ConcurrencyPolicy.Equals("Queue", StringComparison.OrdinalIgnoreCase))
+            {
+                run.Status = "Skipped";
+                run.ErrorMessage = "Skipped because another run is already active.";
+                run.CompletedOnUtc = command.UtcNow;
+                return Task.FromResult<BackgroundJobRunRecord?>(run);
+            }
+
+            run.Status = "Running";
+            run.StartedOnUtc = command.UtcNow;
+            run.WorkerId = command.WorkerId;
+            run.HeartbeatOnUtc = command.UtcNow;
+            run.LeaseUntilUtc = command.UtcNow.AddSeconds(command.LeaseSeconds);
+            return Task.FromResult<BackgroundJobRunRecord?>(run);
+        }
+
+        public Task<BackgroundJobRunRecord?> HeartbeatRunAsync(BackgroundJobHeartbeatCommand command, CancellationToken cancellationToken = default)
+        {
+            HeartbeatCommands.Add(command);
+            var run = CreatedRuns.FirstOrDefault(item => item.Id == command.RunId);
+            if (run is not null)
+            {
+                run.HeartbeatOnUtc = command.UtcNow;
+                run.LeaseUntilUtc = command.UtcNow.AddSeconds(command.LeaseSeconds);
+            }
+
+            return Task.FromResult<BackgroundJobRunRecord?>(run);
+        }
+
+        public Task<int> MarkStaleRunningAsync(BackgroundJobStaleRunCommand command, CancellationToken cancellationToken = default)
+        {
+            LastStaleRunCommand = command;
+            return Task.FromResult(StaleCount);
         }
 
         public Task<BackgroundJobRunRecord?> CompleteRunAsync(Guid runId, string status, string? errorMessage, CancellationToken cancellationToken = default)

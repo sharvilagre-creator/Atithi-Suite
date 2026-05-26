@@ -10,11 +10,12 @@ import { HousekeepingMaintenanceService } from '../../core/services/housekeeping
 import { RoomApiService } from '../../core/services/room-api.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { TranslatePipe } from '../../shared/pipes/translate.pipe';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
 @Component({
   selector: 'app-room-status-history-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe],
+  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe, AmenityPagerComponent],
   template: `
     <section class="hm-page">
       <header class="hm-heading">
@@ -80,7 +81,7 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
             <option value="OperationalStatus">{{ categoryLabel('OperationalStatus') }}</option>
           </select>
         </label>
-        <button class="hm-primary" type="button" (click)="load()" [disabled]="!roomId || loading">
+        <button class="hm-primary" type="button" (click)="applyFilters()" [disabled]="!roomId || loading">
           {{ loading ? ('common.searching' | t) : ('common.search' | t) }}
         </button>
       </header>
@@ -116,7 +117,7 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
               </tr>
             </thead>
             <tbody>
-              @for (item of rows; track item.id) {
+              @for (item of pagedRows; track item.id) {
                 <tr>
                   <td class="hm-date">{{ item.changedOnUtc | date: 'medium' }}</td>
                   <td><span class="hm-category" [ngClass]="categoryClass(item.statusCategory)">{{ categoryLabel(item.statusCategory) }}</span></td>
@@ -149,7 +150,7 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
         </section>
 
         <section class="hm-history-cards">
-          @for (item of rows; track item.id) {
+          @for (item of pagedRows; track item.id) {
             <article class="hm-history-card">
               <header>
                 <section>
@@ -179,6 +180,16 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
             <section class="hm-empty">{{ loading ? ('housekeeping.loadingHistory' | t) : ('housekeeping.noStatusHistoryFound' | t) }}</section>
           }
         </section>
+
+        <app-amenity-pager
+          [length]="rows.length"
+          [pageIndex]="pageIndex"
+          [pageSize]="pageSize"
+          [pageSizeOptions]="[20, 50, 100]"
+          [enableExport]="false"
+          [enableDomSorting]="false"
+          (page)="changePage($event)"
+        />
       </section>
     </section>
   `,
@@ -294,6 +305,8 @@ export class RoomStatusHistoryPageComponent implements OnInit {
   loading = false;
   errorMessage = '';
   rows: RoomStatusHistory[] = [];
+  page = 1;
+  pageSize = 20;
 
   get selectedHotelName() {
     return this.hotels.find(hotel => hotel.hotelId === this.hotelId)?.hotelName ?? this.t('master.selectHotel', 'Select Hotel');
@@ -321,6 +334,19 @@ export class RoomStatusHistoryPageComponent implements OnInit {
     ];
   }
 
+  get pageCount() {
+    return Math.max(1, Math.ceil(this.rows.length / this.pageSize));
+  }
+
+  get pageIndex() {
+    return Math.min(this.page, this.pageCount) - 1;
+  }
+
+  get pagedRows() {
+    const start = this.pageIndex * this.pageSize;
+    return this.rows.slice(start, start + this.pageSize);
+  }
+
   ngOnInit() {
     this.hotelId = this.route.snapshot.queryParamMap.get('hotelId') ?? '';
     this.roomId = this.route.snapshot.queryParamMap.get('roomId') ?? '';
@@ -332,7 +358,13 @@ export class RoomStatusHistoryPageComponent implements OnInit {
     this.roomId = '';
     this.rows = [];
     this.rooms = [];
+    this.resetPagination();
     if (hotelId) this.loadRooms(true);
+  }
+
+  applyFilters() {
+    this.resetPagination();
+    this.load();
   }
 
   private loadHotels() {
@@ -378,6 +410,11 @@ export class RoomStatusHistoryPageComponent implements OnInit {
       next: response => { this.rows = response.items ?? []; this.loading = false; },
       error: () => { this.errorMessage = this.t('housekeeping.error.loadHistory', 'Unable to load room status history.'); this.loading = false; },
     });
+  }
+
+  changePage(event: AmenityPageEvent) {
+    this.page = event.pageIndex + 1;
+    this.pageSize = event.pageSize;
   }
 
   categoryLabel(category: string) {
@@ -431,5 +468,9 @@ export class RoomStatusHistoryPageComponent implements OnInit {
 
   private t(key: string, fallback: string, params?: Record<string, string | number>) {
     return this.translations.translateOrDefault(key, fallback, params);
+  }
+
+  private resetPagination() {
+    this.page = 1;
   }
 }

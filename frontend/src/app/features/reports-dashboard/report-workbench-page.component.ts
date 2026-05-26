@@ -10,11 +10,12 @@ import { RateInventoryService } from '../../core/services/rate-inventory.service
 import { ReportsDashboardService } from '../../core/services/reports-dashboard.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { TranslatePipe } from '../../shared/pipes/translate.pipe';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
 @Component({
   selector: 'app-report-workbench-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslatePipe],
+  imports: [CommonModule, FormsModule, TranslatePipe, AmenityPagerComponent],
   template: `
     <section class="rw-page">
       <header class="rw-heading">
@@ -127,14 +128,6 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
             <h2>{{ reportCategoryText || ('reports.common.report' | t) }}</h2>
             <span>{{ reportNameText || ('reports.common.reportResults' | t) }}</span>
           </section>
-          <section class="rw-page-size">
-            <span>{{ 'reports.pagination.pageSize' | t }}</span>
-            <select [(ngModel)]="pageSize" (ngModelChange)="pageSizeChanged($event)">
-              <option [ngValue]="25">25</option>
-              <option [ngValue]="50">50</option>
-              <option [ngValue]="100">100</option>
-            </select>
-          </section>
         </header>
 
         <section class="rw-table-wrap">
@@ -165,11 +158,15 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
           </table>
         </section>
 
-        <footer class="rw-pager">
-          <button type="button" (click)="previous()" [disabled]="pageNumber <= 1 || loading">{{ 'reports.pagination.previous' | t }}</button>
-          <span>{{ t('reports.pagination.pageOf', 'Page {page} of {total}', { page: pageNumber, total: totalPages }) }}</span>
-          <button type="button" (click)="next()" [disabled]="pageNumber >= totalPages || loading">{{ 'reports.pagination.next' | t }}</button>
-        </footer>
+        <app-amenity-pager
+          [length]="totalCount"
+          [pageIndex]="pageNumber - 1"
+          [pageSize]="pageSize"
+          [pageSizeOptions]="[25, 50, 100]"
+          [enableExport]="false"
+          [enableDomSorting]="false"
+          (page)="changePage($event)"
+        />
       </section>
     </section>
   `,
@@ -271,7 +268,7 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
       .rw-summary article { min-height: 72px; }
     }
     @media print {
-      .rw-toolbar, .rw-heading-actions, .rw-pager, th button span { display: none; }
+      .rw-toolbar, .rw-heading-actions, app-amenity-pager, th button span { display: none; }
       .rw-page { background: #fff; padding: 0; }
       .rw-heading, .rw-summary article, .rw-report { border-color: #999; }
       .rw-meta span { border: 0; padding: 0; }
@@ -431,6 +428,12 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
   next() {
     if (this.pageNumber >= this.totalPages) return;
     this.pageNumber += 1;
+    this.viewReport();
+  }
+
+  changePage(event: AmenityPageEvent) {
+    this.pageNumber = event.pageIndex + 1;
+    this.pageSize = event.pageSize;
     this.viewReport();
   }
 

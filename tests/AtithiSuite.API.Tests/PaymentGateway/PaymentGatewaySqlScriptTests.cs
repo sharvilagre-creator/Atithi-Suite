@@ -28,12 +28,29 @@ public sealed class PaymentGatewaySqlScriptTests
         Assert.Contains("'RAZORPAY'", sql);
     }
 
+    [Fact]
+    public void PaymentGatewayRepository_StatusHistoryInsertSupportsLegacyAndCurrentColumns()
+    {
+        var source = File.ReadAllText(SourcePath("src", "AtithiSuite.Infrastructure", "Repositories", "PaymentGatewayRepository.cs"));
+
+        Assert.Contains("TableColumnsAsync(connection, \"BookingStatusHistories\"", source);
+        Assert.Contains("\"FromStatus\", \"@OldStatus\"", source);
+        Assert.Contains("\"OldStatus\", \"@OldStatus\"", source);
+        Assert.Contains("\"ToStatus\", \"@NewStatus\"", source);
+        Assert.Contains("\"NewStatus\", \"@NewStatus\"", source);
+    }
+
     private static string SqlPath()
+    {
+        return SourcePath("src", "AtithiSuite.Infrastructure", "Persistence", "Sql", "Payments", "payment-gateway-module.sql");
+    }
+
+    private static string SourcePath(params string[] parts)
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null)
         {
-            var candidate = Path.Combine(directory.FullName, "src", "AtithiSuite.Infrastructure", "Persistence", "Sql", "Payments", "payment-gateway-module.sql");
+            var candidate = Path.Combine([directory.FullName, .. parts]);
             if (File.Exists(candidate))
             {
                 return candidate;
@@ -42,6 +59,6 @@ public sealed class PaymentGatewaySqlScriptTests
             directory = directory.Parent;
         }
 
-        throw new FileNotFoundException("payment-gateway-module.sql was not found from the test output directory.");
+        throw new FileNotFoundException($"{Path.Combine(parts)} was not found from the test output directory.");
     }
 }

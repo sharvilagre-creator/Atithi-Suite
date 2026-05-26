@@ -109,22 +109,40 @@ public sealed class RazorpayPaymentGatewayServiceTests
     }
 
     [Fact]
-    public async Task CreateRefundAsync_ReturnsGatewayRefundReference()
+    public async Task CreateRefundAsync_CallsRazorpayRefundEndpoint()
     {
-        var service = CreateService();
+        var handler = new RecordingHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""{"id":"rfnd_test_real","status":"pending","amount":50000,"currency":"INR"}""", Encoding.UTF8, "application/json")
+        });
+        var service = CreateService(keyId: "rzp_test_key", secret: "test-secret", httpClient: new HttpClient(handler)
+        {
+            BaseAddress = new Uri("https://api.razorpay.com/")
+        });
 
         var result = await service.CreateRefundAsync(new CreateRefundRequest
         {
+            ApiKeyReference = "Payments:Razorpay:KeyId",
+            SecretReference = "Payments:Razorpay:KeySecret",
             GatewayPaymentId = "pay_123",
             Amount = 500m,
             AmountInSubUnits = 50000,
             CurrencyCode = "INR",
-            Reason = "Cancellation refund"
+            Reason = "Cancellation refund",
+            Receipt = "RF-test"
         });
 
-        Assert.StartsWith("rfnd_atithi_", result.GatewayRefundId);
-        Assert.Equal("Processing", result.Status);
-        Assert.Contains("pay_123", result.RawResponseJson);
+        Assert.Equal("rfnd_test_real", result.GatewayRefundId);
+        Assert.Equal("pending", result.Status);
+        Assert.Equal(HttpMethod.Post, handler.Request?.Method);
+        Assert.Equal(new Uri("https://api.razorpay.com/v1/payments/pay_123/refund"), handler.Request?.RequestUri);
+        Assert.Equal("rzp_test_key:test-secret", Encoding.ASCII.GetString(Convert.FromBase64String(handler.Request!.Headers.Authorization!.Parameter!)));
+
+        using var body = JsonDocument.Parse(handler.RequestBody);
+        Assert.Equal(50000, body.RootElement.GetProperty("amount").GetInt64());
+        Assert.Equal("normal", body.RootElement.GetProperty("speed").GetString());
+        Assert.Equal("RF-test", body.RootElement.GetProperty("receipt").GetString());
+        Assert.Equal("Cancellation refund", body.RootElement.GetProperty("notes").GetProperty("reason").GetString());
     }
 
     private static RazorpayPaymentGatewayService CreateService(

@@ -134,6 +134,7 @@ public sealed class BackgroundJobRunDto
     public string JobName { get; set; } = string.Empty;
     public string TriggerType { get; set; } = string.Empty;
     public Guid? TriggeredByUserId { get; set; }
+    public DateTime? ScheduledForUtc { get; set; }
     public DateTime StartedOnUtc { get; set; }
     public DateTime? CompletedOnUtc { get; set; }
     public int? DurationMs { get; set; }
@@ -141,6 +142,9 @@ public sealed class BackgroundJobRunDto
     public string? ErrorMessage { get; set; }
     public string? TraceId { get; set; }
     public Guid? ParentRunId { get; set; }
+    public DateTime? HeartbeatOnUtc { get; set; }
+    public DateTime? LeaseUntilUtc { get; set; }
+    public string? WorkerId { get; set; }
 }
 
 public sealed class BackgroundJobRunQueryDto : PagedQueryDto

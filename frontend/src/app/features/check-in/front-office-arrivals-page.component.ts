@@ -16,6 +16,7 @@ import { CheckInService } from '../../core/services/check-in.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
+import { AmenityPagerComponent } from '../amenities-master/shared/amenity-pager.component';
 import { CollectPaymentDialogComponent } from '../billing-payments/collect-payment-dialog.component';
 import { PaymentReceiptDialogComponent } from '../billing-payments/payment-receipt-dialog.component';
 
@@ -24,7 +25,7 @@ type ArrivalMode = 'check-in' | 'assignment';
 @Component({
   selector: 'app-front-office-arrivals-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, CollectPaymentDialogComponent, PaymentReceiptDialogComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, CollectPaymentDialogComponent, PaymentReceiptDialogComponent],
   template: `
     <section class="ops-page">
       <header class="ops-header">
@@ -144,6 +145,13 @@ type ArrivalMode = 'check-in' | 'assignment';
                   }
                 </tbody>
               </table>
+              <app-amenity-pager
+                [length]="arrivals.length"
+                [pageSize]="20"
+                [pageSizeOptions]="[20, 50, 100]"
+                [enableDomPagination]="true"
+                [enableExport]="false"
+              />
             </div>
           }
         </section>

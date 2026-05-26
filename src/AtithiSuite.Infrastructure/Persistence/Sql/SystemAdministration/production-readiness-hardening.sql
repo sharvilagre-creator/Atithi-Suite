@@ -112,6 +112,7 @@ BEGIN
         JobName NVARCHAR(100) NOT NULL,
         TriggerType NVARCHAR(30) NOT NULL,
         TriggeredByUserId UNIQUEIDENTIFIER NULL,
+        ScheduledForUtc DATETIME2(7) NULL,
         StartedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_BackgroundJobRuns_StartedOnUtc DEFAULT SYSUTCDATETIME(),
         CompletedOnUtc DATETIME2(7) NULL,
         DurationMs INT NULL,
@@ -119,12 +120,31 @@ BEGIN
         ErrorMessage NVARCHAR(2000) NULL,
         TraceId NVARCHAR(100) NULL,
         ParentRunId UNIQUEIDENTIFIER NULL,
+        HeartbeatOnUtc DATETIME2(7) NULL,
+        LeaseUntilUtc DATETIME2(7) NULL,
+        WorkerId NVARCHAR(100) NULL,
         CONSTRAINT PK_BackgroundJobRuns PRIMARY KEY CLUSTERED (Id),
         CONSTRAINT FK_BackgroundJobRuns_Definitions FOREIGN KEY (JobName) REFERENCES dbo.BackgroundJobDefinitions (JobName),
         CONSTRAINT CK_BackgroundJobRuns_TriggerType CHECK (TriggerType IN ('Scheduled','Manual','Retry')),
-        CONSTRAINT CK_BackgroundJobRuns_Status CHECK (Status IN ('Queued','Running','Succeeded','Failed','Cancelled','Disabled','Skipped'))
+        CONSTRAINT CK_BackgroundJobRuns_Status CHECK (Status IN ('Queued','Running','Succeeded','Failed','Cancelled','Disabled','Skipped','TimedOut'))
     );
 END
+GO
+
+IF OBJECT_ID('dbo.BackgroundJobRuns', 'U') IS NOT NULL
+BEGIN
+    IF COL_LENGTH('dbo.BackgroundJobRuns', 'ScheduledForUtc') IS NULL ALTER TABLE dbo.BackgroundJobRuns ADD ScheduledForUtc DATETIME2(7) NULL;
+    IF COL_LENGTH('dbo.BackgroundJobRuns', 'HeartbeatOnUtc') IS NULL ALTER TABLE dbo.BackgroundJobRuns ADD HeartbeatOnUtc DATETIME2(7) NULL;
+    IF COL_LENGTH('dbo.BackgroundJobRuns', 'LeaseUntilUtc') IS NULL ALTER TABLE dbo.BackgroundJobRuns ADD LeaseUntilUtc DATETIME2(7) NULL;
+    IF COL_LENGTH('dbo.BackgroundJobRuns', 'WorkerId') IS NULL ALTER TABLE dbo.BackgroundJobRuns ADD WorkerId NVARCHAR(100) NULL;
+END
+GO
+
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_BackgroundJobRuns_Status' AND parent_object_id = OBJECT_ID('dbo.BackgroundJobRuns'))
+    ALTER TABLE dbo.BackgroundJobRuns DROP CONSTRAINT CK_BackgroundJobRuns_Status;
+GO
+IF OBJECT_ID('dbo.BackgroundJobRuns', 'U') IS NOT NULL
+    ALTER TABLE dbo.BackgroundJobRuns ADD CONSTRAINT CK_BackgroundJobRuns_Status CHECK (Status IN ('Queued','Running','Succeeded','Failed','Cancelled','Disabled','Skipped','TimedOut'));
 GO
 
 IF OBJECT_ID('dbo.HealthCheckSnapshots', 'U') IS NULL
@@ -301,6 +321,15 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_ApiErrorLogs_TraceId' 
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_BackgroundJobRuns_Job_Date' AND object_id = OBJECT_ID('dbo.BackgroundJobRuns'))
     CREATE INDEX IX_BackgroundJobRuns_Job_Date ON dbo.BackgroundJobRuns (JobName, StartedOnUtc DESC);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_BackgroundJobRuns_Queue' AND object_id = OBJECT_ID('dbo.BackgroundJobRuns'))
+    CREATE INDEX IX_BackgroundJobRuns_Queue ON dbo.BackgroundJobRuns (Status, StartedOnUtc, JobName) INCLUDE (ScheduledForUtc, LeaseUntilUtc);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_BackgroundJobRuns_RunningLease' AND object_id = OBJECT_ID('dbo.BackgroundJobRuns'))
+    CREATE INDEX IX_BackgroundJobRuns_RunningLease ON dbo.BackgroundJobRuns (Status, LeaseUntilUtc, JobName);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_BackgroundJobRuns_ScheduledSlot' AND object_id = OBJECT_ID('dbo.BackgroundJobRuns'))
+    CREATE INDEX IX_BackgroundJobRuns_ScheduledSlot ON dbo.BackgroundJobRuns (JobName, TriggerType, ScheduledForUtc) WHERE ScheduledForUtc IS NOT NULL;
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_HealthCheckSnapshots_Component_Date' AND object_id = OBJECT_ID('dbo.HealthCheckSnapshots'))
     CREATE INDEX IX_HealthCheckSnapshots_Component_Date ON dbo.HealthCheckSnapshots (ComponentType, ComponentName, CheckedOnUtc DESC);
@@ -566,8 +595,8 @@ USING (VALUES
     ('DailyManagerSummaryJob', 'Daily Manager Summary', 'Every 15 minutes'),
     ('HousekeepingOverdueTaskJob', 'Housekeeping Overdue Task', 'Every 30 minutes'),
     ('MaintenanceOverdueRequestJob', 'Maintenance Overdue Request', 'Every 30 minutes'),
-    ('ReportAggregationJob', 'Report Aggregation', 'Every 1440 minutes'),
-    ('DatabaseCleanupJob', 'Database Cleanup', 'Every 1440 minutes')
+    ('ReportAggregationJob', 'Report Aggregation', 'Daily at 2:00 AM IST'),
+    ('DatabaseCleanupJob', 'Database Cleanup', 'Daily at 3:00 AM IST')
 ) AS source (JobName, DisplayName, ScheduleExpression)
 ON target.JobName = source.JobName
 WHEN MATCHED THEN
@@ -796,7 +825,7 @@ BEGIN
            CASE
                WHEN d.IsEnabled = 0 THEN 'Disabled'
                WHEN lastRun.Status = 'Running' THEN 'Running'
-               WHEN lastRun.Status IN ('Failed', 'Cancelled') THEN lastRun.Status
+               WHEN lastRun.Status IN ('Failed', 'Cancelled', 'TimedOut') THEN lastRun.Status
                WHEN heartbeat.Status IN ('Unhealthy', 'Failed') THEN 'Failed'
                WHEN heartbeat.Status = 'Degraded' THEN 'Degraded'
                WHEN lastRun.Status = 'Succeeded' THEN COALESCE(heartbeat.Status, 'Healthy')
@@ -838,7 +867,8 @@ CREATE OR ALTER PROCEDURE dbo.sp_System_BackgroundJobRuns_List
 AS
 BEGIN
     SET NOCOUNT ON;
-    SELECT Id, JobName, TriggerType, TriggeredByUserId, StartedOnUtc, CompletedOnUtc, DurationMs, Status, ErrorMessage, TraceId, ParentRunId,
+    SELECT Id, JobName, TriggerType, TriggeredByUserId, ScheduledForUtc, StartedOnUtc, CompletedOnUtc, DurationMs, Status, ErrorMessage, TraceId, ParentRunId,
+           HeartbeatOnUtc, LeaseUntilUtc, WorkerId,
            COUNT(*) OVER () AS TotalCount
     FROM dbo.BackgroundJobRuns
     WHERE JobName = @JobName
@@ -854,6 +884,7 @@ CREATE OR ALTER PROCEDURE dbo.sp_System_BackgroundJobRun_Create
     @JobName NVARCHAR(100),
     @TriggerType NVARCHAR(30),
     @TriggeredByUserId UNIQUEIDENTIFIER = NULL,
+    @ScheduledForUtc DATETIME2(7) = NULL,
     @Status NVARCHAR(30) = 'Queued',
     @ErrorMessage NVARCHAR(2000) = NULL,
     @TraceId NVARCHAR(100) = NULL,
@@ -862,11 +893,284 @@ AS
 BEGIN
     SET NOCOUNT ON;
     DECLARE @Id UNIQUEIDENTIFIER = NEWID();
-    INSERT INTO dbo.BackgroundJobRuns (Id, JobName, TriggerType, TriggeredByUserId, Status, ErrorMessage, TraceId, ParentRunId)
-    VALUES (@Id, @JobName, @TriggerType, @TriggeredByUserId, @Status, @ErrorMessage, @TraceId, @ParentRunId);
-    SELECT TOP (1) Id, JobName, TriggerType, TriggeredByUserId, StartedOnUtc, CompletedOnUtc, DurationMs, Status, ErrorMessage, TraceId, ParentRunId
+    INSERT INTO dbo.BackgroundJobRuns (Id, JobName, TriggerType, TriggeredByUserId, ScheduledForUtc, Status, ErrorMessage, TraceId, ParentRunId)
+    VALUES (@Id, @JobName, @TriggerType, @TriggeredByUserId, @ScheduledForUtc, @Status, @ErrorMessage, @TraceId, @ParentRunId);
+    SELECT TOP (1) Id, JobName, TriggerType, TriggeredByUserId, ScheduledForUtc, StartedOnUtc, CompletedOnUtc, DurationMs, Status, ErrorMessage, TraceId, ParentRunId,
+           HeartbeatOnUtc, LeaseUntilUtc, WorkerId
     FROM dbo.BackgroundJobRuns
     WHERE Id = @Id;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_System_BackgroundJobRun_EnqueueScheduled
+    @JobName NVARCHAR(100),
+    @UtcNow DATETIME2(7),
+    @ScheduledForUtc DATETIME2(7) = NULL,
+    @NextRunOnUtc DATETIME2(7) = NULL,
+    @MinimumIntervalSeconds INT = NULL,
+    @TraceId NVARCHAR(100) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @Id UNIQUEIDENTIFIER = NEWID();
+    DECLARE @Now DATETIME2(7) = COALESCE(@UtcNow, SYSUTCDATETIME());
+    DECLARE @IsEnabled BIT;
+    DECLARE @ConcurrencyPolicy NVARCHAR(30);
+    DECLARE @Status NVARCHAR(30) = 'Queued';
+    DECLARE @ErrorMessage NVARCHAR(2000) = NULL;
+    DECLARE @LockResult INT;
+    DECLARE @LockResource NVARCHAR(255) = CONCAT(N'BackgroundJob:', @JobName);
+
+    BEGIN TRANSACTION;
+
+    EXEC @LockResult = sys.sp_getapplock
+        @Resource = @LockResource,
+        @LockMode = 'Exclusive',
+        @LockOwner = 'Transaction',
+        @LockTimeout = 0;
+
+    IF @LockResult < 0
+    BEGIN
+        ROLLBACK TRANSACTION;
+        RETURN;
+    END
+
+    SELECT @IsEnabled = IsEnabled,
+           @ConcurrencyPolicy = ConcurrencyPolicy
+    FROM dbo.BackgroundJobDefinitions WITH (UPDLOCK, HOLDLOCK)
+    WHERE JobName = @JobName;
+
+    IF @IsEnabled IS NULL
+    BEGIN
+        ROLLBACK TRANSACTION;
+        RETURN;
+    END
+
+    UPDATE dbo.BackgroundJobDefinitions
+    SET NextRunOnUtc = @NextRunOnUtc,
+        ModifiedOnUtc = SYSUTCDATETIME()
+    WHERE JobName = @JobName
+      AND @NextRunOnUtc IS NOT NULL;
+
+    IF @IsEnabled = 0
+    BEGIN
+        COMMIT TRANSACTION;
+        RETURN;
+    END
+
+    IF @ScheduledForUtc IS NOT NULL
+       AND EXISTS (
+           SELECT 1
+           FROM dbo.BackgroundJobRuns WITH (UPDLOCK, HOLDLOCK)
+           WHERE JobName = @JobName
+             AND TriggerType = 'Scheduled'
+             AND ScheduledForUtc = @ScheduledForUtc
+       )
+    BEGIN
+        COMMIT TRANSACTION;
+        RETURN;
+    END
+
+    IF @MinimumIntervalSeconds IS NOT NULL
+       AND EXISTS (
+           SELECT 1
+           FROM dbo.BackgroundJobRuns WITH (UPDLOCK, HOLDLOCK)
+           WHERE JobName = @JobName
+             AND TriggerType = 'Scheduled'
+             AND StartedOnUtc >= DATEADD(SECOND, -@MinimumIntervalSeconds, @Now)
+       )
+    BEGIN
+        COMMIT TRANSACTION;
+        RETURN;
+    END
+
+    IF EXISTS (
+        SELECT 1
+        FROM dbo.BackgroundJobRuns WITH (UPDLOCK, HOLDLOCK)
+        WHERE JobName = @JobName
+          AND Status = 'Queued'
+    )
+    BEGIN
+        COMMIT TRANSACTION;
+        RETURN;
+    END
+
+    IF @ConcurrencyPolicy <> 'Queue'
+       AND EXISTS (
+           SELECT 1
+           FROM dbo.BackgroundJobRuns WITH (UPDLOCK, HOLDLOCK)
+           WHERE JobName = @JobName
+             AND Status = 'Running'
+             AND (LeaseUntilUtc IS NULL OR LeaseUntilUtc >= @Now)
+       )
+    BEGIN
+        SET @Status = 'Skipped';
+        SET @ErrorMessage = 'Skipped because another run is already active.';
+    END
+
+    INSERT INTO dbo.BackgroundJobRuns (Id, JobName, TriggerType, ScheduledForUtc, Status, ErrorMessage, TraceId)
+    VALUES (@Id, @JobName, 'Scheduled', @ScheduledForUtc, @Status, @ErrorMessage, @TraceId);
+
+    IF @Status IN ('Skipped')
+    BEGIN
+        UPDATE dbo.BackgroundJobRuns
+        SET CompletedOnUtc = @Now,
+            DurationMs = 0
+        WHERE Id = @Id;
+    END
+
+    COMMIT TRANSACTION;
+
+    SELECT TOP (1) Id, JobName, TriggerType, TriggeredByUserId, ScheduledForUtc, StartedOnUtc, CompletedOnUtc, DurationMs, Status, ErrorMessage, TraceId, ParentRunId,
+           HeartbeatOnUtc, LeaseUntilUtc, WorkerId
+    FROM dbo.BackgroundJobRuns
+    WHERE Id = @Id;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_System_BackgroundJobRun_ClaimNext
+    @WorkerId NVARCHAR(100),
+    @UtcNow DATETIME2(7),
+    @LeaseSeconds INT = 180
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @Id UNIQUEIDENTIFIER;
+    DECLARE @JobName NVARCHAR(100);
+    DECLARE @IsEnabled BIT;
+    DECLARE @ConcurrencyPolicy NVARCHAR(30);
+    DECLARE @Now DATETIME2(7) = COALESCE(@UtcNow, SYSUTCDATETIME());
+    DECLARE @LockResult INT;
+    DECLARE @LockResource NVARCHAR(255);
+
+    BEGIN TRANSACTION;
+
+    SELECT TOP (1) @Id = Id,
+           @JobName = JobName
+    FROM dbo.BackgroundJobRuns WITH (READPAST, UPDLOCK, ROWLOCK)
+    WHERE Status = 'Queued'
+    ORDER BY StartedOnUtc, Id;
+
+    IF @Id IS NULL
+    BEGIN
+        COMMIT TRANSACTION;
+        RETURN;
+    END
+
+    SET @LockResource = CONCAT(N'BackgroundJob:', @JobName);
+
+    EXEC @LockResult = sys.sp_getapplock
+        @Resource = @LockResource,
+        @LockMode = 'Exclusive',
+        @LockOwner = 'Transaction',
+        @LockTimeout = 0;
+
+    IF @LockResult < 0
+    BEGIN
+        COMMIT TRANSACTION;
+        RETURN;
+    END
+
+    SELECT @IsEnabled = IsEnabled,
+           @ConcurrencyPolicy = ConcurrencyPolicy
+    FROM dbo.BackgroundJobDefinitions WITH (UPDLOCK, HOLDLOCK)
+    WHERE JobName = @JobName;
+
+    IF @IsEnabled = 0
+    BEGIN
+        UPDATE dbo.BackgroundJobRuns
+        SET Status = 'Disabled',
+            ErrorMessage = 'Background job is disabled in the registry.',
+            CompletedOnUtc = @Now,
+            DurationMs = 0
+        WHERE Id = @Id;
+    END
+    ELSE IF @ConcurrencyPolicy <> 'Queue'
+       AND EXISTS (
+           SELECT 1
+           FROM dbo.BackgroundJobRuns WITH (UPDLOCK, HOLDLOCK)
+           WHERE JobName = @JobName
+             AND Id <> @Id
+             AND Status = 'Running'
+             AND (LeaseUntilUtc IS NULL OR LeaseUntilUtc >= @Now)
+       )
+    BEGIN
+        UPDATE dbo.BackgroundJobRuns
+        SET Status = 'Skipped',
+            ErrorMessage = 'Skipped because another run is already active.',
+            CompletedOnUtc = @Now,
+            DurationMs = 0
+        WHERE Id = @Id;
+    END
+    ELSE
+    BEGIN
+        UPDATE dbo.BackgroundJobRuns
+        SET Status = 'Running',
+            StartedOnUtc = @Now,
+            HeartbeatOnUtc = @Now,
+            LeaseUntilUtc = DATEADD(SECOND, @LeaseSeconds, @Now),
+            WorkerId = @WorkerId,
+            ErrorMessage = NULL
+        WHERE Id = @Id;
+    END
+
+    COMMIT TRANSACTION;
+
+    SELECT TOP (1) Id, JobName, TriggerType, TriggeredByUserId, ScheduledForUtc, StartedOnUtc, CompletedOnUtc, DurationMs, Status, ErrorMessage, TraceId, ParentRunId,
+           HeartbeatOnUtc, LeaseUntilUtc, WorkerId
+    FROM dbo.BackgroundJobRuns
+    WHERE Id = @Id;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_System_BackgroundJobRun_Heartbeat
+    @RunId UNIQUEIDENTIFIER,
+    @WorkerId NVARCHAR(100),
+    @UtcNow DATETIME2(7),
+    @LeaseSeconds INT = 180
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @Now DATETIME2(7) = COALESCE(@UtcNow, SYSUTCDATETIME());
+
+    UPDATE dbo.BackgroundJobRuns
+    SET HeartbeatOnUtc = @Now,
+        LeaseUntilUtc = DATEADD(SECOND, @LeaseSeconds, @Now)
+    WHERE Id = @RunId
+      AND Status = 'Running'
+      AND (WorkerId = @WorkerId OR WorkerId IS NULL);
+
+    SELECT TOP (1) Id, JobName, TriggerType, TriggeredByUserId, ScheduledForUtc, StartedOnUtc, CompletedOnUtc, DurationMs, Status, ErrorMessage, TraceId, ParentRunId,
+           HeartbeatOnUtc, LeaseUntilUtc, WorkerId
+    FROM dbo.BackgroundJobRuns
+    WHERE Id = @RunId;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_System_BackgroundJobRuns_MarkStale
+    @UtcNow DATETIME2(7),
+    @StaleAfterSeconds INT = 900
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @Now DATETIME2(7) = COALESCE(@UtcNow, SYSUTCDATETIME());
+
+    UPDATE dbo.BackgroundJobRuns
+    SET Status = 'TimedOut',
+        ErrorMessage = COALESCE(ErrorMessage, 'Background job run timed out after its worker lease expired.'),
+        CompletedOnUtc = @Now,
+        DurationMs = DATEDIFF(MILLISECOND, StartedOnUtc, @Now)
+    WHERE Status = 'Running'
+      AND (
+          (LeaseUntilUtc IS NOT NULL AND LeaseUntilUtc < @Now)
+          OR (LeaseUntilUtc IS NULL AND StartedOnUtc < DATEADD(SECOND, -@StaleAfterSeconds, @Now))
+      );
+
+    SELECT @@ROWCOUNT;
 END
 GO
 
@@ -882,10 +1186,13 @@ BEGIN
     SET Status = @Status,
         ErrorMessage = @ErrorMessage,
         CompletedOnUtc = SYSUTCDATETIME(),
-        DurationMs = DATEDIFF(MILLISECOND, StartedOnUtc, SYSUTCDATETIME())
-    WHERE Id = @Id;
+        DurationMs = DATEDIFF(MILLISECOND, StartedOnUtc, SYSUTCDATETIME()),
+        LeaseUntilUtc = NULL
+    WHERE Id = @Id
+      AND Status = 'Running';
 
-    SELECT TOP (1) Id, JobName, TriggerType, TriggeredByUserId, StartedOnUtc, CompletedOnUtc, DurationMs, Status, ErrorMessage, TraceId, ParentRunId
+    SELECT TOP (1) Id, JobName, TriggerType, TriggeredByUserId, ScheduledForUtc, StartedOnUtc, CompletedOnUtc, DurationMs, Status, ErrorMessage, TraceId, ParentRunId,
+           HeartbeatOnUtc, LeaseUntilUtc, WorkerId
     FROM dbo.BackgroundJobRuns
     WHERE Id = @Id;
 END
@@ -912,7 +1219,7 @@ BEGIN
            CASE
                WHEN d.IsEnabled = 0 THEN 'Disabled'
                WHEN lastRun.Status = 'Running' THEN 'Running'
-               WHEN lastRun.Status IN ('Failed', 'Cancelled') THEN lastRun.Status
+               WHEN lastRun.Status IN ('Failed', 'Cancelled', 'TimedOut') THEN lastRun.Status
                WHEN heartbeat.Status IN ('Unhealthy', 'Failed') THEN 'Failed'
                WHEN heartbeat.Status = 'Degraded' THEN 'Degraded'
                WHEN lastRun.Status = 'Succeeded' THEN COALESCE(heartbeat.Status, 'Healthy')

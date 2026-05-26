@@ -10,11 +10,12 @@ import { HousekeepingMaintenanceService } from '../../core/services/housekeeping
 import { RoomApiService } from '../../core/services/room-api.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { TranslatePipe } from '../../shared/pipes/translate.pipe';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
 @Component({
   selector: 'app-room-cleaning-tasks-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe],
+  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe, AmenityPagerComponent],
   template: `
     <section class="hm-page">
       <header class="hm-heading">
@@ -95,7 +96,7 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
           <span>{{ 'housekeeping.overdueOnly' | t }}</span>
           <input type="checkbox" [ngModel]="overdueOnly" (ngModelChange)="setOverdueOnly($event)" />
         </label>
-        <button class="hm-primary" type="button" (click)="load()" [disabled]="!hotelId || loading">
+        <button class="hm-primary" type="button" (click)="applyFilters()" [disabled]="!hotelId || loading">
           {{ loading ? ('common.searching' | t) : ('common.search' | t) }}
         </button>
       </section>
@@ -138,7 +139,7 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
               </tr>
             </thead>
             <tbody>
-              @for (task of rows; track task.id) {
+              @for (task of pagedRows; track task.id) {
                 <tr>
                   <td><strong class="hm-task-number">{{ task.taskNumber }}</strong></td>
                   <td><strong>{{ task.roomNumber }}</strong><span>{{ task.roomTypeName }}</span></td>
@@ -166,7 +167,7 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
         </section>
 
         <section class="hm-task-cards">
-          @for (task of rows; track task.id) {
+          @for (task of pagedRows; track task.id) {
             <article class="hm-task-card">
               <header>
                 <section>
@@ -201,6 +202,16 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
             <section class="hm-empty">{{ loading ? ('housekeeping.loadingTasks' | t) : ('housekeeping.noCleaningTasksFound' | t) }}</section>
           }
         </section>
+
+        <app-amenity-pager
+          [length]="rows.length"
+          [pageIndex]="pageIndex"
+          [pageSize]="pageSize"
+          [pageSizeOptions]="[20, 50, 100]"
+          [enableExport]="false"
+          [enableDomSorting]="false"
+          (page)="changePage($event)"
+        />
       </section>
     </section>
   `,
@@ -332,6 +343,8 @@ export class RoomCleaningTasksPageComponent implements OnInit {
   loading = false;
   errorMessage = '';
   rows: HousekeepingTask[] = [];
+  page = 1;
+  pageSize = 20;
 
   get selectedHotelName() {
     return this.hotels.find(hotel => hotel.hotelId === this.hotelId)?.hotelName ?? this.t('master.selectHotel', 'Select Hotel');
@@ -359,6 +372,19 @@ export class RoomCleaningTasksPageComponent implements OnInit {
       { labelKey: 'housekeeping.taskStatus.FailedInspection', value: this.countStatus('FailedInspection'), tone: 'failed' },
       { labelKey: 'housekeeping.priority.Urgent', value: this.rows.filter(task => task.priority === 'Urgent').length, tone: 'urgent' },
     ];
+  }
+
+  get pageCount() {
+    return Math.max(1, Math.ceil(this.rows.length / this.pageSize));
+  }
+
+  get pageIndex() {
+    return Math.min(this.page, this.pageCount) - 1;
+  }
+
+  get pagedRows() {
+    const start = this.pageIndex * this.pageSize;
+    return this.rows.slice(start, start + this.pageSize);
   }
 
   get selectedFilterLabel() {
@@ -391,10 +417,16 @@ export class RoomCleaningTasksPageComponent implements OnInit {
     this.hotelId = hotelId;
     this.roomId = '';
     this.rooms = [];
+    this.resetPagination();
     if (hotelId) {
       this.loadRooms();
       this.load();
     }
+  }
+
+  applyFilters() {
+    this.resetPagination();
+    this.load();
   }
 
   private loadHotels() {
@@ -480,6 +512,11 @@ export class RoomCleaningTasksPageComponent implements OnInit {
     this.service.failInspection(task.id, { taskRowVersion: task.rowVersion, failureReason, createReCleaningTask: true }).subscribe(() => this.load());
   }
 
+  changePage(event: AmenityPageEvent) {
+    this.page = event.pageIndex + 1;
+    this.pageSize = event.pageSize;
+  }
+
   statusClass(status: string) {
     return status.toLowerCase().replace(/[^a-z0-9]/g, '');
   }
@@ -510,5 +547,9 @@ export class RoomCleaningTasksPageComponent implements OnInit {
 
   private t(key: string, fallback: string, params?: Record<string, string | number>) {
     return this.translations.translateOrDefault(key, fallback, params);
+  }
+
+  private resetPagination() {
+    this.page = 1;
   }
 }

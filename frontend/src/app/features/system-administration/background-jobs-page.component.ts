@@ -4,11 +4,12 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import type { BackgroundJob, BackgroundJobRun } from '../../core/models/production-readiness.model';
 import { ProductionReadinessService } from '../../core/services/production-readiness.service';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
 @Component({
   selector: 'app-background-jobs-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, AmenityPagerComponent],
   template: `
     <section class="system-admin-page">
       <div class="system-admin-toolbar">
@@ -84,13 +85,44 @@ import { ProductionReadinessService } from '../../core/services/production-readi
                 <td>{{ job.scheduleExpression || job.nextRunOnUtc || '-' }}</td>
                 <td>{{ formatDuration(job.durationMs) }}</td>
                 <td>{{ job.errorMessage || '-' }}</td>
-                <td class="system-admin-actions">
-                  <button type="button" title="Run Now" (click)="runNow(job)" [disabled]="!job.canRunNow">Run Now</button>
-                  <button type="button" title="Retry" (click)="retry(job)" [disabled]="!job.canRetry">Retry</button>
-                  <button type="button" title="Disable" (click)="setEnabled(job, !job.isEnabled)">{{ job.isEnabled ? 'Disable' : 'Enable' }}</button>
-                  <button type="button" title="View Logs" (click)="viewLogs(job)">Logs</button>
+                <td class="system-admin-actions job-actions">
+                  <button
+                    type="button"
+                    class="job-action job-action-primary"
+                    title="Queue a manual run"
+                    [attr.aria-label]="'Queue a manual run for ' + (job.displayName || job.jobName)"
+                    (click)="runNow(job)"
+                    [disabled]="!job.canRunNow || isActionPending(job, 'run')">
+                    {{ isActionPending(job, 'run') ? 'Queueing' : 'Queue run' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="job-action"
+                    title="Queue a retry"
+                    [attr.aria-label]="'Queue a retry for ' + (job.displayName || job.jobName)"
+                    (click)="retry(job)"
+                    [disabled]="!job.canRetry || isActionPending(job, 'retry')">
+                    {{ isActionPending(job, 'retry') ? 'Queueing' : 'Queue retry' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="job-action"
+                    [title]="job.isEnabled ? 'Disable scheduled runs' : 'Enable scheduled runs'"
+                    [attr.aria-label]="(job.isEnabled ? 'Disable scheduled runs for ' : 'Enable scheduled runs for ') + (job.displayName || job.jobName)"
+                    (click)="setEnabled(job, !job.isEnabled)"
+                    [disabled]="isActionPending(job, 'toggle')">
+                    {{ isActionPending(job, 'toggle') ? 'Saving' : (job.isEnabled ? 'Disable' : 'Enable') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="job-action"
+                    title="View run history"
+                    [attr.aria-label]="'View run history for ' + (job.displayName || job.jobName)"
+                    (click)="viewLogs(job)">
+                    View logs
+                  </button>
                   @if (resolutionLink(job); as link) {
-                    <a [routerLink]="link.route" [queryParams]="link.queryParams" title="Resolve">Resolve</a>
+                    <a class="job-action job-action-link" [routerLink]="link.route" [queryParams]="link.queryParams" title="Resolve related work">Resolve</a>
                   }
                 </td>
               </tr>
@@ -129,11 +161,59 @@ import { ProductionReadinessService } from '../../core/services/production-readi
                 }
               </tbody>
             </table>
+            <app-amenity-pager
+              [length]="runTotalCount"
+              [pageIndex]="runPage - 1"
+              [pageSize]="runPageSize"
+              [pageSizeOptions]="[10, 20, 50]"
+              [enableExport]="false"
+              (page)="changeRunPage($event)"
+            />
           </div>
         </section>
       }
     </section>
   `,
+  styles: [`
+    :host .job-actions {
+      align-items: center;
+      min-width: 320px;
+    }
+
+    :host .job-action,
+    :host .job-action-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 76px;
+      min-height: 30px;
+      border-radius: 6px;
+      line-height: 1;
+      text-decoration: none;
+    }
+
+    :host .job-action-primary {
+      border-color: #0f6b78;
+      background: #e6f6f8;
+      color: #063b44;
+    }
+
+    :host .job-action-link {
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #0b3c70;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 0 10px;
+      white-space: nowrap;
+    }
+
+    :host .job-action-link:hover {
+      border-color: #0f6b78;
+      background: #eef8fa;
+      color: #063b44;
+    }
+  `],
 })
 export class BackgroundJobsPageComponent implements OnInit {
   private readonly api = inject(ProductionReadinessService);
@@ -154,7 +234,11 @@ export class BackgroundJobsPageComponent implements OnInit {
   jobs: BackgroundJob[] = [];
   runs: BackgroundJobRun[] = [];
   selectedJob = '';
+  runPage = 1;
+  runPageSize = 10;
+  runTotalCount = 0;
   errorMessage = '';
+  private readonly pendingActions = new Set<string>();
 
   ngOnInit() {
     this.load();
@@ -177,40 +261,78 @@ export class BackgroundJobsPageComponent implements OnInit {
     });
   }
 
-  viewLogs(job: BackgroundJob) {
+  viewLogs(job: BackgroundJob, preservePage = false) {
+    if (!preservePage || this.selectedJob !== job.jobName) {
+      this.runPage = 1;
+    }
     this.selectedJob = job.jobName;
-    this.api.listBackgroundJobRuns(job.jobName, { page: 1, pageSize: 10 }).subscribe({
-      next: result => this.runs = result.items,
+    this.api.listBackgroundJobRuns(job.jobName, { page: this.runPage, pageSize: this.runPageSize }).subscribe({
+      next: result => {
+        this.runs = result.items;
+        this.runTotalCount = result.totalCount;
+      },
       error: error => this.errorMessage = this.api.standardErrorMessage(error),
     });
   }
 
+  changeRunPage(event: AmenityPageEvent) {
+    this.runPage = event.pageIndex + 1;
+    this.runPageSize = event.pageSize;
+    const job = this.jobs.find(item => item.jobName === this.selectedJob);
+    if (job) this.viewLogs(job, true);
+  }
+
   runNow(job: BackgroundJob) {
+    if (this.isActionPending(job, 'run')) return;
+
+    this.setActionPending(job, 'run', true);
     this.api.runBackgroundJobNow(job.jobName, { reason: 'Manual admin run' }).subscribe({
-      next: () => this.refreshSelected(job),
-      error: error => this.errorMessage = this.api.standardErrorMessage(error),
+      next: () => {
+        this.setActionPending(job, 'run', false);
+        this.refreshSelected(job);
+      },
+      error: error => {
+        this.setActionPending(job, 'run', false);
+        this.errorMessage = this.api.standardErrorMessage(error);
+      },
     });
   }
 
   retry(job: BackgroundJob) {
+    if (this.isActionPending(job, 'retry')) return;
+
     const lastFailed = this.selectedJob === job.jobName
       ? this.runs.find(run => run.status === 'Failed')
       : undefined;
+    this.setActionPending(job, 'retry', true);
     this.api.retryBackgroundJob(job.jobName, { failedRunId: lastFailed?.id, reason: 'Admin retry' }).subscribe({
-      next: () => this.refreshSelected(job),
-      error: error => this.errorMessage = this.api.standardErrorMessage(error),
+      next: () => {
+        this.setActionPending(job, 'retry', false);
+        this.refreshSelected(job);
+      },
+      error: error => {
+        this.setActionPending(job, 'retry', false);
+        this.errorMessage = this.api.standardErrorMessage(error);
+      },
     });
   }
 
   setEnabled(job: BackgroundJob, isEnabled: boolean) {
+    if (this.isActionPending(job, 'toggle')) return;
+
     const confirmed = window.confirm(`${isEnabled ? 'Enable' : 'Disable'} ${job.displayName || job.jobName}?`);
     if (!confirmed) return;
 
+    this.setActionPending(job, 'toggle', true);
     this.api.setBackgroundJobEnabled(job.jobName, { isEnabled, reason: isEnabled ? 'Enabled by admin' : 'Disabled by admin' }).subscribe({
       next: updated => {
+        this.setActionPending(job, 'toggle', false);
         this.jobs = this.jobs.map(item => item.jobName === updated.jobName ? updated : item);
       },
-      error: error => this.errorMessage = this.api.standardErrorMessage(error),
+      error: error => {
+        this.setActionPending(job, 'toggle', false);
+        this.errorMessage = this.api.standardErrorMessage(error);
+      },
     });
   }
 
@@ -257,5 +379,22 @@ export class BackgroundJobsPageComponent implements OnInit {
   private refreshSelected(job: BackgroundJob) {
     this.selectedJob = job.jobName;
     this.load();
+  }
+
+  isActionPending(job: BackgroundJob, action: 'run' | 'retry' | 'toggle') {
+    return this.pendingActions.has(this.actionKey(job, action));
+  }
+
+  private setActionPending(job: BackgroundJob, action: 'run' | 'retry' | 'toggle', isPending: boolean) {
+    const key = this.actionKey(job, action);
+    if (isPending) {
+      this.pendingActions.add(key);
+    } else {
+      this.pendingActions.delete(key);
+    }
+  }
+
+  private actionKey(job: BackgroundJob, action: 'run' | 'retry' | 'toggle') {
+    return `${job.jobName}:${action}`;
   }
 }
