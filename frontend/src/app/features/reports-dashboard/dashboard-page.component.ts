@@ -179,8 +179,8 @@ interface KpiCard {
         @if (roomTypePerformance.length) {
           <article class="rd-panel wide">
             <header><h2>{{ 'reports.dashboard.roomTypePerformance' | t }}</h2></header>
-            <section class="rd-table-wrap">
-              <table>
+            <section class="rd-table-wrap app-list-table-wrap">
+              <table class="app-list-table reports-dashboard-grid">
                 <thead>
                   <tr>
                     <th>{{ 'reports.dashboard.roomType' | t }}</th>
@@ -233,7 +233,7 @@ interface KpiCard {
   `,
   styles: [`
     :host { display: table-cell; width: auto; height: calc(100vh - 60px); min-width: 0; min-height: 0; vertical-align: top; background: #f3f7fb; }
-    .rd-page { display: grid; align-content: start; gap: 12px; width: 100%; height: calc(100vh - 60px); min-width: 0; min-height: 0; box-sizing: border-box; padding: clamp(10px, 1.4vw, 18px); padding-bottom: clamp(110px, 12vh, 150px); overflow-x: auto; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #91a5b9 #e6edf4; scrollbar-gutter: stable both-edges; scrollbar-width: thin; background: #f3f7fb; color: #14263b; font-family: Raleway, Arial, sans-serif; }
+    .rd-page { display: grid; align-content: start; gap: 12px; width: 100%; height: calc(100vh - 60px); min-width: 0; min-height: 0; box-sizing: border-box; padding: clamp(10px, 1.4vw, 18px); padding-bottom: clamp(110px, 12vh, 150px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #91a5b9 #e6edf4; scrollbar-gutter: stable both-edges; scrollbar-width: thin; background: #f3f7fb; color: #14263b; font-family: Raleway, Arial, sans-serif; }
     .rd-page > * { min-width: 0; }
     .rd-page::-webkit-scrollbar { width: 11px; height: 11px; }
     .rd-page::-webkit-scrollbar-track { background: #e6edf4; }
@@ -283,15 +283,13 @@ interface KpiCard {
     .rd-list span { color: #263e58; font-size: 13px; font-weight: 900; }
     .rd-list em { display: block; margin-top: 2px; color: #6b7d91; font-size: 11px; font-style: normal; font-weight: 800; }
     .rd-list strong { color: #0f2a48; font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
-    .rd-table-wrap { width: 100%; max-width: 100%; max-height: min(58vh, 620px); overflow: auto; -webkit-overflow-scrolling: touch; scrollbar-color: #91a5b9 #e6edf4; scrollbar-width: thin; }
+    .rd-table-wrap { width: 100%; max-width: 100%; max-height: none; overflow-x: auto; overflow-y: visible; -webkit-overflow-scrolling: touch; scrollbar-color: #91a5b9 #e6edf4; scrollbar-width: thin; background: var(--atithi-list-table-row-background-color, #fff); }
     .rd-table-wrap::-webkit-scrollbar { width: 10px; height: 10px; }
     .rd-table-wrap::-webkit-scrollbar-track { background: #e6edf4; }
     .rd-table-wrap::-webkit-scrollbar-thumb { border: 2px solid #e6edf4; border-radius: 999px; background: #91a5b9; }
-    table { width: 100%; min-width: max(760px, 100%); border-collapse: collapse; }
-    th, td { padding: 10px; border-bottom: 1px solid #e2e8f0; text-align: left; }
-    th { background: #eef4f8; color: #334b65; font-size: 11px; font-weight: 900; }
-    td { color: #1f3854; font-size: 12px; font-weight: 800; }
-    td:not(:first-child), th:not(:first-child) { text-align: right; }
+    .reports-dashboard-grid { min-width: 100%; }
+    .reports-dashboard-grid td:not(:first-child),
+    .reports-dashboard-grid th:not(:first-child) { text-align: right; }
     .rd-empty { margin: 0; padding: 10px 0; color: #65778a; font-size: 13px; font-weight: 800; }
     @media (max-width: 1320px) {
       .rd-toolbar { grid-template-columns: repeat(3, minmax(160px, 1fr)); }

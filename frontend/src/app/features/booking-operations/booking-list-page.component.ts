@@ -314,7 +314,7 @@ type QuickFilter =
     .summary-grid div { border: 1px solid #cbd5e1; background: #fff; padding: 10px; }
     .summary-grid span { display: block; color: #64748b; font-size: 12px; font-weight: 700; }
     .summary-grid strong { display: block; margin-top: 4px; color: #0f172a; font-size: 16px; }
-    .grid-panel { display: grid; grid-template-rows: minmax(0, 1fr) auto; border: 1px solid var(--atithi-list-table-border-color, #b9cfdf); border-top: 2px solid var(--atithi-list-table-accent-color, #0b6fa4); background: var(--atithi-list-table-row-background-color, #fff); min-width: 0; min-height: 0; }
+    .grid-panel { display: block; border: 1px solid var(--atithi-list-table-border-color, #b9cfdf); border-top: 2px solid var(--atithi-list-table-accent-color, #0b6fa4); background: var(--atithi-list-table-row-background-color, #fff); min-width: 0; min-height: 0; }
     .table-wrap { width: 100%; max-width: 100%; max-height: min(60vh, 660px); overflow: auto; -webkit-overflow-scrolling: touch; scrollbar-color: #91a5b9 #e6edf4; scrollbar-width: thin; }
     .table-wrap::-webkit-scrollbar { width: 10px; height: 10px; }
     .table-wrap::-webkit-scrollbar-track { background: #e6edf4; }

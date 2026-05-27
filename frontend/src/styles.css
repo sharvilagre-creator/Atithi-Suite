@@ -280,6 +280,204 @@ html {
   letter-spacing: 0;
 }
 
+.hotel-erp-page :where(
+  .room-setup-tabs,
+  .amenities-master-tabs,
+  .hotel-form-tabs,
+  .identity-tabs,
+  .identity-subtabs,
+  .communication-subtabs,
+  .payload-tabs,
+  .theme-preview-tabs,
+  .theme-setting-tabs,
+  .tabs
+) {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: flex-end !important;
+  gap: 4px !important;
+  min-height: 0 !important;
+  padding: 8px 10px 0 !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--atithi-tab-border-color, #d1dce7) !important;
+  background: #f8fafc !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  scrollbar-color: #91a5b9 #e6edf4;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}
+
+.hotel-erp-page :where(
+  .room-setup-tabs,
+  .amenities-master-tabs,
+  .hotel-form-tabs,
+  .identity-tabs,
+  .identity-subtabs,
+  .communication-subtabs,
+  .payload-tabs,
+  .theme-preview-tabs,
+  .theme-setting-tabs,
+  .tabs
+)::-webkit-scrollbar {
+  height: 8px;
+}
+
+.hotel-erp-page :where(
+  .room-setup-tabs,
+  .amenities-master-tabs,
+  .hotel-form-tabs,
+  .identity-tabs,
+  .identity-subtabs,
+  .communication-subtabs,
+  .payload-tabs,
+  .theme-preview-tabs,
+  .theme-setting-tabs,
+  .tabs
+)::-webkit-scrollbar-track {
+  background: #e6edf4;
+}
+
+.hotel-erp-page :where(
+  .room-setup-tabs,
+  .amenities-master-tabs,
+  .hotel-form-tabs,
+  .identity-tabs,
+  .identity-subtabs,
+  .communication-subtabs,
+  .payload-tabs,
+  .theme-preview-tabs,
+  .theme-setting-tabs,
+  .tabs
+)::-webkit-scrollbar-thumb {
+  border: 2px solid #e6edf4;
+  border-radius: 999px;
+  background: #91a5b9;
+}
+
+.hotel-erp-page :where(
+  .room-setup-tabs,
+  .amenities-master-tabs,
+  .hotel-form-tabs,
+  .identity-tabs,
+  .identity-subtabs,
+  .communication-subtabs,
+  .payload-tabs,
+  .theme-preview-tabs,
+  .theme-setting-tabs,
+  .tabs
+) :where(a, button) {
+  display: inline-flex !important;
+  flex: 0 0 auto !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 1px !important;
+  min-width: auto !important;
+  min-height: 36px !important;
+  margin: 0 !important;
+  padding: 0 14px !important;
+  border: 1px solid transparent !important;
+  border-bottom: 0 !important;
+  border-radius: 6px 6px 0 0 !important;
+  background: transparent !important;
+  color: var(--atithi-tab-text-color, #40566f) !important;
+  cursor: pointer;
+  font-family: var(--atithi-body-font-family, Raleway, Arial, sans-serif) !important;
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  line-height: 1.15 !important;
+  text-align: center !important;
+  text-decoration: none !important;
+  text-transform: none !important;
+  white-space: nowrap !important;
+}
+
+.hotel-erp-page :where(
+  .room-setup-tabs,
+  .amenities-master-tabs,
+  .hotel-form-tabs,
+  .identity-tabs,
+  .identity-subtabs,
+  .communication-subtabs,
+  .payload-tabs,
+  .theme-preview-tabs,
+  .theme-setting-tabs,
+  .tabs
+) :where(a, button):hover {
+  border-color: #d7e1ec !important;
+  background: #eef4fb !important;
+  color: var(--atithi-navy-light, #0b3c70) !important;
+}
+
+.hotel-erp-page :where(
+  .room-setup-tabs,
+  .amenities-master-tabs,
+  .hotel-form-tabs,
+  .identity-tabs,
+  .identity-subtabs,
+  .communication-subtabs,
+  .payload-tabs,
+  .theme-preview-tabs,
+  .theme-setting-tabs,
+  .tabs
+) :where(a.active, button.active, [aria-selected="true"]) {
+  border-color: var(--atithi-tab-border-color, #d1dce7) !important;
+  border-top: 3px solid var(--atithi-tab-accent-color, #b98422) !important;
+  background: var(--atithi-tab-active-background-color, #fff) !important;
+  color: var(--atithi-navy, #062c55) !important;
+}
+
+.hotel-erp-page :where(
+  .room-setup-tabs,
+  .amenities-master-tabs,
+  .hotel-form-tabs,
+  .identity-tabs,
+  .identity-subtabs,
+  .communication-subtabs,
+  .payload-tabs,
+  .theme-preview-tabs,
+  .theme-setting-tabs,
+  .tabs
+) :where(a, button):focus-visible {
+  outline: 2px solid var(--atithi-focus-ring-color, #00bbcb) !important;
+  outline-offset: -2px;
+}
+
+.hotel-erp-page :where(
+  .room-setup-tabs,
+  .amenities-master-tabs,
+  .hotel-form-tabs,
+  .identity-tabs,
+  .identity-subtabs,
+  .communication-subtabs,
+  .payload-tabs,
+  .theme-preview-tabs,
+  .theme-setting-tabs,
+  .tabs
+) :where(strong, span) {
+  color: inherit !important;
+  font: inherit !important;
+  line-height: 1.15 !important;
+}
+
+.hotel-erp-page :where(
+  .room-setup-tabs,
+  .amenities-master-tabs,
+  .hotel-form-tabs,
+  .identity-tabs,
+  .identity-subtabs,
+  .communication-subtabs,
+  .payload-tabs,
+  .theme-preview-tabs,
+  .theme-setting-tabs,
+  .tabs
+) :where(a, button) span {
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  opacity: 0.82;
+}
+
 .app-list-table,
 .amenity-grid {
   width: 100%;
@@ -336,6 +534,34 @@ html {
   font-weight: var(--atithi-grid-cell-font-weight);
   vertical-align: middle;
   overflow-wrap: anywhere;
+}
+
+.app-list-table .amenity-sr-no-cell,
+.amenity-grid .amenity-sr-no-cell,
+.system-admin-table .amenity-sr-no-cell,
+.ops-table .amenity-sr-no-cell,
+.arrival-table .amenity-sr-no-cell,
+.hm-table-wrap table .amenity-sr-no-cell,
+.grid-panel > .table-wrap table .amenity-sr-no-cell,
+table .amenity-sr-no-cell {
+  width: 64px !important;
+  min-width: 64px;
+  max-width: 64px;
+  padding-inline: 8px !important;
+  text-align: center !important;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: normal;
+}
+
+th.amenity-sr-no-cell {
+  color: var(--atithi-list-table-header-text-color, #0a3556);
+  font-weight: 800;
+}
+
+td.amenity-sr-no-cell {
+  color: #536173;
+  font-weight: 700;
 }
 
 .app-list-table th:last-child,
@@ -784,9 +1010,8 @@ textarea.amenity-input {
 
 .app-list-table-scroll,
 .amenity-table-scroll {
-  max-height: clamp(330px, calc(100vh - 390px), 560px);
-  overflow-y: auto;
-  overflow-x: hidden;
+  max-height: none;
+  overflow: visible;
   background: var(--atithi-list-table-row-background-color);
 }
 
@@ -795,6 +1020,111 @@ textarea.amenity-input {
   width: 100%;
   min-width: 0;
   table-layout: fixed;
+}
+
+.hotel-erp-page :where(
+  .app-list-table-wrap,
+  .amenity-table-wrap,
+  .app-list-table-scroll,
+  .amenity-table-scroll,
+  .identity-table-scroll,
+  .system-admin-table-wrap,
+  .ops-table-wrap,
+  .arrival-table-wrap,
+  .departure-table-scroll,
+  .hm-table-wrap,
+  .gateway-table-wrap,
+  .guest-table-wrap,
+  .billing-table-scroll,
+  .invoice-table-scroll,
+  .refund-due-table-scroll,
+  .payment-history-table-scroll,
+  .payment-collection-table-scroll,
+  .charge-table-scroll,
+  .folio-table-scroll,
+  .room-table-scroll,
+  .hotel-table-scroll,
+  .floor-table-scroll,
+  .building-table-scroll,
+  .room-type-table-scroll,
+  .status-table-scroll,
+  .availability-table-scroll,
+  .rate-table-scroll,
+  .promo-table-scroll,
+  .bulk-preview-scroll,
+  .quote-table-wrap,
+  .data-table-wrap,
+  .provider-table-wrap,
+  .template-table-wrap,
+  .rules-table-wrap,
+  .reminder-table-wrap,
+  .queue-table-wrap,
+  .logs-table-wrap,
+  .identity-menu-permission-wrap,
+  .identity-hotel-access-wrap,
+  .identity-customer-wrap,
+  .identity-activity-wrap,
+  .identity-session-wrap
+):has(table),
+.hotel-erp-page .grid-panel > .table-wrap:has(table) {
+  max-height: none !important;
+  overflow: visible !important;
+  overflow-x: visible !important;
+  overflow-y: visible !important;
+}
+
+.hotel-erp-page :where(
+  .app-list-table-wrap,
+  .amenity-table-wrap,
+  .app-list-table-scroll,
+  .amenity-table-scroll,
+  .identity-table-scroll,
+  .system-admin-table-wrap,
+  .ops-table-wrap,
+  .arrival-table-wrap,
+  .departure-table-scroll,
+  .hm-table-wrap,
+  .gateway-table-wrap,
+  .guest-table-wrap,
+  .billing-table-scroll,
+  .invoice-table-scroll,
+  .refund-due-table-scroll,
+  .payment-history-table-scroll,
+  .payment-collection-table-scroll,
+  .charge-table-scroll,
+  .folio-table-scroll,
+  .room-table-scroll,
+  .hotel-table-scroll,
+  .floor-table-scroll,
+  .building-table-scroll,
+  .room-type-table-scroll,
+  .status-table-scroll,
+  .availability-table-scroll,
+  .rate-table-scroll,
+  .promo-table-scroll,
+  .bulk-preview-scroll,
+  .quote-table-wrap,
+  .data-table-wrap,
+  .provider-table-wrap,
+  .template-table-wrap,
+  .rules-table-wrap,
+  .reminder-table-wrap,
+  .queue-table-wrap,
+  .logs-table-wrap,
+  .identity-menu-permission-wrap,
+  .identity-hotel-access-wrap,
+  .identity-customer-wrap,
+  .identity-activity-wrap,
+  .identity-session-wrap
+):has(table) table,
+.hotel-erp-page .grid-panel > .table-wrap:has(table) table {
+  width: 100% !important;
+  min-width: 100% !important;
+  table-layout: fixed;
+}
+
+.hotel-erp-page :where(.grid-panel, .rw-report):has(app-amenity-pager) {
+  display: block !important;
 }
 
 .amenity-category-grid .col-code {
@@ -1615,6 +1945,10 @@ textarea.amenity-input {
   background-image: url("/assets/hotelerp/images/master-room-icon.svg");
 }
 
+.hotel-erp-page .left-menu-link.master-amenity .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/master-room-icon.svg");
+}
+
 .hotel-erp-page .left-menu-link.master-rate .left-menu-icon {
   background-image: url("/assets/hotelerp/images/master-rate-icon.svg");
 }
@@ -1707,6 +2041,10 @@ textarea.amenity-input {
   background-image: url("/assets/hotelerp/images/master-room-hover-icon.svg");
 }
 
+.hotel-erp-page .left-menu-link.master-amenity:is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/master-room-hover-icon.svg");
+}
+
 .hotel-erp-page .left-menu-link.master-rate:is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
   background-image: url("/assets/hotelerp/images/master-rate-hover-icon.svg");
 }
@@ -1769,6 +2107,7 @@ textarea.amenity-input {
 .hotel-erp-page .left-menu-link.level-2:is(
   .master-property,
   .master-room,
+  .master-amenity,
   .master-rate,
   .master-guest,
   .master-channel,
@@ -1785,6 +2124,7 @@ textarea.amenity-input {
 .hotel-erp-page .left-menu-link.level-2:is(
   .master-property,
   .master-room,
+  .master-amenity,
   .master-rate,
   .master-guest,
   .master-channel,

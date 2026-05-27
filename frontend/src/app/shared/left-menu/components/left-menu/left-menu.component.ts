@@ -56,6 +56,7 @@ export class LeftMenuComponent {
   private readonly routerUrl = signal(this.router.url);
   private readonly viewport = signal<LeftMenuViewport>('desktop');
   private readonly manualRovingItemId = signal<string | null>(null);
+  private readonly hoverExpandedByPointer = signal(false);
 
   readonly items = input<readonly LeftMenuItem[] | null>(null);
   readonly configUrl = input(DEFAULT_MENU_CONFIG_URL);
@@ -147,7 +148,31 @@ export class LeftMenuComponent {
       return;
     }
 
+    if (this.hoverExpandedByPointer()) {
+      this.hoverExpandedByPointer.set(false);
+      this.setExpanded(true);
+      return;
+    }
+
     this.setExpanded(!this.expanded());
+  }
+
+  onMenuPointerEnter(event: PointerEvent): void {
+    if (event.pointerType === 'touch' || this.isDrawerMode() || this.expanded()) {
+      return;
+    }
+
+    this.hoverExpandedByPointer.set(true);
+    this.setExpanded(true);
+  }
+
+  onMenuPointerLeave(): void {
+    if (!this.hoverExpandedByPointer()) {
+      return;
+    }
+
+    this.hoverExpandedByPointer.set(false);
+    this.setExpanded(false);
   }
 
   closeMenu(): void {
@@ -292,7 +317,10 @@ export class LeftMenuComponent {
 
     if (viewport === 'desktop' || viewport === 'large') {
       this.setOpen(false);
+      return;
     }
+
+    this.hoverExpandedByPointer.set(false);
   };
 
   private toggleNode(itemId: string, expanded: boolean): void {

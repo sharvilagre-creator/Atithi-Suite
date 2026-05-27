@@ -12,8 +12,8 @@ const portalPrefix: Record<PortalNavigation, string> = {
 const ACTIVE_MATCH_ROUTES: Record<string, readonly string[]> = {
   'hotel-settings': [
     '/property/hotels/operational-settings',
-    '/property/hotels/booking-policy-settings',
   ],
+  'booking-policy-settings': ['/property/hotels/booking-policy-settings'],
 };
 
 export function buildPortalLeftMenuItems(

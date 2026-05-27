@@ -15,6 +15,7 @@ import { OwnerLayoutComponent } from './owner-layout.component';
 const REVISED_GROUP_LABELS = [
   'Property Setup',
   'Room Setup',
+  'Amenities Master',
   'Rate & Inventory',
   'Guest & Customer',
   'Source & Channels',
@@ -24,12 +25,18 @@ const REVISED_GROUP_LABELS = [
 const REVISED_ITEM_LABELS = [
   'Hotels / Properties',
   'Hotel Settings',
+  'Booking Policy Settings',
   'Buildings / Wings',
   'Floors',
   'Room Types',
   'Bed Types',
   'Room View Types',
   'Rooms',
+  'Amenity Categories',
+  'Amenities',
+  'Hotel Amenities',
+  'Room Type Amenities',
+  'Room Amenities',
   'Meal Plans',
   'Cancellation / No-show Policies',
   'Rate Plans',
@@ -124,6 +131,8 @@ describe('OwnerLayoutComponent', () => {
           { path: 'owner/property/hotels/operational-settings', component: TestRouteComponent },
           { path: 'owner/property/hotels/booking-policy-settings', component: TestRouteComponent },
           { path: 'owner/property/rooms/room-types', component: TestRouteComponent },
+          { path: 'owner/amenities-master/categories', component: TestRouteComponent },
+          { path: 'owner/amenities-master/amenities', component: TestRouteComponent },
           { path: 'owner/property/rate-inventory/meal-plans', component: TestRouteComponent },
           { path: 'owner/property/source-channels/booking-sources', component: TestRouteComponent },
           { path: 'owner/property/source-channels/travel-agents-ota', component: TestRouteComponent },
@@ -173,14 +182,14 @@ describe('OwnerLayoutComponent', () => {
     }
   });
 
-  it('renders all 23 revised master form items', () => {
+  it('renders all 29 revised master form items', () => {
     const fixture = TestBed.createComponent(OwnerLayoutComponent);
     fixture.detectChanges();
 
     const text = fixture.nativeElement.textContent as string;
     const itemNodes = fixture.nativeElement.querySelectorAll('[data-access-scope*="menu.masters-setup."]');
 
-    expect(itemNodes.length).toBe(23);
+    expect(itemNodes.length).toBe(29);
     for (const label of REVISED_ITEM_LABELS) {
       expect(text).toContain(label);
     }
@@ -195,12 +204,14 @@ describe('OwnerLayoutComponent', () => {
     const building = fixture.nativeElement.querySelector('[data-menu-id="buildings-wings"]') as HTMLAnchorElement;
     const floor = fixture.nativeElement.querySelector('[data-menu-id="floors"]') as HTMLAnchorElement;
     const roomType = fixture.nativeElement.querySelector('[data-menu-id="room-types"]') as HTMLAnchorElement;
+    const amenityCategories = fixture.nativeElement.querySelector('[data-menu-id="amenity-categories"]') as HTMLAnchorElement;
 
     expect(hotel.getAttribute('href')).toBe('/owner/property/hotels');
     expect(settings.getAttribute('href')).toBe('/owner/property/hotels/operational-settings');
     expect(building.getAttribute('href')).toBe('/owner/property/hotels/view-buildings');
     expect(floor.getAttribute('href')).toBe('/owner/property/hotels/floors');
     expect(roomType.getAttribute('href')).toBe('/owner/property/rooms/room-types');
+    expect(amenityCategories.getAttribute('href')).toBe('/owner/amenities-master/categories');
   });
 
   it('renders the top-level Settings menu after Reports', () => {
@@ -328,6 +339,11 @@ describe('OwnerLayoutComponent', () => {
     component.toggleNode('room-setup');
     expect(component.isNodeOpen('room-setup')).toBe(false);
 
+    component.toggleNode('amenities-master');
+    expect(component.isNodeOpen('amenities-master')).toBe(true);
+    component.toggleNode('amenities-master');
+    expect(component.isNodeOpen('amenities-master')).toBe(false);
+
     component.toggleNode('settings');
     expect(component.isNodeOpen('settings')).toBe(true);
     component.toggleNode('settings');
@@ -373,20 +389,36 @@ describe('OwnerLayoutComponent', () => {
     expect(component.isItemActive(roomType!)).toBe(true);
   });
 
-  it('highlights Hotel Settings for direct settings route visits', async () => {
+  it('highlights direct route visits in the Amenities Master branch', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/owner/amenities-master/amenities');
+
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    const amenities = component.mastersMenu.children
+      ?.find(group => group.id === 'amenities-master')
+      ?.children?.find(item => item.id === 'amenities');
+
+    expect(component.isNodeOpen('masters-setup')).toBe(true);
+    expect(component.isNodeOpen('amenities-master')).toBe(true);
+    expect(component.isItemActive(amenities!)).toBe(true);
+  });
+
+  it('highlights Booking Policy Settings for direct settings route visits', async () => {
     const router = TestBed.inject(Router);
     await router.navigateByUrl('/owner/property/hotels/booking-policy-settings');
 
     const fixture = TestBed.createComponent(OwnerLayoutComponent);
     fixture.detectChanges();
     const component = fixture.componentInstance;
-    const hotelSettings = component.mastersMenu.children
+    const bookingPolicySettings = component.mastersMenu.children
       ?.find(group => group.id === 'property-setup')
-      ?.children?.find(item => item.id === 'hotel-settings');
+      ?.children?.find(item => item.id === 'booking-policy-settings');
 
     expect(component.isNodeOpen('masters-setup')).toBe(true);
     expect(component.isNodeOpen('property-setup')).toBe(true);
-    expect(component.isItemActive(hotelSettings!)).toBe(true);
+    expect(component.isItemActive(bookingPolicySettings!)).toBe(true);
   });
 
   it('highlights Theme Master under Settings for direct route visits', async () => {

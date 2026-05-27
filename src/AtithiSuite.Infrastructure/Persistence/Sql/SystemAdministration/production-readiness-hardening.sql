@@ -1036,6 +1036,7 @@ CREATE OR ALTER PROCEDURE dbo.sp_System_BackgroundJobRun_ClaimNext
 AS
 BEGIN
     SET NOCOUNT ON;
+    SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
 
     DECLARE @Id UNIQUEIDENTIFIER;
     DECLARE @JobName NVARCHAR(100);
@@ -1049,7 +1050,7 @@ BEGIN
 
     SELECT TOP (1) @Id = Id,
            @JobName = JobName
-    FROM dbo.BackgroundJobRuns WITH (READPAST, UPDLOCK, ROWLOCK)
+    FROM dbo.BackgroundJobRuns WITH (UPDLOCK, READPAST, ROWLOCK, READCOMMITTEDLOCK)
     WHERE Status = 'Queued'
     ORDER BY StartedOnUtc, Id;
 

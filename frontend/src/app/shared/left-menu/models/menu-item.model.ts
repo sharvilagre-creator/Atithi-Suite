@@ -23,6 +23,7 @@ export type LeftMenuIconClass =
   | 'external'
   | 'master-property'
   | 'master-room'
+  | 'master-amenity'
   | 'master-rate'
   | 'master-guest'
   | 'master-channel'

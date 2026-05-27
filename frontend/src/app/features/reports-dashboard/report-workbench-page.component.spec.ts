@@ -62,16 +62,49 @@ describe('ReportWorkbenchPageComponent', () => {
     expect(text).toContain('Booking Report');
     expect(text).toContain('Total Records');
     expect(text).toContain('BK-1001');
+    const table = fixture.nativeElement.querySelector('table.report-workbench-grid') as HTMLTableElement;
+    expect(table.classList.contains('app-list-table')).toBe(true);
   });
 
   it('sorts, paginates, and changes page size through server-side queries', () => {
     fixture.componentInstance.sort('guestName');
+    fixture.detectChanges();
+    const sortedHeader = fixture.nativeElement.querySelector('th[aria-sort="ascending"]') as HTMLTableCellElement;
+    expect(sortedHeader.textContent).toContain('Guest Name');
+    expect(sortedHeader.querySelector('button')?.classList.contains('asc')).toBe(true);
+
     fixture.componentInstance.next();
     fixture.componentInstance.pageSizeChanged(50);
     fixture.detectChanges();
 
     expect(api.report).toHaveBeenCalledWith('booking-report', expect.objectContaining({ sortBy: 'guestName', sortDirection: 'asc' }));
     expect(api.report).toHaveBeenCalledWith('booking-report', expect.objectContaining({ pageSize: 50, pageNumber: 1 }));
+  });
+
+  it('keeps requested pagination when a report response contains a full row set', () => {
+    const rows = Array.from({ length: 30 }, (_, index) => ({
+      bookingNumber: `BK-${String(index + 1).padStart(4, '0')}`,
+      guestName: `Guest ${index + 1}`,
+      grandTotal: index + 1,
+    }));
+
+    api.report.mockReturnValueOnce(of({
+      ...reportResponse(),
+      rows,
+      totalCount: 30,
+      pageNumber: 1,
+      pageSize: 25,
+    }));
+
+    fixture.componentInstance.changePage({ pageIndex: 1, pageSize: 25 });
+    fixture.detectChanges();
+
+    expect(api.report).toHaveBeenCalledWith('booking-report', expect.objectContaining({ pageNumber: 2, pageSize: 25 }));
+    expect(fixture.componentInstance.pageNumber).toBe(2);
+    expect(fixture.componentInstance.rows).toHaveLength(5);
+    expect(fixture.componentInstance.rows[0]['bookingNumber']).toBe('BK-0026');
+    expect(fixture.nativeElement.textContent).toContain('BK-0026');
+    expect(fixture.nativeElement.textContent).not.toContain('BK-0001');
   });
 
   it('exports and prints the current report', () => {

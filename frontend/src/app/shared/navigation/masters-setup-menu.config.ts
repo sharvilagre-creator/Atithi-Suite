@@ -74,15 +74,22 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
         id: 'hotel-settings',
         label: 'Hotel Settings',
         sequence: 2,
-        purpose: 'Operational, booking, billing, and numbering settings',
+        purpose: 'Operational, billing, and numbering settings',
         routePath: 'property/hotels/operational-settings',
-        activeMatchPaths: ['property/hotels/operational-settings', 'property/hotels/booking-policy-settings'],
+        availability: 'available',
+      },
+      {
+        id: 'booking-policy-settings',
+        label: 'Booking Policy Settings',
+        sequence: 3,
+        purpose: 'Hotel policy, terms and conditions, ID proof, age, smoking, pets, and guest rules',
+        routePath: 'property/hotels/booking-policy-settings',
         availability: 'available',
       },
       {
         id: 'buildings-wings',
         label: 'Buildings / Wings',
-        sequence: 3,
+        sequence: 4,
         purpose: 'Main building, tower, wing, block',
         routePath: 'property/hotels/view-buildings',
         availability: 'available',
@@ -90,7 +97,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
       {
         id: 'floors',
         label: 'Floors',
-        sequence: 4,
+        sequence: 5,
         purpose: 'Ground floor, first floor, second floor',
         routePath: 'property/hotels/floors',
         availability: 'available',
@@ -106,7 +113,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
       {
         id: 'room-types',
         label: 'Room Types',
-        sequence: 5,
+        sequence: 6,
         purpose: 'Standard, Deluxe, Suite, Family Room',
         routePath: 'property/rooms/room-types',
         availability: 'available',
@@ -114,7 +121,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
       {
         id: 'bed-types',
         label: 'Bed Types',
-        sequence: 6,
+        sequence: 7,
         purpose: 'Single, Double, Queen, King, Twin',
         routePath: 'property/rooms/bed-types',
         availability: 'available',
@@ -122,7 +129,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
       {
         id: 'room-view-types',
         label: 'Room View Types',
-        sequence: 7,
+        sequence: 8,
         purpose: 'City View, Sea View, Garden View',
         routePath: 'property/rooms/room-view-types',
         availability: 'available',
@@ -130,7 +137,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
       {
         id: 'rooms',
         label: 'Rooms',
-        sequence: 8,
+        sequence: 9,
         purpose: 'Actual rooms: 101, 102, 201',
         routePath: 'property/rooms/rooms',
         availability: 'available',
@@ -138,15 +145,63 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
     ],
   },
   {
+    id: 'amenities-master',
+    label: 'Amenities Master',
+    sequence: 3,
+    iconClass: 'master-amenity',
+    items: [
+      {
+        id: 'amenity-categories',
+        label: 'Amenity Categories',
+        sequence: 10,
+        purpose: 'Amenity categories such as Room Facility, Hotel Facility, Food, and Services',
+        routePath: 'amenities-master/categories',
+        availability: 'available',
+      },
+      {
+        id: 'amenities',
+        label: 'Amenities',
+        sequence: 11,
+        purpose: 'Amenities available for hotels, room types, and rooms',
+        routePath: 'amenities-master/amenities',
+        availability: 'available',
+      },
+      {
+        id: 'hotel-amenities',
+        label: 'Hotel Amenities',
+        sequence: 12,
+        purpose: 'Assign amenities available at the hotel/property level',
+        routePath: 'amenities-master/hotel-amenities',
+        availability: 'available',
+      },
+      {
+        id: 'room-type-amenities',
+        label: 'Room Type Amenities',
+        sequence: 13,
+        purpose: 'Assign default amenities by room type',
+        routePath: 'amenities-master/room-type-amenities',
+        availability: 'available',
+      },
+      {
+        id: 'room-amenities',
+        label: 'Room Amenities',
+        sequence: 14,
+        purpose: 'Assign amenities to individual rooms',
+        routePath: 'amenities-master/room-amenities',
+        availability: 'available',
+      },
+    ],
+  },
+  {
     id: 'rate-inventory',
     label: 'Rate & Inventory',
-    sequence: 3,
+    sequence: 4,
     iconClass: 'master-rate',
     items: [
       {
         id: 'meal-plans',
         label: 'Meal Plans',
-        sequence: 9,
+        sequence: 15,
         purpose: 'Room Only, Breakfast, Half Board, Full Board',
         routePath: 'property/rate-inventory/meal-plans',
         availability: 'available',
@@ -154,7 +209,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
       {
         id: 'cancellation-no-show-policies',
         label: 'Cancellation / No-show Policies',
-        sequence: 10,
+        sequence: 16,
         purpose: 'Cancellation and no-show rules',
         routePath: 'property/rate-inventory/cancellation-policies',
         availability: 'available',
@@ -162,7 +217,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
       {
         id: 'rate-plans',
         label: 'Rate Plans',
-        sequence: 11,
+        sequence: 17,
         purpose: 'Room Only, Breakfast Rate, Non-refundable',
         routePath: 'property/rate-inventory/rate-plans',
         availability: 'available',
@@ -170,7 +225,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
       {
         id: 'tax-profiles',
         label: 'Tax Profiles',
-        sequence: 12,
+        sequence: 18,
         purpose: 'GST, VAT, city tax, tourism tax',
         routePath: 'property/rate-inventory/tax-profiles',
         availability: 'available',
@@ -178,7 +233,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
       {
         id: 'room-rate-calendar',
         label: 'Room Rate Calendar',
-        sequence: 13,
+        sequence: 19,
         purpose: 'Date-wise room price',
         routePath: 'property/rate-inventory/room-rate-calendar',
         availability: 'available',
@@ -186,7 +241,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
       {
         id: 'room-inventory-calendar',
         label: 'Room Inventory Calendar',
-        sequence: 14,
+        sequence: 20,
         purpose: 'Date-wise room availability',
         routePath: 'property/rate-inventory/room-inventory-calendar',
         availability: 'available',
@@ -196,13 +251,13 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
   {
     id: 'guest-customer',
     label: 'Guest & Customer',
-    sequence: 4,
+    sequence: 5,
     iconClass: 'master-guest',
     items: [
       {
         id: 'customer-types',
         label: 'Customer Types',
-        sequence: 15,
+        sequence: 21,
         purpose: 'Individual, Corporate, OTA, Walk-in',
         routePath: 'property/guest-customer/customer-types',
         availability: 'available',
@@ -210,7 +265,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
       {
         id: 'guest-types',
         label: 'Guest Types',
-        sequence: 16,
+        sequence: 22,
         purpose: 'Primary Adult, Adult, Child, Infant',
         routePath: 'property/guest-customer/guest-types',
         availability: 'available',
@@ -218,7 +273,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
       {
         id: 'guest-categories',
         label: 'Guest Categories',
-        sequence: 17,
+        sequence: 23,
         purpose: 'Regular, VIP, Corporate, Repeat Guest',
         routePath: 'property/guest-customer/guest-categories',
         availability: 'available',
@@ -226,7 +281,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
       {
         id: 'document-types',
         label: 'Document Types',
-        sequence: 18,
+        sequence: 24,
         purpose: 'Aadhaar, Passport, Driving License',
         routePath: 'property/guest-customer/document-types',
         availability: 'available',
@@ -234,7 +289,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
       {
         id: 'corporate-customers',
         label: 'Corporate Customers',
-        sequence: 19,
+        sequence: 25,
         purpose: 'Company customers and credit billing',
         routePath: 'property/guest-customer/corporate-customers',
         availability: 'available',
@@ -244,13 +299,13 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
   {
     id: 'source-channels',
     label: 'Source & Channels',
-    sequence: 5,
+    sequence: 6,
     iconClass: 'master-channel',
     items: [
       {
         id: 'booking-sources',
         label: 'Booking Sources',
-        sequence: 20,
+        sequence: 26,
         purpose: 'Website, Front Desk, OTA, Phone, Agent',
         routePath: 'property/source-channels/booking-sources',
         availability: 'available',
@@ -258,7 +313,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
       {
         id: 'travel-agents-ota',
         label: 'Travel Agents / OTA',
-        sequence: 21,
+        sequence: 27,
         purpose: 'Booking.com, Agoda, local agents',
         routePath: 'property/source-channels/travel-agents-ota',
         availability: 'available',
@@ -268,13 +323,13 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
   {
     id: 'billing-promotions',
     label: 'Billing & Promotions',
-    sequence: 6,
+    sequence: 7,
     iconClass: 'master-promotion',
     items: [
       {
         id: 'payment-methods',
         label: 'Payment Methods',
-        sequence: 22,
+        sequence: 28,
         purpose: 'Cash, Card, UPI, Bank Transfer',
         routePath: 'property/billing-promotions/payment-methods',
         availability: 'available',
@@ -282,7 +337,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
       {
         id: 'promo-codes-discounts',
         label: 'Promo Codes / Discounts',
-        sequence: 23,
+        sequence: 29,
         purpose: 'Offers, coupon codes, discounts',
         routePath: 'property/billing-promotions/promo-codes-discounts',
         availability: 'available',

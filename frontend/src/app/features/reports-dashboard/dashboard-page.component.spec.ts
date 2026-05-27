@@ -63,6 +63,8 @@ describe('ReportsDashboardPageComponent', () => {
     expect(text).toContain('Occupancy Trend');
     expect(text).toContain('OTA');
     expect(text).toContain('Deluxe');
+    const table = fixture.nativeElement.querySelector('table.reports-dashboard-grid') as HTMLTableElement;
+    expect(table.classList.contains('app-list-table')).toBe(true);
   });
 
   it('renders revenue dashboard group-by controls and payment split', async () => {
