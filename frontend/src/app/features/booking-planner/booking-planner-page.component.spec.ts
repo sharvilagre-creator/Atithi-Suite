@@ -42,6 +42,40 @@ describe('BookingPlannerPageComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Confirmed');
   });
 
+  it('supports compact rack controls, density changes, and collapsible room groups', async () => {
+    const { fixture, availabilitySearchService } = await setup();
+    const component = fixture.componentInstance;
+    const group = component.rackRows.find(row => row.kind === 'group');
+
+    expect(component.compactPlannerChrome).toBe(true);
+    expect(component.rackDensity).toBe('compact');
+    expect(component.rackRowHeight()).toBe(76);
+    expect(fixture.nativeElement.querySelector('.planner-mini-summary')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.rack-action-toolbar')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.segmented-control')).toBeTruthy();
+    expect(component.toolbarRoomRequiredTitle()).toBe('Select a room first.');
+    expect(component.toolbarBlockRoomTitle()).toBe('Select a room first.');
+    expect(component.toolbarMaintenanceTitle()).toBe('Select a room first.');
+
+    component.setRackDensity('comfortable');
+    expect(component.rackRowHeight()).toBe(96);
+
+    if (group?.kind !== 'group') {
+      throw new Error('Expected grouped rack rows');
+    }
+
+    component.toggleRackGroup(group.groupKey);
+    expect(component.rackRows.filter(row => row.kind === 'room')).toHaveLength(0);
+    component.expandAllRackGroups();
+    expect(component.rackRows.filter(row => row.kind === 'room')).toHaveLength(2);
+
+    component.openToolbarWalkIn();
+    expect(component.quickAction?.type).toBe('walk-in');
+    expect(component.quickAction?.room).toBeNull();
+    expect(component.quickAction?.status).toBe('Available');
+    expect(availabilitySearchService.search).toHaveBeenCalled();
+  });
+
   it('opens an in-rack quick reservation drawer before navigating to the full form', async () => {
     const { fixture, router, availabilitySearchService } = await setup();
     const component = fixture.componentInstance;

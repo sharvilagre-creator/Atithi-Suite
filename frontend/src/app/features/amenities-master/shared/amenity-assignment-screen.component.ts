@@ -1,8 +1,8 @@
-import { Component, Input, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, Input, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Subject, forkJoin, of, switchMap, takeUntil } from 'rxjs';
+import { EMPTY, Observable, Subject, expand, forkJoin, of, reduce, switchMap, takeUntil } from 'rxjs';
 import { AmenityMasterService } from '../../../core/services/amenity-master.service';
-import type { AmenityAssignmentRow, AmenityLevel, AmenityRow, ListQuery, TargetSelector } from '../../../core/models/amenity.model';
+import type { AmenityAssignmentRow, AmenityLevel, AmenityRow, ListQuery, PagedList, TargetSelector } from '../../../core/models/amenity.model';
 import { parseListQuery, toQueryParams } from '../amenity-list-query';
 import { apiErrorMessage } from '../amenity-form-errors';
 import { AmenityEmptyStateComponent } from './amenity-empty-state.component';
@@ -52,7 +52,14 @@ type AssignmentMode = 'hotel' | 'roomType' | 'room';
       } @else {
         <section class="amenity-table-wrap">
           <section class="amenity-table-scroll">
-            <app-amenity-assignment-editor [rows]="rows()" [amenities]="compatibleAmenities()" (rowsChange)="rows.set($event)" />
+            <app-amenity-assignment-editor
+              [rows]="visibleRows()"
+              [amenities]="compatibleAmenities()"
+              [allowAdd]="false"
+              [lockAmenity]="true"
+              [showActions]="false"
+              (rowsChange)="mergeVisibleRows($event)"
+            />
           </section>
           <app-amenity-pager
             [length]="totalCount()"
@@ -78,13 +85,19 @@ export class AmenityAssignmentScreenComponent implements OnInit, OnDestroy {
   readonly targets = signal<TargetSelector[]>([]);
   readonly compatibleAmenities = signal<AmenityRow[]>([]);
   readonly rows = signal<AmenityAssignmentRow[]>([]);
-  readonly totalCount = signal(0);
   readonly selectedTargetId = signal('');
-  readonly query = signal<ListQuery>({ page: 1, size: 8, sort: 'displayOrder:asc', search: '' });
+  readonly query = signal<ListQuery>({ page: 1, size: 20, sort: 'displayOrder:asc', search: '' });
   readonly loading = signal(false);
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
   readonly toast = signal<{ message: string; type: AmenityToastType } | null>(null);
+  readonly filteredRows = computed(() => filterAssignmentRows(this.rows(), this.query().search));
+  readonly totalCount = computed(() => this.filteredRows().length);
+  readonly visibleRows = computed(() => {
+    const query = this.query();
+    const start = (query.page - 1) * query.size;
+    return this.filteredRows().slice(start, start + query.size);
+  });
 
   get config() {
     if (this.mode === 'hotel') {
@@ -121,7 +134,7 @@ export class AmenityAssignmentScreenComponent implements OnInit, OnDestroy {
       .pipe(
         takeUntil(this.destroy$),
         switchMap(params => {
-          const query = parseListQuery(params, { sort: 'displayOrder:asc' });
+          const query = parseListQuery(params, { size: 20, sort: 'displayOrder:asc' });
           const targetId = params.get(this.config.targetParam) ?? '';
           this.query.set(query);
           this.selectedTargetId.set(targetId);
@@ -130,17 +143,16 @@ export class AmenityAssignmentScreenComponent implements OnInit, OnDestroy {
 
           return forkJoin({
             targets: this.loadTargets(),
-            amenities: this.service.listAmenities({ page: 1, size: 100, level: this.config.amenityLevel, sort: 'name:asc' }),
-            assignments: targetId ? this.loadAssignments(targetId, query) : of({ items: [], totalCount: 0, page: query.page, size: query.size }),
+            amenities: this.loadCompatibleAmenities(),
+            assignments: targetId ? this.loadAllAssignments(targetId) : of([]),
           });
         })
       )
       .subscribe({
         next: result => {
           this.targets.set(result.targets);
-          this.compatibleAmenities.set(result.amenities.items);
-          this.rows.set(result.assignments.items);
-          this.totalCount.set(result.assignments.totalCount);
+          this.compatibleAmenities.set(result.amenities);
+          this.rows.set(buildAssignmentRows(result.amenities, result.assignments));
           this.loading.set(false);
         },
         error: err => {
@@ -176,18 +188,19 @@ export class AmenityAssignmentScreenComponent implements OnInit, OnDestroy {
     const targetId = this.selectedTargetId();
     if (!targetId) return;
 
-    const validation = assignmentValidationMessage(this.rows());
+    const payloadRows = this.rows().filter(row => row.isAvailable);
+    const validation = assignmentValidationMessage(payloadRows);
     if (validation) {
       this.showToast(validation, 'error', 4200);
       return;
     }
 
     this.saving.set(true);
-    this.saveAssignments(targetId, { amenities: toAssignmentRequest(this.rows()) }).subscribe({
+    this.saveAssignments(targetId, { amenities: toAssignmentRequest(payloadRows) }).subscribe({
       next: () => {
         this.saving.set(false);
         this.showToast('Amenity assignments saved.');
-        this.navigate(this.query(), targetId);
+        this.navigate({ ...this.query(), page: 1 }, targetId);
       },
       error: err => {
         this.saving.set(false);
@@ -232,4 +245,95 @@ export class AmenityAssignmentScreenComponent implements OnInit, OnDestroy {
       queryParams: toQueryParams(query, { [this.config.targetParam]: targetId || null }),
     });
   }
+
+  private loadCompatibleAmenities() {
+    return loadAllPages(page =>
+      this.service.listAmenities({
+        page,
+        size: 100,
+        level: this.config.amenityLevel,
+        status: 'Active',
+        sort: 'name:asc',
+      })
+    );
+  }
+
+  private loadAllAssignments(targetId: string) {
+    return loadAllPages(page =>
+      this.loadAssignments(targetId, {
+        page,
+        size: 100,
+        sort: 'displayOrder:asc',
+        search: '',
+      })
+    );
+  }
+
+  mergeVisibleRows(updatedRows: AmenityAssignmentRow[]) {
+    const updated = new Map(updatedRows.map(row => [row.amenityId, row]));
+    this.rows.update(rows => rows.map(row => updated.get(row.amenityId) ?? row));
+  }
+}
+
+function loadAllPages<T>(loader: (page: number) => Observable<PagedList<T>>) {
+  return loader(1).pipe(
+    expand(page => {
+      const size = page.size || page.pageSize || 100;
+      const nextPage = page.page + 1;
+      return page.page * size < page.totalCount ? loader(nextPage) : EMPTY;
+    }),
+    reduce((items, page) => [...items, ...page.items], [] as T[])
+  );
+}
+
+export function buildAssignmentRows(
+  amenities: readonly AmenityRow[],
+  assignments: readonly AmenityAssignmentRow[]
+): AmenityAssignmentRow[] {
+  const assignedByAmenityId = new Map(assignments.map(row => [row.amenityId, row]));
+
+  return amenities
+    .map((amenity, index) => {
+      const assignment = assignedByAmenityId.get(amenity.amenityId);
+      const isFree = assignment?.isFree ?? !amenity.isChargeable;
+
+      return {
+        id: assignment?.id,
+        amenityId: amenity.amenityId,
+        amenityCode: amenity.amenityCode,
+        name: amenity.name,
+        amenityName: amenity.name,
+        amenityCategoryId: amenity.amenityCategoryId,
+        amenityCategoryName: amenity.amenityCategoryName,
+        amenityLevel: amenity.amenityLevel,
+        icon: amenity.icon,
+        isAvailable: assignment?.isAvailable ?? false,
+        isFree,
+        chargeAmount: isFree ? null : assignment?.chargeAmount ?? amenity.defaultChargeAmount ?? null,
+        description: assignment?.description ?? '',
+        displayOrder: assignment?.displayOrder ?? amenity.displayOrder ?? index + 1,
+        status: assignment?.status ?? 'Active',
+      };
+    })
+    .sort(
+      (left, right) =>
+        (left.displayOrder ?? 0) - (right.displayOrder ?? 0) ||
+        (left.name ?? left.amenityName ?? '').localeCompare(right.name ?? right.amenityName ?? '')
+    );
+}
+
+export function filterAssignmentRows(rows: readonly AmenityAssignmentRow[], search = ''): AmenityAssignmentRow[] {
+  const normalized = search.trim().toLowerCase();
+  if (!normalized) return [...rows];
+
+  return rows.filter(row =>
+    [
+      row.amenityCode,
+      row.name,
+      row.amenityName,
+      row.amenityCategoryName,
+      row.description,
+      row.status,
+    ].some(value => value?.toLowerCase().includes(normalized))
+  );
 }

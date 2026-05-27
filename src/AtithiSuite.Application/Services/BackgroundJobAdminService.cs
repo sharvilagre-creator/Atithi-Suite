@@ -21,20 +21,8 @@ public interface IBackgroundJobExecutionDispatcher
 public sealed class BackgroundJobAdminService : IBackgroundJobAdminService
 {
     private readonly IBackgroundJobRepository _repository;
-    private readonly IBackgroundJobExecutionDispatcher? _executionDispatcher;
 
-    public BackgroundJobAdminService(IBackgroundJobRepository repository)
-        : this(repository, null)
-    {
-    }
-
-    public BackgroundJobAdminService(
-        IBackgroundJobRepository repository,
-        IBackgroundJobExecutionDispatcher? executionDispatcher = null)
-    {
-        _repository = repository;
-        _executionDispatcher = executionDispatcher;
-    }
+    public BackgroundJobAdminService(IBackgroundJobRepository repository) => _repository = repository;
 
     public async Task<IReadOnlyList<BackgroundJobDto>> ListJobsAsync(CancellationToken cancellationToken = default)
     {
@@ -111,38 +99,14 @@ public sealed class BackgroundJobAdminService : IBackgroundJobAdminService
             throw new ProductionReadinessConflictException("Background job does not allow retries.");
         }
 
-        var runningRuns = await _repository.ListRunsAsync(new BackgroundJobRunQuery
-        {
-            JobName = jobName,
-            Status = "Running",
-            PageNumber = 1,
-            PageSize = 1
-        }, cancellationToken);
-
-        if (runningRuns.TotalCount > 0 && definition.ConcurrencyPolicy.Equals("Forbid", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new ProductionReadinessConflictException("Background job is already running.");
-        }
-
-        var status = runningRuns.TotalCount > 0 && definition.ConcurrencyPolicy.Equals("SkipIfRunning", StringComparison.OrdinalIgnoreCase)
-            ? "Skipped"
-            : "Queued";
-        var shouldExecute = _executionDispatcher is not null && !status.Equals("Skipped", StringComparison.OrdinalIgnoreCase);
-
         var run = await _repository.CreateRunAsync(new BackgroundJobRunRecord
         {
             JobName = jobName,
             TriggerType = triggerType,
             TriggeredByUserId = actorId,
             ParentRunId = parentRunId,
-            Status = shouldExecute ? "Running" : status,
-            ErrorMessage = status == "Skipped" ? "Skipped because another run is already active." : null
+            Status = "Queued"
         }, cancellationToken) ?? throw new ProductionReadinessNotFoundException("Background job was not found.");
-
-        if (shouldExecute)
-        {
-            run = await _executionDispatcher!.ExecuteAsync(run, cancellationToken);
-        }
 
         return Map(run);
     }
@@ -175,13 +139,17 @@ public sealed class BackgroundJobAdminService : IBackgroundJobAdminService
         JobName = record.JobName,
         TriggerType = record.TriggerType,
         TriggeredByUserId = record.TriggeredByUserId,
+        ScheduledForUtc = record.ScheduledForUtc,
         StartedOnUtc = record.StartedOnUtc,
         CompletedOnUtc = record.CompletedOnUtc,
         DurationMs = record.DurationMs,
         Status = record.Status,
         ErrorMessage = record.ErrorMessage,
         TraceId = record.TraceId,
-        ParentRunId = record.ParentRunId
+        ParentRunId = record.ParentRunId,
+        HeartbeatOnUtc = record.HeartbeatOnUtc,
+        LeaseUntilUtc = record.LeaseUntilUtc,
+        WorkerId = record.WorkerId
     };
 
     private static string NormalizeJobName(string value)

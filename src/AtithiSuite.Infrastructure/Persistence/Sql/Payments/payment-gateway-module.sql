@@ -247,12 +247,26 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_PaymentGatewayRefunds
     CREATE INDEX IX_PaymentGatewayRefunds_GatewayRefund ON dbo.PaymentGatewayRefunds (ProviderId, GatewayRefundId);
 GO
 
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_PaymentGatewayRefunds_Provider_GatewayRefund' AND object_id = OBJECT_ID(N'dbo.PaymentGatewayRefunds'))
+    CREATE UNIQUE INDEX UX_PaymentGatewayRefunds_Provider_GatewayRefund
+    ON dbo.PaymentGatewayRefunds (ProviderId, GatewayRefundId)
+    WHERE GatewayRefundId IS NOT NULL;
+GO
+
 IF OBJECT_ID(N'dbo.BookingPayments', N'U') IS NOT NULL
    AND COL_LENGTH('dbo.BookingPayments', 'GatewayTransactionId') IS NOT NULL
    AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_BookingPayments_GatewayTransaction' AND object_id = OBJECT_ID(N'dbo.BookingPayments'))
     CREATE UNIQUE INDEX UX_BookingPayments_GatewayTransaction
     ON dbo.BookingPayments (GatewayTransactionId)
     WHERE GatewayTransactionId IS NOT NULL AND PaymentDirection = 'In' AND PaymentStatus = 'Success';
+GO
+
+IF OBJECT_ID(N'dbo.BookingPayments', N'U') IS NOT NULL
+   AND COL_LENGTH('dbo.BookingPayments', 'GatewayTransactionId') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_BookingPayments_GatewayRefundTransaction' AND object_id = OBJECT_ID(N'dbo.BookingPayments'))
+    CREATE UNIQUE INDEX UX_BookingPayments_GatewayRefundTransaction
+    ON dbo.BookingPayments (GatewayTransactionId)
+    WHERE GatewayTransactionId IS NOT NULL AND PaymentDirection = 'Out' AND PaymentStatus = 'Success';
 GO
 
 IF OBJECT_ID('dbo.Permissions', 'U') IS NOT NULL

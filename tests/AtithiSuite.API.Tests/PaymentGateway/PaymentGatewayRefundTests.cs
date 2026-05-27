@@ -32,7 +32,8 @@ public sealed class PaymentGatewayRefundTests
         Assert.Equal("rfnd_test_1", result.GatewayRefundId);
         Assert.Equal(150000, repo.CreatedRefund?.RefundAmountInSubUnits);
         Assert.Equal("pay_test_1", gateway.LastRefundRequest?.GatewayPaymentId);
-        Assert.Equal("REFUND_PROCESSED", Assert.Single(notifications.Published).EventCode);
+        Assert.Equal("KeyVault:RazorpayKeyId", gateway.LastRefundRequest?.ApiKeyReference);
+        Assert.Empty(notifications.Published);
     }
 
     [Fact]
@@ -68,6 +69,7 @@ public sealed class PaymentGatewayRefundTests
             ProviderCode = "RAZORPAY",
             ProviderName = "Razorpay",
             GatewayPaymentId = "pay_test_1",
+            ApiKeyReference = "KeyVault:RazorpayKeyId",
             PaidAmount = 5000m,
             GrandTotalAmount = 5000m
         };
@@ -88,10 +90,13 @@ public sealed class PaymentGatewayRefundTests
             Assert.NotNull(CreatedRefund);
             var record = ToRecord(CreatedRefund!, command.RefundStatus);
             record.GatewayRefundId = command.GatewayRefundId;
-            record.BookingPaymentId = Guid.Parse("44444444-4444-4444-4444-444444444444");
-            record.RefundReceiptNumber = "RCT-1";
-            record.RefundDueAmount = 0m;
-            record.PaymentStatus = "Refunded";
+            if (command.RefundStatus.Equals("Processed", StringComparison.OrdinalIgnoreCase))
+            {
+                record.BookingPaymentId = Guid.Parse("44444444-4444-4444-4444-444444444444");
+                record.RefundReceiptNumber = "RCT-1";
+                record.RefundDueAmount = 0m;
+                record.PaymentStatus = "Refunded";
+            }
             return Task.FromResult(record);
         }
 
@@ -126,14 +131,17 @@ public sealed class PaymentGatewayRefundTests
         public Task<PaymentSessionRecord?> GetPaymentSessionAsync(Guid paymentSessionId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<PaymentSessionRecord?> GetLatestPaymentSessionForBookingAsync(Guid bookingId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<PaymentSessionRecord?> GetPaymentSessionByGatewayOrderAsync(int providerId, string gatewayOrderId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<PaymentSessionRecord?> GetPaymentSessionByGatewayPaymentAsync(int providerId, string gatewayPaymentId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<PagedResult<PaymentSessionListRecord>> ListPaymentSessionsAsync(PaymentSessionListQuery query, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<PaymentGatewayEventRecord> InsertGatewayEventAsync(RecordPaymentGatewayEventCommand command, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task MarkGatewayEventAsync(Guid eventId, string processingStatus, string? errorMessage, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<PagedResult<PaymentGatewayEventRecord>> ListGatewayEventsAsync(PaymentGatewayEventListQuery query, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<PaymentGatewayEventRecord?> GetGatewayEventAsync(Guid eventId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<PaymentSuccessProcessingResult> ProcessSuccessfulPaymentAsync(ProcessGatewayPaymentSuccessCommand command, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task MarkPaymentFailedAsync(MarkGatewayPaymentFailedCommand command, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<int> ExpirePaymentHoldsAsync(DateTime utcNow, Guid actorId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<PaymentGatewayRefundRecord?> GetGatewayRefundAsync(Guid paymentGatewayRefundId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<PaymentGatewayRefundRecord?> GetGatewayRefundByGatewayRefundIdAsync(int providerId, string gatewayRefundId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
     }
 
     private sealed class FakePaymentGatewayFactory(IPaymentGatewayService gateway) : IPaymentGatewayFactory

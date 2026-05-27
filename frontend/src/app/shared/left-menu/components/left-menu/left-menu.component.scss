@@ -75,16 +75,8 @@
 .left-menu-brand {
   display: flex;
   align-items: center;
-  gap: 8px;
   min-width: 0;
-  padding-inline: 9px 6px;
-}
-
-.left-menu-brand img {
-  width: 25px;
-  height: 25px;
-  object-fit: contain;
-  flex: 0 0 auto;
+  padding-inline: 12px 6px;
 }
 
 .left-menu-brand strong {
@@ -226,10 +218,5 @@
 
   .left-menu-brand {
     padding-inline-end: 4px;
-  }
-
-  .left-menu-brand img {
-    width: 26px;
-    height: 26px;
   }
 }

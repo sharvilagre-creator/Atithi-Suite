@@ -14,6 +14,7 @@ import type { MenuNode } from './masters-setup-menu.config';
 const EXPECTED_GROUP_LABELS = [
   'Property Setup',
   'Room Setup',
+  'Amenities Master',
   'Rate & Inventory',
   'Guest & Customer',
   'Source & Channels',
@@ -23,12 +24,18 @@ const EXPECTED_GROUP_LABELS = [
 const EXPECTED_ITEM_LABELS = [
   'Hotels / Properties',
   'Hotel Settings',
+  'Booking Policy Settings',
   'Buildings / Wings',
   'Floors',
   'Room Types',
   'Bed Types',
   'Room View Types',
   'Rooms',
+  'Amenity Categories',
+  'Amenities',
+  'Hotel Amenities',
+  'Room Type Amenities',
+  'Room Amenities',
   'Meal Plans',
   'Cancellation / No-show Policies',
   'Rate Plans',
@@ -49,12 +56,18 @@ const EXPECTED_ITEM_LABELS = [
 const EXPECTED_ITEM_IDS = [
   'hotels-properties',
   'hotel-settings',
+  'booking-policy-settings',
   'buildings-wings',
   'floors',
   'room-types',
   'bed-types',
   'room-view-types',
   'rooms',
+  'amenity-categories',
+  'amenities',
+  'hotel-amenities',
+  'room-type-amenities',
+  'room-amenities',
   'meal-plans',
   'cancellation-no-show-policies',
   'rate-plans',
@@ -164,15 +177,15 @@ describe('masters setup menu catalog', () => {
     expect(menu.label).toBe('Masters / Setup');
     expect(menu.id).toBe('masters-setup');
     expect(menu.children?.map(group => group.label)).toEqual(EXPECTED_GROUP_LABELS);
-    expect(menu.children?.map(group => group.sequence)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(menu.children?.map(group => group.sequence)).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
 
-  it('contains exactly 23 revised items with global sequences 1 through 23', () => {
+  it('contains exactly 29 revised items with global sequences 1 through 29', () => {
     const items = flattenMenuItems(buildMastersSetupMenu('admin'));
 
-    expect(items).toHaveLength(23);
+    expect(items).toHaveLength(29);
     expect(items.map(item => item.sequence).sort((left, right) => left - right)).toEqual(
-      Array.from({ length: 23 }, (_, index) => index + 1)
+      Array.from({ length: 29 }, (_, index) => index + 1)
     );
     expect(items.map(item => item.label)).toEqual(EXPECTED_ITEM_LABELS);
     expect(items.map(item => item.id)).toEqual(EXPECTED_ITEM_IDS);
@@ -183,7 +196,7 @@ describe('masters setup menu catalog', () => {
     const ids = new Set(nodes.map(node => node.id));
     const accessScopes = new Set(nodes.map(node => node.accessScope));
 
-    expect(nodes).toHaveLength(30);
+    expect(nodes).toHaveLength(37);
     expect(ids.size).toBe(nodes.length);
     expect(accessScopes.size).toBe(nodes.length);
     expect(nodes.every(node => Boolean(node.id && node.label && node.accessScope))).toBe(true);
@@ -216,11 +229,20 @@ describe('masters setup menu catalog', () => {
     expect(adminItems.find(item => item.id === 'hotel-settings')?.route).toBe(
       '/admin/property/hotels/operational-settings'
     );
+    expect(adminItems.find(item => item.id === 'booking-policy-settings')?.route).toBe(
+      '/admin/property/hotels/booking-policy-settings'
+    );
     expect(ownerItems.find(item => item.id === 'buildings-wings')?.route).toBe(
       '/owner/property/hotels/view-buildings'
     );
     expect(adminItems.find(item => item.id === 'floors')?.route).toBe('/admin/property/hotels/floors');
     expect(ownerItems.find(item => item.id === 'rooms')?.route).toBe('/owner/property/rooms/rooms');
+    expect(adminItems.find(item => item.id === 'amenity-categories')?.route).toBe(
+      '/admin/amenities-master/categories'
+    );
+    expect(ownerItems.find(item => item.id === 'room-amenities')?.route).toBe(
+      '/owner/amenities-master/room-amenities'
+    );
   });
 
   it('maps the available Billing & Promotions routes after their forms are implemented', () => {
@@ -320,6 +342,8 @@ describe('masters setup menu catalog', () => {
 
     expect(findActiveMenuItem(menu, '/admin/property/rooms/room-types')?.id).toBe('room-types');
     expect(findActiveMenuGroup(menu, '/admin/property/rooms/room-types')?.id).toBe('room-setup');
+    expect(findActiveMenuItem(menu, '/admin/amenities-master/amenities')?.id).toBe('amenities');
+    expect(findActiveMenuGroup(menu, '/admin/amenities-master/amenities')?.id).toBe('amenities-master');
     expect(findActiveMenuItem(menu, '/admin/property/source-channels/booking-sources')?.id).toBe('booking-sources');
     expect(findActiveMenuGroup(menu, '/admin/property/source-channels/booking-sources')?.id).toBe('source-channels');
     expect(findActiveMenuItem(menu, '/admin/property/billing-promotions/payment-methods')?.id).toBe('payment-methods');
@@ -344,13 +368,15 @@ describe('masters setup menu catalog', () => {
     expect(findActiveMenuGroup(menu, '/admin/property/communication/templates')).toBeUndefined();
   });
 
-  it('uses active match routes for the consolidated Hotel Settings item', () => {
+  it('uses separate active routes for hotel settings and booking policy settings', () => {
     const menu = buildMastersSetupMenu('admin');
     const hotelSettings = flattenMenuItems(menu).find(item => item.id === 'hotel-settings')!;
+    const bookingPolicySettings = flattenMenuItems(menu).find(item => item.id === 'booking-policy-settings')!;
 
     expect(isMenuItemActive(hotelSettings, '/admin/property/hotels/operational-settings')).toBe(true);
-    expect(isMenuItemActive(hotelSettings, '/admin/property/hotels/booking-policy-settings')).toBe(true);
-    expect(findActiveMenuItem(menu, '/admin/property/hotels/booking-policy-settings')?.id).toBe('hotel-settings');
+    expect(isMenuItemActive(hotelSettings, '/admin/property/hotels/booking-policy-settings')).toBe(false);
+    expect(isMenuItemActive(bookingPolicySettings, '/admin/property/hotels/booking-policy-settings')).toBe(true);
+    expect(findActiveMenuItem(menu, '/admin/property/hotels/booking-policy-settings')?.id).toBe('booking-policy-settings');
     expect(findActiveMenuGroup(menu, '/admin/property/hotels/booking-policy-settings')?.id).toBe('property-setup');
   });
 

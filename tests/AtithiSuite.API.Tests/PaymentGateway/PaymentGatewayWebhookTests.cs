@@ -1,4 +1,5 @@
 using AtithiSuite.Application.Services;
+using AtithiSuite.Core.Interfaces;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -46,6 +47,48 @@ public sealed class PaymentGatewayWebhookTests
         Assert.Equal("Duplicate", repo.GatewayEvent?.ProcessingStatus);
     }
 
+    [Fact]
+    public async Task ProcessWebhookAsync_RefundProcessed_CompletesRefundAndQueuesNotification()
+    {
+        var repo = new RecordingPaymentGatewayRepository
+        {
+            GatewayRefund = new PaymentGatewayRefundRecord
+            {
+                PaymentGatewayRefundId = Guid.Parse("55555555-5555-5555-5555-555555555555"),
+                HotelId = RecordingPaymentGatewayRepository.HotelId,
+                BookingId = RecordingPaymentGatewayRepository.BookingId,
+                BookingNumber = "BK-1001",
+                PaymentSessionId = RecordingPaymentGatewayRepository.SessionId,
+                ProviderId = 1,
+                ProviderCode = "RAZORPAY",
+                ProviderName = "Razorpay",
+                GatewayPaymentId = "pay_test_1",
+                GatewayRefundId = "rfnd_test_1",
+                RefundAmount = 500m,
+                RefundAmountInSubUnits = 50000,
+                CurrencyCode = "INR",
+                RefundStatus = "Processing",
+                RequestedOnUtc = DateTime.UtcNow,
+                RefundDueAmount = 500m,
+                PaymentStatus = "RefundDue"
+            }
+        };
+        repo.Session!.GatewayPaymentId = "pay_test_1";
+        var notifications = new RecordingNotifications();
+        var service = CreateService(repo, new RecordingPaymentGatewayService(), notifications);
+
+        var result = await service.ProcessWebhookAsync("RAZORPAY", RefundProcessedPayload("evt_refund_1"), Headers());
+
+        Assert.True(result.Accepted);
+        Assert.Equal("Refund webhook processed.", result.Message);
+        var refund = Assert.Single(repo.CompletedRefunds);
+        Assert.Equal("Processed", refund.RefundStatus);
+        Assert.Equal("rfnd_test_1", refund.GatewayRefundId);
+        Assert.NotNull(refund.PaymentGatewayEventId);
+        Assert.Equal("Processed", repo.GatewayEvent?.ProcessingStatus);
+        Assert.Equal("REFUND_PROCESSED", Assert.Single(notifications.Published).EventCode);
+    }
+
     internal static string CapturedPayload(string eventId, long amount = 200000) => $$"""
         {
           "id": "{{eventId}}",
@@ -59,6 +102,30 @@ public sealed class PaymentGatewayWebhookTests
                 "currency": "INR",
                 "status": "captured",
                 "method": "upi"
+              }
+            }
+          }
+        }
+        """;
+
+    private static string RefundProcessedPayload(string eventId, long amount = 50000) => $$"""
+        {
+          "id": "{{eventId}}",
+          "event": "refund.processed",
+          "payload": {
+            "refund": {
+              "entity": {
+                "id": "rfnd_test_1",
+                "amount": {{amount}},
+                "currency": "INR",
+                "payment_id": "pay_test_1",
+                "status": "processed"
+              }
+            },
+            "payment": {
+              "entity": {
+                "id": "pay_test_1",
+                "order_id": "order_test_1"
               }
             }
           }

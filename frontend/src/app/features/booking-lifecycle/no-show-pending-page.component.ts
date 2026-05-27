@@ -7,11 +7,12 @@ import type { RateInventoryLookup } from '../../core/models/rate-inventory.model
 import { BookingLifecycleService } from '../../core/services/booking-lifecycle.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
 @Component({
   selector: 'app-no-show-pending-page',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, AmenityPagerComponent],
   template: `
     <section class="ops-page">
       <header class="ops-header">
@@ -72,7 +73,7 @@ import { TranslationService } from '../../core/services/translation.service';
                 </tr>
               </thead>
               <tbody>
-                @for (booking of items; track booking.bookingId) {
+                @for (booking of pagedItems; track booking.bookingId) {
                   <tr>
                     <td [attr.data-label]="t('frontOffice.common.bookingNo', 'Booking No')"><button type="button" class="link-btn" (click)="view(booking)">{{ booking.bookingNumber }}</button></td>
                     <td [attr.data-label]="t('frontOffice.common.guest', 'Guest')">{{ booking.guestName || '--' }}</td>
@@ -92,6 +93,15 @@ import { TranslationService } from '../../core/services/translation.service';
               </tbody>
             </table>
           </div>
+          <app-amenity-pager
+            [length]="items.length"
+            [pageIndex]="pageIndex"
+            [pageSize]="pageSize"
+            [pageSizeOptions]="[20, 50, 100]"
+            [enableExport]="false"
+            [enableDomSorting]="false"
+            (page)="changePage($event)"
+          />
         }
       </section>
 
@@ -151,13 +161,15 @@ import { TranslationService } from '../../core/services/translation.service';
     button:disabled { cursor: not-allowed; opacity: .55; }
     .alert { margin: 0; border: 1px solid #bfdbfe; background: #eff6ff; color: #1e3a8a; padding: 10px; font-weight: 800; }
     .alert.error { border-color: #fecaca; background: #fef2f2; color: #991b1b; }
-    .grid-panel { border: 1px solid #cbd5e1; background: #fff; min-width: 0; }
+    .grid-panel { border: 1px solid var(--atithi-list-table-border-color, #b9cfdf); border-top: 2px solid var(--atithi-list-table-accent-color, #0b6fa4); background: var(--atithi-list-table-row-background-color, #fff); min-width: 0; }
     .table-wrap { overflow: auto; max-height: calc(100vh - 260px); }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th { position: sticky; top: 0; background: #edf2f7; color: #24364b; text-align: left; white-space: nowrap; }
-    th, td { border-top: 1px solid #e2e8f0; padding: 10px; vertical-align: top; }
-    td { overflow-wrap: anywhere; }
-    .link-btn { border: 0; background: transparent; color: #062c55; font-weight: 800; cursor: pointer; padding: 0; }
+    table { width: 100%; border-collapse: collapse; background: var(--atithi-list-table-row-background-color, #fff); color: var(--atithi-list-table-cell-text-color, #0f172a); font-size: 13px; }
+    th { position: sticky; top: 0; border-bottom: 1px solid var(--atithi-list-table-border-color, #b9cfdf); background: var(--atithi-list-table-header-background-color, #edf5fb); color: var(--atithi-list-table-header-text-color, #0b3d63); text-align: left; white-space: nowrap; }
+    th, td { padding: 10px; vertical-align: top; }
+    td { border-bottom: 1px solid var(--atithi-list-table-cell-border-color, #dfeaf3); color: var(--atithi-list-table-cell-text-color, #0f172a); overflow-wrap: anywhere; }
+    tbody tr:nth-child(even) { background: var(--atithi-list-table-row-alt-background-color, #f8fbfe); }
+    tbody tr:hover { background: var(--atithi-list-table-row-hover-background-color, #edf7fc); }
+    .link-btn { border: 0; background: transparent; color: var(--atithi-list-table-header-text-color, #0b3d63); font-weight: 800; cursor: pointer; padding: 0; }
     .badge { display: inline-flex; border: 1px solid #cbd5e1; background: #eef2f7; padding: 4px 7px; font-size: 12px; font-weight: 800; white-space: nowrap; }
     .badge.booking { border-color: #bfdbfe; background: #eff6ff; color: #1e3a8a; }
     .badge.payment { border-color: #bbf7d0; background: #f0fdf4; color: #166534; }
@@ -214,6 +226,8 @@ export class NoShowPendingPageComponent implements OnInit {
   hotelId = '';
   selectedDate = todayInput();
   items: NoShowCandidate[] = [];
+  page = 1;
+  pageSize = 20;
   loading = false;
   loadingLookups = false;
   errorMessage = '';
@@ -224,6 +238,19 @@ export class NoShowPendingPageComponent implements OnInit {
   modalLoading = false;
   modalMessage = '';
   modalError = false;
+
+  get pageCount() {
+    return Math.max(1, Math.ceil(this.items.length / this.pageSize));
+  }
+
+  get pageIndex() {
+    return Math.min(this.page, this.pageCount) - 1;
+  }
+
+  get pagedItems() {
+    const start = this.pageIndex * this.pageSize;
+    return this.items.slice(start, start + this.pageSize);
+  }
 
   ngOnInit() {
     this.loadingLookups = true;
@@ -251,6 +278,7 @@ export class NoShowPendingPageComponent implements OnInit {
 
     this.loading = true;
     this.errorMessage = '';
+    this.resetPagination();
     this.lifecycleApi.noShowCandidates(this.hotelId, this.selectedDate).subscribe({
       next: response => {
         this.items = response.items;
@@ -275,6 +303,11 @@ export class NoShowPendingPageComponent implements OnInit {
     this.selected = null;
     this.quote = null;
     this.remarks = '';
+  }
+
+  changePage(event: AmenityPageEvent) {
+    this.page = event.pageIndex + 1;
+    this.pageSize = event.pageSize;
   }
 
   previewNoShow() {
@@ -337,6 +370,10 @@ export class NoShowPendingPageComponent implements OnInit {
 
   t(key: string, fallback: string) {
     return this.translations.translateOrDefault(key, fallback);
+  }
+
+  private resetPagination() {
+    this.page = 1;
   }
 }
 

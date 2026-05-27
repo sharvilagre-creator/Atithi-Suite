@@ -78,18 +78,20 @@ public static class DependencyInjection
             options.PollIntervalSeconds = ReadInt(config["Notifications:PollIntervalSeconds"], 60);
             options.ProcessingTimeoutMinutes = ReadInt(config["Notifications:ProcessingTimeoutMinutes"], 10);
         });
-        services.AddHostedService<NotificationDispatchWorker>();
         services.Configure<RoomBlockExpiryJobOptions>(options =>
         {
             options.Enabled = ReadBool(config["RoomBlocks:ExpiryEnabled"], true);
             options.PollIntervalMinutes = ReadInt(config["RoomBlocks:ExpiryIntervalMinutes"], 60);
             options.TimeZoneId = config["RoomBlocks:ExpiryTimeZoneId"] ?? "India Standard Time";
         });
-        services.AddHostedService<RoomBlockExpiryWorker>();
         services.Configure<BackgroundJobSchedulerOptions>(options =>
         {
             options.Enabled = ReadBool(config["BackgroundJobs:Enabled"], true);
             options.PollIntervalSeconds = ReadInt(config["BackgroundJobs:PollIntervalSeconds"], 30);
+            options.MaxRunsPerPoll = ReadInt(config["BackgroundJobs:MaxRunsPerPoll"], 5);
+            options.LeaseSeconds = ReadInt(config["BackgroundJobs:LeaseSeconds"], 180);
+            options.HeartbeatIntervalSeconds = ReadInt(config["BackgroundJobs:HeartbeatIntervalSeconds"], 30);
+            options.StaleRunTimeoutSeconds = ReadInt(config["BackgroundJobs:StaleRunTimeoutSeconds"], 900);
             options.Jobs.Clear();
 
             foreach (var section in config.GetSection("BackgroundJobs").GetChildren())
@@ -104,7 +106,8 @@ public static class DependencyInjection
                     Enabled = ReadBool(section["Enabled"], false),
                     IntervalSeconds = ReadNullableInt(section["IntervalSeconds"]),
                     IntervalMinutes = ReadNullableInt(section["IntervalMinutes"]),
-                    Cron = section["Cron"]
+                    Cron = section["Cron"],
+                    TimeZoneId = section["TimeZoneId"]
                 };
             }
         });

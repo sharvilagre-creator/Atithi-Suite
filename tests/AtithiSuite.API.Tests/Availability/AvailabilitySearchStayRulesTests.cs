@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.Services;
 using AtithiSuite.API.Tests.TestSupport;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -22,7 +23,7 @@ public class AvailabilitySearchStayRulesTests : IClassFixture<AtithiSuiteApiFact
             AvailabilitySearchTestData.SeedAvailableStay(context);
             context.HotelOperationalSettings.Local.Single().MinimumBookingNights = 4;
         });
-        var client = _factory.CreateAuthorizedClient("Staff");
+        var client = OperationalAvailabilityClient();
 
         var response = await client.PostAsJsonAsync("/api/v1/availability/search", new
         {
@@ -42,7 +43,7 @@ public class AvailabilitySearchStayRulesTests : IClassFixture<AtithiSuiteApiFact
     public async Task Search_ReturnsCancellationPolicySummary()
     {
         await _factory.ResetDatabaseAsync(AvailabilitySearchTestData.SeedAvailableStay);
-        var client = _factory.CreateAuthorizedClient("Staff");
+        var client = OperationalAvailabilityClient();
 
         var response = await client.PostAsJsonAsync("/api/v1/availability/search", new
         {
@@ -82,4 +83,9 @@ public class AvailabilitySearchStayRulesTests : IClassFixture<AtithiSuiteApiFact
 
         Assert.Empty(response.Items);
     }
+
+    private HttpClient OperationalAvailabilityClient() =>
+        _factory.CreateAuthorizedClient("Staff")
+            .WithPermissions(ProductionPermissions.BookingView)
+            .WithHotelAccess(AvailabilitySearchTestData.HotelId);
 }

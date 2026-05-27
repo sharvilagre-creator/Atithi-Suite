@@ -17,22 +17,33 @@ import type { AmenityAssignmentRequest, AmenityAssignmentRow, AmenityRow, Amenit
             <th scope="col" class="col-description">Description</th>
             <th scope="col" class="col-order">Order</th>
             <th scope="col" class="col-status">Status</th>
-            <th scope="col" class="col-actions">Actions</th>
+            @if (showActions) {
+              <th scope="col" class="col-actions">Actions</th>
+            }
           </tr>
         </thead>
         <tbody>
           @for (row of rows; track $index; let index = $index) {
             <tr>
               <td>
-                <label class="amenity-table-field">
-                  <span>Amenity</span>
-                  <select class="amenity-select" [value]="row.amenityId" (change)="patch(index, { amenityId: numberValue($event) ?? 0 })">
-                    <option [value]="0">Select</option>
-                    @for (amenity of amenities; track amenity.amenityId) {
-                      <option [value]="amenity.amenityId">{{ amenity.name }}</option>
+                @if (lockAmenity) {
+                  <section class="amenity-assignment-name">
+                    <strong>{{ row.name || row.amenityName || 'Amenity' }}</strong>
+                    @if (row.amenityCode || row.amenityCategoryName) {
+                      <span>{{ row.amenityCode }}{{ row.amenityCode && row.amenityCategoryName ? ' - ' : '' }}{{ row.amenityCategoryName }}</span>
                     }
-                  </select>
-                </label>
+                  </section>
+                } @else {
+                  <label class="amenity-table-field">
+                    <span>Amenity</span>
+                    <select class="amenity-select" [value]="row.amenityId" (change)="patch(index, { amenityId: numberValue($event) ?? 0 })">
+                      <option [value]="0">Select</option>
+                      @for (amenity of amenities; track amenity.amenityId) {
+                        <option [value]="amenity.amenityId">{{ amenity.name }}</option>
+                      }
+                    </select>
+                  </label>
+                }
               </td>
               <td class="amenity-check-cell">
                 <input class="amenity-checkbox" type="checkbox" aria-label="Available" [checked]="row.isAvailable" (change)="patch(index, { isAvailable: checkedValue($event) })" />
@@ -80,15 +91,19 @@ import type { AmenityAssignmentRequest, AmenityAssignmentRow, AmenityRow, Amenit
                   </select>
                 </label>
               </td>
-              <td class="amenity-actions">
-                <button class="amenity-row-action warn" type="button" (click)="remove(index)">Remove</button>
-              </td>
+              @if (showActions) {
+                <td class="amenity-actions">
+                  <button class="amenity-row-action warn" type="button" (click)="remove(index)">Remove</button>
+                </td>
+              }
             </tr>
           }
         </tbody>
       </table>
 
-      <button class="amenity-secondary-button" type="button" (click)="add()">Add Amenity</button>
+      @if (allowAdd) {
+        <button class="amenity-secondary-button" type="button" (click)="add()">Add Amenity</button>
+      }
     </section>
   `,
   styles: [
@@ -113,12 +128,32 @@ import type { AmenityAssignmentRequest, AmenityAssignmentRow, AmenityRow, Amenit
         color: #555;
         font-size: 11px;
       }
+
+      .amenity-assignment-name {
+        display: grid;
+        gap: 3px;
+        min-width: 180px;
+      }
+
+      .amenity-assignment-name strong {
+        color: #062c55;
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .amenity-assignment-name span {
+        color: #66758a;
+        font-size: 11px;
+      }
     `,
   ],
 })
 export class AmenityAssignmentEditorComponent {
   @Input() rows: AmenityAssignmentRow[] = [];
   @Input() amenities: AmenityRow[] = [];
+  @Input() allowAdd = true;
+  @Input() lockAmenity = false;
+  @Input() showActions = true;
   @Input() showDisplayOrder = true;
   @Output() rowsChange = new EventEmitter<AmenityAssignmentRow[]>();
 

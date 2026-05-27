@@ -10,11 +10,12 @@ import { HousekeepingMaintenanceService } from '../../core/services/housekeeping
 import { RoomApiService } from '../../core/services/room-api.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { TranslatePipe } from '../../shared/pipes/translate.pipe';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
 @Component({
   selector: 'app-maintenance-requests-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe],
+  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe, AmenityPagerComponent],
   template: `
     <section class="hm-page">
       <header class="hm-heading">
@@ -80,7 +81,7 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
             @for (status of statuses; track status) { <option [value]="status">{{ statusLabel(status) }}</option> }
           </select>
         </label>
-        <button class="hm-primary" type="button" (click)="load()" [disabled]="!hotelId || loading">
+        <button class="hm-primary" type="button" (click)="applyFilters()" [disabled]="!hotelId || loading">
           {{ loading ? ('common.searching' | t) : ('common.search' | t) }}
         </button>
       </header>
@@ -178,7 +179,7 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
               </tr>
             </thead>
             <tbody>
-              @for (request of rows; track request.id) {
+              @for (request of pagedRows; track request.id) {
                 <tr>
                   <td><strong class="hm-request-number">{{ request.requestNumber }}</strong></td>
                   <td><strong>{{ request.roomNumber }}</strong><span>{{ request.roomTypeName }}</span></td>
@@ -204,7 +205,7 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
         </section>
 
         <section class="hm-request-cards">
-          @for (request of rows; track request.id) {
+          @for (request of pagedRows; track request.id) {
             <article class="hm-request-card">
               <header>
                 <section>
@@ -238,6 +239,16 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
             <section class="hm-empty">{{ loading ? ('housekeeping.loadingRequests' | t) : ('housekeeping.noMaintenanceRequestsFound' | t) }}</section>
           }
         </section>
+
+        <app-amenity-pager
+          [length]="rows.length"
+          [pageIndex]="pageIndex"
+          [pageSize]="pageSize"
+          [pageSizeOptions]="[20, 50, 100]"
+          [enableExport]="false"
+          [enableDomSorting]="false"
+          (page)="changePage($event)"
+        />
       </section>
     </section>
   `,
@@ -372,6 +383,8 @@ export class MaintenanceRequestsPageComponent implements OnInit {
   loading = false;
   errorMessage = '';
   rows: MaintenanceRequest[] = [];
+  page = 1;
+  pageSize = 20;
   form = {
     roomId: '',
     issueType: '',
@@ -411,6 +424,19 @@ export class MaintenanceRequestsPageComponent implements OnInit {
     ];
   }
 
+  get pageCount() {
+    return Math.max(1, Math.ceil(this.rows.length / this.pageSize));
+  }
+
+  get pageIndex() {
+    return Math.min(this.page, this.pageCount) - 1;
+  }
+
+  get pagedRows() {
+    const start = this.pageIndex * this.pageSize;
+    return this.rows.slice(start, start + this.pageSize);
+  }
+
   get selectedFilterLabel() {
     const filters = [
       this.roomIdFilter && `${this.t('housekeeping.room', 'Room')}: ${this.selectedRoomLabel}`,
@@ -433,10 +459,16 @@ export class MaintenanceRequestsPageComponent implements OnInit {
     this.roomIdFilter = '';
     this.form.roomId = '';
     this.rooms = [];
+    this.resetPagination();
     if (hotelId) {
       this.loadRooms();
       this.load();
     }
+  }
+
+  applyFilters() {
+    this.resetPagination();
+    this.load();
   }
 
   private loadHotels() {
@@ -502,6 +534,11 @@ export class MaintenanceRequestsPageComponent implements OnInit {
   reopen(request: MaintenanceRequest) { this.service.reopenMaintenanceRequest(request.id, { requestRowVersion: request.rowVersion }).subscribe(() => this.load()); }
   cancel(request: MaintenanceRequest) { this.service.cancelMaintenanceRequest(request.id, { requestRowVersion: request.rowVersion }).subscribe(() => this.load()); }
 
+  changePage(event: AmenityPageEvent) {
+    this.page = event.pageIndex + 1;
+    this.pageSize = event.pageSize;
+  }
+
   statusClass(status: string) {
     return status.toLowerCase().replace(/[^a-z0-9]/g, '');
   }
@@ -532,5 +569,9 @@ export class MaintenanceRequestsPageComponent implements OnInit {
 
   private t(key: string, fallback: string, params?: Record<string, string | number>) {
     return this.translations.translateOrDefault(key, fallback, params);
+  }
+
+  private resetPagination() {
+    this.page = 1;
   }
 }

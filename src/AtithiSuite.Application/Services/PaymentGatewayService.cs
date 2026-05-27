@@ -183,10 +183,25 @@ public sealed class PaymentGatewayApplicationService : IPaymentGatewayApplicatio
         var provider = await _repository.GetProviderAsync(providerCode, cancellationToken)
             ?? throw new PaymentGatewayValidationException("Payment provider is not supported.", Error("providerCode", "Provider is not supported."));
         var extracted = GatewayWebhookParser.Parse(provider.ProviderCode, rawPayload);
+        extracted.EventId ??= Header(headers, "X-Razorpay-Event-Id") ?? Header(headers, "X-Webhook-Event-Id");
         PaymentSessionRecord? session = null;
         if (!string.IsNullOrWhiteSpace(extracted.GatewayOrderId))
         {
             session = await _repository.GetPaymentSessionByGatewayOrderAsync(provider.Id, extracted.GatewayOrderId!, cancellationToken);
+        }
+        if (session is null && !string.IsNullOrWhiteSpace(extracted.GatewayPaymentId))
+        {
+            session = await _repository.GetPaymentSessionByGatewayPaymentAsync(provider.Id, extracted.GatewayPaymentId!, cancellationToken);
+        }
+
+        PaymentGatewayRefundRecord? refund = null;
+        if (extracted.IsRefund && !string.IsNullOrWhiteSpace(extracted.GatewayRefundId))
+        {
+            refund = await _repository.GetGatewayRefundByGatewayRefundIdAsync(provider.Id, extracted.GatewayRefundId!, cancellationToken);
+            if (session is null && refund?.PaymentSessionId is Guid refundSessionId)
+            {
+                session = await _repository.GetPaymentSessionAsync(refundSessionId, cancellationToken);
+            }
         }
 
         var signatureHeader = Header(headers, "X-Razorpay-Signature") ?? Header(headers, "Stripe-Signature") ?? Header(headers, "X-Webhook-Signature");
@@ -201,14 +216,14 @@ public sealed class PaymentGatewayApplicationService : IPaymentGatewayApplicatio
 
         var eventRecord = await _repository.InsertGatewayEventAsync(new RecordPaymentGatewayEventCommand
         {
-            HotelId = session?.HotelId,
+            HotelId = session?.HotelId ?? refund?.HotelId,
             ProviderId = provider.Id,
             EventId = extracted.EventId,
             EventType = extracted.EventType,
             GatewayOrderId = extracted.GatewayOrderId,
             GatewayPaymentId = extracted.GatewayPaymentId,
-            PaymentSessionId = session?.PaymentSessionId,
-            BookingId = session?.BookingId,
+            PaymentSessionId = session?.PaymentSessionId ?? refund?.PaymentSessionId,
+            BookingId = session?.BookingId ?? refund?.BookingId,
             RawPayload = rawPayload,
             HeadersJson = JsonSerializer.Serialize(headers, JsonOptions),
             SignatureHeader = signatureHeader,
@@ -225,6 +240,46 @@ public sealed class PaymentGatewayApplicationService : IPaymentGatewayApplicatio
         if (!verify.IsVerified)
         {
             return new PaymentGatewayWebhookResult { Accepted = false, Message = verify.ErrorMessage ?? "Webhook signature verification failed." };
+        }
+
+        if (extracted.IsRefund)
+        {
+            if (refund is null)
+            {
+                await _repository.MarkGatewayEventAsync(eventRecord.PaymentGatewayEventId, "Ignored", "No matching payment gateway refund was found.", cancellationToken);
+                return new PaymentGatewayWebhookResult { Accepted = true, Message = "Refund webhook stored; no matching refund was found." };
+            }
+
+            if (extracted.AmountInSubUnits.HasValue && extracted.AmountInSubUnits.Value != refund.RefundAmountInSubUnits)
+            {
+                await _repository.MarkGatewayEventAsync(eventRecord.PaymentGatewayEventId, "Failed", "Gateway refund amount does not match requested refund amount.", cancellationToken);
+                return new PaymentGatewayWebhookResult { Accepted = true, Message = "Refund webhook stored as failed because amount mismatch was detected." };
+            }
+
+            if (!string.IsNullOrWhiteSpace(extracted.CurrencyCode) && !extracted.CurrencyCode.Equals(refund.CurrencyCode, StringComparison.OrdinalIgnoreCase))
+            {
+                await _repository.MarkGatewayEventAsync(eventRecord.PaymentGatewayEventId, "Failed", "Gateway refund currency does not match requested refund currency.", cancellationToken);
+                return new PaymentGatewayWebhookResult { Accepted = true, Message = "Refund webhook stored as failed because currency mismatch was detected." };
+            }
+
+            var refundStatus = MapRefundStatus(extracted.RefundStatus ?? extracted.EventType);
+            var completed = await _repository.CompleteGatewayRefundAsync(new CompleteGatewayRefundCommand
+            {
+                PaymentGatewayRefundId = refund.PaymentGatewayRefundId,
+                GatewayRefundId = extracted.GatewayRefundId,
+                RefundStatus = refundStatus,
+                ProviderResponseJson = rawPayload,
+                FailureReason = refundStatus == "Failed" ? extracted.FailureReason : null,
+                PaymentGatewayEventId = eventRecord.PaymentGatewayEventId,
+                ActorId = Guid.Empty
+            }, cancellationToken);
+
+            if (completed.RefundStatus.Equals("Processed", StringComparison.OrdinalIgnoreCase))
+            {
+                await QueueRefundProcessedNotificationAsync(completed, cancellationToken);
+            }
+
+            return new PaymentGatewayWebhookResult { Accepted = true, Message = "Refund webhook processed." };
         }
 
         if (session is null)
@@ -440,17 +495,26 @@ public sealed class PaymentGatewayApplicationService : IPaymentGatewayApplicatio
             throw new PaymentGatewayValidationException("Refund amount exceeds refund due.", Error("refundAmount", "Refund amount cannot exceed refund due amount."));
         }
 
+        var refundId = Guid.NewGuid();
         var providerRequest = new CreateRefundRequest
         {
+            ApiKeyReference = candidate.ApiKeyReference,
+            SecretReference = candidate.SecretReference,
             GatewayPaymentId = candidate.GatewayPaymentId,
             Amount = amount,
             AmountInSubUnits = ToSubUnits(amount, currencyCode),
             CurrencyCode = currencyCode,
-            Reason = Normalize(request.RefundReason)
+            Reason = Normalize(request.RefundReason),
+            Receipt = $"RF-{refundId:N}",
+            BookingId = candidate.BookingId,
+            BookingNumber = candidate.BookingNumber,
+            HotelId = candidate.HotelId,
+            PaymentGatewayRefundId = refundId
         };
 
         var refund = await _repository.CreateGatewayRefundAsync(new CreateGatewayRefundCommand
         {
+            PaymentGatewayRefundId = refundId,
             HotelId = candidate.HotelId,
             BookingId = candidate.BookingId,
             PaymentSessionId = candidate.PaymentSessionId,
@@ -477,17 +541,9 @@ public sealed class PaymentGatewayApplicationService : IPaymentGatewayApplicatio
                 ActorId = actorId
             }, cancellationToken);
 
-            if (!refund.RefundStatus.Equals("Failed", StringComparison.OrdinalIgnoreCase))
+            if (refund.RefundStatus.Equals("Processed", StringComparison.OrdinalIgnoreCase))
             {
-                await _notifications.PublishAsync(new NotificationEventPayload
-                {
-                    EventCode = "REFUND_PROCESSED",
-                    HotelId = refund.HotelId,
-                    RelatedEntityType = "Booking",
-                    RelatedEntityId = refund.BookingId,
-                    Subject = $"Refund {refund.RefundStatus.ToLowerInvariant()} for {refund.BookingNumber}",
-                    Body = "An online payment gateway refund has been recorded."
-                }, cancellationToken);
+                await QueueRefundProcessedNotificationAsync(refund, cancellationToken);
             }
 
             return Map(refund);
@@ -526,6 +582,19 @@ public sealed class PaymentGatewayApplicationService : IPaymentGatewayApplicatio
             RelatedEntityId = result.BookingId,
             Subject = $"Payment received for {result.BookingNumber}",
             Body = "Your online payment has been received."
+        }, cancellationToken);
+    }
+
+    private async Task QueueRefundProcessedNotificationAsync(PaymentGatewayRefundRecord refund, CancellationToken cancellationToken)
+    {
+        await _notifications.PublishAsync(new NotificationEventPayload
+        {
+            EventCode = "REFUND_PROCESSED",
+            HotelId = refund.HotelId,
+            RelatedEntityType = "Booking",
+            RelatedEntityId = refund.BookingId,
+            Subject = $"Refund processed for {refund.BookingNumber}",
+            Body = "Your online payment gateway refund has been processed."
         }, cancellationToken);
     }
 
@@ -736,11 +805,18 @@ public sealed class VerifyWebhookResult
 
 public sealed class CreateRefundRequest
 {
+    public string? ApiKeyReference { get; set; }
+    public string? SecretReference { get; set; }
     public string GatewayPaymentId { get; set; } = string.Empty;
     public decimal Amount { get; set; }
     public long AmountInSubUnits { get; set; }
     public string CurrencyCode { get; set; } = "INR";
     public string? Reason { get; set; }
+    public string? Receipt { get; set; }
+    public Guid? BookingId { get; set; }
+    public string? BookingNumber { get; set; }
+    public Guid? HotelId { get; set; }
+    public Guid? PaymentGatewayRefundId { get; set; }
 }
 
 public sealed class RefundResult
@@ -773,9 +849,12 @@ public sealed class GatewayWebhookPayload
     public string EventType { get; set; } = "unknown";
     public string? GatewayOrderId { get; set; }
     public string? GatewayPaymentId { get; set; }
+    public string? GatewayRefundId { get; set; }
     public long? AmountInSubUnits { get; set; }
     public string? CurrencyCode { get; set; }
     public string? PaymentMethod { get; set; }
+    public string? RefundStatus { get; set; }
+    public bool IsRefund { get; set; }
     public bool IsPaid { get; set; }
     public bool IsFailed { get; set; }
     public string? FailureCode { get; set; }
@@ -790,10 +869,14 @@ public static class GatewayWebhookParser
         var root = document.RootElement;
         var eventType = ReadString(root, "event") ?? ReadString(root, "type") ?? "unknown";
         var eventId = ReadString(root, "id") ?? ReadString(root, "event_id");
+        var refund = TryGet(root, "payload", "refund", "entity");
         var payment = TryGet(root, "payload", "payment", "entity") ?? TryGet(root, "data", "object") ?? root;
+        var moneyEntity = refund ?? payment;
         var orderId = ReadString(payment, "order_id") ?? ReadString(payment, "razorpay_order_id") ?? ReadString(root, "razorpay_order_id");
-        var paymentId = ReadString(payment, "id") ?? ReadString(payment, "payment_id") ?? ReadString(root, "razorpay_payment_id");
-        var status = ReadString(payment, "status") ?? eventType;
+        var paymentId = ReadString(refund ?? default, "payment_id") ?? ReadString(payment, "id") ?? ReadString(payment, "payment_id") ?? ReadString(root, "razorpay_payment_id");
+        var refundId = ReadString(refund ?? default, "id") ?? ReadString(root, "refund_id") ?? ReadString(root, "razorpay_refund_id");
+        var status = ReadString(moneyEntity, "status") ?? eventType;
+        var isRefund = refund.HasValue || eventType.StartsWith("refund.", StringComparison.OrdinalIgnoreCase);
 
         return new GatewayWebhookPayload
         {
@@ -801,17 +884,20 @@ public static class GatewayWebhookParser
             EventType = eventType,
             GatewayOrderId = orderId,
             GatewayPaymentId = paymentId,
-            AmountInSubUnits = ReadInt64(payment, "amount"),
-            CurrencyCode = ReadString(payment, "currency"),
+            GatewayRefundId = refundId,
+            AmountInSubUnits = ReadInt64(moneyEntity, "amount"),
+            CurrencyCode = ReadString(moneyEntity, "currency"),
             PaymentMethod = ReadString(payment, "method"),
-            IsPaid = eventType.Contains("captured", StringComparison.OrdinalIgnoreCase) ||
+            RefundStatus = isRefund ? status : null,
+            IsRefund = isRefund,
+            IsPaid = !isRefund && (eventType.Contains("captured", StringComparison.OrdinalIgnoreCase) ||
                      eventType.Contains("paid", StringComparison.OrdinalIgnoreCase) ||
                      status.Equals("captured", StringComparison.OrdinalIgnoreCase) ||
-                     status.Equals("paid", StringComparison.OrdinalIgnoreCase),
-            IsFailed = eventType.Contains("failed", StringComparison.OrdinalIgnoreCase) ||
-                       status.Equals("failed", StringComparison.OrdinalIgnoreCase),
-            FailureCode = ReadString(payment, "error_code"),
-            FailureReason = ReadString(payment, "error_description") ?? ReadString(payment, "failure_reason")
+                     status.Equals("paid", StringComparison.OrdinalIgnoreCase)),
+            IsFailed = !isRefund && (eventType.Contains("failed", StringComparison.OrdinalIgnoreCase) ||
+                       status.Equals("failed", StringComparison.OrdinalIgnoreCase)),
+            FailureCode = ReadString(moneyEntity, "error_code"),
+            FailureReason = ReadString(moneyEntity, "error_description") ?? ReadString(moneyEntity, "failure_reason") ?? ReadString(moneyEntity, "error_reason")
         };
     }
 

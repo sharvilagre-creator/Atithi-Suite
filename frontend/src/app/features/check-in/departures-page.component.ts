@@ -11,6 +11,7 @@ import { RateInventoryService } from '../../core/services/rate-inventory.service
 import { RoomApiService } from '../../core/services/room-api.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import { CollectPaymentDialogComponent } from '../billing-payments/collect-payment-dialog.component';
 import { PaymentReceiptDialogComponent } from '../billing-payments/payment-receipt-dialog.component';
 
@@ -22,6 +23,7 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
     FormsModule,
     RouterLink,
     AmenityEmptyStateComponent,
+    AmenityPagerComponent,
     CollectPaymentDialogComponent,
     PaymentReceiptDialogComponent,
   ],
@@ -30,7 +32,7 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
       <header class="amenity-panel-toolbar departure-toolbar">
         <label class="amenity-toolbar-field">
           <span>{{ t('master.hotel', 'Hotel') }}</span>
-          <select class="amenity-select" name="hotelId" [(ngModel)]="hotelId" (ngModelChange)="load()">
+          <select class="amenity-select" name="hotelId" [(ngModel)]="hotelId" (ngModelChange)="filterChanged()">
             <option value="">{{ t('master.selectHotel', 'Select hotel') }}</option>
             @for (hotel of hotels; track hotel.id) {
               <option [value]="hotel.id">{{ hotel.name }}</option>
@@ -39,7 +41,7 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
         </label>
         <label class="amenity-toolbar-field">
           <span>{{ t('frontOffice.departures.departureDate', 'Departure Date') }}</span>
-          <input class="amenity-input" name="departureDate" type="date" [(ngModel)]="departureDate" (ngModelChange)="load()" />
+          <input class="amenity-input" name="departureDate" type="date" [(ngModel)]="departureDate" (ngModelChange)="filterChanged()" />
         </label>
         <label class="amenity-toolbar-field">
           <span>{{ t('payment.status', 'Payment Status') }}</span>
@@ -137,6 +139,13 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
               </tbody>
             </table>
           </section>
+          <app-amenity-pager
+            [length]="totalCount"
+            [pageIndex]="page - 1"
+            [pageSize]="pageSize"
+            [pageSizeOptions]="[20, 50, 100]"
+            (page)="changePage($event)"
+          />
         </section>
       }
 
@@ -214,10 +223,6 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
     .departure-summary div { border: 1px solid #cbd5e1; background: #fff; padding: 10px; }
     .departure-summary span { display: block; color: #64748b; font-size: 12px; font-weight: 700; }
     .departure-summary strong { display: block; margin-top: 4px; color: #0f172a; font-size: 16px; font-weight: 800; }
-    .departure-panel .amenity-table-wrap {
-      border: 1px solid #cbd5e1;
-      background: #fff;
-    }
     .departure-table-scroll {
       overflow: auto;
       max-height: calc(100vh - 360px);
@@ -240,29 +245,8 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
     .departure-grid th:nth-child(9), .departure-grid td:nth-child(9) { width: 120px; }
     .departure-grid th:nth-child(10), .departure-grid td:nth-child(10) { width: 130px; }
     .departure-grid th:nth-child(11), .departure-grid td:nth-child(11) { width: 380px; }
-    .departure-panel .departure-grid thead th {
-      height: 44px;
-      border-top: 0;
-      border-right: 0;
-      border-bottom: 1px solid #e2e8f0;
-      background: #edf2f7;
-      color: #24364b;
-      font-weight: 800;
-    }
     .departure-panel .departure-grid tbody tr {
-      background: #fff;
       cursor: default;
-    }
-    .departure-panel .departure-grid tbody tr:nth-child(even) {
-      background: #f8fafc;
-    }
-    .departure-panel .departure-grid tbody tr:hover {
-      background: #f1f7ff;
-    }
-    .departure-panel .departure-grid tbody td {
-      border-right: 0;
-      border-bottom: 1px solid #e2e8f0;
-      color: #0f172a;
     }
     .departure-grid td span { display: block; margin-top: 3px; color: #5f6571; font-size: 12px; }
     .departure-grid .amenity-actions { display: flex; align-items: center; gap: 12px; white-space: nowrap; overflow: visible; }
@@ -309,6 +293,8 @@ export class DeparturesPageComponent implements OnInit {
   balanceStatus = '';
   search = '';
   rows: DepartureListItem[] = [];
+  page = 1;
+  pageSize = 20;
   totalCount = 0;
   loading = false;
   errorMessage = '';
@@ -342,12 +328,12 @@ export class DeparturesPageComponent implements OnInit {
       folioStatus: this.folioStatus,
       balanceStatus: this.balanceStatus,
       search: this.search,
-      pageNumber: 1,
-      pageSize: 100,
+      pageNumber: this.page,
+      pageSize: this.pageSize,
     }).subscribe({
       next: response => {
         this.rows = response.items;
-        this.totalCount = response.totalCount;
+        this.totalCount = response.totalCount ?? response.items.length;
         this.loading = false;
         this.enrichMissingBedTypes(response.items);
       },
@@ -359,30 +345,46 @@ export class DeparturesPageComponent implements OnInit {
   }
 
   applySearch() {
+    this.page = 1;
+    this.load();
+  }
+
+  filterChanged() {
+    this.page = 1;
     this.load();
   }
 
   setDate(offsetDays: number) {
     this.bookingStatus = 'CheckedIn';
     this.departureDate = toDateInput(addDays(new Date(), offsetDays));
+    this.page = 1;
     this.load();
   }
 
   setWeek() {
     this.bookingStatus = 'CheckedIn';
     this.departureDate = toDateInput(addDays(new Date(), 6));
+    this.page = 1;
     this.load();
   }
 
   setBalance(status: string) {
     this.bookingStatus = 'CheckedIn';
     this.balanceStatus = status;
+    this.page = 1;
     this.load();
   }
 
   showCheckedOut() {
     this.bookingStatus = 'CheckedOut';
     this.balanceStatus = '';
+    this.page = 1;
+    this.load();
+  }
+
+  changePage(event: AmenityPageEvent) {
+    this.page = event.pageIndex + 1;
+    this.pageSize = event.pageSize;
     this.load();
   }
 

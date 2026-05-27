@@ -112,12 +112,8 @@ import { PaymentReceiptDialogComponent } from './payment-receipt-dialog.componen
     .payment-collection-toolbar { grid-template-columns: minmax(180px, 260px) minmax(180px, 230px) minmax(260px, 35%) auto; }
     .payment-collection-toolbar select { width: 100%; height: 38px; padding: 0 34px 0 10px; border: 1px solid #a9a9a9; border-radius: 0; background: #fff; color: #111827; font-family: Raleway, Arial, sans-serif; font-size: 13px; outline: 0; }
     .payment-collection-panel .amenity-primary-button { border-bottom: 3px solid #b98422; background: #062c55; color: #fff; }
-    .payment-collection-panel .amenity-table-wrap { align-self: start; border: 2px solid #062c55; background: #062c55; }
-    .payment-collection-panel .amenity-grid thead th { border-bottom: 3px solid #b98422; background: #062c55; color: #fff; }
-    .payment-collection-panel .amenity-grid tbody tr { background: #eeeeee; }
-    .payment-collection-panel .amenity-grid tbody tr:nth-child(even) { background: #e0e0e0; }
-    .payment-collection-panel .amenity-grid tbody td { border-color: #a7a7a7; }
-    .payment-collection-table-scroll { overflow-x: auto; overflow-y: auto; background: #eeeeee; }
+    .payment-collection-panel .amenity-table-wrap { align-self: start; }
+    .payment-collection-table-scroll { overflow-x: auto; overflow-y: auto; background: var(--atithi-list-table-row-background-color); }
     .payment-collection-grid { min-width: 1240px; }
     .payment-collection-grid .amenity-actions { display: flex; gap: 8px; white-space: nowrap; }
     @media (max-width: 1280px) { .payment-collection-toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

@@ -3,19 +3,23 @@ using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace AtithiSuite.Infrastructure.BackgroundJobs;
 
 public sealed class BackgroundJobExecutionDispatcher : IBackgroundJobExecutionDispatcher
 {
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly IOptionsMonitor<BackgroundJobSchedulerOptions> _options;
     private readonly ILogger<BackgroundJobExecutionDispatcher> _logger;
 
     public BackgroundJobExecutionDispatcher(
         IServiceScopeFactory scopeFactory,
+        IOptionsMonitor<BackgroundJobSchedulerOptions> options,
         ILogger<BackgroundJobExecutionDispatcher> logger)
     {
         _scopeFactory = scopeFactory;
+        _options = options;
         _logger = logger;
     }
 
@@ -32,8 +36,12 @@ public sealed class BackgroundJobExecutionDispatcher : IBackgroundJobExecutionDi
             return await CompleteAsync(repository, run, "Failed", $"No executable background job is registered for {run.JobName}.", cancellationToken);
         }
 
+        CancellationTokenSource? heartbeatCts = null;
+        Task? heartbeatTask = null;
         try
         {
+            heartbeatCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            heartbeatTask = HeartbeatUntilCancelledAsync(repository, run, heartbeatCts.Token);
             await job.ExecuteAsync(cancellationToken);
             return await CompleteAsync(repository, run, "Succeeded", null, cancellationToken);
         }
@@ -45,6 +53,56 @@ public sealed class BackgroundJobExecutionDispatcher : IBackgroundJobExecutionDi
         {
             _logger.LogError(ex, "Background job {JobName} failed during manual execution", run.JobName);
             return await CompleteAsync(repository, run, "Failed", ex.Message, cancellationToken);
+        }
+        finally
+        {
+            if (heartbeatCts is not null && heartbeatTask is not null)
+            {
+                await StopHeartbeatAsync(heartbeatCts, heartbeatTask);
+                heartbeatCts.Dispose();
+            }
+        }
+    }
+
+    private async Task HeartbeatUntilCancelledAsync(IBackgroundJobRepository repository, BackgroundJobRunRecord run, CancellationToken cancellationToken)
+    {
+        var options = _options.CurrentValue;
+        var heartbeatInterval = TimeSpan.FromSeconds(Math.Clamp(options.HeartbeatIntervalSeconds, 5, 300));
+        var leaseSeconds = Math.Clamp(options.LeaseSeconds, 30, 3600);
+
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(heartbeatInterval, cancellationToken);
+                await repository.HeartbeatRunAsync(new BackgroundJobHeartbeatCommand
+                {
+                    RunId = run.Id,
+                    WorkerId = run.WorkerId ?? string.Empty,
+                    UtcNow = DateTime.UtcNow,
+                    LeaseSeconds = leaseSeconds
+                }, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not heartbeat background job run {RunId}", run.Id);
+            }
+        }
+    }
+
+    private static async Task StopHeartbeatAsync(CancellationTokenSource heartbeatCts, Task heartbeatTask)
+    {
+        try
+        {
+            await heartbeatCts.CancelAsync();
+            await heartbeatTask;
+        }
+        catch (OperationCanceledException)
+        {
         }
     }
 

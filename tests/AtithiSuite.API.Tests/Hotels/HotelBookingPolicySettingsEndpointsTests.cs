@@ -175,7 +175,7 @@ public class HotelBookingPolicySettingsEndpointsTests : IClassFixture<AtithiSuit
     [Fact]
     public async Task CreateBookingPolicySettings_ForOutOfScopeOwnerHotel_ReturnsNotFound()
     {
-        var otherOwnerId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        var otherOwnerId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbd");
         var otherHotelId = Guid.Parse("66666666-6666-6666-6666-666666666666");
         await _factory.ResetDatabaseAsync(context =>
         {

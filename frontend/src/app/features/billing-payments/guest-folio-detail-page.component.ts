@@ -118,11 +118,6 @@ import type { GuestFolioDetail } from '../../core/models/guest-folio.model';
     }
     .folio-detail-toolbar { grid-template-columns: minmax(320px, 1fr) auto; }
     .folio-detail-panel .amenity-primary-button { border-bottom: 3px solid #b98422; background: #062c55; color: #fff; }
-    .folio-detail-panel .amenity-table-wrap { border: 2px solid #062c55; background: #062c55; }
-    .folio-detail-panel .amenity-grid thead th { border-bottom: 3px solid #b98422; background: #062c55; color: #fff; }
-    .folio-detail-panel .amenity-grid tbody tr { background: #eeeeee; }
-    .folio-detail-panel .amenity-grid tbody tr:nth-child(even) { background: #e0e0e0; }
-    .folio-detail-panel .amenity-grid tbody td { border-color: #a7a7a7; }
     .folio-title-block { display: grid; gap: 4px; }
     .folio-title-block strong { color: #111827; font-size: 16px; font-weight: 700; }
     .folio-title-block span { color: #5f6571; font-size: 13px; font-weight: 600; }

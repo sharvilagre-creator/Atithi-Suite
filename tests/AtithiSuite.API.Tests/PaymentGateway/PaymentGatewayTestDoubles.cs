@@ -166,6 +166,9 @@ internal sealed class RecordingPaymentGatewayRepository : IPaymentGatewayReposit
     public Task<PaymentSessionRecord?> GetPaymentSessionByGatewayOrderAsync(int providerId, string gatewayOrderId, CancellationToken cancellationToken = default) =>
         Task.FromResult<PaymentSessionRecord?>(Session is not null && Session.ProviderId == providerId && Session.GatewayOrderId == gatewayOrderId ? Session : null);
 
+    public Task<PaymentSessionRecord?> GetPaymentSessionByGatewayPaymentAsync(int providerId, string gatewayPaymentId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<PaymentSessionRecord?>(Session is not null && Session.ProviderId == providerId && Session.GatewayPaymentId == gatewayPaymentId ? Session : null);
+
     public Task<PagedResult<PaymentSessionListRecord>> ListPaymentSessionsAsync(PaymentSessionListQuery query, CancellationToken cancellationToken = default)
     {
         LastSessionQuery = query;
@@ -224,6 +227,18 @@ internal sealed class RecordingPaymentGatewayRepository : IPaymentGatewayReposit
 
     public Task<PaymentGatewayEventRecord?> GetGatewayEventAsync(Guid eventId, CancellationToken cancellationToken = default) =>
         Task.FromResult<PaymentGatewayEventRecord?>(GatewayEvent?.PaymentGatewayEventId == eventId ? GatewayEvent : null);
+
+    public Task MarkGatewayEventAsync(Guid eventId, string processingStatus, string? errorMessage, CancellationToken cancellationToken = default)
+    {
+        if (GatewayEvent?.PaymentGatewayEventId == eventId)
+        {
+            GatewayEvent.ProcessingStatus = processingStatus;
+            GatewayEvent.ErrorMessage = errorMessage;
+            GatewayEvent.ProcessedOnUtc = DateTime.UtcNow;
+        }
+
+        return Task.CompletedTask;
+    }
 
     public Task<PaymentSuccessProcessingResult> ProcessSuccessfulPaymentAsync(ProcessGatewayPaymentSuccessCommand command, CancellationToken cancellationToken = default)
     {
@@ -297,11 +312,20 @@ internal sealed class RecordingPaymentGatewayRepository : IPaymentGatewayReposit
         GatewayRefund.GatewayRefundId = command.GatewayRefundId;
         GatewayRefund.RefundStatus = command.RefundStatus;
         GatewayRefund.FailureReason = command.FailureReason;
+        if (command.PaymentGatewayEventId.HasValue && GatewayEvent?.PaymentGatewayEventId == command.PaymentGatewayEventId.Value)
+        {
+            GatewayEvent.ProcessingStatus = "Processed";
+            GatewayEvent.ErrorMessage = command.FailureReason;
+            GatewayEvent.ProcessedOnUtc = DateTime.UtcNow;
+        }
         return Task.FromResult(GatewayRefund);
     }
 
     public Task<PaymentGatewayRefundRecord?> GetGatewayRefundAsync(Guid paymentGatewayRefundId, CancellationToken cancellationToken = default) =>
         Task.FromResult<PaymentGatewayRefundRecord?>(GatewayRefund?.PaymentGatewayRefundId == paymentGatewayRefundId ? GatewayRefund : null);
+
+    public Task<PaymentGatewayRefundRecord?> GetGatewayRefundByGatewayRefundIdAsync(int providerId, string gatewayRefundId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<PaymentGatewayRefundRecord?>(GatewayRefund is not null && GatewayRefund.ProviderId == providerId && GatewayRefund.GatewayRefundId == gatewayRefundId ? GatewayRefund : null);
 
     public static PaymentSessionRecord DefaultSession() => new()
     {

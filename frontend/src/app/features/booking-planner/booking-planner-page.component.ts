@@ -92,8 +92,10 @@ interface RackRoomData {
   blockedDates: Record<string, true>;
 }
 
+type RackDensity = 'compact' | 'comfortable';
+
 type RackRow =
-  | { kind: 'group'; key: string; label: string; meta: string }
+  | { kind: 'group'; key: string; groupKey: string; label: string; meta: string; collapsed: boolean }
   | { kind: 'room'; key: string; data: RackRoomData };
 
 type RackWorkflowType = 'move' | 'resize' | 'split' | 'merge';
@@ -229,7 +231,13 @@ interface RackMergeDialog {
   standalone: true,
   imports: [CommonModule, FormsModule, ScrollingModule, CollectPaymentDialogComponent, PaymentReceiptDialogComponent],
   template: `
-    <section class="planner-page" [class.full-view]="fullView">
+    <section
+      class="planner-page"
+      [class.full-view]="fullView"
+      [class.compact-chrome]="compactPlannerChrome"
+      [class.rack-density-compact]="rackDensity === 'compact'"
+      [class.rack-density-comfortable]="rackDensity === 'comfortable'"
+    >
       <header class="page-header">
         <div>
           <span class="eyebrow">{{ t('frontOffice.title', 'Front Office') }}</span>
@@ -237,6 +245,10 @@ interface RackMergeDialog {
           <p class="page-purpose">{{ t('frontOffice.bookingPlanner.subtitle', 'Calendar, room rack, reservation timeline, and booking list for admin operations.') }}</p>
         </div>
         <div class="header-actions">
+          <div class="planner-range-pill">
+            <span>{{ t('frontOffice.bookingPlanner.window', 'Window') }}</span>
+            <strong>{{ formatDisplayDate(fromDate) }} - {{ formatDisplayDate(toDate) }}</strong>
+          </div>
           <button type="button" class="secondary-btn" (click)="goNewReservation()">{{ t('frontOffice.common.newReservation', 'New Reservation') }}</button>
           <button type="button" class="primary-btn" (click)="load()" [disabled]="loading || !hotelId">{{ t('frontOffice.common.refresh', 'Refresh') }}</button>
         </div>
@@ -373,6 +385,15 @@ interface RackMergeDialog {
             </span>
           }
         </div>
+      </section>
+
+      <section class="planner-mini-summary" [attr.aria-label]="t('frontOffice.bookingPlanner.bookingSummary', 'Booking Summary')">
+        <span><b>{{ t('frontOffice.common.arrivals', 'Arrivals') }}</b>{{ activeSummary().arrivals }}</span>
+        <span><b>{{ t('frontOffice.common.departures', 'Departures') }}</b>{{ activeSummary().departures }}</span>
+        <span><b>{{ t('frontOffice.common.inHouse', 'In-house') }}</b>{{ activeSummary().inHouse }}</span>
+        <span><b>{{ t('frontOffice.common.availableRooms', 'Available Rooms') }}</b>{{ activeSummary().availableRooms }}</span>
+        <span><b>{{ t('frontOffice.common.occupancy', 'Occupancy') }}</b>{{ activeSummary().occupancyPercentage | number: '1.0-1' }}%</span>
+        <span><b>{{ t('frontOffice.common.revenue', 'Revenue') }}</b>{{ money(activeSummary().revenue) }}</span>
       </section>
 
       @if (errorMessage) {
@@ -587,6 +608,28 @@ interface RackMergeDialog {
               <span>{{ response.rooms.length }} {{ t('frontOffice.common.roomsLower', 'rooms') }}</span>
               <span>{{ listBookings().length }} {{ t('frontOffice.common.bookings', 'bookings') }}</span>
             </div>
+            <div class="rack-action-toolbar" aria-label="Room rack quick actions">
+              <div class="rack-action-group primary-actions">
+                <button type="button" class="secondary-btn" (click)="openToolbarReservation()">New Booking</button>
+                <button type="button" class="secondary-btn" (click)="openToolbarWalkIn()">Walk-in</button>
+                <button type="button" class="secondary-btn" [disabled]="!toolbarRoom()" [attr.title]="toolbarBlockRoomTitle()" [attr.aria-label]="toolbarBlockRoomTitle()" (click)="openToolbarBlockRoom()">Block Room</button>
+                <button type="button" class="secondary-btn" [disabled]="!toolbarRoom()" [attr.title]="toolbarMaintenanceTitle()" [attr.aria-label]="toolbarMaintenanceTitle()" (click)="openToolbarMaintenance()">Maintenance</button>
+              </div>
+              <div class="rack-action-group">
+                <button type="button" class="secondary-btn" (click)="expandAllRackGroups()">Expand</button>
+                <button type="button" class="secondary-btn" (click)="collapseAllRackGroups()">Collapse</button>
+              </div>
+              <div class="rack-action-group display-actions">
+                <div class="segmented-control" aria-label="Planner display controls">
+                  <button type="button" [class.active]="compactPlannerChrome" (click)="setCompactChrome(true)">Compact</button>
+                  <button type="button" [class.active]="!compactPlannerChrome" (click)="setCompactChrome(false)">Full</button>
+                </div>
+                <div class="segmented-control" aria-label="Room rack density">
+                  <button type="button" [class.active]="rackDensity === 'compact'" (click)="setRackDensity('compact')">Dense</button>
+                  <button type="button" [class.active]="rackDensity === 'comfortable'" (click)="setRackDensity('comfortable')">Comfort</button>
+                </div>
+              </div>
+            </div>
           </div>
 
           @if (!response.rooms.length) {
@@ -608,11 +651,14 @@ interface RackMergeDialog {
                   >
                     <strong>{{ weekday(date) }}</strong>
                     <span>{{ dayMonth(date) }}</span>
+                    @if (isToday(date)) {
+                      <em>Today</em>
+                    }
                   </button>
                 }
               </div>
 
-              <cdk-virtual-scroll-viewport class="rack-viewport" itemSize="96" minBufferPx="480" maxBufferPx="960">
+              <cdk-virtual-scroll-viewport class="rack-viewport" [itemSize]="rackRowHeight()" minBufferPx="480" maxBufferPx="960">
                 <div
                   *cdkVirtualFor="let row of rackRows; trackBy: trackRackRow"
                   class="rack-row"
@@ -620,16 +666,28 @@ interface RackMergeDialog {
                   [style.--days]="visibleDates.length"
                 >
                   @if (row.kind === 'group') {
-                    <div class="rack-group-label">
+                    <button
+                      type="button"
+                      class="rack-group-label"
+                      [attr.aria-expanded]="!row.collapsed"
+                      (click)="toggleRackGroup(row.groupKey)"
+                    >
+                      <i aria-hidden="true">{{ row.collapsed ? '+' : '-' }}</i>
                       <strong>{{ row.label }}</strong>
                       <span>{{ row.meta }}</span>
-                    </div>
+                    </button>
                   } @else {
                   @let room = row.data.room;
                   <button type="button" class="room-cell" (click)="openRoomDrawer(row.data.room)" (contextmenu)="openRoomContext($event, row.data.room)">
-                    <strong>{{ row.data.room.roomNumber }}</strong>
-                    <span>{{ row.data.room.roomTypeName }}</span>
-                    <small>{{ label(room.housekeepingStatus) }} · {{ label(room.maintenanceStatus) }}</small>
+                    <span class="room-cell-head">
+                      <strong>{{ row.data.room.roomNumber }}</strong>
+                      <i [ngClass]="roomAvailabilityClass(room)" [attr.title]="roomAvailabilityLabel(room)"></i>
+                    </span>
+                    <span class="room-type-line">{{ row.data.room.roomTypeName }}</span>
+                    <span class="room-status-stack">
+                      <em [ngClass]="statusClass(room.housekeepingStatus)">{{ label(room.housekeepingStatus) }}</em>
+                      <em [ngClass]="statusClass(room.maintenanceStatus)">{{ label(room.maintenanceStatus) }}</em>
+                    </span>
                   </button>
 
                   <div class="rack-grid">
@@ -663,6 +721,7 @@ interface RackMergeDialog {
                         [class.can-resize]="bar.booking.canResize"
                         [class.dragging]="isDraggingBooking(bar.booking)"
                         [class.resizing]="isResizingBooking(bar.booking)"
+                        [attr.title]="bookingBarTitle(bar.booking)"
                         (dragstart)="startBookingDrag($event, bar.booking)"
                         (dragend)="endBookingDrag()"
                         (click)="openBookingDrawer(bar.booking); $event.stopPropagation()"
@@ -678,8 +737,12 @@ interface RackMergeDialog {
                             aria-hidden="true"
                           ></span>
                         }
-                        <strong>{{ bar.booking.guestName || bar.booking.bookingNumber }}</strong>
+                        <span class="bar-primary-row">
+                          <strong>{{ bar.booking.guestName || bar.booking.bookingNumber }}</strong>
+                          <em class="bar-night-count">{{ bookingNightLabel(booking) }}</em>
+                        </span>
                         <small>{{ booking.bookingNumber }} / {{ label(booking.bookingStatus) }} / {{ booking.roomTypeName }}</small>
+                        <em class="bar-range">{{ dayMonth(booking.checkInDate) }} - {{ dayMonth(booking.checkoutDate) }}</em>
                         <span>{{ booking.roomNumber || booking.roomTypeName }} · {{ label(booking.paymentStatus) }}</span>
                         @if (isResizingBooking(booking)) {
                           <em class="resize-range">{{ resizeState?.draftCheckInDate }} - {{ resizeState?.draftCheckoutDate }}</em>
@@ -703,11 +766,16 @@ interface RackMergeDialog {
                         [ngClass]="bar.className"
                         [style.grid-column]="bar.gridColumn"
                         [style.--lane]="bar.lane"
+                        [attr.title]="blockBarTitle(bar.block)"
                         (click)="openRoomDrawer(room); $event.stopPropagation()"
                       >
                         @let block = bar.block;
-                        <strong>{{ label(block.blockType) }}</strong>
+                        <span class="bar-primary-row">
+                          <strong>{{ label(block.blockType) }}</strong>
+                          <em class="bar-night-count">{{ blockNightLabel(block) }}</em>
+                        </span>
                         <span>{{ block.reason || label(block.blockStatus) }}</span>
+                        <small>{{ dayMonth(block.fromDate) }} - {{ dayMonth(block.toDate) }}</small>
                       </button>
                     }
                   </div>
@@ -1487,7 +1555,7 @@ interface RackMergeDialog {
     :host {
       display: block;
       min-height: 100%;
-      background: #f4f7fb;
+      background: #eef3f7;
       color: #172033;
     }
 
@@ -1498,29 +1566,54 @@ interface RackMergeDialog {
     }
 
     .planner-page {
+      --rack-row-height: 96px;
+      --rack-booking-bar-height: 56px;
+      --planner-blue: #1e5b8f;
+      --planner-line: #d9e4ef;
+      --planner-soft: #f7fafc;
       display: grid;
       gap: 8px;
-      padding: 10px 14px 14px;
+      padding: 10px 14px 16px;
+    }
+
+    .planner-page.rack-density-compact {
+      --rack-row-height: 76px;
+      --rack-booking-bar-height: 44px;
     }
 
     .page-header,
     .planner-toolbar,
     .filters-panel,
     .legend-panel,
+    .planner-mini-summary,
     .summary-strip,
     .planner-workspace {
       border: 1px solid #d9e2ef;
       background: #ffffff;
-      box-shadow: 0 12px 32px rgba(31, 45, 61, 0.06);
+      box-shadow: 0 10px 26px rgba(31, 45, 61, 0.05);
     }
 
     .page-header {
       display: flex;
-      align-items: flex-start;
+      align-items: center;
       justify-content: space-between;
       gap: 18px;
       padding: 10px 14px;
       border-radius: 8px;
+      border-left: 4px solid #1e5b8f;
+    }
+
+    .compact-chrome .page-header {
+      align-items: center;
+      padding: 8px 12px;
+    }
+
+    .compact-chrome .page-purpose {
+      display: none;
+    }
+
+    .compact-chrome h1 {
+      font-size: 1.26rem;
     }
 
     .eyebrow {
@@ -1558,6 +1651,30 @@ interface RackMergeDialog {
       flex-wrap: wrap;
     }
 
+    .planner-range-pill {
+      display: grid;
+      gap: 1px;
+      min-height: 38px;
+      min-width: 190px;
+      border: 1px solid #d7e2ee;
+      border-radius: 8px;
+      padding: 6px 10px;
+      background: #f8fbff;
+    }
+
+    .planner-range-pill span {
+      color: #64748b;
+      font-size: 0.65rem;
+      font-weight: 900;
+      text-transform: uppercase;
+    }
+
+    .planner-range-pill strong {
+      color: #172033;
+      font-size: 0.78rem;
+      white-space: nowrap;
+    }
+
     .primary-btn,
     .secondary-btn,
     .danger-btn,
@@ -1586,6 +1703,12 @@ interface RackMergeDialog {
     .secondary-btn {
       color: #243246;
       background: #eaf0f7;
+    }
+
+    .primary-btn:not(:disabled):hover,
+    .secondary-btn:not(:disabled):hover {
+      transform: translateY(-1px);
+      box-shadow: 0 10px 20px rgba(30, 91, 143, 0.12);
     }
 
     .danger-btn {
@@ -1654,6 +1777,13 @@ interface RackMergeDialog {
       background: #ffffff;
     }
 
+    select:focus,
+    input:focus {
+      border-color: #7ab0da;
+      box-shadow: 0 0 0 3px rgba(30, 91, 143, 0.12);
+      outline: none;
+    }
+
     input[type='search'] {
       min-width: 210px;
     }
@@ -1707,6 +1837,59 @@ interface RackMergeDialog {
       flex-wrap: wrap;
       padding: 6px 10px;
       border-radius: 8px;
+    }
+
+    .planner-mini-summary {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      position: sticky;
+      top: 0;
+      z-index: 6;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: #ffffff;
+    }
+
+    .compact-chrome .planner-mini-summary {
+      display: flex;
+    }
+
+    .compact-chrome .summary-strip {
+      display: none;
+    }
+
+    .compact-chrome .planner-toolbar,
+    .compact-chrome .filters-panel {
+      gap: 6px;
+      padding: 6px 10px;
+    }
+
+    .compact-chrome .legend-panel {
+      padding: 4px 8px;
+    }
+
+    .planner-mini-summary span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 24px;
+      border: 1px solid #dbe5f0;
+      border-radius: 999px;
+      padding: 0 9px;
+      color: #172033;
+      background: #f8fbff;
+      font-size: 0.74rem;
+      font-weight: 900;
+      white-space: nowrap;
+    }
+
+    .planner-mini-summary b {
+      color: #64748b;
+      font-size: 0.66rem;
+      font-weight: 900;
+      text-transform: uppercase;
     }
 
     .legend-item {
@@ -1841,6 +2024,11 @@ interface RackMergeDialog {
       border-bottom: 1px solid #e2e8f0;
     }
 
+    .rack-title-row {
+      flex-wrap: wrap;
+      background: #ffffff;
+    }
+
     .section-heading h2,
     .rack-title-row h2 {
       font-size: 1.05rem;
@@ -1852,6 +2040,76 @@ interface RackMergeDialog {
       color: #64748b;
       font-size: 0.85rem;
       font-weight: 700;
+    }
+
+    .rack-counts span {
+      display: inline-flex;
+      align-items: center;
+      min-height: 24px;
+      border-radius: 999px;
+      padding: 0 9px;
+      color: #475569;
+      background: #eef4fa;
+      font-size: 0.74rem;
+      font-weight: 900;
+    }
+
+    .rack-action-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      flex: 1 1 540px;
+      flex-wrap: wrap;
+    }
+
+    .rack-action-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-height: 36px;
+      border: 1px solid #dbe5f0;
+      border-radius: 8px;
+      padding: 3px;
+      background: #f8fbff;
+    }
+
+    .rack-action-group.primary-actions {
+      background: #f3f8fd;
+    }
+
+    .rack-action-group.display-actions {
+      gap: 6px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+    }
+
+    .segmented-control {
+      display: inline-grid;
+      grid-auto-flow: column;
+      gap: 2px;
+      min-height: 32px;
+      border-radius: 8px;
+      padding: 3px;
+      background: #edf2f8;
+    }
+
+    .segmented-control button {
+      min-height: 26px;
+      border: 0;
+      border-radius: 6px;
+      padding: 0 9px;
+      color: #44536a;
+      background: transparent;
+      cursor: pointer;
+      font-weight: 850;
+      white-space: nowrap;
+    }
+
+    .segmented-control button.active {
+      color: #ffffff;
+      background: #1e5b8f;
     }
 
     .mini-table,
@@ -2004,6 +2262,10 @@ interface RackMergeDialog {
       background: #ffffff;
     }
 
+    .rack-shell {
+      background: #fbfdff;
+    }
+
     .rack-scroll {
       overflow: auto;
       max-height: calc(100vh - 248px);
@@ -2028,8 +2290,9 @@ interface RackMergeDialog {
       position: sticky;
       top: 0;
       z-index: 4;
-      background: #f2f6fb;
+      background: #f8fbff;
       border-bottom: 1px solid #d9e2ef;
+      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.04);
     }
 
     .room-header,
@@ -2047,7 +2310,7 @@ interface RackMergeDialog {
       min-height: 46px;
       padding: 0 12px;
       color: #44536a;
-      background: #f2f6fb;
+      background: #f8fbff;
       font-weight: 900;
     }
 
@@ -2059,7 +2322,7 @@ interface RackMergeDialog {
       border-right: 1px solid #d9e2ef;
       padding: 7px 8px;
       color: #344054;
-      background: #f2f6fb;
+      background: #f8fbff;
       cursor: pointer;
       text-align: left;
     }
@@ -2067,6 +2330,7 @@ interface RackMergeDialog {
     .date-header.today {
       color: #124467;
       background: #e6f2fb;
+      box-shadow: inset 0 -3px 0 #1e5b8f;
     }
 
     .date-header span {
@@ -2074,13 +2338,25 @@ interface RackMergeDialog {
       font-size: 0.78rem;
     }
 
+    .date-header em {
+      justify-self: start;
+      border-radius: 999px;
+      padding: 1px 6px;
+      color: #ffffff;
+      background: #1e5b8f;
+      font-size: 0.62rem;
+      font-style: normal;
+      font-weight: 900;
+      text-transform: uppercase;
+    }
+
     .rack-row {
-      min-height: 96px;
+      min-height: var(--rack-row-height);
       border-bottom: 1px solid #e5edf6;
     }
 
     .rack-row.group-row {
-      min-height: 96px;
+      min-height: var(--rack-row-height);
       background: #edf2f8;
     }
 
@@ -2090,17 +2366,35 @@ interface RackMergeDialog {
       z-index: 3;
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      justify-content: flex-start;
+      gap: 10px;
       grid-column: 1 / -1;
-      min-height: 96px;
+      min-height: var(--rack-row-height);
+      width: 100%;
+      border: 0;
       padding: 0 16px;
       color: #1f2a3a;
-      background: #edf2f8;
+      background: #eaf1f8;
       border-right: 1px solid #d9e2ef;
+      cursor: pointer;
       font-weight: 800;
+      text-align: left;
+    }
+
+    .rack-group-label i {
+      display: inline-grid;
+      place-items: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      color: #1e5b8f;
+      background: #ffffff;
+      font-style: normal;
+      font-weight: 900;
     }
 
     .rack-group-label span {
+      margin-left: auto;
       color: #64748b;
       font-size: 0.82rem;
     }
@@ -2108,25 +2402,80 @@ interface RackMergeDialog {
     .room-cell {
       display: grid;
       align-content: center;
-      gap: 2px;
-      min-height: 96px;
+      gap: 4px;
+      min-height: var(--rack-row-height);
       border-top: 0;
       border-bottom: 0;
       border-left: 0;
-      padding: 7px 12px;
+      padding: 8px 12px;
       cursor: pointer;
       text-align: left;
     }
 
-    .room-cell strong {
-      font-size: 1rem;
+    .room-cell-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 0;
     }
 
-    .room-cell span,
-    .room-cell small {
+    .room-cell-head strong {
+      color: #0f2744;
+      font-size: 1.02rem;
+    }
+
+    .room-cell-head i {
+      width: 10px;
+      height: 10px;
+      flex: 0 0 auto;
+      border-radius: 999px;
+      box-shadow: 0 0 0 3px rgba(148, 163, 184, 0.16);
+    }
+
+    .room-availability-ready {
+      background: #12b76a;
+    }
+
+    .room-availability-attention {
+      background: #f59e0b;
+    }
+
+    .room-availability-occupied {
+      background: #64748b;
+    }
+
+    .room-availability-blocked {
+      background: #ef4444;
+    }
+
+    .room-type-line {
       color: #66758a;
       font-size: 0.76rem;
       font-weight: 700;
+    }
+
+    .room-status-stack {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .room-status-stack em {
+      max-width: 72px;
+      overflow: hidden;
+      border: 1px solid #dbe5f0;
+      border-radius: 999px;
+      padding: 1px 6px;
+      color: #475569;
+      background: #f8fafc;
+      font-size: 0.63rem;
+      font-style: normal;
+      font-weight: 900;
+      line-height: 1.35;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     .rack-grid {
@@ -2134,12 +2483,12 @@ interface RackMergeDialog {
       display: grid;
       grid-column: 2 / -1;
       grid-template-columns: repeat(var(--days), minmax(106px, 1fr));
-      min-height: 96px;
+      min-height: var(--rack-row-height);
     }
 
     .rack-day-cell {
       grid-row: 1;
-      min-height: 96px;
+      min-height: var(--rack-row-height);
       border: 0;
       border-right: 1px solid #eef2f7;
       background: #ffffff;
@@ -2147,7 +2496,8 @@ interface RackMergeDialog {
     }
 
     .rack-day-cell.today {
-      background: #f3f9fd;
+      background: #f0f8ff;
+      box-shadow: inset 1px 0 0 rgba(30, 91, 143, 0.32);
     }
 
     .booking-bar,
@@ -2157,8 +2507,8 @@ interface RackMergeDialog {
       grid-row: 1;
       align-self: center;
       display: grid;
-      gap: 1px;
-      min-height: 56px;
+      gap: 2px;
+      min-height: var(--rack-booking-bar-height);
       margin: calc(var(--lane, 0) * 8px) 8px;
       border: 1px solid rgba(23, 32, 51, 0.08);
       border-top: 0;
@@ -2167,7 +2517,7 @@ interface RackMergeDialog {
       padding: 9px 10px 8px 16px;
       color: #172033;
       background: #d9f0f7;
-      box-shadow: 0 5px 12px rgba(15, 23, 42, 0.1);
+      box-shadow: 0 8px 18px rgba(15, 23, 42, 0.12);
       cursor: pointer;
       overflow: hidden;
       text-align: left;
@@ -2194,9 +2544,31 @@ interface RackMergeDialog {
       font-size: 0.74rem;
     }
 
-    .booking-bar span,
+    .bar-primary-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .bar-night-count {
+      flex: 0 0 auto;
+      border-radius: 999px;
+      padding: 1px 6px;
+      color: currentColor;
+      background: rgba(255, 255, 255, 0.58);
+      font-size: 0.62rem;
+      font-style: normal;
+      font-weight: 900;
+      line-height: 1.35;
+    }
+
+    .booking-bar > span:not(.bar-primary-row),
     .booking-bar small,
-    .block-bar span {
+    .booking-bar > em:not(.bar-night-count),
+    .block-bar > span:not(.bar-primary-row),
+    .block-bar small {
       overflow: hidden;
       color: currentColor;
       font-size: 0.68rem;
@@ -2204,6 +2576,37 @@ interface RackMergeDialog {
       opacity: 0.8;
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+
+    .booking-bar > em:not(.bar-night-count),
+    .block-bar small {
+      font-style: normal;
+      opacity: 0.72;
+    }
+
+    .room-status-stack em.status-clean,
+    .room-status-stack em.status-inspected,
+    .room-status-stack em.status-none {
+      border-color: #b7e0c9;
+      color: #146c43;
+      background: #edfdf4;
+    }
+
+    .room-status-stack em.status-dirty,
+    .room-status-stack em.status-in-cleaning {
+      border-color: #f8d99a;
+      color: #92400e;
+      background: #fff7df;
+    }
+
+    .room-status-stack em.status-out-of-service,
+    .room-status-stack em.status-out-of-order,
+    .room-status-stack em.status-maintenance,
+    .room-status-stack em.status-under-maintenance,
+    .room-status-stack em.status-blocked {
+      border-color: #fecaca;
+      color: #991b1b;
+      background: #fff1f2;
     }
 
     .block-bar {
@@ -2493,6 +2896,9 @@ export class BookingPlannerPageComponent implements OnInit {
   selectedPaymentSummary: PaymentSummary | null = null;
   paymentReceipt: PaymentReceipt | null = null;
   fullView = false;
+  compactPlannerChrome = true;
+  rackDensity: RackDensity = 'compact';
+  private readonly collapsedRackGroups = new Set<string>();
   loading = false;
   loadingLookups = false;
   workflowBusy = false;
@@ -2635,6 +3041,19 @@ export class BookingPlannerPageComponent implements OnInit {
     return `${roomColumnWidth + this.visibleDates.length * dateColumnWidth}px`;
   }
 
+  rackRowHeight(): number {
+    return this.rackDensity === 'compact' ? 76 : 96;
+  }
+
+  setRackDensity(density: RackDensity): void {
+    this.rackDensity = density;
+    this.rebuildRackRows();
+  }
+
+  setCompactChrome(compact: boolean): void {
+    this.compactPlannerChrome = compact;
+  }
+
   monthTitle(): string {
     const date = this.parseDateInput(this.selectedDate);
     return new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' }).format(date);
@@ -2700,6 +3119,77 @@ export class BookingPlannerPageComponent implements OnInit {
     if (room.housekeepingStatus === 'Dirty') return this.t('frontOffice.bookingPlanner.sendCleaning', 'Send Cleaning');
     if (occupancy === 'Vacant' && room.canAssign) return this.t('frontOffice.common.assign', 'Assign');
     return this.t('common.view', 'View');
+  }
+
+  bookingBarTitle(booking: BookingPlannerBooking): string {
+    return [
+      booking.guestName || booking.bookingNumber,
+      booking.bookingNumber,
+      this.formatDateRange(booking.checkInDate, booking.checkoutDate),
+      booking.roomNumber ? `Room ${booking.roomNumber}` : booking.roomTypeName,
+      `${this.label(booking.bookingStatus)} | ${this.label(booking.paymentStatus)}`,
+    ].filter(Boolean).join('\n');
+  }
+
+  bookingNightLabel(booking: BookingPlannerBooking): string {
+    const nights = Math.max(1, this.daysBetween(booking.checkInDate, booking.checkoutDate));
+    return `${nights}N`;
+  }
+
+  blockBarTitle(block: BookingPlannerBlock): string {
+    return [
+      this.label(block.blockType),
+      this.formatDateRange(block.fromDate, block.toDate),
+      block.reason || this.label(block.blockStatus),
+      block.description || '',
+    ].filter(Boolean).join('\n');
+  }
+
+  blockNightLabel(block: BookingPlannerBlock): string {
+    const nights = Math.max(1, this.daysBetween(block.fromDate, block.toDate));
+    return `${nights}N`;
+  }
+
+  roomAvailabilityClass(room: BookingPlannerRoom): string {
+    const operationalStatus = this.normalizedStatusKey(room.operationalStatus);
+    const occupancyStatus = this.normalizedStatusKey(room.occupancyStatus);
+    const housekeepingStatus = this.normalizedStatusKey(room.housekeepingStatus);
+    const maintenanceStatus = this.normalizedStatusKey(room.maintenanceStatus);
+
+    if (!room.isAvailableForBooking || !room.canAssign || operationalStatus !== 'active') {
+      return 'room-availability-blocked';
+    }
+
+    if (occupancyStatus === 'occupied') {
+      return 'room-availability-occupied';
+    }
+
+    if (['dirty', 'in-cleaning'].includes(housekeepingStatus) || maintenanceStatus !== 'none') {
+      return 'room-availability-attention';
+    }
+
+    return 'room-availability-ready';
+  }
+
+  roomAvailabilityLabel(room: BookingPlannerRoom): string {
+    const operationalStatus = this.normalizedStatusKey(room.operationalStatus);
+    const occupancyStatus = this.normalizedStatusKey(room.occupancyStatus);
+    const housekeepingStatus = this.normalizedStatusKey(room.housekeepingStatus);
+    const maintenanceStatus = this.normalizedStatusKey(room.maintenanceStatus);
+
+    if (!room.isAvailableForBooking || !room.canAssign || operationalStatus !== 'active') {
+      return this.t('frontOffice.bookingPlanner.roomNotAssignable', 'Not assignable');
+    }
+
+    if (occupancyStatus === 'occupied') {
+      return this.t('frontOffice.bookingPlanner.roomOccupied', 'Occupied');
+    }
+
+    if (['dirty', 'in-cleaning'].includes(housekeepingStatus) || maintenanceStatus !== 'none') {
+      return this.t('frontOffice.bookingPlanner.roomNeedsAttention', 'Needs attention');
+    }
+
+    return this.t('frontOffice.bookingPlanner.roomReady', 'Ready to assign');
   }
 
   bookingsForRoom(roomId: string): BookingPlannerBooking[] {
@@ -2804,6 +3294,31 @@ export class BookingPlannerPageComponent implements OnInit {
     return row.key;
   }
 
+  toggleRackGroup(groupKey: string): void {
+    if (this.collapsedRackGroups.has(groupKey)) {
+      this.collapsedRackGroups.delete(groupKey);
+    } else {
+      this.collapsedRackGroups.add(groupKey);
+    }
+
+    this.rebuildRackRows();
+  }
+
+  expandAllRackGroups(): void {
+    this.collapsedRackGroups.clear();
+    this.rebuildRackRows();
+  }
+
+  collapseAllRackGroups(): void {
+    for (const row of this.rackRows) {
+      if (row.kind === 'group') {
+        this.collapsedRackGroups.add(row.groupKey);
+      }
+    }
+
+    this.rebuildRackRows();
+  }
+
   rebuildRackRows(): void {
     const rows: RackRow[] = [];
     const groupedRooms = new Map<string, BookingPlannerRoom[]>();
@@ -2817,12 +3332,27 @@ export class BookingPlannerPageComponent implements OnInit {
 
     for (const [groupKey, rooms] of groupedRooms) {
       const [floorName, roomTypeName] = groupKey.split('|');
+      const bookingCount = rooms.reduce((total, room) => total + this.bookingsForRoom(room.roomId).length, 0);
+      const blockCount = rooms.reduce((total, room) => total + this.blocksForRoom(room.roomId).length, 0);
+      const metaParts = [
+        `${rooms.length} ${this.t('frontOffice.common.roomsLower', 'rooms')}`,
+        bookingCount ? `${bookingCount} ${this.t('frontOffice.common.bookings', 'bookings')}` : '',
+        blockCount ? `${blockCount} ${this.t('frontOffice.common.blocked', 'blocked')}` : '',
+      ].filter(Boolean);
+      const collapsed = this.collapsedRackGroups.has(groupKey);
+
       rows.push({
         kind: 'group',
         key: `group:${groupKey}`,
+        groupKey,
         label: `${floorName} / ${roomTypeName}`,
-        meta: `${rooms.length} ${this.t('frontOffice.common.roomsLower', 'rooms')}`,
+        meta: metaParts.join(' | '),
+        collapsed,
       });
+
+      if (collapsed) {
+        continue;
+      }
 
       for (const room of rooms) {
         rows.push({
@@ -2938,14 +3468,14 @@ export class BookingPlannerPageComponent implements OnInit {
     this.checkQuickActionAvailability();
   }
 
-  openQuickActionFromDate(date: string): void {
+  openQuickActionFromDate(date: string, type: RackQuickActionType = 'reservation'): void {
     this.closeContextMenu();
     this.selectedBooking = null;
     this.selectedRoom = null;
     this.selectedDateSummary = null;
 
     this.quickAction = {
-      type: 'reservation',
+      type,
       room: null,
       checkInDate: date,
       checkoutDate: this.addDays(date, 1),
@@ -3097,6 +3627,60 @@ export class BookingPlannerPageComponent implements OnInit {
     this.openQuickActionFromDate(date);
   }
 
+  openToolbarReservation(): void {
+    this.openQuickActionFromDate(this.selectedDate, 'reservation');
+  }
+
+  openToolbarWalkIn(): void {
+    this.openQuickActionFromDate(this.selectedDate, 'walk-in');
+  }
+
+  toolbarRoom(): BookingPlannerRoom | null {
+    if (!this.selectedRoom) {
+      return null;
+    }
+
+    return this.response.rooms.find(room => room.roomId === this.selectedRoom?.roomId) ?? null;
+  }
+
+  toolbarRoomRequiredTitle(): string {
+    return this.t('frontOffice.bookingPlanner.selectRoomFirst', 'Select a room first.');
+  }
+
+  toolbarBlockRoomTitle(): string {
+    const room = this.toolbarRoom();
+    return room
+      ? this.t('frontOffice.bookingPlanner.blockSelectedRoom', `Block room ${room.roomNumber}.`)
+      : this.toolbarRoomRequiredTitle();
+  }
+
+  toolbarMaintenanceTitle(): string {
+    const room = this.toolbarRoom();
+    return room
+      ? this.t('frontOffice.bookingPlanner.maintenanceSelectedRoom', `Create maintenance request for room ${room.roomNumber}.`)
+      : this.toolbarRoomRequiredTitle();
+  }
+
+  openToolbarBlockRoom(): void {
+    const room = this.toolbarRoom();
+    if (!room) {
+      this.errorMessage = this.t('frontOffice.bookingPlanner.selectRoomFirst', 'Select a room before using this action.');
+      return;
+    }
+
+    this.openDirectBlockRoom(room, this.selectedDate);
+  }
+
+  openToolbarMaintenance(): void {
+    const room = this.toolbarRoom();
+    if (!room) {
+      this.errorMessage = this.t('frontOffice.bookingPlanner.selectRoomFirst', 'Select a room before using this action.');
+      return;
+    }
+
+    this.openDirectMaintenanceRequest(room, this.selectedDate);
+  }
+
   quickActionTitle(): string {
     if (!this.quickAction) {
       return '';
@@ -3186,14 +3770,7 @@ export class BookingPlannerPageComponent implements OnInit {
     action.totalAmount = null;
     this.workflowBusy = true;
 
-    if (action.type === 'walk-in') {
-      if (!action.room) {
-        action.status = 'Error';
-        action.message = 'Select a room for walk-in booking.';
-        this.workflowBusy = false;
-        return;
-      }
-
+    if (action.type === 'walk-in' && action.room) {
       const rackRoom = action.room;
       this.walkInService.checkAvailability({
         hotelId: this.hotelId,
@@ -3252,7 +3829,9 @@ export class BookingPlannerPageComponent implements OnInit {
           action.status = selected ? 'Available' : 'Unavailable';
           action.message = selected
             ? action.room
-              ? 'Room type is available for this reservation.'
+              ? action.type === 'walk-in'
+                ? 'Room type is available for this walk-in.'
+                : 'Room type is available for this reservation.'
               : `${selected.roomTypeName} is available for this date.`
             : 'No availability found for the selected stay.';
         },
@@ -4662,6 +5241,10 @@ export class BookingPlannerPageComponent implements OnInit {
       .replace(/[\s_]+/g, '-')
       .toLowerCase();
     return `status-${normalized}`;
+  }
+
+  private normalizedStatusKey(value: string | null | undefined): string {
+    return this.statusClass(value).replace(/^status-/, '');
   }
 
   money(value: number | null | undefined): string {

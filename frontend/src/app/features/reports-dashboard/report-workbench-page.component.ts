@@ -10,11 +10,12 @@ import { RateInventoryService } from '../../core/services/rate-inventory.service
 import { ReportsDashboardService } from '../../core/services/reports-dashboard.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { TranslatePipe } from '../../shared/pipes/translate.pipe';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
 @Component({
   selector: 'app-report-workbench-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslatePipe],
+  imports: [CommonModule, FormsModule, TranslatePipe, AmenityPagerComponent],
   template: `
     <section class="rw-page">
       <header class="rw-heading">
@@ -127,25 +128,30 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
             <h2>{{ reportCategoryText || ('reports.common.report' | t) }}</h2>
             <span>{{ reportNameText || ('reports.common.reportResults' | t) }}</span>
           </section>
-          <section class="rw-page-size">
-            <span>{{ 'reports.pagination.pageSize' | t }}</span>
-            <select [(ngModel)]="pageSize" (ngModelChange)="pageSizeChanged($event)">
-              <option [ngValue]="25">25</option>
-              <option [ngValue]="50">50</option>
-              <option [ngValue]="100">100</option>
-            </select>
-          </section>
         </header>
 
-        <section class="rw-table-wrap">
-          <table>
+        <section class="rw-table-wrap app-list-table-wrap">
+          <table class="app-list-table report-workbench-grid">
             <thead>
               <tr>
                 @for (column of columns; track column.key) {
-                  <th [class.right]="column.align === 'right'">
-                    <button type="button" (click)="sort(column.key)">
+                  <th
+                    class="report-sort-header"
+                    [class.right]="column.align === 'right'"
+                    [class.amenity-dom-sortable]="true"
+                    [class.amenity-dom-sort-asc]="sortBy === column.key && sortDirection === 'asc'"
+                    [class.amenity-dom-sort-desc]="sortBy === column.key && sortDirection === 'desc'"
+                    [attr.aria-sort]="ariaSort(column.key)"
+                  >
+                    <button
+                      class="amenity-sort-button"
+                      type="button"
+                      [class.is-active]="sortBy === column.key"
+                      [class.asc]="sortBy === column.key && sortDirection === 'asc'"
+                      [class.desc]="sortBy === column.key && sortDirection === 'desc'"
+                      (click)="sort(column.key)"
+                    >
                       {{ columnLabel(column) }}
-                      @if (sortBy === column.key) { <span>{{ sortDirection === 'desc' ? ('reports.sort.desc' | t) : ('reports.sort.asc' | t) }}</span> }
                     </button>
                   </th>
                 }
@@ -165,17 +171,21 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
           </table>
         </section>
 
-        <footer class="rw-pager">
-          <button type="button" (click)="previous()" [disabled]="pageNumber <= 1 || loading">{{ 'reports.pagination.previous' | t }}</button>
-          <span>{{ t('reports.pagination.pageOf', 'Page {page} of {total}', { page: pageNumber, total: totalPages }) }}</span>
-          <button type="button" (click)="next()" [disabled]="pageNumber >= totalPages || loading">{{ 'reports.pagination.next' | t }}</button>
-        </footer>
+        <app-amenity-pager
+          [length]="totalCount"
+          [pageIndex]="pageNumber - 1"
+          [pageSize]="pageSize"
+          [pageSizeOptions]="[25, 50, 100]"
+          [enableExport]="false"
+          [enableDomSorting]="false"
+          (page)="changePage($event)"
+        />
       </section>
     </section>
   `,
   styles: [`
     :host { display: table-cell; width: auto; height: calc(100vh - 60px); min-width: 0; min-height: 0; vertical-align: top; background: #f3f7fb; }
-    .rw-page { display: grid; align-content: start; gap: 12px; width: 100%; height: calc(100vh - 60px); min-width: 0; min-height: 0; box-sizing: border-box; padding: clamp(10px, 1.4vw, 18px); padding-bottom: clamp(110px, 12vh, 150px); overflow-x: auto; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #91a5b9 #e6edf4; scrollbar-gutter: stable both-edges; scrollbar-width: thin; background: #f3f7fb; color: #14263b; font-family: Raleway, Arial, sans-serif; }
+    .rw-page { display: grid; align-content: start; gap: 12px; width: 100%; height: calc(100vh - 60px); min-width: 0; min-height: 0; box-sizing: border-box; padding: clamp(10px, 1.4vw, 18px); padding-bottom: clamp(110px, 12vh, 150px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #91a5b9 #e6edf4; scrollbar-gutter: stable both-edges; scrollbar-width: thin; background: #f3f7fb; color: #14263b; font-family: Raleway, Arial, sans-serif; }
     .rw-page > * { min-width: 0; }
     .rw-page::-webkit-scrollbar { width: 11px; height: 11px; }
     .rw-page::-webkit-scrollbar-track { background: #e6edf4; }
@@ -209,23 +219,33 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
     .rw-summary article.balance { border-top-color: #d97706; }
     .rw-summary span { color: #5e7188; font-size: 11px; font-weight: 900; }
     .rw-summary strong { color: #09233f; font-size: clamp(18px, 1.5vw, 24px); line-height: 1; }
-    .rw-report { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; border: 1px solid #c8d6e5; background: #fff; box-shadow: 0 1px 2px rgba(18, 38, 63, .03); }
+    .rw-report { display: block; min-width: 0; min-height: 0; border: 1px solid #c8d6e5; background: #fff; box-shadow: 0 1px 2px rgba(18, 38, 63, .03); }
     .rw-report > header { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 12px 13px; border-bottom: 1px solid #d9e2ec; background: #fbfdff; }
     .rw-report h2 { margin: 0; color: #173755; font-size: 15px; font-weight: 900; }
     .rw-report header span { color: #65778a; font-size: 12px; font-weight: 800; }
     .rw-page-size { display: flex; gap: 8px; align-items: center; }
     .rw-page-size select { width: 92px; height: 34px; }
-    .rw-table-wrap { width: 100%; max-width: 100%; max-height: min(60vh, 640px); overflow: auto; -webkit-overflow-scrolling: touch; scrollbar-color: #91a5b9 #e6edf4; scrollbar-width: thin; background: #fff; }
+    .rw-table-wrap { width: 100%; max-width: 100%; max-height: none; overflow-x: auto; overflow-y: visible; -webkit-overflow-scrolling: touch; scrollbar-color: #91a5b9 #e6edf4; scrollbar-width: thin; background: var(--atithi-list-table-row-background-color, #fff); }
     .rw-table-wrap::-webkit-scrollbar { width: 10px; height: 10px; }
     .rw-table-wrap::-webkit-scrollbar-track { background: #e6edf4; }
     .rw-table-wrap::-webkit-scrollbar-thumb { border: 2px solid #e6edf4; border-radius: 999px; background: #91a5b9; }
-    table { width: 100%; min-width: max(1120px, 100%); border-collapse: collapse; }
-    th, td { padding: 10px 9px; border-bottom: 1px solid #e3eaf2; text-align: left; vertical-align: middle; }
-    th { position: sticky; top: 0; z-index: 1; background: #eef4f8; color: #334b65; font-size: 11px; font-weight: 900; }
-    th button { width: 100%; min-height: 24px; border: 0; background: transparent; padding: 0; color: inherit; text-align: inherit; }
-    th button span { margin-left: 5px; color: #0b6770; font-size: 10px; }
-    td { color: #1f3854; font-size: 12px; font-weight: 800; }
-    tbody tr:hover { background: #f8fbfd; }
+    .report-workbench-grid { min-width: 100%; }
+    .report-workbench-grid th,
+    .report-workbench-grid td { text-align: left; }
+    .report-workbench-grid .report-sort-header .amenity-sort-button {
+      min-height: 44px;
+      border: 0;
+      background: transparent;
+      padding: 0;
+      color: inherit;
+      text-align: inherit;
+    }
+    .report-workbench-grid .report-sort-header .amenity-sort-button:not(:disabled):hover {
+      border-color: transparent;
+      background: transparent;
+    }
+    .report-workbench-grid .report-sort-header.amenity-dom-sortable::after { display: none; }
+    .report-workbench-grid .right .amenity-sort-button { text-align: right; }
     .money-cell { font-variant-numeric: tabular-nums; }
     .right { text-align: right; }
     .rw-empty { padding: 26px; color: #65778a; text-align: center; font-weight: 900; }
@@ -271,12 +291,13 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
       .rw-summary article { min-height: 72px; }
     }
     @media print {
-      .rw-toolbar, .rw-heading-actions, .rw-pager, th button span { display: none; }
+      .rw-toolbar, .rw-heading-actions, app-amenity-pager { display: none; }
       .rw-page { background: #fff; padding: 0; }
       .rw-heading, .rw-summary article, .rw-report { border-color: #999; }
       .rw-meta span { border: 0; padding: 0; }
-      table { min-width: 0; font-size: 10px; }
-      th, td { padding: 5px; }
+      .report-workbench-grid { min-width: 0; font-size: 10px; }
+      .report-workbench-grid th,
+      .report-workbench-grid td { padding: 5px; }
     }
   `],
 })
@@ -332,7 +353,13 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
   }
 
   get rows(): ReportRow[] {
-    return this.report?.rows ?? [];
+    const rows = this.report?.rows ?? [];
+    if (rows.length <= this.pageSize) {
+      return rows;
+    }
+
+    const start = (Math.max(1, this.pageNumber) - 1) * this.pageSize;
+    return rows.slice(start, start + this.pageSize);
   }
 
   get totalCount() {
@@ -380,14 +407,16 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
 
   viewReport() {
     if (!this.reportCode) return;
+    const requestedPageNumber = this.pageNumber;
+    const requestedPageSize = this.pageSize;
     this.loading = true;
     this.errorMessage = '';
     this.exportMessage = '';
     this.api.report(this.reportCode, this.query()).subscribe({
       next: report => {
         this.report = report;
-        this.pageNumber = report.pageNumber || this.pageNumber;
-        this.pageSize = report.pageSize || this.pageSize;
+        this.pageNumber = requestedPageNumber;
+        this.pageSize = requestedPageSize;
         this.loading = false;
       },
       error: error => {
@@ -422,6 +451,11 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
     this.viewReport();
   }
 
+  ariaSort(columnKey: string) {
+    if (this.sortBy !== columnKey) return 'none';
+    return this.sortDirection === 'desc' ? 'descending' : 'ascending';
+  }
+
   previous() {
     if (this.pageNumber <= 1) return;
     this.pageNumber -= 1;
@@ -431,6 +465,12 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
   next() {
     if (this.pageNumber >= this.totalPages) return;
     this.pageNumber += 1;
+    this.viewReport();
+  }
+
+  changePage(event: AmenityPageEvent) {
+    this.pageNumber = event.pageIndex + 1;
+    this.pageSize = event.pageSize;
     this.viewReport();
   }
 

@@ -14,11 +14,12 @@ import { HotelPropertyService } from '../../core/services/hotel-property.service
 import { HousekeepingMaintenanceService } from '../../core/services/housekeeping-maintenance.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { TranslatePipe } from '../../shared/pipes/translate.pipe';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
 @Component({
   selector: 'app-housekeeping-dashboard-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe],
+  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe, AmenityPagerComponent],
   template: `
     <section class="hm-page">
       <header class="hm-heading">
@@ -82,7 +83,7 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
             @for (status of maintenanceStatuses; track status) { <option [value]="status">{{ statusTranslationKey('maintenance', status) | t }}</option> }
           </select>
         </label>
-        <button class="hm-primary" type="button" (click)="load()" [disabled]="!hotelId || loading">
+        <button class="hm-primary" type="button" (click)="applyFilters()" [disabled]="!hotelId || loading">
           {{ loading ? ('common.refreshing' | t) : ('common.refresh' | t) }}
         </button>
       </section>
@@ -122,7 +123,7 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
               </tr>
             </thead>
             <tbody>
-              @for (row of rows; track row.roomId) {
+              @for (row of pagedRows; track row.roomId) {
                 <tr>
                   <td><strong class="hm-room-number">{{ row.roomNumber }}</strong></td>
                   <td>{{ row.roomTypeName }}</td>
@@ -148,7 +149,7 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
         </section>
 
         <section class="hm-room-cards">
-          @for (row of rows; track row.roomId) {
+          @for (row of pagedRows; track row.roomId) {
             <article class="hm-room-card">
               <header>
                 <section>
@@ -173,6 +174,16 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
             <section class="hm-empty">{{ loading ? ('housekeeping.loadingRooms' | t) : ('roomMaster.noRoomsFound' | t) }}</section>
           }
         </section>
+
+        <app-amenity-pager
+          [length]="rows.length"
+          [pageIndex]="pageIndex"
+          [pageSize]="pageSize"
+          [pageSizeOptions]="[20, 50, 100]"
+          [enableExport]="false"
+          [enableDomSorting]="false"
+          (page)="changePage($event)"
+        />
       </section>
     </section>
   `,
@@ -278,6 +289,8 @@ export class HousekeepingDashboardPageComponent implements OnInit {
   errorMessage = '';
   summary: Partial<HousekeepingDashboardSummary> = {};
   rows: HousekeepingDashboardRoom[] = [];
+  page = 1;
+  pageSize = 20;
 
   get selectedHotelName() {
     return this.hotels.find(hotel => hotel.hotelId === this.hotelId)?.hotelName ?? this.t('master.selectHotel', 'Select Hotel');
@@ -308,13 +321,32 @@ export class HousekeepingDashboardPageComponent implements OnInit {
     ];
   }
 
+  get pageCount() {
+    return Math.max(1, Math.ceil(this.rows.length / this.pageSize));
+  }
+
+  get pageIndex() {
+    return Math.min(this.page, this.pageCount) - 1;
+  }
+
+  get pagedRows() {
+    const start = this.pageIndex * this.pageSize;
+    return this.rows.slice(start, start + this.pageSize);
+  }
+
   ngOnInit() {
     this.loadHotels();
   }
 
   changeHotel(hotelId: string) {
     this.hotelId = hotelId;
+    this.resetPagination();
     if (hotelId) this.load();
+  }
+
+  applyFilters() {
+    this.resetPagination();
+    this.load();
   }
 
   private loadHotels() {
@@ -369,6 +401,11 @@ export class HousekeepingDashboardPageComponent implements OnInit {
     this.service.inspectTask(row.currentTaskId).subscribe(() => this.load());
   }
 
+  changePage(event: AmenityPageEvent) {
+    this.page = event.pageIndex + 1;
+    this.pageSize = event.pageSize;
+  }
+
   statusClass(category: string, status: string) {
     return `${category} ${status.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
   }
@@ -383,5 +420,9 @@ export class HousekeepingDashboardPageComponent implements OnInit {
 
   private t(key: string, fallback: string, params?: Record<string, string | number>) {
     return this.translations.translateOrDefault(key, fallback, params);
+  }
+
+  private resetPagination() {
+    this.page = 1;
   }
 }

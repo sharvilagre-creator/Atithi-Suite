@@ -10,11 +10,12 @@ import { RateInventoryService } from '../../core/services/rate-inventory.service
 import { RoomMoveService } from '../../core/services/room-move.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
 @Component({
   selector: 'app-room-move-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent],
   template: `
     <section class="ops-page">
       <header class="ops-header">
@@ -59,7 +60,7 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
           <div class="guest-filters">
             <label>
               <span>{{ t('master.hotel', 'Hotel') }}</span>
-              <select [(ngModel)]="hotelId" name="hotelId" (ngModelChange)="loadInHouseGuests()">
+              <select [(ngModel)]="hotelId" name="hotelId" (ngModelChange)="filterInHouseGuests()">
                 <option value="">{{ t('master.selectHotel', 'Select hotel') }}</option>
                 @for (hotel of hotels; track hotel.id) {
                   <option [value]="hotel.id">{{ hotel.name }}</option>
@@ -68,7 +69,7 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
             </label>
             <label>
               <span>{{ t('frontOffice.common.date', 'Date') }}</span>
-              <input type="date" [(ngModel)]="inHouseDate" name="inHouseDate" (ngModelChange)="loadInHouseGuests()" />
+              <input type="date" [(ngModel)]="inHouseDate" name="inHouseDate" (ngModelChange)="filterInHouseGuests()" />
             </label>
             <label>
               <span>{{ t('frontOffice.roomMove.guestSearch', 'Guest search') }}</span>
@@ -77,10 +78,10 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
                 [(ngModel)]="guestSearch"
                 name="guestSearch"
                 [placeholder]="t('frontOffice.common.searchBookingGuestMobile', 'Booking, guest, mobile')"
-                (keyup.enter)="loadInHouseGuests()"
+                (keyup.enter)="filterInHouseGuests()"
               />
             </label>
-            <button type="button" class="primary-btn" (click)="loadInHouseGuests()" [disabled]="guestLoading || !hotelId">{{ t('common.search', 'Search') }}</button>
+            <button type="button" class="primary-btn" (click)="filterInHouseGuests()" [disabled]="guestLoading || !hotelId">{{ t('common.search', 'Search') }}</button>
           </div>
 
           @if (guestLoading) {
@@ -121,6 +122,15 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
                 </tbody>
               </table>
             </div>
+            <app-amenity-pager
+              [length]="inHouseTotalCount"
+              [pageIndex]="inHousePage - 1"
+              [pageSize]="inHousePageSize"
+              [pageSizeOptions]="[20, 50, 100]"
+              [enableExport]="false"
+              [enableDomSorting]="false"
+              (page)="changeInHousePage($event)"
+            />
           }
         </section>
       }
@@ -238,10 +248,13 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
     .alert.error { border: 1px solid #d9534f; color: #8a1f1b; background: #fff4f3; }
     .alert.success { border: 1px solid #3c8c5a; color: #155c32; background: #effaf3; }
     .change-booking-btn { justify-self: start; }
-    .guest-table-wrap { overflow: auto; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { padding: .65rem; border-top: 1px solid #edf0f5; text-align: left; }
-    th { background: #f7f9fc; color: #5b6475; }
+    .guest-table-wrap { overflow: auto; border: 1px solid var(--atithi-list-table-border-color, #b9cfdf); border-top: 2px solid var(--atithi-list-table-accent-color, #0b6fa4); background: var(--atithi-list-table-row-background-color, #fff); }
+    table { width: 100%; border-collapse: collapse; background: var(--atithi-list-table-row-background-color, #fff); color: var(--atithi-list-table-cell-text-color, #0f172a); }
+    th, td { padding: .65rem; text-align: left; }
+    th { border-bottom: 1px solid var(--atithi-list-table-border-color, #b9cfdf); background: var(--atithi-list-table-header-background-color, #edf5fb); color: var(--atithi-list-table-header-text-color, #0b3d63); }
+    td { border-bottom: 1px solid var(--atithi-list-table-cell-border-color, #dfeaf3); color: var(--atithi-list-table-cell-text-color, #0f172a); }
+    tbody tr:nth-child(even) { background: var(--atithi-list-table-row-alt-background-color, #f8fbfe); }
+    tbody tr:hover { background: var(--atithi-list-table-row-hover-background-color, #edf7fc); }
     td span { display: block; margin-top: .2rem; color: #5b6475; font-size: .82rem; }
     @media (max-width: 860px) { .move-grid { grid-template-columns: 1fr; } }
   `],
@@ -257,6 +270,8 @@ export class RoomMovePageComponent implements OnInit {
   hotels: RateInventoryLookup[] = [];
   inHouseGuests: InHouseGuest[] = [];
   inHouseTotalCount = 0;
+  inHousePage = 1;
+  inHousePageSize = 20;
   hotelId = '';
   inHouseDate = new Date().toISOString().slice(0, 10);
   guestSearch = '';
@@ -311,8 +326,8 @@ export class RoomMovePageComponent implements OnInit {
     this.checkInService.inHouseGuests(this.hotelId, {
       date: this.inHouseDate,
       search: this.guestSearch || null,
-      pageNumber: 1,
-      pageSize: 50,
+      pageNumber: this.inHousePage,
+      pageSize: this.inHousePageSize,
     }).subscribe({
       next: response => {
         this.inHouseGuests = response.items;
@@ -324,6 +339,17 @@ export class RoomMovePageComponent implements OnInit {
         this.guestLoading = false;
       },
     });
+  }
+
+  filterInHouseGuests() {
+    this.inHousePage = 1;
+    this.loadInHouseGuests();
+  }
+
+  changeInHousePage(event: AmenityPageEvent) {
+    this.inHousePage = event.pageIndex + 1;
+    this.inHousePageSize = event.pageSize;
+    this.loadInHouseGuests();
   }
 
   selectGuest(guest: InHouseGuest) {

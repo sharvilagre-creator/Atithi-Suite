@@ -8,11 +8,12 @@ import { CheckInService } from '../../core/services/check-in.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
 @Component({
   selector: 'app-in-house-guests-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent],
   template: `
     <section class="ops-page">
       <header class="ops-header">
@@ -29,7 +30,7 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
       <section class="ops-filters" [attr.aria-label]="t('frontOffice.inHouse.filters', 'In-house guest filters')">
         <label>
           <span>{{ t('master.hotel', 'Hotel') }}</span>
-          <select [(ngModel)]="hotelId" name="hotelId" (ngModelChange)="loadGuests()">
+          <select [(ngModel)]="hotelId" name="hotelId" (ngModelChange)="filterChanged()">
             <option value="">{{ t('master.selectHotel', 'Select hotel') }}</option>
             @for (hotel of hotels; track hotel.id) {
               <option [value]="hotel.id">{{ hotel.name }}</option>
@@ -39,12 +40,12 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
 
         <label>
           <span>{{ t('frontOffice.common.date', 'Date') }}</span>
-          <input type="date" [(ngModel)]="date" name="date" (ngModelChange)="loadGuests()" />
+          <input type="date" [(ngModel)]="date" name="date" (ngModelChange)="filterChanged()" />
         </label>
 
         <label>
           <span>{{ t('frontOffice.common.payment', 'Payment') }}</span>
-          <select [(ngModel)]="paymentStatus" name="paymentStatus" (ngModelChange)="loadGuests()">
+          <select [(ngModel)]="paymentStatus" name="paymentStatus" (ngModelChange)="filterChanged()">
             <option value="">{{ t('common.all', 'All') }}</option>
             <option value="Paid">{{ t('status.payment.paid', 'Paid') }}</option>
             <option value="PartiallyPaid">{{ t('status.payment.partiallyPaid', 'Partially Paid') }}</option>
@@ -59,13 +60,13 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
             [(ngModel)]="search"
             name="search"
             [placeholder]="t('frontOffice.common.searchBookingGuestMobile', 'Booking, guest, mobile')"
-            (keyup.enter)="loadGuests()"
+            (keyup.enter)="filterChanged()"
           />
         </label>
 
         <div class="filter-actions">
           <button type="button" class="secondary-btn" (click)="resetFilters()">{{ t('frontOffice.common.reset', 'Reset') }}</button>
-          <button type="button" class="primary-btn" (click)="loadGuests()" [disabled]="loading || !hotelId">{{ t('common.search', 'Search') }}</button>
+          <button type="button" class="primary-btn" (click)="filterChanged()" [disabled]="loading || !hotelId">{{ t('common.search', 'Search') }}</button>
         </div>
       </section>
 
@@ -120,6 +121,15 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
             </tbody>
           </table>
         </div>
+        <app-amenity-pager
+          [length]="totalCount"
+          [pageIndex]="page - 1"
+          [pageSize]="pageSize"
+          [pageSizeOptions]="[20, 50, 100]"
+          [enableExport]="false"
+          [enableDomSorting]="false"
+          (page)="changePage($event)"
+        />
       }
     </section>
   `,
@@ -138,10 +148,13 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
     .secondary-btn { background: #fff; color: #2f5d9f; }
     .link-btn { min-height: 1.9rem; margin-right: .35rem; background: #fff; color: #2f5d9f; }
     .error-banner { padding: .75rem; border: 1px solid #d9534f; border-radius: 8px; color: #8a1f1b; background: #fff4f3; }
-    .ops-table-wrap { overflow: auto; border: 1px solid #d9dee8; border-radius: 8px; background: #fff; }
-    .ops-table { width: 100%; border-collapse: collapse; min-width: 62rem; }
-    th, td { padding: .75rem; border-bottom: 1px solid #edf0f5; text-align: left; vertical-align: top; }
-    th { font-size: .78rem; color: #5b6475; background: #f7f9fc; }
+    .ops-table-wrap { overflow: auto; border: 1px solid var(--atithi-list-table-border-color, #b9cfdf); border-top: 2px solid var(--atithi-list-table-accent-color, #0b6fa4); background: var(--atithi-list-table-row-background-color, #fff); }
+    .ops-table { width: 100%; border-collapse: collapse; min-width: 62rem; background: var(--atithi-list-table-row-background-color, #fff); color: var(--atithi-list-table-cell-text-color, #0f172a); }
+    th, td { padding: .75rem; text-align: left; vertical-align: top; }
+    th { border-bottom: 1px solid var(--atithi-list-table-border-color, #b9cfdf); background: var(--atithi-list-table-header-background-color, #edf5fb); color: var(--atithi-list-table-header-text-color, #0b3d63); font-size: .78rem; }
+    td { border-bottom: 1px solid var(--atithi-list-table-cell-border-color, #dfeaf3); color: var(--atithi-list-table-cell-text-color, #0f172a); }
+    tbody tr:nth-child(even) { background: var(--atithi-list-table-row-alt-background-color, #f8fbfe); }
+    tbody tr:hover { background: var(--atithi-list-table-row-hover-background-color, #edf7fc); }
     td span { display: block; margin-top: .2rem; color: #5b6475; font-size: .82rem; }
   `],
 })
@@ -158,6 +171,8 @@ export class InHouseGuestsPageComponent implements OnInit {
   date = new Date().toISOString().slice(0, 10);
   paymentStatus = '';
   search = '';
+  page = 1;
+  pageSize = 20;
   loading = false;
   errorMessage = '';
 
@@ -187,8 +202,8 @@ export class InHouseGuestsPageComponent implements OnInit {
       date: this.date,
       paymentStatus: this.paymentStatus || null,
       search: this.search || null,
-      pageNumber: 1,
-      pageSize: 50,
+      pageNumber: this.page,
+      pageSize: this.pageSize,
     }).subscribe({
       next: response => {
         this.guests = response.items;
@@ -206,6 +221,18 @@ export class InHouseGuestsPageComponent implements OnInit {
     this.date = new Date().toISOString().slice(0, 10);
     this.paymentStatus = '';
     this.search = '';
+    this.page = 1;
+    this.loadGuests();
+  }
+
+  filterChanged() {
+    this.page = 1;
+    this.loadGuests();
+  }
+
+  changePage(event: AmenityPageEvent) {
+    this.page = event.pageIndex + 1;
+    this.pageSize = event.pageSize;
     this.loadGuests();
   }
 

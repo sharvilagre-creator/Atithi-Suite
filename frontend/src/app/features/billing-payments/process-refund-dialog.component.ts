@@ -128,7 +128,7 @@ export class ProcessRefundDialogComponent implements OnInit, OnChanges {
         idempotencyKey: `refund-${this.booking.bookingId}-${Date.now()}`,
       }).subscribe({
         next: result => this.completed.emit({
-          paymentId: result.data.bookingPaymentId ?? result.data.paymentGatewayRefundId,
+          paymentId: result.data.bookingPaymentId ?? '',
           refundReceiptNumber: result.data.refundReceiptNumber ?? result.data.gatewayRefundId ?? '',
           bookingNumber: result.data.bookingNumber,
           refundDueAmount: result.data.refundDueAmount,

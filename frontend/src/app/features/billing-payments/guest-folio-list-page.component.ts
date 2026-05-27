@@ -6,22 +6,23 @@ import { GuestFolioService } from '../../core/services/guest-folio.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
+import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import type { GuestFolioListItem } from '../../core/models/guest-folio.model';
 import type { RateInventoryLookup } from '../../core/models/rate-inventory.model';
 
 @Component({
   selector: 'app-guest-folio-list-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, AmenityEmptyStateComponent],
+  imports: [CommonModule, FormsModule, RouterLink, AmenityEmptyStateComponent, AmenityPagerComponent],
   template: `
     <section class="amenity-panel billing-panel">
       <header class="amenity-panel-toolbar folio-toolbar">
         <label class="amenity-toolbar-field">
-          <input class="amenity-input" name="bookingNumber" [(ngModel)]="bookingNumber" [placeholder]="t('billingPayments.guestFolio.searchBookingNumber', 'Search booking number')" (keyup.enter)="load()" />
+          <input class="amenity-input" name="bookingNumber" [(ngModel)]="bookingNumber" [placeholder]="t('billingPayments.guestFolio.searchBookingNumber', 'Search booking number')" (keyup.enter)="applySearch()" />
         </label>
         <label class="amenity-toolbar-field">
           <span>{{ t('master.hotel', 'Hotel') }}</span>
-          <select name="hotelId" [(ngModel)]="hotelId" (ngModelChange)="load()" required>
+          <select name="hotelId" [(ngModel)]="hotelId" (ngModelChange)="hotelChanged($event)" required>
             <option value="">{{ t('master.selectHotel', 'Select hotel') }}</option>
             <option *ngFor="let hotel of hotels" [value]="hotel.id">{{ hotel.name }}</option>
           </select>
@@ -39,7 +40,7 @@ import type { RateInventoryLookup } from '../../core/models/rate-inventory.model
           </select>
         </label>
         <section class="toolbar-actions">
-          <button class="amenity-primary-button" type="button" (click)="load()">{{ t('common.search', 'Search') }}</button>
+          <button class="amenity-primary-button" type="button" (click)="applySearch()">{{ t('common.search', 'Search') }}</button>
           <a class="amenity-primary-button" routerLink="../post-charges">{{ t('billingPayments.postCharge', 'Post Charge') }}</a>
         </section>
       </header>
@@ -89,42 +90,53 @@ import type { RateInventoryLookup } from '../../core/models/rate-inventory.model
               </tbody>
             </table>
           </section>
+          <app-amenity-pager
+            [length]="totalCount"
+            [pageIndex]="page - 1"
+            [pageSize]="pageSize"
+            [pageSizeOptions]="[20, 50, 100]"
+            [enableDomSorting]="false"
+            (page)="changePage($event)"
+          />
         </section>
       }
     </section>
   `,
   styles: [`
+    :host { display: table-cell; width: auto; min-width: 0; vertical-align: top; background: #eef3f7; }
     .billing-panel {
-      --amenity-navy: #062c55;
-      --amenity-navy-light: #0b3c70;
-      --amenity-gold: #d9a441;
-      --amenity-gold-dark: #b98422;
-      --amenity-table-green: #062c55;
-      --amenity-table-green-dark: #041f3f;
-      --amenity-row-gray: #eeeeee;
-      --amenity-row-gray-alt: #e0e0e0;
-      --amenity-line: #a7a7a7;
-      --amenity-soft-line: #d7d7d7;
-      --atithi-grid-header-background-color: #062c55;
-      --atithi-grid-row-background-color: #eeeeee;
-      --atithi-grid-row-alt-background-color: #e0e0e0;
       gap: 14px;
-      min-height: calc(100vh - 158px);
-      padding: 0 10px 14px;
-      border: 1px solid #d7d7d7;
-      background: #e0e0e0;
-      color: #000;
+      align-content: start;
+      min-height: calc(100vh - 60px);
+      padding: clamp(10px, 1.4vw, 16px);
+      padding-bottom: clamp(90px, 10vh, 130px);
+      border: 0;
+      background: #eef3f7;
+      color: #13263b;
       font-family: Raleway, Arial, sans-serif;
     }
-    .folio-toolbar { grid-template-columns: minmax(260px, 30%) minmax(180px, 230px) minmax(170px, 220px) minmax(150px, 190px) auto; }
-    .folio-toolbar select { width: 100%; height: 38px; padding: 0 34px 0 10px; border: 1px solid #a9a9a9; border-radius: 0; background: #fff; color: #111827; font-family: Raleway, Arial, sans-serif; font-size: 13px; outline: 0; }
-    .billing-panel .amenity-primary-button { border-bottom: 3px solid #b98422; background: #062c55; color: #fff; }
-    .billing-panel .amenity-table-wrap { border: 2px solid #062c55; background: #062c55; }
-    .billing-panel .amenity-grid thead th { border-bottom: 3px solid #b98422; background: #062c55; color: #fff; }
-    .billing-panel .amenity-grid tbody tr { background: #eeeeee; }
-    .billing-panel .amenity-grid tbody tr:nth-child(even) { background: #e0e0e0; }
-    .billing-panel .amenity-grid tbody td { border-color: #a7a7a7; }
-    .billing-table-scroll { overflow-x: auto; }
+    .folio-toolbar {
+      grid-template-columns: minmax(260px, 1.55fr) minmax(190px, .75fr) minmax(170px, .7fr) minmax(150px, .55fr) auto;
+      align-items: end;
+      padding: 12px;
+      border: 1px solid var(--atithi-list-table-border-color, #b9cfdf);
+      background: #fff;
+    }
+    .folio-toolbar select {
+      width: 100%;
+      height: 38px;
+      padding: 0 34px 0 10px;
+      border: 1px solid var(--atithi-form-control-border-color, #b9c7d6);
+      border-radius: 0;
+      background: #fff;
+      color: #111827;
+      font-family: Raleway, Arial, sans-serif;
+      font-size: 13px;
+      outline: 0;
+    }
+    .folio-toolbar .toolbar-actions { align-self: end; justify-content: flex-end; }
+    .billing-panel .amenity-primary-button { border-bottom: 3px solid var(--atithi-button-bottom-accent-color, #d9a441); background: #062c55; color: #fff; }
+    .billing-table-scroll { max-height: min(60vh, 660px); overflow: auto; background: var(--atithi-list-table-row-background-color, #fff); }
     .billing-grid { min-width: 1320px; }
     .billing-grid strong { display: block; font-weight: 700; }
     .billing-grid .amenity-actions { display: flex; gap: 8px; white-space: nowrap; }
@@ -143,6 +155,9 @@ export class GuestFolioListPageComponent implements OnInit {
   guestName = '';
   folioStatus = '';
   items: GuestFolioListItem[] = [];
+  page = 1;
+  pageSize = 20;
+  totalCount = 0;
   errorMessage = '';
   emptyMessage = this.t('billingPayments.loadingHotels', 'Loading hotels...');
 
@@ -164,25 +179,48 @@ export class GuestFolioListPageComponent implements OnInit {
   }
 
   load() {
-    if (!this.hotelId.trim()) return;
+    if (!this.hotelId.trim()) {
+      this.items = [];
+      this.totalCount = 0;
+      return;
+    }
     this.errorMessage = '';
     this.folios.folios(this.hotelId.trim(), {
       bookingNumber: this.bookingNumber,
       guestName: this.guestName,
       folioStatus: this.folioStatus as never,
-      page: 1,
-      pageSize: 50,
+      page: this.page,
+      pageSize: this.pageSize,
     }).subscribe({
       next: response => {
         this.items = response.items;
+        this.totalCount = response.totalCount ?? response.items.length;
         this.emptyMessage = this.t('billingPayments.guestFolio.noFilteredFolios', 'No checked-in guest folios found for the selected filters.');
       },
       error: () => {
         this.items = [];
+        this.totalCount = 0;
         this.errorMessage = this.t('billingPayments.guestFolio.loadError', 'Unable to load guest folios.');
         this.emptyMessage = this.t('billingPayments.guestFolio.loadingFailed', 'Folio loading failed.');
       },
     });
+  }
+
+  applySearch() {
+    this.page = 1;
+    this.load();
+  }
+
+  hotelChanged(hotelId: string) {
+    this.hotelId = hotelId || '';
+    this.page = 1;
+    this.load();
+  }
+
+  changePage(event: AmenityPageEvent) {
+    this.page = event.pageIndex + 1;
+    this.pageSize = event.pageSize;
+    this.load();
   }
 
   statusLabel(value: string | null | undefined, group: 'payment' | 'booking' | 'invoice') {

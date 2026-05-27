@@ -2,11 +2,12 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
 import type { HealthCheckResponse } from '../../core/models/production-readiness.model';
 import { ProductionReadinessService } from '../../core/services/production-readiness.service';
+import { AmenityPagerComponent } from '../amenities-master/shared/amenity-pager.component';
 
 @Component({
   selector: 'app-system-health-page',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, AmenityPagerComponent],
   template: `
     <section class="system-admin-page">
       <div class="system-admin-toolbar">
@@ -20,19 +21,28 @@ import { ProductionReadinessService } from '../../core/services/production-readi
           <span>{{ health.checkedOnUtc | date: 'medium' }}</span>
           <span>{{ health.traceId || '-' }}</span>
         </section>
-        <table class="system-admin-table">
-          <thead><tr><th>Component</th><th>Status</th><th>Elapsed</th><th>Message</th></tr></thead>
-          <tbody>
-            @for (component of health.components; track component.name) {
-              <tr>
-                <td>{{ component.name }}</td>
-                <td>{{ component.status }}</td>
-                <td>{{ component.elapsedMs ?? '-' }}</td>
-                <td>{{ component.message || '-' }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
+        <div class="system-admin-table-wrap">
+          <table class="system-admin-table">
+            <thead><tr><th>Component</th><th>Status</th><th>Elapsed</th><th>Message</th></tr></thead>
+            <tbody>
+              @for (component of health.components; track component.name) {
+                <tr>
+                  <td>{{ component.name }}</td>
+                  <td>{{ component.status }}</td>
+                  <td>{{ component.elapsedMs ?? '-' }}</td>
+                  <td>{{ component.message || '-' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          <app-amenity-pager
+            [length]="health.components.length"
+            [pageSize]="20"
+            [pageSizeOptions]="[20, 50, 100]"
+            [enableDomPagination]="true"
+            [enableExport]="false"
+          />
+        </div>
       }
     </section>
   `,

@@ -1,5 +1,6 @@
 import {
   AfterViewInit,
+  AfterViewChecked,
   Component,
   ElementRef,
   EventEmitter,
@@ -45,9 +46,10 @@ export interface AmenityPageEvent {
     </footer>
   `,
 })
-export class AmenityPagerComponent implements AfterViewInit, OnChanges, OnDestroy {
+export class AmenityPagerComponent implements AfterViewInit, AfterViewChecked, OnChanges, OnDestroy {
   private readonly elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
   private setupTimer: number | null = null;
+  private serialNumberSignature = '';
   private exportHost: HTMLSpanElement | null = null;
   private exportButton: HTMLButtonElement | null = null;
   private exportPopover: HTMLSpanElement | null = null;
@@ -60,6 +62,8 @@ export class AmenityPagerComponent implements AfterViewInit, OnChanges, OnDestro
   @Input() pageSizeOptions: number[] = [8, 20, 50, 100];
   @Input() enableExport = true;
   @Input() enableDomSorting = true;
+  @Input() enableDomPagination = false;
+  @Input() enableSerialNumber = true;
   @Input() exportTitle = 'Listing';
   @Input() exportFileName = 'listing';
   @Output() page = new EventEmitter<AmenityPageEvent>();
@@ -84,7 +88,12 @@ export class AmenityPagerComponent implements AfterViewInit, OnChanges, OnDestro
     this.scheduleUiSetup();
   }
 
+  ngAfterViewChecked() {
+    this.scheduleSerialNumberRefreshIfNeeded();
+  }
+
   ngOnChanges(_changes: SimpleChanges) {
+    if (this.enableDomPagination) this.clampPageIndex();
     this.scheduleUiSetup();
     this.updateExportButtonState();
   }
@@ -101,28 +110,50 @@ export class AmenityPagerComponent implements AfterViewInit, OnChanges, OnDestro
 
   goPrevious() {
     if (!this.canPrevious) return;
-    this.page.emit({ pageIndex: this.pageIndex - 1, pageSize: this.pageSize });
+    const nextPageIndex = this.pageIndex - 1;
+    this.pageIndex = nextPageIndex;
+    this.page.emit({ pageIndex: nextPageIndex, pageSize: this.pageSize });
+    this.scheduleUiSetup();
   }
 
   goNext() {
     if (!this.canNext) return;
-    this.page.emit({ pageIndex: this.pageIndex + 1, pageSize: this.pageSize });
+    const nextPageIndex = this.pageIndex + 1;
+    this.pageIndex = nextPageIndex;
+    this.page.emit({ pageIndex: nextPageIndex, pageSize: this.pageSize });
+    this.scheduleUiSetup();
   }
 
   changePageSize(event: Event) {
     const nextPageSize = Number((event.target as HTMLSelectElement).value) || 8;
     const firstVisibleItemIndex = this.pageIndex * this.pageSize;
     const nextPageIndex = Math.floor(firstVisibleItemIndex / nextPageSize);
-    this.page.emit({ pageIndex: nextPageIndex, pageSize: nextPageSize });
+    this.pageIndex = nextPageIndex;
+    this.pageSize = nextPageSize;
+    this.clampPageIndex();
+    this.page.emit({ pageIndex: this.pageIndex, pageSize: nextPageSize });
+    this.scheduleUiSetup();
   }
 
   private scheduleUiSetup() {
     if (this.setupTimer !== null) window.clearTimeout(this.setupTimer);
     this.setupTimer = window.setTimeout(() => {
       this.setupTimer = null;
+      this.ensureSerialNumberColumn();
       this.setupDomSorting();
       this.setupToolbarExport();
+      this.applyDomPagination();
+      this.updateSerialNumberCells();
     });
+  }
+
+  private scheduleSerialNumberRefreshIfNeeded() {
+    if (!this.enableSerialNumber) return;
+
+    const signature = this.currentSerialNumberSignature();
+    if (signature === this.serialNumberSignature) return;
+    this.serialNumberSignature = signature;
+    this.scheduleUiSetup();
   }
 
   private setupToolbarExport() {
@@ -315,15 +346,207 @@ export class AmenityPagerComponent implements AfterViewInit, OnChanges, OnDestro
     Array.from(body.rows)
       .sort((left, right) => multiplier * compareCellText(left.cells[columnIndex]?.textContent ?? '', right.cells[columnIndex]?.textContent ?? ''))
       .forEach(row => body.appendChild(row));
+    this.applyDomPagination();
   }
 
   private findTable() {
-    return this.elementRef.nativeElement.closest('.amenity-table-wrap')?.querySelector('table') as HTMLTableElement | null;
+    const host = this.elementRef.nativeElement;
+    const scopedHost = host.closest([
+      '.amenity-table-wrap',
+      '.app-list-table-wrap',
+      '.system-admin-table-wrap',
+      '.ops-table-wrap',
+      '.arrival-table-wrap',
+      '.hm-board',
+      '.hm-table-wrap',
+      '.gateway-table-wrap',
+      '.grid-panel',
+      '.rw-report',
+    ].join(', ')) as HTMLElement | null;
+    const scopedTable = scopedHost ? this.lastTableBefore(scopedHost, host) ?? scopedHost.querySelector('table') : null;
+    if (scopedTable instanceof HTMLTableElement) return scopedTable;
+
+    return this.previousTable(host);
   }
 
   private isNonSortableHeader(header: HTMLTableCellElement) {
     const label = (header.textContent ?? '').trim().toLowerCase();
-    return !label || ['action', 'actions', 'manage'].includes(label) || Boolean(header.querySelector('.amenity-sort-button, button, a, input, select'));
+    return header.classList.contains('amenity-sr-no-cell') ||
+      !label ||
+      ['action', 'actions', 'manage'].includes(label) ||
+      Boolean(header.querySelector('.amenity-sort-button, button, a, input, select'));
+  }
+
+  private applyDomPagination() {
+    if (!this.enableDomPagination) return;
+
+    const body = this.findTable()?.tBodies[0];
+    if (!body) return;
+
+    this.clampPageIndex();
+    const start = this.pageIndex * this.pageSize;
+    const end = start + this.pageSize;
+    Array.from(body.rows).forEach((row, index) => {
+      row.hidden = index < start || index >= end;
+    });
+  }
+
+  private clampPageIndex() {
+    const totalPages = Math.max(1, Math.ceil(this.length / this.pageSize));
+    this.pageIndex = Math.max(0, Math.min(this.pageIndex, totalPages - 1));
+  }
+
+  private ensureSerialNumberColumn() {
+    const table = this.findTable();
+    if (!table) return;
+
+    if (!this.enableSerialNumber || table.dataset['serialNumber'] === 'false' || table.classList.contains('no-sr-no')) {
+      this.removeSerialNumberColumn(table);
+      return;
+    }
+
+    table.classList.add('amenity-has-sr-no');
+    const headerRow = table.tHead?.rows[0];
+    if (!headerRow) return;
+
+    const serialHeader = this.serialCell(headerRow.cells) ?? this.createSerialHeaderCell();
+    if (headerRow.firstElementChild !== serialHeader) {
+      headerRow.insertBefore(serialHeader, headerRow.firstElementChild);
+    }
+  }
+
+  private updateSerialNumberCells() {
+    const table = this.findTable();
+    const body = table?.tBodies[0];
+    if (!table || !body || !this.enableSerialNumber) return;
+
+    const rows = Array.from(body.rows);
+    const pageOffset = this.enableDomPagination ? 0 : Math.max(0, this.pageIndex) * this.pageSize;
+    let dataRowIndex = 0;
+
+    rows.forEach((row, rowIndex) => {
+      if (this.isEmptyBodyRow(row)) {
+        this.removeSerialCell(row);
+        this.expandEmptyRowColspan(row, table);
+        return;
+      }
+
+      this.restoreEmptyRowColspan(row);
+      let cell = this.serialCell(row.cells);
+      if (!cell) {
+        cell = this.createSerialBodyCell();
+      }
+
+      if (row.firstElementChild !== cell) {
+        row.insertBefore(cell, row.firstElementChild);
+      }
+
+      const serialNumber = this.enableDomPagination ? rowIndex + 1 : pageOffset + dataRowIndex + 1;
+      cell.textContent = String(serialNumber);
+      dataRowIndex += 1;
+    });
+
+    this.serialNumberSignature = this.currentSerialNumberSignature();
+  }
+
+  private removeSerialNumberColumn(table: HTMLTableElement) {
+    table.classList.remove('amenity-has-sr-no');
+    table.querySelectorAll('.amenity-sr-no-cell').forEach(cell => cell.remove());
+    Array.from(table.tBodies[0]?.rows ?? []).forEach(row => this.restoreEmptyRowColspan(row));
+  }
+
+  private createSerialHeaderCell() {
+    const cell = document.createElement('th');
+    cell.className = 'amenity-sr-no-cell';
+    cell.scope = 'col';
+    cell.textContent = 'Sr.No';
+    cell.setAttribute('aria-label', 'Serial number');
+    cell.style.width = '64px';
+    return cell;
+  }
+
+  private createSerialBodyCell() {
+    const cell = document.createElement('td');
+    cell.className = 'amenity-sr-no-cell';
+    cell.setAttribute('data-label', 'Sr.No');
+    cell.style.width = '64px';
+    return cell;
+  }
+
+  private serialCell(cells: HTMLCollectionOf<HTMLTableCellElement>) {
+    return Array.from(cells).find(cell => cell.classList.contains('amenity-sr-no-cell')) ?? null;
+  }
+
+  private removeSerialCell(row: HTMLTableRowElement) {
+    this.serialCell(row.cells)?.remove();
+  }
+
+  private isEmptyBodyRow(row: HTMLTableRowElement) {
+    const cells = Array.from(row.cells).filter(cell => !cell.classList.contains('amenity-sr-no-cell'));
+    return cells.length === 1 && cells[0].colSpan > 1;
+  }
+
+  private expandEmptyRowColspan(row: HTMLTableRowElement, table: HTMLTableElement) {
+    const cell = Array.from(row.cells).find(item => !item.classList.contains('amenity-sr-no-cell'));
+    if (!cell) return;
+    if (!cell.dataset['originalColspan']) cell.dataset['originalColspan'] = String(cell.colSpan);
+    const headerCount = table.tHead?.rows[0]?.cells.length ?? cell.colSpan;
+    cell.colSpan = Math.max(Number(cell.dataset['originalColspan']) + 1, headerCount);
+  }
+
+  private restoreEmptyRowColspan(row: HTMLTableRowElement) {
+    Array.from(row.cells).forEach(cell => {
+      const original = cell.dataset['originalColspan'];
+      if (!original) return;
+      cell.colSpan = Number(original);
+      delete cell.dataset['originalColspan'];
+    });
+  }
+
+  private currentSerialNumberSignature() {
+    const table = this.findTable();
+    if (!table) return 'no-table';
+    const headerCells = Array.from(table.tHead?.rows[0]?.cells ?? []);
+    const headerSerialIndex = headerCells.findIndex(cell => cell.classList.contains('amenity-sr-no-cell'));
+    const bodyRows = Array.from(table.tBodies[0]?.rows ?? []);
+    const serialCells = table.tBodies[0]?.querySelectorAll('td.amenity-sr-no-cell').length ?? 0;
+    const firstRowSerialIndex = bodyRows[0]
+      ? Array.from(bodyRows[0].cells).findIndex(cell => cell.classList.contains('amenity-sr-no-cell'))
+      : -1;
+    return [
+      this.enableSerialNumber,
+      this.enableDomPagination,
+      this.pageIndex,
+      this.pageSize,
+      bodyRows.length,
+      serialCells,
+      headerSerialIndex,
+      firstRowSerialIndex,
+    ].join('|');
+  }
+
+  private previousTable(host: HTMLElement) {
+    let element = host.previousElementSibling;
+    while (element) {
+      const table = this.lastTableIn(element);
+      if (table) return table;
+      element = element.previousElementSibling;
+    }
+
+    const parent = host.parentElement;
+    return parent ? this.lastTableBefore(parent, host) : null;
+  }
+
+  private lastTableIn(element: Element) {
+    if (element instanceof HTMLTableElement) return element;
+    const tables = Array.from(element.querySelectorAll('table')) as HTMLTableElement[];
+    return tables.length ? tables[tables.length - 1] : null;
+  }
+
+  private lastTableBefore(scope: HTMLElement, host: HTMLElement) {
+    const tables = Array.from(scope.querySelectorAll('table')) as HTMLTableElement[];
+    const previousTables = tables.filter(table => Boolean(table.compareDocumentPosition(host) & Node.DOCUMENT_POSITION_FOLLOWING));
+    return previousTables.length ? previousTables[previousTables.length - 1] : null;
   }
 }
 

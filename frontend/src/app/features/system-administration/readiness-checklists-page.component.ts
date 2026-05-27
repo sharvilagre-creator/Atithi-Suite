@@ -2,11 +2,12 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { ReadinessChecklistItem, ReadinessChecklistRun } from '../../core/models/production-readiness.model';
 import { ProductionReadinessService } from '../../core/services/production-readiness.service';
+import { AmenityPagerComponent } from '../amenities-master/shared/amenity-pager.component';
 
 @Component({
   selector: 'app-readiness-checklists-page',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, AmenityPagerComponent],
   template: `
     <section class="system-admin-page">
       <div class="system-admin-toolbar">
@@ -59,6 +60,13 @@ import { ProductionReadinessService } from '../../core/services/production-readi
             }
           </tbody>
         </table>
+        <app-amenity-pager
+          [length]="runs().length"
+          [pageSize]="20"
+          [pageSizeOptions]="[20, 50, 100]"
+          [enableDomPagination]="true"
+          [enableExport]="false"
+        />
       </div>
 
       @if (selectedRun()) {
@@ -99,6 +107,13 @@ import { ProductionReadinessService } from '../../core/services/production-readi
                 }
               </tbody>
             </table>
+            <app-amenity-pager
+              [length]="items().length"
+              [pageSize]="20"
+              [pageSizeOptions]="[20, 50, 100]"
+              [enableDomPagination]="true"
+              [enableExport]="false"
+            />
           </div>
         </section>
       }

@@ -303,6 +303,15 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
             cancellationToken: cancellationToken));
     }
 
+    public async Task<PaymentSessionRecord?> GetPaymentSessionByGatewayPaymentAsync(int providerId, string gatewayPaymentId, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        return await connection.QueryFirstOrDefaultAsync<PaymentSessionRecord>(new CommandDefinition(
+            PaymentSessionSelect() + " WHERE ps.ProviderId = @ProviderId AND ps.GatewayPaymentId = @GatewayPaymentId ORDER BY ps.CreatedOnUtc DESC;",
+            new { ProviderId = providerId, GatewayPaymentId = gatewayPaymentId },
+            cancellationToken: cancellationToken));
+    }
+
     public async Task<PagedResult<PaymentSessionListRecord>> ListPaymentSessionsAsync(PaymentSessionListQuery query, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
@@ -402,6 +411,21 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
         return await connection.QueryFirstOrDefaultAsync<PaymentGatewayEventRecord>(new CommandDefinition(
             GatewayEventSelect() + " WHERE e.PaymentGatewayEventId = @EventId;",
             new { EventId = eventId },
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task MarkGatewayEventAsync(Guid eventId, string processingStatus, string? errorMessage, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            UPDATE dbo.PaymentGatewayEvents
+            SET ProcessingStatus = @ProcessingStatus,
+                ProcessedOnUtc = SYSUTCDATETIME(),
+                ErrorMessage = @ErrorMessage
+            WHERE PaymentGatewayEventId = @EventId;
+            """,
+            new { EventId = eventId, ProcessingStatus = processingStatus, ErrorMessage = errorMessage },
             cancellationToken: cancellationToken));
     }
 
@@ -689,6 +713,7 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
                 p.ProviderCode,
                 p.ProviderName,
                 ps.GatewayPaymentId,
+                s.ApiKeyReference,
                 s.SecretReference,
                 COALESCE(b.PaidAmount, b.AmountPaid, 0) AS PaidAmount,
                 COALESCE(b.GrandTotalAmount, b.TotalAmount, 0) AS GrandTotalAmount
@@ -772,7 +797,7 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
                 transaction,
                 cancellationToken: cancellationToken));
 
-            if (normalizedStatus is not "Failed" && refund.BookingPaymentId is null)
+            if (normalizedStatus == "Processed" && refund.BookingPaymentId is null)
             {
                 var gatewayRefundId = string.IsNullOrWhiteSpace(command.GatewayRefundId)
                     ? refund.PaymentGatewayRefundId.ToString()
@@ -854,8 +879,13 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
 
                 if (!refund.PaymentStatus.Equals(paymentStatusAfterRefund, StringComparison.OrdinalIgnoreCase))
                 {
-                    await InsertStatusHistoryAsync(connection, transaction, refund.BookingId, refund.PaymentStatus, paymentStatusAfterRefund, command.ActorId, "GatewayRefundAccepted", cancellationToken);
+                    await InsertStatusHistoryAsync(connection, transaction, refund.BookingId, refund.PaymentStatus, paymentStatusAfterRefund, command.ActorId, "GatewayRefundProcessed", cancellationToken);
                 }
+            }
+
+            if (command.PaymentGatewayEventId.HasValue)
+            {
+                await MarkEventAsync(connection, transaction, command.PaymentGatewayEventId.Value, "Processed", command.FailureReason, cancellationToken);
             }
 
             transaction.Commit();
@@ -874,6 +904,15 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
         return await connection.QueryFirstOrDefaultAsync<PaymentGatewayRefundRecord>(new CommandDefinition(
             GatewayRefundSelect() + " WHERE r.PaymentGatewayRefundId = @PaymentGatewayRefundId;",
             new { PaymentGatewayRefundId = paymentGatewayRefundId },
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<PaymentGatewayRefundRecord?> GetGatewayRefundByGatewayRefundIdAsync(int providerId, string gatewayRefundId, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        return await connection.QueryFirstOrDefaultAsync<PaymentGatewayRefundRecord>(new CommandDefinition(
+            GatewayRefundSelect() + " WHERE r.ProviderId = @ProviderId AND r.GatewayRefundId = @GatewayRefundId;",
+            new { ProviderId = providerId, GatewayRefundId = gatewayRefundId },
             cancellationToken: cancellationToken));
     }
 
@@ -915,17 +954,61 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
             transaction,
             cancellationToken: cancellationToken));
 
-    private static async Task InsertStatusHistoryAsync(IDbConnection connection, IDbTransaction transaction, Guid bookingId, string oldStatus, string newStatus, Guid actorId, string reason, CancellationToken cancellationToken) =>
+    private static async Task InsertStatusHistoryAsync(IDbConnection connection, IDbTransaction transaction, Guid bookingId, string oldStatus, string newStatus, Guid actorId, string reason, CancellationToken cancellationToken)
+    {
+        var availableColumns = await TableColumnsAsync(connection, "BookingStatusHistories", cancellationToken, transaction);
+        if (availableColumns.Count == 0) return;
+
+        var columns = new List<string>();
+        var values = new List<string>();
+        AddInsert(availableColumns, columns, values, "BookingStatusHistoryId", "NEWID()");
+        AddInsert(availableColumns, columns, values, "Id", "NEWID()");
+        AddInsert(availableColumns, columns, values, "BookingId", "@BookingId");
+        AddInsert(availableColumns, columns, values, "FromStatus", "@OldStatus");
+        AddInsert(availableColumns, columns, values, "OldStatus", "@OldStatus");
+        AddInsert(availableColumns, columns, values, "ToStatus", "@NewStatus");
+        AddInsert(availableColumns, columns, values, "NewStatus", "@NewStatus");
+        AddInsert(availableColumns, columns, values, "Reason", "@Reason");
+        AddInsert(availableColumns, columns, values, "Remarks", "@Reason");
+        AddInsert(availableColumns, columns, values, "ChangedBy", "@ActorId");
+        AddInsert(availableColumns, columns, values, "ChangedOnUtc", "SYSUTCDATETIME()");
+        AddInsert(availableColumns, columns, values, "SourceAction", "@Reason");
+
+        if (!columns.Contains("BookingId", StringComparer.OrdinalIgnoreCase) ||
+            (!columns.Contains("ToStatus", StringComparer.OrdinalIgnoreCase) && !columns.Contains("NewStatus", StringComparer.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
+        var sql = $"INSERT INTO dbo.BookingStatusHistories ({string.Join(", ", columns)}) VALUES ({string.Join(", ", values)});";
         await connection.ExecuteAsync(new CommandDefinition(
-            """
-            INSERT INTO dbo.BookingStatusHistories
-                (Id, BookingId, OldStatus, NewStatus, Reason, Remarks, ChangedBy, SourceAction)
-            VALUES
-                (NEWID(), @BookingId, @OldStatus, @NewStatus, @Reason, @Remarks, @ActorId, @Reason);
-            """,
-            new { BookingId = bookingId, OldStatus = oldStatus, NewStatus = newStatus, Reason = reason, Remarks = reason, ActorId = actorId },
+            sql,
+            new { BookingId = bookingId, OldStatus = oldStatus, NewStatus = newStatus, Reason = reason, ActorId = actorId },
             transaction,
             cancellationToken: cancellationToken));
+    }
+
+    private static async Task<HashSet<string>> TableColumnsAsync(IDbConnection connection, string tableName, CancellationToken cancellationToken, IDbTransaction? transaction = null)
+    {
+        var rows = await connection.QueryAsync<string>(new CommandDefinition(
+            """
+            SELECT COLUMN_NAME
+            FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = 'dbo'
+              AND TABLE_NAME = @TableName;
+            """,
+            new { TableName = tableName },
+            transaction,
+            cancellationToken: cancellationToken));
+        return new HashSet<string>(rows, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static void AddInsert(HashSet<string> availableColumns, List<string> insertColumns, List<string> values, string column, string value)
+    {
+        if (!availableColumns.Contains(column)) return;
+        insertColumns.Add(column);
+        values.Add(value);
+    }
 
     private static async Task<int?> PaymentGatewayMethodIdAsync(IDbConnection connection, IDbTransaction transaction, CancellationToken cancellationToken) =>
         await connection.ExecuteScalarAsync<int?>(new CommandDefinition(

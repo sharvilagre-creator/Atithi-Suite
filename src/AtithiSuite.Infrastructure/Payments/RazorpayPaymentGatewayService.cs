@@ -127,13 +127,77 @@ public sealed class RazorpayPaymentGatewayService : IPaymentGatewayService
         });
     }
 
-    public Task<RefundResult> CreateRefundAsync(CreateRefundRequest request, CancellationToken cancellationToken = default) =>
-        Task.FromResult(new RefundResult
+    public async Task<RefundResult> CreateRefundAsync(CreateRefundRequest request, CancellationToken cancellationToken = default)
+    {
+        var publicKey = ResolveSecret(request.ApiKeyReference) ?? _configuration["Payments:Razorpay:KeyId"] ?? string.Empty;
+        var keySecret = ResolveSecret(request.SecretReference) ?? _configuration["Payments:Razorpay:KeySecret"] ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(publicKey))
         {
-            GatewayRefundId = $"rfnd_atithi_{Guid.NewGuid():N}"[..30],
-            Status = "Processing",
-            RawResponseJson = JsonSerializer.Serialize(new { status = "processing", request.GatewayPaymentId, amount = request.AmountInSubUnits })
-        });
+            throw Validation("Razorpay API key is not configured.", "apiKeyReference", "Configure the API key reference or Payments:Razorpay:KeyId.");
+        }
+
+        if (string.IsNullOrWhiteSpace(keySecret))
+        {
+            throw Validation("Razorpay API secret is not configured.", "secretReference", "Configure the secret reference or Payments:Razorpay:KeySecret.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.GatewayPaymentId))
+        {
+            throw Validation("Gateway payment id is required for refund.", "gatewayPaymentId", "Gateway payment id is required.");
+        }
+
+        var notes = new Dictionary<string, string?>();
+        if (!string.IsNullOrWhiteSpace(request.Reason)) notes["reason"] = request.Reason;
+        if (request.BookingId.HasValue) notes["bookingId"] = request.BookingId.Value.ToString();
+        if (!string.IsNullOrWhiteSpace(request.BookingNumber)) notes["bookingNumber"] = request.BookingNumber;
+        if (request.HotelId.HasValue) notes["hotelId"] = request.HotelId.Value.ToString();
+        if (request.PaymentGatewayRefundId.HasValue) notes["paymentGatewayRefundId"] = request.PaymentGatewayRefundId.Value.ToString();
+
+        var payload = new
+        {
+            amount = request.AmountInSubUnits,
+            speed = "normal",
+            receipt = request.Receipt,
+            notes
+        };
+
+        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, $"v1/payments/{Uri.EscapeDataString(request.GatewayPaymentId)}/refund")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(payload, JsonOptions), Encoding.UTF8, "application/json")
+        };
+        httpRequest.Headers.Authorization = new AuthenticationHeaderValue(
+            "Basic",
+            Convert.ToBase64String(Encoding.ASCII.GetBytes($"{publicKey}:{keySecret}")));
+
+        using var httpResponse = await _httpClient.SendAsync(httpRequest, cancellationToken);
+        var responseJson = await httpResponse.Content.ReadAsStringAsync(cancellationToken);
+        if (!httpResponse.IsSuccessStatusCode)
+        {
+            _logger.LogWarning(
+                "Razorpay refund creation failed for payment {GatewayPaymentId} amount {AmountInSubUnits}. Status {StatusCode}.",
+                request.GatewayPaymentId,
+                request.AmountInSubUnits,
+                (int)httpResponse.StatusCode);
+            throw Validation("Razorpay refund creation failed.", "gateway", TryReadGatewayError(responseJson) ?? $"Razorpay returned HTTP {(int)httpResponse.StatusCode}.");
+        }
+
+        using var document = JsonDocument.Parse(string.IsNullOrWhiteSpace(responseJson) ? "{}" : responseJson);
+        var root = document.RootElement;
+        var refundId = ReadString(root, "id");
+        if (string.IsNullOrWhiteSpace(refundId))
+        {
+            throw Validation("Razorpay refund creation failed.", "gateway", "Razorpay response did not include a refund id.");
+        }
+
+        var status = ReadString(root, "status") ?? "pending";
+        _logger.LogInformation("Created Razorpay refund {GatewayRefundId} for payment {GatewayPaymentId}", refundId, request.GatewayPaymentId);
+        return new RefundResult
+        {
+            GatewayRefundId = refundId,
+            Status = status,
+            RawResponseJson = responseJson
+        };
+    }
 
     public Task<GatewayPaymentStatusResult> GetPaymentStatusAsync(string gatewayPaymentId, CancellationToken cancellationToken = default) =>
         Task.FromResult(new GatewayPaymentStatusResult
