@@ -26,6 +26,7 @@ BEGIN
         RoomNumber NVARCHAR(50) NOT NULL,
         RoomTypeId UNIQUEIDENTIFIER NOT NULL,
         RoomTypeName NVARCHAR(150) NOT NULL,
+        BedTypeCode NVARCHAR(30) NULL,
         BuildingId BIGINT NULL,
         BuildingName NVARCHAR(150) NULL,
         FloorId BIGINT NULL,
@@ -77,6 +78,7 @@ BEGIN
         r.RoomNumber,
         r.RoomTypeId,
         ISNULL(rt.RoomTypeName, N'Room') AS RoomTypeName,
+        NULLIF(LTRIM(RTRIM(bt.BedTypeCode)), N'') AS BedTypeCode,
         r.BuildingId,
         bld.BuildingName,
         r.FloorId,
@@ -96,6 +98,7 @@ BEGIN
         END AS CanAssign
     FROM dbo.Rooms r
     INNER JOIN dbo.RoomTypes rt ON rt.RoomTypeId = r.RoomTypeId
+    LEFT JOIN dbo.BedTypes bt ON bt.Id = r.BedTypeId AND ISNULL(bt.IsDeleted, 0) = 0
     LEFT JOIN dbo.Buildings bld ON bld.Id = r.BuildingId
     LEFT JOIN dbo.Floors f ON f.Id = r.FloorId
     WHERE r.HotelId = @HotelId

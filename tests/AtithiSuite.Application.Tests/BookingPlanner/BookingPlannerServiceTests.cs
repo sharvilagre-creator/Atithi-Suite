@@ -272,6 +272,9 @@ public sealed class BookingPlannerServiceTests
                 AllowedActions = ["QuickView", "EditBooking"]
             });
 
+        public Task<IReadOnlyList<BookingPlannerModificationHistoryRecord>> GetModificationHistoryAsync(BookingPlannerModificationHistoryCommand command, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<BookingPlannerModificationHistoryRecord>>(Array.Empty<BookingPlannerModificationHistoryRecord>());
+
         public Task<BookingPlannerSplitPreviewRecord> PreviewSplitAsync(BookingPlannerSplitPreviewCommand command, CancellationToken cancellationToken = default) =>
             Task.FromResult(new BookingPlannerSplitPreviewRecord
             {

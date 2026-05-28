@@ -21,7 +21,7 @@ describe('HeaderComponent', () => {
     auth = {
       isAuthenticated: () => authState.authenticated,
       isCustomer: () => authState.customer,
-      defaultAuthenticatedUrl: () => '/admin/overview',
+      defaultAuthenticatedUrl: () => '/admin/dashboard',
       logout: vi.fn(() => of(undefined)),
     };
 

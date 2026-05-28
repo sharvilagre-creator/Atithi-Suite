@@ -13,10 +13,12 @@ describe('WalkInBookingPageComponent', () => {
   let fixture: ComponentFixture<WalkInBookingPageComponent>;
   let walkInService: ReturnType<typeof walkInBookingService>;
   let activatedRoute: { snapshot: { queryParamMap: ReturnType<typeof convertToParamMap> } };
+  let router: { navigate: ReturnType<typeof vi.fn>; navigateByUrl: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
     walkInService = walkInBookingService();
     activatedRoute = { snapshot: { queryParamMap: convertToParamMap({}) } };
+    router = { navigate: vi.fn(), navigateByUrl: vi.fn() };
 
     await TestBed.configureTestingModule({
       imports: [WalkInBookingPageComponent],
@@ -26,7 +28,7 @@ describe('WalkInBookingPageComponent', () => {
         { provide: SourceChannelService, useValue: sourceChannelService() },
         { provide: GuestCustomerService, useValue: guestCustomerService() },
         { provide: BillingPromotionsService, useValue: billingPromotionsService() },
-        { provide: Router, useValue: { navigate: vi.fn(), navigateByUrl: vi.fn() } },
+        { provide: Router, useValue: router },
         { provide: ActivatedRoute, useValue: activatedRoute },
       ],
     }).compileComponents();
@@ -144,6 +146,74 @@ describe('WalkInBookingPageComponent', () => {
     expect(component.errors).toContain('Mobile number is required.');
   });
 
+  it('uses one View in checkbox at a time and redirects the created booking to the selected screen', () => {
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    component.request = {
+      ...component.request,
+      hotelId: 'hotel-1',
+      checkInDate: '2026-05-27',
+      checkoutDate: '2026-05-28',
+      roomTypeId: 'room-type-1',
+      ratePlanId: 'rate-plan-1',
+      roomId: 'room-101',
+      guest: {
+        ...component.request.guest,
+        firstName: 'Sohan',
+        mobileNumber: '9876543210',
+        documentTypeId: 1,
+        documentNumber: 'DOC123',
+      },
+      payment: {
+        ...component.request.payment,
+        paymentOption: 'NoPayment',
+        paymentMode: 'PayAtHotel',
+        paymentAmount: 0,
+      },
+    };
+    component.quote = walkInQuote();
+    walkInService.submit.mockReturnValue(of(walkInResponse()));
+    fixture.detectChanges();
+
+    const plannerCheckbox = fixture.nativeElement.querySelector('input[name="viewInBookingPlanner"]') as HTMLInputElement;
+    const listCheckbox = fixture.nativeElement.querySelector('input[name="viewInBookingList"]') as HTMLInputElement;
+    expect(plannerCheckbox.checked).toBe(true);
+    expect(listCheckbox.checked).toBe(false);
+
+    listCheckbox.click();
+    fixture.detectChanges();
+    expect(component.viewAfterBooking).toBe('list');
+    expect((fixture.nativeElement.querySelector('input[name="viewInBookingPlanner"]') as HTMLInputElement).checked).toBe(false);
+    expect((fixture.nativeElement.querySelector('input[name="viewInBookingList"]') as HTMLInputElement).checked).toBe(true);
+
+    component.submit('ConfirmBooking');
+
+    expect(router.navigate).toHaveBeenCalledWith(['/admin/front-office/bookings'], {
+      queryParams: {
+        hotelId: 'hotel-1',
+        highlightBookingId: 'booking-123',
+        highlightBookingNumber: 'BK-2026-000123',
+        checkInDate: '2026-05-27',
+        checkoutDate: '2026-05-28',
+        search: 'BK-2026-000123',
+      },
+    });
+
+    router.navigate.mockClear();
+    component.setViewAfterBooking('planner');
+    component.submit('ConfirmBooking');
+
+    expect(router.navigate).toHaveBeenCalledWith(['/admin/front-office/bookings/planner'], {
+      queryParams: {
+        hotelId: 'hotel-1',
+        highlightBookingId: 'booking-123',
+        highlightBookingNumber: 'BK-2026-000123',
+        checkInDate: '2026-05-27',
+        checkoutDate: '2026-05-28',
+      },
+    });
+  });
+
   it('unlocks room selection after an unavailable room type and clears stale availability when room type changes', () => {
     const component = fixture.componentInstance;
     component.request.hotelId = 'hotel-1';
@@ -235,4 +305,46 @@ function assignableRooms() {
       isAvailableForBooking: true,
     },
   ];
+}
+
+function walkInResponse() {
+  return {
+    bookingId: 'booking-123',
+    bookingNumber: 'BK-2026-000123',
+    hotelId: 'hotel-1',
+    guestId: 'guest-1',
+    customerId: 'customer-1',
+    roomId: 'room-101',
+    roomNumber: '101',
+    guestName: 'Sohan',
+    checkInDate: '2026-05-27',
+    checkoutDate: '2026-05-28',
+    nights: 1,
+    currencyCode: 'INR',
+    grandTotal: 0,
+    paidAmount: 0,
+    balanceAmount: 0,
+    paymentStatus: 'Unpaid',
+    bookingStatus: 'Confirmed',
+    viewUrl: '/admin/front-office/bookings/booking-123/view',
+    message: 'Booking created.',
+  };
+}
+
+function walkInQuote() {
+  return {
+    quoteId: 'quote-1',
+    currencyCode: 'INR',
+    roomCharges: 0,
+    extraAdultCharge: 0,
+    extraChildCharge: 0,
+    extraBedCharge: 0,
+    discount: 0,
+    tax: 0,
+    grandTotal: 0,
+    advanceRequired: 0,
+    paidAmount: 0,
+    balanceAmount: 0,
+    dailyRates: [],
+  };
 }

@@ -10,6 +10,7 @@ public interface IBookingPlannerRepository
     Task<BookingPlannerResizePreviewRecord> PreviewResizeAsync(BookingPlannerResizePreviewCommand command, CancellationToken cancellationToken = default);
     Task<BookingPlannerResizeApplyRecord> ResizeAsync(BookingPlannerResizeCommand command, CancellationToken cancellationToken = default);
     Task<BookingPlannerQuickViewRecord?> GetQuickViewAsync(Guid bookingId, Guid actorId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<BookingPlannerModificationHistoryRecord>> GetModificationHistoryAsync(BookingPlannerModificationHistoryCommand command, CancellationToken cancellationToken = default);
     Task<BookingPlannerSplitPreviewRecord> PreviewSplitAsync(BookingPlannerSplitPreviewCommand command, CancellationToken cancellationToken = default);
     Task<BookingPlannerSplitApplyRecord> SplitAsync(BookingPlannerSplitCommand command, CancellationToken cancellationToken = default);
     Task<BookingPlannerMergePreviewRecord> PreviewMergeAsync(BookingPlannerMergePreviewCommand command, CancellationToken cancellationToken = default);
@@ -76,6 +77,7 @@ public class BookingPlannerRoomRecord
     public string RoomNumber { get; set; } = string.Empty;
     public Guid RoomTypeId { get; set; }
     public string RoomTypeName { get; set; } = string.Empty;
+    public string? BedTypeCode { get; set; }
     public long? BuildingId { get; set; }
     public string? BuildingName { get; set; }
     public long? FloorId { get; set; }
@@ -289,6 +291,28 @@ public sealed class BookingPlannerQuickViewRecord
     public decimal BalanceAmount { get; set; }
     public byte[] BookingRowVersion { get; set; } = [];
     public IReadOnlyList<string> AllowedActions { get; set; } = Array.Empty<string>();
+}
+
+public sealed class BookingPlannerModificationHistoryCommand
+{
+    public Guid BookingId { get; set; }
+    public Guid? HotelId { get; set; }
+    public Guid ActorId { get; set; }
+    public int PageSize { get; set; } = 20;
+}
+
+public sealed class BookingPlannerModificationHistoryRecord
+{
+    public Guid Id { get; set; }
+    public Guid HotelId { get; set; }
+    public Guid BookingId { get; set; }
+    public string ActionType { get; set; } = string.Empty;
+    public string? OldValueJson { get; set; }
+    public string? NewValueJson { get; set; }
+    public string? Reason { get; set; }
+    public Guid? ModifiedBy { get; set; }
+    public string? ModifiedByName { get; set; }
+    public DateTime ModifiedOnUtc { get; set; }
 }
 
 public class BookingPlannerSplitPreviewCommand

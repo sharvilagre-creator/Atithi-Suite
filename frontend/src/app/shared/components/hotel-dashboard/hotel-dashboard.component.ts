@@ -3,7 +3,6 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Observable, Subscription, forkJoin, of } from 'rxjs';
 import { catchError, finalize } from 'rxjs/operators';
-import { AuthService } from '../../../core/auth/auth.service';
 import type { RateInventoryLookup } from '../../../core/models/rate-inventory.model';
 import type {
   BookingSourceBreakdown,
@@ -36,6 +35,16 @@ interface SummaryCard {
   icon: string;
   tone: 'up' | 'down';
   reportCode: string;
+}
+
+interface QuickStat {
+  labelKey: string;
+  labelFallback: string;
+  value: number;
+  valueKind?: 'number' | 'money' | 'percent';
+  detailKey: string;
+  detailFallback: string;
+  tone: 'neutral' | 'good' | 'warn' | 'danger';
 }
 
 interface RoomStatus {
@@ -125,7 +134,7 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
       }
 
       .hotel-dashboard {
-        --dash-bg: #f4f7fa;
+        --dash-bg: #f5f8fb;
         --dash-card: #fff;
         --dash-text: var(--atithi-navy, #062c55);
         --dash-muted: #69798d;
@@ -133,8 +142,12 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
         --dash-accent: var(--atithi-gold, #d9a441);
         --dash-accent-dark: var(--atithi-gold-dark, #b98422);
         --dash-info: #0f5f94;
+        --dash-success: #16825f;
+        --dash-danger: #b63d4a;
+        --dash-purple: #6a4fb3;
         --dash-soft-blue: #e9f2f8;
         --dash-soft-gold: #fff3d6;
+        --dash-soft-green: #e6f6ef;
         --dash-soft-red: #ffe2e4;
         color: var(--dash-text);
         display: block;
@@ -148,7 +161,8 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
         scrollbar-color: #9baec1 #edf2f6;
         scrollbar-gutter: stable;
         scrollbar-width: thin;
-        background: var(--dash-bg);
+        background:
+          linear-gradient(180deg, #edf6fb 0, #f6f8fb 260px, #f4f7fa 100%);
         font-family: Inter, Raleway, Arial, sans-serif;
         width: 100%;
         min-width: 0;
@@ -174,15 +188,15 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
 
       .dashboard-topbar {
         display: grid;
-        grid-template-columns: minmax(170px, 1fr) minmax(250px, 32%) minmax(190px, 240px) auto auto;
-        gap: 12px;
-        align-items: center;
-        margin-bottom: 16px;
+        grid-template-columns: minmax(260px, 0.58fr) minmax(420px, 1fr);
+        gap: 18px;
+        align-items: end;
+        margin-bottom: 14px;
       }
 
       .dashboard-title {
-        margin: 0;
-        font-size: clamp(24px, 2.2vw, 32px);
+        margin: 2px 0 6px;
+        font-size: clamp(28px, 2.5vw, 38px);
         font-weight: 900;
         letter-spacing: 0;
       }
@@ -192,7 +206,7 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
       .dashboard-select {
         width: 100%;
         min-width: 0;
-        height: 38px;
+        height: 42px;
         box-sizing: border-box;
         border: 1px solid var(--dash-line);
         border-radius: 8px;
@@ -205,11 +219,11 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
 
       .dashboard-search,
       .booking-search {
-        padding: 0 14px;
+        padding: 0 15px;
       }
 
       .dashboard-select {
-        padding: 0 10px;
+        padding: 0 12px;
         font-weight: 700;
       }
 
@@ -220,52 +234,11 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
         box-shadow: 0 0 0 3px rgba(15, 95, 148, 0.12);
       }
 
-      .profile-chip {
-        display: grid;
-        grid-template-columns: 36px minmax(0, max-content);
-        gap: 10px;
-        align-items: center;
-        min-width: 168px;
-        min-height: 40px;
-        padding: 2px 8px;
-        border-radius: 8px;
-        background: #fff;
-        border: 1px solid var(--dash-line);
-      }
-
-      .avatar {
-        display: grid;
-        place-items: center;
-        width: 36px;
-        height: 36px;
-        border-radius: 50%;
-        background: var(--dash-accent);
-        color: var(--dash-text);
-        font-weight: 900;
-      }
-
-      .profile-name {
-        display: block;
-        max-width: 142px;
-        overflow: hidden;
-        color: var(--dash-text);
-        font-size: 12px;
-        font-weight: 900;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
-      .profile-role {
-        display: block;
-        color: var(--dash-muted);
-        font-size: 11px;
-      }
-
       .icon-button {
         display: grid;
         place-items: center;
-        width: 40px;
-        height: 40px;
+        width: 42px;
+        height: 42px;
         border: 1px solid var(--dash-line);
         border-radius: 8px;
         background: #fff;
@@ -293,9 +266,15 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
 
       .dashboard-shell {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(290px, 320px);
+        grid-template-columns: minmax(0, 1fr) minmax(300px, 326px);
         gap: 18px;
         width: 100%;
+      }
+
+      .dashboard-side {
+        align-self: start;
+        display: grid;
+        gap: 18px;
       }
 
       .summary-grid {
@@ -310,14 +289,14 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
         border-radius: 8px;
         background: var(--dash-card);
         border: 1px solid var(--dash-line);
-        box-shadow: 0 12px 28px rgba(6, 44, 85, 0.06);
+        box-shadow: 0 14px 30px rgba(6, 44, 85, 0.07);
       }
 
       .metric-card {
         display: grid;
         align-content: space-between;
-        min-height: 132px;
-        padding: 18px;
+        min-height: 126px;
+        padding: 17px;
         cursor: pointer;
         text-decoration: none;
         transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
@@ -335,17 +314,13 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
         outline-offset: 2px;
       }
 
-      .metric-card.featured {
-        background: linear-gradient(180deg, #fff8e8 0%, var(--dash-soft-gold) 100%);
-        border-color: rgba(217, 164, 65, 0.5);
-      }
-
       .metric-head {
         display: flex;
         justify-content: space-between;
         gap: 12px;
         color: var(--dash-muted);
         font-size: 12px;
+        font-weight: 900;
         line-height: 1.35;
       }
 
@@ -356,14 +331,14 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
         width: 32px;
         height: 32px;
         border-radius: 7px;
-        background: var(--dash-soft-blue);
-        color: var(--dash-info);
+        background: color-mix(in srgb, var(--metric-accent) 13%, #fff);
+        color: var(--metric-accent);
         font-size: 14px;
         font-weight: 900;
       }
 
       .metric-value {
-        margin: 8px 0 14px;
+        margin: 6px 0 12px;
         color: var(--dash-text);
         font-size: clamp(24px, 2.1vw, 30px);
         font-weight: 900;
@@ -408,6 +383,7 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
       .dashboard-card {
         min-width: 0;
         padding: 18px;
+        overflow: hidden;
       }
 
       .wide-card {
@@ -450,10 +426,11 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
 
       .availability-bar {
         display: flex;
-        height: 62px;
+        height: 68px;
         overflow: hidden;
         border-radius: 8px;
         background: #edf2f6;
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.76);
       }
 
       .availability-bar span {
@@ -475,13 +452,16 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
 
       .availability-stat {
         display: grid;
-        grid-template-columns: 5px minmax(0, 1fr);
+        grid-template-columns: 6px minmax(0, 1fr);
         gap: 10px;
         align-items: start;
+        padding: 10px;
+        border-radius: 8px;
+        background: #f8fbfd;
       }
 
       .availability-mark {
-        width: 5px;
+        width: 6px;
         height: 44px;
         border-radius: 999px;
       }
@@ -504,12 +484,14 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
       .chart-frame {
         width: 100%;
         overflow: hidden;
+        border-radius: 8px;
+        background: linear-gradient(180deg, #fff 0, #f8fbfd 100%);
       }
 
       .revenue-chart {
         display: block;
         width: 100%;
-        height: clamp(210px, 24vw, 258px);
+        height: clamp(220px, 22vw, 256px);
       }
 
       .reservation-chart {
@@ -517,8 +499,10 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
         align-items: end;
         gap: clamp(9px, 1.3vw, 18px);
         height: 178px;
-        padding: 10px 4px 0;
+        padding: 10px 8px 0;
         border-bottom: 1px solid var(--dash-line);
+        background:
+          repeating-linear-gradient(0deg, transparent 0 35px, rgba(215, 225, 234, 0.52) 36px 37px);
       }
 
       .reservation-bar {
@@ -527,6 +511,7 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
         width: 34px;
         max-width: 100%;
         height: 150px;
+        filter: drop-shadow(0 8px 12px rgba(6, 44, 85, 0.09));
       }
 
       .reservation-bar span:first-child {
@@ -572,8 +557,8 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
 
       .platform-layout {
         display: grid;
-        grid-template-columns: 190px 1fr;
-        gap: 22px;
+        grid-template-columns: minmax(150px, 190px) 1fr;
+        gap: 24px;
         align-items: center;
       }
 
@@ -583,6 +568,7 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
         aspect-ratio: 1;
         border-radius: 50%;
         background: conic-gradient(#e8eef3 0 100%);
+        box-shadow: inset 0 0 0 1px rgba(6, 44, 85, 0.04), 0 14px 28px rgba(6, 44, 85, 0.08);
       }
 
       .donut::after {
@@ -595,14 +581,18 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
 
       .platform-list {
         display: grid;
-        gap: 10px;
+        gap: 9px;
         color: var(--dash-muted);
         font-size: 12px;
       }
 
       .platform-row {
         display: grid;
-        grid-template-columns: 10px 46px minmax(0, 1fr);
+        grid-template-columns: 10px 46px minmax(0, 1fr) 44px;
+        min-height: 32px;
+        padding: 7px 8px;
+        border-radius: 8px;
+        background: #f8fbfd;
         color: var(--dash-muted);
       }
 
@@ -639,7 +629,10 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
       }
 
       .booking-table th {
-        background: var(--dash-soft-blue);
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        background: #eef6fb;
         color: var(--dash-muted);
         font-size: 11px;
         font-weight: 900;
@@ -766,11 +759,13 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
         gap: 10px;
         padding: 12px;
         border-radius: 8px;
-        background: var(--dash-soft-blue);
+        border: 1px solid rgba(15, 95, 148, 0.08);
+        background: #eef6fb;
       }
 
       .task:nth-child(even) {
-        background: var(--dash-soft-gold);
+        border-color: rgba(217, 164, 65, 0.16);
+        background: #fff7e3;
       }
 
       .task-check {
@@ -803,6 +798,8 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
         display: grid;
         grid-template-columns: 30px minmax(0, 1fr);
         gap: 10px;
+        padding: 10px 0;
+        border-bottom: 1px solid var(--dash-line);
       }
 
       .activity-icon {
@@ -811,8 +808,8 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
         width: 28px;
         height: 28px;
         border-radius: 50%;
-        background: var(--dash-soft-gold);
-        color: var(--dash-text);
+        background: var(--dash-soft-blue);
+        color: var(--dash-info);
         font-weight: 900;
       }
 
@@ -830,10 +827,9 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
 
       @media (max-width: 1120px) {
         .dashboard-topbar {
-          grid-template-columns: 1fr 1fr;
+          grid-template-columns: 1fr;
         }
 
-        .profile-chip,
         .icon-button {
           justify-self: stretch;
         }
@@ -879,10 +875,6 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
           grid-template-columns: 1fr;
         }
 
-        .profile-chip {
-          grid-template-columns: 36px minmax(0, 1fr);
-        }
-
         .availability-stats {
           grid-template-columns: 1fr;
         }
@@ -900,28 +892,43 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
   template: `
     <section class="hotel-dashboard">
       <section class="dashboard-topbar">
-        <h1 class="dashboard-title">{{ t('legacyDashboard.title', 'Dashboard') }}</h1>
-        <input class="dashboard-search" type="search" [placeholder]="t('legacyDashboard.searchPlaceholder', 'Search room, guest, booking')" [(ngModel)]="searchText" />
-        <select class="dashboard-select" [(ngModel)]="hotelId" (ngModelChange)="loadDashboard()" [attr.aria-label]="t('master.hotel', 'Hotel')">
-          @for (hotel of hotels; track hotel.id) {
-            <option [value]="hotel.id">{{ hotel.name }}</option>
-          }
-        </select>
-        <section class="profile-chip" [attr.aria-label]="t('legacyDashboard.loggedInUser', 'Logged in user')">
-          <span class="avatar">{{ profileInitials }}</span>
-          <span>
-            <span class="profile-name">{{ profileName }}</span>
-            <span class="profile-role">{{ profileRole }}</span>
+        <section>
+          <span class="dashboard-eyebrow">{{ selectedHotelName }}</span>
+          <h1 class="dashboard-title">{{ t('legacyDashboard.title', 'Dashboard') }}</h1>
+          <span class="dashboard-subtitle">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span>{{ t('legacyDashboard.liveOperations', 'Live operations') }}</span>
+            <span>{{ t('legacyDashboard.businessDate', 'Business date') }} {{ formatDate(businessDate) }}</span>
           </span>
         </section>
-        <button type="button" class="icon-button" [attr.aria-label]="t('legacyDashboard.refreshDashboard', 'Refresh dashboard')" [title]="t('common.refresh', 'Refresh')" (click)="refresh()">
-          {{ loading ? '...' : 'R' }}
-        </button>
+        <section class="dashboard-actions">
+          <input class="dashboard-search" type="search" [placeholder]="t('legacyDashboard.searchPlaceholder', 'Search room, guest, booking')" [(ngModel)]="searchText" />
+          <select class="dashboard-select" [(ngModel)]="hotelId" (ngModelChange)="loadDashboard()" [attr.aria-label]="t('master.hotel', 'Hotel')">
+            @for (hotel of hotels; track hotel.id) {
+              <option [value]="hotel.id">{{ hotel.name }}</option>
+            }
+          </select>
+          <button type="button" class="icon-button" [attr.aria-label]="t('legacyDashboard.refreshDashboard', 'Refresh dashboard')" [title]="t('common.refresh', 'Refresh')" (click)="refresh()">
+            <span class="refresh-mark" [class.is-loading]="loading">{{ loading ? '...' : 'R' }}</span>
+          </button>
+        </section>
       </section>
 
       @if (errorMessage) {
         <section class="dashboard-alert">{{ errorMessage }}</section>
       }
+
+      <section class="operations-strip">
+        @for (stat of quickStats; track stat.labelKey) {
+          <section class="operations-chip" [class.good]="stat.tone === 'good'" [class.warn]="stat.tone === 'warn'" [class.danger]="stat.tone === 'danger'">
+            <span>
+              <span class="operations-label">{{ t(stat.labelKey, stat.labelFallback) }}</span>
+              <span class="operations-detail">{{ t(stat.detailKey, stat.detailFallback) }}</span>
+            </span>
+            <strong class="operations-value">{{ quickStatValue(stat) }}</strong>
+          </section>
+        }
+      </section>
 
       <section class="dashboard-shell">
         <section class="dashboard-main">
@@ -938,10 +945,13 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
                   <span class="metric-icon">{{ card.icon }}</span>
                 </section>
                 <p class="metric-value">{{ cardValue(card) }}</p>
-                <span>
-                  <span class="metric-delta" [class.down]="card.tone === 'down'">{{ summaryDelta(card) }}</span>
-                  <span class="metric-period">{{ t(card.periodKey, card.periodFallback) }}</span>
-                </span>
+                <section class="metric-footer">
+                  <span>
+                    <span class="metric-delta" [class.down]="card.tone === 'down'">{{ summaryDelta(card) }}</span>
+                    <span class="metric-period">{{ t(card.periodKey, card.periodFallback) }}</span>
+                  </span>
+                  <span class="metric-progress" aria-hidden="true"><span [style.width.%]="metricProgress(card)"></span></span>
+                </section>
               </a>
             }
           </section>
@@ -978,6 +988,20 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
                   <option value="30">{{ t('legacyDashboard.last30Days', 'Last 30 Days') }}</option>
                   <option value="month">{{ t('legacyDashboard.thisMonth', 'This Month') }}</option>
                 </select>
+              </section>
+              <section class="revenue-mini-grid">
+                <section class="revenue-mini">
+                  <span>{{ t('legacyDashboard.collected', 'Collected') }}</span>
+                  <strong>{{ currencyValue(revenueCollected) }}</strong>
+                </section>
+                <section class="revenue-mini">
+                  <span>{{ t('legacyDashboard.balanceDue', 'Balance Due') }}</span>
+                  <strong>{{ currencyValue(outstandingBalance) }}</strong>
+                </section>
+                <section class="revenue-mini">
+                  <span>{{ t('legacyDashboard.occupancy', 'Occupancy') }}</span>
+                  <strong>{{ percentValue(occupancyPercentage) }}</strong>
+                </section>
               </section>
               <section class="chart-frame">
                 <svg class="revenue-chart" viewBox="0 0 640 238" role="img" [attr.aria-label]="t('legacyDashboard.revenueTrendChart', 'Revenue trend line chart')">
@@ -1032,13 +1056,16 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
                 <span class="subtle-text">{{ t('legacyDashboard.bookingCount', '{count} bookings', { count: platformTotal }) }}</span>
               </section>
               <section class="platform-layout">
-                <section class="donut" [attr.aria-label]="t('legacyDashboard.bookingBySourceChart', 'Booking by source donut chart')" [style.background]="platformGradient"></section>
+                <section class="donut" [attr.aria-label]="t('legacyDashboard.bookingBySourceChart', 'Booking by source donut chart')" [style.background]="platformGradient">
+                  <span class="donut-center">{{ numberValue(platformTotal) }}</span>
+                </section>
                 <section class="platform-list">
                   @for (platform of platforms; track platform.name) {
                     <section class="platform-row">
                       <span class="platform-dot" [style.background]="platform.color"></span>
                       <strong>{{ platform.share }}%</strong>
                       <span>{{ platform.name }}</span>
+                      <span>{{ numberValue(platform.count) }}</span>
                     </section>
                   } @empty {
                     <section class="subtle-text">{{ t('legacyDashboard.noBookingSourceData', 'No booking source data available.') }}</section>
@@ -1137,6 +1164,8 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
                     <span class="task-meta">{{ taskStatusLabel(task.status) }} - {{ taskPriorityLabel(task.priority) }} - {{ taskAssigneeLabel(task.assignee) }}</span>
                   </span>
                 </section>
+              } @empty {
+                <section class="panel-empty">{{ t('legacyDashboard.noOpenTasks', 'No open operational tasks.') }}</section>
               }
             </section>
           </article>
@@ -1156,6 +1185,8 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
                     <span class="activity-desc">{{ activityDescription(activity) }}</span>
                   </span>
                 </section>
+              } @empty {
+                <section class="panel-empty">{{ t('legacyDashboard.noRecentActivities', 'No recent activity for today.') }}</section>
               }
             </section>
           </article>
@@ -1167,7 +1198,6 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
 export class HotelDashboardComponent implements OnInit, OnDestroy {
   private readonly hotelsApi = inject(RateInventoryService);
   private readonly dashboardApi = inject(ReportsDashboardService);
-  private readonly auth = inject(AuthService);
   private readonly languageService = inject(LanguageService);
   private readonly translations = inject(TranslationService);
   private readonly subscriptions = new Subscription();
@@ -1184,6 +1214,11 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
   statusFilter = 'All Status';
 
   summaryCards: SummaryCard[] = this.emptySummaryCards();
+  quickStats: QuickStat[] = this.emptyQuickStats();
+  revenueTotal = 0;
+  revenueCollected = 0;
+  outstandingBalance = 0;
+  occupancyPercentage = 0;
 
   roomAvailability: RoomStatus[] = roomStatuses(0, 0, 0, 0);
   revenueSeries: RevenueChartPoint[] = [{ label: 'Today', value: 0 }];
@@ -1212,26 +1247,6 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
     { key: 'checkIn', labelKey: 'legacyDashboard.checkInOut', labelFallback: 'Check-In & Check-Out' },
     { key: 'status', labelKey: 'common.status', labelFallback: 'Status' },
   ];
-
-  get profileName() {
-    return this.auth.currentUser()?.name || this.auth.currentUser()?.email || 'Admin User';
-  }
-
-  get profileRole() {
-    const role = this.auth.currentUser()?.role || 'Admin';
-    return this.t(`legacyDashboard.role.${role.toLowerCase()}`, role);
-  }
-
-  get profileInitials() {
-    const source = this.profileName.trim();
-    const initials = source
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map(part => part[0]?.toUpperCase())
-      .join('');
-    return initials || 'AU';
-  }
 
   get selectedHotelName() {
     return this.hotels.find(hotel => hotel.id === this.hotelId)?.name ?? this.t('master.hotel', 'Hotel');
@@ -1320,6 +1335,33 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
 
   cardValue(card: SummaryCard) {
     return card.valueKind === 'money' ? this.money(card.value) : this.number(card.value);
+  }
+
+  quickStatValue(stat: QuickStat) {
+    if (stat.valueKind === 'money') return this.money(stat.value);
+    if (stat.valueKind === 'percent') return `${this.number(stat.value)}%`;
+    return this.number(stat.value);
+  }
+
+  metricProgress(card: SummaryCard) {
+    if (card.valueKind === 'money') {
+      return this.revenueTotal > 0 ? clampPercent((card.value / this.revenueTotal) * 100) : 0;
+    }
+
+    const max = Math.max(...this.summaryCards.filter(item => item.valueKind !== 'money').map(item => item.value), 1);
+    return clampPercent((card.value / max) * 100);
+  }
+
+  currencyValue(value: number) {
+    return this.money(value);
+  }
+
+  percentValue(value: number) {
+    return `${this.number(value)}%`;
+  }
+
+  numberValue(value: number) {
+    return this.number(value);
   }
 
   summaryDelta(card: SummaryCard) {
@@ -1514,6 +1556,45 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
     ];
   }
 
+  private emptyQuickStats(): QuickStat[] {
+    return [
+      {
+        labelKey: 'legacyDashboard.quick.occupancy',
+        labelFallback: 'Occupancy',
+        value: 0,
+        valueKind: 'percent',
+        detailKey: 'legacyDashboard.quick.occupancyDetail',
+        detailFallback: 'Rooms sold this period',
+        tone: 'neutral',
+      },
+      {
+        labelKey: 'legacyDashboard.quick.availableRooms',
+        labelFallback: 'Available Rooms',
+        value: 0,
+        detailKey: 'legacyDashboard.quick.availableRoomsDetail',
+        detailFallback: 'Ready to sell today',
+        tone: 'neutral',
+      },
+      {
+        labelKey: 'legacyDashboard.quick.balanceDue',
+        labelFallback: 'Balance Due',
+        value: 0,
+        valueKind: 'money',
+        detailKey: 'legacyDashboard.quick.balanceDueDetail',
+        detailFallback: 'Requires follow-up',
+        tone: 'neutral',
+      },
+      {
+        labelKey: 'legacyDashboard.quick.openWork',
+        labelFallback: 'Open Work',
+        value: 0,
+        detailKey: 'legacyDashboard.quick.openWorkDetail',
+        detailFallback: 'Check-in, checkout, tasks',
+        tone: 'neutral',
+      },
+    ];
+  }
+
   private loadHotels() {
     this.loading = true;
     this.subscriptions.add(this.hotelsApi.listHotels().subscribe({
@@ -1550,6 +1631,59 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
     const totalRevenue = management?.totalRevenue || revenue?.invoiceRevenue || 0;
     const paidAmount = management?.paidAmount || revenue?.paymentCollection || 0;
     const collectionPercentage = totalRevenue > 0 ? Math.round((paidAmount / totalRevenue) * 100) : 0;
+    const balanceDue = front?.balanceDueAmount ?? management?.balanceAmount ?? revenue?.outstandingBalance ?? 0;
+    const occupancy = Math.round(management?.occupancyPercentage ?? 0);
+    const availableRooms = front?.availableRooms ?? 0;
+    const pendingCheckIns = front?.pendingCheckIns ?? 0;
+    const pendingCheckouts = front?.pendingCheckouts ?? 0;
+    const openOperationalTasks =
+      (housekeeping?.pendingTasks ?? 0) +
+      (maintenance?.openRequests ?? 0) +
+      pendingCheckIns +
+      pendingCheckouts +
+      (front?.balanceDueBookings ?? 0);
+
+    this.revenueTotal = totalRevenue;
+    this.revenueCollected = paidAmount;
+    this.outstandingBalance = balanceDue;
+    this.occupancyPercentage = occupancy;
+
+    this.quickStats = [
+      {
+        labelKey: 'legacyDashboard.quick.occupancy',
+        labelFallback: 'Occupancy',
+        value: occupancy,
+        valueKind: 'percent',
+        detailKey: 'legacyDashboard.quick.occupancyDetail',
+        detailFallback: 'Rooms sold this period',
+        tone: occupancy >= 70 ? 'good' : occupancy >= 45 ? 'neutral' : 'warn',
+      },
+      {
+        labelKey: 'legacyDashboard.quick.availableRooms',
+        labelFallback: 'Available Rooms',
+        value: availableRooms,
+        detailKey: 'legacyDashboard.quick.availableRoomsDetail',
+        detailFallback: 'Ready to sell today',
+        tone: availableRooms > 0 ? 'good' : 'danger',
+      },
+      {
+        labelKey: 'legacyDashboard.quick.balanceDue',
+        labelFallback: 'Balance Due',
+        value: balanceDue,
+        valueKind: 'money',
+        detailKey: 'legacyDashboard.quick.balanceDueDetail',
+        detailFallback: 'Requires follow-up',
+        tone: balanceDue > 0 ? 'warn' : 'good',
+      },
+      {
+        labelKey: 'legacyDashboard.quick.openWork',
+        labelFallback: 'Open Work',
+        value: openOperationalTasks,
+        detailKey: 'legacyDashboard.quick.openWorkDetail',
+        detailFallback: 'Check-in, checkout, tasks',
+        tone: openOperationalTasks > 6 ? 'danger' : openOperationalTasks > 0 ? 'warn' : 'good',
+      },
+    ];
 
     this.summaryCards = [
       {
@@ -1571,11 +1705,11 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
         value: front?.arrivals ?? management?.checkedInBookings ?? 0,
         deltaKey: 'legacyDashboard.pendingCount',
         deltaFallback: '{count} pending',
-        deltaParams: { count: front?.pendingCheckIns ?? 0 },
+        deltaParams: { count: pendingCheckIns },
         periodKey: 'legacyDashboard.today',
         periodFallback: 'today',
         icon: 'IN',
-        tone: (front?.pendingCheckIns ?? 0) > 0 ? 'down' : 'up',
+        tone: pendingCheckIns > 0 ? 'down' : 'up',
         reportCode: 'arrival-report',
       },
       {
@@ -1584,11 +1718,11 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
         value: front?.departures ?? management?.checkedOutBookings ?? 0,
         deltaKey: 'legacyDashboard.pendingCount',
         deltaFallback: '{count} pending',
-        deltaParams: { count: front?.pendingCheckouts ?? 0 },
+        deltaParams: { count: pendingCheckouts },
         periodKey: 'legacyDashboard.today',
         periodFallback: 'today',
         icon: 'OUT',
-        tone: (front?.pendingCheckouts ?? 0) > 0 ? 'down' : 'up',
+        tone: pendingCheckouts > 0 ? 'down' : 'up',
         reportCode: 'departure-report',
       },
       {
@@ -1854,6 +1988,10 @@ function rowText(row: ReportRow, key: string) {
 function scaleHeight(value: number, max: number, min: number, maxHeight: number) {
   if (value <= 0) return 0;
   return Math.max(min, Math.round((value / max) * maxHeight));
+}
+
+function clampPercent(value: number) {
+  return Math.max(0, Math.min(100, Math.round(value)));
 }
 
 function nightsBetween(checkIn: string, checkout: string) {

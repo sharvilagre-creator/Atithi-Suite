@@ -164,7 +164,7 @@ function adminMenusFixture(): UserMenu[] {
   };
 
   return [
-    createUserMenu({ menuCode: 'ADMIN_HOME', menuName: 'Home', routePath: '/admin/overview', icon: 'home', displayOrder: 1 }),
+    createUserMenu({ menuCode: 'ADMIN_HOME', menuName: 'Home', routePath: '/admin/dashboard', icon: 'home', displayOrder: 1 }),
     createUserMenu({
       menuCode: 'USER_SECURITY',
       menuName: 'User & Security',
@@ -197,13 +197,13 @@ function adminMenusFixture(): UserMenu[] {
         createUserMenu({ menuCode: 'ADMIN_THEME_MASTER', menuName: 'Theme Master', routePath: '/admin/property/theme-master/themes', icon: 'submenu-theme-master', displayOrder: 1 }),
       ],
     }),
-    createUserMenu({ menuCode: 'ADMIN_HELP', menuName: 'Help', routePath: '/admin/overview', icon: 'help', displayOrder: 12 }),
+    createUserMenu({ menuCode: 'ADMIN_HELP', menuName: 'Help', routePath: '/admin/dashboard', icon: 'help', displayOrder: 12 }),
   ];
 }
 
 function frontDeskMenusFixture(): UserMenu[] {
   return [
-    createUserMenu({ menuCode: 'ADMIN_HOME', menuName: 'Home', routePath: '/admin/overview', icon: 'home', displayOrder: 1 }),
+    createUserMenu({ menuCode: 'ADMIN_HOME', menuName: 'Home', routePath: '/admin/dashboard', icon: 'home', displayOrder: 1 }),
     createUserMenu({
       menuCode: 'ADMIN_DASHBOARDS',
       menuName: 'Dashboard',
@@ -223,7 +223,7 @@ function frontDeskMenusFixture(): UserMenu[] {
         createUserMenu({ menuCode: 'ADMIN_FRONT_OFFICE_BOOKING_LIST', menuName: 'Booking List', routePath: '/admin/front-office/bookings', icon: 'submenu-front-office-booking-list', displayOrder: 6 }),
       ],
     }),
-    createUserMenu({ menuCode: 'ADMIN_HELP', menuName: 'Help', routePath: '/admin/overview', icon: 'help', displayOrder: 12 }),
+    createUserMenu({ menuCode: 'ADMIN_HELP', menuName: 'Help', routePath: '/admin/dashboard', icon: 'help', displayOrder: 12 }),
   ];
 }
 
@@ -446,11 +446,13 @@ describe('AdminLayoutComponent', () => {
     fixture.detectChanges();
 
     const settings = fixture.nativeElement.querySelector('[data-menu-id="settings"]') as HTMLAnchorElement;
+    const home = fixture.nativeElement.querySelector('[data-menu-id="home"]') as HTMLAnchorElement;
     const analyticalDashboard = fixture.nativeElement.querySelector('[data-menu-id="dashboard-analytical"]') as HTMLAnchorElement;
     const menuText = Array.from(fixture.nativeElement.querySelectorAll('.left-menu-list.is-root > li > .left-menu-link.level-1'))
       .map(item => (item as HTMLElement).textContent?.trim());
 
     expect(settings.textContent?.trim()).toBe('Settings');
+    expect(home.getAttribute('href')).toBe('/admin/dashboard');
     expect(analyticalDashboard.getAttribute('href')).toBe('/admin/dashboard');
     expect(menuText).toEqual([
       'Home',

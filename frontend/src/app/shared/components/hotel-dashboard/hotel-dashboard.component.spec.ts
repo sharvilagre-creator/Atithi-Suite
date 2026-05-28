@@ -1,8 +1,6 @@
-import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
-import { AuthService } from '../../../core/auth/auth.service';
 import { LanguageService } from '../../../core/services/language.service';
 import { RateInventoryService } from '../../../core/services/rate-inventory.service';
 import { ReportsDashboardService } from '../../../core/services/reports-dashboard.service';
@@ -61,18 +59,6 @@ async function createFixture(api: ReturnType<typeof reportsDashboardService>): P
     imports: [HotelDashboardComponent],
     providers: [
       provideRouter([]),
-      {
-        provide: AuthService,
-        useValue: {
-          currentUser: signal({
-            userId: 'user-1',
-            email: 'admin@atithisuite.com',
-            name: 'Jaylon Dorwart',
-            role: 'Admin' as const,
-            accessToken: 'token',
-          }),
-        },
-      },
       {
         provide: RateInventoryService,
         useValue: {

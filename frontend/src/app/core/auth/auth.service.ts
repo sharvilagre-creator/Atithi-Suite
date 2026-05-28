@@ -79,7 +79,7 @@ export class AuthService {
 
     if (!user) return '/';
     if (this.hasPortalRole('Owner')) return '/owner/dashboard';
-    if (this.hasPortalRole('Admin')) return '/admin/overview';
+    if (this.hasPortalRole('Admin')) return '/admin/dashboard';
     if (this.isCustomer()) return '/bookings/my';
 
     return '/';

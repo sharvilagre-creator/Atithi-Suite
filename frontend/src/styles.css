@@ -12,6 +12,313 @@
   --color-accent-dark: #b8903e;
 }
 
+app-hotel-dashboard .dashboard-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(15, 95, 148, 0.1);
+  color: var(--dash-info);
+  font-size: 11px;
+  font-weight: 900;
+}
+
+app-hotel-dashboard .dashboard-subtitle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  color: var(--dash-muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+app-hotel-dashboard .status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dash-success);
+  box-shadow: 0 0 0 4px rgba(22, 130, 95, 0.13);
+}
+
+app-hotel-dashboard .dashboard-actions,
+app-hotel-dashboard .operations-strip,
+app-hotel-dashboard .revenue-mini-grid {
+  display: grid;
+  gap: 10px;
+}
+
+app-hotel-dashboard .dashboard-actions {
+  grid-template-columns: minmax(240px, 1fr) minmax(190px, 240px) 42px;
+  align-items: center;
+}
+
+app-hotel-dashboard .operations-strip {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+app-hotel-dashboard .operations-chip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  min-height: 72px;
+  padding: 13px 15px;
+  border: 1px solid rgba(15, 95, 148, 0.12);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.76);
+  box-shadow: 0 10px 22px rgba(6, 44, 85, 0.05);
+}
+
+app-hotel-dashboard .operations-chip.good {
+  border-color: rgba(22, 130, 95, 0.22);
+  background: #f4fbf8;
+}
+
+app-hotel-dashboard .operations-chip.warn {
+  border-color: rgba(217, 164, 65, 0.34);
+  background: #fffaf0;
+}
+
+app-hotel-dashboard .operations-chip.danger {
+  border-color: rgba(182, 61, 74, 0.25);
+  background: #fff6f7;
+}
+
+app-hotel-dashboard .operations-label,
+app-hotel-dashboard .operations-detail {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+app-hotel-dashboard .operations-label {
+  color: var(--dash-muted);
+  font-size: 11px;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+app-hotel-dashboard .operations-detail {
+  margin-top: 4px;
+  color: var(--dash-muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+app-hotel-dashboard .operations-value {
+  color: var(--dash-text);
+  font-size: clamp(20px, 1.6vw, 25px);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+app-hotel-dashboard .refresh-mark {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--dash-soft-blue);
+  color: var(--dash-info);
+  line-height: 1;
+}
+
+app-hotel-dashboard .refresh-mark.is-loading {
+  background: var(--dash-soft-gold);
+}
+
+app-hotel-dashboard .metric-card {
+  --metric-accent: var(--dash-info);
+  position: relative;
+  overflow: hidden;
+}
+
+app-hotel-dashboard .metric-card:nth-child(2) {
+  --metric-accent: #6a4fb3;
+}
+
+app-hotel-dashboard .metric-card:nth-child(3) {
+  --metric-accent: #16825f;
+}
+
+app-hotel-dashboard .metric-card:nth-child(4) {
+  --metric-accent: #b98422;
+}
+
+app-hotel-dashboard .metric-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 5px;
+  background: var(--metric-accent);
+}
+
+app-hotel-dashboard .metric-card::after {
+  content: "";
+  position: absolute;
+  inset: -44px -52px auto auto;
+  width: 130px;
+  height: 130px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--metric-accent) 11%, transparent);
+  pointer-events: none;
+}
+
+app-hotel-dashboard .metric-card.featured {
+  --metric-accent: var(--dash-accent);
+  background: linear-gradient(135deg, #0f5f94 0%, #137b8d 58%, #d9a441 155%);
+  border-color: rgba(15, 95, 148, 0.22);
+  color: #fff;
+}
+
+app-hotel-dashboard .metric-card.featured .metric-head,
+app-hotel-dashboard .metric-card.featured .metric-period,
+app-hotel-dashboard .metric-card.featured .metric-value {
+  color: #fff;
+}
+
+app-hotel-dashboard .metric-card.featured .metric-icon,
+app-hotel-dashboard .metric-card.featured .metric-delta {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+
+app-hotel-dashboard .hotel-dashboard .metric-delta {
+  background: color-mix(in srgb, var(--metric-accent) 15%, #fff);
+  color: var(--metric-accent);
+}
+
+app-hotel-dashboard .metric-head,
+app-hotel-dashboard .metric-value,
+app-hotel-dashboard .metric-footer {
+  position: relative;
+  z-index: 1;
+}
+
+app-hotel-dashboard .metric-footer {
+  display: grid;
+  gap: 10px;
+}
+
+app-hotel-dashboard .metric-progress {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(105, 121, 141, 0.14);
+}
+
+app-hotel-dashboard .metric-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--metric-accent);
+}
+
+app-hotel-dashboard .metric-card.featured .metric-progress {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+app-hotel-dashboard .metric-card.featured .metric-progress span {
+  background: #fff;
+}
+
+app-hotel-dashboard .revenue-mini-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: -4px 0 8px;
+}
+
+app-hotel-dashboard .revenue-mini {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #e2ebf2;
+  border-radius: 8px;
+  background: #f7fafc;
+}
+
+app-hotel-dashboard .revenue-mini span,
+app-hotel-dashboard .revenue-mini strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+app-hotel-dashboard .revenue-mini span {
+  color: var(--dash-muted);
+  font-size: 11px;
+  font-weight: 900;
+}
+
+app-hotel-dashboard .revenue-mini strong {
+  margin-top: 4px;
+  color: var(--dash-text);
+  font-size: 15px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+app-hotel-dashboard .donut-center {
+  position: absolute;
+  z-index: 1;
+  inset: 28%;
+  display: grid;
+  place-items: center;
+  color: var(--dash-text);
+  font-size: 22px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+app-hotel-dashboard .booking-table tbody tr:hover td {
+  background: #fbfdff;
+}
+
+app-hotel-dashboard .task-list {
+  max-height: 356px;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+app-hotel-dashboard .activity:last-child {
+  border-bottom: 0;
+}
+
+app-hotel-dashboard .panel-empty {
+  display: grid;
+  place-items: center;
+  min-height: 86px;
+  border: 1px dashed #c9d8e4;
+  border-radius: 8px;
+  background: #f8fbfd;
+  color: var(--dash-muted);
+  font-size: 12px;
+  font-weight: 900;
+  text-align: center;
+}
+
+@media (max-width: 1120px) {
+  app-hotel-dashboard .dashboard-actions {
+    grid-template-columns: minmax(0, 1fr) minmax(180px, 230px) 42px;
+  }
+
+  app-hotel-dashboard .operations-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  app-hotel-dashboard .dashboard-actions,
+  app-hotel-dashboard .operations-strip,
+  app-hotel-dashboard .revenue-mini-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 html {
   scroll-behavior: smooth;
 }
@@ -5311,7 +5618,7 @@ textarea.amenity-input {
     }
 app-booking-planner-page .drawer-backdrop {
   position: fixed;
-  inset: 0;
+  inset: var(--erp-topbar-height, 40px) 0 0 0;
   z-index: 39;
   background: rgba(15, 23, 42, 0.36);
 }
@@ -5354,13 +5661,13 @@ app-booking-planner-page .summary-title span {
 
 app-booking-planner-page .side-drawer {
   position: fixed;
-  top: 0;
+  top: var(--erp-topbar-height, 40px);
   right: 0;
   z-index: 40;
   display: grid;
   grid-template-rows: auto 1fr auto;
   width: min(460px, 100vw);
-  height: 100vh;
+  height: calc(100dvh - var(--erp-topbar-height, 40px));
   background: #fff;
   box-shadow: -24px 0 60px rgba(15, 23, 42, 0.22);
 }
@@ -5403,6 +5710,85 @@ app-booking-planner-page .drawer-details div {
 
 app-booking-planner-page .drawer-details .full {
   grid-column: 1 / -1;
+}
+
+app-booking-planner-page .drawer-history-panel {
+  gap: 10px;
+}
+
+app-booking-planner-page .drawer-history-panel dd {
+  display: grid;
+  gap: 10px;
+}
+
+app-booking-planner-page .booking-history-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+app-booking-planner-page .booking-history-list li {
+  display: grid;
+  gap: 7px;
+  border: 1px solid #d7e6f4;
+  border-left: 4px solid #1e5b8f;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #f8fbff;
+}
+
+app-booking-planner-page .booking-history-list li > div {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0;
+  background: transparent;
+}
+
+app-booking-planner-page .booking-history-list strong {
+  color: #10243d;
+  font-size: 0.84rem;
+}
+
+app-booking-planner-page .booking-history-list span,
+app-booking-planner-page .booking-history-list small {
+  color: #64748b;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+app-booking-planner-page .booking-history-list p {
+  color: #24435f;
+  font-size: 0.78rem;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+app-booking-planner-page .booking-history-list small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+app-booking-planner-page .history-empty,
+app-booking-planner-page .history-error {
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+app-booking-planner-page .history-empty {
+  color: #52657c;
+  background: #f1f5f9;
+}
+
+app-booking-planner-page .history-error {
+  color: #b42318;
+  background: #fff1f1;
 }
 
 app-booking-planner-page dt {
@@ -5815,7 +6201,7 @@ app-booking-planner-page .planner-page.rack-density-compact .block-bar.block-bar
   padding-bottom: 6px;
 }
 
-app-booking-planner-page .planner-page.rack-density-compact .booking-bar.booking-bar > span:not(.bar-primary-row),
+app-booking-planner-page .planner-page.rack-density-compact .booking-bar.booking-bar > span:not(.bar-primary-row):not(.resize-handle),
 app-booking-planner-page .planner-page.rack-density-compact .booking-bar.booking-bar .bar-range {
   display: none;
 }
@@ -5848,8 +6234,53 @@ app-booking-planner-page .booking-bar.booking-bar.status-checked-out:focus-visib
   box-shadow: 0 6px 14px rgba(15, 23, 42, 0.08);
 }
 
+app-booking-planner-page .planner-page.timeline-view .booking-bar.booking-bar,
+app-booking-planner-page .planner-page.timeline-view .block-bar.block-bar {
+  min-height: 25px;
+  margin: calc(var(--lane, 0) * 5px) 5px;
+  border-radius: 6px;
+  padding: 4px 7px 4px 13px;
+  box-shadow: 0 5px 12px rgba(15, 23, 42, 0.09);
+}
+
+app-booking-planner-page .planner-page.timeline-density-compact .booking-bar.booking-bar,
+app-booking-planner-page .planner-page.timeline-density-compact .block-bar.block-bar {
+  min-height: 22px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+
+app-booking-planner-page .planner-page.timeline-density-detailed .booking-bar.booking-bar,
+app-booking-planner-page .planner-page.timeline-density-detailed .block-bar.block-bar {
+  min-height: 34px;
+  gap: 2px;
+}
+
+app-booking-planner-page .planner-page.timeline-density-detailed .booking-bar.booking-bar small,
+app-booking-planner-page .planner-page.timeline-density-detailed .booking-bar.booking-bar .bar-range,
+app-booking-planner-page .planner-page.timeline-density-detailed .block-bar.block-bar small {
+  display: block;
+}
+
+app-booking-planner-page .planner-page.timeline-view .block-bar.block-bar {
+  border-color: #f5c56e;
+  background-color: #fff0ca;
+  background-image: linear-gradient(135deg, rgba(120, 53, 15, 0.08) 25%, transparent 25%, transparent 50%, rgba(120, 53, 15, 0.08) 50%, rgba(120, 53, 15, 0.08) 75%, transparent 75%, transparent);
+  background-size: 10px 10px;
+}
+
+app-booking-planner-page .planner-page.timeline-view .block-bar.block-bar.status-maintenance {
+  color: #6d28d9;
+  border-color: #c4b5fd;
+  background-color: #f1ecff;
+  background-image: linear-gradient(135deg, rgba(109, 40, 217, 0.1) 25%, transparent 25%, transparent 50%, rgba(109, 40, 217, 0.1) 50%, rgba(109, 40, 217, 0.1) 75%, transparent 75%, transparent);
+}
+
 app-booking-planner-page .rack-scroll.rack-scroll {
-  height: clamp(320px, calc(100vh - 438px), 660px);
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
   min-height: 0;
   max-height: none;
   overflow-x: scroll;
@@ -5858,8 +6289,69 @@ app-booking-planner-page .rack-scroll.rack-scroll {
   scrollbar-gutter: stable both-edges;
 }
 
+app-booking-planner-page .planner-page.timeline-view .rack-scroll.rack-scroll {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
 app-booking-planner-page .planner-page.compact-chrome .rack-scroll.rack-scroll {
-  height: clamp(380px, calc(100vh - 356px), 760px);
+  height: 100%;
+}
+
+app-booking-planner-page .planner-workspace.planner-workspace {
+  display: grid;
+  min-height: 0;
+  height: calc(100vh - 220px);
+}
+
+app-booking-planner-page .planner-page.compact-chrome .planner-workspace.planner-workspace {
+  height: calc(100vh - 190px);
+}
+
+@media (max-width: 760px) {
+  app-booking-planner-page .planner-page.rack-density-compact {
+    --rack-row-height: 54px;
+    --rack-booking-bar-height: 30px;
+    --rack-room-column-width: 184px;
+    --rack-date-column-width: 104px;
+  }
+
+  app-booking-planner-page .planner-page.compact-chrome .planner-workspace.planner-workspace {
+    height: calc(100dvh - 260px);
+    min-height: 360px;
+  }
+
+  app-booking-planner-page .rack-scroll.rack-scroll {
+    overflow-x: auto;
+    overflow-y: hidden;
+    touch-action: pan-x pan-y;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+app-booking-planner-page .rack-shell.rack-shell,
+app-booking-planner-page .month-shell.month-shell,
+app-booking-planner-page .list-shell.list-shell {
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+app-booking-planner-page .planner-workspace.list-view-workspace {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+app-booking-planner-page .list-shell .booking-list-wrap.booking-list-wrap {
+  min-height: 0;
+  max-height: none;
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable both-edges;
+}
+
+app-booking-planner-page .list-shell .booking-list-table.booking-list-table {
+  width: 100%;
 }
 
 app-booking-planner-page .rack-header.rack-header,
@@ -5870,8 +6362,58 @@ app-booking-planner-page .rack-viewport.rack-viewport {
 }
 
 app-booking-planner-page .rack-viewport.rack-viewport {
-  height: calc(100% - 47px);
+  height: 100%;
   min-height: 0;
+}
+
+app-booking-planner-page .rack-month-band.rack-month-band,
+app-booking-planner-page .rack-header.rack-header,
+app-booking-planner-page .rack-row.rack-row {
+  width: max(100%, var(--rack-width, 932px));
+  min-width: max(100%, var(--rack-width, 932px));
+}
+
+app-booking-planner-page .planner-page.timeline-view .rack-header.rack-header {
+  top: 30px;
+  z-index: 5;
+  box-shadow: 0 9px 20px rgba(15, 23, 42, 0.08);
+}
+
+app-booking-planner-page .planner-page.timeline-view .rack-row .room-cell,
+app-booking-planner-page .planner-page.timeline-view .rack-row.group-row .rack-group-label {
+  position: relative;
+  left: auto;
+  transform: translateX(var(--rack-scroll-left, 0px));
+  will-change: transform;
+}
+
+app-booking-planner-page .planner-page.timeline-view .rack-row .room-cell {
+  z-index: 8;
+  box-shadow: 8px 0 18px rgba(15, 23, 42, 0.08);
+}
+
+app-booking-planner-page .planner-page.timeline-view .rack-row.group-row .rack-group-label {
+  z-index: 7;
+  box-shadow: 8px 0 18px rgba(15, 23, 42, 0.05);
+}
+
+app-booking-planner-page .rack-day-cell.rack-day-cell.today {
+  background: #f0f8ff;
+  box-shadow: inset 2px 0 0 #1e5b8f, inset -1px 0 0 rgba(30, 91, 143, 0.18);
+}
+
+app-booking-planner-page .rack-day-cell.rack-day-cell.weekend {
+  background-color: #fbfdff;
+  background-image: linear-gradient(135deg, rgba(30, 91, 143, 0.03) 25%, transparent 25%, transparent 50%, rgba(30, 91, 143, 0.03) 50%, rgba(30, 91, 143, 0.03) 75%, transparent 75%, transparent);
+  background-size: 12px 12px;
+}
+
+app-booking-planner-page .rack-day-cell.rack-day-cell.hover-date,
+app-booking-planner-page .rack-day-cell.rack-day-cell:hover,
+app-booking-planner-page .rack-day-cell.rack-day-cell:focus-visible {
+  background-color: #eaf6ff;
+  box-shadow: inset 0 0 0 1px rgba(30, 91, 143, 0.24);
+  outline: none;
 }
 
 app-booking-planner-page .month-grid.month-grid {
@@ -5904,6 +6446,10 @@ app-booking-planner-page .month-cell.month-cell.empty {
   background: #fbfdff;
 }
 
+app-booking-planner-page .month-cell.month-cell.disabled {
+  cursor: default;
+}
+
 app-booking-planner-page .month-cell.month-cell.empty .month-cell-head {
   justify-content: flex-start;
 }
@@ -5934,7 +6480,8 @@ app-booking-planner-page .month-metrics {
   gap: 6px;
 }
 
-app-booking-planner-page .month-metrics span {
+app-booking-planner-page .month-metrics span,
+app-booking-planner-page .month-metric {
   display: grid;
   gap: 1px;
   padding: 5px 6px;
@@ -5971,6 +6518,215 @@ app-booking-planner-page .month-available.quiet {
   font-size: 0.72rem;
 }
 
+app-booking-planner-page .month-grid.month-grid {
+  grid-template-columns: repeat(7, minmax(150px, 1fr));
+  gap: 6px;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  padding: 8px;
+  border-top: 1px solid #dce7f3;
+  background: #edf3f8;
+  overflow: auto;
+}
+
+app-booking-planner-page .month-weekday.month-weekday {
+  padding: 9px 10px;
+  border: 1px solid #dbe6f2;
+  border-radius: 7px;
+  color: #44536a;
+  background: #f8fbff;
+  font-size: 0.72rem;
+  letter-spacing: 0;
+}
+
+app-booking-planner-page .month-cell.month-cell {
+  position: relative;
+  gap: 8px;
+  min-height: 128px;
+  padding: 10px 11px;
+  border: 1px solid #dce7f3;
+  border-radius: 8px;
+  background: #fbfdff;
+  box-shadow: 0 8px 18px rgba(31, 42, 61, 0.05);
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+app-booking-planner-page .month-cell.month-cell:hover {
+  z-index: 3;
+  transform: translateY(-1px);
+  border-color: #abcbe4;
+  background: #ffffff;
+  box-shadow: 0 12px 26px rgba(31, 42, 61, 0.12);
+}
+
+app-booking-planner-page .month-cell.month-cell.has-activity {
+  border-color: #bfd8ee;
+  background: linear-gradient(180deg, #ffffff 0%, #f3f9ff 100%);
+}
+
+app-booking-planner-page .month-cell.month-cell.has-activity::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  border-radius: 8px 0 0 8px;
+  background: #1e5b8f;
+}
+
+app-booking-planner-page .month-cell.month-cell.today {
+  border-color: #1e5b8f;
+  background: #eef8ff;
+  box-shadow: inset 0 0 0 2px rgba(21, 101, 170, 0.18), 0 10px 22px rgba(21, 101, 170, 0.1);
+}
+
+app-booking-planner-page .month-cell.month-cell.empty {
+  color: #64748b;
+  background: #fbfdff;
+}
+
+app-booking-planner-page .month-cell.month-cell.empty .month-cell-head {
+  justify-content: flex-start;
+}
+
+app-booking-planner-page .month-day-number {
+  color: #132238;
+  font-size: 1.12rem;
+  font-weight: 950;
+  line-height: 1;
+}
+
+app-booking-planner-page .month-today-label,
+app-booking-planner-page .month-count-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+app-booking-planner-page .month-today-label {
+  padding: 3px 7px;
+  color: #ffffff;
+  background: #1e5b8f;
+  font-size: 0.62rem;
+  font-style: normal;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+app-booking-planner-page .month-count-pill {
+  margin-left: auto;
+  padding: 3px 8px;
+  color: #145b8f;
+  background: #e3f1fb;
+  font-size: 0.7rem;
+  font-weight: 900;
+}
+
+app-booking-planner-page .month-metrics.month-metrics {
+  gap: 5px;
+}
+
+app-booking-planner-page .month-metrics span,
+app-booking-planner-page .month-metric {
+  min-height: 34px;
+  padding: 5px 6px;
+  border: 1px solid #e0ebf6;
+  border-radius: 7px;
+  color: #1f2a3d;
+  background: #ffffff;
+  box-shadow: inset 3px 0 0 #c9d9e8;
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+app-booking-planner-page .month-metric:hover,
+app-booking-planner-page .month-metric:focus-visible {
+  border-color: #b6d1e8;
+  background: #f8fbff;
+  outline: none;
+  transform: translateY(-1px);
+  box-shadow: inset 3px 0 0 #1e5b8f, 0 8px 16px rgba(30, 91, 143, 0.12);
+}
+
+app-booking-planner-page .month-metrics .metric-arrivals {
+  box-shadow: inset 3px 0 0 #2563eb;
+}
+
+app-booking-planner-page .month-metrics .metric-departures {
+  box-shadow: inset 3px 0 0 #7c3aed;
+}
+
+app-booking-planner-page .month-metrics .metric-in-house {
+  box-shadow: inset 3px 0 0 #0f9f75;
+}
+
+app-booking-planner-page .month-metrics b {
+  color: #64748b;
+  font-size: 0.6rem;
+  font-weight: 900;
+}
+
+app-booking-planner-page .month-metrics strong {
+  color: #162238;
+  font-size: 0.95rem;
+  font-weight: 950;
+  line-height: 1;
+}
+
+app-booking-planner-page .month-occupancy-track {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e8eff7;
+}
+
+app-booking-planner-page .month-occupancy-track i {
+  display: block;
+  width: var(--month-occ, 0%);
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #1e5b8f, #1d9a8a);
+}
+
+app-booking-planner-page .month-revenue-row.month-revenue-row {
+  align-items: center;
+  color: #58687e;
+  font-size: 0.72rem;
+  font-weight: 850;
+}
+
+app-booking-planner-page .month-revenue-row strong {
+  color: #172033;
+  font-size: 0.78rem;
+  font-weight: 950;
+}
+
+app-booking-planner-page .month-available.month-available {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  color: #53677f;
+  font-size: 0.72rem;
+  font-weight: 850;
+}
+
+app-booking-planner-page .month-available b {
+  color: #1e5b8f;
+  font-weight: 950;
+}
+
+app-booking-planner-page .month-available.quiet {
+  padding: 5px 8px;
+  border: 1px solid #e1eaf3;
+  border-radius: 999px;
+  color: #64748b;
+  background: #f8fbff;
+}
+
 app-booking-planner-page .planner-page.full-view {
   position: fixed;
   inset: 0;
@@ -5979,20 +6735,32 @@ app-booking-planner-page .planner-page.full-view {
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr);
   gap: 6px;
+  width: 100vw;
+  height: 100dvh;
+  min-height: 0;
   padding: 8px;
   overflow: hidden;
   background: #eef3f8;
 }
 
-app-booking-planner-page .planner-page.full-view .page-header,
 app-booking-planner-page .planner-page.full-view .filters-panel,
 app-booking-planner-page .planner-page.full-view .summary-strip {
   display: none;
 }
 
-app-booking-planner-page .planner-page.full-view .planner-toolbar {
-  grid-template-columns: minmax(240px, 1fr) minmax(170px, 230px) auto auto;
-  padding: 8px;
+app-booking-planner-page .planner-page.full-view .page-header {
+  grid-template-columns: minmax(130px, 0.35fr) minmax(560px, 1fr) auto;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+
+app-booking-planner-page .planner-page.full-view .header-planner-controls {
+  justify-content: center;
+}
+
+app-booking-planner-page .planner-page.full-view .header-actions {
+  justify-content: flex-end;
 }
 
 app-booking-planner-page .planner-page.full-view .legend-panel {
@@ -6031,7 +6799,7 @@ app-booking-planner-page .planner-page.full-view .table-wrap {
 
 app-booking-planner-page .planner-page.full-view .rack-viewport {
   min-height: 0;
-  height: calc(100% - 47px);
+  height: 100%;
 }
 
 app-booking-planner-page .planner-page.full-view .month-grid {
@@ -6065,7 +6833,8 @@ app-booking-planner-page .planner-page.full-view .month-metrics {
   gap: 4px;
 }
 
-app-booking-planner-page .planner-page.full-view .month-metrics span {
+app-booking-planner-page .planner-page.full-view .month-metrics span,
+app-booking-planner-page .planner-page.full-view .month-metric {
   min-height: 30px;
   padding: 4px 5px;
   font-size: 0.72rem;
@@ -6092,10 +6861,13 @@ app-booking-planner-page.planner-full-view-active .context-scrim {
 
 app-booking-planner-page.planner-full-view-active .drawer-backdrop,
 app-booking-planner-page.planner-full-view-active .modal-backdrop {
+  inset: 0;
   z-index: 3020;
 }
 
 app-booking-planner-page.planner-full-view-active .side-drawer {
+  top: 0;
+  height: 100dvh;
   z-index: 3030;
 }
 
@@ -6113,13 +6885,19 @@ app-booking-planner-page.planner-full-view-active app-payment-receipt-dialog .mo
 }
 
 @media (max-width: 1100px) {
-  app-booking-planner-page .planner-page.full-view .planner-toolbar {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  app-booking-planner-page .planner-page.full-view .page-header {
+    grid-template-columns: 1fr;
+  }
+
+  app-booking-planner-page .planner-page.full-view .header-planner-controls,
+  app-booking-planner-page .planner-page.full-view .header-actions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
   }
 
   app-booking-planner-page .planner-page.full-view .view-switcher,
   app-booking-planner-page .planner-page.full-view .date-nav {
-    grid-column: 1 / -1;
+    width: 100%;
   }
 }
 
@@ -6143,8 +6921,8 @@ app-booking-planner-page .booking-bar.resizing {
 }
 
 app-booking-planner-page .booking-bar.can-resize {
-  padding-left: 18px;
-  padding-right: 18px;
+  padding-left: 22px;
+  padding-right: 22px;
 }
 
 app-booking-planner-page .resize-handle {
@@ -6152,7 +6930,7 @@ app-booking-planner-page .resize-handle {
   top: 0;
   bottom: 0;
   z-index: 5;
-  width: 18px;
+  width: 22px;
   border: 0;
   background: transparent;
   cursor: ew-resize;
@@ -6171,20 +6949,24 @@ app-booking-planner-page .resize-handle.right {
 app-booking-planner-page .resize-handle::before {
   content: "";
   position: absolute;
-  top: 14px;
-  bottom: 14px;
-  width: 2px;
+  top: 50%;
+  width: 4px;
+  height: 16px;
   border-radius: 999px;
-  background: rgba(15, 95, 135, 0.55);
-  opacity: 0.55;
+  background:
+    linear-gradient(rgba(15, 95, 135, 0.74), rgba(15, 95, 135, 0.74)) center 2px / 4px 3px no-repeat,
+    linear-gradient(rgba(15, 95, 135, 0.74), rgba(15, 95, 135, 0.74)) center 7px / 4px 3px no-repeat,
+    linear-gradient(rgba(15, 95, 135, 0.74), rgba(15, 95, 135, 0.74)) center 12px / 4px 3px no-repeat;
+  opacity: 0.72;
+  transform: translateY(-50%);
 }
 
 app-booking-planner-page .resize-handle.left::before {
-  left: 6px;
+  left: 8px;
 }
 
 app-booking-planner-page .resize-handle.right::before {
-  right: 6px;
+  right: 8px;
 }
 
 app-booking-planner-page .resize-handle:hover,
@@ -6194,7 +6976,10 @@ app-booking-planner-page .booking-bar.resizing .resize-handle {
 
 app-booking-planner-page .resize-handle:hover::before,
 app-booking-planner-page .booking-bar.resizing .resize-handle::before {
-  background: #0f5f87;
+  background:
+    linear-gradient(#0f5f87, #0f5f87) center 2px / 4px 3px no-repeat,
+    linear-gradient(#0f5f87, #0f5f87) center 7px / 4px 3px no-repeat,
+    linear-gradient(#0f5f87, #0f5f87) center 12px / 4px 3px no-repeat;
   opacity: 1;
 }
 
@@ -6611,6 +7396,319 @@ app-booking-planner-page textarea {
 
   app-booking-planner-page .workflow-actions button {
     flex: 1 1 140px;
+  }
+}
+
+/* Shell parity with the Hotel ShivSai operations reference. */
+.hotel-erp-page {
+  --legacy-sidebar-width: 80px;
+  --legacy-sidebar-width-compact: 80px;
+  --erp-topbar-height: 40px;
+  --atithi-header-background-color: rgb(1, 82, 122);
+  --atithi-header-background-start-color: rgb(1, 82, 122);
+  --atithi-header-background-end-color: rgb(1, 82, 122);
+  --atithi-header-action-hover-background-color: rgb(40, 124, 172);
+  --atithi-header-border-color: transparent;
+  --atithi-primary-action-color: rgb(40, 124, 172);
+  --atithi-primary-action-dark-color: rgb(1, 82, 122);
+  --atithi-site-background-color: #f2f2f2;
+  --atithi-screen-background-color: #f2f2f2;
+  --atithi-sidebar-background-color: #fff;
+  --atithi-sidebar-hover-background-color: #dbeff9;
+  --atithi-sidebar-hover-text-color: #000;
+  --atithi-sidebar-active-background-color: #dbeff9;
+  --atithi-sidebar-active-text-color: #000;
+  --atithi-sidebar-accent-color: rgb(40, 124, 172);
+  --atithi-sidebar-border-color: #a3a3a3;
+  height: 100vh;
+  overflow: hidden;
+  color: #111;
+  background: #f2f2f2;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.hotel-erp-page .bodyContainer {
+  height: 100vh;
+  overflow: hidden;
+  background: #f2f2f2;
+  box-shadow: none;
+}
+
+.hotel-erp-page .blueHeading-bg {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 600;
+  display: flex;
+  float: none;
+  width: 100%;
+  height: var(--erp-topbar-height);
+  min-height: var(--erp-topbar-height);
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 0 18px 0 104px;
+  border: 0;
+  border-radius: 0;
+  color: #fff;
+  background: rgb(1, 82, 122);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+.hotel-erp-page:not(.left-menu-expanded) .blueHeading-bg {
+  padding-inline-start: 104px;
+}
+
+.hotel-erp-page .compact-topbar-brand {
+  display: inline-flex;
+  min-width: 0;
+  max-width: min(520px, calc(50vw - 80px));
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  color: #fff;
+}
+
+.hotel-erp-page:not(.left-menu-expanded) .compact-topbar-brand {
+  display: inline-flex;
+  min-width: 0;
+  max-width: min(520px, calc(50vw - 80px));
+  padding: 0;
+  border-inline-end: 0;
+}
+
+.hotel-erp-page .compact-topbar-brand img {
+  display: none;
+}
+
+.hotel-erp-page .compact-topbar-brand strong {
+  min-width: 0;
+  overflow: hidden;
+  color: #fff;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hotel-erp-page:not(.left-menu-expanded) .compact-topbar-brand strong {
+  color: #fff;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.hotel-erp-page .blueHeading-bg .floatRight {
+  display: flex;
+  float: none !important;
+  height: 100%;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0;
+  margin-left: auto;
+}
+
+.hotel-erp-page .blueHeading-bg .header-user-chip {
+  display: inline-flex;
+  height: 100%;
+  align-items: center;
+  gap: 7px;
+  max-width: 240px;
+  padding: 0 12px;
+  border-left: 1px solid rgba(255, 255, 255, 0.2);
+  color: #fff;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.hotel-erp-page .header-user-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.hotel-erp-page .blueHeading-bg .logout-btn {
+  display: inline-flex;
+  height: 100%;
+  align-items: center;
+  margin: 0;
+  padding: 0 36px 0 12px;
+  border: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.2);
+  color: #fff;
+  background-position: right 10px center;
+  background-size: 22px 22px;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.hotel-erp-page .blueHeading-bg .logout-btn:hover,
+.hotel-erp-page .blueHeading-bg .logout-btn:focus-visible,
+.hotel-erp-page .setting-btn:hover {
+  background-color: rgb(40, 124, 172);
+}
+
+.hotel-erp-page .setting-btn {
+  display: inline-flex;
+  width: 40px;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.2);
+  background-position: center;
+  background-size: 24px 24px;
+}
+
+.hotel-erp-page .mainTable-container {
+  display: block;
+  float: none;
+  width: calc(100% - var(--legacy-sidebar-width));
+  min-height: 0;
+  height: calc(100vh - var(--erp-topbar-height));
+  margin-top: var(--erp-topbar-height);
+  margin-left: var(--legacy-sidebar-width);
+  table-layout: auto;
+}
+
+.hotel-erp-page .mainTable-container > router-outlet {
+  display: none;
+}
+
+.hotel-erp-page .mainTable-container > router-outlet + * {
+  display: block !important;
+  width: 100% !important;
+  max-width: none;
+  min-width: 0;
+  height: calc(100vh - var(--erp-topbar-height));
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.hotel-erp-page .mainTable-left {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 700;
+  display: block;
+  width: var(--legacy-sidebar-width);
+  height: 100vh;
+  overflow: visible;
+}
+
+.hotel-erp-page .mainTable-left app-left-menu {
+  display: block;
+  width: var(--legacy-sidebar-width);
+  height: 100vh;
+  overflow: visible;
+}
+
+.hotel-erp-page .mainTable-right {
+  display: block;
+  width: 100%;
+  height: calc(100vh - var(--erp-topbar-height));
+  background: #f2f2f2;
+}
+
+.hotel-erp-page .layoutFooter {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .hotel-erp-page,
+  .hotel-erp-page .bodyContainer {
+    height: 100vh;
+    min-height: 100vh;
+    overflow: hidden;
+  }
+
+  .hotel-erp-page .blueHeading-bg,
+  .hotel-erp-page:not(.left-menu-expanded) .blueHeading-bg {
+    height: var(--erp-topbar-height);
+    min-height: var(--erp-topbar-height);
+    padding-right: 12px;
+    padding-left: 88px;
+  }
+
+  .hotel-erp-page .compact-topbar-brand {
+    max-width: min(260px, calc(50vw - 72px));
+  }
+
+  .hotel-erp-page .mainTable-container {
+    display: block;
+    width: calc(100% - var(--legacy-sidebar-width));
+    height: calc(100vh - var(--erp-topbar-height));
+    margin-top: var(--erp-topbar-height);
+    margin-left: var(--legacy-sidebar-width);
+  }
+
+  .hotel-erp-page .mainTable-left {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 700;
+    width: var(--legacy-sidebar-width);
+    height: 100vh;
+    overflow: visible;
+  }
+
+  .hotel-erp-page .mainTable-left app-left-menu {
+    width: var(--legacy-sidebar-width);
+    height: 100vh;
+  }
+
+  .hotel-erp-page .mainTable-container > router-outlet + *,
+  .hotel-erp-page .mainTable-right {
+    height: calc(100vh - var(--erp-topbar-height));
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 900px) {
+  .hotel-erp-page .header-user-chip {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .hotel-erp-page .blueHeading-bg {
+    padding-right: 10px;
+    padding-left: 88px;
+  }
+
+  .hotel-erp-page .compact-topbar-brand {
+    max-width: calc(50vw - 72px);
+  }
+
+  .hotel-erp-page .compact-topbar-brand strong,
+  .hotel-erp-page .header-user-chip {
+    display: none;
+  }
+
+  .hotel-erp-page .blueHeading-bg .logout-btn {
+    width: 40px;
+    padding: 0;
+    overflow: hidden;
+    color: transparent;
+    background-position: center;
+  }
+}
+
+@media (max-width: 460px) {
+  .hotel-erp-page .blueHeading-bg {
+    padding-left: 86px;
+  }
+
+  .hotel-erp-page .compact-topbar-brand {
+    display: none;
   }
 }
 

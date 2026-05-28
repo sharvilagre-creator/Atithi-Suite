@@ -78,6 +78,7 @@ public sealed class BookingPlannerRoomDto
     public string RoomNumber { get; set; } = string.Empty;
     public Guid RoomTypeId { get; set; }
     public string RoomTypeName { get; set; } = string.Empty;
+    public string? BedTypeCode { get; set; }
     public long? BuildingId { get; set; }
     public string? BuildingName { get; set; }
     public long? FloorId { get; set; }
@@ -166,6 +167,7 @@ public sealed class BookingPlannerRoomStatusDto
     public string RoomNumber { get; set; } = string.Empty;
     public Guid RoomTypeId { get; set; }
     public string RoomTypeName { get; set; } = string.Empty;
+    public string? BedTypeCode { get; set; }
     public long? BuildingId { get; set; }
     public string? BuildingName { get; set; }
     public long? FloorId { get; set; }
@@ -319,6 +321,20 @@ public sealed class BookingPlannerQuickViewResponse
     public decimal BalanceAmount { get; set; }
     public string BookingRowVersion { get; set; } = string.Empty;
     public IReadOnlyList<string> AllowedActions { get; set; } = Array.Empty<string>();
+}
+
+public sealed class BookingPlannerModificationHistoryDto
+{
+    public Guid Id { get; set; }
+    public Guid HotelId { get; set; }
+    public Guid BookingId { get; set; }
+    public string ActionType { get; set; } = string.Empty;
+    public string? OldValueJson { get; set; }
+    public string? NewValueJson { get; set; }
+    public string? Reason { get; set; }
+    public Guid? ModifiedBy { get; set; }
+    public string? ModifiedByName { get; set; }
+    public DateTime ModifiedOnUtc { get; set; }
 }
 
 public class BookingPlannerRoomSplitPreviewRequest

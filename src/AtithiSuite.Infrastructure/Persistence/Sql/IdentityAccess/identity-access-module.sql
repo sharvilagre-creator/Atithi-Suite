@@ -747,7 +747,7 @@ DECLARE @SeedMenus TABLE
 
 INSERT INTO @SeedMenus (MenuCode, ParentMenuCode, MenuName, RoutePath, Icon, ModuleName, DisplayOrder)
 VALUES
-('ADMIN_HOME', NULL, 'Home', '/admin/overview', 'home', 'AdminNavigation', 1),
+('ADMIN_HOME', NULL, 'Home', '/admin/dashboard', 'home', 'AdminNavigation', 1),
 ('USER_SECURITY', NULL, 'User & Security', NULL, 'security', 'AdminNavigation', 2),
 ('SECURITY_USERS', 'USER_SECURITY', 'Users', '/admin/identity-access', 'submenu-security-users', 'AdminNavigation', 10),
 ('SECURITY_ROLES', 'USER_SECURITY', 'Roles', '/admin/identity-access', 'submenu-security-roles', 'AdminNavigation', 20),
@@ -872,7 +872,7 @@ VALUES
 ('ADMIN_NOTIFICATION_RULES', 'ADMIN_COMMUNICATION', 'Rules', '/admin/property/communication/rules', 'submenu-notification-rules', 'AdminNavigation', 9),
 ('ADMIN_SETTINGS', NULL, 'Settings', NULL, 'settings', 'AdminNavigation', 11),
 ('ADMIN_THEME_MASTER', 'ADMIN_SETTINGS', 'Theme Master', '/admin/property/theme-master/themes', 'submenu-theme-master', 'AdminNavigation', 1),
-('ADMIN_HELP', NULL, 'Help', '/admin/overview', 'help', 'AdminNavigation', 12),
+('ADMIN_HELP', NULL, 'Help', '/admin/dashboard', 'help', 'AdminNavigation', 12),
 ('OWNER_HOME', NULL, 'Home', '/owner/dashboard', 'home', 'OwnerNavigation', 1),
 ('OWNER_DASHBOARD', NULL, 'Dashboard', '/owner/hotel-dashboard', 'dashboard', 'OwnerNavigation', 2),
 ('OWNER_MASTERS_SETUP', NULL, 'Masters / Setup', NULL, 'setup', 'OwnerNavigation', 3),

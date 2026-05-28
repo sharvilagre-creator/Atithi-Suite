@@ -643,7 +643,7 @@ export class RoomListComponent {
         this.dialogOpen.set(false);
         this.cancelRoomEdit();
         this.showToast(successMessage);
-        this.load();
+        this.refreshHotelDetails(hotelId);
       },
       error: (error: { error?: { message?: string } }) => {
         this.saving.set(false);
@@ -660,7 +660,7 @@ export class RoomListComponent {
       next: () => {
         this.saving.set(false);
         this.showToast(this.t('roomMaster.roomDeleted', 'Room deleted.'));
-        this.load();
+        this.refreshHotelDetails(room.hotelId);
       },
       error: error => {
         this.saving.set(false);
@@ -687,6 +687,46 @@ export class RoomListComponent {
       floors: this.roomApi.listFloors(hotelId, { page: 1, size: 500, sort: 'displayOrder:asc' }),
       roomTypes: this.roomApi.listRoomTypes(hotelId, { page: 1, size: 500, sort: 'displayOrder:asc', status: 'Active' }),
       rooms: this.roomApi.listRooms(hotelId, { page: 1, size: 500, sort: 'displayOrder:asc' }),
+    });
+  }
+
+  private refreshHotelDetails(hotelId: string) {
+    if (!hotelId) {
+      this.load();
+      return;
+    }
+
+    this.loading.set(true);
+    this.loadHotelDetails(hotelId).subscribe({
+      next: detail => {
+        const hotel = this.hotels().find(item => item.hotelId === hotelId);
+        const buildings = new Map(this.buildingsByHotel());
+        const floors = new Map(this.floorsByHotel());
+        const roomTypes = new Map(this.roomTypesByHotel());
+        const rows = this.rows().filter(row => row.hotelId !== hotelId);
+
+        buildings.set(hotelId, detail.buildings);
+        floors.set(hotelId, detail.floors.items);
+        roomTypes.set(hotelId, detail.roomTypes.items);
+        rows.push(
+          ...detail.rooms.items.map(room => ({
+            ...room,
+            hotelCode: hotel?.hotelCode ?? '',
+            rowKey: `${hotelId}:${room.roomId}`,
+          }))
+        );
+
+        this.buildingsByHotel.set(buildings);
+        this.floorsByHotel.set(floors);
+        this.roomTypesByHotel.set(roomTypes);
+        this.rows.set(this.sortRows(rows));
+        this.ensureDraftHotel();
+        this.loading.set(false);
+      },
+      error: () => {
+        this.error.set(this.t('roomMaster.couldNotLoadRoomDetails', 'Could not load room details.'));
+        this.loading.set(false);
+      },
     });
   }
 

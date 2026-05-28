@@ -7,7 +7,7 @@ describe('permissionGuard', () => {
   it('allows routes when the user has any required permission', () => {
     TestBed.configureTestingModule({
       providers: [
-        { provide: AuthService, useValue: { hasAnyPermission: () => true, defaultAuthenticatedUrl: () => '/admin/overview' } },
+        { provide: AuthService, useValue: { hasAnyPermission: () => true, defaultAuthenticatedUrl: () => '/admin/dashboard' } },
         { provide: Router, useValue: { createUrlTree: vi.fn() } },
       ],
     });
@@ -21,7 +21,7 @@ describe('permissionGuard', () => {
     const createUrlTree = vi.fn(() => 'tree');
     TestBed.configureTestingModule({
       providers: [
-        { provide: AuthService, useValue: { hasAnyPermission: () => false, defaultAuthenticatedUrl: () => '/admin/overview' } },
+        { provide: AuthService, useValue: { hasAnyPermission: () => false, defaultAuthenticatedUrl: () => '/admin/dashboard' } },
         { provide: Router, useValue: { createUrlTree } },
       ],
     });
@@ -29,6 +29,6 @@ describe('permissionGuard', () => {
     const result = TestBed.runInInjectionContext(() => permissionGuard('payment.refund')(null!, null!));
 
     expect(result).toBe('tree');
-    expect(createUrlTree).toHaveBeenCalledWith(['/admin/overview']);
+    expect(createUrlTree).toHaveBeenCalledWith(['/admin/dashboard']);
   });
 });

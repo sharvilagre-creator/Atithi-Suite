@@ -47,7 +47,7 @@ describe('AuthService', () => {
     expect(service.accessToken()).toBe('token');
     expect(service.hasPermission('payment.refund')).toBe(true);
     expect(service.canAccessHotel('hotel-1')).toBe(true);
-    expect(service.defaultAuthenticatedUrl()).toBe('/admin/overview');
+    expect(service.defaultAuthenticatedUrl()).toBe('/admin/dashboard');
   });
 
   it('requests and verifies customer OTP through customer auth endpoints', () => {

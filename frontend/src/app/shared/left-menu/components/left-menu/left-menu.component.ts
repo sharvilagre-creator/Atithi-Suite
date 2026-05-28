@@ -57,6 +57,7 @@ export class LeftMenuComponent {
   private readonly viewport = signal<LeftMenuViewport>('desktop');
   private readonly manualRovingItemId = signal<string | null>(null);
   private readonly hoverExpandedByPointer = signal(false);
+  private hoverOpenTimer = 0;
 
   readonly items = input<readonly LeftMenuItem[] | null>(null);
   readonly configUrl = input(DEFAULT_MENU_CONFIG_URL);
@@ -65,6 +66,7 @@ export class LeftMenuComponent {
   readonly permissions = input<readonly string[]>([]);
   readonly featureFlags = input<readonly string[]>([]);
   readonly accordionIds = input<readonly string[]>([]);
+  readonly actionsDisabled = input(false);
 
   readonly expanded = model(true);
   readonly open = model(false);
@@ -121,7 +123,10 @@ export class LeftMenuComponent {
 
     if (this.isBrowser) {
       window.addEventListener('resize', this.updateViewport, { passive: true });
-      this.destroyRef.onDestroy(() => window.removeEventListener('resize', this.updateViewport));
+      this.destroyRef.onDestroy(() => {
+        window.removeEventListener('resize', this.updateViewport);
+        this.clearHoverOpenTimer();
+      });
     }
 
     if (this.items() === null) {
@@ -143,39 +148,39 @@ export class LeftMenuComponent {
   }
 
   toggleMenu(): void {
+    if (this.actionsDisabled()) {
+      return;
+    }
+
     if (this.isDrawerMode()) {
       this.setOpen(!this.open());
       return;
     }
 
-    if (this.hoverExpandedByPointer()) {
-      this.hoverExpandedByPointer.set(false);
-      this.setExpanded(true);
-      return;
-    }
-
+    this.hoverExpandedByPointer.set(false);
     this.setExpanded(!this.expanded());
   }
 
   onMenuPointerEnter(event: PointerEvent): void {
-    if (event.pointerType === 'touch' || this.isDrawerMode() || this.expanded()) {
+    if (this.actionsDisabled() || event.pointerType === 'touch' || this.isDrawerMode() || this.expanded()) {
       return;
     }
 
-    this.hoverExpandedByPointer.set(true);
-    this.setExpanded(true);
+    this.clearHoverOpenTimer();
+    this.hoverOpenTimer = window.setTimeout(() => {
+      this.hoverExpandedByPointer.set(true);
+      this.setExpanded(true);
+    }, 200);
   }
 
   onMenuPointerLeave(): void {
-    if (!this.hoverExpandedByPointer()) {
-      return;
-    }
-
-    this.hoverExpandedByPointer.set(false);
-    this.setExpanded(false);
+    this.clearHoverOpenTimer();
   }
 
   closeMenu(): void {
+    this.clearHoverOpenTimer();
+    this.hoverExpandedByPointer.set(false);
+
     if (this.isDrawerMode()) {
       this.setOpen(false);
       return;
@@ -185,6 +190,14 @@ export class LeftMenuComponent {
   }
 
   onTreeKeydown(event: KeyboardEvent): void {
+    if (this.actionsDisabled()) {
+      if (event.key !== 'Tab') {
+        event.preventDefault();
+      }
+
+      return;
+    }
+
     const target = event.target as HTMLElement | null;
 
     if (!target?.hasAttribute('data-left-menu-action')) {
@@ -250,6 +263,10 @@ export class LeftMenuComponent {
   }
 
   handleItemToggled(event: LeftMenuToggleEvent): void {
+    if (this.actionsDisabled()) {
+      return;
+    }
+
     if (this.isCollapsedRail()) {
       this.setExpanded(true);
     }
@@ -259,6 +276,10 @@ export class LeftMenuComponent {
   }
 
   handleItemSelected(event: LeftMenuSelectionEvent): void {
+    if (this.actionsDisabled()) {
+      return;
+    }
+
     this.manualRovingItemId.set(event.item.id);
 
     if (this.isDrawerMode()) {
@@ -470,5 +491,14 @@ export class LeftMenuComponent {
 
   private escapeAttributeValue(value: string): string {
     return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  }
+
+  private clearHoverOpenTimer(): void {
+    if (!this.hoverOpenTimer || !this.isBrowser) {
+      return;
+    }
+
+    window.clearTimeout(this.hoverOpenTimer);
+    this.hoverOpenTimer = 0;
   }
 }

@@ -1,6 +1,6 @@
 :host(.left-menu-link.left-menu-link) {
-  --menu-rail-size: 62px;
-  --menu-icon-size: 23px;
+  --menu-rail-size: 80px;
+  --menu-icon-size: 25px;
   --menu-item-indent: calc((var(--left-menu-level, 1) - 1) * 20px);
   position: relative;
   display: grid;
@@ -140,10 +140,15 @@
 }
 
 :host(.left-menu-link.left-menu-link.is-compact) {
-  grid-template-columns: var(--menu-icon-size);
+  --menu-rail-size: 80px;
+  grid-template-columns: 80px;
   justify-content: center;
   min-height: 50px;
   padding-inline: 0;
+}
+
+:host(.left-menu-link.left-menu-link.is-compact) .left-menu-label {
+  margin-inline-start: 0;
 }
 
 :host(.level-1.left-menu-link.left-menu-link) {

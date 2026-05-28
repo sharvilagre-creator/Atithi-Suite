@@ -50,6 +50,7 @@ export interface BookingPlannerRoom {
   roomNumber: string;
   roomTypeId: string;
   roomTypeName: string;
+  bedTypeCode?: string | null;
   buildingId?: number | null;
   buildingName?: string | null;
   floorId?: number | null;
@@ -262,6 +263,19 @@ export interface BookingPlannerQuickViewResponse {
   balanceAmount: number;
   bookingRowVersion: string;
   allowedActions: string[];
+}
+
+export interface BookingPlannerModificationHistoryItem {
+  id: string;
+  hotelId: string;
+  bookingId: string;
+  actionType: string;
+  oldValueJson?: string | null;
+  newValueJson?: string | null;
+  reason?: string | null;
+  modifiedBy?: string | null;
+  modifiedByName?: string | null;
+  modifiedOnUtc: string;
 }
 
 export interface BookingPlannerRoomSegment {
