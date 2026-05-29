@@ -79,8 +79,27 @@ export class AuthService {
 
     if (!user) return '/';
     if (this.hasPortalRole('Owner')) return '/owner/dashboard';
-    if (this.hasPortalRole('Admin')) return '/admin/dashboard';
     if (this.isCustomer()) return '/bookings/my';
+
+    const isManagementUser = this.hasAnyRoleCode(['SUPER_ADMIN', 'HOTEL_ADMIN', 'GENERAL_MANAGER', 'OWNER']);
+    const hasHousekeepingSupervisorAccess = this.hasRoleCode('HOUSEKEEPING_SUPERVISOR') ||
+      this.hasAnyPermission(['housekeeping.task.assign', 'housekeeping.task.inspect', 'housekeeping.task.fail-inspection']);
+    const hasHousekeepingTaskAccess = this.hasRoleCode('HOUSEKEEPING_STAFF') ||
+      this.hasAnyPermission(['housekeeping.task.view', 'housekeeping.task.update', 'housekeeping.task.start', 'housekeeping.task.complete']);
+    const hasMaintenanceAccess = this.hasRoleCode('MAINTENANCE_STAFF') ||
+      this.hasRoleCode('MAINTENANCE_SUPERVISOR') ||
+      this.hasAnyPermission(['maintenance.request.view', 'maintenance.request.update', 'maintenance.request.start', 'maintenance.request.complete']);
+
+    if (!isManagementUser) {
+      if (hasHousekeepingSupervisorAccess) return '/admin/housekeeping-maintenance/dashboard';
+      if (hasHousekeepingTaskAccess) return '/admin/housekeeping-maintenance/tasks';
+      if (hasMaintenanceAccess) return '/admin/housekeeping-maintenance/maintenance-requests';
+    }
+
+    if (this.hasAnyPermission('booking.view') && !this.hasAnyPermission('report.view')) {
+      return '/admin/front-office/bookings';
+    }
+    if (this.hasPortalRole('Admin')) return '/admin/dashboard';
 
     return '/';
   }
@@ -101,6 +120,10 @@ export class AuthService {
   hasRoleCode(roleCode: string) {
     const normalized = roleCode.trim().toUpperCase();
     return this.currentUser()?.roleCodes.some(item => item.toUpperCase() === normalized) ?? false;
+  }
+
+  hasAnyRoleCode(roleCodes: readonly string[]) {
+    return roleCodes.some(roleCode => this.hasRoleCode(roleCode));
   }
 
   hasPortalRole(requiredRole: 'Owner' | 'Admin') {

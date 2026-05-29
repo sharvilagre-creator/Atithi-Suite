@@ -14,6 +14,8 @@ import type {
   HousekeepingTaskActionRequest,
   HousekeepingTaskListQuery,
   HousekeepingTaskListResponse,
+  HousekeepingStaffWorkloadQuery,
+  HousekeepingStaffWorkloadResponse,
   MaintenanceActionRequest,
   MaintenanceRequest,
   MaintenanceRequestListQuery,
@@ -40,6 +42,12 @@ export class HousekeepingMaintenanceService {
 
   tasks(hotelId: string, query: HousekeepingTaskListQuery = {}) {
     return this.http.get<HousekeepingTaskListResponse>(`/api/v1/hotels/${hotelId}/housekeeping/tasks`, {
+      params: toParams(query),
+    });
+  }
+
+  staffWorkload(hotelId: string, query: HousekeepingStaffWorkloadQuery = {}) {
+    return this.http.get<HousekeepingStaffWorkloadResponse>(`/api/v1/hotels/${hotelId}/housekeeping/staff-workload`, {
       params: toParams(query),
     });
   }

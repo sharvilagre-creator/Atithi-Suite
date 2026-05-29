@@ -11,7 +11,7 @@ namespace AtithiSuite.API.Controllers;
 
 [ApiController]
 [Route("api/v1")]
-[Authorize(Roles = "Admin,Manager,Staff")]
+[Authorize(Roles = "Admin,Manager,Staff,Housekeeping Staff,Housekeeping Supervisor")]
 public sealed class HousekeepingController : ControllerBase
 {
     private readonly IHousekeepingService _service;
@@ -34,6 +34,15 @@ public sealed class HousekeepingController : ControllerBase
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> GetTasks(Guid hotelId, [FromQuery] HousekeepingTaskListQuery query, CancellationToken cancellationToken) =>
         await Execute(() => _service.GetTasksAsync(hotelId, query, CurrentUserId(), cancellationToken));
+
+    [HttpGet("hotels/{hotelId:guid}/housekeeping/staff-workload")]
+    [RequirePermission(ProductionPermissions.HousekeepingTaskUpdate)]
+    [RequireHotelAccess]
+    [Authorize(Policy = HousekeepingPermissions.TaskView)]
+    [ProducesResponseType(typeof(HousekeepingStaffWorkloadResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> GetStaffWorkload(Guid hotelId, [FromQuery] HousekeepingStaffWorkloadQuery query, CancellationToken cancellationToken) =>
+        await Execute(() => _service.GetStaffWorkloadAsync(hotelId, query, CurrentUserId(), cancellationToken));
 
     [HttpPost("housekeeping/tasks")]
     [RequirePermission(ProductionPermissions.HousekeepingTaskUpdate)]

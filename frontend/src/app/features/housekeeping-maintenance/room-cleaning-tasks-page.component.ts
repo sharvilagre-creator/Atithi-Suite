@@ -3,8 +3,15 @@ import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import type { HotelPropertyListItem } from '../../core/models/hotel-property.model';
-import { HOUSEKEEPING_TASK_STATUSES, HOUSEKEEPING_TASK_TYPES, TASK_PRIORITIES, type HousekeepingTask } from '../../core/models/housekeeping-maintenance.model';
+import {
+  HOUSEKEEPING_TASK_STATUSES,
+  HOUSEKEEPING_TASK_TYPES,
+  TASK_PRIORITIES,
+  type HousekeepingStaffWorkload,
+  type HousekeepingTask,
+} from '../../core/models/housekeeping-maintenance.model';
 import type { RoomMaster } from '../../core/models/room-setup.model';
+import { AuthService } from '../../core/auth/auth.service';
 import { HotelPropertyService } from '../../core/services/hotel-property.service';
 import { HousekeepingMaintenanceService } from '../../core/services/housekeeping-maintenance.service';
 import { RoomApiService } from '../../core/services/room-api.service';
@@ -151,12 +158,20 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
                   <td>{{ task.startedOnUtc | date: 'short' }}</td>
                   <td>{{ task.completedOnUtc | date: 'short' }}</td>
                   <td class="hm-actions">
-                    <button type="button" (click)="assign(task)" [disabled]="task.taskStatus === 'Cancelled'">{{ 'housekeeping.assign' | t }}</button>
-                    <button type="button" (click)="start(task)" [disabled]="!task.actions.canStartCleaning">{{ 'common.start' | t }}</button>
-                    <button type="button" (click)="complete(task)" [disabled]="!task.actions.canMarkClean">{{ 'common.complete' | t }}</button>
-                    <button type="button" (click)="inspect(task)" [disabled]="!task.actions.canInspect">{{ 'housekeeping.inspect' | t }}</button>
-                    <button type="button" (click)="fail(task)" [disabled]="!task.actions.canFailInspection">{{ 'housekeeping.fail' | t }}</button>
-                    <button type="button" (click)="cancel(task)" [disabled]="task.taskStatus === 'Cancelled'">{{ 'common.cancel' | t }}</button>
+                    @if (canAssignTasks) {
+                      <button class="hm-action hm-action-assign" type="button" (click)="assign(task)" [disabled]="task.taskStatus === 'Cancelled'">{{ 'housekeeping.assign' | t }}</button>
+                    }
+                    <button class="hm-action hm-action-start" type="button" (click)="start(task)" [disabled]="!task.actions.canStartCleaning">{{ 'common.start' | t }}</button>
+                    <button class="hm-action hm-action-complete" type="button" (click)="complete(task)" [disabled]="!task.actions.canMarkClean">{{ 'common.complete' | t }}</button>
+                    @if (canInspectTasks) {
+                      <button class="hm-action hm-action-inspect" type="button" (click)="inspect(task)" [disabled]="!task.actions.canInspect">{{ 'housekeeping.inspect' | t }}</button>
+                    }
+                    @if (canFailInspectionTasks) {
+                      <button class="hm-action hm-action-fail" type="button" (click)="fail(task)" [disabled]="!task.actions.canFailInspection">{{ 'housekeeping.fail' | t }}</button>
+                    }
+                    @if (canCancelTasks) {
+                      <button class="hm-action hm-action-cancel" type="button" (click)="cancel(task)" [disabled]="task.taskStatus === 'Cancelled'">{{ 'common.cancel' | t }}</button>
+                    }
                   </td>
                 </tr>
               } @empty {
@@ -190,12 +205,20 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
                 <strong>{{ task.startedOnUtc ? (task.startedOnUtc | date: 'short') : '--' }}</strong>
               </section>
               <footer class="hm-actions">
-                <button type="button" (click)="assign(task)" [disabled]="task.taskStatus === 'Cancelled'">{{ 'housekeeping.assign' | t }}</button>
-                <button type="button" (click)="start(task)" [disabled]="!task.actions.canStartCleaning">{{ 'common.start' | t }}</button>
-                <button type="button" (click)="complete(task)" [disabled]="!task.actions.canMarkClean">{{ 'common.complete' | t }}</button>
-                <button type="button" (click)="inspect(task)" [disabled]="!task.actions.canInspect">{{ 'housekeeping.inspect' | t }}</button>
-                <button type="button" (click)="fail(task)" [disabled]="!task.actions.canFailInspection">{{ 'housekeeping.fail' | t }}</button>
-                <button type="button" (click)="cancel(task)" [disabled]="task.taskStatus === 'Cancelled'">{{ 'common.cancel' | t }}</button>
+                @if (canAssignTasks) {
+                  <button class="hm-action hm-action-assign" type="button" (click)="assign(task)" [disabled]="task.taskStatus === 'Cancelled'">{{ 'housekeeping.assign' | t }}</button>
+                }
+                <button class="hm-action hm-action-start" type="button" (click)="start(task)" [disabled]="!task.actions.canStartCleaning">{{ 'common.start' | t }}</button>
+                <button class="hm-action hm-action-complete" type="button" (click)="complete(task)" [disabled]="!task.actions.canMarkClean">{{ 'common.complete' | t }}</button>
+                @if (canInspectTasks) {
+                  <button class="hm-action hm-action-inspect" type="button" (click)="inspect(task)" [disabled]="!task.actions.canInspect">{{ 'housekeeping.inspect' | t }}</button>
+                }
+                @if (canFailInspectionTasks) {
+                  <button class="hm-action hm-action-fail" type="button" (click)="fail(task)" [disabled]="!task.actions.canFailInspection">{{ 'housekeeping.fail' | t }}</button>
+                }
+                @if (canCancelTasks) {
+                  <button class="hm-action hm-action-cancel" type="button" (click)="cancel(task)" [disabled]="task.taskStatus === 'Cancelled'">{{ 'common.cancel' | t }}</button>
+                }
               </footer>
             </article>
           } @empty {
@@ -213,6 +236,128 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
           (page)="changePage($event)"
         />
       </section>
+
+      @if (assignDialogTask) {
+        <section class="hm-dialog-backdrop" (click)="closeAssignDialog()">
+          <article
+            class="hm-dialog"
+            role="dialog"
+            aria-modal="true"
+            [attr.aria-label]="t('housekeeping.assignStaff', 'Assign Staff')"
+            (click)="$event.stopPropagation()"
+          >
+            <header>
+              <section>
+                <span>{{ t('housekeeping.tasks.assignDialogEyebrow', 'Room Cleaning Task') }}</span>
+                <h2>{{ t('housekeeping.assignStaff', 'Assign Staff') }}</h2>
+                <p>{{ assignDialogTask.taskNumber }} | {{ assignDialogTask.roomNumber }} - {{ assignDialogTask.roomTypeName }}</p>
+              </section>
+              <button class="hm-dialog-close" type="button" (click)="closeAssignDialog()" [disabled]="assignSaving" aria-label="Close">x</button>
+            </header>
+
+            @if (staffError) {
+              <section class="hm-alert hm-dialog-alert">{{ staffError }}</section>
+            }
+
+            <label class="hm-field">
+              <span>{{ t('housekeeping.staffUser', 'Staff User') }} <b>*</b></span>
+              <select [(ngModel)]="assignSelectedUserId" [disabled]="staffWorkloadLoading || assignSaving">
+                <option value="">{{ staffWorkloadLoading ? t('common.loading', 'Loading...') : t('housekeeping.selectStaff', 'Select staff') }}</option>
+                @for (user of assignStaffOptions; track user.staffUserId) {
+                  <option [value]="user.staffUserId">{{ staffUserOptionLabel(user) }}</option>
+                }
+              </select>
+            </label>
+
+            @if (selectedAssignStaff) {
+              <section class="hm-selected-staff hm-selected-staff-workload">
+                <section class="hm-selected-staff-main">
+                  <section>
+                    <strong>{{ staffDisplayName(selectedAssignStaff) }}</strong>
+                    <span>{{ staffMeta(selectedAssignStaff) }}</span>
+                  </section>
+                  <span class="hm-load-badge" [ngClass]="workloadTone(assignSelectedUserId)">
+                    {{ selectedAssignWorkload.activeTasks }} {{ t('housekeeping.activeShort', 'active') }}
+                  </span>
+                </section>
+                <section class="hm-workload-metrics">
+                  <article>
+                    <span>{{ t('housekeeping.bucket.rooms', 'Rooms') }}</span>
+                    <strong>{{ selectedAssignWorkload.roomCount }}</strong>
+                  </article>
+                  <article>
+                    <span>{{ t('housekeeping.bucket.inProgress', 'In Progress') }}</span>
+                    <strong>{{ selectedAssignWorkload.inProgressTasks }}</strong>
+                  </article>
+                  <article>
+                    <span>{{ t('housekeeping.bucket.review', 'Review') }}</span>
+                    <strong>{{ selectedAssignWorkload.inspectionPendingTasks + selectedAssignWorkload.failedInspectionTasks }}</strong>
+                  </article>
+                  <article>
+                    <span>{{ t('housekeeping.bucket.urgent', 'Urgent') }}</span>
+                    <strong>{{ selectedAssignWorkload.urgentTasks }}</strong>
+                  </article>
+                </section>
+                <p class="hm-workload-note" [ngClass]="workloadTone(assignSelectedUserId)">{{ selectedWorkloadHint }}</p>
+              </section>
+            }
+
+            <section class="hm-workload-panel">
+              <header>
+                <section>
+                  <strong>{{ t('housekeeping.teamBucket', 'Team Bucket') }}</strong>
+                  <span>{{ assignWorkloadDateLabel }}</span>
+                </section>
+                @if (staffWorkloadLoading) {
+                  <span>{{ t('common.loading', 'Loading...') }}</span>
+                }
+              </header>
+              @if (staffWorkloadError) {
+                <section class="hm-dialog-inline-alert">{{ staffWorkloadError }}</section>
+              }
+              <section class="hm-workload-list">
+                @for (user of assignStaffOptions; track user.staffUserId) {
+                  <button
+                    type="button"
+                    class="hm-workload-row"
+                    [class.active]="assignSelectedUserId === user.staffUserId"
+                    (click)="selectAssignStaff(user.staffUserId)"
+                    [disabled]="assignSaving"
+                  >
+                    <span>
+                      <strong>{{ staffDisplayName(user) }}</strong>
+                      <small>{{ staffMeta(user) }}</small>
+                    </span>
+                    <span class="hm-workload-row-count">
+                      <b [ngClass]="workloadTone(user.staffUserId)">{{ workloadFor(user.staffUserId).activeTasks }}</b>
+                      <small>{{ workloadFor(user.staffUserId).roomCount }} {{ t('housekeeping.bucket.roomsLower', 'rooms') }}</small>
+                    </span>
+                  </button>
+                }
+              </section>
+            </section>
+
+            <label class="hm-field">
+              <span>{{ t('housekeeping.remarks', 'Remarks') }}</span>
+              <textarea
+                [(ngModel)]="assignRemarks"
+                [disabled]="assignSaving"
+                rows="3"
+                [placeholder]="t('housekeeping.assignRemarksPlaceholder', 'Optional assignment note')"
+              ></textarea>
+            </label>
+
+            <footer class="hm-dialog-actions">
+              <button class="hm-action hm-action-cancel" type="button" (click)="closeAssignDialog()" [disabled]="assignSaving">
+                {{ 'common.cancel' | t }}
+              </button>
+              <button class="hm-action hm-action-assign" type="button" (click)="submitAssign()" [disabled]="assignSaving || staffWorkloadLoading || !assignSelectedUserId">
+                {{ assignSaving ? t('common.saving', 'Saving...') : t('housekeeping.assign', 'Assign') }}
+              </button>
+            </footer>
+          </article>
+        </section>
+      }
     </section>
   `,
   styles: [`
@@ -325,6 +470,7 @@ export class RoomCleaningTasksPageComponent implements OnInit {
   private readonly hotelsApi = inject(HotelPropertyService);
   private readonly roomApi = inject(RoomApiService);
   private readonly service = inject(HousekeepingMaintenanceService);
+  private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly translations = inject(TranslationService);
   readonly taskTypes = HOUSEKEEPING_TASK_TYPES;
@@ -345,6 +491,15 @@ export class RoomCleaningTasksPageComponent implements OnInit {
   rows: HousekeepingTask[] = [];
   page = 1;
   pageSize = 20;
+  staffError = '';
+  staffWorkloadLoading = false;
+  staffWorkloadError = '';
+  staffWorkloads: HousekeepingStaffWorkload[] = [];
+  staffWorkloadByUserId = new Map<string, HousekeepingStaffWorkload>();
+  assignDialogTask: HousekeepingTask | null = null;
+  assignSelectedUserId = '';
+  assignRemarks = '';
+  assignSaving = false;
 
   get selectedHotelName() {
     return this.hotels.find(hotel => hotel.hotelId === this.hotelId)?.hotelName ?? this.t('master.selectHotel', 'Select Hotel');
@@ -389,6 +544,7 @@ export class RoomCleaningTasksPageComponent implements OnInit {
 
   get selectedFilterLabel() {
     const filters = [
+      this.myTasksOnly && this.t('housekeeping.myAssignedTasks', 'My assigned tasks'),
       this.taskType && `${this.t('housekeeping.type', 'Type')}: ${this.taskTypeLabel(this.taskType)}`,
       this.taskStatus && `${this.t('common.status', 'Status')}: ${this.statusLabel(this.taskStatus)}`,
       this.priority && `${this.t('housekeeping.priority', 'Priority')}: ${this.priorityLabel(this.priority)}`,
@@ -397,6 +553,84 @@ export class RoomCleaningTasksPageComponent implements OnInit {
       this.overdueOnly && this.t('housekeeping.overdueOnly', 'Overdue only'),
     ].filter(Boolean);
     return filters.length ? filters.join(' | ') : this.t('housekeeping.allCleaningTasks', 'All cleaning tasks');
+  }
+
+  get myTasksOnly() {
+    return this.auth.hasAnyPermission(['housekeeping.task.start', 'housekeeping.task.complete', 'housekeeping.task.update']) &&
+      !this.auth.hasAnyPermission([
+        'housekeeping.task.assign',
+        'housekeeping.task.inspect',
+        'housekeeping.task.fail-inspection',
+        'admin.manage',
+      ]);
+  }
+
+  get canAssignTasks() {
+    return this.auth.hasAnyPermission(['housekeeping.task.assign', 'admin.manage']);
+  }
+
+  get canInspectTasks() {
+    return this.auth.hasAnyPermission(['housekeeping.task.inspect', 'admin.manage']);
+  }
+
+  get canFailInspectionTasks() {
+    return this.auth.hasAnyPermission(['housekeeping.task.fail-inspection', 'admin.manage']);
+  }
+
+  get canCancelTasks() {
+    return this.canAssignTasks;
+  }
+
+  get assignStaffOptions() {
+    const users = [...this.staffWorkloads];
+    const currentId = this.assignDialogTask?.assignedTo;
+    if (currentId && !users.some(user => user.staffUserId === currentId)) {
+      users.unshift({
+        staffUserId: currentId,
+        staffName: this.assignDialogTask?.assignedStaffName || currentId,
+        email: null,
+        userType: 'Staff',
+        department: null,
+        activeTasks: 0,
+        roomCount: 0,
+        pendingTasks: 0,
+        assignedTasks: 0,
+        inProgressTasks: 0,
+        inspectionPendingTasks: 0,
+        failedInspectionTasks: 0,
+        urgentTasks: 0,
+        lastAssignedOnUtc: null,
+      });
+    }
+
+    return users;
+  }
+
+  get selectedAssignStaff() {
+    return this.assignStaffOptions.find(user => user.staffUserId === this.assignSelectedUserId) ?? null;
+  }
+
+  get selectedAssignWorkload() {
+    return this.workloadFor(this.assignSelectedUserId);
+  }
+
+  get assignWorkloadDate() {
+    return this.assignDialogTask?.scheduledDate || (!this.overdueOnly ? this.taskDate : '');
+  }
+
+  get assignWorkloadDateLabel() {
+    return this.assignWorkloadDate || this.t('housekeeping.today', 'Today');
+  }
+
+  get selectedWorkloadHint() {
+    const workload = this.selectedAssignWorkload;
+    if (workload.activeTasks >= 8) {
+      return this.t('housekeeping.bucket.heavyLoad', 'Heavy bucket. Consider another staff member unless this is urgent.');
+    }
+    if (workload.activeTasks >= 4) {
+      return this.t('housekeeping.bucket.moderateLoad', 'Moderate bucket. Good for normal work if timing allows.');
+    }
+    return this.t('housekeeping.bucket.lightLoad', 'Light bucket. Good candidate for this assignment.');
   }
 
   ngOnInit() {
@@ -430,6 +664,18 @@ export class RoomCleaningTasksPageComponent implements OnInit {
   }
 
   private loadHotels() {
+    const accessibleHotels = this.accessibleHotelsFromSession();
+    if (accessibleHotels.length) {
+      this.hotels = accessibleHotels;
+      if (!this.hotelId || !this.hotels.some(hotel => hotel.hotelId === this.hotelId)) {
+        this.hotelId = this.hotels.find(hotel => hotel.isDefaultHotel)?.hotelId ?? this.hotels[0].hotelId;
+      }
+      if (this.hotelId) {
+        this.loadRooms(true);
+      }
+      return;
+    }
+
     this.hotelsApi.listHotels({ page: 1, size: 500, status: 'Active', sort: 'hotelName:asc' }).subscribe({
       next: response => {
         this.hotels = response.items ?? [];
@@ -454,6 +700,11 @@ export class RoomCleaningTasksPageComponent implements OnInit {
         if (loadTasks) this.load();
       },
       error: () => {
+        this.rooms = [];
+        if (loadTasks) {
+          this.load();
+          return;
+        }
         this.errorMessage = this.t('housekeeping.error.loadRooms', 'Unable to load rooms.');
       },
     });
@@ -472,6 +723,7 @@ export class RoomCleaningTasksPageComponent implements OnInit {
       taskType: this.taskType,
       taskStatus: this.taskStatus,
       priority: this.priority,
+      assignedTo: this.myTasksOnly ? this.auth.currentUser()?.userId : undefined,
       overdueOnly: this.overdueOnly,
       search: this.selectedRoomNumber() || this.search,
     }).subscribe({
@@ -487,9 +739,47 @@ export class RoomCleaningTasksPageComponent implements OnInit {
   }
 
   assign(task: HousekeepingTask) {
-    const assignedTo = window.prompt(this.t('housekeeping.prompt.assignStaffUserId', 'Assign staff user id'), task.assignedTo || '');
-    if (!assignedTo) return;
-    this.service.assignTask(task.id, { assignedTo, taskRowVersion: task.rowVersion }).subscribe(() => this.load());
+    this.assignDialogTask = task;
+    this.assignSelectedUserId = task.assignedTo || '';
+    this.assignRemarks = '';
+    this.staffError = '';
+    this.staffWorkloadError = '';
+    this.loadStaffWorkload();
+  }
+
+  closeAssignDialog() {
+    if (this.assignSaving) return;
+    this.assignDialogTask = null;
+    this.assignSelectedUserId = '';
+    this.assignRemarks = '';
+    this.staffError = '';
+    this.staffWorkloadError = '';
+  }
+
+  submitAssign() {
+    if (!this.assignDialogTask) return;
+    if (!this.assignSelectedUserId) {
+      this.staffError = this.t('housekeeping.error.selectStaff', 'Select a staff user before assigning the task.');
+      return;
+    }
+
+    this.assignSaving = true;
+    this.staffError = '';
+    this.service.assignTask(this.assignDialogTask.id, {
+      assignedTo: this.assignSelectedUserId,
+      taskRowVersion: this.assignDialogTask.rowVersion,
+      remarks: this.assignRemarks,
+    }).subscribe({
+      next: () => {
+        this.assignSaving = false;
+        this.closeAssignDialog();
+        this.load();
+      },
+      error: error => {
+        this.assignSaving = false;
+        this.staffError = error?.error?.message || error?.error?.error || this.t('housekeeping.error.assignTask', 'Unable to assign the cleaning task.');
+      },
+    });
   }
 
   start(task: HousekeepingTask) { this.service.startTask(task.id, { taskRowVersion: task.rowVersion }).subscribe(() => this.load()); }
@@ -545,11 +835,95 @@ export class RoomCleaningTasksPageComponent implements OnInit {
     return value.replace(/([a-z])([A-Z])/g, '$1 $2');
   }
 
-  private t(key: string, fallback: string, params?: Record<string, string | number>) {
+  staffUserLabel(user: HousekeepingStaffWorkload) {
+    const name = user.staffName || user.email || user.staffUserId;
+    const email = user.email && user.email !== name ? ` (${user.email})` : '';
+    return `${name}${email} - ${user.userType}`;
+  }
+
+  staffUserOptionLabel(user: HousekeepingStaffWorkload) {
+    const workload = this.workloadFor(user.staffUserId);
+    return `${this.staffUserLabel(user)} - ${workload.activeTasks} active / ${workload.roomCount} rooms`;
+  }
+
+  staffDisplayName(user: HousekeepingStaffWorkload) {
+    return user.staffName || user.email || user.staffUserId;
+  }
+
+  staffMeta(user: HousekeepingStaffWorkload) {
+    return user.department ? `${user.userType} | ${user.department}` : user.userType;
+  }
+
+  selectAssignStaff(userId: string) {
+    this.assignSelectedUserId = userId;
+  }
+
+  workloadFor(userId: string): HousekeepingStaffWorkload {
+    return this.staffWorkloadByUserId.get(userId) ?? {
+      staffUserId: userId,
+      staffName: '',
+      email: null,
+      userType: 'Staff',
+      department: null,
+      activeTasks: 0,
+      roomCount: 0,
+      pendingTasks: 0,
+      assignedTasks: 0,
+      inProgressTasks: 0,
+      inspectionPendingTasks: 0,
+      failedInspectionTasks: 0,
+      urgentTasks: 0,
+      lastAssignedOnUtc: null,
+    };
+  }
+
+  workloadTone(userId: string) {
+    const activeTasks = this.workloadFor(userId).activeTasks;
+    if (activeTasks >= 8) return 'busy';
+    if (activeTasks >= 4) return 'steady';
+    return 'light';
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
     return this.translations.translateOrDefault(key, fallback, params);
+  }
+
+  private loadStaffWorkload() {
+    if (!this.hotelId) return;
+    this.staffWorkloadLoading = true;
+    this.staffWorkloadError = '';
+    this.staffError = '';
+    this.service.staffWorkload(this.hotelId, { date: this.assignWorkloadDate }).subscribe({
+      next: response => {
+        this.staffWorkloads = response.items ?? [];
+        this.staffWorkloadByUserId = new Map(this.staffWorkloads.map(item => [item.staffUserId, item]));
+        this.staffWorkloadLoading = false;
+        if (!this.staffWorkloads.length && !this.assignDialogTask?.assignedTo) {
+          this.staffError = this.t('housekeeping.error.noStaffUsers', 'No active staff users were found. Create or activate a Staff user before assigning cleaning tasks.');
+        }
+      },
+      error: () => {
+        this.staffWorkloadLoading = false;
+        this.staffWorkloadError = this.t('housekeeping.error.loadStaffWorkload', 'Unable to load staff workload.');
+      },
+    });
   }
 
   private resetPagination() {
     this.page = 1;
+  }
+
+  private accessibleHotelsFromSession(): HotelPropertyListItem[] {
+    return (this.auth.currentUser()?.hotels ?? [])
+      .filter(hotel => hotel.canAccessHotel)
+      .map(hotel => ({
+        hotelId: hotel.hotelId,
+        hotelCode: '',
+        hotelName: hotel.hotelName,
+        defaultCurrencyCode: 'INR',
+        status: 'Active',
+        isDefaultHotel: hotel.isPrimaryHotel,
+        createdOnUtc: '',
+      }));
   }
 }

@@ -103,101 +103,102 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
           <a [routerLink]="['/admin/housekeeping-maintenance/dashboard']" [queryParams]="{ hotelId: hotelId }">{{ 'housekeeping.dashboard.shortTitle' | t }}</a>
         </header>
 
-        <section class="hm-table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{{ 'housekeeping.room' | t }}</th>
-                <th>{{ 'master.roomType' | t }}</th>
-                <th>{{ 'roomMaster.floor' | t }}</th>
-                <th>{{ 'roomMaster.occupancy' | t }}</th>
-                <th>{{ 'roomMaster.housekeeping' | t }}</th>
-                <th>{{ 'roomMaster.maintenance' | t }}</th>
-                <th>{{ 'roomMaster.operational' | t }}</th>
-                <th>{{ 'housekeeping.currentGuest' | t }}</th>
-                <th>{{ 'housekeeping.nextArrival' | t }}</th>
-                <th>{{ 'common.actions' | t }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of pagedRows; track row.roomId) {
+        <section class="hm-board-body">
+          <section class="hm-table-wrap">
+            <table class="hm-status-board-table no-sr-no">
+              <thead>
                 <tr>
-                  <td><strong class="hm-room-number">{{ row.roomNumber }}</strong></td>
-                  <td>{{ row.roomTypeName }}</td>
-                  <td>{{ row.floorName || '--' }}</td>
-                  <td><span class="hm-pill" [ngClass]="statusClass(row.occupancyStatus)">{{ statusTranslationKey('occupancy', row.occupancyStatus) | t }}</span></td>
-                  <td><span class="hm-pill" [ngClass]="statusClass(row.housekeepingStatus)">{{ statusTranslationKey('housekeeping', row.housekeepingStatus) | t }}</span></td>
-                  <td><span class="hm-pill" [ngClass]="statusClass(row.maintenanceStatus)">{{ statusTranslationKey('maintenance', row.maintenanceStatus) | t }}</span></td>
-                  <td><span class="hm-pill" [ngClass]="statusClass(row.operationalStatus)">{{ statusTranslationKey('operational', row.operationalStatus) | t }}</span></td>
-                  <td>{{ row.currentGuest || '--' }}</td>
-                  <td>{{ row.nextArrivalDate || '--' }}<span>{{ row.nextArrivalGuest || '' }}</span></td>
-                  <td class="hm-actions">
-                    <a [routerLink]="['/admin/housekeeping-maintenance/tasks']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.task' | t }}</a>
-                    <a [routerLink]="['/admin/housekeeping-maintenance/maintenance-requests']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.request' | t }}</a>
-                    <a [routerLink]="['/admin/housekeeping-maintenance/out-of-service']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.block' | t }}</a>
-                    <a [routerLink]="['/admin/housekeeping-maintenance/status-history']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.history' | t }}</a>
-                  </td>
+                  <th>{{ 'housekeeping.room' | t }}</th>
+                  <th>{{ 'master.roomType' | t }}</th>
+                  <th>{{ 'roomMaster.floor' | t }}</th>
+                  <th>{{ 'roomMaster.occupancy' | t }}</th>
+                  <th>{{ 'roomMaster.housekeeping' | t }}</th>
+                  <th>{{ 'roomMaster.maintenance' | t }}</th>
+                  <th>{{ 'roomMaster.operational' | t }}</th>
+                  <th>{{ 'housekeeping.currentGuest' | t }}</th>
+                  <th>{{ 'housekeeping.nextArrival' | t }}</th>
+                  <th>{{ 'common.actions' | t }}</th>
                 </tr>
-              } @empty {
-                <tr><td colspan="10" class="hm-empty">{{ loading ? ('housekeeping.loadingRooms' | t) : ('roomMaster.noRoomsFound' | t) }}</td></tr>
-              }
-            </tbody>
-          </table>
-        </section>
+              </thead>
+              <tbody>
+                @for (row of pagedRows; track row.roomId) {
+                  <tr>
+                    <td><strong class="hm-room-number">{{ row.roomNumber }}</strong></td>
+                    <td>{{ row.roomTypeName }}</td>
+                    <td>{{ row.floorName || '--' }}</td>
+                    <td><span class="hm-pill" [ngClass]="statusClass(row.occupancyStatus)">{{ statusTranslationKey('occupancy', row.occupancyStatus) | t }}</span></td>
+                    <td><span class="hm-pill" [ngClass]="statusClass(row.housekeepingStatus)">{{ statusTranslationKey('housekeeping', row.housekeepingStatus) | t }}</span></td>
+                    <td><span class="hm-pill" [ngClass]="statusClass(row.maintenanceStatus)">{{ statusTranslationKey('maintenance', row.maintenanceStatus) | t }}</span></td>
+                    <td><span class="hm-pill" [ngClass]="statusClass(row.operationalStatus)">{{ statusTranslationKey('operational', row.operationalStatus) | t }}</span></td>
+                    <td>{{ row.currentGuest || '--' }}</td>
+                    <td>{{ row.nextArrivalDate || '--' }}<span>{{ row.nextArrivalGuest || '' }}</span></td>
+                    <td class="hm-actions">
+                      <a class="hm-action hm-action-task" [routerLink]="['/admin/housekeeping-maintenance/tasks']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.task' | t }}</a>
+                      <a class="hm-action hm-action-request" [routerLink]="['/admin/housekeeping-maintenance/maintenance-requests']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.request' | t }}</a>
+                      <a class="hm-action hm-action-block" [routerLink]="['/admin/housekeeping-maintenance/out-of-service']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.block' | t }}</a>
+                      <a class="hm-action hm-action-history" [routerLink]="['/admin/housekeeping-maintenance/status-history']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.history' | t }}</a>
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="10" class="hm-empty">{{ loading ? ('housekeeping.loadingRooms' | t) : ('roomMaster.noRoomsFound' | t) }}</td></tr>
+                }
+              </tbody>
+            </table>
+          </section>
 
-        <section class="hm-room-cards">
-          @for (row of pagedRows; track row.roomId) {
-            <article class="hm-room-card">
-              <header>
-                <section>
-                  <strong>{{ row.roomNumber }}</strong>
-                  <span>{{ row.roomTypeName }} | {{ row.floorName || ('housekeeping.noFloor' | t) }}</span>
+          <section class="hm-room-cards">
+            @for (row of pagedRows; track row.roomId) {
+              <article class="hm-room-card">
+                <header>
+                  <section>
+                    <strong>{{ row.roomNumber }}</strong>
+                    <span>{{ row.roomTypeName }} | {{ row.floorName || ('housekeeping.noFloor' | t) }}</span>
+                  </section>
+                  <span class="hm-pill" [ngClass]="statusClass(row.operationalStatus)">{{ statusTranslationKey('operational', row.operationalStatus) | t }}</span>
+                </header>
+                <section class="hm-card-status">
+                  <span class="hm-pill" [ngClass]="statusClass(row.occupancyStatus)">{{ statusTranslationKey('occupancy', row.occupancyStatus) | t }}</span>
+                  <span class="hm-pill" [ngClass]="statusClass(row.housekeepingStatus)">{{ statusTranslationKey('housekeeping', row.housekeepingStatus) | t }}</span>
+                  <span class="hm-pill" [ngClass]="statusClass(row.maintenanceStatus)">{{ statusTranslationKey('maintenance', row.maintenanceStatus) | t }}</span>
                 </section>
-                <span class="hm-pill" [ngClass]="statusClass(row.operationalStatus)">{{ statusTranslationKey('operational', row.operationalStatus) | t }}</span>
-              </header>
-              <section class="hm-card-status">
-                <span class="hm-pill" [ngClass]="statusClass(row.occupancyStatus)">{{ statusTranslationKey('occupancy', row.occupancyStatus) | t }}</span>
-                <span class="hm-pill" [ngClass]="statusClass(row.housekeepingStatus)">{{ statusTranslationKey('housekeeping', row.housekeepingStatus) | t }}</span>
-                <span class="hm-pill" [ngClass]="statusClass(row.maintenanceStatus)">{{ statusTranslationKey('maintenance', row.maintenanceStatus) | t }}</span>
-              </section>
-              <section class="hm-card-detail">
-                <span>{{ 'housekeeping.guest' | t }}</span>
-                <strong>{{ row.currentGuest || '--' }}</strong>
-                <span>{{ 'housekeeping.nextArrival' | t }}</span>
-                <strong>{{ row.nextArrivalDate || '--' }} {{ row.nextArrivalGuest || '' }}</strong>
-              </section>
-              <footer class="hm-actions">
-                <a [routerLink]="['/admin/housekeeping-maintenance/tasks']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.task' | t }}</a>
-                <a [routerLink]="['/admin/housekeeping-maintenance/maintenance-requests']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.request' | t }}</a>
-                <a [routerLink]="['/admin/housekeeping-maintenance/out-of-service']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.block' | t }}</a>
-                <a [routerLink]="['/admin/housekeeping-maintenance/status-history']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.history' | t }}</a>
-              </footer>
-            </article>
-          } @empty {
-            <section class="hm-empty">{{ loading ? ('housekeeping.loadingRooms' | t) : ('roomMaster.noRoomsFound' | t) }}</section>
-          }
+                <section class="hm-card-detail">
+                  <span>{{ 'housekeeping.guest' | t }}</span>
+                  <strong>{{ row.currentGuest || '--' }}</strong>
+                  <span>{{ 'housekeeping.nextArrival' | t }}</span>
+                  <strong>{{ row.nextArrivalDate || '--' }} {{ row.nextArrivalGuest || '' }}</strong>
+                </section>
+                <footer class="hm-actions">
+                  <a class="hm-action hm-action-task" [routerLink]="['/admin/housekeeping-maintenance/tasks']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.task' | t }}</a>
+                  <a class="hm-action hm-action-request" [routerLink]="['/admin/housekeeping-maintenance/maintenance-requests']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.request' | t }}</a>
+                  <a class="hm-action hm-action-block" [routerLink]="['/admin/housekeeping-maintenance/out-of-service']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.block' | t }}</a>
+                  <a class="hm-action hm-action-history" [routerLink]="['/admin/housekeeping-maintenance/status-history']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.history' | t }}</a>
+                </footer>
+              </article>
+            } @empty {
+              <section class="hm-empty">{{ loading ? ('housekeeping.loadingRooms' | t) : ('roomMaster.noRoomsFound' | t) }}</section>
+            }
+          </section>
         </section>
 
-        <app-amenity-pager
-          [length]="rows.length"
-          [pageIndex]="pageIndex"
-          [pageSize]="pageSize"
-          [pageSizeOptions]="[20, 50, 100]"
-          [enableExport]="false"
-          [enableDomSorting]="false"
-          (page)="changePage($event)"
-        />
+        <footer class="hm-pager-row">
+          <app-amenity-pager
+            [length]="rows.length"
+            [pageIndex]="pageIndex"
+            [pageSize]="pageSize"
+            [pageSizeOptions]="[20, 50, 100]"
+            [enableExport]="false"
+            [enableDomSorting]="false"
+            [enableSerialNumber]="false"
+            (page)="changePage($event)"
+          />
+        </footer>
       </section>
     </section>
   `,
   styles: [`
-    :host { display: table-cell; width: auto; height: calc(100vh - 60px); min-width: 0; min-height: 0; vertical-align: top; background: #eef3f7; }
-    .hm-page { display: grid; align-content: start; gap: 14px; width: 100%; height: calc(100vh - 60px); min-width: 0; min-height: 0; box-sizing: border-box; padding: clamp(10px, 1.6vw, 18px); padding-bottom: clamp(110px, 12vh, 150px); overflow-x: auto; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #91a5b9 #e6edf4; scrollbar-gutter: stable both-edges; scrollbar-width: thin; background: #eef3f7; color: #13263b; font-family: Raleway, Arial, sans-serif; }
+    :host { display: table-cell; width: auto; min-width: 0; min-height: 0; vertical-align: top; background: #eef3f7; }
+    .hm-page { display: grid; align-content: start; gap: 14px; width: 100%; min-width: 0; min-height: calc(100vh - 60px); box-sizing: border-box; padding: clamp(10px, 1.6vw, 18px); padding-bottom: 28px; overflow-x: hidden; overflow-y: visible; background: #eef3f7; color: #13263b; font-family: Raleway, Arial, sans-serif; }
     .hm-page > * { min-width: 0; }
-    .hm-page::-webkit-scrollbar { width: 11px; height: 11px; }
-    .hm-page::-webkit-scrollbar-track { background: #e6edf4; }
-    .hm-page::-webkit-scrollbar-thumb { border: 2px solid #e6edf4; border-radius: 999px; background: #91a5b9; }
-    .hm-page::-webkit-scrollbar-thumb:hover { background: #6f849a; }
     .hm-heading { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 520px); gap: 14px; align-items: stretch; min-width: 0; padding: 16px; border: 1px solid #c8d3df; background: #fff; }
     .hm-heading p, .hm-heading h1 { margin: 0; }
     .hm-heading p { color: #3a6f84; font-size: 12px; font-weight: 900; text-transform: uppercase; }
@@ -225,17 +226,27 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
     .hm-summary .blocked { border-top-color: #b91c1c; }
     .hm-summary .inactive { border-top-color: #7c3aed; }
     .hm-summary .total { border-top-color: #475569; }
-    .hm-board { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; border: 1px solid #c8d3df; background: #fff; }
+    .hm-board { display: grid; grid-template-rows: auto auto auto; min-width: 0; min-height: 0; overflow: visible; border: 1px solid #c8d3df; background: #fff; }
     .hm-board > header { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 13px 14px; border-bottom: 1px solid #d9e2ec; background: #f8fafc; }
     .hm-board h2 { margin: 0; color: #173654; font-size: 16px; }
     .hm-board header span { color: #64748b; font-size: 12px; font-weight: 800; }
     .hm-board > header a { min-width: 112px; }
-    .hm-table-wrap { width: 100%; max-width: 100%; max-height: min(58vh, 620px); overflow: auto; -webkit-overflow-scrolling: touch; scrollbar-color: #91a5b9 #e6edf4; scrollbar-width: thin; }
-    .hm-table-wrap::-webkit-scrollbar { width: 10px; height: 10px; }
+    .hm-board-body { min-width: 0; background: #fff; }
+    .hm-table-wrap { width: 100%; max-width: 100%; overflow-x: auto; overflow-y: visible; -webkit-overflow-scrolling: touch; scrollbar-color: #91a5b9 #e6edf4; scrollbar-width: thin; }
+    .hm-table-wrap::-webkit-scrollbar { height: 10px; }
     .hm-table-wrap::-webkit-scrollbar-track { background: #e6edf4; }
     .hm-table-wrap::-webkit-scrollbar-thumb { border: 2px solid #e6edf4; border-radius: 999px; background: #91a5b9; }
-    table { width: 100%; min-width: max(1160px, 100%); border-collapse: collapse; }
+    .hm-pager-row { display: block; min-width: 0; border-top: 1px solid #d9e2ec; background: #f8fafc; }
+    .hm-pager-row app-amenity-pager { display: block; min-width: 0; }
+    table { width: 100%; min-width: max(1360px, 100%); border-collapse: collapse; }
+    .hm-status-board-table th:last-child, .hm-status-board-table td.hm-actions { width: 330px; min-width: 330px; }
+    .hm-status-board-table th:nth-child(1), .hm-status-board-table td:nth-child(1) { width: 88px; }
+    .hm-status-board-table th:nth-child(4), .hm-status-board-table td:nth-child(4),
+    .hm-status-board-table th:nth-child(5), .hm-status-board-table td:nth-child(5),
+    .hm-status-board-table th:nth-child(6), .hm-status-board-table td:nth-child(6),
+    .hm-status-board-table th:nth-child(7), .hm-status-board-table td:nth-child(7) { width: 136px; }
     th, td { padding: 11px 10px; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: middle; }
+    tbody tr { height: 48px; }
     th { position: sticky; top: 0; z-index: 1; background: #eef3f8; color: #425670; font-size: 12px; font-weight: 900; }
     tbody tr:hover { background: #f8fbfd; }
     td span { display: block; color: #64748b; font-size: 12px; }
@@ -244,16 +255,16 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
     .hm-pill.clean, .hm-pill.inspected, .hm-pill.none, .hm-pill.vacant, .hm-pill.active { border-color: #9fd0b1; background: #effaf3; color: #116235; }
     .hm-pill.dirty, .hm-pill.incleaning, .hm-pill.undermaintenance, .hm-pill.reserved, .hm-pill.duein, .hm-pill.dueout { border-color: #f1c27d; background: #fff7e8; color: #8a4d00; }
     .hm-pill.occupied, .hm-pill.checkedout, .hm-pill.outofservice, .hm-pill.outoforder, .hm-pill.inactive, .hm-pill.blocked { border-color: #eba8a8; background: #fff1f1; color: #982323; }
-    .hm-actions { display: grid; grid-template-columns: repeat(4, minmax(70px, 1fr)); gap: 6px; }
-    .hm-actions a { width: 100%; min-height: 31px; padding: 6px 8px; }
+    .hm-actions { display: grid; grid-template-columns: repeat(4, minmax(72px, 1fr)); gap: 6px; }
+    .hm-actions a { width: 100%; min-height: 31px; padding: 6px 7px; overflow: hidden; text-overflow: ellipsis; }
     .hm-empty { padding: 24px; color: #64748b; text-align: center; font-weight: 900; }
     .hm-room-cards { display: none; }
     @media (max-width: 1500px) {
       .hm-heading { grid-template-columns: 1fr; }
     }
     @media (max-width: 991px) {
-      :host { display: block; height: auto; }
-      .hm-page { height: auto; min-height: calc(100vh - 60px); overflow: visible; }
+      :host { display: block; }
+      .hm-page { min-height: calc(100vh - 60px); }
     }
     @media (max-width: 900px) {
       .hm-toolbar { grid-template-columns: 1fr 1fr; }

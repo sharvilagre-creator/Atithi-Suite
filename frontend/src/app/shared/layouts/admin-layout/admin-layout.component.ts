@@ -183,7 +183,7 @@ export class AdminLayoutComponent {
   }
 
   menuWidth() {
-    return '80px';
+    return '60px';
   }
 
   logout() {

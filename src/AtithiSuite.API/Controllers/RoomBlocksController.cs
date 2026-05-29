@@ -10,7 +10,7 @@ namespace AtithiSuite.API.Controllers;
 
 [ApiController]
 [Route("api/v1")]
-[Authorize(Roles = "Admin,Manager,Staff")]
+[Authorize(Roles = "Admin,Manager,Staff,Housekeeping Staff,Housekeeping Supervisor,Maintenance Staff,Maintenance Supervisor")]
 public sealed class RoomBlocksController : ControllerBase
 {
     private readonly IRoomBlockService _service;

@@ -1,6 +1,6 @@
 :host(.left-menu-link.left-menu-link) {
-  --menu-rail-size: 80px;
-  --menu-icon-size: 25px;
+  --menu-rail-size: 60px;
+  --menu-icon-size: 23px;
   --menu-item-indent: calc((var(--left-menu-level, 1) - 1) * 20px);
   position: relative;
   display: grid;
@@ -12,7 +12,7 @@
   padding-block: 0;
   padding-inline: 0 12px;
   border: 0;
-  color: var(--atithi-sidebar-text-color, var(--app-sidebar-text, var(--atithi-menu-font-color, #606060)));
+  color: var(--atithi-sidebar-text-color, var(--app-sidebar-text, var(--atithi-menu-font-color, #2f3f4a)));
   background: transparent;
   cursor: pointer;
   font-family: var(--atithi-menu-font-family, Raleway, Arial, sans-serif);
@@ -38,7 +38,7 @@
   inset-block: 0;
   inset-inline-start: 0;
   width: calc(var(--menu-rail-size) + var(--menu-item-indent));
-  background: color-mix(in srgb, var(--atithi-sidebar-rail-background-color, var(--app-sidebar-bg, #fff)) 88%, #ffffff);
+  background: var(--atithi-sidebar-rail-background-color, #f7fafc);
 }
 
 :host(.left-menu-link.left-menu-link)::after {
@@ -52,12 +52,36 @@
 }
 
 :host(:is(:hover, .active, .is-active, .is-open)) {
-  color: var(--atithi-sidebar-hover-text-color, var(--app-sidebar-text, #005f8f));
-  background: var(--atithi-sidebar-hover-background-color, color-mix(in srgb, var(--app-primary-color, #1f85bc) 28%, var(--app-sidebar-bg, #f3f7fa)));
+  color: var(--atithi-sidebar-hover-text-color, var(--app-sidebar-text, #006f93));
+  background: var(--atithi-sidebar-hover-background-color, #edf7fb);
 }
 
 :host(:is(:hover, .active, .is-active, .is-open))::before {
-  background: color-mix(in srgb, var(--atithi-sidebar-rail-background-color, var(--app-sidebar-bg, #fff)) 80%, #ffffff);
+  background: color-mix(in srgb, var(--atithi-sidebar-rail-background-color, #f7fafc) 42%, #e7f4f8);
+}
+
+:host(:is(.active, .is-active)) {
+  color: var(--atithi-sidebar-active-text-color, #005f7c);
+  background: var(--atithi-sidebar-active-background-color, #e4f4f8);
+  font-weight: 600;
+}
+
+:host(:is(.active, .is-active))::after {
+  opacity: 1;
+}
+
+:host(.level-1.left-menu-link.left-menu-link.is-open:not(.active):not(.is-active)) {
+  color: var(--atithi-sidebar-hover-text-color, #006f93);
+  background: color-mix(in srgb, var(--atithi-sidebar-active-background-color, #e4f4f8) 48%, #ffffff);
+  font-weight: 600;
+}
+
+:host(.level-1.left-menu-link.left-menu-link.is-open:not(.active):not(.is-active))::after {
+  opacity: 0.45;
+}
+
+:host(.level-1.left-menu-link.left-menu-link.is-open:not(.active):not(.is-active))::before {
+  background: color-mix(in srgb, var(--atithi-sidebar-rail-background-color, #f7fafc) 58%, #e7f4f8);
 }
 
 :host(:focus-visible) {
@@ -89,6 +113,10 @@
   background-position: center;
   background-repeat: no-repeat;
   background-size: contain;
+  opacity: 0.9;
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease;
 }
 
 .left-menu-label {
@@ -114,7 +142,8 @@
 .left-menu-external {
   width: 12px;
   height: 12px;
-  opacity: 0.75;
+  color: #84939d;
+  opacity: 0.78;
 }
 
 .left-menu-chevron {
@@ -126,6 +155,11 @@
 
 :host(.is-open) .left-menu-chevron {
   transform: rotate(45deg);
+}
+
+:host(:is(:hover, .active, .is-active, .is-open)) :is(.left-menu-icon, .left-menu-chevron, .left-menu-external) {
+  color: currentColor;
+  opacity: 1;
 }
 
 .left-menu-external::before {
@@ -140,8 +174,8 @@
 }
 
 :host(.left-menu-link.left-menu-link.is-compact) {
-  --menu-rail-size: 80px;
-  grid-template-columns: 80px;
+  --menu-rail-size: 60px;
+  grid-template-columns: 60px;
   justify-content: center;
   min-height: 50px;
   padding-inline: 0;
@@ -153,6 +187,85 @@
 
 :host(.level-1.left-menu-link.left-menu-link) {
   font-weight: 500;
+}
+
+:host(.level-2.left-menu-link.left-menu-link),
+:host(.level-3.left-menu-link.left-menu-link),
+:host(.level-4.left-menu-link.left-menu-link) {
+  min-height: 42px;
+  color: var(--atithi-sidebar-submenu-text-color, #4d6475);
+  background: var(--atithi-sidebar-nested-background-color, #f6f9fb);
+  font-size: 12px;
+}
+
+:host(.level-2.left-menu-link.left-menu-link) {
+  grid-template-columns: 42px minmax(0, 1fr) auto auto;
+  padding-inline: 0 14px;
+}
+
+:host(.level-2.left-menu-link.left-menu-link)::before {
+  width: 42px;
+}
+
+:host(.level-2.left-menu-link.left-menu-link) .left-menu-icon {
+  width: 16px;
+  height: 16px;
+}
+
+:host(.level-2.left-menu-link.left-menu-link) .left-menu-label {
+  padding-inline: 4px 8px;
+  overflow: visible;
+  overflow-wrap: normal;
+  text-overflow: clip;
+  white-space: normal;
+  word-break: normal;
+}
+
+:host(.level-3.left-menu-link.left-menu-link),
+:host(.level-4.left-menu-link.left-menu-link) {
+  grid-template-columns: 48px minmax(0, 1fr) auto auto;
+  min-height: 40px;
+  padding-inline: 0 14px;
+}
+
+:host(.level-3.left-menu-link.left-menu-link)::before,
+:host(.level-4.left-menu-link.left-menu-link)::before {
+  width: 48px;
+}
+
+:host(.level-3.left-menu-link.left-menu-link) .left-menu-icon,
+:host(.level-4.left-menu-link.left-menu-link) .left-menu-icon {
+  visibility: hidden;
+  width: 0;
+  height: 0;
+}
+
+:host(.level-3.left-menu-link.left-menu-link) .left-menu-label,
+:host(.level-4.left-menu-link.left-menu-link) .left-menu-label {
+  padding-inline-start: 2px;
+  overflow: visible;
+  overflow-wrap: normal;
+  text-overflow: clip;
+  white-space: normal;
+  word-break: normal;
+}
+
+:host(.level-2.left-menu-link.left-menu-link) .left-menu-icon,
+:host(.level-3.left-menu-link.left-menu-link) .left-menu-icon,
+:host(.level-4.left-menu-link.left-menu-link) .left-menu-icon {
+  opacity: 0.78;
+}
+
+:host(.level-2.left-menu-link.left-menu-link)::before,
+:host(.level-3.left-menu-link.left-menu-link)::before,
+:host(.level-4.left-menu-link.left-menu-link)::before {
+  background: color-mix(in srgb, var(--atithi-sidebar-rail-background-color, #f7fafc) 70%, var(--atithi-sidebar-nested-background-color, #f6f9fb));
+}
+
+:host(.level-2.left-menu-link.left-menu-link:is(.active, .is-active)),
+:host(.level-3.left-menu-link.left-menu-link:is(.active, .is-active)),
+:host(.level-4.left-menu-link.left-menu-link:is(.active, .is-active)) {
+  color: var(--atithi-sidebar-active-text-color, #005f7c);
 }
 
 :host(.left-menu-link.left-menu-link.is-compact)::before {

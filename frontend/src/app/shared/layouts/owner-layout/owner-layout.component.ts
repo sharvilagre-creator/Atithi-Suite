@@ -177,7 +177,7 @@ export class OwnerLayoutComponent {
   }
 
   menuWidth() {
-    return '80px';
+    return '60px';
   }
 
   logout() {

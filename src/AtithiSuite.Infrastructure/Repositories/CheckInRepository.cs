@@ -1615,17 +1615,15 @@ public sealed class CheckInRepository : ICheckInRepository
         await connection.ExecuteAsync(new CommandDefinition(
             """
             INSERT INTO dbo.BookingStatusHistories
-                (BookingStatusHistoryId, Id, BookingId, FromStatus, ToStatus, OldStatus, NewStatus,
-                 ChangedOnUtc, ChangedBy, Remarks, Reason, SourceAction)
+                (BookingStatusHistoryId, Id, BookingId, FromStatus, ToStatus, ChangedOnUtc, ChangedBy, Remarks, Reason, SourceAction)
             VALUES
-                (NEWID(), NEWID(), @BookingId, @OldStatus, @NewStatus, @OldStatus, @NewStatus,
-                 SYSUTCDATETIME(), @ActorUserId, @Remarks, @Remarks, @SourceAction)
+                (NEWID(), NEWID(), @BookingId, @FromStatus, @ToStatus, SYSUTCDATETIME(), @ActorUserId, @Remarks, @Remarks, @SourceAction)
             """,
             new
             {
                 BookingId = bookingId,
-                OldStatus = oldStatus,
-                NewStatus = newStatus,
+                FromStatus = oldStatus,
+                ToStatus = newStatus,
                 ActorUserId = actorUserId,
                 Remarks = remarks,
                 SourceAction = sourceAction

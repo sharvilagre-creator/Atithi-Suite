@@ -619,16 +619,56 @@ public sealed class RoomMoveRepository : IRoomMoveRepository
 
     private static async Task InsertBookingHistoryAsync(IDbConnection connection, IDbTransaction transaction, Guid bookingId, Guid actorUserId, string reason, string remarks, DateTime movedOnUtc, CancellationToken cancellationToken)
     {
+        var availableColumns = await TableColumnsAsync(connection, "BookingStatusHistories", cancellationToken, transaction);
+        if (availableColumns.Count == 0) return;
+
+        var columns = new List<string>();
+        var values = new List<string>();
+        AddInsert(availableColumns, columns, values, "BookingStatusHistoryId", "NEWID()");
+        AddInsert(availableColumns, columns, values, "Id", "NEWID()");
+        AddInsert(availableColumns, columns, values, "BookingId", "@BookingId");
+        AddInsert(availableColumns, columns, values, "FromStatus", "'CheckedIn'");
+        AddInsert(availableColumns, columns, values, "ToStatus", "'CheckedIn'");
+        AddInsert(availableColumns, columns, values, "Reason", "@Reason");
+        AddInsert(availableColumns, columns, values, "Remarks", "@Remarks");
+        AddInsert(availableColumns, columns, values, "ChangedBy", "@ActorUserId");
+        AddInsert(availableColumns, columns, values, "ChangedOnUtc", "@MovedOnUtc");
+        AddInsert(availableColumns, columns, values, "SourceAction", "'RoomMove'");
+
+        if (!columns.Contains("BookingId", StringComparer.OrdinalIgnoreCase) ||
+            !columns.Contains("ToStatus", StringComparer.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var sql = $"INSERT INTO dbo.BookingStatusHistories ({string.Join(", ", columns)}) VALUES ({string.Join(", ", values)});";
         await connection.ExecuteAsync(new CommandDefinition(
-            """
-            INSERT INTO dbo.BookingStatusHistories
-                (Id, BookingId, OldStatus, NewStatus, Reason, Remarks, ChangedBy, ChangedOnUtc, SourceAction)
-            VALUES
-                (NEWID(), @BookingId, 'CheckedIn', 'CheckedIn', @Reason, @Remarks, @ActorUserId, @MovedOnUtc, 'RoomMove')
-            """,
+            sql,
             new { BookingId = bookingId, ActorUserId = actorUserId, Reason = reason, Remarks = remarks, MovedOnUtc = movedOnUtc },
             transaction,
             cancellationToken: cancellationToken));
+    }
+
+    private static async Task<HashSet<string>> TableColumnsAsync(IDbConnection connection, string tableName, CancellationToken cancellationToken, IDbTransaction? transaction = null)
+    {
+        var rows = await connection.QueryAsync<string>(new CommandDefinition(
+            """
+            SELECT COLUMN_NAME
+            FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = 'dbo'
+              AND TABLE_NAME = @TableName;
+            """,
+            new { TableName = tableName },
+            transaction,
+            cancellationToken: cancellationToken));
+        return new HashSet<string>(rows, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static void AddInsert(HashSet<string> availableColumns, List<string> insertColumns, List<string> values, string column, string value)
+    {
+        if (!availableColumns.Contains(column)) return;
+        insertColumns.Add(column);
+        values.Add(value);
     }
 
     private static RoomMoveAvailableRoomResult MapAvailableRoom(RoomSqlRow room, Guid currentRoomId)

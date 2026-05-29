@@ -203,6 +203,112 @@ public sealed class HousekeepingRepository : IHousekeepingRepository
         };
     }
 
+    public async Task<HousekeepingStaffWorkloadResult> GetStaffWorkloadAsync(HousekeepingStaffWorkloadCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        var rows = (await connection.QueryAsync<HousekeepingStaffWorkloadItemResult>(new CommandDefinition(
+            """
+            WITH StaffRows AS
+            (
+                SELECT
+                    u.UserId AS StaffUserId,
+                    COALESCE(
+                        NULLIF(u.FullName, N''),
+                        NULLIF(LTRIM(RTRIM(CONCAT(ISNULL(u.FirstName, N''), N' ', ISNULL(u.LastName, N'')))), N''),
+                        NULLIF(u.UserName, N''),
+                        NULLIF(u.Email, N''),
+                        CONVERT(NVARCHAR(36), u.UserId)
+                    ) AS StaffName,
+                    u.Email,
+                    COALESCE(NULLIF(u.UserType, N''), N'Staff') AS UserType,
+                    hd.DepartmentName AS Department
+                FROM dbo.Users u
+                LEFT JOIN dbo.HotelStaffAssignments hsa
+                    ON hsa.UserId = u.UserId
+                   AND hsa.HotelId = @HotelId
+                   AND hsa.CanAccessHotel = 1
+                   AND hsa.Status = 'Active'
+                LEFT JOIN dbo.HotelDepartments hd ON hd.Id = hsa.DepartmentId
+                WHERE COALESCE(u.IsDeleted, 0) = 0
+                  AND COALESCE(u.Status, 'Active') = 'Active'
+                  AND COALESCE(NULLIF(u.UserType, N''), N'Staff') = 'Staff'
+                  AND EXISTS
+                  (
+                      SELECT 1
+                      FROM dbo.UserRoles ur
+                      JOIN dbo.Roles role ON role.RoleId = ur.RoleId
+                      JOIN dbo.RolePermissions rp ON rp.RoleId = role.RoleId AND rp.CanAccess = 1
+                      JOIN dbo.Permissions permission ON permission.PermissionId = rp.PermissionId
+                      WHERE ur.UserId = u.UserId
+                        AND COALESCE(ur.Status, 'Active') = 'Active'
+                        AND COALESCE(role.Status, 'Active') = 'Active'
+                        AND COALESCE(role.IsDeleted, 0) = 0
+                        AND permission.Status = 'Active'
+                        AND permission.PermissionCode IN ('housekeeping.task.update','housekeeping.task.start','housekeeping.task.complete')
+                  )
+                  AND
+                  (
+                      hsa.UserId IS NOT NULL
+                      OR NOT EXISTS
+                      (
+                          SELECT 1
+                          FROM dbo.HotelStaffAssignments activeAccess
+                          WHERE activeAccess.HotelId = @HotelId
+                            AND activeAccess.CanAccessHotel = 1
+                            AND activeAccess.Status = 'Active'
+                      )
+                  )
+            ),
+            WorkloadRows AS
+            (
+                SELECT
+                    t.AssignedTo AS StaffUserId,
+                    COUNT(1) AS ActiveTasks,
+                    COUNT(DISTINCT t.RoomId) AS RoomCount,
+                    SUM(CASE WHEN t.TaskStatus = 'Pending' THEN 1 ELSE 0 END) AS PendingTasks,
+                    SUM(CASE WHEN t.TaskStatus = 'Assigned' THEN 1 ELSE 0 END) AS AssignedTasks,
+                    SUM(CASE WHEN t.TaskStatus = 'InProgress' THEN 1 ELSE 0 END) AS InProgressTasks,
+                    SUM(CASE WHEN t.TaskStatus = 'InspectionPending' THEN 1 ELSE 0 END) AS InspectionPendingTasks,
+                    SUM(CASE WHEN t.TaskStatus = 'FailedInspection' THEN 1 ELSE 0 END) AS FailedInspectionTasks,
+                    SUM(CASE WHEN t.Priority = 'Urgent' THEN 1 ELSE 0 END) AS UrgentTasks,
+                    MAX(t.AssignedOnUtc) AS LastAssignedOnUtc
+                FROM dbo.HousekeepingTasks t
+                WHERE t.HotelId = @HotelId
+                  AND t.AssignedTo IS NOT NULL
+                  AND t.ScheduledDate = @Date
+                  AND t.TaskStatus IN ('Pending','Assigned','InProgress','InspectionPending','FailedInspection')
+                GROUP BY t.AssignedTo
+            )
+            SELECT
+                s.StaffUserId,
+                s.StaffName,
+                s.Email,
+                s.UserType,
+                s.Department,
+                COALESCE(w.ActiveTasks, 0) AS ActiveTasks,
+                COALESCE(w.RoomCount, 0) AS RoomCount,
+                COALESCE(w.PendingTasks, 0) AS PendingTasks,
+                COALESCE(w.AssignedTasks, 0) AS AssignedTasks,
+                COALESCE(w.InProgressTasks, 0) AS InProgressTasks,
+                COALESCE(w.InspectionPendingTasks, 0) AS InspectionPendingTasks,
+                COALESCE(w.FailedInspectionTasks, 0) AS FailedInspectionTasks,
+                COALESCE(w.UrgentTasks, 0) AS UrgentTasks,
+                w.LastAssignedOnUtc
+            FROM StaffRows s
+            LEFT JOIN WorkloadRows w ON w.StaffUserId = s.StaffUserId
+            ORDER BY COALESCE(w.ActiveTasks, 0) ASC, COALESCE(w.InProgressTasks, 0) ASC, s.StaffName ASC;
+            """,
+            command,
+            cancellationToken: cancellationToken))).ToList();
+
+        return new HousekeepingStaffWorkloadResult
+        {
+            HotelId = command.HotelId,
+            Date = command.Date,
+            Items = rows
+        };
+    }
+
     public async Task<HousekeepingTaskResult?> CreateTaskAsync(CreateHousekeepingTaskCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();

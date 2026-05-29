@@ -98,6 +98,33 @@ export interface HousekeepingTaskListResponse {
   pageSize: number;
 }
 
+export interface HousekeepingStaffWorkloadQuery {
+  date?: string | null;
+}
+
+export interface HousekeepingStaffWorkloadResponse {
+  hotelId: string;
+  date: string;
+  items: HousekeepingStaffWorkload[];
+}
+
+export interface HousekeepingStaffWorkload {
+  staffUserId: string;
+  staffName: string;
+  email?: string | null;
+  userType: string;
+  department?: string | null;
+  activeTasks: number;
+  roomCount: number;
+  pendingTasks: number;
+  assignedTasks: number;
+  inProgressTasks: number;
+  inspectionPendingTasks: number;
+  failedInspectionTasks: number;
+  urgentTasks: number;
+  lastAssignedOnUtc?: string | null;
+}
+
 export interface HousekeepingTask {
   id: string;
   hotelId: string;

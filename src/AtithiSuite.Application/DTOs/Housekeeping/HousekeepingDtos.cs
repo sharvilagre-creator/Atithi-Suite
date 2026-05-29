@@ -133,6 +133,36 @@ public sealed class HousekeepingTaskListResponse
     public int PageSize { get; set; } = 50;
 }
 
+public sealed class HousekeepingStaffWorkloadQuery
+{
+    public DateOnly? Date { get; set; }
+}
+
+public sealed class HousekeepingStaffWorkloadResponse
+{
+    public Guid HotelId { get; set; }
+    public DateOnly Date { get; set; }
+    public IReadOnlyList<HousekeepingStaffWorkloadDto> Items { get; set; } = Array.Empty<HousekeepingStaffWorkloadDto>();
+}
+
+public sealed class HousekeepingStaffWorkloadDto
+{
+    public Guid StaffUserId { get; set; }
+    public string StaffName { get; set; } = string.Empty;
+    public string? Email { get; set; }
+    public string UserType { get; set; } = "Staff";
+    public string? Department { get; set; }
+    public int ActiveTasks { get; set; }
+    public int RoomCount { get; set; }
+    public int PendingTasks { get; set; }
+    public int AssignedTasks { get; set; }
+    public int InProgressTasks { get; set; }
+    public int InspectionPendingTasks { get; set; }
+    public int FailedInspectionTasks { get; set; }
+    public int UrgentTasks { get; set; }
+    public DateTime? LastAssignedOnUtc { get; set; }
+}
+
 public sealed class HousekeepingTaskDto
 {
     public Guid Id { get; set; }

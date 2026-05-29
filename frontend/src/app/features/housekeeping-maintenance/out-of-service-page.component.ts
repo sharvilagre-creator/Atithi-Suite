@@ -182,8 +182,8 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
                   <td><span class="hm-pill" [ngClass]="statusClass(block.blockStatus)">{{ blockStatusLabel(block.blockStatus) }}</span></td>
                   <td>{{ block.releasedOnUtc ? (block.releasedOnUtc | date: 'short') : '--' }}</td>
                   <td class="hm-actions">
-                    <button type="button" (click)="release(block)" [disabled]="block.blockStatus !== 'Active'">{{ 'housekeeping.release' | t }}</button>
-                    <button type="button" (click)="cancel(block)" [disabled]="block.blockStatus !== 'Active'">{{ 'common.cancel' | t }}</button>
+                    <button class="hm-action hm-action-release" type="button" (click)="release(block)" [disabled]="block.blockStatus !== 'Active'">{{ 'housekeeping.release' | t }}</button>
+                    <button class="hm-action hm-action-cancel" type="button" (click)="cancel(block)" [disabled]="block.blockStatus !== 'Active'">{{ 'common.cancel' | t }}</button>
                   </td>
                 </tr>
               } @empty {
@@ -217,8 +217,8 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
                 <strong>{{ block.releasedOnUtc ? (block.releasedOnUtc | date: 'short') : '--' }}</strong>
               </section>
               <footer class="hm-actions">
-                <button type="button" (click)="release(block)" [disabled]="block.blockStatus !== 'Active'">{{ 'housekeeping.release' | t }}</button>
-                <button type="button" (click)="cancel(block)" [disabled]="block.blockStatus !== 'Active'">{{ 'common.cancel' | t }}</button>
+                <button class="hm-action hm-action-release" type="button" (click)="release(block)" [disabled]="block.blockStatus !== 'Active'">{{ 'housekeeping.release' | t }}</button>
+                <button class="hm-action hm-action-cancel" type="button" (click)="cancel(block)" [disabled]="block.blockStatus !== 'Active'">{{ 'common.cancel' | t }}</button>
               </footer>
             </article>
           } @empty {

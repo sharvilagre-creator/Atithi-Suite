@@ -927,9 +927,9 @@ BEGIN
         VALUES (@HotelId, @BookingId, N'Resize', @OldValueJson, @NewValueJson, @Reason, @ActorId, @NowUtc);
 
         INSERT INTO dbo.BookingStatusHistories
-            (BookingStatusHistoryId, Id, BookingId, FromStatus, ToStatus, OldStatus, NewStatus, ChangedOnUtc, ChangedBy, Remarks, Reason, SourceAction)
+            (BookingStatusHistoryId, Id, BookingId, FromStatus, ToStatus, ChangedOnUtc, ChangedBy, Remarks, Reason, SourceAction)
         VALUES
-            (NEWID(), NEWID(), @BookingId, @BookingStatus, @BookingStatus, @BookingStatus, @BookingStatus, @NowUtc, @ActorId,
+            (NEWID(), NEWID(), @BookingId, @BookingStatus, @BookingStatus, @NowUtc, @ActorId,
              N'Booking stay dates resized from planner.', @Reason, N'PlannerResize');
 
         COMMIT TRANSACTION;

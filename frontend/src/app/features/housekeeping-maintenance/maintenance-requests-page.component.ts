@@ -190,11 +190,11 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
                   <td>{{ request.expectedCompletionOnUtc ? (request.expectedCompletionOnUtc | date: 'short') : '--' }}</td>
                   <td>{{ request.assignedStaffName || '--' }}</td>
                   <td class="hm-actions">
-                    <button type="button" (click)="assign(request)" [disabled]="request.requestStatus === 'Cancelled'">{{ 'housekeeping.assign' | t }}</button>
-                    <button type="button" (click)="start(request)" [disabled]="request.requestStatus === 'Completed' || request.requestStatus === 'Cancelled'">{{ 'common.start' | t }}</button>
-                    <button type="button" (click)="complete(request)" [disabled]="request.requestStatus === 'Completed' || request.requestStatus === 'Cancelled'">{{ 'common.complete' | t }}</button>
-                    <button type="button" (click)="reopen(request)" [disabled]="request.requestStatus !== 'Completed'">{{ 'housekeeping.reopen' | t }}</button>
-                    <button type="button" (click)="cancel(request)" [disabled]="request.requestStatus === 'Cancelled'">{{ 'common.cancel' | t }}</button>
+                    <button class="hm-action hm-action-assign" type="button" (click)="assign(request)" [disabled]="request.requestStatus === 'Cancelled'">{{ 'housekeeping.assign' | t }}</button>
+                    <button class="hm-action hm-action-start" type="button" (click)="start(request)" [disabled]="request.requestStatus === 'Completed' || request.requestStatus === 'Cancelled'">{{ 'common.start' | t }}</button>
+                    <button class="hm-action hm-action-complete" type="button" (click)="complete(request)" [disabled]="request.requestStatus === 'Completed' || request.requestStatus === 'Cancelled'">{{ 'common.complete' | t }}</button>
+                    <button class="hm-action hm-action-reopen" type="button" (click)="reopen(request)" [disabled]="request.requestStatus !== 'Completed'">{{ 'housekeeping.reopen' | t }}</button>
+                    <button class="hm-action hm-action-cancel" type="button" (click)="cancel(request)" [disabled]="request.requestStatus === 'Cancelled'">{{ 'common.cancel' | t }}</button>
                   </td>
                 </tr>
               } @empty {
@@ -228,11 +228,11 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
                 <strong>{{ request.expectedCompletionOnUtc ? (request.expectedCompletionOnUtc | date: 'short') : '--' }}</strong>
               </section>
               <footer class="hm-actions">
-                <button type="button" (click)="assign(request)" [disabled]="request.requestStatus === 'Cancelled'">{{ 'housekeeping.assign' | t }}</button>
-                <button type="button" (click)="start(request)" [disabled]="request.requestStatus === 'Completed' || request.requestStatus === 'Cancelled'">{{ 'common.start' | t }}</button>
-                <button type="button" (click)="complete(request)" [disabled]="request.requestStatus === 'Completed' || request.requestStatus === 'Cancelled'">{{ 'common.complete' | t }}</button>
-                <button type="button" (click)="reopen(request)" [disabled]="request.requestStatus !== 'Completed'">{{ 'housekeeping.reopen' | t }}</button>
-                <button type="button" (click)="cancel(request)" [disabled]="request.requestStatus === 'Cancelled'">{{ 'common.cancel' | t }}</button>
+                <button class="hm-action hm-action-assign" type="button" (click)="assign(request)" [disabled]="request.requestStatus === 'Cancelled'">{{ 'housekeeping.assign' | t }}</button>
+                <button class="hm-action hm-action-start" type="button" (click)="start(request)" [disabled]="request.requestStatus === 'Completed' || request.requestStatus === 'Cancelled'">{{ 'common.start' | t }}</button>
+                <button class="hm-action hm-action-complete" type="button" (click)="complete(request)" [disabled]="request.requestStatus === 'Completed' || request.requestStatus === 'Cancelled'">{{ 'common.complete' | t }}</button>
+                <button class="hm-action hm-action-reopen" type="button" (click)="reopen(request)" [disabled]="request.requestStatus !== 'Completed'">{{ 'housekeeping.reopen' | t }}</button>
+                <button class="hm-action hm-action-cancel" type="button" (click)="cancel(request)" [disabled]="request.requestStatus === 'Cancelled'">{{ 'common.cancel' | t }}</button>
               </footer>
             </article>
           } @empty {

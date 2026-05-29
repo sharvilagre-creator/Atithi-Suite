@@ -317,8 +317,8 @@ ORDER BY gd.CreatedOnUtc DESC;
 
 SELECT
     bsh.Id,
-    bsh.OldStatus,
-    bsh.NewStatus,
+    bsh.FromStatus AS OldStatus,
+    bsh.ToStatus AS NewStatus,
     bsh.Reason,
     bsh.Remarks,
     bsh.ChangedBy,

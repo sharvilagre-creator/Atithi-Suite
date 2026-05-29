@@ -250,12 +250,15 @@ BEGIN
     CREATE TABLE dbo.BookingStatusHistories
     (
         BookingStatusHistoryId UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_BookingStatusHistories_Id DEFAULT NEWSEQUENTIALID(),
+        Id UNIQUEIDENTIFIER NULL,
         BookingId UNIQUEIDENTIFIER NOT NULL,
-        FromStatus NVARCHAR(20) NULL,
-        ToStatus NVARCHAR(20) NOT NULL,
+        FromStatus NVARCHAR(30) NULL,
+        ToStatus NVARCHAR(30) NOT NULL,
         ChangedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_BookingStatusHistories_ChangedOnUtc DEFAULT SYSUTCDATETIME(),
         ChangedBy UNIQUEIDENTIFIER NULL,
         Remarks NVARCHAR(500) NULL,
+        Reason NVARCHAR(250) NULL,
+        SourceAction NVARCHAR(50) NULL,
         CONSTRAINT PK_BookingStatusHistories PRIMARY KEY CLUSTERED (BookingStatusHistoryId)
     );
     CREATE INDEX IX_BookingStatusHistories_BookingId ON dbo.BookingStatusHistories(BookingId, ChangedOnUtc);
@@ -925,11 +928,10 @@ BEGIN
         END
 
         INSERT INTO dbo.BookingStatusHistories
-            (BookingStatusHistoryId, Id, BookingId, FromStatus, ToStatus, OldStatus, NewStatus,
-             ChangedOnUtc, ChangedBy, Remarks, Reason, SourceAction)
+            (BookingStatusHistoryId, Id, BookingId, FromStatus, ToStatus, ChangedOnUtc, ChangedBy, Remarks, Reason, SourceAction)
         VALUES
-            (NEWID(), NEWID(), @BookingId, NULL, @BookingStatus, NULL, @BookingStatus,
-             @NowUtc, @ActorUserId, COALESCE(@Remarks, 'Reservation created'), 'Reservation created', @BookingAction);
+            (NEWID(), NEWID(), @BookingId, NULL, @BookingStatus, @NowUtc, @ActorUserId,
+             COALESCE(@Remarks, 'Reservation created'), 'Reservation created', @BookingAction);
 
         SET @CreatedBookingId = @BookingId;
         SET @CustomerIdOut = @CustomerId;

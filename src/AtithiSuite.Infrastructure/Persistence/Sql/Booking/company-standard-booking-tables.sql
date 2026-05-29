@@ -1032,8 +1032,8 @@ BEGIN
     (
         Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_BookingStatusHistories_CompanyId DEFAULT NEWSEQUENTIALID(),
         BookingId UNIQUEIDENTIFIER NOT NULL,
-        OldStatus NVARCHAR(30) NULL,
-        NewStatus NVARCHAR(30) NOT NULL,
+        FromStatus NVARCHAR(30) NULL,
+        ToStatus NVARCHAR(30) NOT NULL,
         Reason NVARCHAR(250) NULL,
         Remarks NVARCHAR(1000) NULL,
         ChangedBy UNIQUEIDENTIFIER NULL,
@@ -1045,12 +1045,17 @@ END
 ELSE
 BEGIN
     IF COL_LENGTH('dbo.BookingStatusHistories', 'Id') IS NULL ALTER TABLE dbo.BookingStatusHistories ADD Id UNIQUEIDENTIFIER NULL CONSTRAINT DF_BookingStatusHistories_CompanyId DEFAULT NEWSEQUENTIALID();
-    IF COL_LENGTH('dbo.BookingStatusHistories', 'OldStatus') IS NULL ALTER TABLE dbo.BookingStatusHistories ADD OldStatus NVARCHAR(30) NULL;
-    IF COL_LENGTH('dbo.BookingStatusHistories', 'FromStatus') IS NOT NULL AND COL_LENGTH('dbo.BookingStatusHistories', 'OldStatus') IS NOT NULL
-        EXEC(N'UPDATE dbo.BookingStatusHistories SET OldStatus = COALESCE(OldStatus, FromStatus) WHERE OldStatus IS NULL;');
-    IF COL_LENGTH('dbo.BookingStatusHistories', 'NewStatus') IS NULL ALTER TABLE dbo.BookingStatusHistories ADD NewStatus NVARCHAR(30) NULL;
-    IF COL_LENGTH('dbo.BookingStatusHistories', 'ToStatus') IS NOT NULL AND COL_LENGTH('dbo.BookingStatusHistories', 'NewStatus') IS NOT NULL
-        EXEC(N'UPDATE dbo.BookingStatusHistories SET NewStatus = COALESCE(NewStatus, ToStatus) WHERE NewStatus IS NULL;');
+    IF COL_LENGTH('dbo.BookingStatusHistories', 'FromStatus') IS NULL ALTER TABLE dbo.BookingStatusHistories ADD FromStatus NVARCHAR(30) NULL;
+    IF COL_LENGTH('dbo.BookingStatusHistories', 'ToStatus') IS NULL ALTER TABLE dbo.BookingStatusHistories ADD ToStatus NVARCHAR(30) NULL;
+    IF COL_LENGTH('dbo.BookingStatusHistories', 'OldStatus') IS NOT NULL
+        EXEC(N'UPDATE dbo.BookingStatusHistories SET FromStatus = COALESCE(FromStatus, OldStatus) WHERE FromStatus IS NULL;');
+    IF COL_LENGTH('dbo.BookingStatusHistories', 'NewStatus') IS NOT NULL
+        EXEC(N'UPDATE dbo.BookingStatusHistories SET ToStatus = COALESCE(ToStatus, NewStatus) WHERE ToStatus IS NULL;');
+    EXEC(N'UPDATE dbo.BookingStatusHistories SET ToStatus = COALESCE(ToStatus, N''Unknown'') WHERE ToStatus IS NULL;');
+    ALTER TABLE dbo.BookingStatusHistories ALTER COLUMN FromStatus NVARCHAR(30) NULL;
+    ALTER TABLE dbo.BookingStatusHistories ALTER COLUMN ToStatus NVARCHAR(30) NOT NULL;
+    IF COL_LENGTH('dbo.BookingStatusHistories', 'OldStatus') IS NOT NULL ALTER TABLE dbo.BookingStatusHistories DROP COLUMN OldStatus;
+    IF COL_LENGTH('dbo.BookingStatusHistories', 'NewStatus') IS NOT NULL ALTER TABLE dbo.BookingStatusHistories DROP COLUMN NewStatus;
     IF COL_LENGTH('dbo.BookingStatusHistories', 'Reason') IS NULL ALTER TABLE dbo.BookingStatusHistories ADD Reason NVARCHAR(250) NULL;
     IF COL_LENGTH('dbo.BookingStatusHistories', 'SourceAction') IS NULL ALTER TABLE dbo.BookingStatusHistories ADD SourceAction NVARCHAR(50) NULL;
 END

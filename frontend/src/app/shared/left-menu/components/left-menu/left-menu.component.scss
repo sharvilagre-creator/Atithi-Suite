@@ -1,6 +1,6 @@
 :host {
-  --left-menu-rail-size: 80px;
-  --left-menu-toggle-size: 80px;
+  --left-menu-rail-size: 60px;
+  --left-menu-toggle-size: 60px;
   --left-menu-topbar-height: 40px;
   --left-menu-border-color: var(--atithi-sidebar-border-color, var(--app-border-color, #d7dde4));
   --left-menu-hover-bg: var(--atithi-sidebar-hover-background-color, color-mix(in srgb, var(--app-primary-color, #1f85bc) 12%, var(--app-surface-color, #fff)));
@@ -116,8 +116,8 @@
   overflow-x: hidden;
   overflow-y: auto;
   background: var(--atithi-sidebar-background-color, var(--app-sidebar-bg, #fff));
-  border-inline-end: 1px solid #a3a3a3;
-  box-shadow: 2px 1px 4px rgba(0, 0, 0, 0.25);
+  border-inline-end: 1px solid var(--atithi-sidebar-border-color, #dbe5ec);
+  box-shadow: 2px 0 8px rgba(6, 44, 85, 0.09);
 }
 
 .left-menu-navigation {
@@ -166,7 +166,7 @@
 
 @media (min-width: 1440px) {
   :host {
-    --left-menu-rail-size: 80px;
+    --left-menu-rail-size: 60px;
   }
 
   .left-menu-topbar {
@@ -214,7 +214,7 @@
     inset-inline-start: 0;
     z-index: 1001;
     grid-template-rows: var(--left-menu-topbar-height) minmax(0, 1fr);
-    width: min(265px, calc(100vw - 20px));
+    width: min(320px, calc(100vw - 24px));
     height: 100dvh;
     border-inline-end: 1px solid var(--left-menu-border-color);
     border-block-end: 0;

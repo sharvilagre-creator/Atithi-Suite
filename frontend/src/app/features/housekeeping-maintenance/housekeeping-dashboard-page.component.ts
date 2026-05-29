@@ -97,17 +97,30 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
         }
       </section>
 
+      <section class="hm-quick-filters" aria-label="Housekeeping quick filters">
+        @for (filter of quickFilters; track filter.value) {
+          <button
+            type="button"
+            class="hm-filter-chip"
+            [class.active]="quickFilter === filter.value"
+            (click)="applyQuickFilter(filter.value)"
+          >
+            {{ filter.label }}
+          </button>
+        }
+      </section>
+
       <section class="hm-board">
         <header>
           <section>
             <h2>{{ 'housekeeping.dashboard.liveRoomStatus' | t }}</h2>
-            <span>{{ 'housekeeping.roomsInCurrentView' | t:{ count: rows.length } }}</span>
+            <span>{{ 'housekeeping.roomsInCurrentView' | t:{ count: displayRows.length } }}</span>
           </section>
           <a [routerLink]="['/admin/housekeeping-maintenance/room-status-board']" [queryParams]="{ hotelId: hotelId }">{{ 'housekeeping.openBoard' | t }}</a>
         </header>
 
         <section class="hm-table-wrap">
-          <table>
+          <table class="hm-dashboard-table no-sr-no">
             <thead>
               <tr>
                 <th>{{ 'housekeeping.room' | t }}</th>
@@ -124,7 +137,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
             </thead>
             <tbody>
               @for (row of pagedRows; track row.roomId) {
-                <tr>
+                <tr [ngClass]="roomRowClass(row)">
                   <td><strong class="hm-room-number">{{ row.roomNumber }}</strong></td>
                   <td>{{ row.roomTypeName }}</td>
                   <td>{{ row.floorName || '--' }}</td>
@@ -135,10 +148,16 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
                   <td>{{ row.currentTaskStatus ? (taskStatusTranslationKey(row.currentTaskStatus) | t) : '--' }}</td>
                   <td>{{ row.lastUpdatedOnUtc | date: 'short' }}</td>
                   <td class="hm-actions">
-                    <button type="button" (click)="start(row)" [disabled]="!row.currentTaskId || !row.actions.canStartCleaning">{{ 'common.start' | t }}</button>
-                    <button type="button" (click)="complete(row)" [disabled]="!row.currentTaskId || !row.actions.canMarkClean">{{ 'housekeeping.clean' | t }}</button>
-                    <button type="button" (click)="inspect(row)" [disabled]="!row.currentTaskId || !row.actions.canInspect">{{ 'housekeeping.inspect' | t }}</button>
-                    <a [routerLink]="['/admin/housekeeping-maintenance/status-history']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.history' | t }}</a>
+                    @if (row.currentTaskId && row.actions.canStartCleaning) {
+                      <button class="hm-action hm-action-start" type="button" (click)="start(row)">{{ 'common.start' | t }}</button>
+                    }
+                    @if (row.currentTaskId && row.actions.canMarkClean) {
+                      <button class="hm-action hm-action-clean" type="button" (click)="complete(row)">{{ 'housekeeping.clean' | t }}</button>
+                    }
+                    @if (row.currentTaskId && row.actions.canInspect) {
+                      <button class="hm-action hm-action-inspect" type="button" (click)="inspect(row)">{{ 'housekeeping.inspect' | t }}</button>
+                    }
+                    <a class="hm-action hm-action-history" [routerLink]="['/admin/housekeeping-maintenance/status-history']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.history' | t }}</a>
                   </td>
                 </tr>
               } @empty {
@@ -164,10 +183,16 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
                 <span>{{ row.currentTaskStatus ? (taskStatusTranslationKey(row.currentTaskStatus) | t) : ('housekeeping.noTask' | t) }}</span>
               </section>
               <footer class="hm-actions">
-                <button type="button" (click)="start(row)" [disabled]="!row.currentTaskId || !row.actions.canStartCleaning">{{ 'common.start' | t }}</button>
-                <button type="button" (click)="complete(row)" [disabled]="!row.currentTaskId || !row.actions.canMarkClean">{{ 'housekeeping.clean' | t }}</button>
-                <button type="button" (click)="inspect(row)" [disabled]="!row.currentTaskId || !row.actions.canInspect">{{ 'housekeeping.inspect' | t }}</button>
-                <a [routerLink]="['/admin/housekeeping-maintenance/status-history']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.history' | t }}</a>
+                @if (row.currentTaskId && row.actions.canStartCleaning) {
+                  <button class="hm-action hm-action-start" type="button" (click)="start(row)">{{ 'common.start' | t }}</button>
+                }
+                @if (row.currentTaskId && row.actions.canMarkClean) {
+                  <button class="hm-action hm-action-clean" type="button" (click)="complete(row)">{{ 'housekeeping.clean' | t }}</button>
+                }
+                @if (row.currentTaskId && row.actions.canInspect) {
+                  <button class="hm-action hm-action-inspect" type="button" (click)="inspect(row)">{{ 'housekeeping.inspect' | t }}</button>
+                }
+                <a class="hm-action hm-action-history" [routerLink]="['/admin/housekeeping-maintenance/status-history']" [queryParams]="{ hotelId: hotelId, roomId: row.roomId }">{{ 'housekeeping.history' | t }}</a>
               </footer>
             </article>
           } @empty {
@@ -175,21 +200,24 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
           }
         </section>
 
-        <app-amenity-pager
-          [length]="rows.length"
-          [pageIndex]="pageIndex"
-          [pageSize]="pageSize"
-          [pageSizeOptions]="[20, 50, 100]"
-          [enableExport]="false"
-          [enableDomSorting]="false"
-          (page)="changePage($event)"
-        />
+        <footer class="hm-pager-row">
+          <app-amenity-pager
+            [length]="displayRows.length"
+            [pageIndex]="pageIndex"
+            [pageSize]="pageSize"
+            [pageSizeOptions]="[20, 50, 100]"
+            [enableExport]="false"
+            [enableDomSorting]="false"
+            [enableSerialNumber]="false"
+            (page)="changePage($event)"
+          />
+        </footer>
       </section>
     </section>
   `,
   styles: [`
     :host { display: table-cell; width: auto; height: calc(100vh - 60px); min-width: 0; min-height: 0; vertical-align: top; background: #eef3f7; }
-    .hm-page { display: grid; align-content: start; gap: 14px; width: 100%; height: calc(100vh - 60px); min-width: 0; min-height: 0; box-sizing: border-box; padding: clamp(10px, 1.6vw, 18px); padding-bottom: clamp(110px, 12vh, 150px); overflow-x: auto; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #91a5b9 #e6edf4; scrollbar-gutter: stable both-edges; scrollbar-width: thin; background: #eef3f7; color: #13263b; font-family: Raleway, Arial, sans-serif; }
+    .hm-page { display: grid; align-content: start; gap: 14px; width: 100%; height: calc(100vh - 60px); min-width: 0; min-height: 0; box-sizing: border-box; padding: clamp(10px, 1.6vw, 18px); padding-bottom: clamp(110px, 12vh, 150px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #91a5b9 #e6edf4; scrollbar-gutter: stable both-edges; scrollbar-width: thin; background: #eef3f7; color: #13263b; font-family: Raleway, Arial, sans-serif; }
     .hm-page > * { min-width: 0; }
     .hm-page::-webkit-scrollbar { width: 11px; height: 11px; }
     .hm-page::-webkit-scrollbar-track { background: #e6edf4; }
@@ -230,7 +258,12 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
     .hm-table-wrap::-webkit-scrollbar { height: 10px; }
     .hm-table-wrap::-webkit-scrollbar-track { background: #e6edf4; }
     .hm-table-wrap::-webkit-scrollbar-thumb { border: 2px solid #e6edf4; border-radius: 999px; background: #91a5b9; }
-    table { width: 100%; border-collapse: collapse; min-width: max(1120px, 100%); }
+    table { width: 100%; border-collapse: collapse; min-width: max(1320px, 100%); }
+    .hm-dashboard-table th:last-child, .hm-dashboard-table td.hm-actions { width: 316px; min-width: 316px; }
+    .hm-dashboard-table th:nth-child(1), .hm-dashboard-table td:nth-child(1) { width: 88px; }
+    .hm-dashboard-table th:nth-child(4), .hm-dashboard-table td:nth-child(4),
+    .hm-dashboard-table th:nth-child(5), .hm-dashboard-table td:nth-child(5),
+    .hm-dashboard-table th:nth-child(6), .hm-dashboard-table td:nth-child(6) { width: 136px; }
     th, td { padding: 11px 10px; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: middle; }
     th { position: sticky; top: 0; z-index: 1; background: #eef3f8; color: #425670; font-size: 12px; font-weight: 900; }
     tbody tr:hover { background: #f8fbfd; }
@@ -239,8 +272,8 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
     .hm-pill.clean, .hm-pill.inspected, .hm-pill.none, .hm-pill.vacant, .hm-pill.active { border-color: #9fd0b1; background: #effaf3; color: #116235; }
     .hm-pill.dirty, .hm-pill.incleaning, .hm-pill.undermaintenance { border-color: #f1c27d; background: #fff7e8; color: #8a4d00; }
     .hm-pill.occupied, .hm-pill.outofservice, .hm-pill.outoforder, .hm-pill.inactive { border-color: #eba8a8; background: #fff1f1; color: #982323; }
-    .hm-actions { display: grid; grid-template-columns: repeat(4, minmax(64px, 1fr)); gap: 6px; }
-    .hm-actions button, .hm-actions a { width: 100%; min-height: 31px; padding: 6px 8px; }
+    .hm-actions { display: grid; grid-template-columns: repeat(4, minmax(68px, 1fr)); gap: 6px; }
+    .hm-actions button, .hm-actions a { width: 100%; min-height: 31px; padding: 6px 7px; overflow: hidden; text-overflow: ellipsis; }
     .hm-empty { padding: 24px; color: #64748b; text-align: center; font-weight: 800; }
     .hm-room-cards { display: none; }
     @media (max-width: 1500px) {
@@ -291,6 +324,14 @@ export class HousekeepingDashboardPageComponent implements OnInit {
   rows: HousekeepingDashboardRoom[] = [];
   page = 1;
   pageSize = 20;
+  quickFilter: 'all' | 'needsCleaning' | 'ready' | 'occupied' | 'maintenance' = 'all';
+  readonly quickFilters = [
+    { value: 'all' as const, label: 'All' },
+    { value: 'needsCleaning' as const, label: 'Needs Cleaning' },
+    { value: 'ready' as const, label: 'Ready' },
+    { value: 'occupied' as const, label: 'Occupied' },
+    { value: 'maintenance' as const, label: 'Maintenance' },
+  ];
 
   get selectedHotelName() {
     return this.hotels.find(hotel => hotel.hotelId === this.hotelId)?.hotelName ?? this.t('master.selectHotel', 'Select Hotel');
@@ -322,7 +363,7 @@ export class HousekeepingDashboardPageComponent implements OnInit {
   }
 
   get pageCount() {
-    return Math.max(1, Math.ceil(this.rows.length / this.pageSize));
+    return Math.max(1, Math.ceil(this.displayRows.length / this.pageSize));
   }
 
   get pageIndex() {
@@ -331,7 +372,28 @@ export class HousekeepingDashboardPageComponent implements OnInit {
 
   get pagedRows() {
     const start = this.pageIndex * this.pageSize;
-    return this.rows.slice(start, start + this.pageSize);
+    return this.displayRows.slice(start, start + this.pageSize);
+  }
+
+  get displayRows() {
+    if (this.quickFilter === 'needsCleaning') {
+      return this.rows.filter(row => ['Dirty', 'InCleaning'].includes(row.housekeepingStatus));
+    }
+    if (this.quickFilter === 'ready') {
+      return this.rows.filter(row =>
+        row.occupancyStatus === 'Vacant' &&
+        ['Clean', 'Inspected'].includes(row.housekeepingStatus) &&
+        row.maintenanceStatus === 'None' &&
+        row.operationalStatus === 'Active'
+      );
+    }
+    if (this.quickFilter === 'occupied') {
+      return this.rows.filter(row => row.occupancyStatus === 'Occupied');
+    }
+    if (this.quickFilter === 'maintenance') {
+      return this.rows.filter(row => ['UnderMaintenance', 'OutOfService', 'OutOfOrder'].includes(row.maintenanceStatus));
+    }
+    return this.rows;
   }
 
   ngOnInit() {
@@ -345,8 +407,14 @@ export class HousekeepingDashboardPageComponent implements OnInit {
   }
 
   applyFilters() {
+    this.quickFilter = 'all';
     this.resetPagination();
     this.load();
+  }
+
+  applyQuickFilter(filter: typeof this.quickFilter) {
+    this.quickFilter = filter;
+    this.resetPagination();
   }
 
   private loadHotels() {
@@ -416,6 +484,15 @@ export class HousekeepingDashboardPageComponent implements OnInit {
 
   taskStatusTranslationKey(status: string) {
     return `housekeeping.taskStatus.${status}`;
+  }
+
+  roomRowClass(row: HousekeepingDashboardRoom) {
+    if (['OutOfService', 'OutOfOrder', 'UnderMaintenance'].includes(row.maintenanceStatus)) return 'hm-row-blocked';
+    if (row.housekeepingStatus === 'Dirty') return 'hm-row-dirty';
+    if (row.housekeepingStatus === 'InCleaning') return 'hm-row-cleaning';
+    if (row.occupancyStatus === 'Occupied') return 'hm-row-occupied';
+    if (row.occupancyStatus === 'Vacant' && ['Clean', 'Inspected'].includes(row.housekeepingStatus)) return 'hm-row-ready';
+    return '';
   }
 
   private t(key: string, fallback: string, params?: Record<string, string | number>) {

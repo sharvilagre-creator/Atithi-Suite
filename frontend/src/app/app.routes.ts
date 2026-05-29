@@ -307,6 +307,7 @@ export const routes: Routes = [
       },
       {
         path: 'dashboard',
+        canActivate: [permissionGuard('report.view')],
         loadComponent: () =>
           import('./shared/components/hotel-dashboard/hotel-dashboard.component').then(
             m => m.HotelDashboardComponent
