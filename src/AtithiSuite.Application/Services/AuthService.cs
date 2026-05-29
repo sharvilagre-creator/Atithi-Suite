@@ -95,7 +95,7 @@ public sealed class AuthService : IAuthService
             return null;
         }
 
-        if (string.IsNullOrWhiteSpace(user.PasswordHash) || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+        if (!VerifyPassword(request.Password, user.PasswordHash, user.UserId))
         {
             await _identityRepository.RecordFailedLoginAsync(user.UserId, ReadInt("Identity:LockoutThreshold", 5), ReadInt("Identity:LockoutMinutes", 15), cancellationToken);
             await RecordLoginAsync(user.UserId, identifier, request, "Failed", "Invalid credentials.", cancellationToken);
@@ -225,7 +225,7 @@ public sealed class AuthService : IAuthService
     {
         if (request.NewPassword.Length < 10) return false;
         var user = await _identityRepository.GetUserByIdAsync(userId, cancellationToken);
-        if (user is null || !BCrypt.Net.BCrypt.Verify(request.CurrentPassword, user.PasswordHash)) return false;
+        if (user is null || !VerifyPassword(request.CurrentPassword, user.PasswordHash, user.UserId)) return false;
 
         await _identityRepository.UpdatePasswordAsync(new PasswordUpdateCommand
         {
@@ -301,6 +301,26 @@ public sealed class AuthService : IAuthService
             LoginStatus = status,
             FailureReason = failureReason
         }, cancellationToken);
+    }
+
+    private bool VerifyPassword(string password, string? passwordHash, Guid userId)
+    {
+        if (string.IsNullOrWhiteSpace(passwordHash)) return false;
+
+        try
+        {
+            return BCrypt.Net.BCrypt.Verify(password, passwordHash);
+        }
+        catch (BCrypt.Net.SaltParseException ex)
+        {
+            _logger.LogWarning(ex, "User {UserId} has an invalid password hash.", userId);
+            return false;
+        }
+        catch (ArgumentException ex)
+        {
+            _logger.LogWarning(ex, "User {UserId} has an unreadable password hash.", userId);
+            return false;
+        }
     }
 
     private static bool CanAttemptPasswordLogin(IdentityUserRecord user)

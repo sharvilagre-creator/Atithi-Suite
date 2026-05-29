@@ -57,7 +57,7 @@ describe('HousekeepingMaintenanceService', () => {
       remarks: ' special request ',
     }).subscribe();
     service.assignTask('task-1', { assignedTo: 'user-1', taskRowVersion: 'AAAA', remarks: ' morning ' }).subscribe();
-    service.failInspection('task-1', { taskRowVersion: 'BBBB', failureReason: ' Dust ', createReCleaningTask: true }).subscribe();
+    service.failInspection('task-1', { taskRowVersion: 'BBBB', failureReason: ' Dust ', createReCleaningTask: true, reCleaningAssignedTo: 'user-1' }).subscribe();
 
     const create = http.expectOne('/api/v1/housekeeping/tasks');
     expect(create.request.method).toBe('POST');
@@ -73,6 +73,7 @@ describe('HousekeepingMaintenanceService', () => {
     const fail = http.expectOne('/api/v1/housekeeping/tasks/task-1/fail-inspection');
     expect(fail.request.body.failureReason).toBe('Dust');
     expect(fail.request.body.createReCleaningTask).toBe(true);
+    expect(fail.request.body.reCleaningAssignedTo).toBe('user-1');
     fail.flush({ success: true, message: 'ok', data: {} });
   });
 

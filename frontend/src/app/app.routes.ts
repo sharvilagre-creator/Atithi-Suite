@@ -752,7 +752,7 @@ export const routes: Routes = [
       },
       {
         path: 'housekeeping-maintenance/dashboard',
-        canActivate: [permissionGuard('housekeeping.task.update')],
+        canActivate: [permissionGuard(['housekeeping.task.assign', 'housekeeping.task.inspect', 'housekeeping.task.fail-inspection'])],
         loadComponent: () =>
           import('./features/housekeeping-maintenance/housekeeping-dashboard-page.component').then(
             m => m.HousekeepingDashboardPageComponent
@@ -768,7 +768,7 @@ export const routes: Routes = [
       },
       {
         path: 'housekeeping-maintenance/room-status-board',
-        canActivate: [permissionGuard('housekeeping.task.update')],
+        canActivate: [permissionGuard(['housekeeping.task.assign', 'housekeeping.task.inspect', 'housekeeping.task.fail-inspection'])],
         loadComponent: () =>
           import('./features/housekeeping-maintenance/room-status-board-page.component').then(
             m => m.RoomStatusBoardPageComponent
@@ -792,7 +792,7 @@ export const routes: Routes = [
       },
       {
         path: 'housekeeping-maintenance/status-history',
-        canActivate: [permissionGuard('housekeeping.task.update')],
+        canActivate: [permissionGuard(['housekeeping.task.assign', 'housekeeping.task.inspect', 'housekeeping.task.fail-inspection'])],
         loadComponent: () =>
           import('./features/housekeeping-maintenance/room-status-history-page.component').then(
             m => m.RoomStatusHistoryPageComponent

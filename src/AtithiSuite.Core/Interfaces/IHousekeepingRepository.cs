@@ -164,6 +164,7 @@ public sealed class FailInspectionCommand : HousekeepingTaskActionCommand
 {
     public string FailureReason { get; set; } = string.Empty;
     public bool CreateReCleaningTask { get; set; }
+    public Guid? ReCleaningAssignedTo { get; set; }
 }
 
 public class HousekeepingTaskResult

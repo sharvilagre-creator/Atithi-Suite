@@ -239,6 +239,8 @@ public sealed class HousekeepingService : IHousekeepingService
     {
         var errors = ValidateTaskId(taskId);
         if (string.IsNullOrWhiteSpace(request.FailureReason)) errors["failureReason"] = ["Failure reason is required."];
+        if (request.ReCleaningAssignedTo.HasValue && request.ReCleaningAssignedTo.Value == Guid.Empty)
+            errors["reCleaningAssignedTo"] = ["Select a valid staff user for re-cleaning."];
         var rowVersion = DecodeRowVersion(request.TaskRowVersion, "taskRowVersion", errors, required: false);
         ThrowIfInvalid("Fail-inspection request is invalid.", errors);
 
@@ -250,6 +252,7 @@ public sealed class HousekeepingService : IHousekeepingService
             ActorUserId = actorId,
             FailureReason = Normalize(request.FailureReason),
             CreateReCleaningTask = request.CreateReCleaningTask,
+            ReCleaningAssignedTo = request.CreateReCleaningTask ? request.ReCleaningAssignedTo : null,
             Remarks = NormalizeOptional(request.Remarks)
         }, cancellationToken);
 
