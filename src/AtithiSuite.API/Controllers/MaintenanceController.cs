@@ -11,7 +11,7 @@ namespace AtithiSuite.API.Controllers;
 
 [ApiController]
 [Route("api/v1")]
-[Authorize(Roles = "Admin,Manager,Staff")]
+[Authorize(Roles = "Admin,Manager,Staff,Housekeeping Staff,Housekeeping Supervisor,Maintenance Staff,Maintenance Supervisor")]
 public sealed class MaintenanceController : ControllerBase
 {
     private readonly IMaintenanceService _service;

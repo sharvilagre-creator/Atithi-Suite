@@ -29,15 +29,15 @@ public sealed class PaymentGatewaySqlScriptTests
     }
 
     [Fact]
-    public void PaymentGatewayRepository_StatusHistoryInsertSupportsLegacyAndCurrentColumns()
+    public void PaymentGatewayRepository_StatusHistoryInsertUsesFromToColumns()
     {
         var source = File.ReadAllText(SourcePath("src", "AtithiSuite.Infrastructure", "Repositories", "PaymentGatewayRepository.cs"));
 
         Assert.Contains("TableColumnsAsync(connection, \"BookingStatusHistories\"", source);
-        Assert.Contains("\"FromStatus\", \"@OldStatus\"", source);
-        Assert.Contains("\"OldStatus\", \"@OldStatus\"", source);
-        Assert.Contains("\"ToStatus\", \"@NewStatus\"", source);
-        Assert.Contains("\"NewStatus\", \"@NewStatus\"", source);
+        Assert.Contains("\"FromStatus\", \"@FromStatus\"", source);
+        Assert.Contains("\"ToStatus\", \"@ToStatus\"", source);
+        Assert.DoesNotContain("\"OldStatus\", \"@OldStatus\"", source);
+        Assert.DoesNotContain("\"NewStatus\", \"@NewStatus\"", source);
     }
 
     private static string SqlPath()

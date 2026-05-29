@@ -166,6 +166,25 @@ describe('BookingPlannerService', () => {
     expect(quickViewRequest.request.params.get('hotelId')).toBe('hotel-1');
     quickViewRequest.flush({ bookingId: 'booking-1', bookingNumber: 'BK-1', guestName: 'Raj Patel', bookingStatus: 'Confirmed', paymentStatus: 'Paid', checkInDate: '2026-05-10', checkoutDate: '2026-05-15', balanceAmount: 0, bookingRowVersion: 'row-version', allowedActions: ['QuickView'] });
 
+    service.modificationHistory('booking-1', 'hotel-1').subscribe(response => expect(response[0].actionType).toBe('Resize'));
+    const historyRequest = http.expectOne(req => req.url === '/api/v1/bookings/booking-1/modification-history');
+    expect(historyRequest.request.method).toBe('GET');
+    expect(historyRequest.request.params.get('hotelId')).toBe('hotel-1');
+    historyRequest.flush([
+      {
+        id: 'history-1',
+        hotelId: 'hotel-1',
+        bookingId: 'booking-1',
+        actionType: 'Resize',
+        oldValueJson: '{}',
+        newValueJson: '{}',
+        reason: 'Guest extended stay',
+        modifiedBy: 'user-1',
+        modifiedByName: 'Admin AtithiSuite',
+        modifiedOnUtc: '2026-05-28T09:00:00Z',
+      },
+    ]);
+
     const splitPreview = {
       hotelId: 'hotel-1',
       currentRoomAssignmentId: 'assignment-1',

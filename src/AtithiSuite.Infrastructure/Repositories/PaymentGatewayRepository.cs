@@ -964,10 +964,8 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
         AddInsert(availableColumns, columns, values, "BookingStatusHistoryId", "NEWID()");
         AddInsert(availableColumns, columns, values, "Id", "NEWID()");
         AddInsert(availableColumns, columns, values, "BookingId", "@BookingId");
-        AddInsert(availableColumns, columns, values, "FromStatus", "@OldStatus");
-        AddInsert(availableColumns, columns, values, "OldStatus", "@OldStatus");
-        AddInsert(availableColumns, columns, values, "ToStatus", "@NewStatus");
-        AddInsert(availableColumns, columns, values, "NewStatus", "@NewStatus");
+        AddInsert(availableColumns, columns, values, "FromStatus", "@FromStatus");
+        AddInsert(availableColumns, columns, values, "ToStatus", "@ToStatus");
         AddInsert(availableColumns, columns, values, "Reason", "@Reason");
         AddInsert(availableColumns, columns, values, "Remarks", "@Reason");
         AddInsert(availableColumns, columns, values, "ChangedBy", "@ActorId");
@@ -975,7 +973,7 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
         AddInsert(availableColumns, columns, values, "SourceAction", "@Reason");
 
         if (!columns.Contains("BookingId", StringComparer.OrdinalIgnoreCase) ||
-            (!columns.Contains("ToStatus", StringComparer.OrdinalIgnoreCase) && !columns.Contains("NewStatus", StringComparer.OrdinalIgnoreCase)))
+            !columns.Contains("ToStatus", StringComparer.OrdinalIgnoreCase))
         {
             return;
         }
@@ -983,7 +981,7 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
         var sql = $"INSERT INTO dbo.BookingStatusHistories ({string.Join(", ", columns)}) VALUES ({string.Join(", ", values)});";
         await connection.ExecuteAsync(new CommandDefinition(
             sql,
-            new { BookingId = bookingId, OldStatus = oldStatus, NewStatus = newStatus, Reason = reason, ActorId = actorId },
+            new { BookingId = bookingId, FromStatus = oldStatus, ToStatus = newStatus, Reason = reason, ActorId = actorId },
             transaction,
             cancellationToken: cancellationToken));
     }

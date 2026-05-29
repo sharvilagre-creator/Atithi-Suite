@@ -20,6 +20,7 @@ describe('HousekeepingMaintenanceService', () => {
   it('loads dashboard and tasks with trimmed query parameters', () => {
     service.dashboard('hotel-1', { housekeepingStatus: ' Dirty ', maintenanceStatus: 'None', date: '2026-05-14' }).subscribe();
     service.tasks('hotel-1', { taskStatus: ' Pending ', search: ' 101 ', overdueOnly: true, pageNumber: 2 }).subscribe();
+    service.staffWorkload('hotel-1', { date: '2026-05-14' }).subscribe();
 
     const dashboard = http.expectOne(req =>
       req.url === '/api/v1/hotels/hotel-1/housekeeping/dashboard' &&
@@ -38,6 +39,13 @@ describe('HousekeepingMaintenanceService', () => {
     );
     expect(tasks.request.method).toBe('GET');
     tasks.flush({ hotelId: 'hotel-1', items: [], totalCount: 0, pageNumber: 2, pageSize: 50 });
+
+    const workload = http.expectOne(req =>
+      req.url === '/api/v1/hotels/hotel-1/housekeeping/staff-workload' &&
+      req.params.get('date') === '2026-05-14'
+    );
+    expect(workload.request.method).toBe('GET');
+    workload.flush({ hotelId: 'hotel-1', date: '2026-05-14', items: [] });
   });
 
   it('posts housekeeping action payloads with row versions', () => {

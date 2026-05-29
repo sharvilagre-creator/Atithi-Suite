@@ -23,3 +23,19 @@ describe('public hotel routes', () => {
     expect(detailRoute?.redirectTo).toBe('/accommodation');
   });
 });
+
+describe('admin routes', () => {
+  it('redirects the admin shell default route to the dashboard', () => {
+    const adminShell = routes.find(route => route.path === 'admin');
+    const defaultRoute = adminShell?.children?.find(route => route.path === '');
+
+    expect(defaultRoute?.redirectTo).toBe('dashboard');
+  });
+
+  it('redirects the legacy admin overview route to the dashboard', () => {
+    const adminShell = routes.find(route => route.path === 'admin');
+    const overviewRoute = adminShell?.children?.find(route => route.path === 'overview');
+
+    expect(overviewRoute?.redirectTo).toBe('dashboard');
+  });
+});

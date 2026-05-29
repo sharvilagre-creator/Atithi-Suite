@@ -10,12 +10,13 @@ import {
   type LeftMenuItem,
 } from '../../left-menu';
 import { LanguageSelectorComponent } from '../../components/language-selector/language-selector.component';
+import { ShellTopFilterDrawerComponent } from '../../components/shell-top-filter-drawer/shell-top-filter-drawer.component';
 import { buildPortalLeftMenuItems } from '../../navigation/backend-navigation-menu';
 
 @Component({
   selector: 'app-admin-layout',
   standalone: true,
-  imports: [RouterOutlet, LeftMenuComponent, LanguageSelectorComponent],
+  imports: [RouterOutlet, LeftMenuComponent, LanguageSelectorComponent, ShellTopFilterDrawerComponent],
   template: `
     <section
       class="hotel-erp-page"
@@ -40,6 +41,7 @@ import { buildPortalLeftMenuItems } from '../../navigation/backend-navigation-me
               <span class="setting-btn">&nbsp;</span>
             </section>
           </section>
+          <app-shell-top-filter-drawer (openChange)="onFilterDrawerOpenChange($event)" />
           <section class="fullwidth mainTable-container">
             <section class="mainTable-left">
               <app-left-menu
@@ -57,6 +59,7 @@ import { buildPortalLeftMenuItems } from '../../navigation/backend-navigation-me
                 [closedIds]="closedNodes()"
                 (closedIdsChange)="closedNodes.set($event)"
                 [accordionIds]="topLevelMenuIds()"
+                [actionsDisabled]="filterDrawerOpen()"
                 (itemSelected)="closeNav()"
               />
             </section>
@@ -76,7 +79,8 @@ export class AdminLayoutComponent {
   readonly openedNodes = signal<readonly string[]>([]);
   readonly closedNodes = signal<readonly string[]>([]);
   readonly navOpen = signal(false);
-  readonly navExpanded = signal(true);
+  readonly navExpanded = signal(false);
+  readonly filterDrawerOpen = signal(false);
   readonly featureFlags = ['reports-dashboard', 'theme-preview'];
   readonly leftMenuItems = computed(() => buildPortalLeftMenuItems(this.auth.currentUser()?.menus, 'admin'));
   readonly topLevelMenuIds = computed(() => this.leftMenuItems().map(menu => menu.id));
@@ -156,6 +160,15 @@ export class AdminLayoutComponent {
     this.navOpen.set(false);
   }
 
+  onFilterDrawerOpenChange(open: boolean) {
+    this.filterDrawerOpen.set(open);
+
+    if (open) {
+      this.navOpen.set(false);
+      this.navExpanded.set(false);
+    }
+  }
+
   headerUserName() {
     const user = this.auth.currentUser();
     if (!user) {
@@ -170,7 +183,7 @@ export class AdminLayoutComponent {
   }
 
   menuWidth() {
-    return this.navExpanded() ? '268px' : '50px';
+    return '60px';
   }
 
   logout() {

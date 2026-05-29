@@ -60,13 +60,24 @@ public sealed class IdentityAccessRepository : IIdentityAccessRepository
         var user = await grid.ReadSingleOrDefaultAsync<IdentityUserRecord>();
         if (user is null) return null;
 
+        var roles = (await grid.ReadAsync<IdentityRoleRecord>()).AsList();
+        var permissions = (await grid.ReadAsync<IdentityPermissionRecord>()).AsList();
+        var hotels = (await grid.ReadAsync<IdentityHotelAccessRecord>()).AsList();
+        var menus = (await grid.ReadAsync<MenuPermissionRecord>()).AsList();
+        grid.Dispose();
+
+        if (hotels.Count == 0 && !user.UserType.Equals("Customer", StringComparison.OrdinalIgnoreCase))
+        {
+            hotels = (await GetFallbackHotelAccessAsync(connection, cancellationToken)).AsList();
+        }
+
         return new IdentityContextRecord
         {
             User = user,
-            Roles = (await grid.ReadAsync<IdentityRoleRecord>()).AsList(),
-            Permissions = (await grid.ReadAsync<IdentityPermissionRecord>()).AsList(),
-            Hotels = (await grid.ReadAsync<IdentityHotelAccessRecord>()).AsList(),
-            Menus = (await grid.ReadAsync<MenuPermissionRecord>()).AsList()
+            Roles = roles,
+            Permissions = permissions,
+            Hotels = hotels,
+            Menus = menus
         };
     }
 
@@ -136,11 +147,74 @@ public sealed class IdentityAccessRepository : IIdentityAccessRepository
     public async Task<bool> HasHotelAccessAsync(Guid userId, Guid hotelId, CancellationToken cancellationToken = default)
     {
         using var connection = _connectionFactory.CreateConnection();
-        return await connection.QuerySingleAsync<bool>(Command(
+        var hasExplicitAccess = await connection.QuerySingleAsync<bool>(Command(
             "dbo.sp_IdentityAccess_User_HasHotelAccess",
             new { UserId = userId, HotelId = hotelId },
             cancellationToken));
+
+        if (hasExplicitAccess)
+        {
+            return true;
+        }
+
+        return await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
+            """
+            SELECT CAST(CASE WHEN
+                EXISTS (
+                    SELECT 1
+                    FROM dbo.Users u
+                    WHERE u.UserId = @UserId
+                      AND COALESCE(u.IsDeleted, 0) = 0
+                      AND COALESCE(u.Status, 'Active') = 'Active'
+                      AND COALESCE(u.UserType, 'Staff') IN ('SuperAdmin','HotelAdmin','Manager','Staff','ApiClient')
+                )
+                AND EXISTS (
+                    SELECT 1
+                    FROM dbo.Hotels h
+                    WHERE h.HotelId = @HotelId
+                      AND COALESCE(h.IsDeleted, 0) = 0
+                      AND COALESCE(h.Status, 'Active') = 'Active'
+                )
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM dbo.HotelStaffAssignments hsa
+                    WHERE hsa.HotelId = @HotelId
+                      AND hsa.CanAccessHotel = 1
+                      AND hsa.Status = 'Active'
+                )
+            THEN 1 ELSE 0 END AS BIT);
+            """,
+            new { UserId = userId, HotelId = hotelId },
+            cancellationToken: cancellationToken));
     }
+
+    private static Task<IEnumerable<IdentityHotelAccessRecord>> GetFallbackHotelAccessAsync(
+        IDbConnection connection,
+        CancellationToken cancellationToken) =>
+        connection.QueryAsync<IdentityHotelAccessRecord>(new CommandDefinition(
+            """
+            SELECT
+                h.HotelId,
+                h.HotelName,
+                CAST(CASE WHEN ROW_NUMBER() OVER (ORDER BY h.HotelName) = 1 THEN 1 ELSE 0 END AS BIT) AS IsPrimaryHotel,
+                CAST(1 AS BIT) AS CanAccessHotel,
+                CAST(NULL AS UNIQUEIDENTIFIER) AS DepartmentId,
+                CAST(NULL AS NVARCHAR(150)) AS DepartmentName,
+                CAST(NULL AS NVARCHAR(50)) AS EmployeeId,
+                CAST('Unassigned Staff Access' AS NVARCHAR(100)) AS Designation
+            FROM dbo.Hotels h
+            WHERE COALESCE(h.IsDeleted, 0) = 0
+              AND COALESCE(h.Status, 'Active') = 'Active'
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM dbo.HotelStaffAssignments hsa
+                  WHERE hsa.HotelId = h.HotelId
+                    AND hsa.CanAccessHotel = 1
+                    AND hsa.Status = 'Active'
+              )
+            ORDER BY h.HotelName;
+            """,
+            cancellationToken: cancellationToken));
 
     public async Task<IdentityPagedResult<SecurityUserListRecord>> ListUsersAsync(SecurityUserListCommand command, CancellationToken cancellationToken = default)
     {

@@ -298,7 +298,7 @@ export const routes: Routes = [
       {
         path: '',
         pathMatch: 'full',
-        redirectTo: 'overview',
+        redirectTo: 'dashboard',
       },
       {
         path: 'hotels/hoteldetail',
@@ -307,6 +307,7 @@ export const routes: Routes = [
       },
       {
         path: 'dashboard',
+        canActivate: [permissionGuard('report.view')],
         loadComponent: () =>
           import('./shared/components/hotel-dashboard/hotel-dashboard.component').then(
             m => m.HotelDashboardComponent
@@ -395,10 +396,8 @@ export const routes: Routes = [
       },
       {
         path: 'overview',
-        loadComponent: () =>
-          import('./features/admin/platform-overview.component').then(
-            m => m.PlatformOverviewComponent
-          ),
+        pathMatch: 'full',
+        redirectTo: 'dashboard',
       },
       {
         path: 'identity-access',

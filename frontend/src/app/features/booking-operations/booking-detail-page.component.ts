@@ -2,12 +2,13 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import type { BookingOperationsDetail } from '../../core/models/booking-operations.model';
+import type { BookingPlannerModificationHistoryItem } from '../../core/models/booking-planner.model';
 import { BookingOperationsService } from '../../core/services/booking-operations.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { CancelBookingDialogComponent } from '../booking-lifecycle/cancel-booking-dialog.component';
 import { MarkNoShowDialogComponent } from '../booking-lifecycle/mark-no-show-dialog.component';
 
-type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'payments' | 'folio' | 'documents' | 'notes' | 'history';
+type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'payments' | 'folio' | 'documents' | 'notes' | 'history' | 'audit';
 
 @Component({
   selector: 'app-booking-detail-page',
@@ -244,6 +245,46 @@ type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'paymen
               </table>
             </div>
           }
+
+          @if (activeTab === 'audit') {
+            <section class="audit-header">
+              <div>
+                <h2>{{ t('frontOffice.bookingDetail.tab.audit', 'Audit Trail') }}</h2>
+                <p>{{ t('frontOffice.bookingDetail.auditSubtitle', 'Planner modifications with old and new stay, room, amount, and payment impact.') }}</p>
+              </div>
+              <button type="button" class="secondary-btn" (click)="refreshModificationHistory()" [disabled]="modificationHistoryLoading || !detail">
+                {{ t('frontOffice.common.refresh', 'Refresh') }}
+              </button>
+            </section>
+            @if (modificationHistoryLoading) {
+              <div class="loading-row compact-loader"><span></span></div>
+            } @else if (modificationHistoryError) {
+              <section class="alert error">{{ modificationHistoryError }}</section>
+            } @else if (modificationHistory.length) {
+              <ol class="audit-list">
+                @for (item of modificationHistory; track item.id) {
+                  <li>
+                    <div class="audit-row-head">
+                      <div>
+                        <strong>{{ label(item.actionType) }}</strong>
+                        <span>{{ formatDateTime(item.modifiedOnUtc) }}</span>
+                      </div>
+                      @if (item.modifiedByName) {
+                        <em>{{ t('frontOffice.bookingDetail.by', 'by') }} {{ item.modifiedByName }}</em>
+                      }
+                    </div>
+                    <p>{{ bookingHistorySummary(item) }}</p>
+                    <small>{{ item.reason || t('frontOffice.bookingPlanner.noReasonRecorded', 'No reason recorded') }}</small>
+                  </li>
+                }
+              </ol>
+            } @else {
+              <section class="empty-audit">
+                <strong>{{ t('frontOffice.bookingDetail.noAuditTitle', 'No planner modifications yet') }}</strong>
+                <span>{{ t('frontOffice.bookingDetail.noAuditText', 'Resize, drag move, split, and merge actions will appear here after they are applied from the planner.') }}</span>
+              </section>
+            }
+          }
         </section>
       }
     </section>
@@ -280,12 +321,24 @@ type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'paymen
     th { background: #edf2f7; color: #24364b; text-align: left; white-space: nowrap; }
     th, td { border-top: 1px solid #e2e8f0; padding: 10px; vertical-align: top; }
     .loading-row { min-height: 360px; display: grid; place-items: center; }
+    .compact-loader { min-height: 140px; }
     .loading-row span { width: 28px; height: 28px; border: 3px solid #cbd5e1; border-top-color: #062c55; border-radius: 50%; animation: spin .8s linear infinite; }
     .alert { border: 1px solid #fecaca; background: #fef2f2; color: #991b1b; padding: 12px; font-weight: 800; }
     .muted { color: #64748b; }
+    .audit-header { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; margin-bottom: 12px; }
+    .audit-header p { margin: 4px 0 0; color: #64748b; font-weight: 700; }
+    .audit-list { display: grid; gap: 10px; padding: 0; margin: 0; list-style: none; }
+    .audit-list li { border: 1px solid #bfd4ee; border-left: 5px solid #0f5d9a; border-radius: 8px; background: #f8fbff; padding: 12px; box-shadow: 0 8px 22px rgba(15, 93, 154, .08); }
+    .audit-row-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+    .audit-row-head div { display: grid; gap: 3px; }
+    .audit-row-head strong { color: #083b6f; font-size: 15px; }
+    .audit-row-head span, .audit-row-head em, .audit-list small { color: #5b6f88; font-size: 12px; font-weight: 800; font-style: normal; }
+    .audit-list p { margin: 10px 0 8px; color: #0f1f33; font-weight: 800; line-height: 1.45; }
+    .empty-audit { display: grid; gap: 6px; border: 1px dashed #b6c7da; border-radius: 8px; background: #f8fafc; padding: 18px; color: #475569; }
+    .empty-audit strong { color: #102a43; }
     @keyframes spin { to { transform: rotate(360deg); } }
     @media (max-width: 1100px) { .hero-grid, .info-grid { grid-template-columns: repeat(3, 1fr); } }
-    @media (max-width: 720px) { .detail-header { display: grid; } .hero-grid, .info-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 720px) { .detail-header, .audit-header, .audit-row-head { display: grid; } .hero-grid, .info-grid { grid-template-columns: 1fr; } }
   `],
 })
 export class BookingDetailPageComponent implements OnInit {
@@ -300,6 +353,9 @@ export class BookingDetailPageComponent implements OnInit {
   activeTab: DetailTab = 'summary';
   showCancelDialog = false;
   showNoShowDialog = false;
+  modificationHistory: BookingPlannerModificationHistoryItem[] = [];
+  modificationHistoryLoading = false;
+  modificationHistoryError = '';
   readonly tabs: { key: DetailTab; label: string }[] = [
     { key: 'summary', label: 'Summary' },
     { key: 'rooms', label: 'Stay & Rooms' },
@@ -311,6 +367,7 @@ export class BookingDetailPageComponent implements OnInit {
     { key: 'documents', label: 'Documents' },
     { key: 'notes', label: 'Notes & Requests' },
     { key: 'history', label: 'Status History' },
+    { key: 'audit', label: 'Audit Trail' },
   ];
 
   ngOnInit() {
@@ -320,6 +377,12 @@ export class BookingDetailPageComponent implements OnInit {
       this.loading = false;
       return;
     }
+
+    const requestedTab = this.route.snapshot.queryParamMap.get('tab');
+    if (isDetailTab(requestedTab)) {
+      this.activeTab = requestedTab;
+    }
+
     this.loadDetail(bookingId);
   }
 
@@ -347,6 +410,7 @@ export class BookingDetailPageComponent implements OnInit {
     this.bookingApi.detail(bookingId).subscribe({
       next: detail => {
         this.detail = detail;
+        this.loadModificationHistory(detail.booking.bookingId, detail.booking.hotelId);
         this.loading = false;
       },
       error: error => {
@@ -354,6 +418,34 @@ export class BookingDetailPageComponent implements OnInit {
         this.loading = false;
       },
     });
+  }
+
+  refreshModificationHistory() {
+    if (!this.detail) return;
+    this.loadModificationHistory(this.detail.booking.bookingId, this.detail.booking.hotelId);
+  }
+
+  private loadModificationHistory(bookingId: string, hotelId?: string | null) {
+    this.modificationHistory = [];
+    this.modificationHistoryError = '';
+    this.modificationHistoryLoading = true;
+    this.bookingApi.modificationHistory(bookingId, hotelId)
+      .subscribe({
+        next: history => {
+          if (this.detail?.booking.bookingId !== bookingId) {
+            return;
+          }
+          this.modificationHistory = Array.isArray(history) ? history : [];
+          this.modificationHistoryLoading = false;
+        },
+        error: error => {
+          if (this.detail?.booking.bookingId !== bookingId) {
+            return;
+          }
+          this.modificationHistoryError = apiMessage(error, this.t('frontOffice.bookingDetail.auditLoadFailed', 'Unable to load booking modification history.'));
+          this.modificationHistoryLoading = false;
+        },
+      });
   }
 
   edit() {
@@ -390,6 +482,55 @@ export class BookingDetailPageComponent implements OnInit {
     return this.t(`frontOffice.bookingDetail.tab.${tab.key}`, tab.label);
   }
 
+  bookingHistorySummary(item: BookingPlannerModificationHistoryItem): string {
+    const oldValue = parseHistoryJson(item.oldValueJson);
+    const newValue = parseHistoryJson(item.newValueJson);
+    const parts: string[] = [];
+    const oldDates = historyDateRange(oldValue);
+    const newDates = historyDateRange(newValue);
+    if (oldDates || newDates) {
+      parts.push(`${oldDates || '--'} -> ${newDates || '--'}`);
+    }
+
+    const oldRoom = historyString(oldValue, 'roomNumber') || historyString(oldValue, 'roomId');
+    const newRoom = historyString(newValue, 'roomNumber') || historyString(newValue, 'roomId');
+    if (oldRoom || newRoom) {
+      parts.push(`${this.t('frontOffice.common.room', 'Room')}: ${oldRoom || '--'} -> ${newRoom || '--'}`);
+    }
+
+    const oldAmount = historyNumber(oldValue, 'grandTotalAmount');
+    const newAmount = historyNumber(newValue, 'grandTotalAmount');
+    if (oldAmount !== null || newAmount !== null) {
+      parts.push(`${oldAmount === null ? '--' : this.money(oldAmount)} -> ${newAmount === null ? '--' : this.money(newAmount)}`);
+    }
+
+    const paymentStatus = historyString(newValue, 'paymentStatus');
+    if (paymentStatus) {
+      parts.push(`${this.t('payment.status', 'Payment Status')}: ${this.label(paymentStatus, 'payment')}`);
+    }
+
+    return parts.join(' | ') || this.t('frontOffice.bookingPlanner.changeDetailsRecorded', 'Change details recorded.');
+  }
+
+  formatDateTime(value: string | null | undefined): string {
+    if (!value) {
+      return '--';
+    }
+
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+      return value;
+    }
+
+    return date.toLocaleString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
+
   bookingTypeText(value?: string | null) {
     if (!value) {
       return '--';
@@ -411,10 +552,31 @@ export class BookingDetailPageComponent implements OnInit {
 }
 
 function apiMessage(error: unknown, fallback: string) {
-  const response = error as { error?: { message?: string; detail?: string; title?: string; errors?: Record<string, string[] | string> } };
+  const response = error as { error?: { message?: unknown; detail?: unknown; title?: unknown; errors?: Record<string, unknown> } };
   const body = response.error;
-  const errors = body?.errors ? Object.values(body.errors).flat().filter(Boolean) : [];
-  return errors[0]?.toString() || body?.message || body?.detail || body?.title || fallback;
+  const errors = body?.errors ? Object.values(body.errors).flatMap(value => Array.isArray(value) ? value : [value]).filter(Boolean) : [];
+  const firstError = errors.map(readableMessage).find(Boolean);
+  return firstError || readableMessage(body?.message) || readableMessage(body?.detail) || readableMessage(body?.title) || fallback;
+}
+
+function readableMessage(value: unknown): string {
+  if (typeof value === 'string') {
+    return value;
+  }
+
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
+  }
+
+  if (value && typeof value === 'object') {
+    const candidate = value as { message?: unknown; error?: unknown; description?: unknown; title?: unknown };
+    return readableMessage(candidate.message)
+      || readableMessage(candidate.error)
+      || readableMessage(candidate.description)
+      || readableMessage(candidate.title);
+  }
+
+  return '';
 }
 
 function todayInput() {
@@ -429,4 +591,81 @@ function enumKey(value: string) {
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .replace(/[^a-zA-Z0-9]+(.)/g, (_, char: string) => char.toUpperCase())
     .replace(/^./, char => char.toLowerCase());
+}
+
+function isDetailTab(value: string | null): value is DetailTab {
+  return value === 'summary'
+    || value === 'rooms'
+    || value === 'customer'
+    || value === 'guests'
+    || value === 'price'
+    || value === 'payments'
+    || value === 'folio'
+    || value === 'documents'
+    || value === 'notes'
+    || value === 'history'
+    || value === 'audit';
+}
+
+function parseHistoryJson(value: unknown): Record<string, unknown> | null {
+  if (!value) {
+    return null;
+  }
+
+  if (typeof value === 'object' && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+
+  if (typeof value !== 'string') {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
+  } catch {
+    return null;
+  }
+}
+
+function historyDateRange(value: Record<string, unknown> | null): string {
+  const checkInDate = historyString(value, 'checkInDate') || historyString(value, 'fromDate');
+  const checkoutDate = historyString(value, 'checkoutDate') || historyString(value, 'toDate');
+  return checkInDate && checkoutDate ? formatDateRange(checkInDate, checkoutDate) : '';
+}
+
+function historyString(value: Record<string, unknown> | null, key: string): string {
+  const raw = value?.[key];
+  return typeof raw === 'string' ? raw : '';
+}
+
+function historyNumber(value: Record<string, unknown> | null, key: string): number | null {
+  const raw = value?.[key];
+  if (typeof raw === 'number') {
+    return raw;
+  }
+
+  if (typeof raw === 'string' && raw.trim()) {
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+
+  return null;
+}
+
+function formatDateRange(fromDate: string, toDate: string): string {
+  return `${formatDisplayDate(fromDate)} to ${formatDisplayDate(toDate)}`;
+}
+
+function formatDisplayDate(value: string): string {
+  const date = new Date(`${value}T00:00:00`);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+
+  return date.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
 }

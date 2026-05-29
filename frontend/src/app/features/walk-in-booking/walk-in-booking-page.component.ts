@@ -59,6 +59,8 @@ function enumKey(value: string) {
     .replace(/^./, char => char.toLowerCase());
 }
 
+type ViewAfterBookingTarget = 'planner' | 'list';
+
 @Component({
   selector: 'app-walk-in-booking-page',
   standalone: true,
@@ -426,6 +428,27 @@ function enumKey(value: string) {
           <span>{{ actionStatusDetail() }}</span>
         </div>
         <div class="action-buttons">
+          <div class="view-after-control" role="group" [attr.aria-label]="t('frontOffice.walkIn.viewIn', 'View in')">
+            <span>{{ t('frontOffice.walkIn.viewIn', 'View in') }}</span>
+            <label>
+              <input
+                type="checkbox"
+                name="viewInBookingPlanner"
+                [checked]="viewAfterBooking === 'planner'"
+                (change)="setViewAfterBooking('planner')"
+              />
+              <strong>{{ t('frontOffice.bookingPlanner.title', 'Booking Planner') }}</strong>
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                name="viewInBookingList"
+                [checked]="viewAfterBooking === 'list'"
+                (change)="setViewAfterBooking('list')"
+              />
+              <strong>{{ t('frontOffice.bookingList.title', 'Booking List') }}</strong>
+            </label>
+          </div>
           <button type="button" class="secondary-btn" (click)="checkAvailability()" [disabled]="isLoading">{{ t('frontOffice.common.checkAvailability', 'Check Availability') }}</button>
           <button type="button" class="secondary-btn" (click)="submit('SaveAsReservation')" [disabled]="isLoading">{{ t('frontOffice.walkIn.saveAsReservation', 'Save as Reservation') }}</button>
           <button type="button" class="secondary-btn" (click)="submit('ConfirmBooking')" [disabled]="isLoading">{{ t('frontOffice.newReservation.confirmBooking', 'Confirm Booking') }}</button>
@@ -515,6 +538,11 @@ function enumKey(value: string) {
     .action-status strong { color: #17202a; font-size: .88rem; }
     .action-status span { font-size: .78rem; }
     .action-buttons { justify-content: flex-end; }
+    .view-after-control { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; border: 1px solid #d2d8e3; border-radius: 7px; background: #f8fafc; padding: 3px 7px; }
+    .view-after-control > span { color: #475467; font-size: .78rem; font-weight: 800; white-space: nowrap; }
+    .view-after-control label { display: inline-flex; flex-direction: row; align-items: center; gap: 5px; min-height: 26px; border-radius: 6px; padding: 0 6px; color: #1f2937; cursor: pointer; }
+    .view-after-control input { width: auto; min-height: auto; margin: 0; accent-color: #1f6f5b; }
+    .view-after-control strong { font-size: .8rem; white-space: nowrap; }
     @media (max-width: 980px) {
       :host { display: block; height: auto; }
       .walk-in-page { height: auto; min-height: calc(100vh - 60px); overflow: visible; }
@@ -530,6 +558,7 @@ function enumKey(value: string) {
       .page-header, .success-dialog { flex-direction: column; align-items: stretch; }
       .header-side { align-items: flex-start; }
       .status-strip, .action-bar, .action-buttons, .quick-strip { justify-content: flex-start; }
+      .view-after-control { align-items: flex-start; flex-direction: column; width: 100%; }
       .form-grid.two, .form-grid.three, .form-grid.four, .price-strip { grid-template-columns: 1fr; }
       .selected-room-card, .action-bar { align-items: stretch; flex-direction: column; }
       .wide { grid-column: auto; }
@@ -561,6 +590,7 @@ export class WalkInBookingPageComponent implements OnInit {
   errors: string[] = [];
   invalidFields = new Set<string>();
   isLoading = false;
+  viewAfterBooking: ViewAfterBookingTarget = 'planner';
 
   readonly paymentOptions: WalkInPaymentOption[] = ['PayNow', 'PayAtHotel', 'NoPayment'];
   readonly paymentModes: WalkInPaymentMode[] = ['Cash', 'Card', 'UPI', 'BankTransfer', 'PaymentGateway', 'PayAtHotel'];
@@ -739,6 +769,7 @@ export class WalkInBookingPageComponent implements OnInit {
     this.walkInService.submit({ ...this.request, quoteId: this.quote?.quoteId || this.request.quoteId, action }).subscribe({
       next: response => {
         this.result = response;
+        this.redirectAfterBooking(response);
       },
       error: error => {
         this.errors = this.apiErrors(error, this.t('frontOffice.walkIn.bookingFailed', 'Walk-in booking failed.'));
@@ -748,6 +779,10 @@ export class WalkInBookingPageComponent implements OnInit {
         this.isLoading = false;
       },
     });
+  }
+
+  setViewAfterBooking(target: ViewAfterBookingTarget): void {
+    this.viewAfterBooking = target;
   }
 
   idProofSelected(event: Event): void {
@@ -767,6 +802,28 @@ export class WalkInBookingPageComponent implements OnInit {
     if (this.result?.viewUrl) {
       this.router.navigateByUrl(this.result.viewUrl);
     }
+  }
+
+  private redirectAfterBooking(response: WalkInBookingResponse): void {
+    const queryParams = {
+      hotelId: response.hotelId || this.request.hotelId || null,
+      highlightBookingId: response.bookingId,
+      highlightBookingNumber: response.bookingNumber,
+      checkInDate: response.checkInDate || this.request.checkInDate,
+      checkoutDate: response.checkoutDate || this.request.checkoutDate,
+    };
+
+    if (this.viewAfterBooking === 'planner') {
+      this.router.navigate(['/admin/front-office/bookings/planner'], { queryParams });
+      return;
+    }
+
+    this.router.navigate(['/admin/front-office/bookings'], {
+      queryParams: {
+        ...queryParams,
+        search: response.bookingNumber || response.bookingId,
+      },
+    });
   }
 
   printRegistrationCard(): void {

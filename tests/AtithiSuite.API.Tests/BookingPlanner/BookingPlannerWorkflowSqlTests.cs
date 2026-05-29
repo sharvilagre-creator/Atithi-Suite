@@ -1,3 +1,4 @@
+using AtithiSuite.Infrastructure.Persistence;
 using Xunit;
 
 namespace AtithiSuite.API.Tests.BookingPlanner;
@@ -37,7 +38,19 @@ public sealed class BookingPlannerWorkflowSqlTests
         Assert.Contains("HotelOperationalSettings", sql);
         Assert.Contains("Stay exceeds hotel maximum booking nights.", sql);
         Assert.Contains("Inventory is not available for the resized dates.", sql);
-        Assert.Contains("Transaction protects inventory release/reserve, rate replacement, totals, payment status, and audit.", sql);
+        Assert.Contains("UPDATE ri WITH (UPDLOCK, HOLDLOCK)", sql);
+        Assert.Contains("Failed to release inventory for removed dates.", sql);
+        Assert.Contains("Failed to reserve inventory for added dates.", sql);
+        Assert.Contains("Rate calendar is missing or stopped for one or more added dates.", sql);
+        Assert.Contains("DELETE dbo.BookingDailyRates", sql);
+        Assert.Contains("INSERT INTO dbo.BookingDailyRates", sql);
+        Assert.Contains("UPDATE dbo.BookingRoomLines", sql);
+        Assert.Contains("BalanceAmount = @NewBalanceAmount", sql);
+        Assert.Contains("RefundDueAmount = @NewRefundDueAmount", sql);
+        Assert.Contains("PaymentStatus = @NewPaymentStatus", sql);
+        Assert.Contains("BookingModificationHistory", sql);
+        Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_ModificationHistory", sql);
+        Assert.Contains("ModifiedByName", sql);
         Assert.Contains("N'Resize'", sql);
         Assert.Contains("BookingPlannerActionLogs", sql);
     }
@@ -67,6 +80,27 @@ public sealed class BookingPlannerWorkflowSqlTests
     }
 
     [Fact]
+    public void ApplyProcedures_WriteModificationHistoryForEveryPlannerWorkflow()
+    {
+        var sql = MutationSql();
+
+        Assert.Equal(4, CountOccurrences(sql, "INSERT INTO dbo.BookingModificationHistory"));
+        Assert.Contains("VALUES (@HotelId, @BookingId, N'DragMove'", sql);
+        Assert.Contains("VALUES (@HotelId, @BookingId, N'Resize'", sql);
+        Assert.Contains("N'SplitRoom'", sql);
+        Assert.Contains("N'MergeRoom'", sql);
+    }
+
+    [Fact]
+    public void PreviewAndApplyProcedures_CheckRowVersionForConcurrency()
+    {
+        var sql = MutationSql();
+
+        Assert.True(CountOccurrences(sql, "RowVersion <> @BookingRowVersion") >= 8);
+        Assert.True(CountOccurrences(sql, "Booking was changed by another user. Refresh the room rack and try again.") >= 8);
+    }
+
+    [Fact]
     public void RepositoryWrapsPlannerSqlConflictsForHttp409()
     {
         var source = File.ReadAllText(FindSourceFile("src", "AtithiSuite.Infrastructure", "Repositories", "BookingPlannerRepository.cs"));
@@ -76,6 +110,16 @@ public sealed class BookingPlannerWorkflowSqlTests
         Assert.Contains("exception.Number is >= 51000 and <= 51399", source);
     }
 
+    [Fact]
+    public void InfrastructureProject_EmbedsPlannerDeploymentSqlResources()
+    {
+        var resources = typeof(SqlLoader).Assembly.GetManifestResourceNames().ToHashSet(StringComparer.Ordinal);
+
+        Assert.Contains("AtithiSuite.Infrastructure.Persistence.Sql.BookingPlanner.advanced-booking-planner-mutations.sql", resources);
+        Assert.Contains("AtithiSuite.Infrastructure.Persistence.Sql.BookingPlanner.booking-planner-stored-procedures.sql", resources);
+        Assert.Contains("AtithiSuite.Infrastructure.Persistence.Sql.IdentityAccess.identity-access-module.sql", resources);
+    }
+
     private static string MutationSql() => File.ReadAllText(FindSourceFile(
         "src",
         "AtithiSuite.Infrastructure",
@@ -83,6 +127,19 @@ public sealed class BookingPlannerWorkflowSqlTests
         "Sql",
         "BookingPlanner",
         "advanced-booking-planner-mutations.sql"));
+
+    private static int CountOccurrences(string source, string value)
+    {
+        var count = 0;
+        var index = 0;
+        while ((index = source.IndexOf(value, index, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            index += value.Length;
+        }
+
+        return count;
+    }
 
     private static string FindSourceFile(params string[] parts)
     {

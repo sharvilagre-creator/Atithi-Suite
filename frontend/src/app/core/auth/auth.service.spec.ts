@@ -47,7 +47,7 @@ describe('AuthService', () => {
     expect(service.accessToken()).toBe('token');
     expect(service.hasPermission('payment.refund')).toBe(true);
     expect(service.canAccessHotel('hotel-1')).toBe(true);
-    expect(service.defaultAuthenticatedUrl()).toBe('/admin/overview');
+    expect(service.defaultAuthenticatedUrl()).toBe('/admin/dashboard');
   });
 
   it('requests and verifies customer OTP through customer auth endpoints', () => {
@@ -78,5 +78,49 @@ describe('AuthService', () => {
 
     expect(service.isCustomer()).toBe(true);
     expect(service.defaultAuthenticatedUrl()).toBe('/bookings/my');
+  });
+
+  it('routes housekeeping staff to their cleaning task queue by default', () => {
+    service.login({ email: 'staff@atithisuite.com', password: 'Staff@1234' }).subscribe();
+
+    const req = http.expectOne('/api/v1/auth/staff/login');
+    req.flush({
+      accessToken: 'staff-token',
+      user: {
+        userId: 'staff-user',
+        fullName: 'Anita Desk',
+        email: 'staff@atithisuite.com',
+        userType: 'Staff',
+        roles: ['Housekeeping Staff'],
+        roleCodes: ['HOUSEKEEPING_STAFF'],
+        permissions: ['housekeeping.task.update', 'housekeeping.task.start', 'housekeeping.task.complete'],
+        hotels: [{ hotelId: 'hotel-1', hotelName: 'Atithi Grand', canAccessHotel: true, isPrimaryHotel: true }],
+        menus: [],
+      },
+    });
+
+    expect(service.defaultAuthenticatedUrl()).toBe('/admin/housekeeping-maintenance/tasks');
+  });
+
+  it('routes generic staff with housekeeping permissions to the cleaning task queue', () => {
+    service.login({ email: 'anita@atithisuite.com', password: 'Staff@1234' }).subscribe();
+
+    const req = http.expectOne('/api/v1/auth/staff/login');
+    req.flush({
+      accessToken: 'staff-token',
+      user: {
+        userId: 'staff-user',
+        fullName: 'Anita Desk',
+        email: 'anita@atithisuite.com',
+        userType: 'Staff',
+        roles: ['Staff'],
+        roleCodes: ['STAFF'],
+        permissions: ['booking.view', 'housekeeping.task.update', 'housekeeping.task.start', 'housekeeping.task.complete'],
+        hotels: [{ hotelId: 'hotel-1', hotelName: 'Atithi Grand', canAccessHotel: true, isPrimaryHotel: true }],
+        menus: [],
+      },
+    });
+
+    expect(service.defaultAuthenticatedUrl()).toBe('/admin/housekeeping-maintenance/tasks');
   });
 });

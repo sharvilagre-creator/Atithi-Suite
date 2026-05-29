@@ -188,6 +188,26 @@ public sealed class BookingPlannerController : ControllerBase
         }
     }
 
+    [HttpGet("/api/v1/bookings/{bookingId:guid}/modification-history")]
+    [RequirePermission(ProductionPermissions.PlannerView)]
+    [RequireHotelAccess]
+    [EnableRateLimiting("SearchPolicy")]
+    [ProducesResponseType(typeof(IReadOnlyList<BookingPlannerModificationHistoryDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(BookingPlannerErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> ModificationHistory(Guid bookingId, [FromQuery] Guid? hotelId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _service.GetModificationHistoryAsync(bookingId, hotelId, CurrentUserId(), cancellationToken));
+        }
+        catch (BookingPlannerValidationException ex)
+        {
+            return BadRequest(new BookingPlannerErrorResponse { Message = ex.Message, Errors = ex.Errors });
+        }
+    }
+
     [HttpPost("/api/v1/bookings/{bookingId:guid}/room-split-preview")]
     [RequirePermission(ProductionPermissions.PlannerSplitRoom)]
     [RequireHotelAccess]

@@ -13,6 +13,7 @@ public interface IBookingPlannerService
     Task<BookingPlannerResizePreviewResponse> PreviewResizeAsync(BookingPlannerResizePreviewRequest request, Guid actorId, CancellationToken cancellationToken = default);
     Task<BookingPlannerResizeResponse> ResizeAsync(BookingPlannerResizeRequest request, Guid actorId, CancellationToken cancellationToken = default);
     Task<BookingPlannerQuickViewResponse?> GetQuickViewAsync(Guid bookingId, Guid actorId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<BookingPlannerModificationHistoryDto>> GetModificationHistoryAsync(Guid bookingId, Guid? hotelId, Guid actorId, CancellationToken cancellationToken = default);
     Task<BookingPlannerRoomSplitPreviewResponse> PreviewSplitAsync(Guid bookingId, BookingPlannerRoomSplitPreviewRequest request, Guid actorId, CancellationToken cancellationToken = default);
     Task<BookingPlannerRoomSplitResponse> SplitAsync(Guid bookingId, BookingPlannerRoomSplitRequest request, Guid actorId, CancellationToken cancellationToken = default);
     Task<BookingPlannerRoomMergePreviewResponse> PreviewMergeAsync(Guid bookingId, BookingPlannerRoomMergePreviewRequest request, Guid actorId, CancellationToken cancellationToken = default);
@@ -283,6 +284,29 @@ public sealed class BookingPlannerService : IBookingPlannerService
         };
     }
 
+    public async Task<IReadOnlyList<BookingPlannerModificationHistoryDto>> GetModificationHistoryAsync(Guid bookingId, Guid? hotelId, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        if (bookingId == Guid.Empty)
+        {
+            throw BookingPlannerValidationException.For("bookingId", "Booking is required.");
+        }
+
+        if (hotelId == Guid.Empty)
+        {
+            throw BookingPlannerValidationException.For("hotelId", "Hotel is required.");
+        }
+
+        var records = await _repository.GetModificationHistoryAsync(new BookingPlannerModificationHistoryCommand
+        {
+            BookingId = bookingId,
+            HotelId = hotelId,
+            ActorId = actorId,
+            PageSize = 20
+        }, cancellationToken);
+
+        return records.Select(MapModificationHistory).ToList();
+    }
+
     public async Task<BookingPlannerRoomSplitPreviewResponse> PreviewSplitAsync(Guid bookingId, BookingPlannerRoomSplitPreviewRequest request, Guid actorId, CancellationToken cancellationToken = default)
     {
         ValidateSplit(bookingId, request.CurrentRoomAssignmentId, request.SplitDate, request.NewRoomId, request.Reason, request.BookingRowVersion, requireReason: false);
@@ -490,6 +514,7 @@ public sealed class BookingPlannerService : IBookingPlannerService
         RoomNumber = record.RoomNumber,
         RoomTypeId = record.RoomTypeId,
         RoomTypeName = record.RoomTypeName,
+        BedTypeCode = record.BedTypeCode,
         BuildingId = record.BuildingId,
         BuildingName = record.BuildingName,
         FloorId = record.FloorId,
@@ -508,6 +533,7 @@ public sealed class BookingPlannerService : IBookingPlannerService
         RoomNumber = record.RoomNumber,
         RoomTypeId = record.RoomTypeId,
         RoomTypeName = record.RoomTypeName,
+        BedTypeCode = record.BedTypeCode,
         BuildingId = record.BuildingId,
         BuildingName = record.BuildingName,
         FloorId = record.FloorId,
@@ -623,6 +649,20 @@ public sealed class BookingPlannerService : IBookingPlannerService
         RoomNumber = record.RoomNumber,
         FromDate = record.FromDate,
         ToDate = record.ToDate
+    };
+
+    private static BookingPlannerModificationHistoryDto MapModificationHistory(BookingPlannerModificationHistoryRecord record) => new()
+    {
+        Id = record.Id,
+        HotelId = record.HotelId,
+        BookingId = record.BookingId,
+        ActionType = record.ActionType,
+        OldValueJson = record.OldValueJson,
+        NewValueJson = record.NewValueJson,
+        Reason = record.Reason,
+        ModifiedBy = record.ModifiedBy,
+        ModifiedByName = record.ModifiedByName,
+        ModifiedOnUtc = record.ModifiedOnUtc
     };
 
     private static BookingPlannerBlockDto MapBlock(BookingPlannerBlockRecord record) => new()

@@ -50,6 +50,37 @@ BEGIN
 END
 GO
 
+IF OBJECT_ID(N'dbo.BookingModificationHistory', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.BookingModificationHistory
+    (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_BookingModificationHistory_Id DEFAULT NEWSEQUENTIALID(),
+        HotelId UNIQUEIDENTIFIER NOT NULL,
+        BookingId UNIQUEIDENTIFIER NOT NULL,
+        ActionType NVARCHAR(50) NOT NULL,
+        OldValueJson NVARCHAR(MAX) NULL,
+        NewValueJson NVARCHAR(MAX) NULL,
+        Reason NVARCHAR(500) NULL,
+        ModifiedBy UNIQUEIDENTIFIER NULL,
+        ModifiedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_BookingModificationHistory_ModifiedOnUtc DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT PK_BookingModificationHistory PRIMARY KEY CLUSTERED (Id),
+        CONSTRAINT FK_BookingModificationHistory_Hotels FOREIGN KEY (HotelId) REFERENCES dbo.Hotels (HotelId),
+        CONSTRAINT FK_BookingModificationHistory_Bookings FOREIGN KEY (BookingId) REFERENCES dbo.Bookings (BookingId),
+        CONSTRAINT FK_BookingModificationHistory_Users FOREIGN KEY (ModifiedBy) REFERENCES dbo.Users (UserId)
+    );
+END
+GO
+
+IF OBJECT_ID(N'dbo.BookingModificationHistory', N'U') IS NOT NULL
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingModificationHistory_Booking_Date' AND object_id = OBJECT_ID(N'dbo.BookingModificationHistory'))
+        CREATE INDEX IX_BookingModificationHistory_Booking_Date ON dbo.BookingModificationHistory (BookingId, ModifiedOnUtc);
+
+    IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BookingModificationHistory_Hotel_Date' AND object_id = OBJECT_ID(N'dbo.BookingModificationHistory'))
+        CREATE INDEX IX_BookingModificationHistory_Hotel_Date ON dbo.BookingModificationHistory (HotelId, ModifiedOnUtc);
+END
+GO
+
 IF OBJECT_ID(N'dbo.BookingRoomAssignments', N'U') IS NOT NULL
 BEGIN
     IF COL_LENGTH(N'dbo.BookingRoomAssignments', N'ParentAssignmentId') IS NULL
@@ -227,6 +258,7 @@ BEGIN
         DECLARE @OldCheckInDate DATE;
         DECLARE @OldCheckoutDate DATE;
         DECLARE @OldValueJson NVARCHAR(MAX);
+        DECLARE @NewValueJson NVARCHAR(MAX);
         DECLARE @NewRoomNumber NVARCHAR(50);
         DECLARE @NewGrandTotal DECIMAL(18,2);
         DECLARE @PaymentStatus NVARCHAR(30);
@@ -307,6 +339,12 @@ BEGIN
             FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
         );
 
+        SET @NewValueJson =
+        (
+            SELECT @ToRoomId AS roomId, @NewCheckInDate AS checkInDate, @NewCheckoutDate AS checkoutDate
+            FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
+        );
+
         -- Apply transaction flow: row version, status, room readiness, overlap, inventory,
         -- rates, booking dates, room lines, daily rates, inventories, assignment, totals,
         -- payment status, modification history, room move history, audit, commit.
@@ -345,10 +383,13 @@ BEGIN
             @ToRoomId,
             N'DragMove',
             @OldValueJson,
-            (SELECT @ToRoomId AS roomId, @NewCheckInDate AS checkInDate, @NewCheckoutDate AS checkoutDate FOR JSON PATH, WITHOUT_ARRAY_WRAPPER),
+            @NewValueJson,
             @Reason,
             @ActorId
         );
+
+        INSERT INTO dbo.BookingModificationHistory (HotelId, BookingId, ActionType, OldValueJson, NewValueJson, Reason, ModifiedBy, ModifiedOnUtc)
+        VALUES (@HotelId, @BookingId, N'DragMove', @OldValueJson, @NewValueJson, @Reason, @ActorId, SYSUTCDATETIME());
 
         COMMIT TRANSACTION;
 
@@ -486,17 +527,46 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+    SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;
+
     BEGIN TRANSACTION;
     BEGIN TRY
         DECLARE @HotelId UNIQUEIDENTIFIER;
         DECLARE @OldCheckInDate DATE;
         DECLARE @OldCheckoutDate DATE;
         DECLARE @BookingStatus NVARCHAR(30);
+        DECLARE @BookingRoomLineId UNIQUEIDENTIFIER;
+        DECLARE @RoomId UNIQUEIDENTIFIER;
+        DECLARE @RoomTypeId UNIQUEIDENTIFIER;
+        DECLARE @RatePlanId UNIQUEIDENTIFIER;
+        DECLARE @NumberOfRooms INT = 1;
+        DECLARE @OldGrandTotal DECIMAL(18,2) = 0;
+        DECLARE @PaidAmount DECIMAL(18,2) = 0;
+        DECLARE @NewRoomCharges DECIMAL(18,2) = 0;
+        DECLARE @NewExtraAdultAmount DECIMAL(18,2) = 0;
+        DECLARE @NewExtraChildAmount DECIMAL(18,2) = 0;
+        DECLARE @NewExtraBedAmount DECIMAL(18,2) = 0;
+        DECLARE @NewDiscountAmount DECIMAL(18,2) = 0;
+        DECLARE @NewTaxAmount DECIMAL(18,2) = 0;
+        DECLARE @NewGrandTotal DECIMAL(18,2) = 0;
+        DECLARE @NewBalanceAmount DECIMAL(18,2) = 0;
+        DECLARE @NewRefundDueAmount DECIMAL(18,2) = 0;
+        DECLARE @NewPaymentStatus NVARCHAR(30) = N'Unpaid';
+        DECLARE @OldValueJson NVARCHAR(MAX);
+        DECLARE @NewValueJson NVARCHAR(MAX);
+        DECLARE @NowUtc DATETIME2(7) = SYSUTCDATETIME();
         DECLARE @MinimumBookingNights INT = 1;
         DECLARE @MaximumBookingNights INT = NULL;
         DECLARE @NewNights INT = DATEDIFF(DAY, @NewCheckInDate, @NewCheckoutDate);
+        DECLARE @OldNights INT;
 
-        SELECT @HotelId = HotelId, @OldCheckInDate = CheckInDate, @OldCheckoutDate = CheckoutDate, @BookingStatus = BookingStatus
+        SELECT
+            @HotelId = HotelId,
+            @OldCheckInDate = CheckInDate,
+            @OldCheckoutDate = CheckoutDate,
+            @BookingStatus = BookingStatus,
+            @OldGrandTotal = COALESCE(GrandTotalAmount, TotalAmount, 0),
+            @PaidAmount = COALESCE(PaidAmount, AmountPaid, 0)
         FROM dbo.Bookings WITH (UPDLOCK, HOLDLOCK)
         WHERE BookingId = @BookingId;
 
@@ -506,6 +576,41 @@ BEGIN
         IF @NewCheckoutDate <= @NewCheckInDate THROW 51101, 'Checkout date must be after check-in date.', 1;
         IF @BookingStatus IN (N'CheckedOut', N'Cancelled', N'NoShow') THROW 51102, 'Booking status does not allow resize.', 1;
         IF @BookingStatus = N'CheckedIn' AND @NewCheckoutDate < @OldCheckoutDate THROW 51104, 'Checked-in shorten stay must use early checkout.', 1;
+
+        SET @OldNights = DATEDIFF(DAY, @OldCheckInDate, @OldCheckoutDate);
+
+        SELECT TOP (1)
+            @BookingRoomLineId = a.BookingRoomLineId,
+            @RoomId = a.RoomId
+        FROM dbo.BookingRoomAssignments a WITH (UPDLOCK, HOLDLOCK)
+        WHERE a.Id = @RoomAssignmentId
+          AND a.BookingId = @BookingId
+          AND a.AssignmentStatus IN (N'Active', N'Assigned', N'CheckedIn');
+
+        IF @BookingRoomLineId IS NULL THROW 51107, 'Room assignment was not found.', 1;
+
+        SELECT TOP (1)
+            @RoomTypeId = brl.RoomTypeId,
+            @RatePlanId = brl.RatePlanId,
+            @NumberOfRooms = COALESCE(NULLIF(brl.NumberOfRooms, 0), 1)
+        FROM dbo.BookingRoomLines brl WITH (UPDLOCK, HOLDLOCK)
+        WHERE brl.BookingId = @BookingId
+          AND COALESCE(brl.Id, brl.BookingRoomLineId) = @BookingRoomLineId
+          AND COALESCE(brl.LineStatus, N'Active') = N'Active';
+
+        IF @RoomTypeId IS NULL THROW 51108, 'Booking room line was not found.', 1;
+
+        IF EXISTS
+        (
+            SELECT 1
+            FROM dbo.BookingRoomAssignments a WITH (UPDLOCK, HOLDLOCK)
+            WHERE a.RoomId = @RoomId
+              AND a.Id <> @RoomAssignmentId
+              AND a.AssignmentStatus IN (N'Active', N'Assigned', N'CheckedIn')
+              AND a.AssignedFromDate < @NewCheckoutDate
+              AND a.AssignedToDate > @NewCheckInDate
+        )
+            THROW 51109, 'Room is already assigned for the resized dates.', 1;
 
         IF OBJECT_ID(N'dbo.HotelOperationalSettings', N'U') IS NOT NULL
         BEGIN
@@ -520,19 +625,288 @@ BEGIN
             IF @MaximumBookingNights IS NOT NULL AND @NewNights > @MaximumBookingNights THROW 51106, 'Stay exceeds hotel maximum booking nights.', 1;
         END
 
-        -- Transaction protects inventory release/reserve, rate replacement, totals, payment status, and audit.
+        DECLARE @OldDates TABLE (StayDate DATE NOT NULL PRIMARY KEY);
+        DECLARE @NewDates TABLE (StayDate DATE NOT NULL PRIMARY KEY);
+        DECLARE @AddedDates TABLE (StayDate DATE NOT NULL PRIMARY KEY);
+        DECLARE @RemovedDates TABLE (StayDate DATE NOT NULL PRIMARY KEY);
+
+        ;WITH OldDateRange AS
+        (
+            SELECT @OldCheckInDate AS StayDate
+            UNION ALL
+            SELECT DATEADD(DAY, 1, StayDate)
+            FROM OldDateRange
+            WHERE DATEADD(DAY, 1, StayDate) < @OldCheckoutDate
+        )
+        INSERT INTO @OldDates (StayDate)
+        SELECT StayDate
+        FROM OldDateRange
+        OPTION (MAXRECURSION 32767);
+
+        ;WITH NewDateRange AS
+        (
+            SELECT @NewCheckInDate AS StayDate
+            UNION ALL
+            SELECT DATEADD(DAY, 1, StayDate)
+            FROM NewDateRange
+            WHERE DATEADD(DAY, 1, StayDate) < @NewCheckoutDate
+        )
+        INSERT INTO @NewDates (StayDate)
+        SELECT StayDate
+        FROM NewDateRange
+        OPTION (MAXRECURSION 32767);
+
+        INSERT INTO @AddedDates (StayDate)
+        SELECT StayDate FROM @NewDates
+        EXCEPT
+        SELECT StayDate FROM @OldDates;
+
+        INSERT INTO @RemovedDates (StayDate)
+        SELECT StayDate FROM @OldDates
+        EXCEPT
+        SELECT StayDate FROM @NewDates;
+
+        IF @BookingStatus <> N'Draft'
+        BEGIN
+            UPDATE ri WITH (UPDLOCK, HOLDLOCK)
+            SET BookedRooms = CASE WHEN ri.BookedRooms >= @NumberOfRooms THEN ri.BookedRooms - @NumberOfRooms ELSE 0 END,
+                ModifiedBy = @ActorId,
+                ModifiedOnUtc = @NowUtc
+            FROM dbo.RoomInventories ri
+            INNER JOIN @RemovedDates rd
+                ON rd.StayDate = ri.InventoryDate
+            WHERE ri.HotelId = @HotelId
+              AND ri.RoomTypeId = @RoomTypeId;
+
+            IF @@ROWCOUNT <> (SELECT COUNT(1) FROM @RemovedDates)
+                THROW 51110, 'Failed to release inventory for removed dates.', 1;
+
+            IF EXISTS
+            (
+                SELECT 1
+                FROM @AddedDates ad
+                LEFT JOIN dbo.RoomInventories ri WITH (UPDLOCK, HOLDLOCK)
+                    ON ri.HotelId = @HotelId
+                   AND ri.RoomTypeId = @RoomTypeId
+                   AND ri.InventoryDate = ad.StayDate
+                WHERE ri.Id IS NULL
+                   OR ri.StopSell = 1
+                   OR ri.Status <> N'Active'
+                   OR (ri.TotalRooms - ri.BookedRooms - ri.BlockedRooms) < @NumberOfRooms
+            )
+                THROW 51111, 'Inventory is not available for the resized dates.', 1;
+
+            UPDATE ri WITH (UPDLOCK, HOLDLOCK)
+            SET BookedRooms = ri.BookedRooms + @NumberOfRooms,
+                ModifiedBy = @ActorId,
+                ModifiedOnUtc = @NowUtc
+            FROM dbo.RoomInventories ri
+            INNER JOIN @AddedDates ad
+                ON ad.StayDate = ri.InventoryDate
+            WHERE ri.HotelId = @HotelId
+              AND ri.RoomTypeId = @RoomTypeId;
+
+            IF @@ROWCOUNT <> (SELECT COUNT(1) FROM @AddedDates)
+                THROW 51112, 'Failed to reserve inventory for added dates.', 1;
+        END
+
+        IF OBJECT_ID(N'dbo.RoomRateCalendars', N'U') IS NOT NULL
+           AND EXISTS
+           (
+                SELECT 1
+                FROM @AddedDates ad
+                LEFT JOIN dbo.RoomRateCalendars rrc
+                    ON rrc.HotelId = @HotelId
+                   AND rrc.RoomTypeId = @RoomTypeId
+                   AND rrc.RatePlanId = @RatePlanId
+                   AND rrc.RateDate = ad.StayDate
+                   AND rrc.Status = N'Active'
+                   AND rrc.StopSell = 0
+                WHERE rrc.Id IS NULL
+           )
+            THROW 51113, 'Rate calendar is missing or stopped for one or more added dates.', 1;
+
+        DECLARE @TemplateRoomRate DECIMAL(18,2) = 0;
+        DECLARE @TemplateExtraAdultAmount DECIMAL(18,2) = 0;
+        DECLARE @TemplateExtraChildAmount DECIMAL(18,2) = 0;
+        DECLARE @TemplateExtraBedAmount DECIMAL(18,2) = 0;
+        DECLARE @TemplateDiscountAmount DECIMAL(18,2) = 0;
+        DECLARE @TemplateTaxProfileId INT = NULL;
+        DECLARE @TemplateTaxPercentage DECIMAL(7,4) = 0;
+
+        SELECT
+            @TemplateRoomRate = COALESCE(AVG(COALESCE(RoomRate, BaseRate, RoomCharge, 0)), 0),
+            @TemplateExtraAdultAmount = COALESCE(AVG(COALESCE(ExtraAdultAmount, ExtraAdultRate, 0)), 0),
+            @TemplateExtraChildAmount = COALESCE(AVG(COALESCE(ExtraChildAmount, ExtraChildRate, 0)), 0),
+            @TemplateExtraBedAmount = COALESCE(AVG(COALESCE(ExtraBedAmount, ExtraBedRate, 0)), 0),
+            @TemplateDiscountAmount = COALESCE(AVG(COALESCE(DiscountAmount, 0)), 0),
+            @TemplateTaxPercentage = COALESCE(AVG(COALESCE(TaxPercentage, 0)), 0)
+        FROM dbo.BookingDailyRates WITH (UPDLOCK, HOLDLOCK)
+        WHERE BookingId = @BookingId
+          AND BookingRoomLineId = @BookingRoomLineId;
+
+        SELECT TOP (1)
+            @TemplateTaxProfileId = TaxProfileId
+        FROM dbo.BookingDailyRates WITH (UPDLOCK, HOLDLOCK)
+        WHERE BookingId = @BookingId
+          AND BookingRoomLineId = @BookingRoomLineId
+          AND TaxProfileId IS NOT NULL
+        ORDER BY StayDate DESC;
+
+        IF @TemplateRoomRate = 0 AND @OldNights > 0
+        BEGIN
+            SELECT @TemplateRoomRate = COALESCE(LineTotalAmount, 0) / @OldNights
+            FROM dbo.BookingRoomLines
+            WHERE BookingId = @BookingId
+              AND COALESCE(Id, BookingRoomLineId) = @BookingRoomLineId;
+        END
+
+        DELETE dbo.BookingDailyRates
+        WHERE BookingId = @BookingId
+          AND BookingRoomLineId = @BookingRoomLineId
+          AND (StayDate < @NewCheckInDate OR StayDate >= @NewCheckoutDate);
+
+        DECLARE @RatesToInsert TABLE
+        (
+            StayDate DATE NOT NULL PRIMARY KEY,
+            RoomRate DECIMAL(18,2) NOT NULL,
+            ExtraAdultAmount DECIMAL(18,2) NOT NULL,
+            ExtraChildAmount DECIMAL(18,2) NOT NULL,
+            ExtraBedAmount DECIMAL(18,2) NOT NULL,
+            DiscountAmount DECIMAL(18,2) NOT NULL,
+            TaxProfileId INT NULL,
+            TaxPercentage DECIMAL(7,4) NOT NULL,
+            TaxAmount DECIMAL(18,2) NOT NULL,
+            TotalAmount DECIMAL(18,2) NOT NULL
+        );
+
+        INSERT INTO @RatesToInsert
+            (StayDate, RoomRate, ExtraAdultAmount, ExtraChildAmount, ExtraBedAmount, DiscountAmount, TaxProfileId, TaxPercentage, TaxAmount, TotalAmount)
+        SELECT
+            nd.StayDate,
+            COALESCE(rrc.BaseRate, @TemplateRoomRate) AS RoomRate,
+            @TemplateExtraAdultAmount AS ExtraAdultAmount,
+            @TemplateExtraChildAmount AS ExtraChildAmount,
+            @TemplateExtraBedAmount AS ExtraBedAmount,
+            @TemplateDiscountAmount AS DiscountAmount,
+            COALESCE(rrc.TaxProfileId, @TemplateTaxProfileId) AS TaxProfileId,
+            @TemplateTaxPercentage AS TaxPercentage,
+            CAST(((COALESCE(rrc.BaseRate, @TemplateRoomRate) + @TemplateExtraAdultAmount + @TemplateExtraChildAmount + @TemplateExtraBedAmount - @TemplateDiscountAmount) * @TemplateTaxPercentage) / 100.0 AS DECIMAL(18,2)) AS TaxAmount,
+            CAST((COALESCE(rrc.BaseRate, @TemplateRoomRate) + @TemplateExtraAdultAmount + @TemplateExtraChildAmount + @TemplateExtraBedAmount - @TemplateDiscountAmount)
+                + (((COALESCE(rrc.BaseRate, @TemplateRoomRate) + @TemplateExtraAdultAmount + @TemplateExtraChildAmount + @TemplateExtraBedAmount - @TemplateDiscountAmount) * @TemplateTaxPercentage) / 100.0) AS DECIMAL(18,2)) AS TotalAmount
+        FROM @NewDates nd
+        LEFT JOIN dbo.BookingDailyRates existing
+            ON existing.BookingId = @BookingId
+           AND existing.BookingRoomLineId = @BookingRoomLineId
+           AND existing.StayDate = nd.StayDate
+        LEFT JOIN dbo.RoomRateCalendars rrc
+            ON rrc.HotelId = @HotelId
+           AND rrc.RoomTypeId = @RoomTypeId
+           AND rrc.RatePlanId = @RatePlanId
+           AND rrc.RateDate = nd.StayDate
+           AND rrc.Status = N'Active'
+           AND rrc.StopSell = 0
+        WHERE existing.Id IS NULL;
+
+        INSERT INTO dbo.BookingDailyRates
+            (BookingDailyRateId, Id, BookingId, BookingRoomLineId, RateDate, StayDate,
+             BaseRate, RoomCharge, RoomRate, ExtraAdultAmount, ExtraChildAmount, ExtraBedAmount,
+             ExtraAdultRate, ExtraChildRate, ExtraBedRate, DiscountAmount, TaxProfileId,
+             TaxPercentage, TaxAmount, TotalAmount, CreatedOnUtc)
+        SELECT
+            NEWID(), NEWID(), @BookingId, @BookingRoomLineId, StayDate, StayDate,
+            RoomRate, RoomRate, RoomRate, ExtraAdultAmount, ExtraChildAmount, ExtraBedAmount,
+            ExtraAdultAmount, ExtraChildAmount, ExtraBedAmount, DiscountAmount, TaxProfileId,
+            TaxPercentage, TaxAmount, TotalAmount, @NowUtc
+        FROM @RatesToInsert;
+
+        SELECT
+            @NewRoomCharges = COALESCE(SUM(COALESCE(RoomCharge, RoomRate, BaseRate, 0)), 0),
+            @NewExtraAdultAmount = COALESCE(SUM(COALESCE(ExtraAdultAmount, ExtraAdultRate, 0)), 0),
+            @NewExtraChildAmount = COALESCE(SUM(COALESCE(ExtraChildAmount, ExtraChildRate, 0)), 0),
+            @NewExtraBedAmount = COALESCE(SUM(COALESCE(ExtraBedAmount, ExtraBedRate, 0)), 0),
+            @NewDiscountAmount = COALESCE(SUM(COALESCE(DiscountAmount, 0)), 0),
+            @NewTaxAmount = COALESCE(SUM(COALESCE(TaxAmount, 0)), 0),
+            @NewGrandTotal = COALESCE(SUM(COALESCE(TotalAmount, 0)), 0)
+        FROM dbo.BookingDailyRates WITH (UPDLOCK, HOLDLOCK)
+        WHERE BookingId = @BookingId
+          AND BookingRoomLineId = @BookingRoomLineId
+          AND StayDate >= @NewCheckInDate
+          AND StayDate < @NewCheckoutDate;
+
+        UPDATE dbo.BookingRoomLines
+        SET BaseAmount = @NewRoomCharges,
+            ExtraAdultAmount = @NewExtraAdultAmount,
+            ExtraChildAmount = @NewExtraChildAmount,
+            ExtraBedAmount = @NewExtraBedAmount,
+            DiscountAmount = @NewDiscountAmount,
+            TaxAmount = @NewTaxAmount,
+            LineTotalAmount = @NewGrandTotal,
+            ModifiedBy = @ActorId,
+            ModifiedOnUtc = @NowUtc
+        WHERE BookingId = @BookingId
+          AND COALESCE(Id, BookingRoomLineId) = @BookingRoomLineId;
+
+        SELECT
+            @NewRoomCharges = COALESCE(SUM(COALESCE(BaseAmount, 0)), 0),
+            @NewExtraAdultAmount = COALESCE(SUM(COALESCE(ExtraAdultAmount, 0)), 0),
+            @NewExtraChildAmount = COALESCE(SUM(COALESCE(ExtraChildAmount, 0)), 0),
+            @NewExtraBedAmount = COALESCE(SUM(COALESCE(ExtraBedAmount, 0)), 0),
+            @NewDiscountAmount = COALESCE(SUM(COALESCE(DiscountAmount, 0)), 0),
+            @NewTaxAmount = COALESCE(SUM(COALESCE(TaxAmount, 0)), 0),
+            @NewGrandTotal = COALESCE(SUM(COALESCE(LineTotalAmount, 0)), 0)
+        FROM dbo.BookingRoomLines WITH (UPDLOCK, HOLDLOCK)
+        WHERE BookingId = @BookingId
+          AND COALESCE(LineStatus, N'Active') = N'Active';
+
+        SET @NewBalanceAmount = CASE WHEN @NewGrandTotal > @PaidAmount THEN @NewGrandTotal - @PaidAmount ELSE 0 END;
+        SET @NewRefundDueAmount = CASE WHEN @PaidAmount > @NewGrandTotal THEN @PaidAmount - @NewGrandTotal ELSE 0 END;
+        SET @NewPaymentStatus =
+            CASE
+                WHEN @NewRefundDueAmount > 0 THEN N'RefundDue'
+                WHEN @PaidAmount <= 0 THEN N'Unpaid'
+                WHEN @PaidAmount < @NewGrandTotal THEN N'PartiallyPaid'
+                ELSE N'Paid'
+            END;
+
+        SET @OldValueJson =
+        (
+            SELECT @OldCheckInDate AS checkInDate, @OldCheckoutDate AS checkoutDate, @OldGrandTotal AS grandTotalAmount
+            FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
+        );
+
+        SET @NewValueJson =
+        (
+            SELECT @NewCheckInDate AS checkInDate, @NewCheckoutDate AS checkoutDate, @NewGrandTotal AS grandTotalAmount, @NewPaymentStatus AS paymentStatus
+            FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
+        );
+
         UPDATE dbo.Bookings
         SET CheckInDate = @NewCheckInDate,
             CheckoutDate = @NewCheckoutDate,
+            RoomCharges = @NewRoomCharges,
+            BaseAmount = @NewRoomCharges + @NewExtraAdultAmount + @NewExtraChildAmount + @NewExtraBedAmount,
+            ExtraAdultAmount = @NewExtraAdultAmount,
+            ExtraChildAmount = @NewExtraChildAmount,
+            ExtraBedAmount = @NewExtraBedAmount,
+            DiscountAmount = @NewDiscountAmount,
+            TaxAmount = @NewTaxAmount,
+            GstAmount = @NewTaxAmount,
+            SubTotalAmount = @NewRoomCharges + @NewExtraAdultAmount + @NewExtraChildAmount + @NewExtraBedAmount,
+            TotalAmount = @NewGrandTotal,
+            GrandTotalAmount = @NewGrandTotal,
+            BalanceAmount = @NewBalanceAmount,
+            RefundDueAmount = @NewRefundDueAmount,
+            PaymentStatus = @NewPaymentStatus,
             ModifiedBy = @ActorId,
-            ModifiedOnUtc = SYSUTCDATETIME()
+            ModifiedOnUtc = @NowUtc
         WHERE BookingId = @BookingId;
 
         UPDATE dbo.BookingRoomAssignments
         SET AssignedFromDate = @NewCheckInDate,
             AssignedToDate = @NewCheckoutDate,
             ModifiedBy = @ActorId,
-            ModifiedOnUtc = SYSUTCDATETIME()
+            ModifiedOnUtc = @NowUtc
         WHERE Id = @RoomAssignmentId
           AND BookingId = @BookingId;
 
@@ -542,12 +916,21 @@ BEGIN
             @BookingId,
             a.RoomId,
             N'Resize',
-            (SELECT @OldCheckInDate AS checkInDate, @OldCheckoutDate AS checkoutDate FOR JSON PATH, WITHOUT_ARRAY_WRAPPER),
-            (SELECT @NewCheckInDate AS checkInDate, @NewCheckoutDate AS checkoutDate FOR JSON PATH, WITHOUT_ARRAY_WRAPPER),
+            @OldValueJson,
+            @NewValueJson,
             @Reason,
             @ActorId
         FROM dbo.BookingRoomAssignments a
         WHERE a.Id = @RoomAssignmentId;
+
+        INSERT INTO dbo.BookingModificationHistory (HotelId, BookingId, ActionType, OldValueJson, NewValueJson, Reason, ModifiedBy, ModifiedOnUtc)
+        VALUES (@HotelId, @BookingId, N'Resize', @OldValueJson, @NewValueJson, @Reason, @ActorId, @NowUtc);
+
+        INSERT INTO dbo.BookingStatusHistories
+            (BookingStatusHistoryId, Id, BookingId, FromStatus, ToStatus, ChangedOnUtc, ChangedBy, Remarks, Reason, SourceAction)
+        VALUES
+            (NEWID(), NEWID(), @BookingId, @BookingStatus, @BookingStatus, @NowUtc, @ActorId,
+             N'Booking stay dates resized from planner.', @Reason, N'PlannerResize');
 
         COMMIT TRANSACTION;
 
@@ -606,6 +989,36 @@ BEGIN
         UNION ALL SELECT N'PrintVoucher'
         UNION ALL SELECT N'SendConfirmation'
     ) actions;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_ModificationHistory
+    @BookingId UNIQUEIDENTIFIER,
+    @HotelId UNIQUEIDENTIFIER = NULL,
+    @ActorId UNIQUEIDENTIFIER = NULL,
+    @PageSize INT = 20
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @Take INT = CASE WHEN @PageSize IS NULL OR @PageSize <= 0 THEN 20 WHEN @PageSize > 100 THEN 100 ELSE @PageSize END;
+
+    SELECT TOP (@Take)
+        h.Id,
+        h.HotelId,
+        h.BookingId,
+        h.ActionType,
+        h.OldValueJson,
+        h.NewValueJson,
+        h.Reason,
+        h.ModifiedBy,
+        u.FullName AS ModifiedByName,
+        h.ModifiedOnUtc
+    FROM dbo.BookingModificationHistory h
+    LEFT JOIN dbo.Users u ON u.UserId = h.ModifiedBy
+    WHERE h.BookingId = @BookingId
+      AND (@HotelId IS NULL OR h.HotelId = @HotelId)
+    ORDER BY h.ModifiedOnUtc DESC, h.Id DESC;
 END
 GO
 
@@ -810,6 +1223,19 @@ BEGIN
             (SELECT @OldRoomId AS firstRoomId, @NewRoomId AS secondRoomId, @SplitDate AS splitDate FOR JSON PATH, WITHOUT_ARRAY_WRAPPER),
             @Reason,
             @ActorId
+        );
+
+        INSERT INTO dbo.BookingModificationHistory (HotelId, BookingId, ActionType, OldValueJson, NewValueJson, Reason, ModifiedBy, ModifiedOnUtc)
+        VALUES
+        (
+            @HotelId,
+            @BookingId,
+            N'SplitRoom',
+            (SELECT @OldRoomId AS roomId, @FromDate AS fromDate, @ToDate AS toDate FOR JSON PATH, WITHOUT_ARRAY_WRAPPER),
+            (SELECT @OldRoomId AS firstRoomId, @NewRoomId AS secondRoomId, @SplitDate AS splitDate FOR JSON PATH, WITHOUT_ARRAY_WRAPPER),
+            @Reason,
+            @ActorId,
+            SYSUTCDATETIME()
         );
 
         COMMIT TRANSACTION;
@@ -1025,6 +1451,19 @@ BEGIN
             (SELECT @TargetRoomId AS targetRoomId, @MergedFromDate AS fromDate, @MergedToDate AS toDate FOR JSON PATH, WITHOUT_ARRAY_WRAPPER),
             @Reason,
             @ActorId
+        );
+
+        INSERT INTO dbo.BookingModificationHistory (HotelId, BookingId, ActionType, OldValueJson, NewValueJson, Reason, ModifiedBy, ModifiedOnUtc)
+        VALUES
+        (
+            @HotelId,
+            @BookingId,
+            N'MergeRoom',
+            (SELECT @AssignmentIdsCsv AS assignmentIds FOR JSON PATH, WITHOUT_ARRAY_WRAPPER),
+            (SELECT @TargetRoomId AS targetRoomId, @MergedFromDate AS fromDate, @MergedToDate AS toDate FOR JSON PATH, WITHOUT_ARRAY_WRAPPER),
+            @Reason,
+            @ActorId,
+            SYSUTCDATETIME()
         );
 
         COMMIT TRANSACTION;

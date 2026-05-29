@@ -482,19 +482,37 @@ public sealed class BookingLifecycleRepository : IBookingLifecycleRepository
 
     private static async Task InsertStatusHistoryAsync(IDbConnection connection, IDbTransaction transaction, Guid historyId, Guid bookingId, string oldStatus, string newStatus, Guid actorId, string reason, string? remarks, string sourceAction, DateTime now, CancellationToken cancellationToken)
     {
+        var availableColumns = await TableColumnsAsync(connection, "BookingStatusHistories", cancellationToken, transaction);
+        if (availableColumns.Count == 0) return;
+
+        var columns = new List<string>();
+        var values = new List<string>();
+        AddInsert(availableColumns, columns, values, "BookingStatusHistoryId", "@HistoryId");
+        AddInsert(availableColumns, columns, values, "Id", "@HistoryId");
+        AddInsert(availableColumns, columns, values, "BookingId", "@BookingId");
+        AddInsert(availableColumns, columns, values, "FromStatus", "@FromStatus");
+        AddInsert(availableColumns, columns, values, "ToStatus", "@ToStatus");
+        AddInsert(availableColumns, columns, values, "Reason", "@Reason");
+        AddInsert(availableColumns, columns, values, "Remarks", "@Remarks");
+        AddInsert(availableColumns, columns, values, "ChangedBy", "@ActorId");
+        AddInsert(availableColumns, columns, values, "ChangedOnUtc", "@Now");
+        AddInsert(availableColumns, columns, values, "SourceAction", "@SourceAction");
+
+        if (!columns.Contains("BookingId", StringComparer.OrdinalIgnoreCase) ||
+            !columns.Contains("ToStatus", StringComparer.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var sql = $"INSERT INTO dbo.BookingStatusHistories ({string.Join(", ", columns)}) VALUES ({string.Join(", ", values)});";
         await connection.ExecuteAsync(new CommandDefinition(
-            """
-            INSERT INTO dbo.BookingStatusHistories
-                (Id, BookingId, OldStatus, NewStatus, Reason, Remarks, ChangedBy, ChangedOnUtc, SourceAction)
-            VALUES
-                (@HistoryId, @BookingId, @OldStatus, @NewStatus, @Reason, @Remarks, @ActorId, @Now, @SourceAction);
-            """,
+            sql,
             new
             {
                 HistoryId = historyId,
                 BookingId = bookingId,
-                OldStatus = oldStatus,
-                NewStatus = newStatus,
+                FromStatus = oldStatus,
+                ToStatus = newStatus,
                 Reason = reason,
                 Remarks = remarks,
                 ActorId = actorId,
@@ -503,6 +521,28 @@ public sealed class BookingLifecycleRepository : IBookingLifecycleRepository
             },
             transaction,
             cancellationToken: cancellationToken));
+    }
+
+    private static async Task<HashSet<string>> TableColumnsAsync(IDbConnection connection, string tableName, CancellationToken cancellationToken, IDbTransaction? transaction = null)
+    {
+        var rows = await connection.QueryAsync<string>(new CommandDefinition(
+            """
+            SELECT COLUMN_NAME
+            FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = 'dbo'
+              AND TABLE_NAME = @TableName;
+            """,
+            new { TableName = tableName },
+            transaction,
+            cancellationToken: cancellationToken));
+        return new HashSet<string>(rows, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static void AddInsert(HashSet<string> availableColumns, List<string> insertColumns, List<string> values, string column, string value)
+    {
+        if (!availableColumns.Contains(column)) return;
+        insertColumns.Add(column);
+        values.Add(value);
     }
 
     private static BookingLifecycleQuoteRecord MapQuote(BookingLifecycleQuoteSqlRow row) => new()

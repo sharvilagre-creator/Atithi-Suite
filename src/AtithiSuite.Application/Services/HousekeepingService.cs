@@ -10,6 +10,7 @@ public interface IHousekeepingService
 {
     Task<HousekeepingDashboardResponse> GetDashboardAsync(Guid hotelId, HousekeepingDashboardQuery query, Guid actorId, CancellationToken cancellationToken = default);
     Task<HousekeepingTaskListResponse> GetTasksAsync(Guid hotelId, HousekeepingTaskListQuery query, Guid actorId, CancellationToken cancellationToken = default);
+    Task<HousekeepingStaffWorkloadResponse> GetStaffWorkloadAsync(Guid hotelId, HousekeepingStaffWorkloadQuery query, Guid actorId, CancellationToken cancellationToken = default);
     Task<HousekeepingApiResponse<HousekeepingTaskDto>> CreateTaskAsync(CreateHousekeepingTaskRequest request, Guid actorId, CancellationToken cancellationToken = default);
     Task<HousekeepingApiResponse<HousekeepingTaskDto>> AssignTaskAsync(Guid taskId, AssignHousekeepingTaskRequest request, Guid actorId, CancellationToken cancellationToken = default);
     Task<HousekeepingApiResponse<HousekeepingTaskDto>> StartTaskAsync(Guid taskId, HousekeepingTaskActionRequest request, Guid actorId, CancellationToken cancellationToken = default);
@@ -138,6 +139,43 @@ public sealed class HousekeepingService : IHousekeepingService
             TotalCount = result.TotalCount,
             PageNumber = pageNumber,
             PageSize = pageSize
+        };
+    }
+
+    public async Task<HousekeepingStaffWorkloadResponse> GetStaffWorkloadAsync(Guid hotelId, HousekeepingStaffWorkloadQuery query, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (hotelId == Guid.Empty) errors["hotelId"] = ["Hotel is required."];
+        ThrowIfInvalid("Housekeeping staff workload query is invalid.", errors);
+
+        var date = query.Date ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        var result = await _repository.GetStaffWorkloadAsync(new HousekeepingStaffWorkloadCommand
+        {
+            HotelId = hotelId,
+            Date = date
+        }, cancellationToken);
+
+        return new HousekeepingStaffWorkloadResponse
+        {
+            HotelId = result.HotelId,
+            Date = result.Date,
+            Items = result.Items.Select(item => new HousekeepingStaffWorkloadDto
+            {
+                StaffUserId = item.StaffUserId,
+                StaffName = item.StaffName,
+                Email = item.Email,
+                UserType = item.UserType,
+                Department = item.Department,
+                ActiveTasks = item.ActiveTasks,
+                RoomCount = item.RoomCount,
+                PendingTasks = item.PendingTasks,
+                AssignedTasks = item.AssignedTasks,
+                InProgressTasks = item.InProgressTasks,
+                InspectionPendingTasks = item.InspectionPendingTasks,
+                FailedInspectionTasks = item.FailedInspectionTasks,
+                UrgentTasks = item.UrgentTasks,
+                LastAssignedOnUtc = item.LastAssignedOnUtc
+            }).ToList()
         };
     }
 

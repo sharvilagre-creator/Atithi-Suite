@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
-import { of } from 'rxjs';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import { of, throwError } from 'rxjs';
 import type {
   PaymentReceipt,
   PaymentSummary,
@@ -19,6 +19,7 @@ import { RoomApiService } from '../../core/services/room-api.service';
 import { SourceChannelService } from '../../core/services/source-channel.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { WalkInBookingService } from '../../core/services/walk-in-booking.service';
+import { ShellTopFilterDrawerService } from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { BookingPlannerPageComponent } from './booking-planner-page.component';
 
 describe('BookingPlannerPageComponent', () => {
@@ -40,40 +41,185 @@ describe('BookingPlannerPageComponent', () => {
     expect(component.legendItems.map(item => item.label)).toContain('Confirmed');
     expect(fixture.nativeElement.textContent).toContain('Week Room Rack');
     expect(fixture.nativeElement.textContent).toContain('Confirmed');
+    expect(component.roomIdentityLabel(component.response.rooms[0])).toBe('101 DELUXE | TWIN');
+    expect(component.compactRoomTypeName('Deluxe Room')).toBe('DELUXE');
+    expect(component.roomStatusBadgeLabel('maintenance', 'None')).toBe('No Maint.');
+    expect(component.roomStatusTooltip('housekeeping', 'Dirty')).toBe('Housekeeping: Dirty');
+    expect(fixture.nativeElement.querySelector('.rack-title-legends')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.legend-panel')).toBeFalsy();
+    expect(fixture.nativeElement.querySelector('.planner-title-tooltip')?.getAttribute('data-tooltip')).toBe(
+      'Calendar, room rack, reservation timeline, and booking list for admin operations.'
+    );
   });
 
-  it('supports compact rack controls, density changes, and collapsible room groups', async () => {
-    const { fixture, availabilitySearchService } = await setup();
+  it('uses permanent dense rack controls and supports collapsible room groups', async () => {
+    const { fixture, shellFilters } = await setup();
     const component = fixture.componentInstance;
     const group = component.rackRows.find(row => row.kind === 'group');
 
-    expect(component.compactPlannerChrome).toBe(true);
-    expect(component.rackDensity).toBe('compact');
-    expect(component.rackRowHeight()).toBe(76);
+    expect(component.rackRowHeight()).toBe(48);
+    expect(fixture.nativeElement.querySelector('.planner-page.compact-chrome.rack-density-compact')).toBeTruthy();
+    expect(fixture.nativeElement.querySelectorAll('.view-option')).toHaveLength(6);
+    expect(fixture.nativeElement.querySelectorAll('.date-nav .nav-command')).toHaveLength(4);
     expect(fixture.nativeElement.querySelector('.planner-mini-summary')).toBeTruthy();
+    expect(fixture.nativeElement.querySelectorAll('.mini-kpi')).toHaveLength(6);
     expect(fixture.nativeElement.querySelector('.rack-action-toolbar')).toBeTruthy();
-    expect(fixture.nativeElement.querySelector('.segmented-control')).toBeTruthy();
-    expect(component.toolbarRoomRequiredTitle()).toBe('Select a room first.');
-    expect(component.toolbarBlockRoomTitle()).toBe('Select a room first.');
-    expect(component.toolbarMaintenanceTitle()).toBe('Select a room first.');
-
-    component.setRackDensity('comfortable');
-    expect(component.rackRowHeight()).toBe(96);
+    const toolbarButtons = Array.from(
+      fixture.nativeElement.querySelectorAll('.rack-action-toolbar button') as NodeListOf<HTMLButtonElement>
+    ).map(button => button.textContent?.trim());
+    expect(toolbarButtons).not.toContain('Compact');
+    expect(toolbarButtons).not.toContain('Full');
+    expect(toolbarButtons).not.toContain('Dense');
+    expect(toolbarButtons).not.toContain('Comfort');
+    expect(toolbarButtons).not.toContain('New Booking');
+    expect(toolbarButtons).not.toContain('Walk-in');
+    expect(toolbarButtons).not.toContain('Block Room');
+    expect(toolbarButtons).not.toContain('Maintenance');
+    const expandButton = () => fixture.nativeElement.querySelector('.rack-icon-action[aria-label="Expand room groups"]') as HTMLButtonElement;
+    const collapseButton = () => fixture.nativeElement.querySelector('.rack-icon-action[aria-label="Collapse room groups"]') as HTMLButtonElement;
+    expect(expandButton()).toBeTruthy();
+    expect(collapseButton()).toBeTruthy();
+    expect(expandButton().disabled).toBe(true);
+    expect(collapseButton().disabled).toBe(false);
+    expect(fixture.nativeElement.querySelector('.filters-panel')).toBeFalsy();
+    expect(shellFilters.config().screenId).toBe('booking-planner');
+    expect(shellFilters.fields().map(field => field.id)).toEqual([
+      'hotelId',
+      'selectedDate',
+      'roomTypeId',
+      'floorId',
+      'bookingStatus',
+      'paymentStatus',
+      'bookingSourceId',
+      'search',
+    ]);
 
     if (group?.kind !== 'group') {
       throw new Error('Expected grouped rack rows');
     }
 
     component.toggleRackGroup(group.groupKey);
+    fixture.detectChanges();
     expect(component.rackRows.filter(row => row.kind === 'room')).toHaveLength(0);
+    expect(expandButton().disabled).toBe(false);
+    expect(collapseButton().disabled).toBe(true);
     component.expandAllRackGroups();
+    fixture.detectChanges();
     expect(component.rackRows.filter(row => row.kind === 'room')).toHaveLength(2);
+    expect(expandButton().disabled).toBe(true);
+    expect(collapseButton().disabled).toBe(false);
 
-    component.openToolbarWalkIn();
+  });
+
+  it('keeps the room rack timeline room column anchored while date columns scroll', async () => {
+    const { fixture, plannerService } = await setup();
+    const component = fixture.componentInstance;
+
+    plannerService.planner.mockClear();
+    component.switchView('room-rack');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(component.view).toBe('room-rack');
+    expect(plannerService.planner).toHaveBeenCalledWith('hotel-1', expect.objectContaining({ view: 'room-rack' }));
+    expect(fixture.nativeElement.querySelector('.planner-page.timeline-view')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.rack-month-band')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.timeline-room-spacer')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.room-header')).toBeTruthy();
+    expect(component.rackRows.some(row => row.kind === 'room')).toBe(true);
+
+    const rackScroll = fixture.nativeElement.querySelector('.rack-scroll') as HTMLElement;
+    expect(rackScroll.style.getPropertyValue('--rack-width')).toMatch(/px$/);
+    expect(rackScroll.style.getPropertyValue('--rack-date-column-width')).toBe('82px');
+
+    rackScroll.scrollLeft = 144;
+    component.syncRackFixedColumn({ currentTarget: rackScroll } as unknown as Event);
+
+    expect(rackScroll.style.getPropertyValue('--rack-scroll-left')).toBe('144px');
+
+    component.setRackTimelineDensity('compact');
+    fixture.detectChanges();
+
+    expect(component.rackRowHeight()).toBe(42);
+    expect(component.rackDateColumnWidthCss()).toBe('68px');
+  });
+
+  it('applies room type from the shared top filter drawer into the planner query', async () => {
+    const { fixture, plannerService, shellFilters } = await setup();
+    const component = fixture.componentInstance;
+
+    plannerService.planner.mockClear();
+
+    shellFilters.setFilter('roomTypeId', 'room-type-1');
+    shellFilters.applyFilters();
+
+    expect(component.filters.roomTypeId).toBe('room-type-1');
+    expect(plannerService.planner).toHaveBeenCalledWith('hotel-1', expect.objectContaining({
+      roomTypeId: 'room-type-1',
+    }));
+
+    plannerService.planner.mockClear();
+
+    shellFilters.setFilter('roomTypeId', '');
+    shellFilters.applyFilters();
+
+    expect(component.filters.roomTypeId).toBeNull();
+    expect(plannerService.planner).toHaveBeenCalledWith('hotel-1', expect.objectContaining({
+      roomTypeId: null,
+    }));
+  });
+
+  it('opens walk-in and reservation drawers from the header before full-form navigation', async () => {
+    const { fixture, router, availabilitySearchService } = await setup();
+    const component = fixture.componentInstance;
+    const headerButtons = Array.from(
+      fixture.nativeElement.querySelectorAll('.header-actions button') as NodeListOf<HTMLButtonElement>
+    );
+
+    expect(headerButtons.map(button => button.textContent?.trim())).toEqual([
+      'Walk-in Booking',
+      'New Reservation',
+      'Refresh',
+    ]);
+
+    headerButtons[0].click();
+    fixture.detectChanges();
+
     expect(component.quickAction?.type).toBe('walk-in');
-    expect(component.quickAction?.room).toBeNull();
-    expect(component.quickAction?.status).toBe('Available');
-    expect(availabilitySearchService.search).toHaveBeenCalled();
+    expect(component.quickAction?.checkInDate).toBe('2026-05-10');
+    expect(component.quickAction?.checkoutDate).toBe('2026-05-11');
+    expect(fixture.nativeElement.querySelector('.quick-action-drawer h2')?.textContent?.trim()).toBe('Walk-in Booking');
+    expect(availabilitySearchService.search).toHaveBeenCalledWith(expect.objectContaining({
+      hotelId: 'hotel-1',
+      checkInDate: '2026-05-10',
+      checkoutDate: '2026-05-11',
+    }));
+    expect(router.navigate).not.toHaveBeenCalled();
+
+    headerButtons[1].click();
+    fixture.detectChanges();
+
+    expect(component.quickAction?.type).toBe('reservation');
+    expect(fixture.nativeElement.querySelector('.quick-action-drawer h2')?.textContent?.trim()).toBe('New Reservation');
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('focuses and highlights a newly created booking from route parameters', async () => {
+    const { fixture, plannerService } = await setup({}, {
+      hotelId: 'hotel-1',
+      highlightBookingId: 'booking-1',
+      checkInDate: '2026-05-10',
+    });
+    const component = fixture.componentInstance;
+
+    expect(component.view).toBe('week');
+    expect(component.highlightedBookingId).toBe('booking-1');
+    expect(plannerService.planner).toHaveBeenCalledWith('hotel-1', expect.objectContaining({
+      fromDate: '2026-05-10',
+      toDate: '2026-05-16',
+      view: 'week',
+    }));
+    expect(component.isHighlightedBooking(component.response.bookings[0])).toBe(true);
   });
 
   it('opens an in-rack quick reservation drawer before navigating to the full form', async () => {
@@ -235,6 +381,29 @@ describe('BookingPlannerPageComponent', () => {
     expect(component.toDate).toBe('2026-05-10');
   });
 
+  it('opens month arrival details in a drawer without leaving month view', async () => {
+    const { fixture, plannerService } = await setup();
+    const component = fixture.componentInstance;
+
+    component.switchView('month');
+    fixture.detectChanges();
+    plannerService.daySummary.mockClear();
+
+    const arrivalsMetric = fixture.nativeElement.querySelector('.month-cell.has-activity .metric-arrivals') as HTMLButtonElement;
+    arrivalsMetric.click();
+    fixture.detectChanges();
+
+    expect(component.view).toBe('month');
+    expect(component.monthGuestList?.type).toBe('arrivals');
+    expect(component.monthGuestList?.bookings.map(item => item.bookingNumber)).toEqual(['BK-2026-000001']);
+    expect(plannerService.daySummary).toHaveBeenCalledWith('hotel-1', expect.objectContaining({
+      date: '2026-05-10',
+      view: 'day',
+    }));
+    expect(fixture.nativeElement.querySelector('.month-guest-drawer h2')?.textContent?.trim()).toBe('10 May 2026');
+    expect(fixture.nativeElement.querySelector('.month-guest-card')?.textContent).toContain('Raj Patel');
+  });
+
   it('deduplicates list bookings and routes all operational row actions', async () => {
     const { fixture, router, paymentService } = await setup({
       bookings: [
@@ -255,14 +424,22 @@ describe('BookingPlannerPageComponent', () => {
 
     const selected = component.listBookings()[0];
     component.viewBooking(selected);
+    component.viewBookingAudit(selected);
     component.editBooking(selected);
     component.collectPayment(selected);
     component.checkIn(selected);
     component.checkout(selected);
     component.cancelBooking(selected);
     component.markNoShow(selected);
+    component.focusBookingInPlanner(selected);
+
+    const inHouse = booking({ bookingStatus: 'CheckedIn', paymentStatus: 'PartiallyPaid', balanceAmount: 2500 });
+    component.roomMove(inHouse);
+    component.openFolio(inHouse);
+    component.postCharge(inHouse);
 
     expect(router.navigate).toHaveBeenCalledWith(['/admin/front-office/bookings', 'booking-1', 'view']);
+    expect(router.navigate).toHaveBeenCalledWith(['/admin/front-office/bookings', 'booking-1', 'view'], { queryParams: { tab: 'audit' } });
     expect(router.navigate).toHaveBeenCalledWith(['/admin/front-office/bookings', 'booking-1', 'edit']);
     expect(paymentService.summary).toHaveBeenCalledWith('booking-1');
     expect(component.selectedPaymentSummary?.bookingNumber).toBe('BK-2026-000001');
@@ -270,6 +447,14 @@ describe('BookingPlannerPageComponent', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/admin/front-office/bookings', 'booking-1', 'checkout']);
     expect(router.navigate).toHaveBeenCalledWith(['/admin/front-office/bookings', 'booking-1', 'cancel']);
     expect(router.navigate).toHaveBeenCalledWith(['/admin/front-office/no-show-pending'], { queryParams: { bookingId: 'booking-1' } });
+    expect(component.view).toBe('week');
+    expect(component.highlightedBookingId).toBe('booking-1');
+    expect(router.navigate).toHaveBeenCalledWith(['/admin/front-office/room-move'], { queryParams: { bookingId: 'booking-1' } });
+    expect(router.navigate).toHaveBeenCalledWith(['/admin/billing/folios', 'booking-1']);
+    expect(router.navigate).toHaveBeenCalledWith(['/admin/billing/post-charges'], { queryParams: { bookingId: 'booking-1' } });
+    expect(component.canOpenFolio(inHouse)).toBe(true);
+    expect(component.canPostCharge(inHouse)).toBe(true);
+    expect(component.bookingListToneClass(inHouse)).toBe('tone-checked-in');
   });
 
   it('previews drag moves before applying a confirmed workflow', async () => {
@@ -327,7 +512,7 @@ describe('BookingPlannerPageComponent', () => {
     const emptyCellEvent = { preventDefault: vi.fn(), stopPropagation: vi.fn(), clientX: 24, clientY: 48 } as unknown as MouseEvent;
 
     component.startBookingResize({ preventDefault: vi.fn(), stopPropagation: vi.fn(), clientX: 0 } as unknown as PointerEvent, bookingToResize, 'right');
-    component.updateBookingResize({ clientX: 212 } as PointerEvent);
+    component.updateBookingResize({ clientX: 164 } as PointerEvent);
     component.finishBookingResize();
 
     expect(plannerService.resizePreview).toHaveBeenCalledWith({
@@ -374,6 +559,38 @@ describe('BookingPlannerPageComponent', () => {
         availabilityOptionId: null,
       },
     });
+  });
+
+  it('routes checked-in shorten-stay resize previews to checkout instead of planner apply', async () => {
+    const { fixture, router, plannerService } = await setup();
+    const component = fixture.componentInstance;
+
+    component.workflowDialog = {
+      type: 'resize',
+      title: 'Resize Booking Preview',
+      booking: booking({ bookingStatus: 'CheckedIn', guestName: 'Sham Kanse' }),
+      currentLines: [],
+      newLines: [],
+      impactLines: [],
+      warnings: ['Refund may be due after stay reduction.'],
+      errors: ['Checked-in shorten stay must use early checkout.'],
+      canApply: false,
+      reason: 'Guest requested shorten stay',
+      reasonPlaceholder: 'Example: Guest requested shorter stay',
+      applyLabel: 'Apply Change',
+      payload: {},
+    };
+    fixture.detectChanges();
+
+    const primaryButton = fixture.nativeElement.querySelector('.workflow-actions .primary-btn') as HTMLButtonElement;
+    expect(component.isEarlyCheckoutResizeDialog()).toBe(true);
+    expect(primaryButton.textContent?.trim()).toBe('Open Checkout');
+
+    primaryButton.click();
+
+    expect(plannerService.resize).not.toHaveBeenCalled();
+    expect(component.workflowDialog).toBeNull();
+    expect(router.navigate).toHaveBeenCalledWith(['/admin/front-office/bookings', 'booking-1', 'checkout']);
   });
 
   it('saves direct calendar block, maintenance, and room status actions in the planner', async () => {
@@ -448,6 +665,79 @@ describe('BookingPlannerPageComponent', () => {
     component.goBlockRoom(blockedRoom);
     expect(component.directAction).toBeNull();
     expect(component.errorMessage).toContain('Room already has an active block');
+  });
+
+  it('runs day room rack actions for assign and send cleaning', async () => {
+    const { fixture, housekeepingService, roomApiService } = await setup();
+    const component = fixture.componentInstance;
+    const room = component.response.rooms.find(item => item.roomNumber === '102')!;
+    const event = { preventDefault: vi.fn(), stopPropagation: vi.fn() } as unknown as Event;
+
+    component.selectedDate = '2026-05-11';
+    component.runDayRoomAction(room, event);
+
+    expect(component.quickAction?.type).toBe('reservation');
+    expect(component.quickAction?.room?.roomNumber).toBe('102');
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(event.stopPropagation).toHaveBeenCalled();
+
+    const dirtyRoom = {
+      ...room,
+      housekeepingStatus: 'Dirty',
+      isAvailableForBooking: false,
+      canAssign: false,
+    };
+
+    component.runDayRoomAction(dirtyRoom, event);
+    expect(component.cleaningAction?.room.roomNumber).toBe('102');
+    expect(component.cleaningAction?.targetHousekeepingStatus).toBe('InCleaning');
+
+    component.cleaningAction!.reason = 'Guest checked out; room needs cleaning';
+    component.applyCleaningAction();
+
+    expect(housekeepingService.createTask).toHaveBeenCalledWith({
+      hotelId: 'hotel-1',
+      roomId: 'room-102',
+      taskType: 'ManualCleaning',
+      priority: 'Normal',
+      scheduledDate: '2026-05-11',
+      remarks: 'Guest checked out; room needs cleaning',
+      taskStatus: 'Pending',
+    });
+    expect(housekeepingService.startTask).toHaveBeenCalledWith('task-1', { remarks: 'Guest checked out; room needs cleaning' });
+    expect(roomApiService.updateRoomStatuses).not.toHaveBeenCalled();
+  });
+
+  it('loads booking modification history in the quick drawer', async () => {
+    const { fixture, plannerService } = await setup();
+    const component = fixture.componentInstance;
+
+    component.openBookingDrawer(component.response.bookings[0]);
+    fixture.detectChanges();
+
+    expect(plannerService.modificationHistory).toHaveBeenCalledWith('booking-1', 'hotel-1');
+    expect(component.selectedBookingHistory).toHaveLength(1);
+    expect(component.bookingHistorySummary(component.selectedBookingHistory[0])).toContain('10 May 2026 to 12 May 2026 -> 10 May 2026 to 14 May 2026');
+    expect(fixture.nativeElement.querySelector('.drawer-history-panel')?.textContent).toContain('Guest extended stay');
+  });
+
+  it('shows readable modification history errors instead of object placeholders', async () => {
+    const { fixture, plannerService } = await setup();
+    const component = fixture.componentInstance;
+    plannerService.modificationHistory.mockReturnValue(throwError(() => ({
+      error: {
+        errors: {
+          history: [{ message: 'Unable to load booking modification history.' }],
+        },
+      },
+    })));
+
+    component.openBookingDrawer(component.response.bookings[0]);
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.querySelector('.drawer-history-panel')?.textContent ?? '';
+    expect(text).toContain('Unable to load booking modification history.');
+    expect(text).not.toContain('[object Object]');
   });
 
   it('previews and applies split room stays through the controlled workflow', async () => {
@@ -577,7 +867,11 @@ describe('BookingPlannerPageComponent', () => {
     fixture.detectChanges();
     const bar = fixture.nativeElement.querySelector('.booking-bar') as HTMLElement;
     expect(bar.getAttribute('draggable')).toBe('true');
+    expect(bar.classList.contains('can-resize')).toBe(true);
     expect(fixture.nativeElement.querySelector('.resize-handle.left')?.getAttribute('aria-hidden')).toBe('true');
+    expect(fixture.nativeElement.querySelector('.resize-handle.left')?.getAttribute('title')).toBe('Resize check-in date');
+    expect(fixture.nativeElement.querySelector('.resize-handle.right')?.getAttribute('title')).toBe('Resize checkout date');
+    expect(fixture.nativeElement.querySelectorAll('.booking-bar.can-resize .resize-handle')).toHaveLength(2);
 
     component.openBookingContext({ preventDefault: vi.fn(), stopPropagation: vi.fn(), clientX: 32, clientY: 64 } as unknown as MouseEvent, component.response.bookings[0]);
     fixture.detectChanges();
@@ -614,7 +908,7 @@ describe('BookingPlannerPageComponent', () => {
   });
 });
 
-async function setup(overrides: Partial<BookingPlannerResponse> = {}) {
+async function setup(overrides: Partial<BookingPlannerResponse> = {}, routeParams: Record<string, string> = {}) {
   TestBed.resetTestingModule();
   const router = { navigate: vi.fn() };
   const plannerService = {
@@ -647,6 +941,20 @@ async function setup(overrides: Partial<BookingPlannerResponse> = {}) {
     resizePreview: vi.fn(() => of({ canResize: true, resizeType: 'ExtendStay', oldNights: 2, newNights: 4, oldTotalAmount: 10640, newTotalAmount: 21280, differenceAmount: 10640, inventoryAvailable: true, paymentImpact: 'BalanceIncreased', warnings: [], errors: [], previewToken: 'preview-token' })),
     resize: vi.fn(() => of({ success: true, message: 'Booking dates updated successfully.', data: { bookingId: 'booking-1', bookingNumber: 'BK-2026-000001', newCheckInDate: '2026-05-10', newCheckoutDate: '2026-05-14', newNights: 4, newGrandTotal: 21280, paymentStatus: 'PartiallyPaid', bookingRowVersion: 'row-version-2' } })),
     quickView: vi.fn(() => of({ bookingId: 'booking-1', bookingNumber: 'BK-2026-000001', guestName: 'Raj Patel', bookingStatus: 'Confirmed', paymentStatus: 'Paid', checkInDate: '2026-05-10', checkoutDate: '2026-05-12', balanceAmount: 0, bookingRowVersion: 'row-version-1', allowedActions: ['QuickView'] })),
+    modificationHistory: vi.fn(() => of([
+      {
+        id: 'history-1',
+        hotelId: 'hotel-1',
+        bookingId: 'booking-1',
+        actionType: 'Resize',
+        oldValueJson: '{"checkInDate":"2026-05-10","checkoutDate":"2026-05-12","grandTotalAmount":10640}',
+        newValueJson: '{"checkInDate":"2026-05-10","checkoutDate":"2026-05-14","grandTotalAmount":21280,"paymentStatus":"PartiallyPaid"}',
+        reason: 'Guest extended stay',
+        modifiedBy: 'user-1',
+        modifiedByName: 'Admin AtithiSuite',
+        modifiedOnUtc: '2026-05-28T09:00:00Z',
+      },
+    ])),
     splitPreview: vi.fn(() => of({ canSplit: true, splitDate: '2026-05-11', segments: [], priceImpact: 'NoChange', warnings: [], errors: [], previewToken: 'preview-token' })),
     split: vi.fn(() => of({ success: true, message: 'Room stay split successfully.', segments: [] })),
     mergePreview: vi.fn(() => of({ canMerge: true, mergedFromDate: '2026-05-10', mergedToDate: '2026-05-12', targetRoomNumber: '101', availabilityImpact: 'Available', priceImpact: 'NoChange', warnings: [], errors: [], previewToken: 'preview-token' })),
@@ -712,6 +1020,8 @@ async function setup(overrides: Partial<BookingPlannerResponse> = {}) {
     })),
   };
   const housekeepingService = {
+    createTask: vi.fn(() => of({ success: true, message: 'Housekeeping task created.', data: { id: 'task-1' } })),
+    startTask: vi.fn(() => of({ success: true, message: 'Housekeeping task started.', data: { id: 'task-1' } })),
     createRoomBlock: vi.fn(() => of({ success: true, message: 'Room blocked.', data: {} })),
     createMaintenanceRequest: vi.fn(() => of({ success: true, message: 'Maintenance request created.', data: {} })),
   };
@@ -730,6 +1040,7 @@ async function setup(overrides: Partial<BookingPlannerResponse> = {}) {
     imports: [BookingPlannerPageComponent],
     providers: [
       { provide: Router, useValue: router },
+      { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(routeParams) } } },
       { provide: BookingPlannerService, useValue: plannerService },
       { provide: BookingPaymentService, useValue: paymentService },
       { provide: WalkInBookingService, useValue: walkInService },
@@ -762,8 +1073,9 @@ async function setup(overrides: Partial<BookingPlannerResponse> = {}) {
   fixture.componentInstance.selectedDate = '2026-05-10';
   fixture.detectChanges();
   fixture.detectChanges();
+  const shellFilters = TestBed.inject(ShellTopFilterDrawerService);
   router.navigate.mockClear();
-  return { fixture, router, plannerService, paymentService, walkInService, availabilitySearchService, housekeepingService, roomApiService };
+  return { fixture, router, plannerService, paymentService, walkInService, availabilitySearchService, housekeepingService, roomApiService, shellFilters };
 }
 
 function plannerResponse(overrides: Partial<BookingPlannerResponse> = {}): BookingPlannerResponse {
@@ -811,6 +1123,7 @@ function room(roomNumber: string) {
     roomNumber,
     roomTypeId: 'room-type-1',
     roomTypeName: 'Deluxe',
+    bedTypeCode: 'TWIN',
     buildingId: 10,
     buildingName: 'A Wing',
     floorId: 1,

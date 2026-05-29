@@ -10,6 +10,7 @@ import type {
   BookingOperationsListQuery,
   BookingOperationsPagedResponse,
 } from '../models/booking-operations.model';
+import type { BookingPlannerModificationHistoryItem } from '../models/booking-planner.model';
 
 @Injectable({ providedIn: 'root' })
 export class BookingOperationsService {
@@ -24,6 +25,12 @@ export class BookingOperationsService {
 
   detail(bookingId: string) {
     return this.http.get<BookingOperationsDetail>(`${this.baseUrl}/bookings/${bookingId}`);
+  }
+
+  modificationHistory(bookingId: string, hotelId?: string | null) {
+    return this.http.get<BookingPlannerModificationHistoryItem[]>(`${this.baseUrl}/bookings/${bookingId}/modification-history`, {
+      params: hotelId ? new HttpParams().set('hotelId', hotelId) : undefined,
+    });
   }
 
   updateBasic(bookingId: string, request: BookingBasicEditRequest) {

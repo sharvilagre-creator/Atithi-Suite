@@ -20,6 +20,7 @@ public sealed class BookingPlannerWorkflowApiTests
         Assert.Equal("/api/v1/booking-planner/resize-preview", PostRouteFor(nameof(BookingPlannerController.ResizePreview)));
         Assert.Equal("/api/v1/booking-planner/resize", PostRouteFor(nameof(BookingPlannerController.Resize)));
         Assert.Equal("/api/v1/bookings/{bookingId:guid}/quick-view", GetRouteFor(nameof(BookingPlannerController.QuickView)));
+        Assert.Equal("/api/v1/bookings/{bookingId:guid}/modification-history", GetRouteFor(nameof(BookingPlannerController.ModificationHistory)));
         Assert.Equal("/api/v1/bookings/{bookingId:guid}/room-split-preview", PostRouteFor(nameof(BookingPlannerController.RoomSplitPreview)));
         Assert.Equal("/api/v1/bookings/{bookingId:guid}/room-split", PostRouteFor(nameof(BookingPlannerController.RoomSplit)));
         Assert.Equal("/api/v1/bookings/{bookingId:guid}/room-merge-preview", PostRouteFor(nameof(BookingPlannerController.RoomMergePreview)));
@@ -34,6 +35,7 @@ public sealed class BookingPlannerWorkflowApiTests
         Assert.Contains(ProductionPermissions.PlannerResizeBooking, PermissionPoliciesFor(nameof(BookingPlannerController.ResizePreview)));
         Assert.Contains(ProductionPermissions.PlannerResizeBooking, PermissionPoliciesFor(nameof(BookingPlannerController.Resize)));
         Assert.Contains(ProductionPermissions.PlannerView, PermissionPoliciesFor(nameof(BookingPlannerController.QuickView)));
+        Assert.Contains(ProductionPermissions.PlannerView, PermissionPoliciesFor(nameof(BookingPlannerController.ModificationHistory)));
         Assert.Contains(ProductionPermissions.PlannerSplitRoom, PermissionPoliciesFor(nameof(BookingPlannerController.RoomSplitPreview)));
         Assert.Contains(ProductionPermissions.PlannerSplitRoom, PermissionPoliciesFor(nameof(BookingPlannerController.RoomSplit)));
         Assert.Contains(ProductionPermissions.PlannerMergeRoom, PermissionPoliciesFor(nameof(BookingPlannerController.RoomMergePreview)));
@@ -48,6 +50,7 @@ public sealed class BookingPlannerWorkflowApiTests
         Assert.True(HasHotelAccessRequirement(nameof(BookingPlannerController.ResizePreview)));
         Assert.True(HasHotelAccessRequirement(nameof(BookingPlannerController.Resize)));
         Assert.True(HasHotelAccessRequirement(nameof(BookingPlannerController.QuickView)));
+        Assert.True(HasHotelAccessRequirement(nameof(BookingPlannerController.ModificationHistory)));
         Assert.True(HasHotelAccessRequirement(nameof(BookingPlannerController.RoomSplitPreview)));
         Assert.True(HasHotelAccessRequirement(nameof(BookingPlannerController.RoomSplit)));
         Assert.True(HasHotelAccessRequirement(nameof(BookingPlannerController.RoomMergePreview)));
@@ -62,6 +65,7 @@ public sealed class BookingPlannerWorkflowApiTests
         AssertResponseMetadata(nameof(BookingPlannerController.ResizePreview), typeof(BookingPlannerResizePreviewResponse), 200, 400, 401, 403);
         AssertResponseMetadata(nameof(BookingPlannerController.Resize), typeof(BookingPlannerResizeResponse), 200, 400, 401, 403, 409);
         AssertResponseMetadata(nameof(BookingPlannerController.QuickView), typeof(BookingPlannerQuickViewResponse), 200, 400, 401, 403, 404);
+        AssertResponseMetadata(nameof(BookingPlannerController.ModificationHistory), typeof(IReadOnlyList<BookingPlannerModificationHistoryDto>), 200, 400, 401, 403);
         AssertResponseMetadata(nameof(BookingPlannerController.RoomSplitPreview), typeof(BookingPlannerRoomSplitPreviewResponse), 200, 400, 401, 403);
         AssertResponseMetadata(nameof(BookingPlannerController.RoomSplit), typeof(BookingPlannerRoomSplitResponse), 200, 400, 401, 403, 409);
         AssertResponseMetadata(nameof(BookingPlannerController.RoomMergePreview), typeof(BookingPlannerRoomMergePreviewResponse), 200, 400, 401, 403);
@@ -108,6 +112,8 @@ public sealed class BookingPlannerWorkflowApiTests
         Assert.Contains(nameof(BookingPlannerResizePreviewRequest.HotelId), typeof(BookingPlannerResizePreviewRequest).GetProperties().Select(property => property.Name));
         Assert.Contains(nameof(BookingPlannerRoomSplitPreviewRequest.HotelId), typeof(BookingPlannerRoomSplitPreviewRequest).GetProperties().Select(property => property.Name));
         Assert.Contains(nameof(BookingPlannerRoomMergePreviewRequest.HotelId), typeof(BookingPlannerRoomMergePreviewRequest).GetProperties().Select(property => property.Name));
+        Assert.Contains(nameof(BookingPlannerModificationHistoryDto.OldValueJson), typeof(BookingPlannerModificationHistoryDto).GetProperties().Select(property => property.Name));
+        Assert.Contains(nameof(BookingPlannerModificationHistoryDto.ModifiedByName), typeof(BookingPlannerModificationHistoryDto).GetProperties().Select(property => property.Name));
     }
 
     [Fact]
@@ -142,12 +148,19 @@ public sealed class BookingPlannerWorkflowApiTests
         Assert.Contains("('planner.drag-move','Drag move booking','Planner'", sql);
         Assert.Contains("('planner.resize-booking','Resize booking','Planner'", sql);
         Assert.Contains("('planner.direct-create-booking','Create booking from planner','Planner'", sql);
+        Assert.Contains("('planner.direct-block-room','Block room from planner','Planner'", sql);
+        Assert.Contains("('planner.direct-maintenance','Create maintenance from planner','Planner'", sql);
         Assert.Contains("('planner.split-room','Split room stay','Planner'", sql);
         Assert.Contains("('planner.merge-room','Merge room segments','Planner'", sql);
+        Assert.Contains("('planner.override-conflict','Override planner conflict','Planner'", sql);
+        Assert.Contains("('booking.modify-room-type','Modify room type','Booking'", sql);
         Assert.Contains("('room.assignment.change','Change room assignment'", sql);
         Assert.Contains("('room.move','Move checked-in room'", sql);
         Assert.Contains("('FRONT_DESK','planner.drag-move')", sql);
         Assert.Contains("('GENERAL_MANAGER','planner.resize-booking')", sql);
+        Assert.Contains("('GENERAL_MANAGER','planner.split-room')", sql);
+        Assert.Contains("('GENERAL_MANAGER','planner.merge-room')", sql);
+        Assert.Contains("('MAINTENANCE_SUPERVISOR','planner.direct-maintenance')", sql);
     }
 
     [Fact]
@@ -183,6 +196,7 @@ public sealed class BookingPlannerWorkflowApiTests
         Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_ResizePreview", mutationSql);
         Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_Resize", mutationSql);
         Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_QuickView", mutationSql);
+        Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_ModificationHistory", mutationSql);
         Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_RoomSplitPreview", mutationSql);
         Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_RoomMerge", mutationSql);
         Assert.Contains("BEGIN TRANSACTION", mutationSql);
@@ -273,6 +287,7 @@ public sealed class BookingPlannerWorkflowApiTests
         public Task<BookingPlannerResizePreviewResponse> PreviewResizeAsync(BookingPlannerResizePreviewRequest request, Guid actorId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<BookingPlannerResizeResponse> ResizeAsync(BookingPlannerResizeRequest request, Guid actorId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<BookingPlannerQuickViewResponse?> GetQuickViewAsync(Guid bookingId, Guid actorId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<BookingPlannerModificationHistoryDto>> GetModificationHistoryAsync(Guid bookingId, Guid? hotelId, Guid actorId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<BookingPlannerRoomSplitPreviewResponse> PreviewSplitAsync(Guid bookingId, BookingPlannerRoomSplitPreviewRequest request, Guid actorId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<BookingPlannerRoomSplitResponse> SplitAsync(Guid bookingId, BookingPlannerRoomSplitRequest request, Guid actorId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<BookingPlannerRoomMergePreviewResponse> PreviewMergeAsync(Guid bookingId, BookingPlannerRoomMergePreviewRequest request, Guid actorId, CancellationToken cancellationToken = default) => throw new NotSupportedException();

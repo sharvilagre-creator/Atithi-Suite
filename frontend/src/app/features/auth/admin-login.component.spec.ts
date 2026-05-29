@@ -19,7 +19,7 @@ describe('AdminLoginComponent', () => {
   beforeEach(async () => {
     auth = {
       login: vi.fn(),
-      defaultAuthenticatedUrl: vi.fn(() => '/admin/overview'),
+      defaultAuthenticatedUrl: vi.fn(() => '/admin/dashboard'),
     };
     router = {
       navigateByUrl: vi.fn(),
@@ -64,7 +64,7 @@ describe('AdminLoginComponent', () => {
       email: 'admin@atithisuite.com',
       password: 'Admin@1234',
     });
-    expect(router.navigateByUrl).toHaveBeenCalledWith('/admin/overview');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/admin/dashboard');
   });
 
   it('accepts username-style owner identifiers and trims whitespace before login', () => {
@@ -90,7 +90,7 @@ describe('AdminLoginComponent', () => {
       email: 'owner@AtithiSuite_V1.com',
       password: 'Owner@1234',
     });
-    expect(router.navigateByUrl).toHaveBeenCalledWith('/admin/overview');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/admin/dashboard');
   });
 
   it('shows a validation message when required login fields are missing', () => {

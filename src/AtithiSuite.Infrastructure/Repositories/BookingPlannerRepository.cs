@@ -200,6 +200,17 @@ public sealed class BookingPlannerRepository : IBookingPlannerRepository
         return record;
     }
 
+    public async Task<IReadOnlyList<BookingPlannerModificationHistoryRecord>> GetModificationHistoryAsync(BookingPlannerModificationHistoryCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        var rows = await connection.QueryAsync<BookingPlannerModificationHistoryRecord>(new CommandDefinition(
+            "dbo.sp_BookingPlanner_ModificationHistory",
+            command,
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken));
+        return rows.ToList();
+    }
+
     public async Task<BookingPlannerSplitPreviewRecord> PreviewSplitAsync(BookingPlannerSplitPreviewCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();

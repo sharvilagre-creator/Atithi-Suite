@@ -18,6 +18,7 @@ internal sealed class RecordingBookingPlannerRepository : IBookingPlannerReposit
     public BookingPlannerResizePreviewRecord ResizePreviewRecord { get; set; } = new() { CanResize = true, InventoryAvailable = true };
     public BookingPlannerResizeApplyRecord ResizeRecord { get; set; } = new();
     public BookingPlannerQuickViewRecord? QuickViewRecord { get; set; }
+    public IReadOnlyList<BookingPlannerModificationHistoryRecord> ModificationHistoryRecords { get; set; } = Array.Empty<BookingPlannerModificationHistoryRecord>();
     public BookingPlannerSplitPreviewRecord SplitPreviewRecord { get; set; } = new() { CanSplit = true };
     public BookingPlannerSplitApplyRecord SplitRecord { get; set; } = new() { Success = true };
     public BookingPlannerMergePreviewRecord MergePreviewRecord { get; set; } = new() { CanMerge = true };
@@ -53,6 +54,9 @@ internal sealed class RecordingBookingPlannerRepository : IBookingPlannerReposit
 
     public Task<BookingPlannerQuickViewRecord?> GetQuickViewAsync(Guid bookingId, Guid actorId, CancellationToken cancellationToken = default) =>
         Task.FromResult(QuickViewRecord);
+
+    public Task<IReadOnlyList<BookingPlannerModificationHistoryRecord>> GetModificationHistoryAsync(BookingPlannerModificationHistoryCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ModificationHistoryRecords);
 
     public Task<BookingPlannerSplitPreviewRecord> PreviewSplitAsync(BookingPlannerSplitPreviewCommand command, CancellationToken cancellationToken = default)
     {

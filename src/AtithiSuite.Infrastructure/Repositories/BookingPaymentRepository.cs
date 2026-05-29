@@ -700,10 +700,8 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
         AddInsert(schema.StatusHistoryColumns, columns, values, "Id", "NEWID()");
         AddInsert(schema.StatusHistoryColumns, columns, values, "BookingStatusHistoryId", "NEWID()");
         AddInsert(schema.StatusHistoryColumns, columns, values, "BookingId", "@BookingId");
-        AddInsert(schema.StatusHistoryColumns, columns, values, "OldStatus", "@OldStatus");
-        AddInsert(schema.StatusHistoryColumns, columns, values, "FromStatus", "@OldStatus");
-        AddInsert(schema.StatusHistoryColumns, columns, values, "NewStatus", "@NewStatus");
-        AddInsert(schema.StatusHistoryColumns, columns, values, "ToStatus", "@NewStatus");
+        AddInsert(schema.StatusHistoryColumns, columns, values, "FromStatus", "@FromStatus");
+        AddInsert(schema.StatusHistoryColumns, columns, values, "ToStatus", "@ToStatus");
         AddInsert(schema.StatusHistoryColumns, columns, values, "Reason", "@Reason");
         AddInsert(schema.StatusHistoryColumns, columns, values, "Remarks", "@Remarks");
         AddInsert(schema.StatusHistoryColumns, columns, values, "ChangedBy", "@ActorId");
@@ -711,7 +709,7 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
         AddInsert(schema.StatusHistoryColumns, columns, values, "SourceAction", "'PaymentCollection'");
 
         if (!columns.Contains("BookingId", StringComparer.OrdinalIgnoreCase) ||
-            (!columns.Contains("NewStatus", StringComparer.OrdinalIgnoreCase) && !columns.Contains("ToStatus", StringComparer.OrdinalIgnoreCase)))
+            !columns.Contains("ToStatus", StringComparer.OrdinalIgnoreCase))
         {
             return;
         }
@@ -719,7 +717,7 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
         var sql = $"INSERT INTO dbo.BookingStatusHistories ({string.Join(", ", columns)}) VALUES ({string.Join(", ", values)});";
         await connection.ExecuteAsync(new CommandDefinition(
             sql,
-            new { BookingId = bookingId, OldStatus = oldStatus, NewStatus = newStatus, Reason = reason, Remarks = remarks, ActorId = actorId, Now = now },
+            new { BookingId = bookingId, FromStatus = oldStatus, ToStatus = newStatus, Reason = reason, Remarks = remarks, ActorId = actorId, Now = now },
             transaction,
             cancellationToken: cancellationToken));
     }

@@ -4,6 +4,7 @@ public interface IHousekeepingRepository
 {
     Task<HousekeepingDashboardResult> GetDashboardAsync(HousekeepingDashboardCommand command, CancellationToken cancellationToken = default);
     Task<HousekeepingTaskListResult> GetTasksAsync(HousekeepingTaskListCommand command, CancellationToken cancellationToken = default);
+    Task<HousekeepingStaffWorkloadResult> GetStaffWorkloadAsync(HousekeepingStaffWorkloadCommand command, CancellationToken cancellationToken = default);
     Task<HousekeepingTaskResult?> CreateTaskAsync(CreateHousekeepingTaskCommand command, CancellationToken cancellationToken = default);
     Task<HousekeepingTaskResult?> AssignTaskAsync(AssignHousekeepingTaskCommand command, CancellationToken cancellationToken = default);
     Task<HousekeepingTaskResult?> StartTaskAsync(HousekeepingTaskActionCommand command, CancellationToken cancellationToken = default);
@@ -91,6 +92,37 @@ public sealed class HousekeepingTaskListResult
     public Guid HotelId { get; set; }
     public IReadOnlyList<HousekeepingTaskResult> Items { get; set; } = Array.Empty<HousekeepingTaskResult>();
     public int TotalCount { get; set; }
+}
+
+public sealed class HousekeepingStaffWorkloadCommand
+{
+    public Guid HotelId { get; set; }
+    public DateOnly Date { get; set; }
+}
+
+public sealed class HousekeepingStaffWorkloadResult
+{
+    public Guid HotelId { get; set; }
+    public DateOnly Date { get; set; }
+    public IReadOnlyList<HousekeepingStaffWorkloadItemResult> Items { get; set; } = Array.Empty<HousekeepingStaffWorkloadItemResult>();
+}
+
+public sealed class HousekeepingStaffWorkloadItemResult
+{
+    public Guid StaffUserId { get; set; }
+    public string StaffName { get; set; } = string.Empty;
+    public string? Email { get; set; }
+    public string UserType { get; set; } = "Staff";
+    public string? Department { get; set; }
+    public int ActiveTasks { get; set; }
+    public int RoomCount { get; set; }
+    public int PendingTasks { get; set; }
+    public int AssignedTasks { get; set; }
+    public int InProgressTasks { get; set; }
+    public int InspectionPendingTasks { get; set; }
+    public int FailedInspectionTasks { get; set; }
+    public int UrgentTasks { get; set; }
+    public DateTime? LastAssignedOnUtc { get; set; }
 }
 
 public sealed class CreateHousekeepingTaskCommand

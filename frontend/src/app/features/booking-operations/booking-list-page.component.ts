@@ -209,7 +209,11 @@ type QuickFilter =
               </thead>
               <tbody>
                 @for (booking of response.items; track booking.bookingId) {
-                  <tr (click)="openQuickView(booking)" [class.selected]="quickView?.bookingId === booking.bookingId">
+                  <tr
+                    (click)="openQuickView(booking)"
+                    [class.selected]="quickView?.bookingId === booking.bookingId"
+                    [class.highlight-created]="isHighlightedBooking(booking)"
+                  >
                     <td [attr.data-label]="t('frontOffice.common.bookingNo', 'Booking No')"><button type="button" class="link-btn" (click)="view(booking); $event.stopPropagation()">{{ booking.bookingNumber }}</button></td>
                     <td [attr.data-label]="t('frontOffice.common.guest', 'Guest')">{{ booking.primaryGuestName || '--' }}</td>
                     <td [attr.data-label]="t('frontOffice.common.mobile', 'Mobile')">{{ booking.mobileNumber || '--' }}</td>
@@ -230,6 +234,7 @@ type QuickFilter =
                     <td [attr.data-label]="t('frontOffice.common.created', 'Created')">{{ booking.createdOnUtc | date: 'dd-MMM-yyyy HH:mm' }}</td>
                     <td [attr.data-label]="t('common.actions', 'Actions')" class="actions">
                       <button type="button" class="secondary-btn small" (click)="view(booking); $event.stopPropagation()">{{ t('common.view', 'View') }}</button>
+                      <button type="button" class="secondary-btn small" (click)="audit(booking); $event.stopPropagation()">{{ t('frontOffice.bookingDetail.tab.audit', 'Audit') }}</button>
                       <button type="button" class="secondary-btn small" (click)="edit(booking); $event.stopPropagation()">{{ t('common.edit', 'Edit') }}</button>
                       @if (canCancel(booking)) {
                         <button type="button" class="secondary-btn small" (click)="view(booking); $event.stopPropagation()">{{ t('common.cancel', 'Cancel') }}</button>
@@ -278,6 +283,7 @@ type QuickFilter =
             </dl>
             <div class="drawer-actions">
               <button type="button" class="primary-btn" (click)="view(quickView)">{{ t('frontOffice.bookingList.viewFullBooking', 'View Full Booking') }}</button>
+              <button type="button" class="secondary-btn" (click)="audit(quickView)">{{ t('frontOffice.bookingDetail.viewAuditTrail', 'View Audit Trail') }}</button>
               <button type="button" class="secondary-btn" (click)="edit(quickView)">{{ t('frontOffice.bookingList.editBooking', 'Edit Booking') }}</button>
               <button type="button" class="secondary-btn" disabled>{{ t('frontOffice.bookingList.printVoucher', 'Print Voucher') }}</button>
               <button type="button" class="secondary-btn" disabled>{{ t('frontOffice.bookingList.sendConfirmation', 'Send Confirmation') }}</button>
@@ -327,6 +333,17 @@ type QuickFilter =
     th button, .link-btn { border: 0; background: transparent; color: var(--atithi-list-table-header-text-color, #0b3d63); font-weight: 800; cursor: pointer; padding: 0; }
     tbody tr { cursor: pointer; }
     tbody tr:hover, tbody tr.selected { background: var(--atithi-list-table-row-hover-background-color, #edf7fc); }
+    tbody tr.highlight-created {
+      background: #fff7d6;
+      box-shadow: inset 4px 0 0 #f59e0b, 0 0 0 2px rgba(245, 158, 11, 0.24);
+      animation: bookingListHighlightPulse 1.4s ease-in-out 2;
+    }
+    tbody tr.highlight-created td:first-child .link-btn {
+      color: #92400e;
+      font-weight: 950;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
     .badge { display: inline-flex; border: 1px solid #cbd5e1; background: #eef2f7; padding: 4px 7px; font-size: 12px; font-weight: 800; white-space: nowrap; }
     .badge.booking { border-color: #bfdbfe; background: #eff6ff; color: #1e3a8a; }
     .badge.payment { border-color: #bbf7d0; background: #f0fdf4; color: #166534; }
@@ -345,6 +362,10 @@ type QuickFilter =
     dt { color: #64748b; font-weight: 800; }
     dd { margin: 0; color: #0f172a; font-weight: 700; }
     .drawer-actions { align-items: stretch; flex-direction: column; }
+    @keyframes bookingListHighlightPulse {
+      0%, 100% { box-shadow: inset 4px 0 0 #f59e0b, 0 0 0 2px rgba(245, 158, 11, 0.2); }
+      50% { box-shadow: inset 4px 0 0 #f59e0b, 0 0 0 6px rgba(245, 158, 11, 0.28); }
+    }
     @keyframes spin { to { transform: rotate(360deg); } }
     @media (max-width: 1100px) { .filters { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (max-width: 820px) {
@@ -423,10 +444,22 @@ export class BookingListPageComponent implements OnInit {
   loadingLookups = false;
   loadingRoomTypes = false;
   errorMessage = '';
+  highlightedBookingId = '';
 
   ngOnInit() {
     const params = this.route.snapshot.queryParamMap;
     this.hotelId = params.get('hotelId') || '';
+    this.highlightedBookingId = params.get('highlightBookingId') || '';
+    const highlightBookingNumber = params.get('highlightBookingNumber') || params.get('search');
+    const highlightCheckInDate = params.get('checkInDate');
+    if (highlightBookingNumber) {
+      this.filters.search = highlightBookingNumber;
+    }
+    if (highlightCheckInDate) {
+      this.filters.dateType = 'CheckIn';
+      this.filters.fromDate = highlightCheckInDate;
+      this.filters.toDate = highlightCheckInDate;
+    }
     if (this.router.url.includes('/front-office/cancelled-bookings')) {
       this.filters.dateType = 'Cancelled';
       this.filters.bookingStatus = 'Cancelled';
@@ -454,6 +487,10 @@ export class BookingListPageComponent implements OnInit {
         this.response = response;
         this.filters.pageNumber = response.pageNumber;
         this.filters.pageSize = response.pageSize;
+        const highlighted = response.items.find(booking => this.isHighlightedBooking(booking));
+        if (highlighted) {
+          this.quickView = highlighted;
+        }
         this.loading = false;
       },
       error: error => {
@@ -542,8 +579,16 @@ export class BookingListPageComponent implements OnInit {
     this.quickView = booking;
   }
 
+  isHighlightedBooking(booking: BookingOperationsListRow) {
+    return !!this.highlightedBookingId && booking.bookingId === this.highlightedBookingId;
+  }
+
   view(booking: BookingOperationsListRow) {
     this.router.navigate(['/admin/front-office/bookings', booking.bookingId, 'view']);
+  }
+
+  audit(booking: BookingOperationsListRow) {
+    this.router.navigate(['/admin/front-office/bookings', booking.bookingId, 'view'], { queryParams: { tab: 'audit' } });
   }
 
   edit(booking: BookingOperationsListRow) {

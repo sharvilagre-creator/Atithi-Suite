@@ -44,6 +44,18 @@ describe('RoomListComponent', () => {
     expect(component.buildingFilter()).toBe(30);
     expect(component.floorFilter()).toBe(0);
   });
+
+  it('refreshes only the affected hotel details after saving a room', () => {
+    component.openDialog(component.rows()[0]);
+
+    component.saveRoom();
+
+    expect(api['updateRoom'].calls.length).toBe(1);
+    expect(api['listBedTypes'].calls.length).toBe(1);
+    expect(api['listRoomViewTypes'].calls.length).toBe(1);
+    expect(api['listRooms'].calls.length).toBe(2);
+    expect(api['listRooms'].calls[1][0]).toBe('hotel-1');
+  });
 });
 
 const hotel = {

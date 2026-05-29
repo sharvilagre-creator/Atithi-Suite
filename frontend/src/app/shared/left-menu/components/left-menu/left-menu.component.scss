@@ -1,7 +1,7 @@
 :host {
-  --left-menu-rail-size: 70px;
-  --left-menu-toggle-size: 50px;
-  --left-menu-topbar-height: 46px;
+  --left-menu-rail-size: 60px;
+  --left-menu-toggle-size: 60px;
+  --left-menu-topbar-height: 40px;
   --left-menu-border-color: var(--atithi-sidebar-border-color, var(--app-border-color, #d7dde4));
   --left-menu-hover-bg: var(--atithi-sidebar-hover-background-color, color-mix(in srgb, var(--app-primary-color, #1f85bc) 12%, var(--app-surface-color, #fff)));
   --left-menu-active-bg: var(--atithi-sidebar-active-background-color, color-mix(in srgb, var(--app-primary-color, #1f85bc) 18%, var(--app-surface-color, #fff)));
@@ -10,19 +10,23 @@
   width: 100%;
   height: 100%;
   color: var(--atithi-sidebar-text-color, var(--app-sidebar-text, #1f2933));
-  font-family: var(--atithi-body-font-family, Raleway, Arial, sans-serif);
+  font-family: Arial, Helvetica, sans-serif;
   letter-spacing: 0;
+  overflow: visible;
 }
 
 .left-menu {
   display: grid;
   grid-template-rows: var(--left-menu-topbar-height) minmax(0, 1fr);
-  width: 100%;
+  width: var(--left-menu-rail-size);
   height: 100%;
-  border-inline-end: 1px solid var(--left-menu-border-color);
-  background: var(--atithi-sidebar-background-color, var(--app-sidebar-bg, #fff));
-  box-shadow: 2px 0 10px color-mix(in srgb, var(--atithi-panel-shadow-color, #062c55) 8%, transparent);
-  overflow: hidden;
+  border-inline-end: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+  transition:
+    width 0.4s ease,
+    height 0.4s ease;
 }
 
 .left-menu-topbar {
@@ -30,15 +34,18 @@
   grid-template-columns: var(--left-menu-toggle-size) minmax(0, 1fr) 42px;
   align-items: center;
   min-width: 0;
-  border-block-end: 2px solid var(--atithi-header-border-color, var(--app-secondary-color, var(--atithi-gold-dark, #d9a441)));
-  background: linear-gradient(180deg, var(--atithi-header-background-start-color, var(--app-header-bg, #062c55)), var(--atithi-header-background-end-color, var(--app-header-bg, #062c55)));
+  width: var(--left-menu-rail-size);
+  overflow: hidden;
+  border-block-end: 0;
+  background: rgb(1, 82, 122);
   color: var(--atithi-header-action-text-color, var(--app-header-text, #fff));
 }
 
 .left-menu-toggle,
 .left-menu-theme {
-  display: inline-grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: var(--left-menu-toggle-size);
   min-height: var(--left-menu-topbar-height);
   border: 0;
@@ -47,23 +54,22 @@
 }
 
 .left-menu-toggle {
+  flex-direction: column;
   gap: 4px;
-  border-inline-end: 1px solid rgba(255, 255, 255, 0.24);
-  box-shadow: inset -1px 0 rgba(0, 0, 0, 0.16);
   cursor: pointer;
 }
 
 .left-menu-toggle span {
   display: block;
   width: 22px;
-  height: 2px;
-  border-radius: 2px;
+  height: 3px;
+  border-radius: 3px;
   background: currentColor;
 }
 
 .left-menu-toggle:hover,
 .left-menu-toggle:focus-visible {
-  background: var(--atithi-header-action-hover-background-color, rgba(255, 255, 255, 0.14));
+  background: rgb(40, 124, 172);
 }
 
 .left-menu-toggle:focus-visible,
@@ -109,8 +115,9 @@
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  scrollbar-gutter: stable;
   background: var(--atithi-sidebar-background-color, var(--app-sidebar-bg, #fff));
+  border-inline-end: 1px solid var(--atithi-sidebar-border-color, #dbe5ec);
+  box-shadow: 2px 0 8px rgba(6, 44, 85, 0.09);
 }
 
 .left-menu-navigation {
@@ -121,13 +128,26 @@
   grid-template-rows: var(--left-menu-topbar-height) minmax(0, 1fr);
 }
 
+.left-menu.is-expanded {
+  width: 265px;
+}
+
 .left-menu.is-collapsed .left-menu-topbar {
   grid-template-columns: 1fr;
+}
+
+.left-menu-brand,
+.left-menu-theme {
+  display: none;
 }
 
 .left-menu.is-collapsed .left-menu-toggle {
   width: 100%;
   border-inline-end: 0;
+}
+
+.left-menu.is-action-disabled .left-menu-panel {
+  display: none;
 }
 
 .left-menu-backdrop {
@@ -146,7 +166,7 @@
 
 @media (min-width: 1440px) {
   :host {
-    --left-menu-rail-size: 72px;
+    --left-menu-rail-size: 60px;
   }
 
   .left-menu-topbar {
@@ -160,21 +180,24 @@
 
 @media (max-width: 1023px) {
   :host {
-    --left-menu-topbar-height: 48px;
+    --left-menu-topbar-height: 40px;
     height: auto;
   }
 
   .left-menu {
     grid-template-rows: var(--left-menu-topbar-height);
+    width: 100%;
     height: auto;
-    border-block-end: 1px solid var(--left-menu-border-color);
+    border-block-end: 0;
     border-inline-end: 0;
-    box-shadow: 0 2px 8px color-mix(in srgb, var(--atithi-panel-shadow-color, #062c55) 10%, transparent);
+    background: transparent;
+    box-shadow: none;
   }
 
   .left-menu-topbar {
-    grid-template-columns: var(--left-menu-toggle-size) minmax(0, 1fr) 44px;
+    grid-template-columns: var(--left-menu-toggle-size) minmax(0, 1fr) 40px;
     min-height: var(--left-menu-topbar-height);
+    width: var(--left-menu-rail-size);
   }
 
   .left-menu-brand strong {
@@ -191,7 +214,7 @@
     inset-inline-start: 0;
     z-index: 1001;
     grid-template-rows: var(--left-menu-topbar-height) minmax(0, 1fr);
-    width: min(420px, 86vw);
+    width: min(320px, calc(100vw - 24px));
     height: 100dvh;
     border-inline-end: 1px solid var(--left-menu-border-color);
     border-block-end: 0;
@@ -213,7 +236,7 @@
 
 @media (max-width: 767px) {
   .left-menu.is-open {
-    width: 100vw;
+    width: min(265px, calc(100vw - 20px));
   }
 
   .left-menu-brand {

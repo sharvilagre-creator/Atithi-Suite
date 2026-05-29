@@ -6,6 +6,7 @@ import type {
   BookingPlannerMovePreviewResponse,
   BookingPlannerMoveRequest,
   BookingPlannerMoveResponse,
+  BookingPlannerModificationHistoryItem,
   BookingPlannerMonthSummaryResponse,
   BookingPlannerQuery,
   BookingPlannerQuickViewResponse,
@@ -65,6 +66,12 @@ export class BookingPlannerService {
 
   quickView(bookingId: string, hotelId?: string | null) {
     return this.http.get<BookingPlannerQuickViewResponse>(`${this.baseUrl}/bookings/${bookingId}/quick-view`, {
+      params: hotelId ? new HttpParams().set('hotelId', hotelId) : undefined,
+    });
+  }
+
+  modificationHistory(bookingId: string, hotelId?: string | null) {
+    return this.http.get<BookingPlannerModificationHistoryItem[]>(`${this.baseUrl}/bookings/${bookingId}/modification-history`, {
       params: hotelId ? new HttpParams().set('hotelId', hotelId) : undefined,
     });
   }
