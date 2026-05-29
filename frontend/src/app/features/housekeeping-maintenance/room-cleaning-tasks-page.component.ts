@@ -19,6 +19,8 @@ import { TranslationService } from '../../core/services/translation.service';
 import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
+type ReCleaningAssignmentMode = 'same' | 'other' | 'unassigned';
+
 @Component({
   selector: 'app-room-cleaning-tasks-page',
   standalone: true,
@@ -123,10 +125,12 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
             <h2>{{ 'housekeeping.tasks.workQueue' | t }}</h2>
             <span>{{ selectedFilterLabel }}</span>
           </section>
-          <section class="hm-board-links">
-            <a [routerLink]="['/admin/housekeeping-maintenance/dashboard']" [queryParams]="{ hotelId: hotelId }">{{ 'housekeeping.dashboard.shortTitle' | t }}</a>
-            <a [routerLink]="['/admin/housekeeping-maintenance/room-status-board']" [queryParams]="{ hotelId: hotelId }">{{ 'housekeeping.board.shortTitle' | t }}</a>
-          </section>
+          @if (canViewHousekeepingSupervisorScreens) {
+            <section class="hm-board-links">
+              <a [routerLink]="['/admin/housekeeping-maintenance/dashboard']" [queryParams]="{ hotelId: hotelId }">{{ 'housekeeping.dashboard.shortTitle' | t }}</a>
+              <a [routerLink]="['/admin/housekeeping-maintenance/room-status-board']" [queryParams]="{ hotelId: hotelId }">{{ 'housekeeping.board.shortTitle' | t }}</a>
+            </section>
+          }
         </header>
 
         <section class="hm-table-wrap">
@@ -136,6 +140,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
                 <th>{{ 'housekeeping.taskNumber' | t }}</th>
                 <th>{{ 'housekeeping.room' | t }}</th>
                 <th>{{ 'housekeeping.type' | t }}</th>
+                <th>{{ t('housekeeping.followUp', 'Follow-up') }}</th>
                 <th>{{ 'housekeeping.priority' | t }}</th>
                 <th>{{ 'housekeeping.assignedTo' | t }}</th>
                 <th>{{ 'common.status' | t }}</th>
@@ -150,16 +155,51 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
                 <tr>
                   <td><strong class="hm-task-number">{{ task.taskNumber }}</strong></td>
                   <td><strong>{{ task.roomNumber }}</strong><span>{{ task.roomTypeName }}</span></td>
-                  <td>{{ taskTypeLabel(task.taskType) }}</td>
+                  <td>
+                    <section class="hm-task-type-cell">
+                      <strong>{{ taskTypeLabel(task.taskType) }}</strong>
+                      @if (isReCleaningTask(task)) {
+                        <span class="hm-task-type-badge">{{ t('housekeeping.followUpTask', 'Follow-up task') }}</span>
+                      }
+                    </section>
+                  </td>
+                  <td>
+                    @if (taskTraceTitle(task)) {
+                      <section class="hm-task-trace" [ngClass]="taskTraceClass(task)">
+                        <strong>{{ taskTraceTitle(task) }}</strong>
+                        <span>{{ taskTraceDetail(task) }}</span>
+                        @if (task.failureReason) {
+                          <small>{{ truncateText(task.failureReason, 92) }}</small>
+                        }
+                      </section>
+                    } @else {
+                      <span class="hm-muted">--</span>
+                    }
+                  </td>
                   <td><span class="hm-priority" [ngClass]="priorityClass(task.priority)">{{ priorityLabel(task.priority) }}</span></td>
-                  <td>{{ task.assignedStaffName || '--' }}</td>
+                  <td>
+                    <section class="hm-assignee-cell">
+                      <strong>{{ task.assignedStaffName || t('housekeeping.unassigned', 'Unassigned') }}</strong>
+                      @if (isReCleaningTask(task)) {
+                        <span>{{ task.assignedStaffName ? t('housekeeping.followUpAssignee', 'Follow-up assignee') : t('housekeeping.awaitingAssignment', 'Awaiting assignment') }}</span>
+                      }
+                    </section>
+                  </td>
                   <td><span class="hm-pill" [ngClass]="statusClass(task.taskStatus)">{{ statusLabel(task.taskStatus) }}</span></td>
                   <td>{{ task.scheduledDate || '--' }}</td>
                   <td>{{ task.startedOnUtc | date: 'short' }}</td>
                   <td>{{ task.completedOnUtc | date: 'short' }}</td>
                   <td class="hm-actions">
                     @if (canAssignTasks) {
-                      <button class="hm-action hm-action-assign" type="button" (click)="assign(task)" [disabled]="task.taskStatus === 'Cancelled'">{{ 'housekeeping.assign' | t }}</button>
+                      <button
+                        class="hm-action"
+                        [ngClass]="assignmentActionClass(task)"
+                        type="button"
+                        (click)="assign(task)"
+                        [disabled]="!canChangeAssignment(task)"
+                      >
+                        {{ assignmentActionLabel(task) }}
+                      </button>
                     }
                     <button class="hm-action hm-action-start" type="button" (click)="start(task)" [disabled]="!task.actions.canStartCleaning">{{ 'common.start' | t }}</button>
                     <button class="hm-action hm-action-complete" type="button" (click)="complete(task)" [disabled]="!task.actions.canMarkClean">{{ 'common.complete' | t }}</button>
@@ -170,12 +210,12 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
                       <button class="hm-action hm-action-fail" type="button" (click)="fail(task)" [disabled]="!task.actions.canFailInspection">{{ 'housekeeping.fail' | t }}</button>
                     }
                     @if (canCancelTasks) {
-                      <button class="hm-action hm-action-cancel" type="button" (click)="cancel(task)" [disabled]="task.taskStatus === 'Cancelled'">{{ 'common.cancel' | t }}</button>
+                      <button class="hm-action hm-action-cancel" type="button" (click)="cancel(task)" [disabled]="!canCancelTask(task)">{{ 'common.cancel' | t }}</button>
                     }
                   </td>
                 </tr>
               } @empty {
-                <tr><td colspan="10" class="hm-empty">{{ loading ? ('housekeeping.loadingTasks' | t) : ('housekeeping.noCleaningTasksFound' | t) }}</td></tr>
+                <tr><td colspan="11" class="hm-empty">{{ loading ? ('housekeeping.loadingTasks' | t) : ('housekeeping.noCleaningTasksFound' | t) }}</td></tr>
               }
             </tbody>
           </table>
@@ -185,41 +225,70 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
           @for (task of pagedRows; track task.id) {
             <article class="hm-task-card">
               <header>
-                <section>
+                <section class="hm-task-card-title">
                   <strong>{{ task.roomNumber }}</strong>
-                  <span>{{ task.taskNumber }}</span>
+                  <span>{{ task.roomTypeName }}</span>
                 </section>
                 <span class="hm-pill" [ngClass]="statusClass(task.taskStatus)">{{ statusLabel(task.taskStatus) }}</span>
               </header>
               <section class="hm-card-status">
-                <span>{{ taskTypeLabel(task.taskType) }}</span>
+                <span class="hm-card-type">{{ taskTypeLabel(task.taskType) }}</span>
                 <span class="hm-priority" [ngClass]="priorityClass(task.priority)">{{ priorityLabel(task.priority) }}</span>
-                <span>{{ task.assignedStaffName || ('housekeeping.unassigned' | t) }}</span>
+                <span class="hm-card-assignee">{{ task.assignedStaffName || ('housekeeping.unassigned' | t) }}</span>
               </section>
+              @if (taskTraceTitle(task)) {
+                <section class="hm-task-trace" [ngClass]="taskTraceClass(task)">
+                  <strong>{{ taskTraceTitle(task) }}</strong>
+                  <span>{{ taskTraceDetail(task) }}</span>
+                  @if (task.failureReason) {
+                    <small>{{ truncateText(task.failureReason, 120) }}</small>
+                  }
+                </section>
+              }
               <section class="hm-card-detail">
-                <span>{{ 'master.roomType' | t }}</span>
-                <strong>{{ task.roomTypeName }}</strong>
-                <span>{{ 'housekeeping.scheduled' | t }}</span>
-                <strong>{{ task.scheduledDate || '--' }}</strong>
-                <span>{{ 'housekeeping.started' | t }}</span>
-                <strong>{{ task.startedOnUtc ? (task.startedOnUtc | date: 'short') : '--' }}</strong>
+                <section>
+                  <span>{{ 'housekeeping.taskNumber' | t }}</span>
+                  <strong class="hm-card-task-number">{{ task.taskNumber }}</strong>
+                </section>
+                <section>
+                  <span>{{ 'housekeeping.scheduled' | t }}</span>
+                  <strong>{{ task.scheduledDate || '--' }}</strong>
+                </section>
+                <section>
+                  <span>{{ 'housekeeping.started' | t }}</span>
+                  <strong>{{ task.startedOnUtc ? (task.startedOnUtc | date: 'short') : '--' }}</strong>
+                </section>
+                <section>
+                  <span>{{ 'housekeeping.completed' | t }}</span>
+                  <strong>{{ task.completedOnUtc ? (task.completedOnUtc | date: 'short') : '--' }}</strong>
+                </section>
               </section>
-              <footer class="hm-actions">
-                @if (canAssignTasks) {
-                  <button class="hm-action hm-action-assign" type="button" (click)="assign(task)" [disabled]="task.taskStatus === 'Cancelled'">{{ 'housekeeping.assign' | t }}</button>
-                }
-                <button class="hm-action hm-action-start" type="button" (click)="start(task)" [disabled]="!task.actions.canStartCleaning">{{ 'common.start' | t }}</button>
-                <button class="hm-action hm-action-complete" type="button" (click)="complete(task)" [disabled]="!task.actions.canMarkClean">{{ 'common.complete' | t }}</button>
-                @if (canInspectTasks) {
-                  <button class="hm-action hm-action-inspect" type="button" (click)="inspect(task)" [disabled]="!task.actions.canInspect">{{ 'housekeeping.inspect' | t }}</button>
-                }
-                @if (canFailInspectionTasks) {
-                  <button class="hm-action hm-action-fail" type="button" (click)="fail(task)" [disabled]="!task.actions.canFailInspection">{{ 'housekeeping.fail' | t }}</button>
-                }
-                @if (canCancelTasks) {
-                  <button class="hm-action hm-action-cancel" type="button" (click)="cancel(task)" [disabled]="task.taskStatus === 'Cancelled'">{{ 'common.cancel' | t }}</button>
-                }
-              </footer>
+              @if (hasCardActions(task)) {
+                <footer class="hm-actions hm-card-actions">
+                  @if (canAssignTasks) {
+                    <button
+                      class="hm-action"
+                      [ngClass]="assignmentActionClass(task)"
+                      type="button"
+                      (click)="assign(task)"
+                      [disabled]="!canChangeAssignment(task)"
+                    >
+                      {{ assignmentActionLabel(task) }}
+                    </button>
+                  }
+                  <button class="hm-action hm-action-start" type="button" (click)="start(task)" [disabled]="!task.actions.canStartCleaning">{{ 'common.start' | t }}</button>
+                  <button class="hm-action hm-action-complete" type="button" (click)="complete(task)" [disabled]="!task.actions.canMarkClean">{{ 'common.complete' | t }}</button>
+                  @if (canInspectTasks) {
+                    <button class="hm-action hm-action-inspect" type="button" (click)="inspect(task)" [disabled]="!task.actions.canInspect">{{ 'housekeeping.inspect' | t }}</button>
+                  }
+                  @if (canFailInspectionTasks) {
+                    <button class="hm-action hm-action-fail" type="button" (click)="fail(task)" [disabled]="!task.actions.canFailInspection">{{ 'housekeeping.fail' | t }}</button>
+                  }
+                  @if (canCancelTasks) {
+                    <button class="hm-action hm-action-cancel" type="button" (click)="cancel(task)" [disabled]="!canCancelTask(task)">{{ 'common.cancel' | t }}</button>
+                  }
+                </footer>
+              }
             </article>
           } @empty {
             <section class="hm-empty">{{ loading ? ('housekeeping.loadingTasks' | t) : ('housekeeping.noCleaningTasksFound' | t) }}</section>
@@ -358,6 +427,190 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
           </article>
         </section>
       }
+
+      @if (failDialogTask) {
+        <section class="hm-dialog-backdrop" (click)="closeFailDialog()">
+          <article
+            class="hm-dialog hm-fail-dialog"
+            role="dialog"
+            aria-modal="true"
+            [attr.aria-label]="t('housekeeping.failInspection', 'Fail Inspection')"
+            (click)="$event.stopPropagation()"
+          >
+            <header>
+              <section>
+                <span>{{ t('housekeeping.tasks.inspectionDialogEyebrow', 'Supervisor Review') }}</span>
+                <h2>{{ t('housekeeping.failInspection', 'Fail Inspection') }}</h2>
+                <p>{{ failDialogTask.taskNumber }} | {{ failDialogTask.roomNumber }} - {{ failDialogTask.roomTypeName }}</p>
+              </section>
+              <button class="hm-dialog-close" type="button" (click)="closeFailDialog()" [disabled]="failSaving" aria-label="Close">x</button>
+            </header>
+
+            <section class="hm-fail-context">
+              <span><b>{{ t('housekeeping.room', 'Room') }}</b>{{ failDialogTask.roomNumber }}</span>
+              <span><b>{{ t('common.status', 'Status') }}</b>{{ statusLabel(failDialogTask.taskStatus) }}</span>
+              <span><b>{{ t('housekeeping.assignedTo', 'Assigned To') }}</b>{{ failDialogTask.assignedStaffName || t('housekeeping.unassigned', 'Unassigned') }}</span>
+            </section>
+
+            @if (failError) {
+              <section class="hm-alert hm-dialog-alert">{{ failError }}</section>
+            }
+
+            <section class="hm-fail-review-grid">
+              <label class="hm-field hm-fail-reason">
+                <span>{{ t('housekeeping.failureReason', 'Failure Reason') }} <b>*</b></span>
+                <textarea
+                  [(ngModel)]="failReason"
+                  [disabled]="failSaving"
+                  rows="4"
+                  maxlength="500"
+                  autofocus
+                  [placeholder]="t('housekeeping.failureReasonPlaceholder', 'Example: Bathroom floor not cleaned, linen missing, amenities not replenished...')"
+                ></textarea>
+                <small>{{ failReason.trim().length }} / 500</small>
+              </label>
+
+              <section class="hm-fail-impact">
+                <strong>{{ t('housekeeping.failImpactTitle', 'After failing this inspection') }}</strong>
+                <span>{{ t('housekeeping.failImpactDirty', 'Room housekeeping status will return to Dirty.') }}</span>
+                <span>{{ t('housekeeping.failImpactAssignable', 'The room will stay unavailable until it is cleaned and inspected again.') }}</span>
+              </section>
+            </section>
+
+            <label class="hm-dialog-check">
+              <input type="checkbox" [(ngModel)]="failCreateReCleaningTask" [disabled]="failSaving" />
+              <span>
+                <strong>{{ t('housekeeping.createReCleaningTask', 'Create re-cleaning task') }}</strong>
+                <small>{{ t('housekeeping.createReCleaningTaskHint', 'Recommended when the room needs another cleaning cycle before assignment.') }}</small>
+              </span>
+            </label>
+
+            @if (failCreateReCleaningTask) {
+              <section class="hm-recleaning-panel">
+                <header>
+                  <section>
+                    <strong>{{ t('housekeeping.assignReCleaningTo', 'Assign re-cleaning to') }}</strong>
+                    <span>{{ t('housekeeping.assignReCleaningHint', 'Choose who should receive the follow-up cleaning task.') }}</span>
+                  </section>
+                  @if (staffWorkloadLoading) {
+                    <span>{{ t('common.loading', 'Loading...') }}</span>
+                  }
+                </header>
+
+                <section class="hm-recleaning-options" role="group" [attr.aria-label]="t('housekeeping.assignReCleaningTo', 'Assign re-cleaning to')">
+                  <button
+                    type="button"
+                    class="hm-recleaning-option"
+                    [class.active]="failAssignmentMode === 'same'"
+                    (click)="setFailAssignmentMode('same')"
+                    [disabled]="failSaving || !failDialogTask.assignedTo"
+                  >
+                    <span class="hm-option-check"></span>
+                    <strong>{{ t('housekeeping.sameStaff', 'Same staff') }}</strong>
+                    <span>{{ failDialogTask.assignedStaffName || t('housekeeping.noAssignedStaff', 'No assigned staff') }}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="hm-recleaning-option"
+                    [class.active]="failAssignmentMode === 'other'"
+                    (click)="setFailAssignmentMode('other')"
+                    [disabled]="failSaving || staffWorkloadLoading || failOtherStaffOptions.length === 0"
+                  >
+                    <span class="hm-option-check"></span>
+                    <strong>{{ t('housekeeping.chooseAnotherStaff', 'Choose another staff') }}</strong>
+                    <span>{{ failOtherStaffOptions.length ? t('housekeeping.compareWorkload', 'Compare workload') : t('housekeeping.noOtherStaff', 'No other staff available') }}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="hm-recleaning-option"
+                    [class.active]="failAssignmentMode === 'unassigned'"
+                    (click)="setFailAssignmentMode('unassigned')"
+                    [disabled]="failSaving"
+                  >
+                    <span class="hm-option-check"></span>
+                    <strong>{{ t('housekeeping.leaveUnassigned', 'Leave unassigned') }}</strong>
+                    <span>{{ t('housekeeping.supervisorAssignLater', 'Supervisor assigns later') }}</span>
+                  </button>
+                </section>
+
+                @if (failAssignmentMode === 'same' && failDialogTask.assignedTo) {
+                  <section class="hm-assignment-result">
+                    <section>
+                      <strong>{{ failDialogTask.assignedStaffName || failDialogTask.assignedTo }}</strong>
+                      <span>{{ t('housekeeping.sameStaffHint', 'The new re-cleaning task will go back to this staff member.') }}</span>
+                    </section>
+                    <span class="hm-load-badge" [ngClass]="workloadTone(failDialogTask.assignedTo)">
+                      {{ workloadFor(failDialogTask.assignedTo).activeTasks }} {{ t('housekeeping.activeShort', 'active') }}
+                    </span>
+                  </section>
+                }
+
+                @if (failAssignmentMode === 'other') {
+                  @if (failOtherStaffOptions.length) {
+                    <section class="hm-recleaning-staff-grid">
+                      <label class="hm-field">
+                        <span>{{ t('housekeeping.staffUser', 'Staff User') }} <b>*</b></span>
+                        <select [(ngModel)]="failSelectedUserId" [disabled]="staffWorkloadLoading || failSaving">
+                          <option value="">{{ staffWorkloadLoading ? t('common.loading', 'Loading...') : t('housekeeping.selectStaff', 'Select staff') }}</option>
+                          @for (user of failOtherStaffOptions; track user.staffUserId) {
+                            <option [value]="user.staffUserId">{{ staffUserOptionLabel(user) }}</option>
+                          }
+                        </select>
+                      </label>
+
+                      @if (selectedFailStaff) {
+                        <p class="hm-workload-note hm-fail-selected-note" [ngClass]="workloadTone(failSelectedUserId)">{{ selectedFailWorkloadHint }}</p>
+                      }
+                    </section>
+                    <section class="hm-workload-list hm-fail-workload-list">
+                      @for (user of failOtherStaffOptions; track user.staffUserId) {
+                        <button
+                          type="button"
+                          class="hm-workload-row"
+                          [class.active]="failSelectedUserId === user.staffUserId"
+                          (click)="selectFailStaff(user.staffUserId)"
+                          [disabled]="failSaving"
+                        >
+                          <span>
+                            <strong>{{ staffDisplayName(user) }}</strong>
+                            <small>{{ staffMeta(user) }}</small>
+                          </span>
+                          <span class="hm-workload-row-count">
+                            <b [ngClass]="workloadTone(user.staffUserId)">{{ workloadFor(user.staffUserId).activeTasks }}</b>
+                            <small>{{ workloadFor(user.staffUserId).roomCount }} {{ t('housekeeping.bucket.roomsLower', 'rooms') }}</small>
+                          </span>
+                        </button>
+                      }
+                    </section>
+                  } @else {
+                    <section class="hm-dialog-inline-alert">
+                      {{ t('housekeeping.noOtherStaffHint', 'No other housekeeping staff is available for this hotel. Use Same staff or Leave unassigned.') }}
+                    </section>
+                  }
+                }
+
+                @if (failAssignmentMode === 'unassigned') {
+                  <section class="hm-assignment-result muted">
+                    <section>
+                      <strong>{{ t('housekeeping.pendingSupervisorQueue', 'Pending supervisor queue') }}</strong>
+                      <span>{{ t('housekeeping.pendingSupervisorQueueHint', 'The re-cleaning task will be created without an assignee.') }}</span>
+                    </section>
+                  </section>
+                }
+              </section>
+            }
+
+            <footer class="hm-dialog-actions">
+              <button class="hm-action hm-action-cancel" type="button" (click)="closeFailDialog()" [disabled]="failSaving">
+                {{ 'common.cancel' | t }}
+              </button>
+              <button class="hm-action hm-action-fail" type="button" (click)="submitFailInspection()" [disabled]="failSaving || failReason.trim().length < 3 || (failCreateReCleaningTask && failAssignmentMode === 'other' && !failSelectedUserId)">
+                {{ failSaving ? t('common.saving', 'Saving...') : t('housekeeping.confirmFailInspection', 'Fail Inspection') }}
+              </button>
+            </footer>
+          </article>
+        </section>
+      }
     </section>
   `,
   styles: [`
@@ -407,13 +660,27 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
     .hm-table-wrap::-webkit-scrollbar { width: 10px; height: 10px; }
     .hm-table-wrap::-webkit-scrollbar-track { background: #e6edf4; }
     .hm-table-wrap::-webkit-scrollbar-thumb { border: 2px solid #e6edf4; border-radius: 999px; background: #91a5b9; }
-    table { width: 100%; min-width: max(1160px, 100%); border-collapse: collapse; }
+    table { width: 100%; min-width: max(1480px, 100%); border-collapse: collapse; }
     th, td { padding: 11px 10px; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: middle; }
     th { position: sticky; top: 0; z-index: 1; background: #eef3f8; color: #425670; font-size: 12px; font-weight: 900; }
     tbody tr:hover { background: #f8fbfd; }
     td strong { color: #183855; font-weight: 900; }
     td span { display: block; color: #64748b; font-size: 12px; }
     .hm-task-number { color: #082b4f; font-size: 13px; }
+    .hm-task-type-cell, .hm-assignee-cell { display: grid; gap: 4px; min-width: 0; }
+    .hm-task-type-cell strong, .hm-assignee-cell strong { color: #183855; font-size: 13px; font-weight: 900; }
+    .hm-task-type-badge { display: inline-flex; width: fit-content; align-items: center; border: 1px solid #c4b5fd; border-radius: 999px; background: #f5f3ff; color: #5b21b6; padding: 3px 8px; font-size: 11px; font-weight: 900; }
+    .hm-assignee-cell span { color: #6f7f94; font-size: 11px; font-weight: 800; }
+    .hm-muted { color: #91a0b2 !important; font-weight: 800; }
+    .hm-task-trace { display: grid; gap: 3px; max-width: 260px; border-left: 3px solid #cbd5e1; background: #f8fafc; padding: 7px 9px; }
+    .hm-task-trace strong { color: #334155; font-size: 12px; font-weight: 900; }
+    .hm-task-trace span { color: #5f7087; font-size: 11px; font-weight: 800; line-height: 1.35; }
+    .hm-task-trace small { color: #7c2d12; font-size: 11px; font-weight: 800; line-height: 1.35; }
+    .hm-task-trace.recleaning { border-left-color: #7c3aed; background: #f7f3ff; }
+    .hm-task-trace.recleaning strong { color: #4c1d95; }
+    .hm-task-trace.failed { border-left-color: #dc2626; background: #fff5f5; }
+    .hm-task-trace.failed strong { color: #991b1b; }
+    .hm-action-reassign { --hm-action-bg: #fff7e8; --hm-action-border: #efc47f; --hm-action-color: #814102; --hm-action-hover-bg: #ffefd2; --hm-action-hover-border: #dfa85c; }
     .hm-pill, .hm-priority { display: inline-flex; align-items: center; justify-content: center; min-width: 92px; min-height: 24px; padding: 3px 8px; border: 1px solid #cbd5e1; background: #f8fafc; color: #102033; font-size: 12px; font-weight: 900; }
     .hm-pill.pending, .hm-pill.assigned { border-color: #f1c27d; background: #fff7e8; color: #8a4d00; }
     .hm-pill.inprogress { border-color: #93c5fd; background: #eff6ff; color: #1d4e89; }
@@ -429,40 +696,123 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
     .hm-actions button { width: 100%; min-height: 31px; padding: 6px 8px; }
     .hm-empty { padding: 28px; color: #64748b; text-align: center; font-weight: 900; }
     .hm-task-cards { display: none; }
+    .hm-task-card-title { display: grid; gap: 3px; min-width: 0; }
+    .hm-task-card-title strong { color: #082b4f; line-height: 1.1; }
+    .hm-task-card-title span { color: #66788d; font-size: 12px; font-weight: 800; }
+    .hm-card-type, .hm-card-assignee { display: inline-flex !important; width: fit-content; align-items: center; min-height: 24px; border: 1px solid #d8e2ec; border-radius: 999px; background: #f8fafc; color: #344961 !important; padding: 3px 9px; font-size: 12px !important; font-weight: 900 !important; }
+    .hm-card-assignee { border-color: #c9dff3; background: #f2f8ff; color: #0b4b79 !important; }
+    .hm-card-detail section { display: grid; gap: 4px; min-width: 0; border: 1px solid #dbe6f0; background: #f9fbfd; padding: 9px; }
+    .hm-card-detail span { color: #64748b; font-size: 11px; font-weight: 900; text-transform: uppercase; }
+    .hm-card-detail strong { min-width: 0; color: #173654; font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
+    .hm-card-task-number { font-family: inherit; }
+    .hm-card-actions { align-items: stretch; }
+    .hm-fail-dialog { width: min(900px, calc(100vw - 28px)) !important; gap: 11px !important; padding: 16px 18px !important; }
+    .hm-fail-dialog .hm-dialog-actions { position: sticky; bottom: -16px; z-index: 2; margin: 0 -18px -16px; padding: 12px 18px 14px !important; border-top: 1px solid #dce6f0; background: rgba(255, 255, 255, .96); box-shadow: 0 -10px 18px rgba(15, 38, 64, .06); }
+    .hm-fail-context { display: flex; flex-wrap: wrap; gap: 7px; padding-bottom: 1px; }
+    .hm-fail-context span { display: inline-flex; align-items: center; gap: 7px; min-height: 30px; border: 1px solid #d9e4ef; border-radius: 999px; background: #f8fbfd; color: #0b2b4c; padding: 5px 10px; font-size: 12px; font-weight: 900; }
+    .hm-fail-context b { color: #64748b; font-size: 10px; font-weight: 900; text-transform: uppercase; }
+    .hm-fail-review-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(260px, .8fr); gap: 12px; align-items: stretch; }
+    .hm-fail-reason { min-height: 100%; }
+    .hm-fail-reason textarea { min-height: 112px !important; }
+    .hm-fail-reason small { justify-self: end; color: #7b8da2; font-size: 11px; font-weight: 800; }
+    .hm-fail-impact { display: grid; align-content: center; gap: 8px; border: 1px solid #f0c7c7; border-left: 4px solid #b91c1c; background: #fff7f7; padding: 12px; color: #7f1d1d; }
+    .hm-fail-impact strong { color: #7f1d1d; font-size: 13px; }
+    .hm-fail-impact span { position: relative; color: #8a3030; padding-left: 14px; font-size: 12px; font-weight: 800; line-height: 1.45; }
+    .hm-fail-impact span::before { content: ""; position: absolute; left: 1px; top: .58em; width: 5px; height: 5px; border-radius: 50%; background: #b91c1c; }
+    .hm-dialog-check { display: flex; gap: 10px; align-items: flex-start; border: 1px solid #d9e4ef; border-radius: 8px; background: #f8fbfd; padding: 10px 12px; }
+    .hm-dialog-check input { width: 18px; min-width: 18px; height: 18px; margin-top: 2px; accent-color: #0c4a6e; }
+    .hm-dialog-check span { display: grid; gap: 3px; min-width: 0; }
+    .hm-dialog-check strong { color: #0b2b4c; font-size: 13px; font-weight: 900; }
+    .hm-dialog-check small { color: #64748b; font-size: 12px; font-weight: 800; line-height: 1.35; }
+    .hm-recleaning-panel { display: grid; gap: 10px; border: 1px solid #d5e0eb; border-radius: 8px; background: #f9fcff; padding: 11px; }
+    .hm-recleaning-panel > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 0; border: 0; background: transparent; }
+    .hm-recleaning-panel > header strong { display: block; color: #0b2b4c; font-size: 13px; }
+    .hm-recleaning-panel > header span { color: #65788e; font-size: 12px; font-weight: 800; }
+    .hm-recleaning-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .hm-recleaning-option { position: relative; display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 4px 8px; align-content: start; min-height: 66px; border: 1px solid #d2dee9; border-radius: 8px; background: #fff; color: #0b2b4c; padding: 9px 10px; text-align: left; white-space: normal; }
+    .hm-recleaning-option:not(:disabled):hover { border-color: #9ac4e6; background: #f7fbff; }
+    .hm-recleaning-option.active { border-color: #87b7e2; background: #eef7ff; box-shadow: inset 0 0 0 1px #87b7e2; }
+    .hm-recleaning-option .hm-option-check { grid-row: span 2; width: 16px; height: 16px; margin-top: 1px; border: 2px solid #bed0df; border-radius: 50%; background: #fff; }
+    .hm-recleaning-option.active .hm-option-check { border-color: #0c5d8d; box-shadow: inset 0 0 0 4px #fff; background: #0c5d8d; }
+    .hm-recleaning-option strong { color: #0b2b4c; font-size: 12px; font-weight: 900; }
+    .hm-recleaning-option span:not(.hm-option-check) { color: #64748b; font-size: 11px; font-weight: 800; line-height: 1.35; }
+    .hm-recleaning-staff-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(230px, .8fr); gap: 10px; align-items: end; }
+    .hm-assignment-result { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; border: 1px solid #d4e5f6; border-radius: 8px; background: #f5faff; padding: 10px 12px; }
+    .hm-assignment-result section { display: grid; gap: 3px; min-width: 0; }
+    .hm-assignment-result strong { color: #0b2b4c; font-size: 13px; font-weight: 900; }
+    .hm-assignment-result span:not(.hm-load-badge) { color: #61728a; font-size: 12px; font-weight: 800; line-height: 1.35; }
+    .hm-assignment-result.muted { background: #f8fafc; }
+    .hm-fail-selected-note { align-self: end; min-height: 40px; display: flex !important; align-items: center; }
+    .hm-fail-workload-list { max-height: 104px !important; border-radius: 8px; }
     @media (max-width: 1500px) {
       .hm-heading { grid-template-columns: 1fr; }
     }
     @media (max-width: 1360px) {
       .hm-summary { grid-template-columns: repeat(3, minmax(150px, 1fr)); }
     }
+    @media (max-width: 1180px) {
+      .hm-toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .hm-table-wrap { max-height: none; }
+    }
     @media (max-width: 900px) {
-      .hm-toolbar { grid-template-columns: 1fr 1fr; }
-      .hm-summary { grid-template-columns: 1fr 1fr; }
+      .hm-page { overflow-x: hidden; padding-bottom: 82px; }
+      .hm-heading { padding: 14px; }
+      .hm-heading h1 { font-size: 22px; }
+      .hm-heading-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .hm-heading-metrics article, .hm-summary article { min-height: 68px; padding: 10px; }
+      .hm-heading-metrics strong, .hm-summary strong { font-size: 23px; }
+      .hm-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      input, select, .hm-primary { height: 44px; }
+      .hm-checkbox { min-height: 44px; }
+      .hm-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .hm-table-wrap { display: none; }
-      .hm-task-cards { display: grid; gap: 10px; padding: 12px; padding-bottom: 20px; }
-      .hm-task-card { display: grid; gap: 11px; padding: 12px; border: 1px solid #d4dee9; background: #fff; }
-      .hm-task-card header { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; padding: 0; border: 0; background: transparent; }
-      .hm-task-card strong { color: #082b4f; font-size: 18px; }
-      .hm-task-card header span:not(.hm-pill) { display: block; margin-top: 3px; color: #66788d; font-size: 12px; font-weight: 800; }
+      .hm-task-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; padding: 12px; padding-bottom: 20px; }
+      .hm-task-card { display: grid; gap: 12px; min-width: 0; padding: 13px; border: 1px solid #cfdbe7; border-radius: 8px; background: #fff; box-shadow: 0 2px 7px rgba(15, 38, 64, .06); }
+      .hm-task-card header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 0; border: 0; background: transparent; }
+      .hm-task-card-title strong { font-size: 24px; }
       .hm-card-status { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
       .hm-card-status > span:not(.hm-priority) { color: #64748b; font-size: 12px; font-weight: 900; }
-      .hm-card-detail { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: baseline; }
-      .hm-card-detail span { color: #64748b; font-size: 11px; font-weight: 900; text-transform: uppercase; }
-      .hm-card-detail strong { color: #173654; font-size: 12px; }
+      .hm-task-card .hm-task-trace { max-width: none; }
+      .hm-card-detail { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .hm-card-detail section:first-child { grid-column: 1 / -1; }
+      .hm-card-actions { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; }
+      .hm-card-actions button { min-height: 44px !important; padding: 9px 12px !important; }
+      :host .hm-task-card .hm-card-actions button:disabled { display: none !important; }
     }
     @media (max-width: 991px) {
       :host { display: block; height: auto; }
-      .hm-page { height: auto; min-height: calc(100vh - 60px); overflow: visible; }
+      .hm-page { height: auto; min-height: calc(100vh - 60px); overflow-y: visible; }
     }
-    @media (max-width: 560px) {
-      .hm-page { padding: 8px; padding-bottom: 70px; }
+    @media (max-width: 640px) {
+      .hm-page { gap: 10px; padding: 9px; padding-bottom: 76px; }
       .hm-heading, .hm-toolbar { padding: 12px; }
       .hm-heading h1 { font-size: 20px; }
-      .hm-heading-metrics, .hm-toolbar, .hm-summary { grid-template-columns: 1fr; }
+      .hm-heading > section:first-child > span { font-size: 12px; line-height: 1.4; }
+      .hm-heading-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+      .hm-heading-metrics article { min-height: 58px; padding: 8px; }
+      .hm-heading-metrics span { font-size: 10px; line-height: 1.2; }
+      .hm-heading-metrics strong { font-size: 21px; }
+      .hm-toolbar { grid-template-columns: 1fr; gap: 9px; }
+      .hm-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .hm-summary article { min-height: 62px; padding: 9px; }
+      .hm-summary span { font-size: 11px; line-height: 1.25; }
       .hm-board > header { align-items: stretch; flex-direction: column; }
       .hm-board-links { flex-direction: column; }
-      .hm-actions { grid-template-columns: 1fr 1fr; }
+      .hm-task-cards { grid-template-columns: 1fr; gap: 10px; padding: 10px; }
+      .hm-task-card { padding: 12px; }
+      .hm-task-card-title strong { font-size: 26px; }
+      .hm-card-actions { grid-template-columns: 1fr; }
+      .hm-fail-review-grid, .hm-recleaning-staff-grid { grid-template-columns: 1fr; }
+      .hm-recleaning-options { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 420px) {
+      .hm-page { padding: 8px; padding-bottom: 72px; }
+      .hm-heading-metrics { grid-template-columns: 1fr 1fr 1fr; }
+      .hm-heading-metrics article { padding: 7px; }
+      .hm-summary { grid-template-columns: 1fr 1fr; }
       .hm-card-detail { grid-template-columns: 1fr; }
+      .hm-card-detail section:first-child { grid-column: auto; }
+      .hm-pill, .hm-priority { min-width: 0; }
     }
   `],
 })
@@ -500,6 +850,13 @@ export class RoomCleaningTasksPageComponent implements OnInit {
   assignSelectedUserId = '';
   assignRemarks = '';
   assignSaving = false;
+  failDialogTask: HousekeepingTask | null = null;
+  failReason = '';
+  failCreateReCleaningTask = true;
+  failAssignmentMode: ReCleaningAssignmentMode = 'same';
+  failSelectedUserId = '';
+  failSaving = false;
+  failError = '';
 
   get selectedHotelName() {
     return this.hotels.find(hotel => hotel.hotelId === this.hotelId)?.hotelName ?? this.t('master.selectHotel', 'Select Hotel');
@@ -581,6 +938,15 @@ export class RoomCleaningTasksPageComponent implements OnInit {
     return this.canAssignTasks;
   }
 
+  get canViewHousekeepingSupervisorScreens() {
+    return this.auth.hasAnyPermission([
+      'housekeeping.task.assign',
+      'housekeeping.task.inspect',
+      'housekeeping.task.fail-inspection',
+      'admin.manage',
+    ]);
+  }
+
   get assignStaffOptions() {
     const users = [...this.staffWorkloads];
     const currentId = this.assignDialogTask?.assignedTo;
@@ -614,8 +980,38 @@ export class RoomCleaningTasksPageComponent implements OnInit {
     return this.workloadFor(this.assignSelectedUserId);
   }
 
+  get failOtherStaffOptions() {
+    const currentId = this.failDialogTask?.assignedTo;
+    return [...this.staffWorkloads]
+      .filter(user => user.staffUserId !== currentId)
+      .sort((first, second) => {
+        const firstWorkload = first.activeTasks - second.activeTasks;
+        if (firstWorkload !== 0) return firstWorkload;
+        return this.staffDisplayName(first).localeCompare(this.staffDisplayName(second));
+      });
+  }
+
+  get selectedFailStaff() {
+    return this.failOtherStaffOptions.find(user => user.staffUserId === this.failSelectedUserId) ?? null;
+  }
+
+  get selectedFailWorkload() {
+    return this.workloadFor(this.failSelectedUserId);
+  }
+
+  get selectedFailWorkloadHint() {
+    const workload = this.selectedFailWorkload;
+    if (workload.activeTasks >= 8) {
+      return this.t('housekeeping.bucket.heavyLoad', 'Heavy bucket. Consider another staff member unless this is urgent.');
+    }
+    if (workload.activeTasks >= 4) {
+      return this.t('housekeeping.bucket.moderateLoad', 'Moderate bucket. Good for normal work if timing allows.');
+    }
+    return this.t('housekeeping.bucket.lightLoad', 'Light bucket. Good candidate for this assignment.');
+  }
+
   get assignWorkloadDate() {
-    return this.assignDialogTask?.scheduledDate || (!this.overdueOnly ? this.taskDate : '');
+    return this.assignDialogTask?.scheduledDate || this.failDialogTask?.scheduledDate || (!this.overdueOnly ? this.taskDate : '');
   }
 
   get assignWorkloadDateLabel() {
@@ -797,9 +1193,67 @@ export class RoomCleaningTasksPageComponent implements OnInit {
   }
 
   fail(task: HousekeepingTask) {
-    const failureReason = window.prompt(this.t('housekeeping.prompt.failureReason', 'Failure reason'), task.failureReason || '');
-    if (!failureReason) return;
-    this.service.failInspection(task.id, { taskRowVersion: task.rowVersion, failureReason, createReCleaningTask: true }).subscribe(() => this.load());
+    this.failDialogTask = task;
+    this.failReason = task.failureReason || '';
+    this.failCreateReCleaningTask = true;
+    this.failAssignmentMode = task.assignedTo ? 'same' : 'unassigned';
+    this.failSelectedUserId = task.assignedTo || '';
+    this.failError = '';
+    this.staffWorkloadError = '';
+    this.loadStaffWorkload();
+  }
+
+  closeFailDialog() {
+    if (this.failSaving) return;
+    this.failDialogTask = null;
+    this.failReason = '';
+    this.failCreateReCleaningTask = true;
+    this.failAssignmentMode = 'same';
+    this.failSelectedUserId = '';
+    this.failError = '';
+    this.staffWorkloadError = '';
+  }
+
+  submitFailInspection() {
+    if (!this.failDialogTask) return;
+
+    const failureReason = this.failReason.trim();
+    if (failureReason.length < 3) {
+      this.failError = this.t('housekeeping.error.failureReasonRequired', 'Enter a clear failure reason before failing the inspection.');
+      return;
+    }
+    if (this.failCreateReCleaningTask && this.failAssignmentMode === 'other' && !this.failSelectedUserId) {
+      this.failError = this.t('housekeeping.error.selectReCleaningStaff', 'Select a staff user for the re-cleaning task.');
+      return;
+    }
+
+    this.failSaving = true;
+    this.failError = '';
+    const reCleaningAssignedTo = this.failCreateReCleaningTask
+      ? this.reCleaningAssignedTo()
+      : null;
+    this.service.failInspection(this.failDialogTask.id, {
+      taskRowVersion: this.failDialogTask.rowVersion,
+      failureReason,
+      createReCleaningTask: this.failCreateReCleaningTask,
+      reCleaningAssignedTo,
+    }).subscribe({
+      next: () => {
+        this.failSaving = false;
+        this.closeFailDialog();
+        this.load();
+      },
+      error: error => {
+        this.failSaving = false;
+        this.failError = error?.error?.message || error?.error?.error || this.t('housekeeping.error.failInspection', 'Unable to fail the inspection.');
+      },
+    });
+  }
+
+  private reCleaningAssignedTo() {
+    if (!this.failDialogTask || this.failAssignmentMode === 'unassigned') return null;
+    if (this.failAssignmentMode === 'same') return this.failDialogTask.assignedTo || null;
+    return this.failSelectedUserId || null;
   }
 
   changePage(event: AmenityPageEvent) {
@@ -825,6 +1279,71 @@ export class RoomCleaningTasksPageComponent implements OnInit {
 
   priorityLabel(priority: string) {
     return this.t(`housekeeping.priority.${priority}`, priority);
+  }
+
+  assignmentActionLabel(task: HousekeepingTask) {
+    return task.assignedTo
+      ? this.t('housekeeping.reassign', 'Reassign')
+      : this.t('housekeeping.assign', 'Assign');
+  }
+
+  assignmentActionClass(task: HousekeepingTask) {
+    return task.assignedTo ? 'hm-action-reassign' : 'hm-action-assign';
+  }
+
+  canChangeAssignment(task: HousekeepingTask) {
+    return !['Cancelled', 'Completed', 'Inspected'].includes(task.taskStatus);
+  }
+
+  canCancelTask(task: HousekeepingTask) {
+    return !['Cancelled', 'Completed', 'Inspected'].includes(task.taskStatus);
+  }
+
+  hasCardActions(task: HousekeepingTask) {
+    return (this.canAssignTasks && this.canChangeAssignment(task)) ||
+      task.actions.canStartCleaning ||
+      task.actions.canMarkClean ||
+      (this.canInspectTasks && task.actions.canInspect) ||
+      (this.canFailInspectionTasks && task.actions.canFailInspection) ||
+      (this.canCancelTasks && this.canCancelTask(task));
+  }
+
+  isReCleaningTask(task: HousekeepingTask) {
+    return task.taskType === 'ReCleaning';
+  }
+
+  taskTraceTitle(task: HousekeepingTask) {
+    if (this.isReCleaningTask(task)) {
+      return this.t('housekeeping.reCleaningTraceTitle', 'Re-cleaning follow-up');
+    }
+    if (task.taskStatus === 'FailedInspection') {
+      return this.t('housekeeping.failedInspectionTraceTitle', 'Inspection failed');
+    }
+    return '';
+  }
+
+  taskTraceDetail(task: HousekeepingTask) {
+    if (this.isReCleaningTask(task)) {
+      return task.assignedStaffName
+        ? this.t('housekeeping.reCleaningAssignedTrace', 'Created after failed inspection and assigned to {staff}.', { staff: task.assignedStaffName })
+        : this.t('housekeeping.reCleaningUnassignedTrace', 'Created after failed inspection and waiting for assignment.');
+    }
+    if (task.taskStatus === 'FailedInspection') {
+      return this.t('housekeeping.failedInspectionTrace', 'Room returned to Dirty. Re-cleaning is required before assignment.');
+    }
+    return '';
+  }
+
+  taskTraceClass(task: HousekeepingTask) {
+    if (this.isReCleaningTask(task)) return 'recleaning';
+    if (task.taskStatus === 'FailedInspection') return 'failed';
+    return '';
+  }
+
+  truncateText(value: string | null | undefined, maxLength: number) {
+    const text = (value || '').trim();
+    if (text.length <= maxLength) return text;
+    return `${text.slice(0, Math.max(0, maxLength - 3)).trim()}...`;
   }
 
   private countStatus(status: string) {
@@ -856,6 +1375,27 @@ export class RoomCleaningTasksPageComponent implements OnInit {
 
   selectAssignStaff(userId: string) {
     this.assignSelectedUserId = userId;
+  }
+
+  setFailAssignmentMode(mode: ReCleaningAssignmentMode) {
+    if (mode === 'same' && !this.failDialogTask?.assignedTo) return;
+    if (mode === 'other' && !this.failOtherStaffOptions.length) return;
+    this.failAssignmentMode = mode;
+    if (mode === 'same') {
+      this.failSelectedUserId = this.failDialogTask?.assignedTo || '';
+    }
+    if (mode === 'other' && (!this.failSelectedUserId || this.failSelectedUserId === this.failDialogTask?.assignedTo)) {
+      this.failSelectedUserId = this.failOtherStaffOptions[0]?.staffUserId || '';
+    }
+    if (mode === 'unassigned') {
+      this.failSelectedUserId = '';
+    }
+  }
+
+  selectFailStaff(userId: string) {
+    if (!this.failOtherStaffOptions.some(user => user.staffUserId === userId)) return;
+    this.failAssignmentMode = 'other';
+    this.failSelectedUserId = userId;
   }
 
   workloadFor(userId: string): HousekeepingStaffWorkload {
@@ -898,6 +1438,13 @@ export class RoomCleaningTasksPageComponent implements OnInit {
         this.staffWorkloads = response.items ?? [];
         this.staffWorkloadByUserId = new Map(this.staffWorkloads.map(item => [item.staffUserId, item]));
         this.staffWorkloadLoading = false;
+        if (this.failDialogTask && this.failAssignmentMode === 'other') {
+          const selectedStillAvailable = this.failOtherStaffOptions.some(user => user.staffUserId === this.failSelectedUserId);
+          this.failSelectedUserId = selectedStillAvailable ? this.failSelectedUserId : this.failOtherStaffOptions[0]?.staffUserId || '';
+          if (!this.failSelectedUserId) {
+            this.failAssignmentMode = this.failDialogTask.assignedTo ? 'same' : 'unassigned';
+          }
+        }
         if (!this.staffWorkloads.length && !this.assignDialogTask?.assignedTo) {
           this.staffError = this.t('housekeeping.error.noStaffUsers', 'No active staff users were found. Create or activate a Staff user before assigning cleaning tasks.');
         }

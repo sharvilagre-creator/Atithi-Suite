@@ -82,6 +82,7 @@ export class HousekeepingMaintenanceService {
         taskRowVersion: request.taskRowVersion || null,
         failureReason: request.failureReason.trim(),
         createReCleaningTask: !!request.createReCleaningTask,
+        reCleaningAssignedTo: request.reCleaningAssignedTo || null,
         remarks: request.remarks?.trim() || null,
       }
     );

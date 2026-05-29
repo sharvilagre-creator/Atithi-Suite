@@ -625,10 +625,10 @@ public sealed class HousekeepingRepository : IHousekeepingRepository
             """
             INSERT INTO dbo.HousekeepingTasks
                 (Id, HotelId, RoomId, BookingId, CheckOutRecordId, TaskNumber, TaskType, Priority, TaskStatus,
-                 ScheduledDate, FailureReason, Remarks, CreatedBy, CreatedOnUtc)
+                 AssignedTo, AssignedBy, AssignedOnUtc, ScheduledDate, FailureReason, Remarks, CreatedBy, CreatedOnUtc)
             VALUES
-                (NEWID(), @HotelId, @RoomId, @BookingId, @CheckOutRecordId, @TaskNumber, 'ReCleaning', @Priority, 'Pending',
-                 @ScheduledDate, @FailureReason, @Remarks, @ActorUserId, SYSUTCDATETIME());
+                (NEWID(), @HotelId, @RoomId, @BookingId, @CheckOutRecordId, @TaskNumber, 'ReCleaning', @Priority, @TaskStatus,
+                 @AssignedTo, @AssignedBy, @AssignedOnUtc, @ScheduledDate, @FailureReason, @Remarks, @ActorUserId, SYSUTCDATETIME());
             """,
             new
             {
@@ -638,6 +638,10 @@ public sealed class HousekeepingRepository : IHousekeepingRepository
                 task.CheckOutRecordId,
                 TaskNumber = GenerateNumber("HKR"),
                 task.Priority,
+                TaskStatus = command.ReCleaningAssignedTo.HasValue ? "Assigned" : "Pending",
+                AssignedTo = command.ReCleaningAssignedTo,
+                AssignedBy = command.ReCleaningAssignedTo.HasValue ? command.ActorUserId : (Guid?)null,
+                AssignedOnUtc = command.ReCleaningAssignedTo.HasValue ? DateTime.UtcNow : (DateTime?)null,
                 ScheduledDate = task.ScheduledDate ?? DateOnly.FromDateTime(DateTime.UtcNow),
                 command.FailureReason,
                 Remarks = command.Remarks ?? "Created after failed inspection.",

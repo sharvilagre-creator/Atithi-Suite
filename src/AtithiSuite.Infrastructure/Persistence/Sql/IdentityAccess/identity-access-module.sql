@@ -965,7 +965,7 @@ VALUES
 ('ADMIN_DASHBOARD_ANALYTICAL','booking.view'),('ADMIN_DASHBOARD_MANAGEMENT','report.occupancy.view'),('ADMIN_DASHBOARD_FRONT_DESK','booking.view'),('ADMIN_DASHBOARD_REVENUE','report.revenue.view'),('ADMIN_DASHBOARD_HOUSEKEEPING','housekeeping.task.update'),('ADMIN_DASHBOARD_MAINTENANCE','maintenance.request.update'),
 ('ADMIN_AVAILABILITY_SEARCH','booking.view'),('ADMIN_BOOKING_QUOTE_PRICE_CALCULATION','booking.create'),('ADMIN_NEW_RESERVATION','booking.create'),('ADMIN_WALK_IN_BOOKING','booking.create'),('ADMIN_BOOKING_PLANNER','booking.view'),('ADMIN_BOOKING_LIST','booking.view'),('ADMIN_CANCELLED_BOOKINGS','booking.view'),('ADMIN_NO_SHOW_BOOKINGS','booking.view'),('ADMIN_NO_SHOW_PENDING','booking.no-show'),('ADMIN_CHECK_IN','checkin.perform'),('ADMIN_ROOM_ASSIGNMENT','checkin.perform'),('ADMIN_ROOM_MOVE','checkin.perform'),('ADMIN_IN_HOUSE_GUESTS','booking.view'),('ADMIN_DEPARTURES_CHECKOUT','checkout.perform'),
 ('ADMIN_PAYMENT_COLLECTION','payment.collect'),('ADMIN_GUEST_FOLIO','folio.view'),('ADMIN_POST_EXTRA_CHARGES','folio.post-charge'),('ADMIN_CHARGE_TYPE_MASTER','admin.manage'),('ADMIN_FOLIO_STATEMENT','folio.view'),('ADMIN_INVOICES','invoice.view'),('ADMIN_FOLIO_ADJUSTMENTS','folio.view'),('ADMIN_PAYMENT_HISTORY','payment.view'),('ADMIN_REFUND_DUE','payment.refund'),('ADMIN_ONLINE_PAYMENT_SESSIONS','payment-gateway.session.view'),('ADMIN_PAYMENT_GATEWAY_EVENTS','payment-gateway.event.view'),('ADMIN_PAYMENT_GATEWAY_SETTINGS','payment-gateway.settings.view'),
-('ADMIN_HOUSEKEEPING_DASHBOARD','housekeeping.task.update'),('ADMIN_ROOM_CLEANING_TASKS','housekeeping.task.update'),('ADMIN_ROOM_STATUS_BOARD','housekeeping.task.update'),('ADMIN_MAINTENANCE_REQUESTS','maintenance.request.update'),('ADMIN_OUT_OF_SERVICE','maintenance.request.update'),('ADMIN_ROOM_STATUS_HISTORY','housekeeping.task.update'),
+('ADMIN_HOUSEKEEPING_DASHBOARD','housekeeping.task.assign'),('ADMIN_ROOM_CLEANING_TASKS','housekeeping.task.update'),('ADMIN_ROOM_STATUS_BOARD','housekeeping.task.assign'),('ADMIN_MAINTENANCE_REQUESTS','maintenance.request.update'),('ADMIN_OUT_OF_SERVICE','maintenance.request.update'),('ADMIN_ROOM_STATUS_HISTORY','housekeeping.task.inspect'),
 ('ADMIN_BOOKING_REPORT','report.booking.view'),('ADMIN_ARRIVAL_REPORT','report.booking.view'),('ADMIN_DEPARTURE_REPORT','report.booking.view'),('ADMIN_CANCELLATION_REPORT','report.booking.view'),('ADMIN_NO_SHOW_REPORT','report.booking.view'),('ADMIN_DAILY_OCCUPANCY_REPORT','report.occupancy.view'),('ADMIN_INVOICE_REPORT','report.revenue.view'),('ADMIN_PAYMENT_COLLECTION_REPORT','report.payment.view'),('ADMIN_TAX_REPORT','report.tax.view'),('ADMIN_BALANCE_DUE_REPORT','report.payment.view'),('ADMIN_HOUSEKEEPING_TASK_REPORT','report.housekeeping.view'),('ADMIN_MAINTENANCE_REQUEST_REPORT','report.housekeeping.view'),
 ('ADMIN_COMMUNICATION_DASHBOARD','notification.manage'),('ADMIN_NOTIFICATION_TEMPLATES','notification.manage'),('ADMIN_NOTIFICATION_REMINDERS','notification.manage'),('ADMIN_IN_APP_NOTIFICATIONS','notification.manage'),('ADMIN_NOTIFICATION_QUEUE','notification.manage'),('ADMIN_NOTIFICATION_LOGS','notification.manage'),('ADMIN_MANUAL_SEND','notification.manage'),('ADMIN_PROVIDER_SETTINGS','notification.manage'),('ADMIN_NOTIFICATION_RULES','notification.manage'),
 ('ADMIN_THEME_MASTER','admin.manage'),
@@ -1051,6 +1051,14 @@ JOIN dbo.Roles r ON r.RoleId = rmp.RoleId
 JOIN dbo.Menus m ON m.MenuId = rmp.MenuId
 WHERE r.RoleCode IN ('SUPER_ADMIN','HOTEL_ADMIN')
   AND m.ModuleName = 'OwnerNavigation';
+
+UPDATE rmp
+SET CanView = 0, CanAdd = 0, CanEdit = 0, CanDelete = 0, CanApprove = 0, CanExport = 0
+FROM dbo.RoleMenuPermissions rmp
+JOIN dbo.Roles r ON r.RoleId = rmp.RoleId
+JOIN dbo.Menus m ON m.MenuId = rmp.MenuId
+WHERE r.RoleCode = 'HOUSEKEEPING_STAFF'
+  AND m.MenuCode IN ('ADMIN_HOUSEKEEPING_DASHBOARD','ADMIN_ROOM_STATUS_BOARD','ADMIN_ROOM_STATUS_HISTORY');
 GO
 
 CREATE OR ALTER PROCEDURE dbo.sp_IdentityAccess_User_GetByIdentifier

@@ -220,6 +220,7 @@ public sealed class FailInspectionRequest
     public string? TaskRowVersion { get; set; }
     public string FailureReason { get; set; } = string.Empty;
     public bool CreateReCleaningTask { get; set; }
+    public Guid? ReCleaningAssignedTo { get; set; }
     public string? Remarks { get; set; }
 }
 

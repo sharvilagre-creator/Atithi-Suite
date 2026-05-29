@@ -177,6 +177,7 @@ export interface HousekeepingTaskActionRequest {
 export interface FailInspectionRequest extends HousekeepingTaskActionRequest {
   failureReason: string;
   createReCleaningTask?: boolean;
+  reCleaningAssignedTo?: string | null;
 }
 
 export interface MaintenanceRequestListQuery {
