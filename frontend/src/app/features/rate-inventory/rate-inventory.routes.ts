@@ -19,6 +19,10 @@ export const RATE_INVENTORY_ROUTES: Routes = [
       { path: 'tax-profiles', ...page('tax-profiles') },
       { path: 'room-rate-calendar', ...page('room-rate-calendar') },
       { path: 'room-inventory-calendar', ...page('room-inventory-calendar') },
+      {
+        path: 'holiday-season-calendar',
+        loadComponent: () => import('./holiday-season-calendar-page.component').then(m => m.HolidaySeasonCalendarPageComponent),
+      },
     ],
   },
 ];

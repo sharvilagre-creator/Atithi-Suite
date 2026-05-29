@@ -246,6 +246,14 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
         routePath: 'property/rate-inventory/room-inventory-calendar',
         availability: 'available',
       },
+      {
+        id: 'holiday-season-calendar',
+        label: 'Holiday / Season Calendar',
+        sequence: 21,
+        purpose: 'Holiday, event, and hotel demand calendars',
+        routePath: 'property/rate-inventory/holiday-season-calendar',
+        availability: 'available',
+      },
     ],
   },
   {

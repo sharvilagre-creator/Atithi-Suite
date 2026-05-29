@@ -12,6 +12,10 @@ class FakeTranslationService {
     'reports.summary.totalAmount': 'Total Amount',
     'reports.summary.totalPaid': 'Total Paid',
     'reports.summary.totalBalance': 'Total Balance',
+    'reports.filters.overlayType': 'Demand Overlay',
+    'reports.filters.demandLevel': 'Demand Level',
+    'reports.filters.allDemandDates': 'All demand dates',
+    'reports.filters.allDemandLevels': 'All demand levels',
   };
 
   translate(key: string, params?: Record<string, string | number>) {
@@ -81,6 +85,24 @@ describe('ReportWorkbenchPageComponent', () => {
     expect(api.report).toHaveBeenCalledWith('booking-report', expect.objectContaining({ pageSize: 50, pageNumber: 1 }));
   });
 
+  it('passes demand-calendar filters to report queries and exports', () => {
+    api.report.mockClear();
+    fixture.componentInstance.overlayType = 'Season';
+    fixture.componentInstance.demandLevel = 'Peak';
+    fixture.componentInstance.viewReport();
+    fixture.componentInstance.export('Excel');
+    fixture.detectChanges();
+
+    expect(api.report).toHaveBeenCalledWith('booking-report', expect.objectContaining({
+      overlayType: 'Season',
+      demandLevel: 'Peak',
+    }));
+    expect(api.export).toHaveBeenCalledWith('booking-report', expect.objectContaining({
+      filters: expect.objectContaining({ overlayType: 'Season', demandLevel: 'Peak' }),
+    }));
+    expect(fixture.nativeElement.textContent).toContain('Demand Overlay');
+  });
+
   it('keeps requested pagination when a report response contains a full row set', () => {
     const rows = Array.from({ length: 30 }, (_, index) => ({
       bookingNumber: `BK-${String(index + 1).padStart(4, '0')}`,
@@ -138,6 +160,8 @@ describe('ReportWorkbenchPageComponent', () => {
     fixture.detectChanges();
 
     expect(fixture.componentInstance.searchText).toBe('');
+    expect(fixture.componentInstance.overlayType).toBe('');
+    expect(fixture.componentInstance.demandLevel).toBe('');
     expect(fixture.componentInstance.pageSize).toBe(25);
   });
 

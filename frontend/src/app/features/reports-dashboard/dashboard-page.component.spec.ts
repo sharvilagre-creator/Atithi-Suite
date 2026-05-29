@@ -22,6 +22,12 @@ class FakeTranslationService {
     'reports.groupBy.day': 'Day',
     'reports.groupBy.week': 'Week',
     'reports.groupBy.month': 'Month',
+    'reports.filters.overlayType': 'Demand Overlay',
+    'reports.filters.demandLevel': 'Demand Level',
+    'reports.filters.allDemandDates': 'All demand dates',
+    'reports.filters.allDemandLevels': 'All demand levels',
+    'reports.dashboard.demandWarnings': 'Demand warnings',
+    'reports.dashboard.availableRooms': '{available}/{total} rooms',
   };
 
   translate(key: string, params?: Record<string, string | number>) {
@@ -61,6 +67,9 @@ describe('ReportsDashboardPageComponent', () => {
     expect(text).toContain('Management Dashboard');
     expect(text).toContain('Revenue Trend');
     expect(text).toContain('Occupancy Trend');
+    expect(text).toContain('Demand Overlay');
+    expect(text).toContain('Independence Day: low inventory');
+    expect(text).toContain('1/12 rooms');
     expect(text).toContain('OTA');
     expect(text).toContain('Deluxe');
     const table = fixture.nativeElement.querySelector('table.reports-dashboard-grid') as HTMLTableElement;
@@ -78,6 +87,31 @@ describe('ReportsDashboardPageComponent', () => {
     expect(text).toContain('UPI');
   });
 
+  it('uses route data for static management and revenue dashboard routes', async () => {
+    const management = await createFixture(null, 'management');
+    expect(management.api.managementDashboard).toHaveBeenCalledWith('hotel-1', expect.objectContaining({ fromDate: expect.any(String) }));
+    expect(management.fixture.nativeElement.textContent).toContain('Management Dashboard');
+
+    const revenue = await createFixture(null, 'revenue');
+    expect(revenue.api.revenueDashboard).toHaveBeenCalledWith('hotel-1', expect.objectContaining({ groupBy: 'day' }));
+    expect(revenue.fixture.nativeElement.textContent).toContain('Revenue Dashboard');
+  });
+
+  it('passes demand-calendar filters when refreshing range dashboards', async () => {
+    const { fixture, api } = await createFixture('management');
+
+    api.managementDashboard.mockClear();
+    fixture.componentInstance.overlayType = 'Holiday';
+    fixture.componentInstance.demandLevel = 'High';
+    fixture.componentInstance.load();
+    fixture.detectChanges();
+
+    expect(api.managementDashboard).toHaveBeenCalledWith('hotel-1', expect.objectContaining({
+      overlayType: 'Holiday',
+      demandLevel: 'High',
+    }));
+  });
+
   it('renders housekeeping and maintenance summary cards', async () => {
     const housekeeping = await createFixture('housekeeping');
     expect(housekeeping.api.housekeepingSummary).toHaveBeenCalledWith('hotel-1', expect.objectContaining({ businessDate: expect.any(String) }));
@@ -89,7 +123,7 @@ describe('ReportsDashboardPageComponent', () => {
   });
 });
 
-async function createFixture(dashboardType: string): Promise<{
+async function createFixture(dashboardType: string | null, dataDashboardType?: string): Promise<{
   fixture: ComponentFixture<ReportsDashboardPageComponent>;
   api: ReturnType<typeof reportsDashboardService>;
 }> {
@@ -100,7 +134,13 @@ async function createFixture(dashboardType: string): Promise<{
     imports: [ReportsDashboardPageComponent],
     providers: [
       provideRouter([]),
-      { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ dashboardType })) } },
+      {
+        provide: ActivatedRoute,
+        useValue: {
+          paramMap: of(convertToParamMap(dashboardType ? { dashboardType } : {})),
+          data: of(dataDashboardType ? { dashboardType: dataDashboardType } : {}),
+        },
+      },
       { provide: RateInventoryService, useValue: rateInventoryService() },
       { provide: ReportsDashboardService, useValue: api },
       { provide: TranslationService, useClass: FakeTranslationService },
@@ -178,6 +218,16 @@ function managementDashboard() {
     occupancyTrend: [{ businessDate: '2026-05-01', label: '01 May', totalRooms: 20, bookedRooms: 15, blockedRooms: 0, availableRooms: 20, occupancyPercentage: 75 }],
     bookingSourceBreakdown: [{ bookingSourceName: 'OTA', bookingCount: 6, revenueAmount: 60000 }],
     roomTypePerformance: [{ roomTypeId: 'room-type-1', roomTypeName: 'Deluxe', roomsSold: 8, roomRevenue: 64000, occupancyPercentage: 80, averageDailyRate: 8000, revenuePerAvailableRoom: 6400 }],
+    demandWarnings: [{
+      date: '2026-05-01',
+      warningType: 'LowInventory',
+      title: 'Independence Day: low inventory',
+      message: 'Available rooms are below the high-demand threshold.',
+      demandLevel: 'High',
+      overlayType: 'Holiday',
+      availableRooms: 1,
+      totalRooms: 12,
+    }],
   };
 }
 
@@ -198,6 +248,7 @@ function revenueDashboard() {
     },
     revenueTrend: [{ businessDate: '2026-05-01', label: '01 May', roomRevenue: 10000, extraRevenue: 1000, taxAmount: 500, totalRevenue: 11500 }],
     paymentMethodSplit: [{ paymentMethodName: 'UPI', paymentMode: 'Online', amount: 90000, paymentCount: 12 }],
+    demandWarnings: [],
   };
 }
 

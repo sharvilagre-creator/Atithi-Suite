@@ -2,12 +2,13 @@ import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { combineLatest, of, Subscription } from 'rxjs';
 import type { RateInventoryLookup } from '../../core/models/rate-inventory.model';
 import type {
   BookingSourceBreakdown,
   DashboardPanelItem,
   DashboardType,
+  DemandCalendarWarning,
   FrontDeskDashboardResponse,
   HousekeepingDashboardSummaryResponse,
   MaintenanceDashboardSummaryResponse,
@@ -96,6 +97,24 @@ interface KpiCard {
               </select>
             </label>
           }
+          <label>
+            <span>{{ t('reports.filters.overlayType', 'Demand Overlay') }}</span>
+            <select [(ngModel)]="overlayType">
+              <option value="">{{ t('reports.filters.allDemandDates', 'All demand dates') }}</option>
+              @for (option of overlayTypeOptions; track option.value) {
+                <option [value]="option.value">{{ option.label }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            <span>{{ t('reports.filters.demandLevel', 'Demand Level') }}</span>
+            <select [(ngModel)]="demandLevel">
+              <option value="">{{ t('reports.filters.allDemandLevels', 'All demand levels') }}</option>
+              @for (option of demandLevelOptions; track option.value) {
+                <option [value]="option.value">{{ option.label }}</option>
+              }
+            </select>
+          </label>
         } @else {
           <label>
             <span>{{ 'reports.filters.businessDate' | t }}</span>
@@ -116,6 +135,27 @@ interface KpiCard {
           </a>
         }
       </section>
+
+      @if (demandWarnings.length) {
+        <section class="rd-warnings" [attr.aria-label]="t('reports.dashboard.demandWarnings', 'Demand warnings')">
+          @for (warning of demandWarnings; track warning.warningType + warning.date + warning.title) {
+            <article class="rd-warning" [ngClass]="warning.warningType">
+              <section>
+                <span>{{ warning.date }}</span>
+                <strong>{{ warning.title }}</strong>
+              </section>
+              <p>{{ warning.message }}</p>
+              <footer>
+                <span>{{ warning.overlayType || t('reports.filters.overlayType', 'Demand Overlay') }}</span>
+                <span>{{ warning.demandLevel }}</span>
+                @if (warning.availableRooms !== null && warning.availableRooms !== undefined) {
+                  <span>{{ t('reports.dashboard.availableRooms', '{available}/{total} rooms', { available: warning.availableRooms, total: warning.totalRooms || 0 }) }}</span>
+                }
+              </footer>
+            </article>
+          }
+        </section>
+      }
 
       <section class="rd-grid">
         @if (revenueTrend.length) {
@@ -247,7 +287,7 @@ interface KpiCard {
     .rd-meta { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
     .rd-meta span { display: inline-flex; min-height: 24px; align-items: center; border: 1px solid #d4e0eb; background: #f8fbfd; color: #4b6178; padding: 2px 9px; font-size: 12px; font-weight: 800; }
     .rd-heading-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
-    .rd-toolbar { display: grid; grid-template-columns: minmax(240px, 1.5fr) repeat(3, minmax(150px, .9fr)) minmax(150px, .7fr); gap: 10px; align-items: end; padding: 12px; border: 1px solid #c8d6e5; background: #fff; box-shadow: 0 1px 2px rgba(18, 38, 63, .03); }
+    .rd-toolbar { display: grid; grid-template-columns: minmax(220px, 1.45fr) repeat(5, minmax(140px, .85fr)) minmax(140px, .7fr); gap: 10px; align-items: end; padding: 12px; border: 1px solid #c8d6e5; background: #fff; box-shadow: 0 1px 2px rgba(18, 38, 63, .03); }
     label { display: grid; min-width: 0; gap: 5px; color: #435872; font-size: 11px; font-weight: 900; }
     input, select { width: 100%; min-width: 0; height: 36px; box-sizing: border-box; border: 1px solid #bac8d8; background: #fff; color: #122338; padding: 0 10px; font: inherit; font-size: 12px; font-weight: 800; }
     input:focus, select:focus { border-color: #0b6770; outline: 2px solid rgba(11, 103, 112, .14); outline-offset: 0; }
@@ -267,6 +307,15 @@ interface KpiCard {
     .rd-kpi.warn { border-top-color: #d97706; }
     .rd-kpi.bad { border-top-color: #b91c1c; }
     .rd-kpi.good { border-top-color: #15803d; }
+    .rd-warnings { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+    .rd-warning { display: grid; gap: 8px; padding: 12px 13px; border: 1px solid #e4c58c; border-left: 4px solid #d97706; background: #fffaf0; box-shadow: 0 1px 2px rgba(18, 38, 63, .03); }
+    .rd-warning.LowInventory { border-color: #efb1b1; border-left-color: #b91c1c; background: #fff5f5; }
+    .rd-warning section { display: grid; gap: 3px; }
+    .rd-warning span { color: #7a4f10; font-size: 11px; font-weight: 900; text-transform: uppercase; }
+    .rd-warning strong { color: #14263b; font-size: 13px; font-weight: 900; line-height: 1.25; }
+    .rd-warning p { margin: 0; color: #435872; font-size: 12px; font-weight: 800; line-height: 1.4; }
+    .rd-warning footer { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .rd-warning footer span { border: 1px solid #e7d5b5; background: #fff; padding: 3px 7px; color: #5f4a22; }
     .rd-grid, .rd-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
     .rd-panel { min-width: 0; border: 1px solid #c8d6e5; background: #fff; box-shadow: 0 1px 2px rgba(18, 38, 63, .03); }
     .rd-panel.wide { grid-column: 1 / -1; }
@@ -350,9 +399,13 @@ export class ReportsDashboardPageComponent implements OnInit, OnDestroy {
   fromDate = firstDayOfMonth();
   toDate = today();
   groupBy = 'day';
+  overlayType = '';
+  demandLevel = '';
   loading = false;
   errorMessage = '';
   dashboard: DashboardResponse = null;
+  readonly overlayTypeOptions = DEMAND_OVERLAY_TYPE_OPTIONS;
+  readonly demandLevelOptions = DEMAND_LEVEL_OPTIONS;
 
   get title() {
     return this.t(`reports.dashboard.${this.dashboardType}.title`, DASHBOARD_TITLE_FALLBACKS[this.dashboardType]);
@@ -411,6 +464,11 @@ export class ReportsDashboardPageComponent implements OnInit, OnDestroy {
     return this.dashboard.roomTypePerformance ?? [];
   }
 
+  get demandWarnings(): DemandCalendarWarning[] {
+    if (!this.dashboard || !('demandWarnings' in this.dashboard)) return [];
+    return this.dashboard.demandWarnings ?? [];
+  }
+
   get maxRevenue() {
     return Math.max(...this.revenueTrend.map(item => item.totalRevenue), 0);
   }
@@ -437,8 +495,9 @@ export class ReportsDashboardPageComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit() {
-    this.subscriptions.add(this.route.paramMap.subscribe(params => {
-      this.dashboardType = normalizeDashboardType(params.get('dashboardType'));
+    this.subscriptions.add(combineLatest([this.route.paramMap, this.route.data ?? of({})]).subscribe(([params, data]) => {
+      const routeDataDashboardType = typeof data['dashboardType'] === 'string' ? data['dashboardType'] : null;
+      this.dashboardType = normalizeDashboardType(params.get('dashboardType') ?? routeDataDashboardType);
       if (this.hotelId) this.load();
     }));
     this.loadHotels();
@@ -470,9 +529,9 @@ export class ReportsDashboardPageComponent implements OnInit, OnDestroy {
     };
 
     if (this.dashboardType === 'management') {
-      this.api.managementDashboard(this.hotelId, { fromDate: this.fromDate, toDate: this.toDate }).subscribe(next);
+      this.api.managementDashboard(this.hotelId, this.rangeQuery()).subscribe(next);
     } else if (this.dashboardType === 'revenue') {
-      this.api.revenueDashboard(this.hotelId, { fromDate: this.fromDate, toDate: this.toDate, groupBy: this.groupBy }).subscribe(next);
+      this.api.revenueDashboard(this.hotelId, { ...this.rangeQuery(), groupBy: this.groupBy }).subscribe(next);
     } else if (this.dashboardType === 'housekeeping') {
       this.api.housekeepingSummary(this.hotelId, { businessDate: this.businessDate }).subscribe(next);
     } else if (this.dashboardType === 'maintenance') {
@@ -510,6 +569,15 @@ export class ReportsDashboardPageComponent implements OnInit, OnDestroy {
       error: error => this.errorMessage = apiMessage(error, this.t('reports.error.loadHotels', 'Unable to load hotels.')),
     });
   }
+
+  private rangeQuery() {
+    return {
+      fromDate: this.fromDate,
+      toDate: this.toDate,
+      overlayType: this.overlayType || null,
+      demandLevel: this.demandLevel || null,
+    };
+  }
 }
 
 const DASHBOARD_TITLE_FALLBACKS: Record<DashboardType, string> = {
@@ -519,6 +587,20 @@ const DASHBOARD_TITLE_FALLBACKS: Record<DashboardType, string> = {
   housekeeping: 'Housekeeping Dashboard',
   maintenance: 'Maintenance Dashboard',
 };
+
+const DEMAND_OVERLAY_TYPE_OPTIONS = [
+  { value: 'Holiday', label: 'Holiday' },
+  { value: 'Season', label: 'Season' },
+  { value: 'Event', label: 'Event' },
+  { value: 'LongWeekend', label: 'Long Weekend' },
+];
+
+const DEMAND_LEVEL_OPTIONS = [
+  { value: 'Low', label: 'Low' },
+  { value: 'Normal', label: 'Normal' },
+  { value: 'High', label: 'High' },
+  { value: 'Peak', label: 'Peak' },
+];
 
 function normalizeDashboardType(value: string | null): DashboardType {
   return value === 'management' || value === 'revenue' || value === 'housekeeping' || value === 'maintenance'

@@ -64,6 +64,7 @@ try
     builder.Services.AddScoped<IAvailabilitySearchService, AvailabilitySearchService>();
     builder.Services.AddScoped<IBookingQuoteService, BookingQuoteService>();
     builder.Services.AddScoped<IBookingPlannerService, BookingPlannerService>();
+    builder.Services.AddScoped<IDemandCalendarService, DemandCalendarService>();
     builder.Services.AddScoped<IBookingOperationsService, BookingOperationsService>();
     builder.Services.AddScoped<IBookingLifecycleService, BookingLifecycleService>();
     builder.Services.AddScoped<IBookingPaymentService, BookingPaymentService>();

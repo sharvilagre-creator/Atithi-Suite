@@ -316,11 +316,13 @@ export const routes: Routes = [
       {
         path: 'dashboards/management',
         canActivate: [permissionGuard(['report.view', 'report.occupancy.view'])],
+        data: { dashboardType: 'management' },
         loadComponent: loadReportsDashboardPage,
       },
       {
         path: 'dashboards/revenue',
         canActivate: [permissionGuard(['report.view', 'report.revenue.view'])],
+        data: { dashboardType: 'revenue' },
         loadComponent: loadReportsDashboardPage,
       },
       {

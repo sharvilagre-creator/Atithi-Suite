@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using AtithiSuite.Application.DTOs.RateInventory;
 using AtithiSuite.Application.DTOs.Reports;
 using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Interfaces;
@@ -138,6 +139,12 @@ public sealed class ReportsDashboardService : IReportsDashboardService
         {
             errors["toDate"] = ["To date must be on or after from date."];
         }
+        var overlayType = NormalizeDemandCalendarChoice(filters.OverlayType, DemandCalendarValues.OverlayTypes, "overlayType", errors);
+        var demandLevel = NormalizeDemandCalendarChoice(filters.DemandLevel, DemandCalendarValues.DemandLevels, "demandLevel", errors);
+        if ((overlayType is not null || demandLevel is not null) && !filters.HotelId.HasValue)
+        {
+            errors["hotelId"] = ["Hotel is required when filtering reports by demand calendar."];
+        }
 
         if (errors.Count > 0)
         {
@@ -182,6 +189,8 @@ public sealed class ReportsDashboardService : IReportsDashboardService
         {
             errors["groupBy"] = ["Group by must be day, week, or month."];
         }
+        var overlayType = NormalizeDemandCalendarChoice(query.OverlayType, DemandCalendarValues.OverlayTypes, "overlayType", errors);
+        var demandLevel = NormalizeDemandCalendarChoice(query.DemandLevel, DemandCalendarValues.DemandLevels, "demandLevel", errors);
 
         if (errors.Count > 0)
         {
@@ -194,7 +203,9 @@ public sealed class ReportsDashboardService : IReportsDashboardService
             LanguageCode = CurrentLanguageCode(),
             FromDate = fromDate,
             ToDate = toDate,
-            GroupBy = includeGroupBy ? groupBy : "day"
+            GroupBy = includeGroupBy ? groupBy : "day",
+            OverlayType = overlayType,
+            DemandLevel = demandLevel
         };
     }
 
@@ -222,6 +233,12 @@ public sealed class ReportsDashboardService : IReportsDashboardService
         {
             errors["toDate"] = ["To date must be on or after from date."];
         }
+        var overlayType = NormalizeDemandCalendarChoice(query.OverlayType, DemandCalendarValues.OverlayTypes, "overlayType", errors);
+        var demandLevel = NormalizeDemandCalendarChoice(query.DemandLevel, DemandCalendarValues.DemandLevels, "demandLevel", errors);
+        if ((overlayType is not null || demandLevel is not null) && !query.HotelId.HasValue)
+        {
+            errors["hotelId"] = ["Hotel is required when filtering reports by demand calendar."];
+        }
 
         if (errors.Count > 0)
         {
@@ -241,6 +258,8 @@ public sealed class ReportsDashboardService : IReportsDashboardService
             RoomTypeId = query.RoomTypeId,
             BookingSourceId = query.BookingSourceId,
             PaymentMethodId = query.PaymentMethodId,
+            OverlayType = overlayType,
+            DemandLevel = demandLevel,
             SearchText = NormalizeOptional(query.SearchText),
             PageNumber = Page(query.PageNumber),
             PageSize = PageSize(query.PageSize),
@@ -269,6 +288,22 @@ public sealed class ReportsDashboardService : IReportsDashboardService
     private static string CurrentLanguageCode() => LocalizationService.NormalizeLanguageCode(CultureInfo.CurrentUICulture.Name);
     private static Dictionary<string, string[]> Error(string field, string message) => new() { [field] = [message] };
 
+    private static string? NormalizeDemandCalendarChoice(string? value, IReadOnlyCollection<string> allowed, string field, IDictionary<string, string[]> errors)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var match = allowed.FirstOrDefault(item => item.Equals(value.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (match is null)
+        {
+            errors[field] = [$"{field} must be one of: {string.Join(", ", allowed)}."];
+        }
+
+        return match;
+    }
+
     private static ManagementDashboardResponse Map(ManagementDashboardResult result) => new()
     {
         HotelId = result.HotelId,
@@ -294,7 +329,8 @@ public sealed class ReportsDashboardService : IReportsDashboardService
         RevenueTrend = result.RevenueTrend.Select(Map).ToList(),
         OccupancyTrend = result.OccupancyTrend.Select(Map).ToList(),
         BookingSourceBreakdown = result.BookingSourceBreakdown.Select(Map).ToList(),
-        RoomTypePerformance = result.RoomTypePerformance.Select(Map).ToList()
+        RoomTypePerformance = result.RoomTypePerformance.Select(Map).ToList(),
+        DemandWarnings = result.DemandWarnings.Select(Map).ToList()
     };
 
     private static FrontDeskDashboardResponse Map(FrontDeskDashboardResult result) => new()
@@ -339,7 +375,8 @@ public sealed class ReportsDashboardService : IReportsDashboardService
             OutstandingBalance = result.Summary.OutstandingBalance
         },
         RevenueTrend = result.RevenueTrend.Select(Map).ToList(),
-        PaymentMethodSplit = result.PaymentMethodSplit.Select(Map).ToList()
+        PaymentMethodSplit = result.PaymentMethodSplit.Select(Map).ToList(),
+        DemandWarnings = result.DemandWarnings.Select(Map).ToList()
     };
 
     private static HousekeepingDashboardSummaryResponse Map(ReportsHousekeepingDashboardSummaryResult result) => new()
@@ -425,6 +462,19 @@ public sealed class ReportsDashboardService : IReportsDashboardService
         Status = result.Status,
         Amount = result.Amount,
         BusinessDate = result.BusinessDate
+    };
+
+    private static DemandCalendarWarningDto Map(DemandCalendarWarningResult result) => new()
+    {
+        Date = result.Date,
+        WarningType = result.WarningType,
+        Title = result.Title,
+        Message = result.Message,
+        DemandLevel = result.DemandLevel,
+        OverlayType = result.OverlayType,
+        Source = result.Source,
+        AvailableRooms = result.AvailableRooms,
+        TotalRooms = result.TotalRooms
     };
 
     private static ReportDefinitionDto Map(ReportDefinitionResult result) => new()

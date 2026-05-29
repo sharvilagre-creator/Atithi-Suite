@@ -33,6 +33,8 @@ public sealed class DashboardDateRangeQuery
     public DateOnly? FromDate { get; set; }
     public DateOnly? ToDate { get; set; }
     public string? GroupBy { get; set; }
+    public string? OverlayType { get; set; }
+    public string? DemandLevel { get; set; }
 }
 
 public sealed class FrontDeskDashboardQuery
@@ -50,6 +52,7 @@ public sealed class ManagementDashboardResponse
     public IReadOnlyList<OccupancyTrendDto> OccupancyTrend { get; set; } = Array.Empty<OccupancyTrendDto>();
     public IReadOnlyList<BookingSourceBreakdownDto> BookingSourceBreakdown { get; set; } = Array.Empty<BookingSourceBreakdownDto>();
     public IReadOnlyList<RoomTypePerformanceDto> RoomTypePerformance { get; set; } = Array.Empty<RoomTypePerformanceDto>();
+    public IReadOnlyList<DemandCalendarWarningDto> DemandWarnings { get; set; } = Array.Empty<DemandCalendarWarningDto>();
 }
 
 public sealed class ManagementDashboardSummaryDto
@@ -106,6 +109,7 @@ public sealed class RevenueDashboardResponse
     public RevenueDashboardSummaryDto Summary { get; set; } = new();
     public IReadOnlyList<RevenueTrendDto> RevenueTrend { get; set; } = Array.Empty<RevenueTrendDto>();
     public IReadOnlyList<PaymentMethodSplitDto> PaymentMethodSplit { get; set; } = Array.Empty<PaymentMethodSplitDto>();
+    public IReadOnlyList<DemandCalendarWarningDto> DemandWarnings { get; set; } = Array.Empty<DemandCalendarWarningDto>();
 }
 
 public sealed class RevenueDashboardSummaryDto
@@ -204,6 +208,19 @@ public sealed class DashboardPanelItemDto
     public DateOnly? BusinessDate { get; set; }
 }
 
+public sealed class DemandCalendarWarningDto
+{
+    public DateOnly Date { get; set; }
+    public string WarningType { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Message { get; set; } = string.Empty;
+    public string DemandLevel { get; set; } = "High";
+    public string? OverlayType { get; set; }
+    public string? Source { get; set; }
+    public int? AvailableRooms { get; set; }
+    public int? TotalRooms { get; set; }
+}
+
 public sealed class ReportDefinitionsQuery
 {
     public string? Category { get; set; }
@@ -236,6 +253,8 @@ public sealed class ReportQuery
     public Guid? RoomTypeId { get; set; }
     public int? BookingSourceId { get; set; }
     public int? PaymentMethodId { get; set; }
+    public string? OverlayType { get; set; }
+    public string? DemandLevel { get; set; }
     public string? SearchText { get; set; }
     public int PageNumber { get; set; } = 1;
     public int PageSize { get; set; } = 25;

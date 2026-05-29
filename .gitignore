@@ -9,9 +9,12 @@
 !.github/copilot-instructions.md
 !.github/agents/speckit*.agent.md
 !.github/prompts/speckit*.prompt.md
+!.github/workflows/production-readiness.yml
 !.specify/**
+!specs/**
 
 # Frontend items selected for check-in.
+!frontend/angular.json
 !frontend/src/**
 !frontend/package.json
 !frontend/package-lock.json
@@ -25,6 +28,7 @@
 
 # API test project selected for check-in.
 !tests/AtithiSuite.API.Tests/**
+!tests/AtithiSuite.Application.Tests/**
 
 # Generated output, local tooling, and machine-specific files stay ignored
 # even when they live under one of the allowed folders.
