@@ -4,11 +4,20 @@ import type {
   BedType,
   BulkRoomCreateRequest,
   BulkRoomCreateResult,
+  BulkRoomPreviewResult,
   BuildingSelector,
   FloorMaster,
   PagedResult,
+  RoomAssignmentHistoryReportRow,
+  RoomImportCommitResult,
+  RoomImportValidateRequest,
+  RoomImportValidationResult,
+  RoomMaintenanceHistoryReportRow,
   RoomMaster,
   RoomMasterListQuery,
+  RoomReportGroupRow,
+  RoomReportQuery,
+  RoomReportRow,
   RoomSetupListQuery,
   RoomStatusUpdateRequest,
   RoomStatusUpdateResult,
@@ -132,8 +141,78 @@ export class RoomApiService {
     return this.http.post<BulkRoomCreateResult>(`/api/v1/hotels/${hotelId}/rooms/bulk-create`, request);
   }
 
+  previewBulkRooms(hotelId: string, request: BulkRoomCreateRequest) {
+    return this.http.post<BulkRoomPreviewResult>(`/api/v1/hotels/${hotelId}/rooms/bulk-preview`, request);
+  }
+
+  getRoomImportTemplate() {
+    return this.http.get('/api/v1/rooms/import-template', { responseType: 'text' });
+  }
+
+  validateRoomImport(request: RoomImportValidateRequest) {
+    return this.http.post<RoomImportValidationResult>('/api/v1/rooms/import/validate', request);
+  }
+
+  commitRoomImport(batchId: string) {
+    return this.http.post<RoomImportCommitResult>(`/api/v1/rooms/import/${batchId}/commit`, {});
+  }
+
   updateRoomStatuses(hotelId: string, request: RoomStatusUpdateRequest) {
     return this.http.patch<RoomStatusUpdateResult>(`/api/v1/hotels/${hotelId}/rooms/statuses`, request);
+  }
+
+  getRoomListReport(query: Partial<RoomReportQuery> = {}) {
+    return this.http.get<PagedResult<RoomReportRow>>('/api/v1/room-reports/room-list', {
+      params: toReportParams(query),
+    });
+  }
+
+  getRoomStatusReport(query: Partial<RoomReportQuery> = {}) {
+    return this.http.get<PagedResult<RoomReportRow>>('/api/v1/room-reports/status', {
+      params: toReportParams(query),
+    });
+  }
+
+  getFloorWiseRoomReport(query: Partial<RoomReportQuery> = {}) {
+    return this.http.get<PagedResult<RoomReportGroupRow>>('/api/v1/room-reports/floor-wise', {
+      params: toReportParams(query),
+    });
+  }
+
+  getRoomTypeWiseReport(query: Partial<RoomReportQuery> = {}) {
+    return this.http.get<PagedResult<RoomReportGroupRow>>('/api/v1/room-reports/room-type-wise', {
+      params: toReportParams(query),
+    });
+  }
+
+  getHousekeepingStatusReport(query: Partial<RoomReportQuery> = {}) {
+    return this.http.get<PagedResult<RoomReportGroupRow>>('/api/v1/room-reports/housekeeping-status', {
+      params: toReportParams(query),
+    });
+  }
+
+  getOutOfOrderRoomsReport(query: Partial<RoomReportQuery> = {}) {
+    return this.http.get<PagedResult<RoomReportRow>>('/api/v1/room-reports/out-of-order', {
+      params: toReportParams(query),
+    });
+  }
+
+  getOutOfServiceRoomsReport(query: Partial<RoomReportQuery> = {}) {
+    return this.http.get<PagedResult<RoomReportRow>>('/api/v1/room-reports/out-of-service', {
+      params: toReportParams(query),
+    });
+  }
+
+  getRoomMaintenanceHistoryReport(query: Partial<RoomReportQuery> = {}) {
+    return this.http.get<PagedResult<RoomMaintenanceHistoryReportRow>>('/api/v1/room-reports/maintenance-history', {
+      params: toReportParams(query),
+    });
+  }
+
+  getRoomAssignmentHistoryReport(query: Partial<RoomReportQuery> = {}) {
+    return this.http.get<PagedResult<RoomAssignmentHistoryReportRow>>('/api/v1/room-reports/assignment-history', {
+      params: toReportParams(query),
+    });
   }
 
   updateRoom(hotelId: string, roomId: string, request: UpsertRoomMasterRequest) {
@@ -153,6 +232,21 @@ function toListParams(query: Partial<RoomSetupListQuery>) {
   if (query.sort) params = params.set('sort', query.sort);
   if (query.search) params = params.set('search', query.search.trim());
   if (query.status) params = params.set('status', query.status);
+  return params;
+}
+
+function toReportParams(query: Partial<RoomReportQuery>) {
+  let params = toListParams(query);
+  if (query.hotelId) params = params.set('hotelId', query.hotelId);
+  if (query.buildingId) params = params.set('buildingId', query.buildingId);
+  if (query.floorId) params = params.set('floorId', query.floorId);
+  if (query.roomTypeId) params = params.set('roomTypeId', query.roomTypeId);
+  if (query.fromDate) params = params.set('fromDate', query.fromDate);
+  if (query.toDate) params = params.set('toDate', query.toDate);
+  if (query.occupancyStatus) params = params.set('occupancyStatus', query.occupancyStatus);
+  if (query.housekeepingStatus) params = params.set('housekeepingStatus', query.housekeepingStatus);
+  if (query.maintenanceStatus) params = params.set('maintenanceStatus', query.maintenanceStatus);
+  if (query.operationalStatus) params = params.set('operationalStatus', query.operationalStatus);
   return params;
 }
 

@@ -1,6 +1,8 @@
 using System.Security.Claims;
+using AtithiSuite.Application.DTOs.Localization;
 using AtithiSuite.Application.DTOs.Hotel;
 using AtithiSuite.Application.Services;
+using AtithiSuite.Application.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -14,15 +16,18 @@ public sealed class PropertyHotelsController : ControllerBase
     private readonly IHotelPropertyManagementService _hotels;
     private readonly IHotelOperationalSettingsService _operationalSettings;
     private readonly IHotelBookingPolicySettingsService _bookingPolicySettings;
+    private readonly ILocalizationService _localizationService;
 
     public PropertyHotelsController(
         IHotelPropertyManagementService hotels,
         IHotelOperationalSettingsService operationalSettings,
-        IHotelBookingPolicySettingsService bookingPolicySettings)
+        IHotelBookingPolicySettingsService bookingPolicySettings,
+        ILocalizationService localizationService)
     {
         _hotels = hotels;
         _operationalSettings = operationalSettings;
         _bookingPolicySettings = bookingPolicySettings;
+        _localizationService = localizationService;
     }
 
     [HttpGet("hotels")]
@@ -93,6 +98,24 @@ public sealed class PropertyHotelsController : ControllerBase
     {
         var updated = await _hotels.SoftDeleteAsync(hotelId, CurrentUserId, CanManageAll, cancellationToken);
         return updated ? NoContent() : NotFound();
+    }
+
+    [HttpGet("/api/v1/hotels/{hotelId:guid}/content-translations")]
+    [HttpGet("hotels/{hotelId:guid}/content-translations")]
+    [ProducesResponseType(typeof(HotelContentTranslationDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetHotelContentTranslation(Guid hotelId, [FromQuery] string languageCode = "en-IN", CancellationToken cancellationToken = default)
+    {
+        var result = await _localizationService.GetHotelContentTranslationAsync(hotelId, languageCode, cancellationToken);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpPut("/api/v1/hotels/{hotelId:guid}/content-translations")]
+    [HttpPut("hotels/{hotelId:guid}/content-translations")]
+    [ProducesResponseType(typeof(HotelContentTranslationDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> SaveHotelContentTranslation(Guid hotelId, [FromBody] HotelContentTranslationUpsertRequest request, CancellationToken cancellationToken)
+    {
+        var result = await _localizationService.SaveHotelContentTranslationAsync(hotelId, request, cancellationToken);
+        return result is null ? NotFound() : Ok(result);
     }
 
     [HttpGet("hotel-operational-settings")]

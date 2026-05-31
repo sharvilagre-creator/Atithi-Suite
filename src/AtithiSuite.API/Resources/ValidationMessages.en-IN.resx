@@ -27,4 +27,13 @@
   <data name="PaymentAmountGreaterThanZero" xml:space="preserve">
     <value>Payment amount must be greater than zero.</value>
   </data>
+  <data name="ValidationFailed" xml:space="preserve">
+    <value>Validation failed.</value>
+  </data>
+  <data name="InvalidValue" xml:space="preserve">
+    <value>Invalid value.</value>
+  </data>
+  <data name="PasswordTooShort" xml:space="preserve">
+    <value>Password must be at least 8 characters.</value>
+  </data>
 </root>

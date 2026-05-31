@@ -55,6 +55,21 @@ public sealed class ProductionReadinessErrorHandlingTests
         Assert.Contains(descriptor.Response.Errors, error => error.Code == expectedCode);
     }
 
+    [Fact]
+    public void Customer_public_and_mobile_paths_use_customer_error_envelope()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Path = "/api/v1/customer/bookings";
+        context.TraceIdentifier = "trace-customer";
+
+        var response = CustomerApiEnvelopeFactory.FromStatusCode(context, StatusCodes.Status429TooManyRequests);
+
+        Assert.True(CustomerApiEnvelopeFactory.Applies(context));
+        Assert.False(response.Success);
+        Assert.Equal(ProductionErrorCodes.RateLimited, response.MessageCode);
+        Assert.Equal("trace-customer", response.TraceId);
+    }
+
     public static IEnumerable<object[]> ExceptionMappings()
     {
         yield return

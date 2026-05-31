@@ -20,8 +20,12 @@ describe('Room setup routes', () => {
       'room-view-types',
       'rooms',
       'bulk-create',
+      'import',
       'status-update',
       'photo-upload',
+      'amenities',
+      'reports',
+      'status-history',
     ]);
   });
 
@@ -29,5 +33,17 @@ describe('Room setup routes', () => {
     const children = ROOM_SETUP_ROUTES[0].children ?? [];
 
     expect(children.some(route => route.path === 'floors')).toBe(false);
+  });
+
+  it('wires room master list, add, edit, and view child routes', () => {
+    const children = ROOM_SETUP_ROUTES[0].children ?? [];
+    const roomRoute = children.find(route => route.path === 'rooms');
+
+    expect(roomRoute?.children?.map(route => route.path)).toEqual([
+      '',
+      'add',
+      ':roomId/edit',
+      ':roomId/view',
+    ]);
   });
 });

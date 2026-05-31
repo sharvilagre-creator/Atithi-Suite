@@ -20,6 +20,7 @@ public sealed class ProductionReadinessIdempotencyTests
         Assert.Contains("@ExistingRequestHash <> @RequestHash", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("THROW 51080", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("ResponseJson", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("@WasCreated AS WasCreated", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Status = 'Succeeded'", sql, StringComparison.OrdinalIgnoreCase);
 
         Assert.Contains("TryCreateIdempotencyRecordAsync", contract, StringComparison.OrdinalIgnoreCase);
@@ -51,6 +52,19 @@ public sealed class ProductionReadinessIdempotencyTests
         Assert.Contains("ALTER TABLE dbo.BookingPayments ADD IdempotencyKey", hardeningSql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("UQ_BookingPayments_Hotel_IdempotencyKey", hardeningSql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("UQ_BookingPayments_Hotel_GatewayTransaction", hardeningSql, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Customer_booking_mutations_validate_hash_and_replay_idempotent_responses()
+    {
+        var service = ReadSource("src", "AtithiSuite.Application", "Services", "CustomerBookingService.cs");
+
+        Assert.Contains("RunIdempotentAsync", service, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("ComputeRequestHash", service, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Idempotency key was reused with a different request", service, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("ReplayIdempotentResponse", service, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("CompleteIdempotencyRecordAsync", service, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("FailIdempotencyRecordAsync", service, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

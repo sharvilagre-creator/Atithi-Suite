@@ -1,8 +1,13 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using AtithiSuite.Application.DTOs.Availability;
 using AtithiSuite.Application.DTOs.Booking;
 using AtithiSuite.Application.DTOs.Customer;
 using AtithiSuite.Application.DTOs.Payments;
+using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
+using AtithiSuite.Application.Services.Localization;
 using Microsoft.Extensions.Logging;
 
 namespace AtithiSuite.Application.Services;
@@ -11,7 +16,23 @@ public interface ICustomerBookingService
 {
     Task<CustomerPagedResult<PublicHotelSummaryDto>> SearchPublicHotelsAsync(PublicHotelSearchQuery query, CancellationToken cancellationToken = default);
     Task<PublicHotelDetailDto> GetPublicHotelAsync(Guid hotelId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<PublicRoomTypeDto>> GetPublicHotelRoomsAsync(Guid hotelId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<PublicRoomTypeDto>>(Array.Empty<PublicRoomTypeDto>());
     Task<PublicRoomTypeDto> GetPublicRoomTypeAsync(Guid hotelId, Guid roomTypeId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<string>> GetPublicHotelAmenitiesAsync(Guid hotelId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+    Task<IReadOnlyList<string>> GetPublicHotelPoliciesAsync(Guid hotelId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+    Task<IReadOnlyList<string>> GetPublicHotelGalleryAsync(Guid hotelId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+    Task<PublicThemeDto> GetPublicThemeAsync(Guid? hotelId = null, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new PublicThemeDto());
+    Task<PublicSiteConfigDto> GetPublicSiteConfigAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(new PublicSiteConfigDto());
+    Task<IReadOnlyList<PublicLanguageDto>> GetPublicLanguagesAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<PublicLanguageDto>>(Array.Empty<PublicLanguageDto>());
+    Task<PublicReviewSummaryDto> GetPublicHotelReviewsAsync(Guid hotelId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new PublicReviewSummaryDto());
     Task<CustomerAvailabilitySearchResponse> SearchAvailabilityAsync(CustomerAvailabilitySearchRequest request, CancellationToken cancellationToken = default);
     Task<CustomerAvailabilityOptionDto> QuoteAsync(CustomerBookingQuoteRequest request, CancellationToken cancellationToken = default);
     Task<CustomerBookingResponse> CreateBookingAsync(CustomerBookingCreateRequest request, Guid actorUserId, CancellationToken cancellationToken = default);
@@ -25,10 +46,28 @@ public interface ICustomerBookingService
     Task<CustomerPaymentSessionDto> GetPaymentSessionAsync(Guid paymentSessionId, Guid actorUserId, CancellationToken cancellationToken = default);
     Task<BookingPaymentStatusDto> GetPaymentStatusAsync(Guid bookingId, Guid actorUserId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<CustomerPaymentHistoryDto>> GetPaymentHistoryAsync(Guid bookingId, Guid actorUserId, CancellationToken cancellationToken = default);
+    Task<CustomerReviewDto> SubmitReviewAsync(Guid bookingId, CustomerReviewSubmitRequest request, Guid actorUserId, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+    Task<CustomerReviewDto> GetReviewAsync(Guid bookingId, Guid actorUserId, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+    Task<MobileAppConfigDto> GetMobileAppConfigAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(new MobileAppConfigDto());
+    Task<MobileDeviceRegistrationResponse> RegisterMobileDeviceAsync(MobileDeviceRegistrationRequest request, Guid actorUserId, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+    Task UnregisterMobileDeviceAsync(MobileDeviceUnregisterRequest request, Guid actorUserId, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+    Task<CustomerPagedResult<CustomerNotificationDto>> ListNotificationsAsync(MobileNotificationsQuery query, Guid actorUserId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new CustomerPagedResult<CustomerNotificationDto> { Items = Array.Empty<CustomerNotificationDto>(), Page = query.Page, PageSize = query.PageSize });
+    Task<MobileNotificationReadResponse> MarkNotificationReadAsync(Guid notificationId, Guid actorUserId, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
 }
 
 public sealed class CustomerBookingService : ICustomerBookingService
 {
+    private const int IdempotencyLockMinutes = 5;
+
+    private static readonly JsonSerializerOptions IdempotencyJsonOptions = new(JsonSerializerDefaults.Web);
+
     private static readonly HashSet<string> CancellableStatuses = new(StringComparer.OrdinalIgnoreCase)
     {
         "Draft", "Hold", "PendingPayment", "Confirmed"
@@ -61,6 +100,28 @@ public sealed class CustomerBookingService : ICustomerBookingService
         "identityVerified"
     };
 
+    private static readonly HashSet<string> CancelForbiddenFields = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "bookingStatus",
+        "paymentStatus",
+        "cancellationCharge",
+        "cancellationChargeAmount",
+        "refundAmount",
+        "refundDueAmount",
+        "balanceToCollect",
+        "waiveCharges",
+        "overrideCharge",
+        "overridePolicy",
+        "inventoryRelease",
+        "inventoryReleased",
+        "releaseInventory",
+        "cancelledOnUtc",
+        "statusHistoryId",
+        "snapshotId",
+        "noShow",
+        "noShowCharge"
+    };
+
     private readonly ICustomerBookingRepository _repository;
     private readonly ICustomerIdentityScopeService _scopeService;
     private readonly IAvailabilitySearchService _availabilityService;
@@ -70,6 +131,7 @@ public sealed class CustomerBookingService : ICustomerBookingService
     private readonly INotificationEventPublisher _notificationPublisher;
     private readonly IPaymentGatewayApplicationService _paymentGatewayService;
     private readonly ILogger<CustomerBookingService> _logger;
+    private readonly IProductionReadinessRepository? _idempotencyRepository;
 
     public CustomerBookingService(
         ICustomerBookingRepository repository,
@@ -80,7 +142,8 @@ public sealed class CustomerBookingService : ICustomerBookingService
         IBookingLifecycleService lifecycleService,
         INotificationEventPublisher notificationPublisher,
         IPaymentGatewayApplicationService paymentGatewayService,
-        ILogger<CustomerBookingService> logger)
+        ILogger<CustomerBookingService> logger,
+        IProductionReadinessRepository? idempotencyRepository = null)
     {
         _repository = repository;
         _scopeService = scopeService;
@@ -91,11 +154,13 @@ public sealed class CustomerBookingService : ICustomerBookingService
         _notificationPublisher = notificationPublisher;
         _paymentGatewayService = paymentGatewayService;
         _logger = logger;
+        _idempotencyRepository = idempotencyRepository;
     }
 
     public async Task<CustomerPagedResult<PublicHotelSummaryDto>> SearchPublicHotelsAsync(PublicHotelSearchQuery query, CancellationToken cancellationToken = default)
     {
         ValidatePublicSearch(query);
+        var languageCode = CurrentLanguageCode();
         var result = await _repository.SearchPublicHotelsAsync(new PublicHotelSearchCriteria
         {
             Destination = Normalize(query.Destination),
@@ -109,6 +174,7 @@ public sealed class CustomerBookingService : ICustomerBookingService
             Amenities = query.Amenities.Select(Normalize).Where(x => x is not null).Select(x => x!).ToList(),
             PropertyTypes = query.PropertyTypes.Select(Normalize).Where(x => x is not null).Select(x => x!).ToList(),
             Sort = Normalize(query.Sort),
+            LanguageCode = languageCode,
             Page = query.Page,
             PageSize = query.PageSize
         }, cancellationToken);
@@ -125,7 +191,7 @@ public sealed class CustomerBookingService : ICustomerBookingService
     public async Task<PublicHotelDetailDto> GetPublicHotelAsync(Guid hotelId, CancellationToken cancellationToken = default)
     {
         if (hotelId == Guid.Empty) throw Validation("hotelId", "Hotel id is required.");
-        var record = await _repository.GetPublicHotelAsync(hotelId, cancellationToken);
+        var record = await _repository.GetPublicHotelAsync(hotelId, CurrentLanguageCode(), cancellationToken);
         return record is null ? throw new CustomerApiNotFoundException("Hotel was not found.") : MapDetail(record);
     }
 
@@ -133,8 +199,81 @@ public sealed class CustomerBookingService : ICustomerBookingService
     {
         if (hotelId == Guid.Empty) throw Validation("hotelId", "Hotel id is required.");
         if (roomTypeId == Guid.Empty) throw Validation("roomTypeId", "Room type id is required.");
-        var record = await _repository.GetPublicRoomTypeAsync(hotelId, roomTypeId, cancellationToken);
+        var record = await _repository.GetPublicRoomTypeAsync(hotelId, roomTypeId, CurrentLanguageCode(), cancellationToken);
         return record is null ? throw new CustomerApiNotFoundException("Room type was not found.") : MapRoom(record);
+    }
+
+    public async Task<IReadOnlyList<PublicRoomTypeDto>> GetPublicHotelRoomsAsync(Guid hotelId, CancellationToken cancellationToken = default)
+    {
+        if (hotelId == Guid.Empty) throw Validation("hotelId", "Hotel id is required.");
+        var rooms = await _repository.GetPublicHotelRoomsAsync(hotelId, CurrentLanguageCode(), cancellationToken);
+        return rooms.Select(MapRoom).ToList();
+    }
+
+    public async Task<IReadOnlyList<string>> GetPublicHotelAmenitiesAsync(Guid hotelId, CancellationToken cancellationToken = default)
+    {
+        if (hotelId == Guid.Empty) throw Validation("hotelId", "Hotel id is required.");
+        return await _repository.GetPublicHotelAmenitiesAsync(hotelId, CurrentLanguageCode(), cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<string>> GetPublicHotelPoliciesAsync(Guid hotelId, CancellationToken cancellationToken = default)
+    {
+        if (hotelId == Guid.Empty) throw Validation("hotelId", "Hotel id is required.");
+        return await _repository.GetPublicHotelPoliciesAsync(hotelId, CurrentLanguageCode(), cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<string>> GetPublicHotelGalleryAsync(Guid hotelId, CancellationToken cancellationToken = default)
+    {
+        if (hotelId == Guid.Empty) throw Validation("hotelId", "Hotel id is required.");
+        return await _repository.GetPublicHotelGalleryAsync(hotelId, cancellationToken);
+    }
+
+    public async Task<PublicThemeDto> GetPublicThemeAsync(Guid? hotelId = null, CancellationToken cancellationToken = default)
+    {
+        PublicHotelDetailDto? hotel = null;
+        if (hotelId.HasValue && hotelId.Value != Guid.Empty)
+        {
+            hotel = await GetPublicHotelAsync(hotelId.Value, cancellationToken);
+        }
+
+        return new PublicThemeDto
+        {
+            BannerImageUrl = hotel?.ImageUrls.FirstOrDefault(),
+            LogoUrl = null,
+            FaviconUrl = null
+        };
+    }
+
+    public async Task<PublicSiteConfigDto> GetPublicSiteConfigAsync(CancellationToken cancellationToken = default)
+    {
+        var theme = await GetPublicThemeAsync(null, cancellationToken);
+        return new PublicSiteConfigDto
+        {
+            DefaultLanguage = "en-IN",
+            DefaultCurrency = "INR",
+            SupportedLanguages = await GetPublicLanguagesAsync(cancellationToken),
+            Theme = theme,
+            Features = new PublicFeatureFlagsDto()
+        };
+    }
+
+    public Task<IReadOnlyList<PublicLanguageDto>> GetPublicLanguagesAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<PublicLanguageDto>>(
+        [
+            new() { LanguageCode = "en-IN", DisplayName = "English (India)", IsDefault = true },
+            new() { LanguageCode = "mr-IN", DisplayName = "Marathi", IsDefault = false }
+        ]);
+
+    public async Task<PublicReviewSummaryDto> GetPublicHotelReviewsAsync(Guid hotelId, CancellationToken cancellationToken = default)
+    {
+        if (hotelId == Guid.Empty) throw Validation("hotelId", "Hotel id is required.");
+        var reviews = await _repository.GetApprovedPublicReviewsAsync(hotelId, 10, cancellationToken);
+        return new PublicReviewSummaryDto
+        {
+            AverageRating = reviews.Count == 0 ? 0 : (decimal)Math.Round(reviews.Average(x => x.Rating), 1),
+            TotalReviews = reviews.Count,
+            RecentReviews = reviews.Select(MapPublicReview).ToList()
+        };
     }
 
     public async Task<CustomerAvailabilitySearchResponse> SearchAvailabilityAsync(CustomerAvailabilitySearchRequest request, CancellationToken cancellationToken = default)
@@ -219,82 +358,94 @@ public sealed class CustomerBookingService : ICustomerBookingService
     {
         ValidateCreateRequest(request);
         var scope = await _scopeService.ResolveAsync(actorUserId, cancellationToken);
-        var paymentOption = Normalize(request.PaymentOption) ?? "PayAtHotel";
-        if (!SupportedPaymentOptions.Contains(paymentOption))
+        async Task<CustomerBookingResponse> ExecuteAsync()
         {
-            throw Validation("paymentOption", "Payment option must be PayNow or PayAtHotel.");
-        }
-
-        if (paymentOption.Equals("PayAtHotel", StringComparison.OrdinalIgnoreCase) &&
-            !await _repository.IsPayAtHotelAllowedAsync(request.HotelId, request.RatePlanId, cancellationToken))
-        {
-            throw new CustomerApiConflictException("Pay-at-hotel is not available for this rate plan.");
-        }
-
-        var publicHotel = await _repository.GetPublicHotelAsync(request.HotelId, cancellationToken)
-            ?? throw new CustomerApiNotFoundException("Hotel was not found.");
-        var room = await _repository.GetPublicRoomTypeAsync(request.HotelId, request.RoomTypeId, cancellationToken)
-            ?? throw new CustomerApiNotFoundException("Room type was not found.");
-
-        var quote = await QuoteAsync(new CustomerBookingQuoteRequest
-        {
-            HotelId = request.HotelId,
-            RoomTypeId = request.RoomTypeId,
-            RatePlanId = request.RatePlanId,
-            CheckInDate = request.CheckInDate,
-            CheckoutDate = request.CheckoutDate,
-            Adults = request.Adults,
-            Children = request.Children,
-            Rooms = request.Rooms,
-            ExtraBeds = request.ExtraBeds,
-            PromoCode = request.PromoCode,
-            AvailabilityOptionId = request.AvailabilityOptionId
-        }, cancellationToken);
-
-        var bookingSourceId = await _repository.GetPublicBookingSourceIdAsync(cancellationToken)
-            ?? throw new CustomerApiConflictException("Public online booking source is not configured.");
-        var customerTypeId = await _repository.GetDefaultCustomerTypeIdAsync(cancellationToken) ?? 1;
-        var guestTypeId = await _repository.GetDefaultGuestTypeIdAsync(cancellationToken) ?? 1;
-
-        var reservation = BuildReservationRequest(request, quote, scope, bookingSourceId, customerTypeId, guestTypeId, paymentOption);
-
-        try
-        {
-            var created = await _reservationService.CreateAsync(reservation, actorUserId, cancellationToken);
-            var response = MapCreated(created, publicHotel.HotelName, room.RoomTypeName);
-            if (paymentOption.Equals("PayNow", StringComparison.OrdinalIgnoreCase))
+            var paymentOption = Normalize(request.PaymentOption) ?? "PayAtHotel";
+            if (!SupportedPaymentOptions.Contains(paymentOption))
             {
-                response.PaymentSession = MapPaymentSession(await _paymentGatewayService.CreatePaymentSessionForBookingAsync(
-                    MapCreatedBooking(created, publicHotel.HotelName, room.RoomTypeName, request),
-                    new CreateCustomerPaymentSessionRequest
-                    {
-                        PaymentPurpose = "BookingPayment",
-                        ProviderCode = Normalize(request.GatewayProviderCode),
-                        IdempotencyKey = Normalize(request.IdempotencyKey)
-                    },
-                    actorUserId,
-                    cancellationToken));
-            }
-            else
-            {
-                await PublishBookingNotificationAsync(created, request, publicHotel.HotelName, cancellationToken);
+                throw Validation("paymentOption", "Payment option must be PayNow or PayAtHotel.");
             }
 
-            _logger.LogInformation("Customer booking {BookingId} created by user {UserId}", created.BookingId, actorUserId);
-            return response;
+            if (paymentOption.Equals("PayAtHotel", StringComparison.OrdinalIgnoreCase) &&
+                !await _repository.IsPayAtHotelAllowedAsync(request.HotelId, request.RatePlanId, cancellationToken))
+            {
+                throw new CustomerApiConflictException("Pay-at-hotel is not available for this rate plan.");
+            }
+
+            var publicHotel = await _repository.GetPublicHotelAsync(request.HotelId, cancellationToken)
+                ?? throw new CustomerApiNotFoundException("Hotel was not found.");
+            var room = await _repository.GetPublicRoomTypeAsync(request.HotelId, request.RoomTypeId, cancellationToken)
+                ?? throw new CustomerApiNotFoundException("Room type was not found.");
+
+            var quote = await QuoteAsync(new CustomerBookingQuoteRequest
+            {
+                HotelId = request.HotelId,
+                RoomTypeId = request.RoomTypeId,
+                RatePlanId = request.RatePlanId,
+                CheckInDate = request.CheckInDate,
+                CheckoutDate = request.CheckoutDate,
+                Adults = request.Adults,
+                Children = request.Children,
+                Rooms = request.Rooms,
+                ExtraBeds = request.ExtraBeds,
+                PromoCode = request.PromoCode,
+                AvailabilityOptionId = request.AvailabilityOptionId
+            }, cancellationToken);
+            EnsureQuoteTokenCurrent(request, quote);
+
+            var bookingSourceId = await _repository.GetPublicBookingSourceIdAsync(cancellationToken)
+                ?? throw new CustomerApiConflictException("Public online booking source is not configured.");
+            var customerTypeId = await _repository.GetDefaultCustomerTypeIdAsync(cancellationToken) ?? 1;
+            var guestTypeId = await _repository.GetDefaultGuestTypeIdAsync(cancellationToken) ?? 1;
+
+            var reservation = BuildReservationRequest(request, quote, scope, bookingSourceId, customerTypeId, guestTypeId, paymentOption);
+
+            try
+            {
+                var created = await _reservationService.CreateAsync(reservation, actorUserId, cancellationToken);
+                var response = MapCreated(created, publicHotel.HotelName, room.RoomTypeName);
+                if (paymentOption.Equals("PayNow", StringComparison.OrdinalIgnoreCase))
+                {
+                    response.PaymentSession = MapPaymentSession(await _paymentGatewayService.CreatePaymentSessionForBookingAsync(
+                        MapCreatedBooking(created, publicHotel.HotelName, room.RoomTypeName, request),
+                        new CreateCustomerPaymentSessionRequest
+                        {
+                            PaymentPurpose = "BookingPayment",
+                            ProviderCode = Normalize(request.GatewayProviderCode),
+                            IdempotencyKey = Normalize(request.IdempotencyKey)
+                        },
+                        actorUserId,
+                        cancellationToken));
+                }
+                else
+                {
+                    await PublishBookingNotificationAsync(created, request, publicHotel.HotelName, cancellationToken);
+                }
+
+                _logger.LogInformation("Customer booking {BookingId} created by user {UserId}", created.BookingId, actorUserId);
+                return response;
+            }
+            catch (NewReservationValidationException ex)
+            {
+                throw new CustomerApiValidationException(ex.Message, ex.Errors);
+            }
+            catch (NewReservationNotFoundException ex)
+            {
+                throw new CustomerApiNotFoundException(ex.Message);
+            }
+            catch (NewReservationConflictException ex)
+            {
+                throw new CustomerApiConflictException(ex.Message, ex.Errors);
+            }
         }
-        catch (NewReservationValidationException ex)
-        {
-            throw new CustomerApiValidationException(ex.Message, ex.Errors);
-        }
-        catch (NewReservationNotFoundException ex)
-        {
-            throw new CustomerApiNotFoundException(ex.Message);
-        }
-        catch (NewReservationConflictException ex)
-        {
-            throw new CustomerApiConflictException(ex.Message, ex.Errors);
-        }
+
+        return await RunIdempotentAsync(
+            BuildCustomerIdempotencyScope(actorUserId, "booking-create"),
+            request.IdempotencyKey,
+            request.HotelId,
+            request,
+            ExecuteAsync,
+            cancellationToken);
     }
 
     public async Task<CustomerPagedResult<CustomerBookingSummaryDto>> ListBookingsAsync(CustomerBookingListQuery query, Guid actorUserId, CancellationToken cancellationToken = default)
@@ -339,7 +490,12 @@ public sealed class CustomerBookingService : ICustomerBookingService
 
     public async Task<CustomerCancellationQuoteDto> QuoteCancellationAsync(Guid bookingId, CustomerCancellationQuoteRequest request, Guid actorUserId, CancellationToken cancellationToken = default)
     {
-        await EnsureOwnedAsync(bookingId, actorUserId, cancellationToken);
+        var booking = await EnsureOwnedAsync(bookingId, actorUserId, cancellationToken);
+        if (!CancellableStatuses.Contains(booking.BookingStatus))
+        {
+            return DeniedCancellationQuote(booking, "Booking status does not allow cancellation.");
+        }
+
         try
         {
             var quote = await _lifecycleService.QuoteCancellationAsync(bookingId, new CancellationQuoteRequest
@@ -364,41 +520,11 @@ public sealed class CustomerBookingService : ICustomerBookingService
         }
         catch (BookingLifecycleValidationException ex)
         {
-            throw new CustomerApiValidationException(ex.Message, ex.Errors);
-        }
-        catch (BookingLifecycleNotFoundException)
-        {
-            throw new CustomerApiNotFoundException("Booking was not found.");
-        }
-    }
-
-    public async Task<CustomerBookingDetailDto> CancelAsync(Guid bookingId, CustomerCancelBookingRequest request, Guid actorUserId, CancellationToken cancellationToken = default)
-    {
-        await EnsureOwnedAsync(bookingId, actorUserId, cancellationToken);
-        try
-        {
-            await _lifecycleService.CancelAsync(bookingId, new CancelBookingRequest
+            if (IsCancellationPolicyDenial(ex))
             {
-                RowVersion = request.RowVersion,
-                CancellationReason = Normalize(request.CancellationReason),
-                CancellationRemarks = Normalize(request.CancellationRemarks)
-            }, actorUserId, cancellationToken);
+                return DeniedCancellationQuote(booking, ex.Message);
+            }
 
-            await _notificationPublisher.PublishAsync(new NotificationEventPayload
-            {
-                EventCode = "BookingCancelled",
-                Channel = "Email",
-                RelatedEntityType = "Booking",
-                RelatedEntityId = bookingId,
-                ActorId = actorUserId,
-                Subject = "Your booking was cancelled",
-                Body = "Your booking cancellation has been recorded."
-            }, cancellationToken);
-
-            return await GetBookingAsync(bookingId, actorUserId, cancellationToken);
-        }
-        catch (BookingLifecycleValidationException ex)
-        {
             throw new CustomerApiValidationException(ex.Message, ex.Errors);
         }
         catch (BookingLifecycleNotFoundException)
@@ -411,24 +537,121 @@ public sealed class CustomerBookingService : ICustomerBookingService
         }
     }
 
+    public async Task<CustomerBookingDetailDto> CancelAsync(Guid bookingId, CustomerCancelBookingRequest request, Guid actorUserId, CancellationToken cancellationToken = default)
+    {
+        var booking = await EnsureOwnedAsync(bookingId, actorUserId, cancellationToken);
+        RejectForbiddenCancelFields(request);
+        EnsureCustomerCancellationAllowed(booking.BookingStatus);
+
+        async Task<CustomerBookingDetailDto> ExecuteAsync()
+        {
+            try
+            {
+                await _lifecycleService.CancelAsync(bookingId, new CancelBookingRequest
+                {
+                    RowVersion = request.RowVersion,
+                    CancellationReason = Normalize(request.CancellationReason),
+                    CancellationRemarks = Normalize(request.CancellationRemarks)
+                }, actorUserId, cancellationToken);
+
+                await _notificationPublisher.PublishAsync(new NotificationEventPayload
+                {
+                    EventCode = "BookingCancelled",
+                    Channel = "Email",
+                    RelatedEntityType = "Booking",
+                    RelatedEntityId = bookingId,
+                    ActorId = actorUserId,
+                    Subject = "Your booking was cancelled",
+                    Body = "Your booking cancellation has been recorded."
+                }, cancellationToken);
+
+                return await GetBookingAsync(bookingId, actorUserId, cancellationToken);
+            }
+            catch (BookingLifecycleValidationException ex)
+            {
+                throw new CustomerApiValidationException(ex.Message, ex.Errors);
+            }
+            catch (BookingLifecycleNotFoundException)
+            {
+                throw new CustomerApiNotFoundException("Booking was not found.");
+            }
+            catch (BookingLifecycleConflictException ex)
+            {
+                throw new CustomerApiConflictException(ex.Message);
+            }
+        }
+
+        return await RunIdempotentAsync(
+            BuildCustomerIdempotencyScope(actorUserId, $"booking-{bookingId:N}-cancel"),
+            request.IdempotencyKey,
+            booking.HotelId,
+            new { BookingId = bookingId, Request = request },
+            ExecuteAsync,
+            cancellationToken);
+    }
+
+    private static CustomerCancellationQuoteDto DeniedCancellationQuote(CustomerOwnedBookingRecord booking, string reason) => new()
+    {
+        BookingId = booking.BookingId,
+        BookingNumber = booking.BookingNumber,
+        BookingStatus = booking.BookingStatus,
+        PaymentStatus = booking.PaymentStatus,
+        GrandTotalAmount = booking.GrandTotalAmount,
+        PaidAmount = booking.PaidAmount,
+        CancellationCharge = 0m,
+        RefundDueAmount = 0m,
+        BalanceToCollect = booking.BalanceAmount,
+        CancellationAllowed = false,
+        DenialReason = reason,
+        RowVersion = booking.RowVersion.Length == 0 ? string.Empty : Convert.ToBase64String(booking.RowVersion)
+    };
+
+    private static bool IsCancellationPolicyDenial(BookingLifecycleValidationException ex) =>
+        ex.Errors.ContainsKey("bookingStatus") || ex.Errors.ContainsKey("policy");
+
+    private static void EnsureCustomerCancellationAllowed(string bookingStatus)
+    {
+        if (!CancellableStatuses.Contains(bookingStatus))
+        {
+            throw new CustomerApiConflictException(
+                "This booking cannot be cancelled in its current status.",
+                new Dictionary<string, string[]>
+                {
+                    ["bookingStatus"] = ["Booking status does not allow cancellation."]
+                });
+        }
+    }
+
     public async Task<CustomerPaymentSessionDto> InitiatePaymentAsync(Guid bookingId, CustomerPaymentInitiateRequest request, Guid actorUserId, CancellationToken cancellationToken = default)
     {
         var booking = await EnsureOwnedAsync(bookingId, actorUserId, cancellationToken);
-        if (booking.BalanceAmount <= 0)
+
+        async Task<CustomerPaymentSessionDto> ExecuteAsync()
         {
-            throw new CustomerApiConflictException("This booking has no payment balance due.");
+            if (booking.BalanceAmount <= 0)
+            {
+                throw new CustomerApiConflictException("This booking has no payment balance due.");
+            }
+
+            var session = await _paymentGatewayService.CreatePaymentSessionForBookingAsync(booking, new CreateCustomerPaymentSessionRequest
+            {
+                PaymentPurpose = Normalize(request.PaymentPurpose) ?? "BookingPayment",
+                ProviderCode = Normalize(request.GatewayProviderCode),
+                ReturnUrl = Normalize(request.ReturnUrl),
+                CancelUrl = Normalize(request.CancelUrl),
+                IdempotencyKey = Normalize(request.IdempotencyKey)
+            }, actorUserId, cancellationToken);
+
+            return MapPaymentSession(session);
         }
 
-        var session = await _paymentGatewayService.CreatePaymentSessionForBookingAsync(booking, new CreateCustomerPaymentSessionRequest
-        {
-            PaymentPurpose = Normalize(request.PaymentPurpose) ?? "BookingPayment",
-            ProviderCode = Normalize(request.GatewayProviderCode),
-            ReturnUrl = Normalize(request.ReturnUrl),
-            CancelUrl = Normalize(request.CancelUrl),
-            IdempotencyKey = Normalize(request.IdempotencyKey)
-        }, actorUserId, cancellationToken);
-
-        return MapPaymentSession(session);
+        return await RunIdempotentAsync(
+            BuildCustomerIdempotencyScope(actorUserId, $"booking-{bookingId:N}-payment-session"),
+            request.IdempotencyKey,
+            booking.HotelId,
+            new { BookingId = bookingId, Request = request },
+            ExecuteAsync,
+            cancellationToken);
     }
 
     public async Task<CustomerPaymentSessionDto> ConfirmPaymentAsync(Guid bookingId, CustomerPaymentConfirmRequest request, Guid actorUserId, CancellationToken cancellationToken = default)
@@ -472,6 +695,296 @@ public sealed class CustomerBookingService : ICustomerBookingService
         var payments = await _repository.GetOwnedBookingPaymentsAsync(bookingId, cancellationToken);
         return payments.Select(Map).ToList();
     }
+
+    public async Task<CustomerReviewDto> SubmitReviewAsync(Guid bookingId, CustomerReviewSubmitRequest request, Guid actorUserId, CancellationToken cancellationToken = default)
+    {
+        var booking = await EnsureOwnedAsync(bookingId, actorUserId, cancellationToken);
+        var errors = new Dictionary<string, string[]>();
+        if (request.Rating is < 1 or > 5) errors["rating"] = ["Rating must be between 1 and 5."];
+        if (!string.IsNullOrWhiteSpace(request.Title) && request.Title.Length > 160) errors["title"] = ["Title must be 160 characters or less."];
+        if (!string.IsNullOrWhiteSpace(request.Comment) && request.Comment.Length > 2000) errors["comment"] = ["Comment must be 2000 characters or less."];
+        if (errors.Count > 0) throw new CustomerApiValidationException("Review request is invalid.", errors);
+
+        if (booking.CheckoutDate >= DateOnly.FromDateTime(DateTime.UtcNow))
+        {
+            throw new CustomerApiConflictException("Reviews can be submitted after checkout.");
+        }
+
+        async Task<CustomerReviewDto> ExecuteAsync()
+        {
+            var scope = await _scopeService.ResolveAsync(actorUserId, cancellationToken);
+            if (await _repository.GetReviewForBookingAsync(bookingId, scope, cancellationToken) is not null)
+            {
+                throw new CustomerApiConflictException("A review has already been submitted for this booking.");
+            }
+
+            var record = await _repository.SubmitReviewAsync(new CustomerReviewCommand
+            {
+                BookingId = bookingId,
+                ActorUserId = actorUserId,
+                Rating = request.Rating,
+                Title = Normalize(request.Title),
+                Comment = Normalize(request.Comment)
+            }, scope, cancellationToken);
+            return MapCustomerReview(record);
+        }
+
+        return await RunIdempotentAsync(
+            BuildCustomerIdempotencyScope(actorUserId, $"booking-{bookingId:N}-review"),
+            request.IdempotencyKey,
+            booking.HotelId,
+            new { BookingId = bookingId, Request = request },
+            ExecuteAsync,
+            cancellationToken);
+    }
+
+    public async Task<CustomerReviewDto> GetReviewAsync(Guid bookingId, Guid actorUserId, CancellationToken cancellationToken = default)
+    {
+        await EnsureOwnedAsync(bookingId, actorUserId, cancellationToken);
+        var scope = await _scopeService.ResolveAsync(actorUserId, cancellationToken);
+        var record = await _repository.GetReviewForBookingAsync(bookingId, scope, cancellationToken);
+        return record is null ? throw new CustomerApiNotFoundException("Review was not found.") : MapCustomerReview(record);
+    }
+
+    public Task<MobileAppConfigDto> GetMobileAppConfigAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(new MobileAppConfigDto
+        {
+            MinimumAppVersion = "1.0.0",
+            SupportedLanguages = ["en-IN", "mr-IN"],
+            DefaultLanguage = "en-IN",
+            DefaultCurrency = "INR",
+            Features = new MobileFeatureFlagsDto(),
+            MaintenanceMode = false
+        });
+
+    public async Task<MobileDeviceRegistrationResponse> RegisterMobileDeviceAsync(MobileDeviceRegistrationRequest request, Guid actorUserId, CancellationToken cancellationToken = default)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (string.IsNullOrWhiteSpace(request.DeviceToken)) errors["deviceToken"] = ["Device token is required."];
+        if (string.IsNullOrWhiteSpace(request.Platform)) errors["platform"] = ["Platform is required."];
+        if (errors.Count > 0) throw new CustomerApiValidationException("Device registration request is invalid.", errors);
+
+        var scope = await _scopeService.ResolveAsync(actorUserId, cancellationToken);
+        var record = await _repository.UpsertMobileDeviceAsync(new MobileDeviceRegistrationCommand
+        {
+            UserId = actorUserId,
+            DeviceId = Normalize(request.DeviceId),
+            DeviceToken = request.DeviceToken.Trim(),
+            Platform = request.Platform.Trim(),
+            PushProvider = Normalize(request.PushProvider),
+            DeviceName = Normalize(request.DeviceName),
+            AppVersion = Normalize(request.AppVersion),
+            OsVersion = Normalize(request.OsVersion)
+        }, scope, cancellationToken);
+
+        return new MobileDeviceRegistrationResponse
+        {
+            DeviceRegistrationId = record.DeviceRegistrationId,
+            DeviceToken = record.DeviceToken,
+            Platform = record.Platform,
+            IsActive = record.IsActive,
+            LastSeenOnUtc = record.LastSeenOnUtc
+        };
+    }
+
+    public async Task UnregisterMobileDeviceAsync(MobileDeviceUnregisterRequest request, Guid actorUserId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.DeviceId) && string.IsNullOrWhiteSpace(request.DeviceToken))
+        {
+            throw Validation("device", "Device id or device token is required.");
+        }
+
+        var scope = await _scopeService.ResolveAsync(actorUserId, cancellationToken);
+        await _repository.UnregisterMobileDeviceAsync(new MobileDeviceUnregisterCommand
+        {
+            UserId = actorUserId,
+            DeviceId = Normalize(request.DeviceId),
+            DeviceToken = Normalize(request.DeviceToken)
+        }, scope, cancellationToken);
+    }
+
+    public async Task<CustomerPagedResult<CustomerNotificationDto>> ListNotificationsAsync(MobileNotificationsQuery query, Guid actorUserId, CancellationToken cancellationToken = default)
+    {
+        var scope = await _scopeService.ResolveAsync(actorUserId, cancellationToken);
+        var result = await _repository.ListNotificationsAsync(new CustomerNotificationCriteria
+        {
+            UnreadOnly = query.UnreadOnly,
+            Page = query.Page,
+            PageSize = query.PageSize
+        }, scope, cancellationToken);
+
+        return new CustomerPagedResult<CustomerNotificationDto>
+        {
+            Items = result.Items.Select(MapNotification).ToList(),
+            TotalCount = result.TotalCount,
+            Page = result.Page,
+            PageSize = result.PageSize
+        };
+    }
+
+    public async Task<MobileNotificationReadResponse> MarkNotificationReadAsync(Guid notificationId, Guid actorUserId, CancellationToken cancellationToken = default)
+    {
+        if (notificationId == Guid.Empty) throw Validation("notificationId", "Notification id is required.");
+        var scope = await _scopeService.ResolveAsync(actorUserId, cancellationToken);
+        var record = await _repository.MarkNotificationReadAsync(notificationId, scope, cancellationToken);
+        if (record is null) throw new CustomerApiNotFoundException("Notification was not found.");
+        return new MobileNotificationReadResponse
+        {
+            NotificationId = record.NotificationId,
+            IsRead = true,
+            ReadOnUtc = record.ReadOnUtc ?? DateTime.UtcNow
+        };
+    }
+
+    private async Task<T> RunIdempotentAsync<T>(
+        string scope,
+        string? idempotencyKey,
+        Guid? hotelId,
+        object request,
+        Func<Task<T>> operation,
+        CancellationToken cancellationToken)
+    {
+        var normalizedKey = NormalizeIdempotencyKey(idempotencyKey);
+        if (normalizedKey is null || _idempotencyRepository is null)
+        {
+            return await operation();
+        }
+
+        var requestHash = ComputeRequestHash(scope, request);
+        var record = await _idempotencyRepository.TryCreateIdempotencyRecordAsync(new IdempotencyRecord
+        {
+            Scope = scope,
+            IdempotencyKey = normalizedKey,
+            HotelId = hotelId,
+            RequestHash = requestHash,
+            LockedUntilUtc = DateTime.UtcNow.AddMinutes(IdempotencyLockMinutes)
+        }, cancellationToken);
+
+        if (record is null)
+        {
+            record = await _idempotencyRepository.GetIdempotencyRecordAsync(scope, normalizedKey, cancellationToken);
+        }
+
+        if (record is null)
+        {
+            throw new CustomerApiConflictException("Idempotency record could not be created.");
+        }
+
+        ValidateIdempotencyRecord(record, requestHash);
+        if (!record.WasCreated)
+        {
+            return ReplayIdempotentResponse<T>(record);
+        }
+
+        try
+        {
+            var response = await operation();
+            await CompleteIdempotencyRecordAsync(scope, normalizedKey, response, cancellationToken);
+            return response;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            await FailIdempotencyRecordAsync(scope, normalizedKey, ex, cancellationToken);
+            throw;
+        }
+    }
+
+    private async Task CompleteIdempotencyRecordAsync<T>(string scope, string idempotencyKey, T response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _idempotencyRepository!.CompleteIdempotencyRecordAsync(
+                scope,
+                idempotencyKey,
+                JsonSerializer.Serialize(response, IdempotencyJsonOptions),
+                cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Customer idempotency record {Scope}/{IdempotencyKey} could not be completed", scope, idempotencyKey);
+        }
+    }
+
+    private async Task FailIdempotencyRecordAsync(string scope, string idempotencyKey, Exception exception, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var response = JsonSerializer.Serialize(new
+            {
+                success = false,
+                message = exception.Message,
+                exceptionType = exception.GetType().Name
+            }, IdempotencyJsonOptions);
+
+            await _idempotencyRepository!.FailIdempotencyRecordAsync(scope, idempotencyKey, response, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Customer idempotency record {Scope}/{IdempotencyKey} could not be failed", scope, idempotencyKey);
+        }
+    }
+
+    private static void ValidateIdempotencyRecord(IdempotencyRecord record, string requestHash)
+    {
+        if (!string.IsNullOrWhiteSpace(record.RequestHash) &&
+            !string.Equals(record.RequestHash, requestHash, StringComparison.Ordinal))
+        {
+            throw new CustomerApiConflictException("Idempotency key was reused with a different request.");
+        }
+    }
+
+    private static T ReplayIdempotentResponse<T>(IdempotencyRecord record)
+    {
+        if (record.Status.Equals("Succeeded", StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(record.ResponseJson))
+        {
+            var response = JsonSerializer.Deserialize<T>(record.ResponseJson, IdempotencyJsonOptions);
+            return response is null
+                ? throw new CustomerApiConflictException("Idempotent replay response was unavailable.")
+                : response;
+        }
+
+        if (record.Status.Equals("Processing", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new CustomerApiConflictException("Idempotency key is already processing.");
+        }
+
+        if (record.Status.Equals("Failed", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new CustomerApiConflictException("Previous request for this idempotency key failed. Use a new key to retry.");
+        }
+
+        throw new CustomerApiConflictException("Idempotency key cannot be replayed.");
+    }
+
+    private static string? NormalizeIdempotencyKey(string? value)
+    {
+        var key = Normalize(value);
+        if (key is null)
+        {
+            return null;
+        }
+
+        if (key.Length > 200 || key.Any(char.IsControl))
+        {
+            throw Validation("idempotencyKey", "Idempotency key must be 200 printable characters or less.");
+        }
+
+        return key;
+    }
+
+    private static string ComputeRequestHash(string scope, object request)
+    {
+        var payload = JsonSerializer.Serialize(new { Scope = scope, Request = request }, IdempotencyJsonOptions);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
+    }
+
+    private static string BuildCustomerIdempotencyScope(Guid actorUserId, string operation) =>
+        $"customer:{actorUserId:N}:{operation}";
 
     private async Task<CustomerOwnedBookingRecord> EnsureOwnedAsync(Guid bookingId, Guid actorUserId, CancellationToken cancellationToken)
     {
@@ -530,9 +1043,10 @@ public sealed class CustomerBookingService : ICustomerBookingService
         if (request.Infants < 0) errors["infants"] = ["Infants cannot be negative."];
         if (string.IsNullOrWhiteSpace(request.Guest.FirstName)) errors["guest.firstName"] = ["Guest first name is required."];
         if (string.IsNullOrWhiteSpace(request.Guest.MobileNumber)) errors["guest.mobileNumber"] = ["Guest mobile number is required."];
-        if (request.PaymentOption.Equals("PayNow", StringComparison.OrdinalIgnoreCase) && !request.TermsAccepted)
+        if (string.IsNullOrWhiteSpace(request.QuoteToken)) errors["quoteToken"] = ["Quote token is required."];
+        if (!request.TermsAccepted)
         {
-            errors["termsAccepted"] = ["Terms must be accepted before online payment."];
+            errors["termsAccepted"] = ["Terms must be accepted before booking."];
         }
 
         if (request.AdditionalData is not null)
@@ -545,6 +1059,45 @@ public sealed class CustomerBookingService : ICustomerBookingService
         }
 
         if (errors.Count > 0) throw new CustomerApiValidationException("Booking request is invalid.", errors);
+    }
+
+    private static void RejectForbiddenCancelFields(CustomerCancelBookingRequest request)
+    {
+        if (request.AdditionalData is null)
+        {
+            return;
+        }
+
+        var forbidden = request.AdditionalData.Keys.Where(CancelForbiddenFields.Contains).ToArray();
+        if (forbidden.Length == 0)
+        {
+            return;
+        }
+
+        throw new CustomerApiValidationException("Cancellation request is invalid.", new Dictionary<string, string[]>
+        {
+            ["request"] = [$"Customer cancellation request cannot set admin/internal fields: {string.Join(", ", forbidden)}."]
+        });
+    }
+
+    private static void EnsureQuoteTokenCurrent(CustomerBookingCreateRequest request, CustomerAvailabilityOptionDto quote)
+    {
+        var token = Normalize(request.QuoteToken);
+        if (token is null) return;
+
+        var matchesCurrentQuote =
+            string.Equals(token, quote.QuoteId, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(token, quote.OptionId, StringComparison.OrdinalIgnoreCase);
+
+        if (!matchesCurrentQuote)
+        {
+            throw new CustomerApiConflictException(
+                "This quote is no longer valid. Please refresh the price.",
+                new Dictionary<string, string[]>
+                {
+                    ["quoteToken"] = ["Quote token does not match the latest price quote."]
+                });
+        }
     }
 
     private static NewReservationRequest BuildReservationRequest(
@@ -684,8 +1237,13 @@ public sealed class CustomerBookingService : ICustomerBookingService
     private static PublicHotelSummaryDto MapSummary(PublicHotelRecord record) => new()
     {
         HotelId = record.HotelId,
+        Slug = ValueOrDefault(record.Slug, StableSlug(record.HotelName)),
         HotelName = record.HotelName,
         Description = record.Description,
+        LanguageCode = ValueOrDefault(record.LanguageCode, "en-IN"),
+        TranslationFallbackUsed = record.TranslationFallbackUsed,
+        SeoTitle = ValueOrDefault(record.SeoTitle, record.HotelName),
+        SeoDescription = ValueOrDefault(record.SeoDescription, record.Description),
         City = record.City,
         State = record.State,
         Country = record.Country,
@@ -701,8 +1259,13 @@ public sealed class CustomerBookingService : ICustomerBookingService
     private static PublicHotelDetailDto MapDetail(PublicHotelRecord record) => new()
     {
         HotelId = record.HotelId,
+        Slug = ValueOrDefault(record.Slug, StableSlug(record.HotelName)),
         HotelName = record.HotelName,
         Description = record.Description,
+        LanguageCode = ValueOrDefault(record.LanguageCode, "en-IN"),
+        TranslationFallbackUsed = record.TranslationFallbackUsed,
+        SeoTitle = ValueOrDefault(record.SeoTitle, record.HotelName),
+        SeoDescription = ValueOrDefault(record.SeoDescription, record.Description),
         City = record.City,
         State = record.State,
         Country = record.Country,
@@ -734,8 +1297,13 @@ public sealed class CustomerBookingService : ICustomerBookingService
     {
         RoomTypeId = record.RoomTypeId,
         HotelId = record.HotelId,
+        Slug = ValueOrDefault(record.Slug, StableSlug(record.RoomTypeName)),
         RoomTypeName = record.RoomTypeName,
         Description = record.Description,
+        LanguageCode = ValueOrDefault(record.LanguageCode, "en-IN"),
+        TranslationFallbackUsed = record.TranslationFallbackUsed,
+        SeoTitle = ValueOrDefault(record.SeoTitle, record.RoomTypeName),
+        SeoDescription = ValueOrDefault(record.SeoDescription, record.Description),
         BaseOccupancy = record.BaseOccupancy,
         MaxOccupancy = record.MaxOccupancy,
         MaxAdults = record.MaxAdults,
@@ -764,6 +1332,17 @@ public sealed class CustomerBookingService : ICustomerBookingService
             Summary = record.CancellationPolicySummary ?? string.Empty,
             RefundAllowed = record.CancellationRefundAllowed
         }
+    };
+
+    private static PublicReviewDto MapPublicReview(PublicReviewRecord record) => new()
+    {
+        ReviewId = record.ReviewId,
+        HotelId = record.HotelId,
+        ReviewerName = string.IsNullOrWhiteSpace(record.ReviewerName) ? "Guest" : record.ReviewerName,
+        Rating = record.Rating,
+        Title = record.Title,
+        Comment = record.Comment,
+        SubmittedOnUtc = record.SubmittedOnUtc
     };
 
     private static CustomerAvailabilityOptionDto MapAvailabilityOption(AvailabilitySearchResult item) => new()
@@ -1038,6 +1617,32 @@ public sealed class CustomerBookingService : ICustomerBookingService
         MaskedTransactionReference = Mask(payment.TransactionReference)
     };
 
+    private static CustomerReviewDto MapCustomerReview(CustomerReviewRecord record) => new()
+    {
+        ReviewId = record.ReviewId,
+        BookingId = record.BookingId,
+        HotelId = record.HotelId,
+        Rating = record.Rating,
+        Title = record.Title,
+        Comment = record.Comment,
+        Status = record.Status,
+        SubmittedOnUtc = record.SubmittedOnUtc
+    };
+
+    private static CustomerNotificationDto MapNotification(CustomerNotificationRecord record) => new()
+    {
+        NotificationId = record.NotificationId,
+        EventCode = record.EventCode,
+        Title = record.Title,
+        Body = record.Body,
+        Channel = record.Channel,
+        IsRead = record.IsRead,
+        CreatedOnUtc = record.CreatedOnUtc,
+        ReadOnUtc = record.ReadOnUtc,
+        RelatedEntityType = record.RelatedEntityType,
+        RelatedEntityId = record.RelatedEntityId
+    };
+
     private static CustomerPaymentSessionDto Map(CustomerPaymentSessionRecord session) => new()
     {
         PaymentSessionId = session.PaymentSessionId,
@@ -1095,6 +1700,36 @@ public sealed class CustomerBookingService : ICustomerBookingService
     ];
 
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string ValueOrDefault(string? value, string? fallback) =>
+        !string.IsNullOrWhiteSpace(value) ? value.Trim() : fallback?.Trim() ?? string.Empty;
+
+    private static string StableSlug(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return string.Empty;
+        var builder = new StringBuilder(value.Length);
+        var lastWasSeparator = false;
+        foreach (var character in value.Trim().ToLowerInvariant())
+        {
+            if (char.IsLetterOrDigit(character))
+            {
+                builder.Append(character);
+                lastWasSeparator = false;
+                continue;
+            }
+
+            if (!lastWasSeparator && builder.Length > 0)
+            {
+                builder.Append('-');
+                lastWasSeparator = true;
+            }
+        }
+
+        return builder.ToString().Trim('-');
+    }
+
+    private static string CurrentLanguageCode() =>
+        LocalizationService.NormalizeLanguageCode(System.Globalization.CultureInfo.CurrentUICulture.Name);
 
     private static string? Mask(string? value)
     {

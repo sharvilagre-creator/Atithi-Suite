@@ -135,10 +135,10 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
                     @for (payment of payments; track payment.paymentId) {
                       <tr>
                         <td>{{ payment.receiptNumber || '-' }}</td>
-                        <td>{{ payment.paymentType }}</td>
+                        <td>{{ paymentTypeLabel(payment.paymentType) }}</td>
                         <td>{{ payment.paymentMethodName || payment.paymentMode }}</td>
-                        <td>{{ payment.paymentDirection }}</td>
-                        <td>{{ payment.paymentStatus }}</td>
+                        <td>{{ paymentDirectionLabel(payment.paymentDirection) }}</td>
+                        <td>{{ label(payment.paymentStatus, 'payment') }}</td>
                         <td>{{ money(payment.paymentAmount, payment.currencyCode) }}</td>
                       </tr>
                     }
@@ -289,7 +289,7 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
               <header class="preview-header">
                 <section>
                   <h2 id="invoicePreviewTitle">{{ t('frontOffice.checkout.invoicePreview', 'Invoice Preview') }}</h2>
-                  <p>{{ t('frontOffice.checkout.invoiceNo', 'Invoice No') }}: {{ preview.invoiceNumber || t('frontOffice.checkout.generatedOnConfirmation', 'Generated on confirmation') }} | {{ preview.invoiceDateUtc | date: 'medium' }}</p>
+                  <p>{{ docLabel('invoiceNumber', 'Invoice No') }}: {{ preview.invoiceNumber || t('frontOffice.checkout.generatedOnConfirmation', 'Generated on confirmation') }} | {{ preview.invoiceDateUtc | date: 'medium' }}</p>
                 </section>
                 <section class="preview-header-actions">
                   <strong>{{ money(preview.grandTotalAmount, preview.currencyCode) }}</strong>
@@ -298,12 +298,12 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
               </header>
               <section class="invoice-preview-body">
                 <section class="bill-to">
-                  <div><span>{{ t('frontOffice.checkout.billTo', 'Bill To') }}</span><strong>{{ preview.billingName }}</strong><small>{{ preview.billingAddress || t('frontOffice.checkout.noAddress', 'No address') }}</small></div>
+                  <div><span>{{ docLabel('billingTo', 'Bill To') }}</span><strong>{{ preview.billingName }}</strong><small>{{ preview.billingAddress || t('frontOffice.checkout.noAddress', 'No address') }}</small></div>
                   <div><span>{{ t('frontOffice.checkout.taxNo', 'Tax No.') }}</span><strong>{{ preview.taxRegistrationNumber || '-' }}</strong><small>{{ preview.placeOfSupply || '-' }}</small></div>
                 </section>
                 <section class="mini-table-scroll">
                   <table class="amenity-grid invoice-line-grid">
-                    <thead><tr><th>{{ t('frontOffice.common.date', 'Date') }}</th><th>{{ t('frontOffice.common.description', 'Description') }}</th><th>{{ t('frontOffice.checkout.qty', 'Qty') }}</th><th>{{ t('frontOffice.checkout.rate', 'Rate') }}</th><th>{{ t('frontOffice.common.tax', 'Tax') }}</th><th>{{ t('frontOffice.common.total', 'Total') }}</th></tr></thead>
+                    <thead><tr><th>{{ t('frontOffice.common.date', 'Date') }}</th><th>{{ docLabel('lineDescription', 'Description') }}</th><th>{{ docLabel('quantity', 'Qty') }}</th><th>{{ docLabel('unitAmount', 'Rate') }}</th><th>{{ docLabel('taxAmount', 'Tax') }}</th><th>{{ docLabel('netAmount', 'Total') }}</th></tr></thead>
                     <tbody>
                       @for (line of preview.lines; track line.displayOrder) {
                         <tr>
@@ -332,13 +332,13 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
                   </button>
                 </section>
                 <section class="total-lines">
-                  <div><span>{{ t('frontOffice.common.subtotal', 'Subtotal') }}</span><strong>{{ money(preview.subTotalAmount, preview.currencyCode) }}</strong></div>
-                  <div><span>{{ t('frontOffice.common.discount', 'Discount') }}</span><strong>{{ money(preview.discountAmount, preview.currencyCode) }}</strong></div>
-                  <div><span>{{ t('frontOffice.common.tax', 'Tax') }}</span><strong>{{ money(preview.taxAmount, preview.currencyCode) }}</strong></div>
-                  <div><span>{{ t('frontOffice.checkout.roundOff', 'Round Off') }}</span><strong>{{ money(preview.roundOffAmount, preview.currencyCode) }}</strong></div>
-                  <div class="grand-total"><span>{{ t('frontOffice.common.grandTotal', 'Grand Total') }}</span><strong>{{ money(preview.grandTotalAmount, preview.currencyCode) }}</strong></div>
-                  <div><span>{{ t('frontOffice.common.paid', 'Paid') }}</span><strong>{{ money(preview.paidAmount, preview.currencyCode) }}</strong></div>
-                  <div><span>{{ t('frontOffice.common.balance', 'Balance') }}</span><strong [class.amount-due]="preview.balanceAmount > 0">{{ money(preview.balanceAmount, preview.currencyCode) }}</strong></div>
+                  <div><span>{{ docLabel('subTotalAmount', 'Subtotal') }}</span><strong>{{ money(preview.subTotalAmount, preview.currencyCode) }}</strong></div>
+                  <div><span>{{ docLabel('discountAmount', 'Discount') }}</span><strong>{{ money(preview.discountAmount, preview.currencyCode) }}</strong></div>
+                  <div><span>{{ docLabel('taxAmount', 'Tax') }}</span><strong>{{ money(preview.taxAmount, preview.currencyCode) }}</strong></div>
+                  <div><span>{{ docLabel('roundOffAmount', 'Round Off') }}</span><strong>{{ money(preview.roundOffAmount, preview.currencyCode) }}</strong></div>
+                  <div class="grand-total"><span>{{ docLabel('grandTotalAmount', 'Grand Total') }}</span><strong>{{ money(preview.grandTotalAmount, preview.currencyCode) }}</strong></div>
+                  <div><span>{{ docLabel('paidAmount', 'Paid') }}</span><strong>{{ money(preview.paidAmount, preview.currencyCode) }}</strong></div>
+                  <div><span>{{ docLabel('balanceAmount', 'Balance') }}</span><strong [class.amount-due]="preview.balanceAmount > 0">{{ money(preview.balanceAmount, preview.currencyCode) }}</strong></div>
                 </section>
               </footer>
             </article>
@@ -647,7 +647,11 @@ export class CheckoutPageComponent implements OnInit {
   }
 
   money(value: number, currencyCode = 'INR') {
-    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: currencyCode || 'INR' }).format(value ?? 0);
+    return new Intl.NumberFormat(this.translations.activeLanguage(), { style: 'currency', currency: currencyCode || 'INR' }).format(value ?? 0);
+  }
+
+  docLabel(key: string, fallback: string) {
+    return this.preview?.labels?.[key] || this.t(`documents.invoice.${key}`, fallback);
   }
 
   label(value?: string | null, group: 'booking' | 'payment' | 'invoice' | 'room' = 'booking') {
@@ -665,6 +669,22 @@ export class CheckoutPageComponent implements OnInit {
     return this.t(`frontOffice.checkout.billingTo.${enumKey(value)}`, value.replace(/([a-z])([A-Z])/g, '$1 $2'));
   }
 
+  paymentTypeLabel(value: string | null | undefined) {
+    if (!value) {
+      return '--';
+    }
+
+    return this.t(`billingPayments.paymentType.${enumKey(value)}`, value.replace(/([a-z])([A-Z])/g, '$1 $2'));
+  }
+
+  paymentDirectionLabel(value: string | null | undefined) {
+    if (!value) {
+      return '--';
+    }
+
+    return this.t(`billingPayments.paymentDirection.${enumKey(value)}`, value);
+  }
+
   t(key: string, fallback: string, params?: Record<string, string | number>) {
     return this.translations.translateOrDefault(key, fallback, params);
   }
@@ -680,6 +700,7 @@ export class CheckoutPageComponent implements OnInit {
       taxRegistrationNumber: this.taxRegistrationNumber.trim() || null,
       placeOfSupply: this.placeOfSupply.trim() || null,
       invoiceDateUtc: this.invoiceDateLocal ? new Date(this.invoiceDateLocal).toISOString() : null,
+      languageCode: this.translations.activeLanguage(),
       notes: this.notes.trim() || null,
       footerText: this.footerText.trim() || null,
     };

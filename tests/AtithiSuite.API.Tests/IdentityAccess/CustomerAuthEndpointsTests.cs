@@ -14,6 +14,7 @@ public sealed class CustomerAuthEndpointsTests
             "request-otp",
             "verify-otp",
             "refresh",
+            "refresh-token",
             "logout",
             "/api/v1/customer/me"
         ];

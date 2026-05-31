@@ -18,6 +18,19 @@ public static class ProductionPermissions
     public const string PlannerSplitRoom = "planner.split-room";
     public const string PlannerMergeRoom = "planner.merge-room";
     public const string PlannerOverrideConflict = "planner.override-conflict";
+    public const string PlannerOverlayView = "planner.overlay.view";
+    public const string PlannerOverlayManage = "planner.overlay.manage";
+    public const string HolidayCalendarView = "holiday-calendar.view";
+    public const string HolidayCalendarCreate = "holiday-calendar.create";
+    public const string HolidayCalendarEdit = "holiday-calendar.edit";
+    public const string HolidayCalendarImport = "holiday-calendar.import";
+    public const string HolidayCalendarDelete = "holiday-calendar.delete";
+    public const string SeasonView = "season.view";
+    public const string SeasonCreate = "season.create";
+    public const string SeasonEdit = "season.edit";
+    public const string SeasonRateRuleManage = "season.rate-rule.manage";
+    public const string RateRuleApply = "rate-rule.apply";
+    public const string RateRuleApprove = "rate-rule.approve";
     public const string RoomAssignmentChange = "room.assignment.change";
     public const string RoomMove = "room.move";
     public const string RoomBlockCreate = "room.block.create";
@@ -52,4 +65,12 @@ public static class ProductionRatePolicies
     public const string CustomerApi = "CustomerApiPolicy";
     public const string Upload = "UploadPolicy";
     public const string Webhook = "WebhookPolicy";
+    public const string CustomerOtp = "CustomerOtpPolicy";
+    public const string PublicAvailability = "PublicAvailabilityPolicy";
+    public const string BookingCreate = "BookingCreatePolicy";
+    public const string PaymentSession = "PaymentSessionPolicy";
+    public const string DocumentUpload = "DocumentUploadPolicy";
+    public const string BookingLookup = "BookingLookupPolicy";
+    public const string MobileApi = "MobileApiPolicy";
+    public const string SuspiciousTraffic = "SuspiciousTrafficPolicy";
 }

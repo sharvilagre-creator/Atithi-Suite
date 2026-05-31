@@ -23,8 +23,11 @@ public sealed class StatusCodeEnvelopeMiddleware
         }
 
         var descriptor = FromStatusCode(context.Response.StatusCode, ApiErrorResponseFactory.CurrentTraceId(context));
+        object response = CustomerApiEnvelopeFactory.Applies(context)
+            ? CustomerApiEnvelopeFactory.FromApiError(context, descriptor.Response, descriptor.ErrorCode)
+            : descriptor.Response;
         context.Response.ContentType = "application/json";
-        await context.Response.WriteAsync(JsonSerializer.Serialize(descriptor.Response, JsonOptions), context.RequestAborted);
+        await context.Response.WriteAsync(JsonSerializer.Serialize(response, JsonOptions), context.RequestAborted);
     }
 
     public static ApiErrorDescriptor FromStatusCode(int statusCode, string traceId)

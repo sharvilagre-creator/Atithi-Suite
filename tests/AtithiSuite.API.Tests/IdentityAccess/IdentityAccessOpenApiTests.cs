@@ -31,6 +31,7 @@ public sealed class IdentityAccessOpenApiTests : IClassFixture<AtithiSuiteApiFac
             "/api/v1/auth/me",
             "/api/v1/customer/auth/request-otp",
             "/api/v1/customer/auth/verify-otp",
+            "/api/v1/customer/auth/refresh-token",
             "/api/v1/customer/me",
             "/api/v1/security/users",
             "/api/v1/security/roles",

@@ -49,6 +49,17 @@ public sealed class CustomerPaymentStatusTests
         Assert.Equal("Created", status.PaymentSessionStatus);
     }
 
+    [Fact]
+    public void PaymentGatewayService_ConfirmsBookingsOnlyAfterBackendWebhookVerification()
+    {
+        var source = File.ReadAllText(Source("src", "AtithiSuite.Application", "Services", "PaymentGatewayService.cs"));
+
+        Assert.Contains("VerifyWebhookAsync", source, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("ProcessSuccessfulPaymentAsync", source, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("ProcessWebhookAsync", source, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("VerifyPaymentAsync(new VerifyPaymentRequest", source, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static CustomerBookingsController Controller(RecordingCustomerBookingService service) => new(service)
     {
         ControllerContext = new ControllerContext
@@ -59,4 +70,18 @@ public sealed class CustomerPaymentStatusTests
             }
         }
     };
+
+    private static string Source(params string[] parts) => Path.Combine([RepoRoot(), .. parts]);
+
+    private static string RepoRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "atithi-suite.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        return directory?.FullName ?? throw new DirectoryNotFoundException("Unable to locate repository root.");
+    }
 }

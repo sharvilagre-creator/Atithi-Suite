@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.SystemAdministration;
 using AtithiSuite.Application.Services;
 using AtithiSuite.Infrastructure.Data;
@@ -87,12 +88,12 @@ public sealed class AtithiSuiteApiFactory : WebApplicationFactory<Program>
 
     public HttpClient CreateCustomerClient(Guid? userId = null)
     {
-        var client = CreateAuthorizedClient("Customer");
-        client.DefaultRequestHeaders.Add(TestAuthHandler.UserIdHeader, (userId ?? CustomerApiTestData.CustomerUserId).ToString());
-        client.DefaultRequestHeaders.Add(TestAuthHandler.CustomerAccountIdHeader, CustomerApiTestData.CustomerId.ToString());
-        client.DefaultRequestHeaders.Add(TestAuthHandler.PermissionsHeader, "customer.api.access");
-        return client;
+        return CreateAuthorizedClient("Customer")
+            .WithCustomerIdentity(userId ?? CustomerApiTestData.CustomerUserId, CustomerApiTestData.CustomerAccountId);
     }
+
+    public HttpClient CreateNonOwnerCustomerClient() =>
+        CreateAuthorizedClient("Customer").WithNonOwnerCustomerIdentity();
 
     private sealed class NoopAuditLogService : IAuditLogService
     {
@@ -149,6 +150,10 @@ public sealed class TestAuthHandler : AuthenticationHandler<AuthenticationScheme
             claims.AddRange(rawPermissions.ToString()
                 .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Select(permission => new Claim("permission", permission)));
+        }
+        else if (roles.Any(role => string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase)))
+        {
+            claims.Add(new Claim("permission", ProductionPermissions.AdminManage));
         }
 
         if (Request.Headers.TryGetValue(HotelAccessHeader, out var rawHotelAccess))

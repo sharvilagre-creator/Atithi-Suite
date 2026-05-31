@@ -22,6 +22,7 @@ public sealed class CustomerOnlineBookingPaymentTests
             CheckoutDate = new DateOnly(2026, 6, 12),
             Adults = 2,
             Rooms = 1,
+            QuoteToken = "quote-token-1",
             PaymentOption = "PayAtHotel",
             GatewayProviderCode = "RAZORPAY",
             TermsAccepted = true,

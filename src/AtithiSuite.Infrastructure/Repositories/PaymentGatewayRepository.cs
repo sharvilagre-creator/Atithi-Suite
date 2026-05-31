@@ -661,6 +661,12 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
                 await InsertStatusHistoryAsync(connection, transaction, booking.BookingId, booking.BookingStatus, "Expired", actorId, "BookingPaymentHoldExpired", cancellationToken);
             }
 
+            if (bookings.Count == 0)
+            {
+                transaction.Commit();
+                return 0;
+            }
+
             await connection.ExecuteAsync(new CommandDefinition(
                 """
                 UPDATE ps
@@ -674,6 +680,32 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
                   AND b.HoldExpiresOnUtc < @UtcNow
                   AND ps.PaymentSessionStatus IN ('Created','Initiated','Authorized','Failed');
 
+                ;WITH ReleaseLines AS
+                (
+                    SELECT
+                        b.HotelId,
+                        brl.RoomTypeId,
+                        b.CheckInDate,
+                        b.CheckoutDate,
+                        SUM(COALESCE(NULLIF(brl.NumberOfRooms, 0), NULLIF(brl.Rooms, 0), 1)) AS NumberOfRooms
+                    FROM dbo.Bookings b
+                    INNER JOIN dbo.BookingRoomLines brl ON brl.BookingId = b.BookingId
+                    WHERE b.BookingId IN @BookingIds
+                      AND ISNULL(brl.LineStatus, 'Active') <> 'Cancelled'
+                    GROUP BY b.HotelId, brl.RoomTypeId, b.CheckInDate, b.CheckoutDate
+                )
+                UPDATE ri
+                SET BookedRooms = CASE
+                        WHEN ri.BookedRooms >= rl.NumberOfRooms THEN ri.BookedRooms - rl.NumberOfRooms
+                        ELSE 0
+                    END
+                FROM dbo.RoomInventories ri WITH (UPDLOCK, HOLDLOCK)
+                INNER JOIN ReleaseLines rl
+                    ON rl.HotelId = ri.HotelId
+                   AND rl.RoomTypeId = ri.RoomTypeId
+                   AND ri.InventoryDate >= rl.CheckInDate
+                   AND ri.InventoryDate < rl.CheckoutDate;
+
                 UPDATE b
                 SET BookingStatus = 'Expired',
                     PaymentStatus = CASE WHEN ISNULL(PaidAmount, 0) > 0 THEN PaymentStatus ELSE 'Failed' END,
@@ -681,6 +713,40 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
                     ModifiedOnUtc = SYSUTCDATETIME()
                 FROM dbo.Bookings b
                 WHERE b.BookingId IN @BookingIds;
+
+                IF OBJECT_ID(N'dbo.NotificationQueue', N'U') IS NOT NULL
+                BEGIN
+                    INSERT INTO dbo.NotificationQueue
+                        (HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress,
+                         Subject, Body, RelatedEntityType, RelatedEntityId, Priority, QueueStatus,
+                         ScheduledOnUtc, IdempotencyKey, CreatedBy)
+                    SELECT
+                        b.HotelId,
+                        N'BOOKING_HOLD_EXPIRED',
+                        N'Email',
+                        N'Guest',
+                        NULLIF(LTRIM(RTRIM(COALESCE(CONCAT(pg.FirstName, N' ', pg.LastName), CONCAT(c.FirstName, N' ', c.LastName), N'Guest'))), N''),
+                        COALESCE(pg.Email, c.Email),
+                        CONCAT(N'Booking ', ISNULL(b.BookingNumber, N''), N' hold expired'),
+                        N'Your online payment hold expired before payment verification was completed. Please start a new booking to reserve inventory again.',
+                        N'Booking',
+                        b.BookingId,
+                        N'Normal',
+                        N'Pending',
+                        SYSUTCDATETIME(),
+                        CONCAT(N'booking-hold-expired:', CONVERT(nvarchar(36), b.BookingId)),
+                        @ActorId
+                    FROM dbo.Bookings b
+                    LEFT JOIN dbo.Guests pg ON pg.GuestId = b.PrimaryGuestId
+                    LEFT JOIN dbo.Customers c ON c.CustomerId = b.CustomerId
+                    WHERE b.BookingId IN @BookingIds
+                      AND COALESCE(pg.Email, c.Email) IS NOT NULL
+                      AND NOT EXISTS (
+                          SELECT 1
+                          FROM dbo.NotificationQueue nq
+                          WHERE nq.IdempotencyKey = CONCAT(N'booking-hold-expired:', CONVERT(nvarchar(36), b.BookingId))
+                      );
+                END
                 """,
                 new { UtcNow = utcNow, ActorId = actorId, BookingIds = bookings.Select(x => x.BookingId).ToArray() },
                 transaction,

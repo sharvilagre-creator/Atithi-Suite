@@ -36,6 +36,7 @@ BEGIN
         Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_ReportExportHistories_Id DEFAULT NEWSEQUENTIALID(),
         HotelId UNIQUEIDENTIFIER NULL,
         ReportDefinitionId INT NOT NULL,
+        LanguageCode NVARCHAR(10) NOT NULL CONSTRAINT DF_ReportExportHistories_LanguageCode DEFAULT 'en-IN',
         ExportFormat NVARCHAR(20) NOT NULL,
         FilterJson NVARCHAR(MAX) NULL,
         FileName NVARCHAR(255) NULL,
@@ -51,6 +52,10 @@ BEGIN
         CONSTRAINT CK_ReportExportHistories_Status CHECK (ExportStatus IN ('Pending','Processing','Completed','Failed'))
     );
 END
+GO
+
+IF OBJECT_ID(N'dbo.ReportExportHistories', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.ReportExportHistories', N'LanguageCode') IS NULL
+    ALTER TABLE dbo.ReportExportHistories ADD LanguageCode NVARCHAR(10) NOT NULL CONSTRAINT DF_ReportExportHistories_LanguageCode_Compat DEFAULT 'en-IN';
 GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ReportExportHistories_Hotel_Report' AND object_id = OBJECT_ID(N'dbo.ReportExportHistories'))
@@ -605,6 +610,7 @@ GO
 CREATE OR ALTER PROCEDURE dbo.sp_Report_CreateExportHistory
     @ReportCode NVARCHAR(50),
     @HotelId UNIQUEIDENTIFIER = NULL,
+    @LanguageCode NVARCHAR(10) = 'en-IN',
     @ExportFormat NVARCHAR(20),
     @FilterJson NVARCHAR(MAX) = NULL,
     @FileName NVARCHAR(255) = NULL,
@@ -628,9 +634,9 @@ BEGIN
     DECLARE @Id UNIQUEIDENTIFIER = NEWID();
 
     INSERT INTO dbo.ReportExportHistories
-        (Id, HotelId, ReportDefinitionId, ExportFormat, FilterJson, FileName, FileUrl, ExportStatus, RequestedBy)
+        (Id, HotelId, ReportDefinitionId, LanguageCode, ExportFormat, FilterJson, FileName, FileUrl, ExportStatus, RequestedBy)
     VALUES
-        (@Id, @HotelId, @ReportDefinitionId, @ExportFormat, @FilterJson, @FileName, NULL, 'Completed', @RequestedBy);
+        (@Id, @HotelId, @ReportDefinitionId, ISNULL(@LanguageCode, 'en-IN'), @ExportFormat, @FilterJson, @FileName, NULL, 'Completed', @RequestedBy);
 
     SELECT h.Id AS ExportId, d.ReportCode, h.ExportFormat, h.ExportStatus, h.FileName, h.FileUrl, h.RequestedOnUtc
     FROM dbo.ReportExportHistories h

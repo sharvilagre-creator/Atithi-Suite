@@ -1,4 +1,5 @@
 using AtithiSuite.Application.DTOs.Housekeeping;
+using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.Extensions.Logging;
 
@@ -29,11 +30,13 @@ public sealed class MaintenanceService : IMaintenanceService
 
     private readonly IMaintenanceRepository _repository;
     private readonly ILogger<MaintenanceService> _logger;
+    private readonly IReportLabelLocalizationService _labels;
 
-    public MaintenanceService(IMaintenanceRepository repository, ILogger<MaintenanceService> logger)
+    public MaintenanceService(IMaintenanceRepository repository, ILogger<MaintenanceService> logger, IReportLabelLocalizationService? labels = null)
     {
         _repository = repository;
         _logger = logger;
+        _labels = labels ?? new ReportLabelLocalizationService();
     }
 
     public async Task<MaintenanceRequestListResponse> GetRequestsAsync(Guid hotelId, MaintenanceRequestListQuery query, Guid actorId, CancellationToken cancellationToken = default)
@@ -110,7 +113,7 @@ public sealed class MaintenanceService : IMaintenanceService
             ActorUserId = actorId
         }, cancellationToken);
 
-        return CreatedOrNotFound(result, "Maintenance request created.");
+        return CreatedOrNotFound(result, _labels.Message("maintenance.created", "Maintenance request created."));
     }
 
     public async Task<HousekeepingApiResponse<MaintenanceRequestDto>> AssignRequestAsync(Guid requestId, AssignMaintenanceRequest request, Guid actorId, CancellationToken cancellationToken = default)
@@ -130,20 +133,20 @@ public sealed class MaintenanceService : IMaintenanceService
             Remarks = HousekeepingService.NormalizeOptional(request.Remarks)
         }, cancellationToken);
 
-        return CreatedOrNotFound(result, "Maintenance request assigned.");
+        return CreatedOrNotFound(result, _labels.Message("maintenance.assigned", "Maintenance request assigned."));
     }
 
     public Task<HousekeepingApiResponse<MaintenanceRequestDto>> StartRequestAsync(Guid requestId, MaintenanceActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
-        RunActionAsync(requestId, request, actorId, "Maintenance work started.", _repository.StartRequestAsync, cancellationToken);
+        RunActionAsync(requestId, request, actorId, _labels.Message("maintenance.started", "Maintenance work started."), _repository.StartRequestAsync, cancellationToken);
 
     public Task<HousekeepingApiResponse<MaintenanceRequestDto>> CompleteRequestAsync(Guid requestId, MaintenanceActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
-        RunActionAsync(requestId, request, actorId, "Maintenance work completed.", _repository.CompleteRequestAsync, cancellationToken);
+        RunActionAsync(requestId, request, actorId, _labels.Message("maintenance.completed", "Maintenance work completed."), _repository.CompleteRequestAsync, cancellationToken);
 
     public Task<HousekeepingApiResponse<MaintenanceRequestDto>> ReopenRequestAsync(Guid requestId, MaintenanceActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
-        RunActionAsync(requestId, request, actorId, "Maintenance request reopened.", _repository.ReopenRequestAsync, cancellationToken);
+        RunActionAsync(requestId, request, actorId, _labels.Message("maintenance.reopened", "Maintenance request reopened."), _repository.ReopenRequestAsync, cancellationToken);
 
     public Task<HousekeepingApiResponse<MaintenanceRequestDto>> CancelRequestAsync(Guid requestId, MaintenanceActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
-        RunActionAsync(requestId, request, actorId, "Maintenance request cancelled.", _repository.CancelRequestAsync, cancellationToken);
+        RunActionAsync(requestId, request, actorId, _labels.Message("maintenance.cancelled", "Maintenance request cancelled."), _repository.CancelRequestAsync, cancellationToken);
 
     private async Task<HousekeepingApiResponse<MaintenanceRequestDto>> RunActionAsync(
         Guid requestId,

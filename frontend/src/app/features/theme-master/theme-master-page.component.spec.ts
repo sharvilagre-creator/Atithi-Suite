@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
+import { TranslationService } from '../../core/services/translation.service';
 import { ThemeMasterService } from '../../core/services/theme-master.service';
 import { ThemeMasterPageComponent } from './theme-master-page.component';
 
@@ -14,6 +15,7 @@ describe('ThemeMasterPageComponent', () => {
       imports: [ThemeMasterPageComponent],
       providers: [
         { provide: ThemeMasterService, useValue: service },
+        { provide: TranslationService, useValue: translationService() },
         { provide: ActivatedRoute, useValue: routeStub() },
         { provide: Router, useValue: { navigate: vi.fn() } },
       ],
@@ -98,6 +100,18 @@ describe('ThemeMasterPageComponent', () => {
 
 function routeStub(params: Record<string, string> = {}) {
   return { snapshot: { queryParamMap: convertToParamMap(params) } };
+}
+
+function translationService() {
+  return {
+    translate: (key: string, params?: Record<string, string | number>) => interpolate(key, params),
+    translateOrDefault: (_key: string | undefined, fallback: string, params?: Record<string, string | number>) =>
+      interpolate(fallback, params),
+  };
+}
+
+function interpolate(value: string, params?: Record<string, string | number>) {
+  return Object.entries(params ?? {}).reduce((message, [key, replacement]) => message.replaceAll(`{${key}}`, String(replacement)), value);
 }
 
 function themeMasterService() {

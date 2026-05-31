@@ -1,10 +1,14 @@
 export type DashboardType = 'front-desk' | 'management' | 'revenue' | 'housekeeping' | 'maintenance';
 export type ReportExportFormat = 'Excel' | 'Pdf' | 'Csv';
+export type DemandCalendarOverlayType = 'Holiday' | 'Season' | 'Event' | 'LongWeekend' | 'Weekend' | 'RateRule';
+export type DemandCalendarDemandLevel = 'Low' | 'Normal' | 'High' | 'Peak';
 
 export interface DashboardDateRangeQuery {
   fromDate?: string | null;
   toDate?: string | null;
   groupBy?: 'day' | 'week' | 'month' | string | null;
+  overlayType?: DemandCalendarOverlayType | string | null;
+  demandLevel?: DemandCalendarDemandLevel | string | null;
 }
 
 export interface FrontDeskDashboardQuery {
@@ -20,6 +24,7 @@ export interface ManagementDashboardResponse {
   occupancyTrend: OccupancyTrend[];
   bookingSourceBreakdown: BookingSourceBreakdown[];
   roomTypePerformance: RoomTypePerformance[];
+  demandWarnings?: DemandCalendarWarning[];
 }
 
 export interface ManagementDashboardSummary {
@@ -72,6 +77,7 @@ export interface RevenueDashboardResponse {
   summary: RevenueDashboardSummary;
   revenueTrend: RevenueTrend[];
   paymentMethodSplit: PaymentMethodSplit[];
+  demandWarnings?: DemandCalendarWarning[];
 }
 
 export interface RevenueDashboardSummary {
@@ -161,6 +167,18 @@ export interface DashboardPanelItem {
   businessDate?: string | null;
 }
 
+export interface DemandCalendarWarning {
+  date: string;
+  warningType: string;
+  title: string;
+  message: string;
+  demandLevel: DemandCalendarDemandLevel | string;
+  overlayType?: DemandCalendarOverlayType | string | null;
+  source?: string | null;
+  availableRooms?: number | null;
+  totalRooms?: number | null;
+}
+
 export interface ReportDefinitionsQuery {
   category?: string | null;
   activeOnly?: boolean | null;
@@ -190,6 +208,8 @@ export interface ReportQuery {
   roomTypeId?: string | null;
   bookingSourceId?: number | null;
   paymentMethodId?: number | null;
+  overlayType?: DemandCalendarOverlayType | string | null;
+  demandLevel?: DemandCalendarDemandLevel | string | null;
   searchText?: string | null;
   pageNumber?: number | null;
   pageSize?: number | null;

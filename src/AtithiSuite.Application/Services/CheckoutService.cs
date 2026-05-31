@@ -1,4 +1,5 @@
 using AtithiSuite.Application.DTOs.Booking;
+using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.Extensions.Logging;
 
@@ -70,13 +71,15 @@ public sealed class CheckoutService : ICheckoutService
     private readonly ILogger<CheckoutService> _logger;
     private readonly IAuditLogService? _auditLogService;
     private readonly IFileAssetService? _fileAssets;
+    private readonly IReportLabelLocalizationService _labels;
 
-    public CheckoutService(ICheckoutRepository repository, ILogger<CheckoutService> logger, IAuditLogService? auditLogService = null, IFileAssetService? fileAssets = null)
+    public CheckoutService(ICheckoutRepository repository, ILogger<CheckoutService> logger, IAuditLogService? auditLogService = null, IFileAssetService? fileAssets = null, IReportLabelLocalizationService? labels = null)
     {
         _repository = repository;
         _logger = logger;
         _auditLogService = auditLogService;
         _fileAssets = fileAssets;
+        _labels = labels ?? new ReportLabelLocalizationService();
     }
 
     public async Task<DepartureListResponse> GetDeparturesAsync(Guid hotelId, DepartureListQuery query, Guid actorId, CancellationToken cancellationToken = default)
@@ -191,6 +194,7 @@ public sealed class CheckoutService : ICheckoutService
                 TaxRegistrationNumber = NormalizeOptional(request.TaxRegistrationNumber),
                 PlaceOfSupply = NormalizeOptional(request.PlaceOfSupply),
                 InvoiceDateUtc = request.InvoiceDateUtc,
+                LanguageCode = LocalizationService.NormalizeLanguageCode(request.LanguageCode),
                 Notes = NormalizeOptional(request.Notes),
                 FooterText = NormalizeOptional(request.FooterText),
                 RoomKeysReturned = request.RoomKeysReturned,
@@ -239,7 +243,7 @@ public sealed class CheckoutService : ICheckoutService
             return new CheckoutApiResponse<CheckoutConfirmationDto>
             {
                 Success = true,
-                Message = "Checkout completed successfully.",
+                Message = _labels.Message("checkout.completed", "Checkout completed successfully.", request.LanguageCode),
                 Data = Map(result)
             };
         }
@@ -356,6 +360,7 @@ public sealed class CheckoutService : ICheckoutService
         TaxRegistrationNumber = NormalizeOptional(request.TaxRegistrationNumber),
         PlaceOfSupply = NormalizeOptional(request.PlaceOfSupply),
         InvoiceDateUtc = request.InvoiceDateUtc,
+        LanguageCode = LocalizationService.NormalizeLanguageCode(request.LanguageCode),
         Notes = NormalizeOptional(request.Notes),
         FooterText = NormalizeOptional(request.FooterText)
     };
@@ -437,7 +442,7 @@ public sealed class CheckoutService : ICheckoutService
         ActualCheckInOnUtc = result.ActualCheckInOnUtc
     };
 
-    private static InvoicePreviewDto MapPreview(InvoicePreviewResult result) => new()
+    private InvoicePreviewDto MapPreview(InvoicePreviewResult result) => new()
     {
         InvoiceId = result.InvoiceId,
         InvoiceNumber = result.InvoiceNumber,
@@ -451,6 +456,8 @@ public sealed class CheckoutService : ICheckoutService
         PlaceOfSupply = result.PlaceOfSupply,
         InvoiceDateUtc = result.InvoiceDateUtc,
         CurrencyCode = result.CurrencyCode,
+        LanguageCode = result.LanguageCode,
+        Labels = _labels.DocumentLabels("invoice", result.LanguageCode),
         SubTotalAmount = result.SubTotalAmount,
         DiscountAmount = result.DiscountAmount,
         TaxableAmount = result.TaxableAmount,
@@ -517,13 +524,14 @@ public sealed class CheckoutService : ICheckoutService
         InvoiceDateUtc = result.InvoiceDateUtc,
         BillingTo = result.BillingTo,
         CurrencyCode = result.CurrencyCode,
+        LanguageCode = result.LanguageCode,
         GrandTotalAmount = result.GrandTotalAmount,
         PaidAmount = result.PaidAmount,
         BalanceAmount = result.BalanceAmount,
         InvoiceStatus = result.InvoiceStatus
     };
 
-    private static InvoiceDetailDto MapDetail(InvoiceDetailResult result)
+    private InvoiceDetailDto MapDetail(InvoiceDetailResult result)
     {
         var preview = MapPreview(result);
         return new InvoiceDetailDto
@@ -541,6 +549,8 @@ public sealed class CheckoutService : ICheckoutService
             PlaceOfSupply = preview.PlaceOfSupply,
             InvoiceDateUtc = preview.InvoiceDateUtc,
             CurrencyCode = preview.CurrencyCode,
+            LanguageCode = preview.LanguageCode,
+            Labels = preview.Labels,
             SubTotalAmount = preview.SubTotalAmount,
             DiscountAmount = preview.DiscountAmount,
             TaxableAmount = preview.TaxableAmount,

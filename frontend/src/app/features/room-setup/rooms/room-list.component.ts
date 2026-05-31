@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
 import { forkJoin, type Observable } from 'rxjs';
 import type { HotelPropertyListItem } from '../../../core/models/hotel-property.model';
 import type {
@@ -19,6 +20,8 @@ import { AmenityEmptyStateComponent } from '../../amenities-master/shared/amenit
 import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-master/shared/amenity-pager.component';
 import { AmenityToastComponent, type AmenityToastType } from '../../amenities-master/shared/amenity-toast.component';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
+import { RoomStatusDialogComponent } from '../room-status/room-status-dialog.component';
+import { roomSetupErrorMessage } from '../room-setup-form-errors';
 
 interface RoomListRow extends RoomMaster {
   hotelCode: string;
@@ -37,7 +40,7 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
 @Component({
   selector: 'app-room-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent],
+  imports: [CommonModule, FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent, RoomStatusDialogComponent],
   styleUrl: './room-list.component.css',
   template: `
     <section class="amenity-panel room-list-panel">
@@ -48,7 +51,9 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
             type="search"
             [ngModel]="search()"
             [placeholder]="'roomMaster.searchPlaceholder' | t"
+            [attr.aria-label]="'roomMaster.searchPlaceholder' | t"
             (ngModelChange)="search.set($event); resetListPage()"
+            (keyup.enter)="load()"
           />
         </label>
         <label class="amenity-toolbar-field">
@@ -152,7 +157,7 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
         <app-amenity-empty-state [title]="'roomMaster.noRoomsFound' | t" [message]="'roomMaster.emptyRooms' | t" />
       } @else {
         <section class="amenity-table-wrap">
-          <section class="amenity-table-scroll room-table-scroll">
+          <section class="amenity-table-scroll room-table-scroll" tabindex="0" [attr.aria-label]="'roomMaster.table' | t">
             <table class="amenity-grid room-property-grid">
               <thead>
                 <tr>
@@ -192,6 +197,9 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
                     <td>{{ statusTranslationKey('operational', room.operationalStatus) | t }}</td>
                     <td>{{ room.isAvailableForBooking ? ('common.yes' | t) : ('common.no' | t) }}</td>
                     <td class="amenity-actions">
+                      <button class="amenity-row-action" type="button" (click)="openStatusDialog(room)">{{ 'roomStatusUpdate.applyStatus' | t }}</button>
+                      <button class="amenity-row-action" type="button" (click)="openPhotos(room)">{{ 'roomPhoto.photos' | t }}</button>
+                      <button class="amenity-row-action" type="button" (click)="openAmenities(room)">{{ 'roomAmenity.amenities' | t }}</button>
                       <button class="amenity-row-action edit-icon-action" type="button" (click)="openDialog(room)">{{ 'common.edit' | t }}</button>
                       <button class="amenity-row-action warn delete-icon-action" type="button" (click)="removeRoom(room)">{{ 'common.delete' | t }}</button>
                     </td>
@@ -384,6 +392,14 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
           </section>
         </section>
       }
+
+      @if (statusDialogRoom(); as statusRoom) {
+        <app-room-status-dialog
+          [room]="statusRoom"
+          (saved)="handleStatusSaved($event)"
+          (close)="statusDialogRoom.set(null)"
+        />
+      }
     </section>
   `,
 })
@@ -391,6 +407,8 @@ export class RoomListComponent {
   private readonly hotelsApi = inject(HotelPropertyService);
   private readonly roomApi = inject(RoomApiService);
   private readonly translations = inject(TranslationService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   readonly occupancyStatuses = OCCUPANCY_STATUSES;
   readonly housekeepingStatuses = HOUSEKEEPING_STATUSES;
@@ -408,6 +426,7 @@ export class RoomListComponent {
   readonly error = signal<string | null>(null);
   readonly toast = signal<{ message: string; type: AmenityToastType } | null>(null);
   readonly dialogOpen = signal(false);
+  readonly statusDialogRoom = signal<RoomListRow | null>(null);
   readonly search = signal('');
   readonly hotelFilter = signal('');
   readonly buildingFilter = signal(0);
@@ -645,9 +664,9 @@ export class RoomListComponent {
         this.showToast(successMessage);
         this.refreshHotelDetails(hotelId);
       },
-      error: (error: { error?: { message?: string } }) => {
+      error: error => {
         this.saving.set(false);
-        this.showToast(error?.error?.message ?? this.t('roomMaster.roomSaveFailed', 'Room save failed. Please verify required fields.'), 'error', 4200);
+        this.showToast(roomSetupErrorMessage(error, this.t('roomMaster.roomSaveFailed', 'Room save failed. Please verify required fields.')), 'error', 4200);
       },
     });
   }
@@ -664,9 +683,33 @@ export class RoomListComponent {
       },
       error: error => {
         this.saving.set(false);
-        this.showToast(error?.error?.message ?? this.t('roomMaster.roomDeleteFailed', 'Room delete failed.'), 'error', 4200);
+        this.showToast(roomSetupErrorMessage(error, this.t('roomMaster.roomDeleteFailed', 'Room delete failed.')), 'error', 4200);
       },
     });
+  }
+
+  openStatusDialog(room: RoomListRow) {
+    this.statusDialogRoom.set(room);
+  }
+
+  openPhotos(room: RoomListRow) {
+    void this.router.navigate(['../photo-upload'], {
+      relativeTo: this.route,
+      queryParams: { hotelId: room.hotelId, roomId: room.roomId },
+    });
+  }
+
+  openAmenities(room: RoomListRow) {
+    void this.router.navigate(['../amenities'], {
+      relativeTo: this.route,
+      queryParams: { roomId: room.roomId },
+    });
+  }
+
+  handleStatusSaved(result: { hotelId: string }) {
+    this.statusDialogRoom.set(null);
+    this.showToast(this.t('roomStatusUpdate.statusUpdated', 'Room status updated.'));
+    this.refreshHotelDetails(result.hotelId);
   }
 
   cancelRoomEdit() {

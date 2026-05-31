@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { LoginComponent } from './login.component';
 
@@ -62,6 +62,39 @@ describe('LoginComponent', () => {
     expect(component.loading()).toBe(false);
   });
 
+  it('validates customer identifier before requesting OTP', () => {
+    component.identifier = '   ';
+    component.submit();
+
+    expect(component.error()).toBe('Enter your email or mobile number.');
+    expect(auth.requestCustomerOtp).not.toHaveBeenCalled();
+  });
+
+  it('shows loading state while requesting OTP', () => {
+    const otpResponse = new Subject<{ otpRequestId: string; expiresOnUtc: string; deliveryStatus: string }>();
+    auth.requestCustomerOtp.mockReturnValue(otpResponse.asObservable());
+
+    component.identifier = '+919876543210';
+    component.submit();
+
+    expect(component.loading()).toBe(true);
+    expect(auth.requestCustomerOtp).toHaveBeenCalledWith({
+      purpose: 'Login',
+      email: undefined,
+      mobileNumber: '+919876543210',
+    });
+
+    otpResponse.next({
+      otpRequestId: 'otp-1',
+      expiresOnUtc: new Date().toISOString(),
+      deliveryStatus: 'Queued',
+    });
+    otpResponse.complete();
+
+    expect(component.loading()).toBe(false);
+    expect(component.step()).toBe('verify');
+  });
+
   it('verifies OTP and navigates to customer bookings', () => {
     auth.verifyCustomerOtp.mockReturnValue(of({
       accessToken: 'token',
@@ -97,6 +130,34 @@ describe('LoginComponent', () => {
     component.submit();
 
     expect(component.error()).toBe('Identifier is required.');
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
+  });
+
+  it('shows rate-limited OTP errors', () => {
+    auth.requestCustomerOtp.mockReturnValue(throwError(() => new HttpErrorResponse({
+      status: 429,
+      error: { message: 'Too many requests.' },
+    })));
+
+    component.identifier = '+919876543210';
+    component.submit();
+
+    expect(component.error()).toBe('Too many requests.');
+    expect(component.loading()).toBe(false);
+  });
+
+  it('shows unauthorized errors when OTP verification fails', () => {
+    auth.verifyCustomerOtp.mockReturnValue(throwError(() => new HttpErrorResponse({
+      status: 401,
+      error: { message: 'Invalid or expired OTP.' },
+    })));
+
+    component.step.set('verify');
+    component['otpRequestId'] = 'otp-1';
+    component.otp = '000000';
+    component.submit();
+
+    expect(component.error()).toBe('Invalid or expired OTP.');
     expect(router.navigateByUrl).not.toHaveBeenCalled();
   });
 });

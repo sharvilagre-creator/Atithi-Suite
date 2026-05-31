@@ -48,6 +48,7 @@ export class RateInventoryShellComponent {
     { path: 'tax-profiles', sequence: 4, label: 'Tax Profile / Tax Master', translationKey: 'rateInventory.taxProfileMaster' },
     { path: 'room-rate-calendar', sequence: 5, label: 'Room Rate Calendar', translationKey: 'rateInventory.roomRateCalendar' },
     { path: 'room-inventory-calendar', sequence: 6, label: 'Room Inventory Calendar', translationKey: 'rateInventory.roomInventoryCalendar' },
+    { path: 'holiday-season-calendar', sequence: 7, label: 'Holiday / Season Calendar', translationKey: 'rateInventory.holidaySeasonCalendar' },
   ];
 
   private readonly activeMenuItem = computed(() => {

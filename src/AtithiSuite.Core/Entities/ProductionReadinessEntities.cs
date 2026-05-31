@@ -184,6 +184,7 @@ public sealed class IdempotencyRecord
     public DateTime? LockedUntilUtc { get; set; }
     public DateTime CreatedOnUtc { get; set; }
     public DateTime? CompletedOnUtc { get; set; }
+    public bool WasCreated { get; set; }
 }
 
 public sealed class FileAssetRecord

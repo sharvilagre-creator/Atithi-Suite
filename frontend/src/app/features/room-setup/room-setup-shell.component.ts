@@ -21,9 +21,17 @@ import {
       </section>
 
       <section class="legacy-client-panel room-setup-panel">
-        <nav class="room-setup-tabs" [attr.aria-label]="tabsAriaLabel()">
+        <nav class="room-setup-tabs" role="tablist" [attr.aria-label]="tabsAriaLabel()">
           @for (item of navItems; track item.path) {
-            <a [routerLink]="item.path" routerLinkActive="active">{{ tabLabel(item) }}</a>
+            <a
+              role="tab"
+              [routerLink]="item.path"
+              routerLinkActive="active"
+              [attr.aria-label]="tabLabel(item)"
+              [attr.aria-selected]="isActiveTab(item)"
+            >
+              {{ tabLabel(item) }}
+            </a>
           }
         </nav>
 
@@ -47,8 +55,12 @@ export class RoomSetupShellComponent {
     { path: 'room-view-types', sequence: 3, label: 'Room View Type Master', translationKey: 'roomSetup.roomViewTypeMaster' },
     { path: 'rooms', sequence: 4, label: 'Room Master', translationKey: 'roomSetup.roomMaster' },
     { path: 'bulk-create', sequence: 5, label: 'Bulk Room Creation', translationKey: 'roomSetup.bulkRoomCreation' },
-    { path: 'status-update', sequence: 6, label: 'Room Status Update', translationKey: 'roomSetup.roomStatusUpdate' },
-    { path: 'photo-upload', sequence: 7, label: 'Room Photo Upload', translationKey: 'roomSetup.roomPhotoUpload' },
+    { path: 'import', sequence: 6, label: 'Room Import', translationKey: 'roomSetup.roomImport' },
+    { path: 'status-update', sequence: 7, label: 'Room Status Update', translationKey: 'roomSetup.roomStatusUpdate' },
+    { path: 'photo-upload', sequence: 8, label: 'Room Photo Upload', translationKey: 'roomSetup.roomPhotoUpload' },
+    { path: 'amenities', sequence: 9, label: 'Room Amenities', translationKey: 'roomSetup.roomAmenities' },
+    { path: 'reports', sequence: 10, label: 'Room Reports', translationKey: 'roomSetup.roomReports' },
+    { path: 'status-history', sequence: 11, label: 'Room Status History', translationKey: 'roomSetup.roomStatusHistory' },
   ];
 
   private readonly activeMenuItem = computed(() => {
@@ -99,5 +111,9 @@ export class RoomSetupShellComponent {
 
   tabLabel(item: (typeof this.navItems)[number]) {
     return `${item.sequence}. ${this.translations.translateOrDefault(item.translationKey, item.label)}`;
+  }
+
+  isActiveTab(item: (typeof this.navItems)[number]) {
+    return this.activeTab()?.path === item.path;
   }
 }

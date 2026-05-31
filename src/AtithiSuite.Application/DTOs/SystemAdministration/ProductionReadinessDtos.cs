@@ -30,6 +30,7 @@ public sealed class ApiErrorDetail
 {
     public string Code { get; set; } = string.Empty;
     public string? Field { get; set; }
+    public string? Message { get; set; }
 }
 
 public sealed class PagedResponse<T>

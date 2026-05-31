@@ -139,6 +139,7 @@ public class InvoiceBillingRequest
     public string? TaxRegistrationNumber { get; set; }
     public string? PlaceOfSupply { get; set; }
     public DateTime? InvoiceDateUtc { get; set; }
+    public string? LanguageCode { get; set; }
     public string? Notes { get; set; }
     public string? FooterText { get; set; }
 }
@@ -176,6 +177,8 @@ public class InvoicePreviewDto
     public string? PlaceOfSupply { get; set; }
     public DateTime InvoiceDateUtc { get; set; }
     public string CurrencyCode { get; set; } = "INR";
+    public string LanguageCode { get; set; } = "en-IN";
+    public IReadOnlyDictionary<string, string> Labels { get; set; } = new Dictionary<string, string>();
     public decimal SubTotalAmount { get; set; }
     public decimal DiscountAmount { get; set; }
     public decimal TaxableAmount { get; set; }
@@ -262,6 +265,7 @@ public sealed class InvoiceListItemDto
     public DateTime InvoiceDateUtc { get; set; }
     public string BillingTo { get; set; } = string.Empty;
     public string CurrencyCode { get; set; } = "INR";
+    public string LanguageCode { get; set; } = "en-IN";
     public decimal GrandTotalAmount { get; set; }
     public decimal PaidAmount { get; set; }
     public decimal BalanceAmount { get; set; }

@@ -23,6 +23,24 @@ export interface LoginRequest {
   deviceName?: string;
 }
 
+export interface StaffMfaVerifyRequest {
+  mfaChallengeId: string;
+  code: string;
+  deviceId?: string;
+  deviceName?: string;
+}
+
+export interface StaffPasswordResetRequest {
+  identifier: string;
+}
+
+export interface StaffPasswordResetResponse {
+  passwordResetTokenId?: string | null;
+  expiresOnUtc?: string | null;
+  deliveryStatus: string;
+  developmentResetToken?: string | null;
+}
+
 export interface RegisterRequest {
   firstName?: string;
   lastName?: string;
@@ -35,6 +53,9 @@ export interface RegisterRequest {
 export interface AuthResponse {
   accessToken: string;
   mfaRequired?: boolean;
+  mfaChallengeId?: string | null;
+  mfaExpiresOnUtc?: string | null;
+  developmentMfaCode?: string | null;
   user: AuthUser;
 }
 

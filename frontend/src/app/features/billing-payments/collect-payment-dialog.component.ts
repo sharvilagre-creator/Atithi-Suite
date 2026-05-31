@@ -124,6 +124,7 @@ export class CollectPaymentDialogComponent implements OnInit, OnChanges {
       currencyCode: this.summary.currencyCode,
       transactionReference: this.transactionReference,
       paidOnUtc: new Date().toISOString(),
+      languageCode: this.translations.activeLanguage(),
       remarks: this.remarks,
       bookingRowVersion: this.summary.rowVersion,
     }).subscribe({

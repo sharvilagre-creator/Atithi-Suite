@@ -69,8 +69,10 @@ export const routes: Routes = [
           },
           {
             path: ':id',
-            redirectTo: '/accommodation',
-            pathMatch: 'full',
+            loadComponent: () =>
+              import('./features/hotel-details/hotel-details.component').then(
+                m => m.HotelDetailsComponent
+              ),
           },
         ],
       },
@@ -79,6 +81,7 @@ export const routes: Routes = [
         children: [
           {
             path: 'new',
+            canActivate: [authGuard],
             loadComponent: () =>
               import('./features/booking/booking.component').then(
                 m => m.BookingComponent
@@ -86,6 +89,7 @@ export const routes: Routes = [
           },
           {
             path: 'confirmation/:bookingId',
+            canActivate: [authGuard],
             loadComponent: () =>
               import('./features/booking/booking-confirmation.component').then(
                 m => m.BookingConfirmationComponent
@@ -93,6 +97,7 @@ export const routes: Routes = [
           },
           {
             path: 'my',
+            canActivate: [authGuard],
             loadComponent: () =>
               import('./features/booking/my-bookings.component').then(
                 m => m.MyBookingsComponent
@@ -100,6 +105,7 @@ export const routes: Routes = [
           },
           {
             path: ':bookingId',
+            canActivate: [authGuard],
             loadComponent: () =>
               import('./features/booking/booking-detail.component').then(
                 m => m.BookingDetailComponent
@@ -112,6 +118,7 @@ export const routes: Routes = [
         children: [
           {
             path: 'profile',
+            canActivate: [authGuard],
             loadComponent: () =>
               import('./features/booking/profile.component').then(
                 m => m.ProfileComponent
@@ -138,6 +145,23 @@ export const routes: Routes = [
             loadComponent: () =>
               import('./features/auth/admin-login.component').then(
                 m => m.AdminLoginComponent
+              ),
+          },
+        ],
+      },
+      {
+        path: 'admin-forgot-password',
+        loadComponent: () =>
+          import('./shared/layouts/admin-auth-layout/admin-auth-layout.component').then(
+            m => m.AdminAuthLayoutComponent
+          ),
+        children: [
+          {
+            path: '',
+            canActivate: [guestGuard],
+            loadComponent: () =>
+              import('./features/auth/admin-forgot-password.component').then(
+                m => m.AdminForgotPasswordComponent
               ),
           },
         ],
@@ -316,11 +340,13 @@ export const routes: Routes = [
       {
         path: 'dashboards/management',
         canActivate: [permissionGuard(['report.view', 'report.occupancy.view'])],
+        data: { dashboardType: 'management' },
         loadComponent: loadReportsDashboardPage,
       },
       {
         path: 'dashboards/revenue',
         canActivate: [permissionGuard(['report.view', 'report.revenue.view'])],
+        data: { dashboardType: 'revenue' },
         loadComponent: loadReportsDashboardPage,
       },
       {
@@ -413,6 +439,22 @@ export const routes: Routes = [
         loadChildren: () =>
           import('./features/system-administration/system-administration.routes').then(
             m => m.SYSTEM_ADMINISTRATION_ROUTES
+          ),
+      },
+      {
+        path: 'localization/translations',
+        canActivate: [permissionGuard('admin.manage')],
+        loadComponent: () =>
+          import('./features/localization/translation-management-page.component').then(
+            m => m.TranslationManagementPageComponent
+          ),
+      },
+      {
+        path: 'localization/missing-translations',
+        canActivate: [permissionGuard('admin.manage')],
+        loadComponent: () =>
+          import('./features/localization/missing-translation-dashboard.component').then(
+            m => m.MissingTranslationDashboardComponent
           ),
       },
       {

@@ -10,9 +10,12 @@ import type {
   BookingPlannerResponse,
   BookingPlannerSummary,
 } from '../../core/models/booking-planner.model';
+import type { PlannerOverlay } from '../../core/models/demand-calendar.model';
+import { AuthService } from '../../core/auth/auth.service';
 import { AvailabilitySearchService } from '../../core/services/availability-search.service';
 import { BookingPaymentService } from '../../core/services/booking-payment.service';
 import { BookingPlannerService } from '../../core/services/booking-planner.service';
+import { DemandCalendarService } from '../../core/services/demand-calendar.service';
 import { HousekeepingMaintenanceService } from '../../core/services/housekeeping-maintenance.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { RoomApiService } from '../../core/services/room-api.service';
@@ -39,8 +42,17 @@ describe('BookingPlannerPageComponent', () => {
     ]);
     expect(component.rackRows.some(row => row.kind === 'group')).toBe(true);
     expect(component.legendItems.map(item => item.label)).toContain('Confirmed');
+    expect(component.demandOverlayLegendItems.map(item => item.label)).toEqual([
+      'Holiday',
+      'Season',
+      'Event',
+      'Long Weekend',
+      'Weekend',
+    ]);
     expect(fixture.nativeElement.textContent).toContain('Week Room Rack');
     expect(fixture.nativeElement.textContent).toContain('Confirmed');
+    expect(fixture.nativeElement.textContent).toContain('Demand');
+    expect(fixture.nativeElement.textContent).toContain('Long Weekend');
     expect(component.roomIdentityLabel(component.response.rooms[0])).toBe('101 DELUXE | TWIN');
     expect(component.compactRoomTypeName('Deluxe Room')).toBe('DELUXE');
     expect(component.roomStatusBadgeLabel('maintenance', 'None')).toBe('No Maint.');
@@ -50,6 +62,75 @@ describe('BookingPlannerPageComponent', () => {
     expect(fixture.nativeElement.querySelector('.planner-title-tooltip')?.getAttribute('data-tooltip')).toBe(
       'Calendar, room rack, reservation timeline, and booking list for admin operations.'
     );
+  });
+
+  it('renders demand overlay toggles, header badges, and date drawer details', async () => {
+    const { fixture, demandCalendarService } = await setup({}, {}, demandOverlays());
+    const component = fixture.componentInstance;
+
+    expect(component.overlayToggles.map(toggle => toggle.label)).toEqual([
+      'Holidays',
+      'Seasons',
+      'Events',
+      'Weekends',
+      'Long weekends',
+      'Rate rules',
+    ]);
+    expect(demandCalendarService.plannerOverlays).toHaveBeenCalledWith('hotel-1', expect.objectContaining({
+      includeHolidays: true,
+      includeSeasons: true,
+      includeEvents: true,
+      includeWeekends: true,
+      includeLongWeekends: true,
+      includeRateRules: false,
+    }));
+
+    const header = fixture.nativeElement.querySelector('.date-header[data-date="2026-05-10"]') as HTMLElement;
+    expect(header.classList.contains('has-overlay')).toBe(true);
+    expect(header.textContent).toContain('Custom Hotel Event');
+    expect(header.textContent).toContain('Peak Season');
+    expect(header.textContent).toContain('National Holiday');
+    expect(header.getAttribute('title')).toContain('Cricket Match');
+    expect(header.getAttribute('title')).toContain('Diwali Peak\nPeak Season | Demand: Peak | Minimum stay: 2 | Rate guidance: +30%; Approval: Approved; Stop sell; CTA; CTD');
+    expect(header.getAttribute('title')).not.toContain('Type: PeakSeason');
+
+    component.openDateSummary('2026-05-10');
+    fixture.detectChanges();
+
+    const drawerText = fixture.nativeElement.querySelector('.overlay-detail-list')?.textContent ?? '';
+    expect(drawerText).toContain('Cricket Match');
+    expect(drawerText).toContain('Diwali Peak');
+    expect(drawerText).toContain('Rate guidance: +30%; Approval: Approved; Stop sell; CTA; CTD');
+
+    component.setOverlaySetting('includeEvents', false);
+    fixture.detectChanges();
+
+    expect(demandCalendarService.plannerOverlays).toHaveBeenCalledWith('hotel-1', expect.objectContaining({
+      includeEvents: false,
+    }));
+    expect(component.visibleOverlaysForDate('2026-05-10').some(overlay => overlay.overlayType === 'Event')).toBe(false);
+  });
+
+  it('hides demand overlays when planner overlay permission is not granted', async () => {
+    const { fixture, demandCalendarService } = await setup({}, {}, demandOverlays(), false, []);
+    const component = fixture.componentInstance;
+
+    expect(demandCalendarService.plannerOverlays).not.toHaveBeenCalled();
+    expect(component.visibleOverlaysForDate('2026-05-10')).toEqual([]);
+    expect(fixture.nativeElement.querySelector('.overlay-toggle-bar')).toBeFalsy();
+    expect(fixture.nativeElement.querySelector('.legend-demand-overlay')).toBeFalsy();
+    expect(fixture.nativeElement.querySelector('.date-header[data-date="2026-05-10"]')?.classList.contains('has-overlay')).toBe(false);
+  });
+
+  it('keeps planner data visible when demand overlays fail to load', async () => {
+    const { fixture } = await setup({}, {}, [], true);
+    const component = fixture.componentInstance;
+
+    expect(component.response.rooms).toHaveLength(2);
+    expect(component.plannerOverlays).toEqual([]);
+    expect(component.plannerOverlayError).toBe('Overlay service down');
+    expect(fixture.nativeElement.querySelector('.planner-alert.warning')?.textContent).toContain('Overlay service down');
+    expect(fixture.nativeElement.querySelector('.rack-shell')).toBeTruthy();
   });
 
   it('uses permanent dense rack controls and supports collapsible room groups', async () => {
@@ -908,9 +989,21 @@ describe('BookingPlannerPageComponent', () => {
   });
 });
 
-async function setup(overrides: Partial<BookingPlannerResponse> = {}, routeParams: Record<string, string> = {}) {
+async function setup(
+  overrides: Partial<BookingPlannerResponse> = {},
+  routeParams: Record<string, string> = {},
+  plannerOverlays: PlannerOverlay[] = [],
+  overlayError = false,
+  permissions: string[] = ['planner.overlay.view']
+) {
   TestBed.resetTestingModule();
   const router = { navigate: vi.fn() };
+  const authService = {
+    hasAnyPermission: vi.fn((permission: string | readonly string[]) => {
+      const values = Array.isArray(permission) ? permission : [permission];
+      return values.some(value => permissions.some(granted => granted.toLowerCase() === value.toLowerCase()));
+    }),
+  };
   const plannerService = {
     planner: vi.fn((_hotelId: string, query: { fromDate: string; toDate: string; view: BookingPlannerResponse['view'] }) =>
       of(plannerResponse({ fromDate: query.fromDate, toDate: query.toDate, view: query.view, ...overrides }))
@@ -959,6 +1052,18 @@ async function setup(overrides: Partial<BookingPlannerResponse> = {}, routeParam
     split: vi.fn(() => of({ success: true, message: 'Room stay split successfully.', segments: [] })),
     mergePreview: vi.fn(() => of({ canMerge: true, mergedFromDate: '2026-05-10', mergedToDate: '2026-05-12', targetRoomNumber: '101', availabilityImpact: 'Available', priceImpact: 'NoChange', warnings: [], errors: [], previewToken: 'preview-token' })),
     merge: vi.fn(() => of({ success: true, message: 'Room segments merged successfully.', segment: { roomAssignmentId: 'assignment-1', roomNumber: '101', fromDate: '2026-05-10', toDate: '2026-05-12' } })),
+  };
+  const demandCalendarService = {
+    plannerOverlays: vi.fn((_hotelId: string, query: { fromDate: string; toDate: string }) =>
+      overlayError
+        ? throwError(() => ({ error: { message: 'Overlay service down' } }))
+        : of({
+            hotelId: 'hotel-1',
+            fromDate: query.fromDate,
+            toDate: query.toDate,
+            overlays: plannerOverlays,
+          })
+    ),
   };
   const paymentService = {
     summary: vi.fn((bookingId: string) => of(paymentSummary({ bookingId }))),
@@ -1041,7 +1146,9 @@ async function setup(overrides: Partial<BookingPlannerResponse> = {}, routeParam
     providers: [
       { provide: Router, useValue: router },
       { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(routeParams) } } },
+      { provide: AuthService, useValue: authService },
       { provide: BookingPlannerService, useValue: plannerService },
+      { provide: DemandCalendarService, useValue: demandCalendarService },
       { provide: BookingPaymentService, useValue: paymentService },
       { provide: WalkInBookingService, useValue: walkInService },
       { provide: AvailabilitySearchService, useValue: availabilitySearchService },
@@ -1075,7 +1182,92 @@ async function setup(overrides: Partial<BookingPlannerResponse> = {}, routeParam
   fixture.detectChanges();
   const shellFilters = TestBed.inject(ShellTopFilterDrawerService);
   router.navigate.mockClear();
-  return { fixture, router, plannerService, paymentService, walkInService, availabilitySearchService, housekeepingService, roomApiService, shellFilters };
+  return { fixture, router, authService, plannerService, demandCalendarService, paymentService, walkInService, availabilitySearchService, housekeepingService, roomApiService, shellFilters };
+}
+
+function demandOverlays(): PlannerOverlay[] {
+  return [
+    {
+      overlayId: 'overlay-event-1',
+      date: '2026-05-10',
+      fromDate: null,
+      toDate: null,
+      overlayType: 'Event',
+      title: 'Cricket Match',
+      titleLocal: null,
+      holidayType: 'CustomHotelEvent',
+      seasonType: null,
+      demandLevel: 'Peak',
+      displayColor: '#EDE9FE',
+      iconName: 'calendar-star',
+      priority: 420,
+      isRateImpact: true,
+      minimumStay: null,
+      rateRuleSummary: null,
+      tooltip: 'Local stadium event.',
+      source: 'PUNE_EVENTS_2026',
+    },
+    {
+      overlayId: 'overlay-season-1',
+      date: null,
+      fromDate: '2026-05-10',
+      toDate: '2026-05-12',
+      overlayType: 'Season',
+      title: 'Diwali Peak',
+      titleLocal: null,
+      holidayType: null,
+      seasonType: 'PeakSeason',
+      demandLevel: 'Peak',
+      displayColor: '#F8D7DA',
+      iconName: 'trending-up',
+      priority: 400,
+      isRateImpact: true,
+      minimumStay: 2,
+      rateRuleSummary: 'PercentageIncrease 30.00; approval Approved; min stay 2; stop sell; CTA; CTD',
+      tooltip: 'Diwali Peak | Type: PeakSeason | Demand: Peak',
+      source: 'DIWALI_PEAK',
+    },
+    {
+      overlayId: 'overlay-holiday-1',
+      date: '2026-05-10',
+      fromDate: null,
+      toDate: null,
+      overlayType: 'Holiday',
+      title: 'Independence Day',
+      titleLocal: null,
+      holidayType: 'NationalHoliday',
+      seasonType: null,
+      demandLevel: 'High',
+      displayColor: '#FFF3CD',
+      iconName: 'flag',
+      priority: 300,
+      isRateImpact: true,
+      minimumStay: null,
+      rateRuleSummary: null,
+      tooltip: 'National holiday.',
+      source: 'IN_NATIONAL_2026',
+    },
+    {
+      overlayId: null,
+      date: '2026-05-10',
+      fromDate: null,
+      toDate: null,
+      overlayType: 'Weekend',
+      title: 'Weekend',
+      titleLocal: null,
+      holidayType: null,
+      seasonType: null,
+      demandLevel: 'Normal',
+      displayColor: '#F1F5F9',
+      iconName: 'calendar-days',
+      priority: 100,
+      isRateImpact: false,
+      minimumStay: null,
+      rateRuleSummary: null,
+      tooltip: 'Weekend demand marker.',
+      source: 'ComputedWeekend',
+    },
+  ];
 }
 
 function plannerResponse(overrides: Partial<BookingPlannerResponse> = {}): BookingPlannerResponse {

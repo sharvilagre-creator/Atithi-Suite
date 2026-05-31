@@ -34,6 +34,19 @@ describe('HomeComponent', () => {
     expect(text).toContain('Testimonials');
   });
 
+  it('renders empty room state while preserving public home content', () => {
+    const fixture = TestBed.createComponent(HomeComponent);
+    fixture.detectChanges();
+
+    fixture.componentInstance.featuredRooms.set([]);
+    fixture.componentInstance.loadingRooms.set(false);
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('Sai Dwarka Ashirwad');
+    expect(text).toContain('No rooms available right now.');
+  });
+
   it('navigates search criteria to the booking search page', () => {
     const fixture = TestBed.createComponent(HomeComponent);
     const query: BookingSearchQuery = {

@@ -26,8 +26,13 @@ public class RoomSetupRepository : IRoomSetupRepository
     public IQueryable<RoomViewType> RoomViewTypes => _context.RoomViewTypes;
     public IQueryable<Building> Buildings => _context.Buildings;
     public IQueryable<Floor> Floors => _context.Floors;
+    public IQueryable<Hotel> Hotels => _context.Hotels;
     public IQueryable<RoomType> RoomTypes => _context.RoomTypes;
     public IQueryable<Room> Rooms => _context.Rooms;
+    public IQueryable<RoomStatusHistory> RoomStatusHistories => _context.RoomStatusHistory;
+    public IQueryable<RoomMediaAsset> RoomMediaAssets => _context.RoomMediaAssets;
+    public IQueryable<Amenity> Amenities => _context.Amenities;
+    public IQueryable<RoomAmenity> RoomAmenities => _context.RoomAmenities;
     public IQueryable<BookingRoom> BookingRooms => _context.BookingRooms;
 
     public async Task<BedTypeListResult> ListBedTypesAsync(BedTypeListCommand command, CancellationToken cancellationToken = default)
@@ -629,6 +634,11 @@ public class RoomSetupRepository : IRoomSetupRepository
 
     public async Task<BulkRoomCreateResult> BulkCreateRoomsAsync(BulkRoomCreateCommand command, CancellationToken cancellationToken = default)
     {
+        if (!UsesStoredProcedures)
+        {
+            return await BulkCreateRoomsFromContextAsync(command, cancellationToken);
+        }
+
         using var connection = _db.CreateConnection();
         var rowsJson = JsonSerializer.Serialize(command.Rooms, JsonOptions);
         var rows = (await connection.QueryAsync<BulkRoomCreateRow>(new CommandDefinition(
@@ -662,8 +672,24 @@ public class RoomSetupRepository : IRoomSetupRepository
         return new BulkRoomCreateResult { Rows = rows };
     }
 
+    public async Task AddRoomImportBatchAsync(RoomImportBatch batch, CancellationToken cancellationToken = default)
+    {
+        _context.RoomImportBatches.Add(batch);
+        await _context.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<RoomImportBatch?> GetRoomImportBatchAsync(Guid batchId, CancellationToken cancellationToken = default) =>
+        await _context.RoomImportBatches
+            .Include(x => x.Rows)
+            .FirstOrDefaultAsync(x => x.Id == batchId, cancellationToken);
+
     public async Task<RoomStatusUpdateResult> UpdateRoomStatusesAsync(RoomStatusUpdateCommand command, CancellationToken cancellationToken = default)
     {
+        if (!UsesStoredProcedures)
+        {
+            return await UpdateRoomStatusesFromContextAsync(command, cancellationToken);
+        }
+
         using var connection = _db.CreateConnection();
         var roomIdsJson = JsonSerializer.Serialize(command.RoomIds, JsonOptions);
         var rows = (await connection.QueryAsync<RoomStatusUpdateRow>(new CommandDefinition(
@@ -687,6 +713,118 @@ public class RoomSetupRepository : IRoomSetupRepository
         return new RoomStatusUpdateResult { Rows = rows };
     }
 
+    public async Task<IReadOnlyList<Room>> ListRoomsForReportsAsync(RoomReportQueryCommand command, CancellationToken cancellationToken = default)
+    {
+        var query = ApplyRoomReportFilters(_context.Rooms
+            .AsNoTracking()
+            .Include(x => x.Hotel)
+            .Include(x => x.Building)
+            .Include(x => x.FloorMaster)
+            .Include(x => x.RoomType)
+            .Where(x => !x.IsDeleted), command);
+
+        return await ApplyRoomReportSort(query, command.Sort).ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<RoomStatusHistory>> ListRoomStatusHistoryForReportsAsync(RoomReportQueryCommand command, CancellationToken cancellationToken = default)
+    {
+        var query = _context.RoomStatusHistory
+            .AsNoTracking()
+            .Include(x => x.Room)
+            .ThenInclude(x => x.Hotel)
+            .Include(x => x.Room)
+            .ThenInclude(x => x.Building)
+            .Include(x => x.Room)
+            .ThenInclude(x => x.FloorMaster)
+            .Include(x => x.Room)
+            .ThenInclude(x => x.RoomType)
+            .Where(x => !x.Room.IsDeleted);
+
+        if (command.HotelId.HasValue) query = query.Where(x => x.Room.HotelId == command.HotelId.Value);
+        if (command.BuildingId is > 0) query = query.Where(x => x.Room.BuildingId == command.BuildingId);
+        if (command.FloorId is > 0) query = query.Where(x => x.Room.FloorId == command.FloorId);
+        if (command.RoomTypeId is { } roomTypeId && roomTypeId != Guid.Empty) query = query.Where(x => x.Room.RoomTypeId == roomTypeId);
+        if (command.FromDate.HasValue)
+        {
+            var from = command.FromDate.Value.ToDateTime(TimeOnly.MinValue);
+            query = query.Where(x => x.CreatedOnUtc >= from);
+        }
+
+        if (command.ToDate.HasValue)
+        {
+            var to = command.ToDate.Value.ToDateTime(TimeOnly.MaxValue);
+            query = query.Where(x => x.CreatedOnUtc <= to);
+        }
+
+        return await query.OrderByDescending(x => x.CreatedOnUtc).ThenBy(x => x.Room.RoomNumber).ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<BookingRoom>> ListRoomAssignmentsForReportsAsync(RoomReportQueryCommand command, CancellationToken cancellationToken = default)
+    {
+        var query = _context.BookingRooms
+            .AsNoTracking()
+            .Include(x => x.Booking)
+            .ThenInclude(x => x.User)
+            .Include(x => x.Room)
+            .ThenInclude(x => x.Hotel)
+            .Include(x => x.Room)
+            .ThenInclude(x => x.RoomType)
+            .Include(x => x.Room)
+            .ThenInclude(x => x.Building)
+            .Include(x => x.Room)
+            .ThenInclude(x => x.FloorMaster)
+            .Where(x => !x.Room.IsDeleted);
+
+        if (command.HotelId.HasValue) query = query.Where(x => x.Room.HotelId == command.HotelId.Value);
+        if (command.BuildingId is > 0) query = query.Where(x => x.Room.BuildingId == command.BuildingId);
+        if (command.FloorId is > 0) query = query.Where(x => x.Room.FloorId == command.FloorId);
+        if (command.RoomTypeId is { } roomTypeId && roomTypeId != Guid.Empty) query = query.Where(x => x.Room.RoomTypeId == roomTypeId);
+        if (command.FromDate.HasValue) query = query.Where(x => x.Booking.CheckInDate >= command.FromDate.Value);
+        if (command.ToDate.HasValue) query = query.Where(x => x.Booking.CheckOutDate <= command.ToDate.Value);
+        if (!string.IsNullOrWhiteSpace(command.Search))
+        {
+            var search = command.Search.Trim().ToLower();
+            query = query.Where(x =>
+                x.Room.RoomNumber.ToLower().Contains(search) ||
+                x.Room.RoomType.Name.ToLower().Contains(search) ||
+                x.Booking.BookingStatus.ToLower().Contains(search) ||
+                x.Booking.User.FirstName.ToLower().Contains(search) ||
+                (x.Booking.User.LastName != null && x.Booking.User.LastName.ToLower().Contains(search)));
+        }
+
+        return await query
+            .OrderByDescending(x => x.Booking.CheckInDate)
+            .ThenBy(x => x.Room.RoomNumber)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task AdjustFutureRoomInventoryAsync(Guid hotelId, Guid roomTypeId, int totalRoomsDelta, DateOnly fromDate, CancellationToken cancellationToken = default)
+    {
+        if (totalRoomsDelta == 0)
+        {
+            return;
+        }
+
+        var rows = await _context.RoomInventories
+            .Where(x => x.HotelId == hotelId && x.RoomTypeId == roomTypeId && x.InventoryDate >= fromDate)
+            .ToListAsync(cancellationToken);
+
+        if (rows.Count == 0)
+        {
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        foreach (var row in rows)
+        {
+            var minimumTotal = row.BookedRooms + row.BlockedRooms;
+            row.TotalRooms = Math.Max(minimumTotal, row.TotalRooms + totalRoomsDelta);
+            row.ModifiedOnUtc = now;
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+    }
+
     public void AddBedType(BedType bedType) => _context.BedTypes.Add(bedType);
 
     public void AddRoomViewType(RoomViewType roomViewType) => _context.RoomViewTypes.Add(roomViewType);
@@ -696,6 +834,12 @@ public class RoomSetupRepository : IRoomSetupRepository
     public void AddRoomType(RoomType roomType) => _context.RoomTypes.Add(roomType);
 
     public void AddRoom(Room room) => _context.Rooms.Add(room);
+
+    public void AddRoomStatusHistory(RoomStatusHistory history) => _context.RoomStatusHistory.Add(history);
+
+    public void AddRoomMediaAsset(RoomMediaAsset asset) => _context.RoomMediaAssets.Add(asset);
+
+    public void AddRoomAmenity(RoomAmenity amenity) => _context.RoomAmenities.Add(amenity);
 
     public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
         _context.SaveChangesAsync(cancellationToken);
@@ -977,6 +1121,223 @@ public class RoomSetupRepository : IRoomSetupRepository
         return new RoomMasterListResult { Items = items, TotalCount = total };
     }
 
+    private async Task<BulkRoomCreateResult> BulkCreateRoomsFromContextAsync(BulkRoomCreateCommand command, CancellationToken cancellationToken)
+    {
+        var floor = await _context.Floors.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == command.FloorId && x.HotelId == command.HotelId, cancellationToken);
+        var existingNumbers = await _context.Rooms.AsNoTracking()
+            .Where(x => x.HotelId == command.HotelId && !x.IsDeleted)
+            .Select(x => x.RoomNumber)
+            .ToListAsync(cancellationToken);
+
+        var existing = new HashSet<string>(existingNumbers, StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var now = DateTime.UtcNow;
+        var rows = new List<BulkRoomCreateRow>();
+
+        foreach (var item in command.Rooms)
+        {
+            if (!seen.Add(item.RoomNumber))
+            {
+                rows.Add(new BulkRoomCreateRow
+                {
+                    RoomNumber = item.RoomNumber,
+                    ResultCode = "DuplicateInRequest",
+                    ResultMessage = "Room number is duplicated in the batch."
+                });
+                continue;
+            }
+
+            if (existing.Contains(item.RoomNumber))
+            {
+                rows.Add(new BulkRoomCreateRow
+                {
+                    RoomNumber = item.RoomNumber,
+                    ResultCode = "AlreadyExists",
+                    ResultMessage = "Room number already exists for this hotel."
+                });
+                continue;
+            }
+
+            var room = new Room
+            {
+                RoomId = Guid.NewGuid(),
+                HotelId = command.HotelId,
+                BuildingId = command.BuildingId,
+                FloorId = command.FloorId,
+                Floor = floor?.FloorNumber is >= byte.MinValue and <= byte.MaxValue
+                    ? (byte)floor.FloorNumber.Value
+                    : null,
+                RoomTypeId = command.RoomTypeId,
+                BedTypeId = command.BedTypeId,
+                RoomViewTypeId = command.RoomViewTypeId,
+                RoomNumber = item.RoomNumber,
+                RoomName = item.RoomName,
+                RoomDisplayName = item.RoomDisplayName,
+                RoomDescription = command.RoomDescription,
+                PhoneExtension = item.PhoneExtension,
+                KeyCardNumber = item.KeyCardNumber,
+                AreaSqFt = command.AreaSqFt,
+                AreaSqMtr = command.AreaSqMtr,
+                SmokingAllowed = command.SmokingAllowed,
+                ExtraBedAllowed = command.ExtraBedAllowed,
+                MaxExtraBeds = command.MaxExtraBeds,
+                OccupancyStatus = command.OccupancyStatus,
+                HousekeepingStatus = command.HousekeepingStatus,
+                MaintenanceStatus = command.MaintenanceStatus,
+                OperationalStatus = command.OperationalStatus,
+                IsAvailableForBooking = command.IsAvailableForBooking,
+                IsFeatured = command.IsFeatured,
+                DisplayOrder = item.DisplayOrder,
+                Remarks = command.Remarks,
+                IsActive = string.Equals(command.OperationalStatus, "Active", StringComparison.OrdinalIgnoreCase),
+                CreatedOnUtc = now
+            };
+
+            _context.Rooms.Add(room);
+            existing.Add(item.RoomNumber);
+            rows.Add(new BulkRoomCreateRow
+            {
+                RoomId = room.RoomId,
+                RoomNumber = room.RoomNumber,
+                ResultCode = "Created",
+                ResultMessage = "Created"
+            });
+        }
+
+        if (rows.Any(x => string.Equals(x.ResultCode, "Created", StringComparison.OrdinalIgnoreCase)))
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        return new BulkRoomCreateResult { Rows = rows };
+    }
+
+    private async Task<RoomStatusUpdateResult> UpdateRoomStatusesFromContextAsync(RoomStatusUpdateCommand command, CancellationToken cancellationToken)
+    {
+        var rows = new List<RoomStatusUpdateRow>();
+        var seen = new HashSet<Guid>();
+        var now = DateTime.UtcNow;
+        var index = 0;
+
+        foreach (var roomId in command.RoomIds)
+        {
+            index++;
+            if (roomId == Guid.Empty)
+            {
+                rows.Add(new RoomStatusUpdateRow
+                {
+                    RoomNumber = string.Empty,
+                    ResultCode = "InvalidRoomId",
+                    ResultMessage = "Room id is invalid."
+                });
+                continue;
+            }
+
+            if (!seen.Add(roomId))
+            {
+                rows.Add(new RoomStatusUpdateRow
+                {
+                    RoomId = roomId,
+                    RoomNumber = roomId.ToString(),
+                    ResultCode = "DuplicateInRequest",
+                    ResultMessage = "Duplicate room in this update."
+                });
+                continue;
+            }
+
+            var room = await _context.Rooms.FirstOrDefaultAsync(x =>
+                x.RoomId == roomId &&
+                x.HotelId == command.HotelId &&
+                !x.IsDeleted,
+                cancellationToken);
+            if (room is null)
+            {
+                rows.Add(new RoomStatusUpdateRow
+                {
+                    RoomId = roomId,
+                    RoomNumber = roomId.ToString(),
+                    ResultCode = "NotFound",
+                    ResultMessage = "Room was not found for this hotel."
+                });
+                continue;
+            }
+
+            var previousOccupancy = room.OccupancyStatus;
+            var previousHousekeeping = room.HousekeepingStatus;
+            var previousMaintenance = room.MaintenanceStatus;
+            var previousOperational = room.OperationalStatus;
+            var previousAvailable = room.IsAvailableForBooking;
+            var nextOccupancy = command.OccupancyStatus ?? room.OccupancyStatus;
+            var nextHousekeeping = command.HousekeepingStatus ?? room.HousekeepingStatus;
+            var nextMaintenance = command.MaintenanceStatus ?? room.MaintenanceStatus;
+            var nextOperational = command.OperationalStatus ?? room.OperationalStatus;
+            var nextAvailable = command.IsAvailableForBooking ?? room.IsAvailableForBooking;
+            var changed =
+                !EqualsIgnoreCase(previousOccupancy, nextOccupancy) ||
+                !EqualsIgnoreCase(previousHousekeeping, nextHousekeeping) ||
+                !EqualsIgnoreCase(previousMaintenance, nextMaintenance) ||
+                !EqualsIgnoreCase(previousOperational, nextOperational) ||
+                previousAvailable != nextAvailable;
+
+            if (!changed)
+            {
+                rows.Add(new RoomStatusUpdateRow
+                {
+                    RoomId = room.RoomId,
+                    RoomNumber = room.RoomNumber,
+                    ResultCode = "NoChange",
+                    ResultMessage = "Room already has the requested status."
+                });
+                continue;
+            }
+
+            room.OccupancyStatus = nextOccupancy;
+            room.HousekeepingStatus = nextHousekeeping;
+            room.MaintenanceStatus = nextMaintenance;
+            room.OperationalStatus = nextOperational;
+            room.IsAvailableForBooking = nextAvailable;
+            room.IsActive = string.Equals(nextOperational, "Active", StringComparison.OrdinalIgnoreCase);
+            room.ModifiedBy = command.ActorUserId;
+            room.ModifiedOnUtc = now;
+            _context.RoomStatusHistory.Add(new RoomStatusHistory
+            {
+                Id = Guid.NewGuid(),
+                RoomId = room.RoomId,
+                PreviousOccupancyStatus = previousOccupancy,
+                NewOccupancyStatus = nextOccupancy,
+                PreviousHousekeepingStatus = previousHousekeeping,
+                NewHousekeepingStatus = nextHousekeeping,
+                PreviousMaintenanceStatus = previousMaintenance,
+                NewMaintenanceStatus = nextMaintenance,
+                PreviousOperationalStatus = previousOperational,
+                NewOperationalStatus = nextOperational,
+                PreviousIsAvailableForBooking = previousAvailable,
+                NewIsAvailableForBooking = nextAvailable,
+                EffectiveFrom = DateOnly.FromDateTime(now),
+                Reason = command.Reason ?? "Room status updated from Room Setup.",
+                OverrideAllowed = command.OverrideAllowed,
+                CreatedBy = command.ActorUserId,
+                CreatedOnUtc = now,
+                CorrelationId = $"{command.HotelId:N}:{index}"
+            });
+            rows.Add(new RoomStatusUpdateRow
+            {
+                RoomId = room.RoomId,
+                RoomNumber = room.RoomNumber,
+                ResultCode = "Updated",
+                ResultMessage = "Room status updated."
+            });
+        }
+
+        if (rows.Any(x => string.Equals(x.ResultCode, "Updated", StringComparison.OrdinalIgnoreCase)))
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        return new RoomStatusUpdateResult { Rows = rows };
+    }
+
     private async Task<long> NextBedTypeIdAsync(CancellationToken cancellationToken) =>
         (await _context.BedTypes.Select(x => (long?)x.Id).MaxAsync(cancellationToken) ?? 0) + 1;
 
@@ -988,6 +1349,45 @@ public class RoomSetupRepository : IRoomSetupRepository
 
     private async Task<long> NextFloorIdAsync(CancellationToken cancellationToken) =>
         (await _context.Floors.Select(x => (long?)x.Id).MaxAsync(cancellationToken) ?? 0) + 1;
+
+    private static IQueryable<Room> ApplyRoomReportFilters(IQueryable<Room> query, RoomReportQueryCommand command)
+    {
+        if (command.HotelId.HasValue) query = query.Where(x => x.HotelId == command.HotelId.Value);
+        if (command.BuildingId is > 0) query = query.Where(x => x.BuildingId == command.BuildingId);
+        if (command.FloorId is > 0) query = query.Where(x => x.FloorId == command.FloorId);
+        if (command.RoomTypeId is { } roomTypeId && roomTypeId != Guid.Empty) query = query.Where(x => x.RoomTypeId == roomTypeId);
+        if (!string.IsNullOrWhiteSpace(command.OccupancyStatus)) query = query.Where(x => x.OccupancyStatus == command.OccupancyStatus);
+        if (!string.IsNullOrWhiteSpace(command.HousekeepingStatus)) query = query.Where(x => x.HousekeepingStatus == command.HousekeepingStatus);
+        if (!string.IsNullOrWhiteSpace(command.MaintenanceStatus)) query = query.Where(x => x.MaintenanceStatus == command.MaintenanceStatus);
+        if (!string.IsNullOrWhiteSpace(command.OperationalStatus)) query = query.Where(x => x.OperationalStatus == command.OperationalStatus);
+        if (!string.IsNullOrWhiteSpace(command.Search))
+        {
+            var search = command.Search.Trim().ToLower();
+            query = query.Where(x =>
+                x.RoomNumber.ToLower().Contains(search) ||
+                (x.RoomName != null && x.RoomName.ToLower().Contains(search)) ||
+                (x.Hotel != null && x.Hotel.Name.ToLower().Contains(search)) ||
+                (x.Building != null && x.Building.BuildingName.ToLower().Contains(search)) ||
+                (x.FloorMaster != null && x.FloorMaster.FloorName.ToLower().Contains(search)) ||
+                x.RoomType.Name.ToLower().Contains(search));
+        }
+
+        return query;
+    }
+
+    private static IQueryable<Room> ApplyRoomReportSort(IQueryable<Room> query, string? sort)
+    {
+        return sort?.Trim().ToLowerInvariant() switch
+        {
+            "roomnumber:desc" or "number:desc" => query.OrderByDescending(x => x.RoomNumber),
+            "roomnumber:asc" or "number:asc" => query.OrderBy(x => x.RoomNumber),
+            "roomtype:desc" or "roomtypename:desc" => query.OrderByDescending(x => x.RoomType.Name).ThenBy(x => x.RoomNumber),
+            "roomtype:asc" or "roomtypename:asc" => query.OrderBy(x => x.RoomType.Name).ThenBy(x => x.RoomNumber),
+            "floor:desc" or "floorname:desc" => query.OrderByDescending(x => x.FloorMaster == null ? "" : x.FloorMaster.FloorName).ThenBy(x => x.RoomNumber),
+            "floor:asc" or "floorname:asc" => query.OrderBy(x => x.FloorMaster == null ? "" : x.FloorMaster.FloorName).ThenBy(x => x.RoomNumber),
+            _ => query.OrderBy(x => x.Hotel == null ? "" : x.Hotel.Name).ThenBy(x => x.Building == null ? "" : x.Building.BuildingName).ThenBy(x => x.FloorMaster == null ? "" : x.FloorMaster.FloorName).ThenBy(x => x.RoomNumber)
+        };
+    }
 
     private static IEnumerable<T> Page<T>(IEnumerable<T> source, int page, int pageSize)
     {

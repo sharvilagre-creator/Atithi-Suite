@@ -18,6 +18,7 @@ using FluentValidation.AspNetCore;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
@@ -64,6 +65,7 @@ try
     builder.Services.AddScoped<IAvailabilitySearchService, AvailabilitySearchService>();
     builder.Services.AddScoped<IBookingQuoteService, BookingQuoteService>();
     builder.Services.AddScoped<IBookingPlannerService, BookingPlannerService>();
+    builder.Services.AddScoped<IDemandCalendarService, DemandCalendarService>();
     builder.Services.AddScoped<IBookingOperationsService, BookingOperationsService>();
     builder.Services.AddScoped<IBookingLifecycleService, BookingLifecycleService>();
     builder.Services.AddScoped<IBookingPaymentService, BookingPaymentService>();
@@ -90,8 +92,12 @@ try
     builder.Services.AddScoped<ICustomerBookingService, CustomerBookingService>();
     builder.Services.AddScoped<ICustomerDocumentService, CustomerDocumentService>();
     builder.Services.AddScoped<ICustomerProfileService, CustomerProfileService>();
+    builder.Services.AddScoped<IMissingTranslationService, MissingTranslationService>();
     builder.Services.AddScoped<ILocalizationService, LocalizationService>();
+    builder.Services.AddScoped<ILocalizedMessageService, LocalizedMessageService>();
+    builder.Services.AddSingleton<ILocalizationCacheService, LocalizationCacheService>();
     builder.Services.AddScoped<IMasterDataTranslationService, MasterDataTranslationService>();
+    builder.Services.AddSingleton<IReportLabelLocalizationService, ReportLabelLocalizationService>();
     builder.Services.AddScoped<IProductionReadinessService, ProductionReadinessService>();
     builder.Services.AddScoped<IAuditLogService, AuditLogService>();
     builder.Services.AddScoped<IBackgroundJobAdminService, BackgroundJobAdminService>();
@@ -130,8 +136,13 @@ try
 
     // ── Controllers + ValidationFilter ────────────────────────────────────────
     builder.Services
-        .AddControllers(opts => opts.Filters.Add<ValidationFilter>())
+        .AddControllers(opts =>
+        {
+            opts.Filters.Add<ValidationFilter>();
+            opts.Filters.Add<CustomerApiEnvelopeFilter>();
+        })
         .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+    builder.Services.Configure<ApiBehaviorOptions>(options => options.SuppressModelStateInvalidFilter = true);
 
     // ── JWT Authentication ────────────────────────────────────────────────────
     var jwtKey = builder.Configuration["Jwt:Key"]
@@ -308,6 +319,78 @@ try
             o.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
         });
 
+        opts.AddFixedWindowLimiter(ProductionRatePolicies.CustomerOtp, o =>
+        {
+            var settings = rateLimiting.GetSection(ProductionRatePolicies.CustomerOtp);
+            o.Window = TimeSpan.FromSeconds(settings.GetValue<int?>("WindowSeconds") ?? 60);
+            o.PermitLimit = settings.GetValue<int?>("PermitLimit") ?? 5;
+            o.QueueLimit = 0;
+            o.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
+        });
+
+        opts.AddFixedWindowLimiter(ProductionRatePolicies.PublicAvailability, o =>
+        {
+            var settings = rateLimiting.GetSection(ProductionRatePolicies.PublicAvailability);
+            o.Window = TimeSpan.FromSeconds(settings.GetValue<int?>("WindowSeconds") ?? 60);
+            o.PermitLimit = settings.GetValue<int?>("PermitLimit") ?? 30;
+            o.QueueLimit = 0;
+            o.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
+        });
+
+        opts.AddFixedWindowLimiter(ProductionRatePolicies.BookingCreate, o =>
+        {
+            var settings = rateLimiting.GetSection(ProductionRatePolicies.BookingCreate);
+            o.Window = TimeSpan.FromSeconds(settings.GetValue<int?>("WindowSeconds") ?? 60);
+            o.PermitLimit = settings.GetValue<int?>("PermitLimit") ?? 6;
+            o.QueueLimit = 0;
+            o.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
+        });
+
+        opts.AddFixedWindowLimiter(ProductionRatePolicies.PaymentSession, o =>
+        {
+            var settings = rateLimiting.GetSection(ProductionRatePolicies.PaymentSession);
+            o.Window = TimeSpan.FromSeconds(settings.GetValue<int?>("WindowSeconds") ?? 60);
+            o.PermitLimit = settings.GetValue<int?>("PermitLimit") ?? 10;
+            o.QueueLimit = 0;
+            o.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
+        });
+
+        opts.AddFixedWindowLimiter(ProductionRatePolicies.DocumentUpload, o =>
+        {
+            var settings = rateLimiting.GetSection(ProductionRatePolicies.DocumentUpload);
+            o.Window = TimeSpan.FromSeconds(settings.GetValue<int?>("WindowSeconds") ?? 60);
+            o.PermitLimit = settings.GetValue<int?>("PermitLimit") ?? 10;
+            o.QueueLimit = 0;
+            o.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
+        });
+
+        opts.AddFixedWindowLimiter(ProductionRatePolicies.BookingLookup, o =>
+        {
+            var settings = rateLimiting.GetSection(ProductionRatePolicies.BookingLookup);
+            o.Window = TimeSpan.FromSeconds(settings.GetValue<int?>("WindowSeconds") ?? 60);
+            o.PermitLimit = settings.GetValue<int?>("PermitLimit") ?? 60;
+            o.QueueLimit = 0;
+            o.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
+        });
+
+        opts.AddFixedWindowLimiter(ProductionRatePolicies.MobileApi, o =>
+        {
+            var settings = rateLimiting.GetSection(ProductionRatePolicies.MobileApi);
+            o.Window = TimeSpan.FromSeconds(settings.GetValue<int?>("WindowSeconds") ?? 60);
+            o.PermitLimit = settings.GetValue<int?>("PermitLimit") ?? 90;
+            o.QueueLimit = 0;
+            o.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
+        });
+
+        opts.AddFixedWindowLimiter(ProductionRatePolicies.SuspiciousTraffic, o =>
+        {
+            var settings = rateLimiting.GetSection(ProductionRatePolicies.SuspiciousTraffic);
+            o.Window = TimeSpan.FromSeconds(settings.GetValue<int?>("WindowSeconds") ?? 60);
+            o.PermitLimit = settings.GetValue<int?>("PermitLimit") ?? 20;
+            o.QueueLimit = 0;
+            o.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
+        });
+
         opts.AddFixedWindowLimiter("WebhookPolicy", o =>
         {
             var settings = rateLimiting.GetSection("WebhookPolicy");
@@ -335,7 +418,10 @@ try
                 ],
                 TraceId = ApiErrorResponseFactory.CurrentTraceId(context.HttpContext)
             };
-            await context.HttpContext.Response.WriteAsync(JsonSerializer.Serialize(response, new JsonSerializerOptions(JsonSerializerDefaults.Web)), cancellationToken);
+            object payload = CustomerApiEnvelopeFactory.Applies(context.HttpContext)
+                ? CustomerApiEnvelopeFactory.FromApiError(context.HttpContext, response, AtithiSuite.Application.DTOs.SystemAdministration.ProductionErrorCodes.RateLimited)
+                : response;
+            await context.HttpContext.Response.WriteAsync(JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web)), cancellationToken);
         };
     });
 
@@ -414,6 +500,16 @@ try
     {
         FileProvider = new PhysicalFileProvider(themeAssetRoot),
         RequestPath = app.Configuration["ThemeAssets:RequestPath"] ?? "/theme-assets"
+    });
+    var roomPhotoRoot = app.Configuration["RoomPhotos:RootPath"];
+    roomPhotoRoot = string.IsNullOrWhiteSpace(roomPhotoRoot)
+        ? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "room-photos")
+        : (Path.IsPathRooted(roomPhotoRoot) ? roomPhotoRoot : Path.GetFullPath(roomPhotoRoot));
+    Directory.CreateDirectory(roomPhotoRoot);
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new PhysicalFileProvider(roomPhotoRoot),
+        RequestPath = app.Configuration["RoomPhotos:RequestPath"] ?? "/room-photos"
     });
     app.UseCors("VueDev");
     app.UseRateLimiter();

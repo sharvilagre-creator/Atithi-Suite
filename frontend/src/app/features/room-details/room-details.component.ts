@@ -1,8 +1,10 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { BookingDraftService } from '../../core/services/booking-draft.service';
+import { CustomerBookingApiService } from '../../core/services/customer-booking-api.service';
 import { LuxuryHotelService } from '../../core/services/luxury-hotel.service';
 import type { BookingSearchQuery, Room } from '../../core/models/customer-hotel.model';
+import type { PublicReviewSummary } from '../../core/models/customer-api.model';
 import { InrCurrencyPipe } from '../../shared/pipes/inr-currency.pipe';
 
 interface CalendarDay {
@@ -107,6 +109,28 @@ interface CalendarDay {
             </article>
 
             <article class="bg-white p-7 shadow-[0_18px_50px_rgba(32,22,16,.08)]">
+              <h2 class="text-2xl font-black uppercase">Guest reviews</h2>
+              @if (reviewsLoading()) {
+                <p class="mt-4 text-sm font-bold text-[#62574f]">Loading reviews...</p>
+              } @else if (reviewSummary() && reviewSummary()!.totalReviews > 0) {
+                <p class="mt-3 text-sm font-bold text-[#62574f]">{{ reviewSummary()!.averageRating }} / 5 from {{ reviewSummary()!.totalReviews }} reviews</p>
+                <div class="mt-5 grid gap-3">
+                  @for (review of reviewSummary()!.recentReviews; track review.reviewId) {
+                    <div class="border border-[#eadfd4] bg-[#fbf8f4] p-4">
+                      <p class="text-sm font-black text-[#1d1a17]">{{ review.title || 'Guest review' }}</p>
+                      <p class="mt-1 text-xs font-bold uppercase text-[#73685e]">{{ review.reviewerName }} - {{ review.rating }} / 5</p>
+                      @if (review.comment) {
+                        <p class="mt-2 text-sm leading-6 text-[#62574f]">{{ review.comment }}</p>
+                      }
+                    </div>
+                  }
+                </div>
+              } @else {
+                <p class="mt-4 text-sm font-bold text-[#62574f]">No approved reviews yet.</p>
+              }
+            </article>
+
+            <article class="bg-white p-7 shadow-[0_18px_50px_rgba(32,22,16,.08)]">
               <h2 class="text-2xl font-black uppercase">Availability calendar</h2>
               <div class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
                 @for (day of calendarDays(); track day.date) {
@@ -156,11 +180,14 @@ export class RoomDetailsComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly hotelService = inject(LuxuryHotelService);
+  private readonly customerApi = inject(CustomerBookingApiService);
   private readonly bookingDraft = inject(BookingDraftService);
 
   readonly room = signal<Room | null>(null);
   readonly loading = signal(true);
   readonly selectedImage = signal('');
+  readonly reviewSummary = signal<PublicReviewSummary | null>(null);
+  readonly reviewsLoading = signal(false);
   readonly query = signal<BookingSearchQuery>(this.hotelService.getDefaultSearch());
   readonly calendarDays = signal<CalendarDay[]>(buildCalendarDays());
   readonly price = computed(() => {
@@ -194,6 +221,9 @@ export class RoomDetailsComponent implements OnInit {
       this.room.set(room);
       this.selectedImage.set(room?.imageUrls[0] ?? '');
       this.loading.set(false);
+      if (room?.hotelId) {
+        this.loadReviews(room.hotelId);
+      }
     });
   }
 
@@ -203,6 +233,20 @@ export class RoomDetailsComponent implements OnInit {
 
     this.bookingDraft.set(this.hotelService.createDraft(room, this.query()));
     this.router.navigate(['/bookings/new']);
+  }
+
+  private loadReviews(hotelId: string) {
+    this.reviewsLoading.set(true);
+    this.customerApi.getHotelReviews(hotelId).subscribe({
+      next: summary => {
+        this.reviewSummary.set(summary);
+        this.reviewsLoading.set(false);
+      },
+      error: () => {
+        this.reviewSummary.set(null);
+        this.reviewsLoading.set(false);
+      },
+    });
   }
 }
 

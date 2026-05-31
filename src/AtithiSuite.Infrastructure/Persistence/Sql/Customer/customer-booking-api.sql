@@ -57,3 +57,59 @@ IF OBJECT_ID(N'dbo.GuestDocuments', N'U') IS NOT NULL
    AND COL_LENGTH('dbo.GuestDocuments', 'FileSizeInBytes') IS NULL
     ALTER TABLE dbo.GuestDocuments ADD FileSizeInBytes BIGINT NULL;
 GO
+
+/* Language-aware public/customer projections.
+   These covering indexes support COALESCE fallback joins used by the customer website and mobile API. */
+
+IF OBJECT_ID(N'dbo.HotelContentTranslations', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_CustomerApi_HotelContentTranslations_Language' AND object_id = OBJECT_ID(N'dbo.HotelContentTranslations'))
+    CREATE INDEX IX_CustomerApi_HotelContentTranslations_Language
+    ON dbo.HotelContentTranslations (HotelId, LanguageCode)
+    INCLUDE (DisplayName, ShortDescription, SeoTitle, SeoDescription);
+GO
+
+IF OBJECT_ID(N'dbo.RoomTypeTranslations', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_CustomerApi_RoomTypeTranslations_Language' AND object_id = OBJECT_ID(N'dbo.RoomTypeTranslations'))
+    CREATE INDEX IX_CustomerApi_RoomTypeTranslations_Language
+    ON dbo.RoomTypeTranslations (RoomTypeId, LanguageCode)
+    INCLUDE (RoomTypeName, Description, SeoTitle, SeoDescription);
+GO
+
+IF OBJECT_ID(N'dbo.AmenityTranslations', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_CustomerApi_AmenityTranslations_Language' AND object_id = OBJECT_ID(N'dbo.AmenityTranslations'))
+    CREATE INDEX IX_CustomerApi_AmenityTranslations_Language
+    ON dbo.AmenityTranslations (AmenityId, LanguageCode)
+    INCLUDE (AmenityName, Description);
+GO
+
+IF OBJECT_ID(N'dbo.RatePlanTranslations', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_CustomerApi_RatePlanTranslations_Language' AND object_id = OBJECT_ID(N'dbo.RatePlanTranslations'))
+    CREATE INDEX IX_CustomerApi_RatePlanTranslations_Language
+    ON dbo.RatePlanTranslations (RatePlanId, LanguageCode)
+    INCLUDE (RatePlanName, Description);
+GO
+
+IF OBJECT_ID(N'dbo.CancellationPolicyTranslations', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_CustomerApi_CancellationPolicyTranslations_Language' AND object_id = OBJECT_ID(N'dbo.CancellationPolicyTranslations'))
+    CREATE INDEX IX_CustomerApi_CancellationPolicyTranslations_Language
+    ON dbo.CancellationPolicyTranslations (PolicyId, LanguageCode)
+    INCLUDE (PolicyName, Description);
+GO
+
+/* Public hotel/detail/room SEO projection contract.
+   The live Dapper projections in CustomerBookingRepository keep English slugs stable
+   while localized content and SEO fields follow @LanguageCode:
+
+   Hotels:
+     LOWER(REPLACE(LTRIM(RTRIM(h.HotelName)), N' ', N'-')) AS Slug,
+     @LanguageCode AS LanguageCode,
+     CAST(CASE WHEN @LanguageCode <> N'en-IN' AND hct.Id IS NULL THEN 1 ELSE 0 END AS bit) AS TranslationFallbackUsed,
+     COALESCE(NULLIF(hct.SeoTitle, N''), h.HotelName) AS SeoTitle,
+     COALESCE(NULLIF(hct.SeoDescription, N''), NULLIF(hct.ShortDescription, N''), h.Description) AS SeoDescription
+
+   Room types:
+     LOWER(REPLACE(LTRIM(RTRIM(COALESCE(NULLIF(rt.RoomTypeName, ''), rt.Name, ''))), N' ', N'-')) AS Slug,
+     @LanguageCode AS LanguageCode,
+     CAST(CASE WHEN @LanguageCode <> N'en-IN' AND rtt.Id IS NULL THEN 1 ELSE 0 END AS bit) AS TranslationFallbackUsed,
+     COALESCE(NULLIF(rtt.SeoTitle, N''), NULLIF(rt.RoomTypeName, ''), rt.Name, '') AS SeoTitle,
+     COALESCE(NULLIF(rtt.SeoDescription, N''), NULLIF(rtt.Description, N''), rt.Description) AS SeoDescription. */

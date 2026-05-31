@@ -80,6 +80,7 @@ public sealed class CollectPaymentRequest
     public string? TransactionReference { get; set; }
     public string? GatewayTransactionId { get; set; }
     public DateTime? PaidOnUtc { get; set; }
+    public string? LanguageCode { get; set; }
     public string? Remarks { get; set; }
     public string? BookingRowVersion { get; set; }
     public string? IdempotencyKey { get; set; }
@@ -90,6 +91,7 @@ public sealed class CollectPaymentResponse
     public Guid PaymentId { get; set; }
     public string ReceiptNumber { get; set; } = string.Empty;
     public string BookingNumber { get; set; } = string.Empty;
+    public string LanguageCode { get; set; } = "en-IN";
     public decimal PaidAmount { get; set; }
     public decimal BalanceAmount { get; set; }
     public decimal RefundDueAmount { get; set; }
@@ -114,6 +116,7 @@ public sealed class BookingPaymentHistoryItem
     public string PaymentMode { get; set; } = string.Empty;
     public decimal PaymentAmount { get; set; }
     public string CurrencyCode { get; set; } = "INR";
+    public string LanguageCode { get; set; } = "en-IN";
     public string PaymentStatus { get; set; } = string.Empty;
     public DateTime? PaidOnUtc { get; set; }
     public string? TransactionReference { get; set; }
@@ -130,6 +133,8 @@ public sealed class PaymentReceiptResponse
     public string BookingNumber { get; set; } = string.Empty;
     public string GuestName { get; set; } = string.Empty;
     public string HotelName { get; set; } = string.Empty;
+    public string LanguageCode { get; set; } = "en-IN";
+    public IReadOnlyDictionary<string, string> Labels { get; set; } = new Dictionary<string, string>();
     public decimal Amount { get; set; }
     public string CurrencyCode { get; set; } = "INR";
     public string PaymentType { get; set; } = string.Empty;
@@ -213,6 +218,7 @@ public sealed class HotelPaymentHistoryItem
     public string? PaymentMethodName { get; set; }
     public decimal PaymentAmount { get; set; }
     public string CurrencyCode { get; set; } = "INR";
+    public string LanguageCode { get; set; } = "en-IN";
     public string PaymentStatus { get; set; } = string.Empty;
     public DateTime? PaidOnUtc { get; set; }
     public string? TransactionReference { get; set; }

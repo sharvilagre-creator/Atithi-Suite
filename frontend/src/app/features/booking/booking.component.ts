@@ -110,6 +110,14 @@ import { InrCurrencyPipe } from '../../shared/pipes/inr-currency.pipe';
                     </div>
                   </div>
                 </div>
+
+                <label class="mt-5 flex items-start gap-3 border border-[#eadfd4] bg-[#fbf8f4] p-4 text-sm font-bold text-[#1d1a17]">
+                  <input type="checkbox" formControlName="termsAccepted" class="mt-1 accent-[#ff8a2a]" />
+                  <span>I accept the booking terms, cancellation policy, and payment conditions for this stay.</span>
+                </label>
+                @if (form.controls.termsAccepted.invalid && form.controls.termsAccepted.touched) {
+                  <p class="mt-2 text-xs font-bold text-red-700">Accept the booking terms to continue.</p>
+                }
               </section>
 
               @if (error()) {
@@ -160,6 +168,7 @@ export class BookingComponent {
     specialRequests: [''],
     promoCode: [''],
     paymentMethod: ['Online payment', Validators.required],
+    termsAccepted: [false, Validators.requiredTrue],
   });
 
   constructor() {
@@ -211,7 +220,8 @@ export class BookingComponent {
         },
         value.paymentMethod,
         this.selectedAddOns(),
-        value.promoCode
+        value.promoCode,
+        value.termsAccepted
       )
       .subscribe({
         next: booking => void this.handleCreatedBooking(booking),
@@ -225,8 +235,10 @@ export class BookingComponent {
   private async handleCreatedBooking(booking: Booking) {
     this.bookingDraftService.clear();
     const session = booking.paymentSession;
-    if (session?.checkoutOptions) {
-      const opened = await this.openGatewayCheckout(booking, session);
+    if (session) {
+      const opened = session.checkoutOptions
+        ? await this.openGatewayCheckout(booking, session)
+        : false;
       this.loading.set(false);
       if (!opened) {
         await this.navigateToConfirmation(booking, session, 'pending');

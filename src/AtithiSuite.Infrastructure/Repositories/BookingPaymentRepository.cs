@@ -72,6 +72,7 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
                     PaymentId = duplicatePayment.PaymentId,
                     ReceiptNumber = duplicatePayment.ReceiptNumber ?? string.Empty,
                     BookingNumber = booking.BookingNumber,
+                    LanguageCode = command.LanguageCode,
                     PaidAmount = booking.PaidAmount,
                     BalanceAmount = booking.BalanceAmount,
                     RefundDueAmount = booking.RefundDueAmount,
@@ -100,6 +101,7 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
                 PaymentDirection = "In",
                 PaymentAmount = command.PaymentAmount,
                 CurrencyCode = command.CurrencyCode,
+                LanguageCode = command.LanguageCode,
                 PaymentMode = command.PaymentMode,
                 ReceiptNumber = receiptNumber,
                 TransactionReference = command.TransactionReference,
@@ -128,6 +130,7 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
                 PaymentId = paymentId,
                 ReceiptNumber = receiptNumber,
                 BookingNumber = booking.BookingNumber,
+                LanguageCode = command.LanguageCode,
                 PaidAmount = paidAmount,
                 BalanceAmount = balanceAmount,
                 RefundDueAmount = booking.RefundDueAmount,
@@ -551,6 +554,7 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
         AddInsert(columns, insertColumns, values, "PaymentAmount", "@PaymentAmount");
         AddInsert(columns, insertColumns, values, "Amount", "@PaymentAmount");
         AddInsert(columns, insertColumns, values, "CurrencyCode", "@CurrencyCode");
+        AddInsert(columns, insertColumns, values, "LanguageCode", "@LanguageCode");
         AddInsert(columns, insertColumns, values, "PaymentStatus", "'Success'");
         AddInsert(columns, insertColumns, values, "PaymentMode", "@PaymentMode");
         AddInsert(columns, insertColumns, values, "ReceiptNumber", "@ReceiptNumber");
@@ -782,6 +786,7 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
                 {PaymentColumn(schema, "PaymentMode", PaymentMethodNameExpression(schema))} AS PaymentMode,
                 {PaymentAmountExpression(schema)} AS PaymentAmount,
                 {PaymentColumn(schema, "CurrencyCode", CurrencyExpression(schema))} AS CurrencyCode,
+                {PaymentColumn(schema, "LanguageCode", "'en-IN'")} AS LanguageCode,
                 ISNULL(bp.PaymentStatus, '') AS PaymentStatus,
                 bp.PaidOnUtc,
                 bp.TransactionReference,
@@ -1248,6 +1253,7 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
         public string PaymentDirection { get; set; } = string.Empty;
         public decimal PaymentAmount { get; set; }
         public string CurrencyCode { get; set; } = "INR";
+        public string LanguageCode { get; set; } = "en-IN";
         public string PaymentMode { get; set; } = string.Empty;
         public string ReceiptNumber { get; set; } = string.Empty;
         public string? TransactionReference { get; set; }

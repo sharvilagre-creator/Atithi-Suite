@@ -19,6 +19,7 @@ describe('RoomSetupShellComponent', () => {
           { path: 'admin/property/rooms/bed-types', component: BlankRouteComponent },
           { path: 'admin/property/rooms/room-types', component: BlankRouteComponent },
           { path: 'admin/property/rooms/bulk-create', component: BlankRouteComponent },
+          { path: 'admin/property/rooms/import', component: BlankRouteComponent },
         ]),
       ],
     }).compileComponents();
@@ -38,8 +39,12 @@ describe('RoomSetupShellComponent', () => {
       '3. Room View Type Master',
       '4. Room Master',
       '5. Bulk Room Creation',
-      '6. Room Status Update',
-      '7. Room Photo Upload',
+      '6. Room Import',
+      '7. Room Status Update',
+      '8. Room Photo Upload',
+      '9. Room Amenities',
+      '10. Room Reports',
+      '11. Room Status History',
     ]);
   });
 

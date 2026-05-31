@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import type { BackgroundJob, BackgroundJobRun } from '../../core/models/production-readiness.model';
 import { ProductionReadinessService } from '../../core/services/production-readiness.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
 @Component({
@@ -13,49 +14,49 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
   template: `
     <section class="system-admin-page">
       <div class="system-admin-toolbar">
-        <h4>Background Jobs</h4>
-        <button type="button" class="btn btn-sm btn-outline-primary" (click)="load()">Refresh</button>
+        <h4>{{ t('nav.background-jobs', 'Background Jobs') }}</h4>
+        <button type="button" class="btn btn-sm btn-outline-primary" (click)="load()">{{ t('common.refresh', 'Refresh') }}</button>
       </div>
 
       @if (errorMessage) {
         <p class="system-admin-error" role="alert">{{ errorMessage }}</p>
       }
 
-      <div class="system-admin-metrics" aria-label="Background job status summary">
+      <div class="system-admin-metrics" [attr.aria-label]="t('systemAdmin.backgroundJobs.summaryAria', 'Background job status summary')">
         <div class="system-admin-metric">
-          <span>Total</span>
+          <span>{{ t('systemAdmin.metric.total', 'Total') }}</span>
           <strong>{{ jobs.length }}</strong>
         </div>
         <div class="system-admin-metric">
-          <span>Healthy</span>
+          <span>{{ t('systemAdmin.metric.healthy', 'Healthy') }}</span>
           <strong>{{ countByStatus(['Healthy', 'Succeeded', 'Queued']) }}</strong>
         </div>
         <div class="system-admin-metric attention">
-          <span>Needs Attention</span>
+          <span>{{ t('systemAdmin.metric.needsAttention', 'Needs Attention') }}</span>
           <strong>{{ countByStatus(['Degraded', 'Unhealthy', 'Failed', 'Unknown']) }}</strong>
         </div>
         <div class="system-admin-metric attention">
-          <span>Missing</span>
+          <span>{{ t('systemAdmin.metric.missing', 'Missing') }}</span>
           <strong>{{ missingRequiredJobs().length }}</strong>
         </div>
       </div>
 
       @if (missingRequiredJobs().length > 0) {
-        <p class="system-admin-error" role="alert">Missing required jobs: {{ missingRequiredJobs().join(', ') }}</p>
+        <p class="system-admin-error" role="alert">{{ t('systemAdmin.backgroundJobs.missingRequired', 'Missing required jobs: {jobs}', { jobs: missingRequiredJobs().join(', ') }) }}</p>
       }
 
       <div class="system-admin-table-wrap">
         <table class="system-admin-table">
           <thead>
             <tr>
-              <th>Job</th>
-              <th>Health</th>
-              <th>Heartbeat</th>
-              <th>Last Run</th>
-              <th>Schedule</th>
-              <th>Duration</th>
-              <th>Last Error</th>
-              <th>Actions</th>
+              <th>{{ t('systemAdmin.column.job', 'Job') }}</th>
+              <th>{{ t('systemAdmin.column.health', 'Health') }}</th>
+              <th>{{ t('systemAdmin.column.heartbeat', 'Heartbeat') }}</th>
+              <th>{{ t('systemAdmin.column.lastRun', 'Last Run') }}</th>
+              <th>{{ t('systemAdmin.column.schedule', 'Schedule') }}</th>
+              <th>{{ t('systemAdmin.column.duration', 'Duration') }}</th>
+              <th>{{ t('systemAdmin.column.lastError', 'Last Error') }}</th>
+              <th>{{ t('common.actions', 'Actions') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -67,7 +68,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
                 </td>
                 <td>
                   <span class="status-pill" [class.off]="!job.isEnabled" [class.warn]="isAttentionStatus(job)" [class.running]="job.status === 'Running'">
-                    {{ job.isEnabled ? healthLabel(job) : 'Disabled' }}
+                    {{ job.isEnabled ? statusLabel(healthLabel(job)) : t('systemAdmin.status.disabled', 'Disabled') }}
                   </span>
                 </td>
                 <td>
@@ -89,45 +90,45 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
                   <button
                     type="button"
                     class="job-action job-action-primary"
-                    title="Queue a manual run"
-                    [attr.aria-label]="'Queue a manual run for ' + (job.displayName || job.jobName)"
+                    [title]="t('systemAdmin.backgroundJobs.queueRunTitle', 'Queue a manual run')"
+                    [attr.aria-label]="t('systemAdmin.backgroundJobs.queueRunFor', 'Queue a manual run for {name}', { name: jobLabel(job) })"
                     (click)="runNow(job)"
                     [disabled]="!job.canRunNow || isActionPending(job, 'run')">
-                    {{ isActionPending(job, 'run') ? 'Queueing' : 'Queue run' }}
+                    {{ isActionPending(job, 'run') ? t('systemAdmin.action.queueing', 'Queueing') : t('systemAdmin.action.queueRun', 'Queue run') }}
                   </button>
                   <button
                     type="button"
                     class="job-action"
-                    title="Queue a retry"
-                    [attr.aria-label]="'Queue a retry for ' + (job.displayName || job.jobName)"
+                    [title]="t('systemAdmin.backgroundJobs.queueRetryTitle', 'Queue a retry')"
+                    [attr.aria-label]="t('systemAdmin.backgroundJobs.queueRetryFor', 'Queue a retry for {name}', { name: jobLabel(job) })"
                     (click)="retry(job)"
                     [disabled]="!job.canRetry || isActionPending(job, 'retry')">
-                    {{ isActionPending(job, 'retry') ? 'Queueing' : 'Queue retry' }}
+                    {{ isActionPending(job, 'retry') ? t('systemAdmin.action.queueing', 'Queueing') : t('systemAdmin.action.queueRetry', 'Queue retry') }}
                   </button>
                   <button
                     type="button"
                     class="job-action"
-                    [title]="job.isEnabled ? 'Disable scheduled runs' : 'Enable scheduled runs'"
-                    [attr.aria-label]="(job.isEnabled ? 'Disable scheduled runs for ' : 'Enable scheduled runs for ') + (job.displayName || job.jobName)"
+                    [title]="job.isEnabled ? t('systemAdmin.backgroundJobs.disableRunsTitle', 'Disable scheduled runs') : t('systemAdmin.backgroundJobs.enableRunsTitle', 'Enable scheduled runs')"
+                    [attr.aria-label]="job.isEnabled ? t('systemAdmin.backgroundJobs.disableRunsFor', 'Disable scheduled runs for {name}', { name: jobLabel(job) }) : t('systemAdmin.backgroundJobs.enableRunsFor', 'Enable scheduled runs for {name}', { name: jobLabel(job) })"
                     (click)="setEnabled(job, !job.isEnabled)"
                     [disabled]="isActionPending(job, 'toggle')">
-                    {{ isActionPending(job, 'toggle') ? 'Saving' : (job.isEnabled ? 'Disable' : 'Enable') }}
+                    {{ isActionPending(job, 'toggle') ? t('common.saving', 'Saving...') : (job.isEnabled ? t('systemAdmin.action.disable', 'Disable') : t('systemAdmin.action.enable', 'Enable')) }}
                   </button>
                   <button
                     type="button"
                     class="job-action"
-                    title="View run history"
-                    [attr.aria-label]="'View run history for ' + (job.displayName || job.jobName)"
+                    [title]="t('systemAdmin.backgroundJobs.viewRunHistory', 'View run history')"
+                    [attr.aria-label]="t('systemAdmin.backgroundJobs.viewRunHistoryFor', 'View run history for {name}', { name: jobLabel(job) })"
                     (click)="viewLogs(job)">
-                    View logs
+                    {{ t('systemAdmin.action.viewLogs', 'View logs') }}
                   </button>
                   @if (resolutionLink(job); as link) {
-                    <a class="job-action job-action-link" [routerLink]="link.route" [queryParams]="link.queryParams" title="Resolve related work">Resolve</a>
+                    <a class="job-action job-action-link" [routerLink]="link.route" [queryParams]="link.queryParams" [title]="t('systemAdmin.backgroundJobs.resolveRelatedWork', 'Resolve related work')">{{ t('systemAdmin.action.resolve', 'Resolve') }}</a>
                   }
                 </td>
               </tr>
             } @empty {
-              <tr><td colspan="8">No jobs found.</td></tr>
+              <tr><td colspan="8">{{ t('systemAdmin.backgroundJobs.empty', 'No jobs found.') }}</td></tr>
             }
           </tbody>
         </table>
@@ -135,16 +136,16 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
 
       @if (selectedJob) {
         <section class="system-admin-subsection">
-          <h5>{{ selectedJob }} Logs</h5>
+          <h5>{{ t('systemAdmin.backgroundJobs.logsTitle', '{job} Logs', { job: selectedJob }) }}</h5>
           <div class="system-admin-table-wrap">
             <table class="system-admin-table">
               <thead>
                 <tr>
-                  <th>Started</th>
-                  <th>Trigger</th>
-                  <th>Status</th>
-                  <th>Duration</th>
-                  <th>Error</th>
+                  <th>{{ t('systemAdmin.column.started', 'Started') }}</th>
+                  <th>{{ t('systemAdmin.column.trigger', 'Trigger') }}</th>
+                  <th>{{ t('common.status', 'Status') }}</th>
+                  <th>{{ t('systemAdmin.column.duration', 'Duration') }}</th>
+                  <th>{{ t('common.error', 'Error') }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -152,12 +153,12 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
                   <tr>
                     <td>{{ run.startedOnUtc | date: 'short' }}</td>
                     <td>{{ run.triggerType }}</td>
-                    <td><span class="status-pill" [class.warn]="isRunAttentionStatus(run)" [class.running]="run.status === 'Running'">{{ run.status }}</span></td>
+                    <td><span class="status-pill" [class.warn]="isRunAttentionStatus(run)" [class.running]="run.status === 'Running'">{{ statusLabel(run.status) }}</span></td>
                     <td>{{ formatDuration(run.durationMs) }}</td>
                     <td>{{ run.errorMessage || '-' }}</td>
                   </tr>
                 } @empty {
-                  <tr><td colspan="5">No runs found.</td></tr>
+                  <tr><td colspan="5">{{ t('systemAdmin.backgroundJobs.noRuns', 'No runs found.') }}</td></tr>
                 }
               </tbody>
             </table>
@@ -217,6 +218,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
 })
 export class BackgroundJobsPageComponent implements OnInit {
   private readonly api = inject(ProductionReadinessService);
+  private readonly translations = inject(TranslationService);
   private readonly requiredJobNames = [
     'BookingHoldExpiryJob',
     'NotificationDispatchJob',
@@ -320,7 +322,11 @@ export class BackgroundJobsPageComponent implements OnInit {
   setEnabled(job: BackgroundJob, isEnabled: boolean) {
     if (this.isActionPending(job, 'toggle')) return;
 
-    const confirmed = window.confirm(`${isEnabled ? 'Enable' : 'Disable'} ${job.displayName || job.jobName}?`);
+    const confirmed = window.confirm(
+      isEnabled
+        ? this.t('systemAdmin.backgroundJobs.enableConfirm', 'Enable {name}?', { name: this.jobLabel(job) })
+        : this.t('systemAdmin.backgroundJobs.disableConfirm', 'Disable {name}?', { name: this.jobLabel(job) })
+    );
     if (!confirmed) return;
 
     this.setActionPending(job, 'toggle', true);
@@ -348,6 +354,16 @@ export class BackgroundJobsPageComponent implements OnInit {
 
   healthLabel(job: BackgroundJob) {
     return job.heartbeatStatus || job.status || 'Unknown';
+  }
+
+  statusLabel(status: string | null | undefined) {
+    if (!status) return '-';
+    const key = status.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase();
+    return this.t(`systemAdmin.status.${key}`, status);
+  }
+
+  jobLabel(job: BackgroundJob) {
+    return job.displayName || job.jobName;
   }
 
   isAttentionStatus(job: BackgroundJob) {
@@ -396,5 +412,9 @@ export class BackgroundJobsPageComponent implements OnInit {
 
   private actionKey(job: BackgroundJob, action: 'run' | 'retry' | 'toggle') {
     return `${job.jobName}:${action}`;
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 }

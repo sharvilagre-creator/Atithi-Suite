@@ -30,6 +30,10 @@ public sealed class ReportsDashboardOpenApiTests : IClassFixture<AtithiSuiteApiF
         Assert.Contains("fromDate", swagger);
         Assert.Contains("toDate", swagger);
         Assert.Contains("groupBy", swagger);
+        Assert.Contains("overlayType", swagger);
+        Assert.Contains("demandLevel", swagger);
+        Assert.Contains("demandWarnings", swagger);
+        Assert.Contains("DemandCalendarWarningDto", swagger);
         Assert.Contains("exportFormat", swagger);
         Assert.Contains("ManagementDashboardResponse", swagger);
         Assert.Contains("FrontDeskDashboardResponse", swagger);

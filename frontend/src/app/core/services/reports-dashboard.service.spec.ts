@@ -19,8 +19,8 @@ describe('ReportsDashboardService', () => {
 
   it('uses dashboard routes with trimmed date and group parameters', () => {
     service.frontDeskDashboard('hotel-1', { businessDate: ' 2026-05-15 ' }).subscribe();
-    service.managementDashboard('hotel-1', { fromDate: '2026-05-01', toDate: '2026-05-31' }).subscribe();
-    service.revenueDashboard('hotel-1', { fromDate: '2026-05-01', toDate: '2026-05-31', groupBy: ' week ' }).subscribe();
+    service.managementDashboard('hotel-1', { fromDate: '2026-05-01', toDate: '2026-05-31', overlayType: ' Holiday ', demandLevel: 'High' }).subscribe();
+    service.revenueDashboard('hotel-1', { fromDate: '2026-05-01', toDate: '2026-05-31', groupBy: ' week ', overlayType: 'Season' }).subscribe();
     service.housekeepingSummary('hotel-1', { businessDate: '2026-05-15' }).subscribe();
     service.maintenanceSummary('hotel-1', { businessDate: '2026-05-15' }).subscribe();
 
@@ -39,6 +39,8 @@ describe('ReportsDashboardService', () => {
       toDate: '2026-05-31',
       bookingStatus: ' Confirmed ',
       paymentStatus: 'Paid',
+      overlayType: 'Holiday',
+      demandLevel: 'High',
       searchText: ' BK-1001 ',
       pageNumber: 2,
       pageSize: 50,
@@ -58,6 +60,8 @@ describe('ReportsDashboardService', () => {
       req.url === '/api/v1/reports/booking-report' &&
       req.params.get('hotelId') === 'hotel-1' &&
       req.params.get('bookingStatus') === 'Confirmed' &&
+      req.params.get('overlayType') === 'Holiday' &&
+      req.params.get('demandLevel') === 'High' &&
       req.params.get('searchText') === 'BK-1001' &&
       req.params.get('pageNumber') === '2' &&
       req.params.get('sortDirection') === 'desc'
@@ -74,6 +78,8 @@ describe('ReportsDashboardService', () => {
         hotelId: 'hotel-1',
         searchText: ' BK-1001 ',
         bookingStatus: ' Confirmed ',
+        overlayType: ' Holiday ',
+        demandLevel: ' High ',
       },
     }).subscribe();
 
@@ -82,6 +88,8 @@ describe('ReportsDashboardService', () => {
     expect(request.request.body.exportFormat).toBe('Excel');
     expect(request.request.body.filters.searchText).toBe('BK-1001');
     expect(request.request.body.filters.bookingStatus).toBe('Confirmed');
+    expect(request.request.body.filters.overlayType).toBe('Holiday');
+    expect(request.request.body.filters.demandLevel).toBe('High');
     request.flush({ exportId: 'export-1', reportCode: 'booking-report', exportFormat: 'Excel', exportStatus: 'Completed', requestedOnUtc: '2026-05-15T00:00:00Z' });
   });
 

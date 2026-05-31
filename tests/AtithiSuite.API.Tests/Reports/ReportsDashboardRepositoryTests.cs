@@ -16,6 +16,7 @@ public sealed class ReportsDashboardRepositoryTests
     [InlineData("dbo.sp_Report_GetDefinitions")]
     [InlineData("dbo.sp_Report_Execute")]
     [InlineData("dbo.sp_Report_CreateExportHistory")]
+    [InlineData("dbo.sp_PlannerOverlays_Get")]
     public void Repository_UsesStoredProcedures(string storedProcedureName)
     {
         Assert.Contains(storedProcedureName, RepositorySource);
@@ -36,6 +37,15 @@ public sealed class ReportsDashboardRepositoryTests
         Assert.Contains("dynamicRows.Select(ToDictionary).ToList()", RepositorySource);
         Assert.Contains("ToCamelCase(pair.Key)", RepositorySource);
         Assert.Contains("char.ToLowerInvariant(value[0]) + value[1..]", RepositorySource);
+    }
+
+    [Fact]
+    public void Repository_FiltersReportsAgainstDemandCalendarDates()
+    {
+        Assert.Contains("ResolveDemandCalendarScopeAsync", RepositorySource);
+        Assert.Contains("FilterReportRows", RepositorySource);
+        Assert.Contains("scope.Dates.Contains", RepositorySource);
+        Assert.Contains("DemandWarnings", RepositorySource);
     }
 
     private static int CountOccurrences(string value, string pattern) =>

@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
 import type { HealthCheckResponse } from '../../core/models/production-readiness.model';
 import { ProductionReadinessService } from '../../core/services/production-readiness.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { AmenityPagerComponent } from '../amenities-master/shared/amenity-pager.component';
 
 @Component({
@@ -11,8 +12,8 @@ import { AmenityPagerComponent } from '../amenities-master/shared/amenity-pager.
   template: `
     <section class="system-admin-page">
       <div class="system-admin-toolbar">
-        <h4>System Health</h4>
-        <button type="button" (click)="load()">Refresh</button>
+        <h4>{{ t('nav.system-health', 'System Health') }}</h4>
+        <button type="button" (click)="load()">{{ t('common.refresh', 'Refresh') }}</button>
       </div>
       @if (errorMessage) { <p class="system-admin-error" role="alert">{{ errorMessage }}</p> }
       @if (health) {
@@ -23,7 +24,7 @@ import { AmenityPagerComponent } from '../amenities-master/shared/amenity-pager.
         </section>
         <div class="system-admin-table-wrap">
           <table class="system-admin-table">
-            <thead><tr><th>Component</th><th>Status</th><th>Elapsed</th><th>Message</th></tr></thead>
+            <thead><tr><th>{{ t('systemAdmin.column.component', 'Component') }}</th><th>{{ t('common.status', 'Status') }}</th><th>{{ t('systemAdmin.column.elapsed', 'Elapsed') }}</th><th>{{ t('systemAdmin.column.message', 'Message') }}</th></tr></thead>
             <tbody>
               @for (component of health.components; track component.name) {
                 <tr>
@@ -49,6 +50,7 @@ import { AmenityPagerComponent } from '../amenities-master/shared/amenity-pager.
 })
 export class SystemHealthPageComponent implements OnInit {
   private readonly api = inject(ProductionReadinessService);
+  private readonly translations = inject(TranslationService);
   health?: HealthCheckResponse;
   errorMessage = '';
 
@@ -62,5 +64,9 @@ export class SystemHealthPageComponent implements OnInit {
       next: response => this.health = response,
       error: error => this.errorMessage = this.api.standardErrorMessage(error),
     });
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 }

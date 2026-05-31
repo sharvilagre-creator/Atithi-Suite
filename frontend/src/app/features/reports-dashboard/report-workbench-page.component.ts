@@ -91,6 +91,24 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
             <option value="Refunded">{{ 'status.payment.refunded' | t }}</option>
           </select>
         </label>
+        <label>
+          <span>{{ t('reports.filters.overlayType', 'Demand Overlay') }}</span>
+          <select [(ngModel)]="overlayType">
+            <option value="">{{ t('reports.filters.allDemandDates', 'All demand dates') }}</option>
+            @for (option of overlayTypeOptions; track option.value) {
+              <option [value]="option.value">{{ option.label }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          <span>{{ t('reports.filters.demandLevel', 'Demand Level') }}</span>
+          <select [(ngModel)]="demandLevel">
+            <option value="">{{ t('reports.filters.allDemandLevels', 'All demand levels') }}</option>
+            @for (option of demandLevelOptions; track option.value) {
+              <option [value]="option.value">{{ option.label }}</option>
+            }
+          </select>
+        </label>
         <label class="search-field">
           <span>{{ 'reports.filters.search' | t }}</span>
           <input type="search" [(ngModel)]="searchText" [placeholder]="t('reports.filters.searchPlaceholder', 'Booking, guest, invoice, receipt')" (keyup.enter)="viewReport()" />
@@ -161,7 +179,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
               @for (row of rows; track rowKey(row, $index)) {
                 <tr>
                   @for (column of columns; track column.key) {
-                    <td [attr.data-label]="columnLabel(column)" [class.right]="column.align === 'right'" [class.money-cell]="column.dataType === 'currency'">{{ format(row[column.key], column) }}</td>
+                    <td [attr.data-label]="columnLabel(column)" [class.right]="column.align === 'right'" [class.money-cell]="column.dataType === 'currency'">{{ format(row, column) }}</td>
                   }
                 </tr>
               } @empty {
@@ -199,7 +217,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
     .rw-meta { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
     .rw-meta span { display: inline-flex; min-height: 24px; align-items: center; border: 1px solid #d4e0eb; background: #f8fbfd; color: #4b6178; padding: 2px 9px; font-size: 12px; font-weight: 800; }
     .rw-heading-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
-    .rw-toolbar { display: grid; grid-template-columns: minmax(220px, 1.35fr) minmax(190px, 1.1fr) repeat(4, minmax(128px, .75fr)) minmax(220px, 1.15fr) auto; gap: 10px; align-items: end; padding: 12px; border: 1px solid #c8d6e5; background: #fff; box-shadow: 0 1px 2px rgba(18, 38, 63, .03); }
+    .rw-toolbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; align-items: end; padding: 12px; border: 1px solid #c8d6e5; background: #fff; box-shadow: 0 1px 2px rgba(18, 38, 63, .03); }
     label { display: grid; min-width: 0; gap: 5px; color: #435872; font-size: 11px; font-weight: 900; }
     input, select { width: 100%; min-width: 0; height: 36px; box-sizing: border-box; border: 1px solid #bac8d8; background: #fff; color: #122338; padding: 0 10px; font: inherit; font-size: 12px; font-weight: 800; }
     input:focus, select:focus { border-color: #0b6770; outline: 2px solid rgba(11, 103, 112, .14); outline-offset: 0; }
@@ -318,6 +336,8 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
   toDate = today();
   bookingStatus = '';
   paymentStatus = '';
+  overlayType = '';
+  demandLevel = '';
   searchText = '';
   pageNumber = 1;
   pageSize = 25;
@@ -328,6 +348,8 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
   errorMessage = '';
   exportMessage = '';
   report: ReportResult | null = null;
+  readonly overlayTypeOptions = DEMAND_OVERLAY_TYPE_OPTIONS;
+  readonly demandLevelOptions = DEMAND_LEVEL_OPTIONS;
 
   get selectedDefinition() {
     return this.definitions.find(definition => definition.reportCode === this.reportCode) ?? null;
@@ -432,6 +454,8 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
     this.toDate = today();
     this.bookingStatus = '';
     this.paymentStatus = '';
+    this.overlayType = '';
+    this.demandLevel = '';
     this.searchText = '';
     this.pageNumber = 1;
     this.pageSize = 25;
@@ -511,11 +535,16 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
     return `${row['bookingId'] || row['invoiceNumber'] || row['receiptNumber'] || row['taskNumber'] || row['requestNumber'] || index}`;
   }
 
-  format(value: unknown, column: ReportColumn) {
+  format(row: ReportRow, column: ReportColumn) {
+    const value = row[column.key];
     if (value === null || value === undefined || value === '') return '--';
     if (column.dataType === 'currency') return this.money(Number(value));
     if (column.dataType === 'number') return new Intl.NumberFormat(this.language.currentLanguage, { maximumFractionDigits: 2 }).format(Number(value));
     if (column.dataType === 'date') return String(value).slice(0, 10);
+    const localized = row[`${column.key}Label`];
+    if (localized !== null && localized !== undefined && localized !== '') {
+      return String(localized);
+    }
     return this.valueLabel(String(value), column.key);
   }
 
@@ -539,6 +568,8 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
       toDate: this.toDate || null,
       bookingStatus: this.bookingStatus || null,
       paymentStatus: this.paymentStatus || null,
+      overlayType: this.overlayType || null,
+      demandLevel: this.demandLevel || null,
       searchText: this.searchText || null,
       pageNumber: this.pageNumber,
       pageSize: this.pageSize,
@@ -581,6 +612,20 @@ const REPORT_CATEGORY_KEYS: Record<string, string> = {
   housekeeping: 'housekeeping',
   maintenance: 'maintenance',
 };
+
+const DEMAND_OVERLAY_TYPE_OPTIONS = [
+  { value: 'Holiday', label: 'Holiday' },
+  { value: 'Season', label: 'Season' },
+  { value: 'Event', label: 'Event' },
+  { value: 'LongWeekend', label: 'Long Weekend' },
+];
+
+const DEMAND_LEVEL_OPTIONS = [
+  { value: 'Low', label: 'Low' },
+  { value: 'Normal', label: 'Normal' },
+  { value: 'High', label: 'High' },
+  { value: 'Peak', label: 'Peak' },
+];
 
 function valueTranslationPrefix(columnKey: string, reportCode: string) {
   if (columnKey === 'bookingStatus') return 'status.booking';

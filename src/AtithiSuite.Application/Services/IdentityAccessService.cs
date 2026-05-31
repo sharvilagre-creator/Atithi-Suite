@@ -9,22 +9,22 @@ namespace AtithiSuite.Application.Services;
 
 public interface IIdentityAccessService
 {
-    Task<PagedResponse<SecurityUserDto>> ListUsersAsync(SecurityUserListQuery query, CancellationToken cancellationToken = default);
-    Task<SecurityUserDetailDto?> GetUserAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<PagedResponse<SecurityUserDto>> ListUsersAsync(SecurityUserListQuery query, Guid? actorUserId, CancellationToken cancellationToken = default);
+    Task<SecurityUserDetailDto?> GetUserAsync(Guid userId, Guid? actorUserId, CancellationToken cancellationToken = default);
     Task<Guid> SaveUserAsync(Guid? userId, SecurityUserSaveRequest request, Guid? actorUserId, CancellationToken cancellationToken = default);
     Task SetUserRolesAsync(Guid userId, IReadOnlyList<int> roleIds, Guid? actorUserId, CancellationToken cancellationToken = default);
     Task LockUserAsync(Guid userId, string? reason, Guid? actorUserId, CancellationToken cancellationToken = default);
     Task UnlockUserAsync(Guid userId, Guid? actorUserId, CancellationToken cancellationToken = default);
     Task ResetUserPasswordAsync(Guid userId, AdminResetPasswordRequest request, Guid? actorUserId, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<SecurityRoleDto>> ListRolesAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<SecurityRoleDto>> ListRolesAsync(Guid? actorUserId, CancellationToken cancellationToken = default);
     Task<int> SaveRoleAsync(int? roleId, SecurityRoleSaveRequest request, Guid? actorUserId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<PermissionDto>> ListPermissionsAsync(CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<PermissionDto>> GetRolePermissionsAsync(int roleId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<PermissionDto>> GetRolePermissionsAsync(int roleId, Guid? actorUserId, CancellationToken cancellationToken = default);
     Task SetRolePermissionsAsync(int roleId, RolePermissionSaveRequest request, Guid? actorUserId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<MenuPermissionDto>> ListMenusAsync(CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<MenuPermissionDto>> GetRoleMenusAsync(int roleId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<MenuPermissionDto>> GetRoleMenusAsync(int roleId, Guid? actorUserId, CancellationToken cancellationToken = default);
     Task SetRoleMenusAsync(int roleId, RoleMenuPermissionSaveRequest request, Guid? actorUserId, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<HotelAccessDto>> GetHotelAccessAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<HotelAccessDto>> GetHotelAccessAsync(Guid userId, Guid? actorUserId, CancellationToken cancellationToken = default);
     Task SetHotelAccessAsync(Guid userId, HotelAccessSaveRequest request, Guid? actorUserId, CancellationToken cancellationToken = default);
     Task<PagedResponse<CustomerAccountDto>> ListCustomerAccountsAsync(SecurityListCommand query, CancellationToken cancellationToken = default);
     Task<PagedResponse<LoginActivityDto>> ListLoginActivityAsync(LoginActivityListCommand query, CancellationToken cancellationToken = default);
@@ -44,15 +44,17 @@ public sealed class IdentityAccessService : IIdentityAccessService
         _auditLogService = auditLogService;
     }
 
-    public async Task<PagedResponse<SecurityUserDto>> ListUsersAsync(SecurityUserListQuery query, CancellationToken cancellationToken = default)
+    public async Task<PagedResponse<SecurityUserDto>> ListUsersAsync(SecurityUserListQuery query, Guid? actorUserId, CancellationToken cancellationToken = default)
     {
+        var actor = await GetActorAccessAsync(actorUserId, cancellationToken);
         var result = await _repository.ListUsersAsync(new SecurityUserListCommand
         {
             Search = Normalize(query.Search),
             UserType = Normalize(query.UserType),
             Status = Normalize(query.Status),
             PageNumber = query.PageNumber,
-            PageSize = query.PageSize
+            PageSize = query.PageSize,
+            ActorUserId = actor.UserId
         }, cancellationToken);
 
         return Page(result, query.PageNumber, query.PageSize, x => new SecurityUserDto
@@ -73,14 +75,17 @@ public sealed class IdentityAccessService : IIdentityAccessService
             LockoutEndUtc = x.LockoutEndUtc,
             Roles = x.Roles,
             PrimaryHotel = x.PrimaryHotel,
-            Department = x.Department
+            Department = x.Department,
+            HighestRoleRank = x.HighestRoleRank
         });
     }
 
-    public async Task<SecurityUserDetailDto?> GetUserAsync(Guid userId, CancellationToken cancellationToken = default)
+    public async Task<SecurityUserDetailDto?> GetUserAsync(Guid userId, Guid? actorUserId, CancellationToken cancellationToken = default)
     {
+        var actor = await GetActorAccessAsync(actorUserId, cancellationToken);
         var detail = await _repository.GetSecurityUserAsync(userId, cancellationToken);
         if (detail is null) return null;
+        EnsureCanManageUser(actor, detail);
 
         return new SecurityUserDetailDto
         {
@@ -99,24 +104,59 @@ public sealed class IdentityAccessService : IIdentityAccessService
 
     public async Task<Guid> SaveUserAsync(Guid? userId, SecurityUserSaveRequest request, Guid? actorUserId, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(request.FullName)) throw new IdentityAccessValidationException("Full name is required.");
-        if (string.IsNullOrWhiteSpace(request.Email)) throw new IdentityAccessValidationException("Email is required.");
+        var actor = await GetActorAccessAsync(actorUserId, cancellationToken);
+        if (userId.HasValue)
+        {
+            await EnsureCanManageUserAsync(actor, userId.Value, cancellationToken);
+        }
+
+        await EnsureCanAssignRolesAsync(actor, request.RoleIds, cancellationToken);
+
+        var fullName = Normalize(request.FullName);
+        var email = Normalize(request.Email);
+
+        if (string.IsNullOrWhiteSpace(fullName)) throw new IdentityAccessValidationException("Full name is required.");
+        if (string.IsNullOrWhiteSpace(email)) throw new IdentityAccessValidationException("Email is required.");
         if (userId is null && string.IsNullOrWhiteSpace(request.Password)) throw new IdentityAccessValidationException("Password is required for new users.");
         if (!string.IsNullOrWhiteSpace(request.Password) && request.Password.Length < 10) throw new IdentityAccessValidationException("Password must be at least 10 characters.");
 
-        var savedUserId = await _repository.SaveUserAsync(new SecurityUserSaveCommand
+        var userName = Normalize(request.UserName) ?? email;
+
+        await EnsureUserIdentifierAvailableAsync(email, userId, "A user with this email address already exists.", cancellationToken);
+        if (!userName.Equals(email, StringComparison.OrdinalIgnoreCase))
         {
-            UserId = userId,
-            UserType = request.UserType,
-            UserName = string.IsNullOrWhiteSpace(request.UserName) ? request.Email : request.UserName,
-            Email = request.Email,
-            MobileNumber = Normalize(request.MobileNumber),
-            PasswordHash = string.IsNullOrWhiteSpace(request.Password) ? null : BCrypt.Net.BCrypt.HashPassword(request.Password, workFactor: 12),
-            FullName = request.FullName,
-            IsMfaEnabled = request.IsMfaEnabled,
-            Status = request.Status,
-            ActorUserId = actorUserId
-        }, cancellationToken);
+            await EnsureUserIdentifierAvailableAsync(userName, userId, "A user with this username already exists.", cancellationToken);
+        }
+
+        Guid savedUserId;
+        try
+        {
+            savedUserId = await _repository.SaveUserAsync(new SecurityUserSaveCommand
+            {
+                UserId = userId,
+                UserType = request.UserType,
+                UserName = userName,
+                Email = email,
+                MobileNumber = Normalize(request.MobileNumber),
+                PasswordHash = string.IsNullOrWhiteSpace(request.Password) ? null : BCrypt.Net.BCrypt.HashPassword(request.Password, workFactor: 12),
+                FullName = fullName,
+                IsMfaEnabled = request.IsMfaEnabled,
+                Status = request.Status,
+                ActorUserId = actorUserId
+            }, cancellationToken);
+        }
+        catch (Exception ex) when (IsDuplicateUserEmailException(ex))
+        {
+            throw new IdentityAccessValidationException("A user with this email address already exists.", ex);
+        }
+        catch (Exception ex) when (IsDuplicateUserNameException(ex))
+        {
+            throw new IdentityAccessValidationException("A user with this username already exists.", ex);
+        }
+        catch (Exception ex) when (IsDuplicateUserKeyException(ex))
+        {
+            throw new IdentityAccessValidationException("A user with this email or username already exists.", ex);
+        }
 
         if (request.RoleIds.Count > 0)
         {
@@ -127,9 +167,9 @@ public sealed class IdentityAccessService : IIdentityAccessService
         {
             savedUserId,
             request.UserType,
-            request.UserName,
-            request.Email,
-            request.FullName,
+            UserName = userName,
+            Email = email,
+            FullName = fullName,
             request.IsMfaEnabled,
             request.Status,
             request.RoleIds
@@ -140,24 +180,33 @@ public sealed class IdentityAccessService : IIdentityAccessService
 
     public async Task SetUserRolesAsync(Guid userId, IReadOnlyList<int> roleIds, Guid? actorUserId, CancellationToken cancellationToken = default)
     {
+        var actor = await GetActorAccessAsync(actorUserId, cancellationToken);
+        await EnsureCanManageUserAsync(actor, userId, cancellationToken);
+        await EnsureCanAssignRolesAsync(actor, roleIds, cancellationToken);
         await _repository.SetUserRolesAsync(userId, roleIds, actorUserId, cancellationToken);
         await AuditLogWriter.WriteAsync(_auditLogService, "Users", AuditLogWriter.Update, actorUserId, entityId: userId, newValue: new { userId, roleIds }, cancellationToken: cancellationToken);
     }
 
     public async Task LockUserAsync(Guid userId, string? reason, Guid? actorUserId, CancellationToken cancellationToken = default)
     {
+        var actor = await GetActorAccessAsync(actorUserId, cancellationToken);
+        await EnsureCanManageUserAsync(actor, userId, cancellationToken);
         await _repository.SetUserStatusAsync(userId, "Locked", actorUserId, Normalize(reason), cancellationToken);
         await AuditLogWriter.WriteAsync(_auditLogService, "Users", AuditLogWriter.StatusChange, actorUserId, entityId: userId, newValue: new { userId, Status = "Locked", Reason = reason }, cancellationToken: cancellationToken);
     }
 
     public async Task UnlockUserAsync(Guid userId, Guid? actorUserId, CancellationToken cancellationToken = default)
     {
+        var actor = await GetActorAccessAsync(actorUserId, cancellationToken);
+        await EnsureCanManageUserAsync(actor, userId, cancellationToken);
         await _repository.SetUserStatusAsync(userId, "Active", actorUserId, cancellationToken: cancellationToken);
         await AuditLogWriter.WriteAsync(_auditLogService, "Users", AuditLogWriter.StatusChange, actorUserId, entityId: userId, newValue: new { userId, Status = "Active" }, cancellationToken: cancellationToken);
     }
 
     public async Task ResetUserPasswordAsync(Guid userId, AdminResetPasswordRequest request, Guid? actorUserId, CancellationToken cancellationToken = default)
     {
+        var actor = await GetActorAccessAsync(actorUserId, cancellationToken);
+        await EnsureCanManageUserAsync(actor, userId, cancellationToken);
         if (request.TemporaryPassword.Length < 10) throw new IdentityAccessValidationException("Temporary password must be at least 10 characters.");
         await _repository.UpdatePasswordAsync(new PasswordUpdateCommand
         {
@@ -168,11 +217,24 @@ public sealed class IdentityAccessService : IIdentityAccessService
         await AuditLogWriter.WriteAsync(_auditLogService, "Users", AuditLogWriter.Update, actorUserId, entityId: userId, newValue: new { userId, PasswordReset = true }, cancellationToken: cancellationToken);
     }
 
-    public async Task<IReadOnlyList<SecurityRoleDto>> ListRolesAsync(CancellationToken cancellationToken = default) =>
-        (await _repository.ListRolesAsync(cancellationToken)).Select(Map).ToList();
+    public async Task<IReadOnlyList<SecurityRoleDto>> ListRolesAsync(Guid? actorUserId, CancellationToken cancellationToken = default)
+    {
+        var actor = await GetActorAccessAsync(actorUserId, cancellationToken);
+        return (await _repository.ListRolesAsync(actor.UserId, cancellationToken)).Select(Map).ToList();
+    }
 
     public async Task<int> SaveRoleAsync(int? roleId, SecurityRoleSaveRequest request, Guid? actorUserId, CancellationToken cancellationToken = default)
     {
+        var actor = await GetActorAccessAsync(actorUserId, cancellationToken);
+        var desiredRank = ResolveRequestedSecurityRank(request);
+        if (roleId.HasValue)
+        {
+            var existingRole = await GetRoleForHierarchyAsync(roleId.Value, cancellationToken);
+            EnsureCanManageRole(actor, existingRole);
+        }
+
+        EnsureCanManageRoleRank(actor, desiredRank, request.RoleCode);
+
         var savedRoleId = await _repository.SaveRoleAsync(new SecurityRoleSaveCommand
         {
             RoleId = roleId,
@@ -181,6 +243,7 @@ public sealed class IdentityAccessService : IIdentityAccessService
             Description = request.Description,
             IsSystemRole = request.IsSystemRole,
             Status = request.Status,
+            SecurityRank = desiredRank,
             ActorUserId = actorUserId
         }, cancellationToken);
         await AuditLogWriter.WriteAsync(_auditLogService, "Roles", roleId.HasValue ? AuditLogWriter.Update : AuditLogWriter.Create, actorUserId, entityId: savedRoleId, newValue: request, cancellationToken: cancellationToken);
@@ -190,11 +253,17 @@ public sealed class IdentityAccessService : IIdentityAccessService
     public async Task<IReadOnlyList<PermissionDto>> ListPermissionsAsync(CancellationToken cancellationToken = default) =>
         (await _repository.ListPermissionsAsync(cancellationToken)).Select(Map).ToList();
 
-    public async Task<IReadOnlyList<PermissionDto>> GetRolePermissionsAsync(int roleId, CancellationToken cancellationToken = default) =>
-        (await _repository.GetRolePermissionsAsync(roleId, cancellationToken)).Select(Map).ToList();
+    public async Task<IReadOnlyList<PermissionDto>> GetRolePermissionsAsync(int roleId, Guid? actorUserId, CancellationToken cancellationToken = default)
+    {
+        var actor = await GetActorAccessAsync(actorUserId, cancellationToken);
+        EnsureCanManageRole(actor, await GetRoleForHierarchyAsync(roleId, cancellationToken));
+        return (await _repository.GetRolePermissionsAsync(roleId, cancellationToken)).Select(Map).ToList();
+    }
 
     public async Task SetRolePermissionsAsync(int roleId, RolePermissionSaveRequest request, Guid? actorUserId, CancellationToken cancellationToken = default)
     {
+        var actor = await GetActorAccessAsync(actorUserId, cancellationToken);
+        EnsureCanManageRole(actor, await GetRoleForHierarchyAsync(roleId, cancellationToken));
         await _repository.SetRolePermissionsAsync(
             roleId,
             request.Permissions.Select(x => new RolePermissionSetRecord { PermissionId = x.PermissionId, CanAccess = x.CanAccess }).ToList(),
@@ -206,11 +275,17 @@ public sealed class IdentityAccessService : IIdentityAccessService
     public async Task<IReadOnlyList<MenuPermissionDto>> ListMenusAsync(CancellationToken cancellationToken = default) =>
         BuildMenuTree((await _repository.ListMenusAsync(cancellationToken)).Select(Map).ToList());
 
-    public async Task<IReadOnlyList<MenuPermissionDto>> GetRoleMenusAsync(int roleId, CancellationToken cancellationToken = default) =>
-        BuildMenuTree((await _repository.GetRoleMenuPermissionsAsync(roleId, cancellationToken)).Select(Map).ToList());
+    public async Task<IReadOnlyList<MenuPermissionDto>> GetRoleMenusAsync(int roleId, Guid? actorUserId, CancellationToken cancellationToken = default)
+    {
+        var actor = await GetActorAccessAsync(actorUserId, cancellationToken);
+        EnsureCanManageRole(actor, await GetRoleForHierarchyAsync(roleId, cancellationToken));
+        return BuildMenuTree((await _repository.GetRoleMenuPermissionsAsync(roleId, cancellationToken)).Select(Map).ToList());
+    }
 
     public async Task SetRoleMenusAsync(int roleId, RoleMenuPermissionSaveRequest request, Guid? actorUserId, CancellationToken cancellationToken = default)
     {
+        var actor = await GetActorAccessAsync(actorUserId, cancellationToken);
+        EnsureCanManageRole(actor, await GetRoleForHierarchyAsync(roleId, cancellationToken));
         await _repository.SetRoleMenuPermissionsAsync(
             roleId,
             request.Menus.Select(x => new MenuPermissionSetRecord
@@ -228,11 +303,17 @@ public sealed class IdentityAccessService : IIdentityAccessService
         await AuditLogWriter.WriteAsync(_auditLogService, "Roles", AuditLogWriter.Update, actorUserId, entityId: roleId, newValue: new { roleId, request.Menus }, cancellationToken: cancellationToken);
     }
 
-    public async Task<IReadOnlyList<HotelAccessDto>> GetHotelAccessAsync(Guid userId, CancellationToken cancellationToken = default) =>
-        (await _repository.GetHotelAccessAsync(userId, cancellationToken)).Select(Map).ToList();
+    public async Task<IReadOnlyList<HotelAccessDto>> GetHotelAccessAsync(Guid userId, Guid? actorUserId, CancellationToken cancellationToken = default)
+    {
+        var actor = await GetActorAccessAsync(actorUserId, cancellationToken);
+        await EnsureCanManageUserAsync(actor, userId, cancellationToken);
+        return (await _repository.GetHotelAccessAsync(userId, cancellationToken)).Select(Map).ToList();
+    }
 
     public async Task SetHotelAccessAsync(Guid userId, HotelAccessSaveRequest request, Guid? actorUserId, CancellationToken cancellationToken = default)
     {
+        var actor = await GetActorAccessAsync(actorUserId, cancellationToken);
+        await EnsureCanManageUserAsync(actor, userId, cancellationToken);
         await _repository.SetHotelAccessAsync(
             userId,
             request.Hotels.Select(x => new HotelAccessSetRecord
@@ -335,6 +416,126 @@ public sealed class IdentityAccessService : IIdentityAccessService
         });
     }
 
+    private async Task<ActorRoleAccess> GetActorAccessAsync(Guid? actorUserId, CancellationToken cancellationToken)
+    {
+        if (!actorUserId.HasValue)
+        {
+            throw new IdentityAccessForbiddenException("Authenticated actor is required for security administration.");
+        }
+
+        var roles = await _repository.GetUserRolesAsync(actorUserId.Value, cancellationToken);
+        if (roles.Count == 0)
+        {
+            throw new IdentityAccessForbiddenException("Actor has no assignable security role.");
+        }
+
+        var maxRank = roles.Max(role => role.SecurityRank);
+        var isSuperAdmin = roles.Any(IsSuperAdminRole);
+        return new ActorRoleAccess(actorUserId.Value, maxRank, isSuperAdmin);
+    }
+
+    private async Task EnsureCanManageUserAsync(ActorRoleAccess actor, Guid userId, CancellationToken cancellationToken)
+    {
+        var target = await _repository.GetSecurityUserAsync(userId, cancellationToken)
+            ?? throw new KeyNotFoundException("User was not found.");
+
+        EnsureCanManageUser(actor, target);
+    }
+
+    private static void EnsureCanManageUser(ActorRoleAccess actor, SecurityUserDetailRecord target)
+    {
+        var targetRank = HighestRoleRank(target.Roles);
+        if (!actor.IsSuperAdmin && targetRank >= actor.MaxRoleRank)
+        {
+            throw new IdentityAccessForbiddenException("You cannot view or manage users at this role level.");
+        }
+    }
+
+    private async Task EnsureCanAssignRolesAsync(ActorRoleAccess actor, IReadOnlyList<int> roleIds, CancellationToken cancellationToken)
+    {
+        if (roleIds.Count == 0)
+        {
+            return;
+        }
+
+        var requested = roleIds.Distinct().ToHashSet();
+        var roles = await _repository.ListRolesAsync(null, cancellationToken);
+        var selected = roles.Where(role => requested.Contains(role.RoleId)).ToList();
+
+        if (selected.Count != requested.Count)
+        {
+            throw new IdentityAccessValidationException("One or more selected roles are invalid.");
+        }
+
+        foreach (var role in selected)
+        {
+            EnsureCanManageRole(actor, role);
+        }
+    }
+
+    private async Task<SecurityRoleRecord> GetRoleForHierarchyAsync(int roleId, CancellationToken cancellationToken)
+    {
+        var role = (await _repository.ListRolesAsync(null, cancellationToken)).FirstOrDefault(item => item.RoleId == roleId);
+        return role ?? throw new KeyNotFoundException("Role was not found.");
+    }
+
+    private static void EnsureCanManageRole(ActorRoleAccess actor, IdentityRoleRecord role) =>
+        EnsureCanManageRoleRank(actor, role.SecurityRank, role.RoleCode);
+
+    private static void EnsureCanManageRoleRank(ActorRoleAccess actor, int securityRank, string roleCode)
+    {
+        if (actor.IsSuperAdmin)
+        {
+            return;
+        }
+
+        if (securityRank >= actor.MaxRoleRank)
+        {
+            throw new IdentityAccessForbiddenException($"Role '{roleCode}' is not within your role hierarchy.");
+        }
+    }
+
+    private static int ResolveRequestedSecurityRank(SecurityRoleSaveRequest request)
+    {
+        var requestedRank = request.SecurityRank ?? 0;
+        if (requestedRank < 0)
+        {
+            throw new IdentityAccessValidationException("Security rank cannot be negative.");
+        }
+
+        return Math.Max(requestedRank, BuiltInRoleRank(request.RoleCode));
+    }
+
+    private static int BuiltInRoleRank(string? roleCode)
+    {
+        return NormalizeRoleCode(roleCode) switch
+        {
+            "SUPER_ADMIN" => 1000,
+            "OWNER" => 900,
+            "HOTEL_ADMIN" => 800,
+            "GENERAL_MANAGER" => 700,
+            "ACCOUNTANT" => 600,
+            "RESERVATION_STAFF" => 550,
+            "FRONT_DESK" => 500,
+            "HOUSEKEEPING_SUPERVISOR" => 450,
+            "MAINTENANCE_SUPERVISOR" => 450,
+            "HOUSEKEEPING_STAFF" => 350,
+            "MAINTENANCE_STAFF" => 350,
+            "STAFF" => 300,
+            "CUSTOMER" => 0,
+            _ => 0
+        };
+    }
+
+    private static int HighestRoleRank(IEnumerable<IdentityRoleRecord> roles) =>
+        roles.Select(role => role.SecurityRank).DefaultIfEmpty(0).Max();
+
+    private static bool IsSuperAdminRole(IdentityRoleRecord role) =>
+        role.SecurityRank >= 1000 || NormalizeRoleCode(role.RoleCode) == "SUPER_ADMIN";
+
+    private static string NormalizeRoleCode(string? roleCode) =>
+        string.IsNullOrWhiteSpace(roleCode) ? string.Empty : roleCode.Trim().ToUpperInvariant();
+
     private static PagedResponse<TDto> Page<TRecord, TDto>(IdentityPagedResult<TRecord> result, int pageNumber, int pageSize, Func<TRecord, TDto> map) => new()
     {
         Items = result.Items.Select(map).ToList(),
@@ -351,6 +552,7 @@ public sealed class IdentityAccessService : IIdentityAccessService
         Description = role.Description,
         IsSystemRole = role.IsSystemRole,
         Status = role.Status,
+        SecurityRank = role.SecurityRank,
         UserCount = role.UserCount,
         PermissionCount = role.PermissionCount
     };
@@ -359,7 +561,8 @@ public sealed class IdentityAccessService : IIdentityAccessService
     {
         RoleId = role.RoleId,
         RoleCode = role.RoleCode,
-        RoleName = role.RoleName
+        RoleName = role.RoleName,
+        SecurityRank = role.SecurityRank
     };
 
     private static PermissionDto Map(IdentityPermissionRecord permission) => new()
@@ -426,7 +629,69 @@ public sealed class IdentityAccessService : IIdentityAccessService
         return menus.Where(x => x.ParentMenuId is null).OrderBy(x => x.DisplayOrder).ThenBy(x => x.MenuName).ToList();
     }
 
+    private async Task EnsureUserIdentifierAvailableAsync(string identifier, Guid? currentUserId, string message, CancellationToken cancellationToken)
+    {
+        var existing = await _repository.GetUserByIdentifierAsync(identifier, cancellationToken);
+        if (existing is not null && (!currentUserId.HasValue || existing.UserId != currentUserId.Value))
+        {
+            throw new IdentityAccessValidationException(message);
+        }
+    }
+
+    private static bool IsDuplicateUserEmailException(Exception exception)
+    {
+        var message = ExceptionText(exception);
+        return IsDuplicateSqlException(exception) &&
+            (message.Contains("UQ_Users_Email", StringComparison.OrdinalIgnoreCase) ||
+             message.Contains("UX_Users_NormalizedEmail", StringComparison.OrdinalIgnoreCase) ||
+             message.Contains("NormalizedEmail", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool IsDuplicateUserNameException(Exception exception)
+    {
+        var message = ExceptionText(exception);
+        return IsDuplicateSqlException(exception) &&
+            (message.Contains("UX_Users_NormalizedUserName", StringComparison.OrdinalIgnoreCase) ||
+             message.Contains("NormalizedUserName", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool IsDuplicateUserKeyException(Exception exception)
+    {
+        var message = ExceptionText(exception);
+        return IsDuplicateSqlException(exception) && message.Contains("Users", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsDuplicateSqlException(Exception exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            var number = current.GetType().GetProperty("Number")?.GetValue(current);
+            if (number is 2601 or 2627)
+            {
+                return true;
+            }
+        }
+
+        var message = ExceptionText(exception);
+        return message.Contains("duplicate key", StringComparison.OrdinalIgnoreCase) ||
+            message.Contains("UNIQUE KEY constraint", StringComparison.OrdinalIgnoreCase) ||
+            message.Contains("unique index", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string ExceptionText(Exception exception)
+    {
+        var messages = new List<string>();
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            messages.Add(current.Message);
+        }
+
+        return string.Join(" ", messages);
+    }
+
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private sealed record ActorRoleAccess(Guid UserId, int MaxRoleRank, bool IsSuperAdmin);
 }
 
 public interface ICustomerAuthService
@@ -629,7 +894,14 @@ public sealed class CustomerAuthService : ICustomerAuthService
 
 public sealed class IdentityAccessValidationException : Exception
 {
-    public IdentityAccessValidationException(string message) : base(message)
+    public IdentityAccessValidationException(string message, Exception? innerException = null) : base(message, innerException)
+    {
+    }
+}
+
+public sealed class IdentityAccessForbiddenException : UnauthorizedAccessException
+{
+    public IdentityAccessForbiddenException(string message) : base(message)
     {
     }
 }

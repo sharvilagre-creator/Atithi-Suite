@@ -46,6 +46,11 @@ export interface Testimonial {
 }
 
 export interface CustomerHotelSummary extends HotelSummary {
+  slug?: string;
+  languageCode?: string | null;
+  translationFallbackUsed?: boolean | null;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
   propertyType: string;
   reviewScore: number;
   reviewCount: number;

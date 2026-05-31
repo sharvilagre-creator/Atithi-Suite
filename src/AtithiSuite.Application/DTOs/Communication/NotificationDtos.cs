@@ -39,11 +39,13 @@ public sealed class NotificationDashboardResponse
 
 public sealed class NotificationTemplatePreviewRequest
 {
+    public string? LanguageCode { get; set; }
     public Dictionary<string, string?> Variables { get; set; } = [];
 }
 
 public sealed class NotificationTemplatePreviewResponse
 {
+    public string LanguageCode { get; set; } = "en-IN";
     public string? Subject { get; set; }
     public string Body { get; set; } = string.Empty;
     public IReadOnlyList<string> MissingVariables { get; set; } = [];
@@ -54,6 +56,7 @@ public sealed class NotificationTemplateTestSendRequest
 {
     public string RecipientAddress { get; set; } = string.Empty;
     public string? RecipientName { get; set; }
+    public string? LanguageCode { get; set; }
     public Dictionary<string, string?> Variables { get; set; } = [];
 }
 
@@ -90,6 +93,8 @@ public class NotificationQueueItemDto
     public string? RecipientName { get; set; }
     public string RecipientAddress { get; set; } = string.Empty;
     public string? Subject { get; set; }
+    public Guid? TemplateId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
     public string? RelatedEntityType { get; set; }
     public Guid? RelatedEntityId { get; set; }
     public string Priority { get; set; } = "Normal";
@@ -144,6 +149,8 @@ public class NotificationLogDto
     public string? RecipientName { get; set; }
     public string RecipientAddress { get; set; } = string.Empty;
     public string? Subject { get; set; }
+    public Guid? TemplateId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
     public string? RelatedEntityType { get; set; }
     public Guid? RelatedEntityId { get; set; }
     public string DeliveryStatus { get; set; } = string.Empty;
@@ -185,6 +192,7 @@ public sealed class ManualNotificationRequest
     public string? RecipientName { get; set; }
     public string RecipientAddress { get; set; } = string.Empty;
     public Guid? TemplateId { get; set; }
+    public string? LanguageCode { get; set; }
     public string? Subject { get; set; }
     public string? Message { get; set; }
     public string? RelatedEntityType { get; set; }

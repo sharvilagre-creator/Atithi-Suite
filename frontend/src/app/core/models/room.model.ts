@@ -1,6 +1,11 @@
 export interface RoomType {
   roomTypeId: string;
   hotelId: string;
+  slug?: string;
+  languageCode?: string | null;
+  translationFallbackUsed?: boolean | null;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
   name: string;
   description: string;
   maxGuests: number;

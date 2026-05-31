@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { ReadinessChecklistItem, ReadinessChecklistRun } from '../../core/models/production-readiness.model';
 import { ProductionReadinessService } from '../../core/services/production-readiness.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { AmenityPagerComponent } from '../amenities-master/shared/amenity-pager.component';
 
 @Component({
@@ -11,18 +12,18 @@ import { AmenityPagerComponent } from '../amenities-master/shared/amenity-pager.
   template: `
     <section class="system-admin-page">
       <div class="system-admin-toolbar">
-        <h4>Readiness Checklists</h4>
-        <input aria-label="Environment" [(ngModel)]="environmentName" placeholder="Environment" />
-        <input aria-label="Checklist type" [(ngModel)]="checklistType" placeholder="Checklist type" />
-        <select aria-label="Status" [(ngModel)]="status">
-          <option value="">All</option>
-          <option value="InProgress">In Progress</option>
-          <option value="Passed">Passed</option>
-          <option value="Approved">Approved</option>
-          <option value="Failed">Failed</option>
+        <h4>{{ t('nav.readiness-checklists', 'Readiness Checklists') }}</h4>
+        <input [attr.aria-label]="t('systemAdmin.column.environment', 'Environment')" [(ngModel)]="environmentName" [placeholder]="t('systemAdmin.column.environment', 'Environment')" />
+        <input [attr.aria-label]="t('systemAdmin.column.checklist', 'Checklist type')" [(ngModel)]="checklistType" [placeholder]="t('systemAdmin.placeholder.checklistType', 'Checklist type')" />
+        <select [attr.aria-label]="t('common.status', 'Status')" [(ngModel)]="status">
+          <option value="">{{ t('common.all', 'All') }}</option>
+          <option value="InProgress">{{ statusLabel('InProgress') }}</option>
+          <option value="Passed">{{ statusLabel('Passed') }}</option>
+          <option value="Approved">{{ statusLabel('Approved') }}</option>
+          <option value="Failed">{{ statusLabel('Failed') }}</option>
         </select>
-        <button type="button" (click)="load()">Refresh</button>
-        <button type="button" (click)="createRun()">New Run</button>
+        <button type="button" (click)="load()">{{ t('common.refresh', 'Refresh') }}</button>
+        <button type="button" (click)="createRun()">{{ t('systemAdmin.action.newRun', 'New Run') }}</button>
       </div>
 
       @if (message()) {
@@ -36,12 +37,12 @@ import { AmenityPagerComponent } from '../amenities-master/shared/amenity-pager.
         <table class="system-admin-table">
           <thead>
             <tr>
-              <th>Environment</th>
-              <th>Checklist</th>
-              <th>Status</th>
-              <th>Started</th>
-              <th>Approved</th>
-              <th>Actions</th>
+              <th>{{ t('systemAdmin.column.environment', 'Environment') }}</th>
+              <th>{{ t('systemAdmin.column.checklist', 'Checklist') }}</th>
+              <th>{{ t('common.status', 'Status') }}</th>
+              <th>{{ t('systemAdmin.column.started', 'Started') }}</th>
+              <th>{{ t('systemAdmin.column.approved', 'Approved') }}</th>
+              <th>{{ t('common.actions', 'Actions') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -49,12 +50,12 @@ import { AmenityPagerComponent } from '../amenities-master/shared/amenity-pager.
               <tr [class.selected-row]="selectedRun()?.id === run.id">
                 <td>{{ run.environmentName }}</td>
                 <td>{{ run.checklistType }}</td>
-                <td><span class="status-pill" [class.off]="run.status !== 'Approved'">{{ run.status }}</span></td>
+                <td><span class="status-pill" [class.off]="run.status !== 'Approved'">{{ statusLabel(run.status) }}</span></td>
                 <td>{{ run.startedOnUtc }}</td>
                 <td>{{ run.approvedOnUtc || '-' }}</td>
                 <td class="system-admin-actions">
-                  <button type="button" (click)="selectRun(run)">Items</button>
-                  <button type="button" [disabled]="!canApprove(run)" (click)="approve(run)">Approve</button>
+                  <button type="button" (click)="selectRun(run)">{{ t('systemAdmin.action.items', 'Items') }}</button>
+                  <button type="button" [disabled]="!canApprove(run)" (click)="approve(run)">{{ t('systemAdmin.action.approve', 'Approve') }}</button>
                 </td>
               </tr>
             }
@@ -79,12 +80,12 @@ import { AmenityPagerComponent } from '../amenities-master/shared/amenity-pager.
             <table class="system-admin-table">
               <thead>
                 <tr>
-                  <th>Category</th>
-                  <th>Item</th>
-                  <th>Status</th>
-                  <th>Evidence</th>
-                  <th>Notes</th>
-                  <th>Actions</th>
+                  <th>{{ t('systemAdmin.column.category', 'Category') }}</th>
+                  <th>{{ t('systemAdmin.column.item', 'Item') }}</th>
+                  <th>{{ t('common.status', 'Status') }}</th>
+                  <th>{{ t('systemAdmin.column.evidence', 'Evidence') }}</th>
+                  <th>{{ t('systemAdmin.column.notes', 'Notes') }}</th>
+                  <th>{{ t('common.actions', 'Actions') }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -93,16 +94,16 @@ import { AmenityPagerComponent } from '../amenities-master/shared/amenity-pager.
                     <td>{{ item.category }}</td>
                     <td>{{ item.title }}</td>
                     <td>
-                      <select [ngModel]="item.status" (ngModelChange)="patchItem(item, { status: $event })" aria-label="Item status">
-                        <option value="Pending">Pending</option>
-                        <option value="Passed">Passed</option>
-                        <option value="Failed">Failed</option>
-                        <option value="Waived">Waived</option>
+                      <select [ngModel]="item.status" (ngModelChange)="patchItem(item, { status: $event })" [attr.aria-label]="t('systemAdmin.column.itemStatus', 'Item status')">
+                        <option value="Pending">{{ statusLabel('Pending') }}</option>
+                        <option value="Passed">{{ statusLabel('Passed') }}</option>
+                        <option value="Failed">{{ statusLabel('Failed') }}</option>
+                        <option value="Waived">{{ statusLabel('Waived') }}</option>
                       </select>
                     </td>
-                    <td><input [ngModel]="item.evidenceUrl || ''" (ngModelChange)="patchItem(item, { evidenceUrl: $event })" aria-label="Evidence URL" /></td>
-                    <td><input [ngModel]="item.notes || ''" (ngModelChange)="patchItem(item, { notes: $event })" aria-label="Notes" /></td>
-                    <td><button type="button" (click)="saveItem(item)">Save</button></td>
+                    <td><input [ngModel]="item.evidenceUrl || ''" (ngModelChange)="patchItem(item, { evidenceUrl: $event })" [attr.aria-label]="t('systemAdmin.column.evidenceUrl', 'Evidence URL')" /></td>
+                    <td><input [ngModel]="item.notes || ''" (ngModelChange)="patchItem(item, { notes: $event })" [attr.aria-label]="t('systemAdmin.column.notes', 'Notes')" /></td>
+                    <td><button type="button" (click)="saveItem(item)">{{ t('common.save', 'Save') }}</button></td>
                   </tr>
                 }
               </tbody>
@@ -122,6 +123,7 @@ import { AmenityPagerComponent } from '../amenities-master/shared/amenity-pager.
 })
 export class ReadinessChecklistsPageComponent implements OnInit {
   private readonly api = inject(ProductionReadinessService);
+  private readonly translations = inject(TranslationService);
 
   readonly runs = signal<ReadinessChecklistRun[]>([]);
   readonly items = signal<ReadinessChecklistItem[]>([]);
@@ -159,7 +161,7 @@ export class ReadinessChecklistsPageComponent implements OnInit {
       checklistType: this.checklistType || 'GoLive',
     }).subscribe({
       next: run => {
-        this.message.set('Checklist run created.');
+        this.message.set(this.t('systemAdmin.readiness.runCreated', 'Checklist run created.'));
         this.runs.set([run, ...this.runs()]);
         this.selectRun(run);
       },
@@ -190,7 +192,7 @@ export class ReadinessChecklistsPageComponent implements OnInit {
       notes: item.notes || undefined,
     }).subscribe({
       next: saved => {
-        this.message.set('Checklist item saved.');
+        this.message.set(this.t('systemAdmin.readiness.itemSaved', 'Checklist item saved.'));
         this.patchItem(item, saved);
       },
       error: err => this.error.set(this.api.standardErrorMessage(err)),
@@ -199,9 +201,9 @@ export class ReadinessChecklistsPageComponent implements OnInit {
 
   approve(run: ReadinessChecklistRun) {
     this.clearMessages();
-    this.api.approveReadinessChecklistRun(run.id, { notes: 'Approved from System Administration' }).subscribe({
+    this.api.approveReadinessChecklistRun(run.id, { notes: this.t('systemAdmin.readiness.approvedNote', 'Approved from System Administration') }).subscribe({
       next: approved => {
-        this.message.set('Checklist run approved.');
+        this.message.set(this.t('systemAdmin.readiness.runApproved', 'Checklist run approved.'));
         this.runs.update(runs => runs.map(existing => existing.id === approved.id ? approved : existing));
         this.selectedRun.update(current => current?.id === approved.id ? approved : current);
       },
@@ -211,6 +213,16 @@ export class ReadinessChecklistsPageComponent implements OnInit {
 
   canApprove(run: ReadinessChecklistRun) {
     return run.status === 'Passed';
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
+  }
+
+  statusLabel(status: string | null | undefined) {
+    if (!status) return '-';
+    const key = status.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase();
+    return this.t(`systemAdmin.status.${key}`, status);
   }
 
   private clearMessages() {

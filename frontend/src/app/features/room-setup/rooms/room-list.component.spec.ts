@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActivatedRoute, Router } from '@angular/router';
 import { of } from 'rxjs';
 import { HotelPropertyService } from '../../../core/services/hotel-property.service';
 import { RoomApiService } from '../../../core/services/room-api.service';
@@ -16,6 +17,8 @@ describe('RoomListComponent', () => {
       providers: [
         { provide: RoomApiService, useValue: api },
         { provide: HotelPropertyService, useValue: { listHotels: spy(() => of(page([hotel]))) } },
+        { provide: ActivatedRoute, useValue: {} },
+        { provide: Router, useValue: { navigate: spy(() => Promise.resolve(true)) } },
       ],
     }).compileComponents();
 

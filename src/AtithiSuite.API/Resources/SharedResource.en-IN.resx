@@ -24,4 +24,13 @@
   <data name="MissingTranslationFallback" xml:space="preserve">
     <value>Translation is missing. English content is shown.</value>
   </data>
+  <data name="CustomerAccountMissing" xml:space="preserve">
+    <value>Customer account identity is missing.</value>
+  </data>
+  <data name="UserLanguageUpdated" xml:space="preserve">
+    <value>Language preference updated.</value>
+  </data>
+  <data name="CustomerLanguageUpdated" xml:space="preserve">
+    <value>Language preference updated.</value>
+  </data>
 </root>

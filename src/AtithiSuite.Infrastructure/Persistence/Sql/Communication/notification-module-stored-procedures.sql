@@ -675,6 +675,7 @@ BEGIN
         Subject NVARCHAR(300) NULL,
         Body NVARCHAR(MAX) NOT NULL,
         TemplateId UNIQUEIDENTIFIER NULL,
+        LanguageCode NVARCHAR(10) NOT NULL CONSTRAINT DF_NotificationQueue_LanguageCode DEFAULT 'en-IN',
         RelatedEntityType NVARCHAR(50) NULL,
         RelatedEntityId UNIQUEIDENTIFIER NULL,
         Priority NVARCHAR(20) NOT NULL CONSTRAINT DF_NotificationQueue_Priority DEFAULT 'Normal',
@@ -716,6 +717,8 @@ BEGIN
         RecipientAddress NVARCHAR(300) NOT NULL,
         Subject NVARCHAR(300) NULL,
         Body NVARCHAR(MAX) NULL,
+        TemplateId UNIQUEIDENTIFIER NULL,
+        LanguageCode NVARCHAR(10) NOT NULL CONSTRAINT DF_NotificationLogs_LanguageCode DEFAULT 'en-IN',
         RelatedEntityType NVARCHAR(50) NULL,
         RelatedEntityId UNIQUEIDENTIFIER NULL,
         DeliveryStatus NVARCHAR(30) NOT NULL,
@@ -733,6 +736,16 @@ BEGIN
         CONSTRAINT CK_NotificationLogs_Status CHECK (DeliveryStatus IN ('Sent','Delivered','Failed','Skipped','Cancelled'))
     );
 END
+GO
+
+IF OBJECT_ID(N'dbo.NotificationQueue', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.NotificationQueue', N'LanguageCode') IS NULL
+    ALTER TABLE dbo.NotificationQueue ADD LanguageCode NVARCHAR(10) NOT NULL CONSTRAINT DF_NotificationQueue_LanguageCode_Compat DEFAULT 'en-IN';
+GO
+IF OBJECT_ID(N'dbo.NotificationLogs', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.NotificationLogs', N'TemplateId') IS NULL
+    ALTER TABLE dbo.NotificationLogs ADD TemplateId UNIQUEIDENTIFIER NULL;
+GO
+IF OBJECT_ID(N'dbo.NotificationLogs', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.NotificationLogs', N'LanguageCode') IS NULL
+    ALTER TABLE dbo.NotificationLogs ADD LanguageCode NVARCHAR(10) NOT NULL CONSTRAINT DF_NotificationLogs_LanguageCode_Compat DEFAULT 'en-IN';
 GO
 
 IF OBJECT_ID(N'dbo.NotificationAttachments', N'U') IS NULL
@@ -975,6 +988,47 @@ BEGIN
 END
 GO
 
+CREATE OR ALTER PROCEDURE dbo.sp_NotificationTemplate_SelectLocalized
+    @HotelId UNIQUEIDENTIFIER = NULL,
+    @TemplateCode NVARCHAR(50),
+    @Channel NVARCHAR(20),
+    @LanguageCode NVARCHAR(10) = 'en-IN',
+    @HotelDefaultLanguageCode NVARCHAR(10) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET @LanguageCode = ISNULL(NULLIF(@LanguageCode, N''), N'en-IN');
+    SET @HotelDefaultLanguageCode = ISNULL(NULLIF(@HotelDefaultLanguageCode, N''), N'en-IN');
+
+    SELECT TOP (1)
+        nt.Id, nt.HotelId, h.HotelName,
+        nt.TemplateCode, nt.TemplateName, nt.TemplateType, nt.Channel,
+        COALESCE(nt.LanguageCode, 'en-IN') AS LanguageCode,
+        COALESCE(nt.SubjectTemplate, nt.Subject) AS SubjectTemplate,
+        COALESCE(nt.BodyTemplate, nt.Body) AS BodyTemplate,
+        ISNULL(nt.IsHtml, 0) AS IsHtml,
+        nt.IsDefault, nt.Status, nt.RowVersion
+    FROM dbo.NotificationTemplates nt
+    LEFT JOIN dbo.Hotels h ON h.HotelId = nt.HotelId
+    WHERE ISNULL(nt.IsDeleted, 0) = 0
+      AND nt.Status = N'Active'
+      AND UPPER(nt.TemplateCode) = UPPER(@TemplateCode)
+      AND nt.Channel = @Channel
+      AND (nt.HotelId = @HotelId OR nt.HotelId IS NULL)
+    ORDER BY
+      CASE
+        WHEN COALESCE(nt.LanguageCode, N'en-IN') = @LanguageCode THEN 0
+        WHEN COALESCE(nt.LanguageCode, N'en-IN') = @HotelDefaultLanguageCode THEN 1
+        WHEN COALESCE(nt.LanguageCode, N'en-IN') = N'en-IN' THEN 2
+        ELSE 3
+      END,
+      CASE WHEN nt.HotelId = @HotelId THEN 0 ELSE 1 END,
+      nt.IsDefault DESC,
+      nt.ModifiedOnUtc DESC,
+      nt.CreatedOnUtc DESC;
+END
+GO
+
 CREATE OR ALTER PROCEDURE dbo.sp_NotificationTemplate_Save
     @Id UNIQUEIDENTIFIER = NULL,
     @HotelId UNIQUEIDENTIFIER = NULL,
@@ -1062,6 +1116,7 @@ CREATE OR ALTER PROCEDURE dbo.sp_NotificationQueue_Enqueue
     @Subject NVARCHAR(300) = NULL,
     @Body NVARCHAR(MAX),
     @TemplateId UNIQUEIDENTIFIER = NULL,
+    @LanguageCode NVARCHAR(10) = 'en-IN',
     @RelatedEntityType NVARCHAR(50) = NULL,
     @RelatedEntityId UNIQUEIDENTIFIER = NULL,
     @Priority NVARCHAR(20) = 'Normal',
@@ -1078,9 +1133,9 @@ BEGIN
     BEGIN
         SET @Id = NEWID();
         INSERT INTO dbo.NotificationQueue
-            (Id, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, TemplateId, RelatedEntityType, RelatedEntityId, Priority, ScheduledOnUtc, MaxAttempts, IdempotencyKey, CreatedBy)
+            (Id, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, TemplateId, LanguageCode, RelatedEntityType, RelatedEntityId, Priority, ScheduledOnUtc, MaxAttempts, IdempotencyKey, CreatedBy)
         VALUES
-            (@Id, @HotelId, @EventCode, @Channel, @RecipientType, @RecipientName, @RecipientAddress, @Subject, @Body, @TemplateId, @RelatedEntityType, @RelatedEntityId, @Priority, ISNULL(@ScheduledOnUtc, SYSUTCDATETIME()), @MaxAttempts, @IdempotencyKey, @CreatedBy);
+            (@Id, @HotelId, @EventCode, @Channel, @RecipientType, @RecipientName, @RecipientAddress, @Subject, @Body, @TemplateId, ISNULL(@LanguageCode, 'en-IN'), @RelatedEntityType, @RelatedEntityId, @Priority, ISNULL(@ScheduledOnUtc, SYSUTCDATETIME()), @MaxAttempts, @IdempotencyKey, @CreatedBy);
     END
     EXEC dbo.sp_NotificationQueue_Get @Id = @Id;
 END
@@ -1170,8 +1225,8 @@ BEGIN
     WHERE Id = @QueueId;
 
     INSERT INTO dbo.NotificationLogs
-        (QueueId, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, RelatedEntityType, RelatedEntityId, DeliveryStatus, ProviderName, ProviderMessageId, SentOnUtc)
-    SELECT Id, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, RelatedEntityType, RelatedEntityId, 'Sent', @ProviderName, @ProviderMessageId, @SentOnUtc
+        (QueueId, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, TemplateId, LanguageCode, RelatedEntityType, RelatedEntityId, DeliveryStatus, ProviderName, ProviderMessageId, SentOnUtc)
+    SELECT Id, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, TemplateId, LanguageCode, RelatedEntityType, RelatedEntityId, 'Sent', @ProviderName, @ProviderMessageId, @SentOnUtc
     FROM dbo.NotificationQueue WHERE Id = @QueueId;
 END
 GO
@@ -1224,8 +1279,8 @@ BEGIN
     IF @FinalStatus = 'Failed'
     BEGIN
         INSERT INTO dbo.NotificationLogs
-            (QueueId, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, RelatedEntityType, RelatedEntityId, DeliveryStatus, ProviderName, ErrorMessage, FailedOnUtc)
-        SELECT Id, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, RelatedEntityType, RelatedEntityId, 'Failed', @ProviderName, @ErrorMessage, @FailedOnUtc
+            (QueueId, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, TemplateId, LanguageCode, RelatedEntityType, RelatedEntityId, DeliveryStatus, ProviderName, ErrorMessage, FailedOnUtc)
+        SELECT Id, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, TemplateId, LanguageCode, RelatedEntityType, RelatedEntityId, 'Failed', @ProviderName, @ErrorMessage, @FailedOnUtc
         FROM dbo.NotificationQueue WHERE Id = @QueueId;
     END
 END
@@ -1254,8 +1309,8 @@ BEGIN
     SET NOCOUNT ON;
     UPDATE dbo.NotificationQueue SET QueueStatus = 'Cancelled', LastError = @Reason WHERE Id = @Id AND QueueStatus IN ('Pending','Processing','Failed');
     INSERT INTO dbo.NotificationLogs
-        (QueueId, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, RelatedEntityType, RelatedEntityId, DeliveryStatus, ErrorMessage)
-    SELECT Id, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, RelatedEntityType, RelatedEntityId, 'Cancelled', @Reason
+        (QueueId, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, TemplateId, LanguageCode, RelatedEntityType, RelatedEntityId, DeliveryStatus, ErrorMessage)
+    SELECT Id, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, TemplateId, LanguageCode, RelatedEntityType, RelatedEntityId, 'Cancelled', @Reason
     FROM dbo.NotificationQueue WHERE Id = @Id;
     EXEC dbo.sp_NotificationQueue_Get @Id = @Id;
 END
@@ -1270,8 +1325,8 @@ BEGIN
     SET NOCOUNT ON;
     UPDATE dbo.NotificationQueue SET QueueStatus = 'Skipped', LastError = @Reason WHERE Id = @Id AND QueueStatus IN ('Pending','Processing','Failed');
     INSERT INTO dbo.NotificationLogs
-        (QueueId, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, RelatedEntityType, RelatedEntityId, DeliveryStatus, ErrorMessage)
-    SELECT Id, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, RelatedEntityType, RelatedEntityId, 'Skipped', @Reason
+        (QueueId, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, TemplateId, LanguageCode, RelatedEntityType, RelatedEntityId, DeliveryStatus, ErrorMessage)
+    SELECT Id, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, TemplateId, LanguageCode, RelatedEntityType, RelatedEntityId, 'Skipped', @Reason
     FROM dbo.NotificationQueue WHERE Id = @Id;
     EXEC dbo.sp_NotificationQueue_Get @Id = @Id;
 END
@@ -1332,6 +1387,8 @@ CREATE OR ALTER PROCEDURE dbo.sp_NotificationLogs_Create
     @RecipientAddress NVARCHAR(300),
     @Subject NVARCHAR(300) = NULL,
     @Body NVARCHAR(MAX) = NULL,
+    @TemplateId UNIQUEIDENTIFIER = NULL,
+    @LanguageCode NVARCHAR(10) = 'en-IN',
     @RelatedEntityType NVARCHAR(50) = NULL,
     @RelatedEntityId UNIQUEIDENTIFIER = NULL,
     @DeliveryStatus NVARCHAR(30),
@@ -1347,9 +1404,9 @@ BEGIN
     SET NOCOUNT ON;
     SET @Id = ISNULL(@Id, NEWID());
     INSERT INTO dbo.NotificationLogs
-        (Id, QueueId, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, RelatedEntityType, RelatedEntityId, DeliveryStatus, ProviderName, ProviderMessageId, ErrorMessage, SentOnUtc, DeliveredOnUtc, FailedOnUtc, CreatedOnUtc)
+        (Id, QueueId, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, TemplateId, LanguageCode, RelatedEntityType, RelatedEntityId, DeliveryStatus, ProviderName, ProviderMessageId, ErrorMessage, SentOnUtc, DeliveredOnUtc, FailedOnUtc, CreatedOnUtc)
     VALUES
-        (@Id, @QueueId, @HotelId, @EventCode, @Channel, @RecipientType, @RecipientName, @RecipientAddress, @Subject, @Body, @RelatedEntityType, @RelatedEntityId, @DeliveryStatus, @ProviderName, @ProviderMessageId, @ErrorMessage, @SentOnUtc, @DeliveredOnUtc, @FailedOnUtc, ISNULL(@CreatedOnUtc, SYSUTCDATETIME()));
+        (@Id, @QueueId, @HotelId, @EventCode, @Channel, @RecipientType, @RecipientName, @RecipientAddress, @Subject, @Body, @TemplateId, ISNULL(@LanguageCode, 'en-IN'), @RelatedEntityType, @RelatedEntityId, @DeliveryStatus, @ProviderName, @ProviderMessageId, @ErrorMessage, @SentOnUtc, @DeliveredOnUtc, @FailedOnUtc, ISNULL(@CreatedOnUtc, SYSUTCDATETIME()));
     EXEC dbo.sp_NotificationLogs_Get @Id = @Id;
 END
 GO
@@ -1363,8 +1420,8 @@ BEGIN
     SET NOCOUNT ON;
     DECLARE @NewId UNIQUEIDENTIFIER = NEWID();
     INSERT INTO dbo.NotificationQueue
-        (Id, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, RelatedEntityType, RelatedEntityId, Priority, ScheduledOnUtc, CreatedBy, IdempotencyKey)
-    SELECT @NewId, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, ISNULL(Body, ''), RelatedEntityType, RelatedEntityId, 'Normal', SYSUTCDATETIME(), @ActorId,
+        (Id, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, TemplateId, LanguageCode, RelatedEntityType, RelatedEntityId, Priority, ScheduledOnUtc, CreatedBy, IdempotencyKey)
+    SELECT @NewId, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, ISNULL(Body, ''), TemplateId, LanguageCode, RelatedEntityType, RelatedEntityId, 'Normal', SYSUTCDATETIME(), @ActorId,
            CONCAT('resend:', CONVERT(nvarchar(36), @LogId), ':', CONVERT(nvarchar(36), @NewId))
     FROM dbo.NotificationLogs
     WHERE Id = @LogId;

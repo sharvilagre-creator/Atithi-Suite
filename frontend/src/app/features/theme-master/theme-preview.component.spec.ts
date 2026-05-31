@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TranslationService } from '../../core/services/translation.service';
 import { ThemePreviewComponent } from './theme-preview.component';
 
 describe('ThemePreviewComponent', () => {
@@ -7,6 +8,7 @@ describe('ThemePreviewComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [ThemePreviewComponent],
+      providers: [{ provide: TranslationService, useValue: translationService() }],
     }).compileComponents();
 
     fixture = TestBed.createComponent(ThemePreviewComponent);
@@ -38,3 +40,12 @@ describe('ThemePreviewComponent', () => {
     expect(logo.style.backgroundImage).toContain('/theme-assets/logo.png');
   });
 });
+
+function translationService() {
+  return {
+    translate: (key: string, params?: Record<string, string | number>) =>
+      Object.entries(params ?? {}).reduce((message, [name, replacement]) => message.replaceAll(`{${name}}`, String(replacement)), key),
+    translateOrDefault: (_key: string | undefined, fallback: string, params?: Record<string, string | number>) =>
+      Object.entries(params ?? {}).reduce((message, [key, replacement]) => message.replaceAll(`{${key}}`, String(replacement)), fallback),
+  };
+}

@@ -26,6 +26,7 @@ export interface CollectPaymentRequest {
   transactionReference?: string | null;
   gatewayTransactionId?: string | null;
   paidOnUtc: string;
+  languageCode?: string | null;
   remarks?: string | null;
   bookingRowVersion: string;
 }
@@ -50,6 +51,7 @@ export interface CollectPaymentResponse {
   paymentId: string;
   receiptNumber: string;
   bookingNumber: string;
+  languageCode?: string;
   paidAmount: number;
   balanceAmount: number;
   refundDueAmount: number;
@@ -72,6 +74,7 @@ export interface BookingPaymentHistoryItem {
   paymentMode: string;
   paymentAmount: number;
   currencyCode: string;
+  languageCode?: string;
   paymentStatus: string;
   paidOnUtc?: string | null;
   transactionReference?: string | null;
@@ -87,6 +90,8 @@ export interface PaymentReceipt {
   bookingNumber: string;
   guestName: string;
   hotelName: string;
+  languageCode?: string;
+  labels?: Record<string, string>;
   amount: number;
   currencyCode: string;
   paymentType: string;
@@ -163,6 +168,7 @@ export interface HotelPaymentHistoryItem {
   paymentMethodName?: string | null;
   paymentAmount: number;
   currencyCode: string;
+  languageCode?: string;
   paymentStatus: string;
   paidOnUtc?: string | null;
   transactionReference?: string | null;

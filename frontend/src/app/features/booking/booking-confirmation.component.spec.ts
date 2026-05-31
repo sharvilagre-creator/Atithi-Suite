@@ -24,6 +24,14 @@ describe('BookingConfirmationComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Booking not found');
   });
 
+  it('renders missing confirmation state when no booking id is present', async () => {
+    const hotelService = { getBooking: vi.fn(() => of(booking())) };
+    const { fixture } = await setup(null, {}, undefined, null, hotelService);
+
+    expect(hotelService.getBooking).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).toContain('Booking not found');
+  });
+
   it('shows backend verification while polling payment status', async () => {
     const pending = {
       ...booking(),
@@ -67,7 +75,9 @@ async function setup(
   queryParams: Record<string, string> = {},
   customerApi: { getPaymentStatus: (bookingId: string) => Observable<BookingPaymentStatus> } = {
     getPaymentStatus: vi.fn(() => of({ bookingId: '', bookingStatus: 'PendingPayment', paymentStatus: 'Pending' })),
-  }
+  },
+  bookingId: string | null = 'SDA-100001',
+  hotelService: { getBooking: (bookingId: string) => Observable<Booking | null> } = { getBooking: vi.fn(() => of(response)) }
 ): Promise<{ fixture: ComponentFixture<BookingConfirmationComponent> }> {
   TestBed.resetTestingModule();
   await TestBed.configureTestingModule({
@@ -78,12 +88,12 @@ async function setup(
         provide: ActivatedRoute,
         useValue: {
           snapshot: {
-            paramMap: convertToParamMap({ bookingId: 'SDA-100001' }),
+            paramMap: convertToParamMap(bookingId ? { bookingId } : {}),
             queryParamMap: convertToParamMap(queryParams),
           },
         },
       },
-      { provide: LuxuryHotelService, useValue: { getBooking: vi.fn(() => of(response)) } },
+      { provide: LuxuryHotelService, useValue: hotelService },
       { provide: CustomerBookingApiService, useValue: customerApi },
     ],
   }).compileComponents();

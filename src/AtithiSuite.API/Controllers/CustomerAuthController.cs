@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.Auth;
 using AtithiSuite.Application.DTOs.IdentityAccess;
 using AtithiSuite.Application.Services;
@@ -23,7 +24,7 @@ public sealed class CustomerAuthController : ControllerBase
     }
 
     [HttpPost("request-otp")]
-    [EnableRateLimiting("LoginPolicy")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerOtp)]
     public async Task<IActionResult> RequestOtp([FromBody] CustomerOtpRequestDto request, CancellationToken cancellationToken)
     {
         try
@@ -37,7 +38,7 @@ public sealed class CustomerAuthController : ControllerBase
     }
 
     [HttpPost("verify-otp")]
-    [EnableRateLimiting("LoginPolicy")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerOtp)]
     public async Task<IActionResult> VerifyOtp([FromBody] CustomerOtpVerifyRequest request, CancellationToken cancellationToken)
     {
         var context = new LoginRequest { DeviceId = request.DeviceId, DeviceName = request.DeviceName };
@@ -61,6 +62,9 @@ public sealed class CustomerAuthController : ControllerBase
         SetRefreshCookie(result.RefreshToken);
         return Ok(new { result.AccessToken, result.User });
     }
+
+    [HttpPost("refresh-token")]
+    public Task<IActionResult> RefreshToken(CancellationToken cancellationToken) => Refresh(cancellationToken);
 
     [Authorize(Policy = "customer.self-service")]
     [HttpPost("logout")]

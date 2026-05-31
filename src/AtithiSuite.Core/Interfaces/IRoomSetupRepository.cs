@@ -8,8 +8,13 @@ public interface IRoomSetupRepository
     IQueryable<RoomViewType> RoomViewTypes { get; }
     IQueryable<Building> Buildings { get; }
     IQueryable<Floor> Floors { get; }
+    IQueryable<Hotel> Hotels { get; }
     IQueryable<RoomType> RoomTypes { get; }
     IQueryable<Room> Rooms { get; }
+    IQueryable<RoomStatusHistory> RoomStatusHistories { get; }
+    IQueryable<RoomMediaAsset> RoomMediaAssets { get; }
+    IQueryable<Amenity> Amenities { get; }
+    IQueryable<RoomAmenity> RoomAmenities { get; }
     IQueryable<BookingRoom> BookingRooms { get; }
     Task<BedTypeListResult> ListBedTypesAsync(BedTypeListCommand command, CancellationToken cancellationToken = default);
     Task<BedTypeDataRow> CreateBedTypeAsync(BedTypeWriteCommand command, CancellationToken cancellationToken = default);
@@ -30,13 +35,22 @@ public interface IRoomSetupRepository
     Task<RoomTypeMasterListResult> ListRoomTypesAsync(RoomTypeMasterListCommand command, CancellationToken cancellationToken = default);
     Task<RoomMasterListResult> ListRoomsAsync(RoomMasterListCommand command, CancellationToken cancellationToken = default);
     Task<BulkRoomCreateResult> BulkCreateRoomsAsync(BulkRoomCreateCommand command, CancellationToken cancellationToken = default);
+    Task AddRoomImportBatchAsync(RoomImportBatch batch, CancellationToken cancellationToken = default);
+    Task<RoomImportBatch?> GetRoomImportBatchAsync(Guid batchId, CancellationToken cancellationToken = default);
     Task<RoomStatusUpdateResult> UpdateRoomStatusesAsync(RoomStatusUpdateCommand command, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Room>> ListRoomsForReportsAsync(RoomReportQueryCommand command, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<RoomStatusHistory>> ListRoomStatusHistoryForReportsAsync(RoomReportQueryCommand command, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<BookingRoom>> ListRoomAssignmentsForReportsAsync(RoomReportQueryCommand command, CancellationToken cancellationToken = default);
+    Task AdjustFutureRoomInventoryAsync(Guid hotelId, Guid roomTypeId, int totalRoomsDelta, DateOnly fromDate, CancellationToken cancellationToken = default);
+    void AddRoomStatusHistory(RoomStatusHistory history);
     void AddBedType(BedType bedType);
     void AddRoomViewType(RoomViewType roomViewType);
     void AddFloor(Floor floor);
     void AddRoomType(RoomType roomType);
     void AddRoom(Room room);
     Task SaveChangesAsync(CancellationToken cancellationToken = default);
+    void AddRoomMediaAsset(RoomMediaAsset asset);
+    void AddRoomAmenity(RoomAmenity amenity);
 }
 
 public sealed class BedTypeListCommand
@@ -378,4 +392,20 @@ public sealed class RoomStatusUpdateRow
 public sealed class RoomStatusUpdateResult
 {
     public IReadOnlyList<RoomStatusUpdateRow> Rows { get; set; } = [];
+}
+
+public sealed class RoomReportQueryCommand
+{
+    public Guid? HotelId { get; set; }
+    public long? BuildingId { get; set; }
+    public long? FloorId { get; set; }
+    public Guid? RoomTypeId { get; set; }
+    public DateOnly? FromDate { get; set; }
+    public DateOnly? ToDate { get; set; }
+    public string? OccupancyStatus { get; set; }
+    public string? HousekeepingStatus { get; set; }
+    public string? MaintenanceStatus { get; set; }
+    public string? OperationalStatus { get; set; }
+    public string? Search { get; set; }
+    public string? Sort { get; set; }
 }

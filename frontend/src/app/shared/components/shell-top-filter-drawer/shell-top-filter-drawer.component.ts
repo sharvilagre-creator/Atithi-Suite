@@ -1,0 +1,396 @@
+import { ChangeDetectionStrategy, Component, inject, output, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterField,
+  type ShellTopFilterValues,
+} from './shell-top-filter-drawer.service';
+
+@Component({
+  selector: 'app-shell-top-filter-drawer',
+  standalone: true,
+  imports: [FormsModule],
+  template: `
+    <section
+      id="top-filter-drawer"
+      class="top-filter-drawer"
+      [class.top-filter-drawer--open]="open()"
+      [class.top-filter-drawer--closed]="!open()"
+    >
+      <section class="top-filter-drawer__panel">
+        <section class="top-filter-drawer__ribbon">
+          <button type="button" class="top-filter-drawer__action top-filter-drawer__action--apply" (click)="applyFilters()">
+            Apply
+          </button>
+          <button type="button" class="top-filter-drawer__action top-filter-drawer__action--clear" (click)="clearFilters()">
+            Clear All
+          </button>
+        </section>
+
+        <section id="top-filter-drawer-body" class="top-filter-drawer__body">
+          <header class="top-filter-drawer__heading">
+            <strong>{{ drawer.config().title || 'Filters' }}</strong>
+            <span>{{ drawer.fields().length }} fields</span>
+          </header>
+          <section class="top-filter-drawer__fields">
+            @for (field of drawer.fields(); track field.id) {
+              <label class="top-filter-drawer__field" [class.top-filter-drawer__field--lg]="field.width === 'lg'" [class.top-filter-drawer__field--sm]="field.width === 'sm'" [attr.for]="'top-filter-drawer-' + field.id">
+                <span class="top-filter-drawer__label">{{ field.label }}</span>
+                @if ((field.type || 'select') === 'select') {
+                  <select
+                    class="top-filter-drawer__control"
+                    [id]="'top-filter-drawer-' + field.id"
+                    [name]="'top-filter-drawer-' + field.id"
+                    [ngModel]="drawer.values()[field.id]"
+                    [ngModelOptions]="{ standalone: true }"
+                    [disabled]="!!field.disabled"
+                    (ngModelChange)="setFilter(field.id, $event)"
+                  >
+                    @for (option of field.options || []; track option.value) {
+                      <option [value]="option.value">{{ option.label }}</option>
+                    }
+                  </select>
+                } @else {
+                  <input
+                    class="top-filter-drawer__control"
+                    [id]="'top-filter-drawer-' + field.id"
+                    [name]="'top-filter-drawer-' + field.id"
+                    [type]="inputType(field)"
+                    [ngModel]="drawer.values()[field.id]"
+                    [ngModelOptions]="{ standalone: true }"
+                    [placeholder]="field.placeholder || ''"
+                    [disabled]="!!field.disabled"
+                    (ngModelChange)="setFilter(field.id, $event)"
+                    (keyup.enter)="applyFilters()"
+                  />
+                }
+              </label>
+            }
+          </section>
+        </section>
+      </section>
+
+      <button
+        type="button"
+        class="top-filter-drawer__tab"
+        aria-controls="top-filter-drawer-body"
+        [attr.aria-expanded]="open()"
+        title="Filter"
+        (click)="toggleDrawer()"
+      >
+        <span class="top-filter-drawer__badge">{{ drawer.activeFilterCount() }}</span>
+        <span class="top-filter-drawer__tab-text">Filter</span>
+      </button>
+    </section>
+  `,
+  styles: [
+    `
+      :host {
+        display: block;
+        font-family: Arial, Helvetica, sans-serif;
+        letter-spacing: 0;
+      }
+
+      .top-filter-drawer {
+        position: fixed;
+        top: 40px;
+        right: 0;
+        left: 0;
+        z-index: 605;
+        width: 100%;
+        height: 0;
+        min-height: 0;
+        color: #000;
+        pointer-events: none;
+      }
+
+      .top-filter-drawer--open {
+        top: 0;
+      }
+
+      .top-filter-drawer__panel {
+        position: relative;
+        z-index: 1;
+        height: 0;
+        overflow: hidden;
+        background: #e8f8ff;
+        box-shadow: none;
+        transition: height 0.4s ease;
+        pointer-events: auto;
+      }
+
+      .top-filter-drawer--open .top-filter-drawer__panel {
+        height: 210px;
+        box-shadow: 0 3px 3px rgba(8, 8, 8, 0.25);
+      }
+
+      .top-filter-drawer__ribbon {
+        display: flex;
+        height: 40px;
+        align-items: flex-start;
+        justify-content: flex-end;
+        padding-left: 80px;
+        background: rgb(12, 66, 96);
+        box-shadow: 0 3px 3px rgba(8, 8, 8, 0.25);
+      }
+
+      .top-filter-drawer__body {
+        height: 170px;
+        padding: 14px 24px 16px;
+        overflow-y: auto;
+        background: #e8f8ff;
+        border-bottom: 1px solid #a3a3a3;
+      }
+
+      .top-filter-drawer__heading {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 10px;
+      }
+
+      .top-filter-drawer__heading strong {
+        font-size: 14px;
+      }
+
+      .top-filter-drawer__heading span {
+        color: #435466;
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .top-filter-drawer__action {
+        height: 34px;
+        min-width: 84px;
+        margin: 4px 0 0;
+        padding: 0 12px;
+        border: 0;
+        color: #fff;
+        font: inherit;
+        font-size: 14px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .top-filter-drawer__action:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: -2px;
+      }
+
+      .top-filter-drawer__action--apply {
+        background: rgb(40, 124, 172);
+      }
+
+      .top-filter-drawer__action--clear {
+        background: rgb(255, 31, 0);
+      }
+
+      .top-filter-drawer__fields {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(150px, 1fr));
+        gap: 12px 13px;
+      }
+
+      .top-filter-drawer__field {
+        display: grid;
+        min-width: 0;
+        gap: 6px;
+        font-size: 13px;
+      }
+
+      .top-filter-drawer__field--sm {
+        grid-column: span 1;
+      }
+
+      .top-filter-drawer__field--lg {
+        grid-column: span 1;
+      }
+
+      .top-filter-drawer__label {
+        line-height: 1;
+      }
+
+      .top-filter-drawer__control {
+        min-width: 0;
+        width: 100%;
+        height: 30px;
+        padding: 3px 30px 3px 8px;
+        border: 1px solid #c8d2d8;
+        border-radius: 3px;
+        background: #fff;
+        color: #222;
+        font: inherit;
+      }
+
+      .top-filter-drawer__control:focus {
+        border-color: rgb(40, 124, 172);
+        outline: 1px solid rgb(40, 124, 172);
+      }
+
+      .top-filter-drawer__tab {
+        position: absolute;
+        z-index: 2;
+        top: -36px;
+        left: 50%;
+        display: inline-flex;
+        height: 38px;
+        min-width: 120px;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        padding: 0 20px;
+        color: #fff;
+        font: inherit;
+        font-size: 14px;
+        font-weight: 700;
+        background: #006400;
+        border: 5px solid #fff;
+        border-radius: 5px;
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15);
+        transform: translateX(-50%);
+        cursor: pointer;
+        pointer-events: auto;
+      }
+
+      .top-filter-drawer__tab:focus-visible {
+        outline: 2px solid #111;
+        outline-offset: 2px;
+      }
+
+      .top-filter-drawer--open .top-filter-drawer__tab {
+        top: 210px;
+      }
+
+      .top-filter-drawer__badge {
+        display: inline-flex;
+        width: 25px;
+        height: 25px;
+        align-items: center;
+        justify-content: center;
+        color: #006400;
+        background: #fff;
+        border-radius: 50%;
+        font-weight: 700;
+        line-height: 1;
+      }
+
+      .top-filter-drawer__tab-text {
+        line-height: 1;
+      }
+
+      @media (max-width: 760px) {
+        .top-filter-drawer--open .top-filter-drawer__panel {
+          height: 250px;
+        }
+
+        .top-filter-drawer__body {
+          height: 210px;
+          padding: 24px 16px;
+        }
+
+        .top-filter-drawer__fields {
+          grid-template-columns: 1fr;
+        }
+
+        .top-filter-drawer__field,
+        .top-filter-drawer__field--lg,
+        .top-filter-drawer__field--sm {
+          grid-column: auto;
+        }
+
+        .top-filter-drawer--open .top-filter-drawer__tab {
+          top: 250px;
+        }
+      }
+
+      @media (min-width: 761px) and (max-width: 1180px) {
+        .top-filter-drawer__fields {
+          grid-template-columns: repeat(3, minmax(150px, 1fr));
+        }
+      }
+
+      @media (max-width: 460px) {
+        .top-filter-drawer__tab {
+          min-width: 104px;
+          padding: 0 12px;
+        }
+      }
+
+      @media (max-width: 360px) {
+        .top-filter-drawer__tab {
+          min-width: 98px;
+          gap: 5px;
+          padding: 0 10px;
+        }
+
+        .top-filter-drawer__badge {
+          width: 23px;
+          height: 23px;
+        }
+      }
+
+      @media (max-height: 420px) {
+        .top-filter-drawer--open .top-filter-drawer__panel {
+          height: min(210px, 100dvh);
+        }
+
+        .top-filter-drawer__body {
+          height: calc(min(210px, 100dvh) - 40px);
+        }
+
+        .top-filter-drawer--open .top-filter-drawer__tab {
+          top: min(210px, 100dvh);
+        }
+      }
+
+      @media (max-width: 760px) and (max-height: 420px) {
+        .top-filter-drawer--open .top-filter-drawer__panel {
+          height: min(250px, 100dvh);
+        }
+
+        .top-filter-drawer__body {
+          height: calc(min(250px, 100dvh) - 40px);
+        }
+
+        .top-filter-drawer--open .top-filter-drawer__tab {
+          top: min(250px, 100dvh);
+        }
+      }
+    `,
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class ShellTopFilterDrawerComponent {
+  readonly drawer = inject(ShellTopFilterDrawerService);
+  readonly openChange = output<boolean>();
+  readonly applied = output<ShellTopFilterValues>();
+  readonly cleared = output<ShellTopFilterValues>();
+  readonly open = signal(false);
+
+  toggleDrawer(): void {
+    this.setOpen(!this.open());
+  }
+
+  setFilter(fieldId: string, value: string): void {
+    this.drawer.setFilter(fieldId, value);
+  }
+
+  applyFilters(): void {
+    this.applied.emit(this.drawer.applyFilters());
+  }
+
+  clearFilters(): void {
+    const nextValues = this.drawer.clearFilters();
+    this.applied.emit(nextValues);
+    this.cleared.emit(nextValues);
+  }
+
+  inputType(field: ShellTopFilterField): string {
+    return field.type === 'date' ? 'date' : field.type === 'search' ? 'search' : 'text';
+  }
+
+  private setOpen(open: boolean): void {
+    this.open.set(open);
+    this.openChange.emit(open);
+  }
+}

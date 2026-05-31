@@ -246,6 +246,14 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
         routePath: 'property/rate-inventory/room-inventory-calendar',
         availability: 'available',
       },
+      {
+        id: 'holiday-season-calendar',
+        label: 'Holiday / Season Calendar',
+        sequence: 21,
+        purpose: 'Holiday, event, and hotel demand calendars',
+        routePath: 'property/rate-inventory/holiday-season-calendar',
+        availability: 'available',
+      },
     ],
   },
   {
@@ -257,7 +265,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
       {
         id: 'customer-types',
         label: 'Customer Types',
-        sequence: 21,
+        sequence: 22,
         purpose: 'Individual, Corporate, OTA, Walk-in',
         routePath: 'property/guest-customer/customer-types',
         availability: 'available',
@@ -265,7 +273,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
       {
         id: 'guest-types',
         label: 'Guest Types',
-        sequence: 22,
+        sequence: 23,
         purpose: 'Primary Adult, Adult, Child, Infant',
         routePath: 'property/guest-customer/guest-types',
         availability: 'available',
@@ -273,7 +281,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
       {
         id: 'guest-categories',
         label: 'Guest Categories',
-        sequence: 23,
+        sequence: 24,
         purpose: 'Regular, VIP, Corporate, Repeat Guest',
         routePath: 'property/guest-customer/guest-categories',
         availability: 'available',
@@ -281,7 +289,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
       {
         id: 'document-types',
         label: 'Document Types',
-        sequence: 24,
+        sequence: 25,
         purpose: 'Aadhaar, Passport, Driving License',
         routePath: 'property/guest-customer/document-types',
         availability: 'available',
@@ -289,7 +297,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
       {
         id: 'corporate-customers',
         label: 'Corporate Customers',
-        sequence: 25,
+        sequence: 26,
         purpose: 'Company customers and credit billing',
         routePath: 'property/guest-customer/corporate-customers',
         availability: 'available',
@@ -305,7 +313,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
       {
         id: 'booking-sources',
         label: 'Booking Sources',
-        sequence: 26,
+        sequence: 27,
         purpose: 'Website, Front Desk, OTA, Phone, Agent',
         routePath: 'property/source-channels/booking-sources',
         availability: 'available',
@@ -313,7 +321,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
       {
         id: 'travel-agents-ota',
         label: 'Travel Agents / OTA',
-        sequence: 27,
+        sequence: 28,
         purpose: 'Booking.com, Agoda, local agents',
         routePath: 'property/source-channels/travel-agents-ota',
         availability: 'available',
@@ -329,7 +337,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
       {
         id: 'payment-methods',
         label: 'Payment Methods',
-        sequence: 28,
+        sequence: 29,
         purpose: 'Cash, Card, UPI, Bank Transfer',
         routePath: 'property/billing-promotions/payment-methods',
         availability: 'available',
@@ -337,7 +345,7 @@ const MASTER_SETUP_GROUPS: readonly MenuGroupDefinition[] = [
       {
         id: 'promo-codes-discounts',
         label: 'Promo Codes / Discounts',
-        sequence: 29,
+        sequence: 30,
         purpose: 'Offers, coupon codes, discounts',
         routePath: 'property/billing-promotions/promo-codes-discounts',
         availability: 'available',
@@ -361,6 +369,15 @@ const SETTINGS_ITEMS: readonly MasterItemDefinition[] = [
     sequence: 2,
     purpose: 'Production health, background jobs, audit logs, and support operations',
     routePath: 'system-administration',
+    permissions: ['admin.manage'] as const,
+    availability: 'available',
+  },
+  {
+    id: 'missing-translations',
+    label: 'Missing Translations',
+    sequence: 3,
+    purpose: 'Missing localization keys and cache invalidation',
+    routePath: 'localization/missing-translations',
     permissions: ['admin.manage'] as const,
     availability: 'available',
   },

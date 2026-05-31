@@ -1,4 +1,5 @@
 using AtithiSuite.Application.DTOs.Communication;
+using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -202,7 +203,7 @@ public sealed class CommunicationService : ICommunicationService
 
     public async Task<NotificationTemplatePreviewResponse> PreviewNotificationTemplateAsync(Guid id, NotificationTemplatePreviewRequest request, CancellationToken cancellationToken = default)
     {
-        var template = await GetNotificationTemplateRecordAsync(id, cancellationToken);
+        var template = await GetLocalizedNotificationTemplateRecordAsync(id, request.LanguageCode, cancellationToken);
         return template is null
             ? throw new NotificationNotFoundException("Notification template was not found.")
             : _renderer.RenderPreview(template, request.Variables);
@@ -210,7 +211,7 @@ public sealed class CommunicationService : ICommunicationService
 
     public async Task<NotificationOperationResponse> TestSendNotificationTemplateAsync(Guid id, NotificationTemplateTestSendRequest request, Guid actorId, CancellationToken cancellationToken = default)
     {
-        var template = await GetNotificationTemplateRecordAsync(id, cancellationToken)
+        var template = await GetLocalizedNotificationTemplateRecordAsync(id, request.LanguageCode, cancellationToken)
             ?? throw new NotificationNotFoundException("Notification template was not found.");
 
         ValidateRequired(request.RecipientAddress, "Recipient address is required.", "recipientAddress");
@@ -231,6 +232,7 @@ public sealed class CommunicationService : ICommunicationService
             Subject = rendered.Subject,
             Body = rendered.Body,
             TemplateId = template.Id,
+            LanguageCode = rendered.LanguageCode,
             RelatedEntityType = "NotificationTemplate",
             RelatedEntityId = template.Id,
             Priority = "Normal",
@@ -255,6 +257,29 @@ public sealed class CommunicationService : ICommunicationService
     {
         if (id == Guid.Empty) return null;
         return await _notificationRepository.GetTemplateAsync(id, cancellationToken);
+    }
+
+    private async Task<NotificationTemplateRecord?> GetLocalizedNotificationTemplateRecordAsync(Guid id, string? languageCode, CancellationToken cancellationToken)
+    {
+        var template = await GetNotificationTemplateRecordAsync(id, cancellationToken);
+        if (template is null)
+        {
+            return null;
+        }
+
+        var requestedLanguage = LocalizationService.NormalizeLanguageCode(languageCode ?? template.LanguageCode);
+        if (template.LanguageCode?.Equals(requestedLanguage, StringComparison.OrdinalIgnoreCase) == true)
+        {
+            return template;
+        }
+
+        return await _notificationRepository.FindTemplateAsync(new NotificationTemplateLookupCommand
+        {
+            HotelId = template.HotelId,
+            TemplateCode = template.TemplateCode,
+            Channel = template.Channel,
+            LanguageCode = requestedLanguage
+        }, cancellationToken) ?? template;
     }
 
     private async Task ValidateNotificationTemplateAsync(UpsertNotificationTemplateRequest request, CancellationToken cancellationToken)

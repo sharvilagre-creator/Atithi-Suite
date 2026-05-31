@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { BookingDraftService } from '../../core/services/booking-draft.service';
+import { CustomerBookingApiService } from '../../core/services/customer-booking-api.service';
 import { LuxuryHotelService } from '../../core/services/luxury-hotel.service';
 import type { Room } from '../../core/models/customer-hotel.model';
 import { RoomDetailsComponent } from './room-details.component';
@@ -36,6 +37,26 @@ describe('RoomDetailsComponent', () => {
             calculatePrice: vi.fn(() => ({ baseAmount: 29400, taxAmount: 5292, serviceFee: 900, totalAmount: 35592 })),
           },
         },
+        {
+          provide: CustomerBookingApiService,
+          useValue: {
+            getHotelReviews: vi.fn(() => of({
+              averageRating: 4.8,
+              totalReviews: 1,
+              recentReviews: [
+                {
+                  reviewId: 'review-1',
+                  hotelId: 'hotel-1',
+                  reviewerName: 'Asha',
+                  rating: 5,
+                  title: 'Loved the room',
+                  comment: 'Approved public review',
+                  submittedOnUtc: '2026-05-30T10:00:00Z',
+                },
+              ],
+            })),
+          },
+        },
         { provide: BookingDraftService, useValue: draftService },
       ],
     }).compileComponents();
@@ -51,7 +72,21 @@ describe('RoomDetailsComponent', () => {
     expect(text).toContain('Deluxe Room');
     expect(text).toContain('Availability calendar');
     expect(text).toContain('Policies');
+    expect(text).toContain('Guest reviews');
+    expect(text).toContain('Loved the room');
     expect(text).toContain('Price summary');
+    expect(text).toContain('2026-06-01 to 2026-06-04');
+  });
+
+  it('renders loading and not-found detail states', () => {
+    fixture.componentInstance.loading.set(true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('.animate-pulse').length).toBeGreaterThan(0);
+
+    fixture.componentInstance.room.set(null);
+    fixture.componentInstance.loading.set(false);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Room not found');
   });
 
   it('changes selected gallery image and stores draft when booking', () => {
@@ -61,6 +96,10 @@ describe('RoomDetailsComponent', () => {
     expect(fixture.componentInstance.selectedImage()).toBe('second.jpg');
     expect(draftService.set).toHaveBeenCalled();
     expect(router.navigate).toHaveBeenCalledWith(['/bookings/new']);
+  });
+
+  it('keeps room details present across desktop, tablet, and mobile widths', () => {
+    verifyResponsiveSurface(fixture, ['Deluxe Room', 'Guest reviews', 'Price summary']);
   });
 });
 
@@ -86,4 +125,20 @@ function roomMock(): Room {
     policies: ['Policy'],
     gallery: ['room.jpg', 'second.jpg'],
   };
+}
+
+function verifyResponsiveSurface(fixture: ComponentFixture<RoomDetailsComponent>, snippets: string[]) {
+  for (const width of [1280, 768, 390]) {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+    window.dispatchEvent(new Event('resize'));
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    for (const snippet of snippets) {
+      expect(host.textContent).toContain(snippet);
+    }
+
+    expect(host.querySelector('button, a')).toBeTruthy();
+    expect(host.querySelector('[class*="grid"], [class*="flex"], [class*="max-w"]')).toBeTruthy();
+  }
 }

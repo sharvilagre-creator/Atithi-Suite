@@ -38,6 +38,7 @@ public sealed class SecurityUserDto
     public string? Roles { get; set; }
     public string? PrimaryHotel { get; set; }
     public string? Department { get; set; }
+    public int HighestRoleRank { get; set; }
 }
 
 public sealed class SecurityUserDetailDto
@@ -68,6 +69,7 @@ public sealed class SecurityRoleDto
     public string? Description { get; set; }
     public bool IsSystemRole { get; set; }
     public string Status { get; set; } = "Active";
+    public int SecurityRank { get; set; }
     public int UserCount { get; set; }
     public int PermissionCount { get; set; }
 }
@@ -79,6 +81,7 @@ public sealed class SecurityRoleSaveRequest
     public string? Description { get; set; }
     public bool IsSystemRole { get; set; }
     public string Status { get; set; } = "Active";
+    public int? SecurityRank { get; set; }
 }
 
 public sealed class PermissionDto

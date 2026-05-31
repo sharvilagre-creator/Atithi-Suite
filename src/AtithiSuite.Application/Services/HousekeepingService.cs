@@ -54,11 +54,13 @@ public sealed class HousekeepingService : IHousekeepingService
 
     private readonly IHousekeepingRepository _repository;
     private readonly ILogger<HousekeepingService> _logger;
+    private readonly IReportLabelLocalizationService _labels;
 
-    public HousekeepingService(IHousekeepingRepository repository, ILogger<HousekeepingService> logger)
+    public HousekeepingService(IHousekeepingRepository repository, ILogger<HousekeepingService> logger, IReportLabelLocalizationService? labels = null)
     {
         _repository = repository;
         _logger = logger;
+        _labels = labels ?? new ReportLabelLocalizationService();
     }
 
     public async Task<HousekeepingDashboardResponse> GetDashboardAsync(Guid hotelId, HousekeepingDashboardQuery query, Guid actorId, CancellationToken cancellationToken = default)
@@ -203,7 +205,7 @@ public sealed class HousekeepingService : IHousekeepingService
             ActorUserId = actorId
         }, cancellationToken);
 
-        return CreatedOrNotFound(result, "Housekeeping task created.");
+        return CreatedOrNotFound(result, _labels.Message("housekeeping.taskCreated", "Housekeeping task created."));
     }
 
     public async Task<HousekeepingApiResponse<HousekeepingTaskDto>> AssignTaskAsync(Guid taskId, AssignHousekeepingTaskRequest request, Guid actorId, CancellationToken cancellationToken = default)
@@ -223,17 +225,17 @@ public sealed class HousekeepingService : IHousekeepingService
             Remarks = NormalizeOptional(request.Remarks)
         }, cancellationToken);
 
-        return CreatedOrNotFound(result, "Housekeeping task assigned.");
+        return CreatedOrNotFound(result, _labels.Message("housekeeping.assigned", "Housekeeping task assigned."));
     }
 
     public Task<HousekeepingApiResponse<HousekeepingTaskDto>> StartTaskAsync(Guid taskId, HousekeepingTaskActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
-        RunTaskActionAsync(taskId, request, actorId, "Housekeeping task started.", _repository.StartTaskAsync, cancellationToken);
+        RunTaskActionAsync(taskId, request, actorId, _labels.Message("housekeeping.started", "Housekeeping task started."), _repository.StartTaskAsync, cancellationToken);
 
     public Task<HousekeepingApiResponse<HousekeepingTaskDto>> CompleteTaskAsync(Guid taskId, HousekeepingTaskActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
-        RunTaskActionAsync(taskId, request, actorId, "Housekeeping task completed.", _repository.CompleteTaskAsync, cancellationToken);
+        RunTaskActionAsync(taskId, request, actorId, _labels.Message("housekeeping.completed", "Housekeeping task completed."), _repository.CompleteTaskAsync, cancellationToken);
 
     public Task<HousekeepingApiResponse<HousekeepingTaskDto>> InspectTaskAsync(Guid taskId, HousekeepingTaskActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
-        RunTaskActionAsync(taskId, request, actorId, "Housekeeping task inspected.", _repository.InspectTaskAsync, cancellationToken);
+        RunTaskActionAsync(taskId, request, actorId, _labels.Message("housekeeping.inspected", "Housekeeping task inspected."), _repository.InspectTaskAsync, cancellationToken);
 
     public async Task<HousekeepingApiResponse<HousekeepingTaskDto>> FailInspectionAsync(Guid taskId, FailInspectionRequest request, Guid actorId, CancellationToken cancellationToken = default)
     {
@@ -256,11 +258,11 @@ public sealed class HousekeepingService : IHousekeepingService
             Remarks = NormalizeOptional(request.Remarks)
         }, cancellationToken);
 
-        return CreatedOrNotFound(result, "Housekeeping inspection failed.");
+        return CreatedOrNotFound(result, _labels.Message("housekeeping.failed", "Housekeeping inspection failed."));
     }
 
     public Task<HousekeepingApiResponse<HousekeepingTaskDto>> CancelTaskAsync(Guid taskId, HousekeepingTaskActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
-        RunTaskActionAsync(taskId, request, actorId, "Housekeeping task cancelled.", _repository.CancelTaskAsync, cancellationToken);
+        RunTaskActionAsync(taskId, request, actorId, _labels.Message("housekeeping.cancelled", "Housekeeping task cancelled."), _repository.CancelTaskAsync, cancellationToken);
 
     private async Task<HousekeepingApiResponse<HousekeepingTaskDto>> RunTaskActionAsync(
         Guid taskId,

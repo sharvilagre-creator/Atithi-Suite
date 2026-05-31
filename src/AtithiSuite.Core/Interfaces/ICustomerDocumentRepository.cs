@@ -2,11 +2,32 @@ namespace AtithiSuite.Core.Interfaces;
 
 public interface ICustomerDocumentRepository
 {
+    Task<CustomerDocumentBookingRecord?> GetDocumentBookingAsync(Guid bookingId, CustomerIdentityScopeRecord scope, CancellationToken cancellationToken = default) =>
+        Task.FromResult<CustomerDocumentBookingRecord?>(null);
     Task<CustomerVoucherRecord?> GetVoucherAsync(Guid bookingId, CustomerIdentityScopeRecord scope, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<CustomerDocumentRecord>> GetDocumentsAsync(Guid bookingId, CustomerIdentityScopeRecord scope, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<CustomerDocumentRecord>>(Array.Empty<CustomerDocumentRecord>());
     Task<IReadOnlyList<CustomerInvoiceRecord>> GetInvoicesAsync(Guid bookingId, CustomerIdentityScopeRecord scope, CancellationToken cancellationToken = default);
+    Task<CustomerInvoiceRecord?> GetLatestInvoiceForBookingAsync(Guid bookingId, CustomerIdentityScopeRecord scope, CancellationToken cancellationToken = default) =>
+        Task.FromResult<CustomerInvoiceRecord?>(null);
     Task<CustomerInvoiceRecord?> GetInvoiceAsync(Guid invoiceId, CustomerIdentityScopeRecord scope, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<CustomerReceiptRecord>> GetReceiptsAsync(Guid bookingId, CustomerIdentityScopeRecord scope, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<CustomerReceiptRecord>>(Array.Empty<CustomerReceiptRecord>());
     Task<CustomerReceiptRecord?> GetReceiptAsync(Guid paymentId, CustomerIdentityScopeRecord scope, CancellationToken cancellationToken = default);
     Task<CustomerGuestDocumentRecord> AddIdProofAsync(CustomerGuestDocumentCommand command, CustomerIdentityScopeRecord scope, CancellationToken cancellationToken = default);
+    Task<bool> DeleteDocumentAsync(Guid bookingId, Guid documentId, CustomerIdentityScopeRecord scope, Guid actorUserId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(false);
+}
+
+public sealed class CustomerDocumentBookingRecord
+{
+    public Guid BookingId { get; set; }
+    public Guid HotelId { get; set; }
+    public Guid? CustomerId { get; set; }
+    public Guid? PrimaryGuestId { get; set; }
+    public string BookingStatus { get; set; } = string.Empty;
+    public DateOnly CheckInDate { get; set; }
+    public DateOnly CheckoutDate { get; set; }
 }
 
 public sealed class CustomerVoucherRecord
@@ -15,6 +36,17 @@ public sealed class CustomerVoucherRecord
     public string BookingNumber { get; set; } = string.Empty;
     public string DisplayName { get; set; } = "Booking voucher";
     public string Status { get; set; } = "Available";
+}
+
+public sealed class CustomerDocumentRecord
+{
+    public Guid DocumentId { get; set; }
+    public Guid BookingId { get; set; }
+    public string DocumentType { get; set; } = "IdProof";
+    public string DisplayName { get; set; } = string.Empty;
+    public string Status { get; set; } = "PendingVerification";
+    public DateTime? UploadedOnUtc { get; set; }
+    public string? DownloadUrl { get; set; }
 }
 
 public sealed class CustomerInvoiceRecord

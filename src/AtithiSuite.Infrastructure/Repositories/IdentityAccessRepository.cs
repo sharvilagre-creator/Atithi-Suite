@@ -138,6 +138,30 @@ public sealed class IdentityAccessRepository : IIdentityAccessRepository
             cancellationToken));
     }
 
+    public async Task<StaffMfaChallengeCreateRecord> CreateStaffMfaChallengeAsync(StaffMfaChallengeCreateCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = _connectionFactory.CreateConnection();
+        return await connection.QuerySingleAsync<StaffMfaChallengeCreateRecord>(Command("dbo.sp_IdentityAccess_StaffMfaChallenge_Create", command, cancellationToken));
+    }
+
+    public async Task<StaffMfaChallengeRecord?> GetStaffMfaChallengeAsync(Guid mfaChallengeId, CancellationToken cancellationToken = default)
+    {
+        using var connection = _connectionFactory.CreateConnection();
+        return await connection.QuerySingleOrDefaultAsync<StaffMfaChallengeRecord>(Command(
+            "dbo.sp_IdentityAccess_StaffMfaChallenge_Get",
+            new { MfaChallengeId = mfaChallengeId },
+            cancellationToken));
+    }
+
+    public async Task MarkStaffMfaAttemptAsync(Guid mfaChallengeId, bool isVerified, CancellationToken cancellationToken = default)
+    {
+        using var connection = _connectionFactory.CreateConnection();
+        await connection.ExecuteAsync(Command(
+            "dbo.sp_IdentityAccess_StaffMfaChallenge_MarkAttempt",
+            new { MfaChallengeId = mfaChallengeId, IsVerified = isVerified },
+            cancellationToken));
+    }
+
     public async Task<Guid> CreateSessionAsync(UserSessionCreateCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _connectionFactory.CreateConnection();
@@ -263,10 +287,10 @@ public sealed class IdentityAccessRepository : IIdentityAccessRepository
             cancellationToken));
     }
 
-    public async Task<IReadOnlyList<SecurityRoleRecord>> ListRolesAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<SecurityRoleRecord>> ListRolesAsync(Guid? actorUserId = null, CancellationToken cancellationToken = default)
     {
         using var connection = _connectionFactory.CreateConnection();
-        var rows = await connection.QueryAsync<SecurityRoleRecord>(Command("dbo.sp_IdentityAccess_Role_List", cancellationToken: cancellationToken));
+        var rows = await connection.QueryAsync<SecurityRoleRecord>(Command("dbo.sp_IdentityAccess_Role_List", new { ActorUserId = actorUserId }, cancellationToken));
         return rows.AsList();
     }
 

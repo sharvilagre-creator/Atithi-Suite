@@ -441,6 +441,10 @@ interface IdentityTabGroupItem {
                     <textarea class="amenity-input" [(ngModel)]="roleDraft.description"></textarea>
                   </label>
                   <label class="amenity-field">
+                    <span>{{ t('identity.field.securityRank', 'Security Rank') }}</span>
+                    <input class="amenity-input" type="number" min="0" [(ngModel)]="roleDraft.securityRank" />
+                  </label>
+                  <label class="amenity-field">
                     <span>{{ t('identity.field.statusRequired', 'Status *') }}</span>
                     <select class="amenity-select" [(ngModel)]="roleDraft.status">
                       <option value="Active">{{ statusLabel('Active') }}</option>
@@ -483,6 +487,7 @@ interface IdentityTabGroupItem {
                           <th [attr.aria-sort]="sortAria(roleSort(), 'roleName')"><button type="button" class="amenity-sort-button identity-sort-button" [class.asc]="isSortedAsc(roleSort(), 'roleName')" [class.desc]="isSortedDesc(roleSort(), 'roleName')" (click)="setRoleSort('roleName')">{{ t('identity.column.roleName', 'Role Name') }}</button></th>
                           <th>{{ t('common.description', 'Description') }}</th>
                           <th>{{ t('identity.column.systemRole', 'System Role') }}</th>
+                          <th>{{ t('identity.column.securityRank', 'Rank') }}</th>
                           <th [attr.aria-sort]="sortAria(roleSort(), 'status')"><button type="button" class="amenity-sort-button identity-sort-button" [class.asc]="isSortedAsc(roleSort(), 'status')" [class.desc]="isSortedDesc(roleSort(), 'status')" (click)="setRoleSort('status')">{{ t('common.status', 'Status') }}</button></th>
                           <th [attr.aria-sort]="sortAria(roleSort(), 'userCount')"><button type="button" class="amenity-sort-button identity-sort-button" [class.asc]="isSortedAsc(roleSort(), 'userCount')" [class.desc]="isSortedDesc(roleSort(), 'userCount')" (click)="setRoleSort('userCount')">{{ t('identity.metric.users', 'Users') }}</button></th>
                           <th [attr.aria-sort]="sortAria(roleSort(), 'permissionCount')"><button type="button" class="amenity-sort-button identity-sort-button" [class.asc]="isSortedAsc(roleSort(), 'permissionCount')" [class.desc]="isSortedDesc(roleSort(), 'permissionCount')" (click)="setRoleSort('permissionCount')">{{ t('identity.metric.permissions', 'Permissions') }}</button></th>
@@ -496,6 +501,7 @@ interface IdentityTabGroupItem {
                             <td><strong>{{ role.roleName }}</strong></td>
                             <td>{{ role.description || '-' }}</td>
                             <td>{{ yesNo(role.isSystemRole) }}</td>
+                            <td>{{ role.securityRank }}</td>
                             <td>{{ statusLabel(role.status) }}</td>
                             <td>{{ role.userCount }}</td>
                             <td>{{ role.permissionCount }}</td>
@@ -2255,6 +2261,7 @@ export class IdentityAccessPageComponent implements OnInit {
       roleName: role.roleName,
       description: role.description,
       isSystemRole: role.isSystemRole,
+      securityRank: role.securityRank,
       status: role.status,
     };
   }
@@ -2671,6 +2678,7 @@ export class IdentityAccessPageComponent implements OnInit {
       roleName: '',
       description: '',
       isSystemRole: false,
+      securityRank: 0,
       status: 'Active',
     };
   }
@@ -3370,7 +3378,76 @@ export class IdentityAccessPageComponent implements OnInit {
     const apiError = typeof err === 'object' && err !== null && 'error' in err
       ? (err as { error?: { error?: string; message?: string } }).error
       : null;
-    return apiError?.error ?? apiError?.message ?? fallback;
+    const message = this.apiErrorMessage(apiError);
+    const payloadText = this.apiErrorText(apiError);
+
+    if (this.isDuplicateUserNameError(payloadText)) {
+      return this.t('identity.error.duplicateUserName', 'A user with this username already exists. Use another username or edit the existing user.');
+    }
+
+    if (this.isDuplicateUserEmailError(payloadText)) {
+      return this.t('identity.error.duplicateUserEmail', 'A user with this email address already exists. Use another email or edit the existing user.');
+    }
+
+    if (this.isDuplicateUserError(payloadText)) {
+      return this.t('identity.error.duplicateUser', 'A user with this email or username already exists.');
+    }
+
+    return message ?? fallback;
+  }
+
+  private apiErrorMessage(apiError: unknown) {
+    if (typeof apiError === 'string') return apiError;
+    if (typeof apiError !== 'object' || apiError === null) return null;
+
+    const payload = apiError as { error?: unknown; message?: unknown };
+    return typeof payload.error === 'string'
+      ? payload.error
+      : typeof payload.message === 'string'
+        ? payload.message
+        : null;
+  }
+
+  private apiErrorText(apiError: unknown) {
+    if (apiError === null || apiError === undefined) return '';
+    if (typeof apiError === 'string') return apiError;
+    if (typeof apiError !== 'object') return String(apiError);
+
+    const payload = apiError as { error?: unknown; message?: unknown; messageCode?: unknown; errors?: unknown };
+    const values = [payload.error, payload.message, payload.messageCode]
+      .filter((value): value is string => typeof value === 'string');
+
+    if (Array.isArray(payload.errors)) {
+      for (const item of payload.errors) {
+        if (typeof item === 'object' && item !== null) {
+          const detail = item as { code?: unknown; field?: unknown; message?: unknown };
+          values.push(...[detail.code, detail.field, detail.message].filter((value): value is string => typeof value === 'string'));
+        }
+      }
+    } else if (typeof payload.errors === 'object' && payload.errors !== null) {
+      for (const [field, messages] of Object.entries(payload.errors as Record<string, unknown>)) {
+        values.push(field);
+        if (Array.isArray(messages)) {
+          values.push(...messages.filter((value): value is string => typeof value === 'string'));
+        }
+      }
+    }
+
+    return values.join(' ');
+  }
+
+  private isDuplicateUserEmailError(text: string) {
+    return /uq_users_email|ux_users_normalizedemail|normalizedemail/i.test(text) ||
+      (/duplicate|already exists|duplicate_record/i.test(text) && /email/i.test(text));
+  }
+
+  private isDuplicateUserNameError(text: string) {
+    return /ux_users_normalizedusername|normalizedusername/i.test(text) ||
+      (/duplicate|already exists|duplicate_record/i.test(text) && /user\s*name|username/i.test(text));
+  }
+
+  private isDuplicateUserError(text: string) {
+    return /duplicate_record|cannot insert duplicate key|duplicate key|unique key constraint/i.test(text);
   }
 }
 

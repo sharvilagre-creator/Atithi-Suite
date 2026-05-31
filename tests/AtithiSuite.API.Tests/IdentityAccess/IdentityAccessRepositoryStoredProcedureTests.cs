@@ -32,6 +32,8 @@ public sealed class IdentityAccessRepositoryStoredProcedureTests
         {
             Assert.Contains(procedureName, source, StringComparison.OrdinalIgnoreCase);
         }
+
+        Assert.Contains("new { ActorUserId = actorUserId }", source, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string RepositoryPath() =>

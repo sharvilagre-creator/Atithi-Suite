@@ -412,7 +412,8 @@ export class LuxuryHotelService {
     guest: Guest,
     paymentMethod: string,
     selectedAddOns: BookingAddOn[],
-    promoCode: string
+    promoCode: string,
+    termsAccepted = false
   ) {
     if (draft.ratePlanId) {
       const paymentOption: CustomerBookingCreateRequest['paymentOption'] = paymentMethod === 'Pay at hotel' ? 'PayAtHotel' : 'PayNow';
@@ -432,8 +433,8 @@ export class LuxuryHotelService {
         promoCode: promoCode || draft.promoCode || null,
         paymentOption,
         gatewayProviderCode: paymentOption === 'PayNow' ? 'RAZORPAY' : null,
-        idempotencyKey: paymentOption === 'PayNow' ? idempotencyKey() : null,
-        termsAccepted: paymentOption === 'PayNow',
+        idempotencyKey: idempotencyKey(),
+        termsAccepted,
         guest: {
           firstName: guest.firstName,
           lastName: guest.lastName,
@@ -628,9 +629,13 @@ function mapApiRoom(detail: PublicHotelDetail, roomType: PublicRoomType): Room {
     hotelName: detail.hotelName,
     hotelLocation: cityState || detail.city || hotel.location,
     hotelImageUrl: detail.imageUrls[0] ?? hotel.heroImageUrl,
-    slug: roomType.roomTypeId,
+    slug: roomType.slug?.trim() || roomType.roomTypeId,
     name: roomType.roomTypeName,
     description: roomType.description ?? `${roomType.roomTypeName} at ${detail.hotelName}`,
+    languageCode: roomType.languageCode ?? detail.languageCode ?? 'en-IN',
+    translationFallbackUsed: Boolean(roomType.translationFallbackUsed ?? detail.translationFallbackUsed),
+    seoTitle: roomType.seoTitle ?? roomType.roomTypeName,
+    seoDescription: roomType.seoDescription ?? roomType.description ?? detail.seoDescription,
     maxGuests: roomType.maxOccupancy || roomType.maxAdults || 2,
     basePricePerNight: roomType.baseRate,
     imageUrls,
@@ -705,7 +710,7 @@ function mapAvailabilityRoom(detail: PublicHotelDetail, option: CustomerAvailabi
     hotelId: option.hotelId,
     hotelName: detail.hotelName,
     roomTypeId: option.roomTypeId,
-    slug: option.roomTypeId,
+    slug: sourceRoom?.slug?.trim() || option.roomTypeId,
     name: option.roomTypeName || baseRoom.name,
     ratePlanId: option.ratePlanId,
     ratePlanName: option.ratePlanName,

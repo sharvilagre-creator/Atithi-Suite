@@ -31,13 +31,16 @@ import type {
   BookingPlannerSummary,
   BookingPlannerView,
 } from '../../core/models/booking-planner.model';
+import type { PlannerOverlay } from '../../core/models/demand-calendar.model';
 import type { WalkInAssignableRoom } from '../../core/models/walk-in-booking.model';
 import type { RateInventoryLookup } from '../../core/models/rate-inventory.model';
 import type { FloorMaster } from '../../core/models/room-setup.model';
 import type { BookingSource } from '../../core/models/source-channel.model';
+import { AuthService } from '../../core/auth/auth.service';
 import { AvailabilitySearchService } from '../../core/services/availability-search.service';
 import { BookingPaymentService } from '../../core/services/booking-payment.service';
 import { BookingPlannerService } from '../../core/services/booking-planner.service';
+import { DemandCalendarService } from '../../core/services/demand-calendar.service';
 import { HousekeepingMaintenanceService } from '../../core/services/housekeeping-maintenance.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { RoomApiService } from '../../core/services/room-api.service';
@@ -77,6 +80,22 @@ interface LegendItem {
   label: string;
   className: string;
 }
+
+interface OverlayToggle {
+  key: keyof PlannerOverlaySettings;
+  label: string;
+}
+
+interface PlannerOverlaySettings {
+  includeHolidays: boolean;
+  includeSeasons: boolean;
+  includeEvents: boolean;
+  includeWeekends: boolean;
+  includeLongWeekends: boolean;
+  includeRateRules: boolean;
+}
+
+const PLANNER_OVERLAY_VIEW_PERMISSION = 'planner.overlay.view';
 
 interface RackBookingBar {
   booking: BookingPlannerBooking;
@@ -347,6 +366,22 @@ interface RackMergeDialog {
               <span>{{ fullView ? t('frontOffice.bookingPlanner.exitFullView', 'Exit Full View') : t('frontOffice.bookingPlanner.fullView', 'Full View') }}</span>
             </button>
           </div>
+
+          @if (canViewPlannerOverlays()) {
+            <div class="overlay-toggle-bar" [attr.aria-label]="t('frontOffice.bookingPlanner.overlays', 'Planner overlays')">
+              @for (toggle of overlayToggles; track toggle.key) {
+                <label class="overlay-toggle">
+                  <input
+                    type="checkbox"
+                    [name]="toggle.key"
+                    [checked]="overlaySettings[toggle.key]"
+                    (change)="setOverlaySetting(toggle.key, $any($event.target).checked)"
+                  />
+                  <span>{{ toggle.label }}</span>
+                </label>
+              }
+            </div>
+          }
         </div>
         <div class="header-actions">
           <div class="planner-range-pill">
@@ -394,6 +429,9 @@ interface RackMergeDialog {
 
       @if (errorMessage) {
         <section class="planner-alert error">{{ errorMessage }}</section>
+      }
+      @if (plannerOverlayError) {
+        <section class="planner-alert warning">{{ plannerOverlayError }}</section>
       }
 
       <section class="summary-strip">
@@ -657,6 +695,17 @@ interface RackMergeDialog {
                   </span>
                 }
               </div>
+              @if (canViewPlannerOverlays()) {
+                <div class="legend-group legend-demand-overlay">
+                  <span class="legend-group-label">{{ t('frontOffice.bookingPlanner.demandLegend', 'Demand') }}</span>
+                  @for (item of demandOverlayLegendItems; track item.label) {
+                    <span class="legend-item demand-legend-item">
+                      <i [ngClass]="item.className"></i>
+                      {{ item.label }}
+                    </span>
+                  }
+                </div>
+              }
             </div>
             <div class="rack-title-tools">
               <div class="rack-counts">
@@ -773,13 +822,23 @@ interface RackMergeDialog {
                     (contextmenu)="openDateContext($event, date)"
                     [class.today]="isToday(date)"
                     [class.weekend]="isWeekend(date)"
+                    [class.has-overlay]="primaryOverlayForDate(date)"
                     [class.hover-date]="hoveredRackDate === date"
+                    [style.--overlay-color]="primaryOverlayColor(date)"
                     [attr.data-date]="date"
+                    [attr.title]="dateOverlayTitle(date)"
                   >
                     <strong>{{ weekday(date) }}</strong>
                     <span>{{ dayMonth(date) }}</span>
                     @if (isToday(date)) {
                       <em>Today</em>
+                    }
+                    @if (dateOverlayBadges(date).length) {
+                      <span class="overlay-badges">
+                        @for (overlay of dateOverlayBadges(date); track overlay.overlayId ?? overlay.overlayType + overlay.title + overlay.date + overlay.fromDate) {
+                          <b [ngClass]="overlayBadgeClass(overlay)">{{ overlayBadgeText(overlay) }}</b>
+                        }
+                      </span>
                     }
                   </button>
                 }
@@ -852,12 +911,14 @@ interface RackMergeDialog {
                         class="rack-day-cell"
                         [class.today]="isToday(date)"
                         [class.weekend]="isWeekend(date)"
+                        [class.has-overlay]="primaryOverlayForDate(date)"
                         [class.hover-date]="hoveredRackDate === date"
                         [class.hover-row]="hoveredRackRoomId === room.roomId"
                         [class.busy]="row.data.blockedDates[date]"
                         [class.occupied]="row.data.busyDates[date] && !row.data.blockedDates[date]"
                         [class.drag-target]="draggingBooking && canDropBookingOnCell(room, date)"
                         [class.drag-conflict]="draggingBooking && !canDropBookingOnCell(room, date)"
+                        [style.--overlay-cell-color]="primaryOverlayColor(date)"
                         (mouseenter)="setRackHover(room.roomId, date)"
                         (mouseleave)="clearRackHover()"
                         (focus)="setRackHover(room.roomId, date)"
@@ -867,7 +928,7 @@ interface RackMergeDialog {
                         (dragover)="allowBookingDrop($event, room, date)"
                         (drop)="dropBookingOnCell($event, room, date)"
                         [attr.aria-label]="room.roomNumber + ' ' + date + ' ' + (row.data.busyDates[date] ? t('frontOffice.bookingPlanner.occupiedOrBlocked', 'Occupied or blocked') : t('frontOffice.bookingPlanner.emptyCellHint', 'Click empty cell to create reservation'))"
-                        [attr.data-tooltip]="row.data.busyDates[date] ? null : t('frontOffice.bookingPlanner.emptyCellHint', 'Click empty cell to create reservation')"
+                        [attr.data-tooltip]="dateOverlayTitle(date) || (row.data.busyDates[date] ? null : t('frontOffice.bookingPlanner.emptyCellHint', 'Click empty cell to create reservation'))"
                       ></button>
                     }
 
@@ -1386,6 +1447,19 @@ interface RackMergeDialog {
           <div><dt>{{ t('frontOffice.common.blocked', 'Blocked Rooms') }}</dt><dd>{{ blockedRoomsForDate(selectedDateSummary.businessDate) }}</dd></div>
           <div><dt>{{ t('frontOffice.common.occupancy', 'Occupancy') }}</dt><dd>{{ selectedDateSummary.occupancyPercentage | number: '1.0-1' }}%</dd></div>
           <div class="full"><dt>{{ t('frontOffice.common.revenue', 'Revenue') }}</dt><dd>{{ money(selectedDateSummary.revenue) }}</dd></div>
+          @if (visibleOverlaysForDate(selectedDateSummary.businessDate).length) {
+            <div class="full overlay-detail-list">
+              <dt>{{ t('frontOffice.bookingPlanner.demandOverlays', 'Demand overlays') }}</dt>
+              <dd>
+                @for (overlay of visibleOverlaysForDate(selectedDateSummary.businessDate); track overlay.overlayId ?? overlay.overlayType + overlay.title + overlay.date + overlay.fromDate) {
+                  <span class="overlay-detail-chip" [ngClass]="overlayBadgeClass(overlay)">
+                    <strong>{{ overlay.title }}</strong>
+                    <small>{{ overlayDetailText(overlay) }}</small>
+                  </span>
+                }
+              </dd>
+            </div>
+          }
         </dl>
 
         <div class="drawer-actions">
@@ -2615,6 +2689,12 @@ interface RackMergeDialog {
       background: #fff1f2;
     }
 
+    .planner-alert.warning {
+      border: 1px solid #f8d99a;
+      color: #92400e;
+      background: #fff7df;
+    }
+
     .planner-workspace {
       display: grid;
       min-height: 0;
@@ -2865,6 +2945,36 @@ interface RackMergeDialog {
       font-weight: 900;
       letter-spacing: 0.04em;
       text-transform: uppercase;
+    }
+
+    .overlay-toggle-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .overlay-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-height: 30px;
+      border: 1px solid #d7e4f0;
+      border-radius: 999px;
+      padding: 0 9px;
+      color: #334155;
+      background: #ffffff;
+      font-size: 0.7rem;
+      font-weight: 850;
+      white-space: nowrap;
+    }
+
+    .overlay-toggle input {
+      width: 14px;
+      height: 14px;
+      margin: 0;
+      accent-color: #1e5b8f;
     }
 
     .rack-title-tools {
@@ -3617,6 +3727,11 @@ interface RackMergeDialog {
       background: #f7fbff;
     }
 
+    .date-header.has-overlay {
+      background: color-mix(in srgb, var(--overlay-color, #fff3cd) 42%, #ffffff 58%);
+      box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--overlay-color, #d97706) 72%, #92400e 28%);
+    }
+
     .date-header.hover-date {
       color: #0f5d95;
       background: #e9f5ff;
@@ -3638,6 +3753,76 @@ interface RackMergeDialog {
       font-style: normal;
       font-weight: 900;
       text-transform: uppercase;
+    }
+
+    .overlay-badges {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      flex-wrap: wrap;
+      min-width: 0;
+      margin-top: 1px;
+    }
+
+    .overlay-badges b,
+    .overlay-detail-chip {
+      display: inline-flex;
+      align-items: center;
+      max-width: 100%;
+      min-height: 16px;
+      border: 1px solid #d7e4f0;
+      border-radius: 999px;
+      padding: 0 5px;
+      overflow: hidden;
+      color: #334155;
+      background: #ffffff;
+      font-size: 0.49rem;
+      font-weight: 950;
+      line-height: 1.2;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .overlay-holiday,
+    .legend-item i.overlay-holiday {
+      border-color: #f8d99a;
+      color: #92400e;
+      background: #fff7df;
+    }
+
+    .overlay-season,
+    .legend-item i.overlay-season {
+      border-color: #fecaca;
+      color: #991b1b;
+      background: #fff1f2;
+    }
+
+    .overlay-event,
+    .legend-item i.overlay-event {
+      border-color: #ddd6fe;
+      color: #6d28d9;
+      background: #f5f3ff;
+    }
+
+    .overlay-long-weekend,
+    .legend-item i.overlay-long-weekend {
+      border-color: #bfdbfe;
+      color: #1d4ed8;
+      background: #eff6ff;
+    }
+
+    .overlay-weekend,
+    .legend-item i.overlay-weekend {
+      border-color: #cbd5e1;
+      color: #475569;
+      background: #f8fafc;
+    }
+
+    .overlay-rate-rule,
+    .legend-item i.overlay-rate-rule {
+      border-color: #bbf7d0;
+      color: #166534;
+      background: #f0fdf4;
     }
 
     .rack-row {
@@ -3892,6 +4077,11 @@ interface RackMergeDialog {
       background-size: 12px 12px;
     }
 
+    .rack-day-cell.has-overlay {
+      background: color-mix(in srgb, var(--overlay-cell-color, #fff3cd) 28%, #ffffff 72%);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--overlay-cell-color, #d97706) 55%, transparent 45%);
+    }
+
     .rack-day-cell.hover-date,
     .rack-day-cell:hover,
     .rack-day-cell:focus-visible {
@@ -4008,6 +4198,32 @@ interface RackMergeDialog {
       opacity: 0.8;
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+
+    .overlay-detail-list dd {
+      display: grid;
+      gap: 6px;
+    }
+
+    .overlay-detail-chip {
+      display: grid;
+      justify-items: start;
+      align-items: center;
+      min-height: 42px;
+      border-radius: 8px;
+      padding: 6px 8px;
+      white-space: normal;
+    }
+
+    .overlay-detail-chip strong {
+      font-size: 0.78rem;
+    }
+
+    .overlay-detail-chip small {
+      color: currentColor;
+      font-size: 0.65rem;
+      font-weight: 750;
+      line-height: 1.35;
     }
 
     .booking-bar > em:not(.bar-night-count),
@@ -5076,6 +5292,8 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
   private rackScroll?: ElementRef<HTMLElement>;
 
   private readonly plannerService = inject(BookingPlannerService);
+  private readonly demandCalendarService = inject(DemandCalendarService);
+  private readonly auth = inject(AuthService);
   private readonly paymentService = inject(BookingPaymentService);
   private readonly rateInventoryService = inject(RateInventoryService);
   private readonly walkInService = inject(WalkInBookingService);
@@ -5126,6 +5344,23 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
     { label: 'Maintenance', className: 'room-status-maintenance' },
   ];
 
+  readonly demandOverlayLegendItems: LegendItem[] = [
+    { label: 'Holiday', className: 'overlay-holiday' },
+    { label: 'Season', className: 'overlay-season' },
+    { label: 'Event', className: 'overlay-event' },
+    { label: 'Long Weekend', className: 'overlay-long-weekend' },
+    { label: 'Weekend', className: 'overlay-weekend' },
+  ];
+
+  readonly overlayToggles: OverlayToggle[] = [
+    { key: 'includeHolidays', label: 'Holidays' },
+    { key: 'includeSeasons', label: 'Seasons' },
+    { key: 'includeEvents', label: 'Events' },
+    { key: 'includeWeekends', label: 'Weekends' },
+    { key: 'includeLongWeekends', label: 'Long weekends' },
+    { key: 'includeRateRules', label: 'Rate rules' },
+  ];
+
   hotels: RateInventoryLookup[] = [];
   roomTypes: RateInventoryLookup[] = [];
   ratePlans: RateInventoryLookup[] = [];
@@ -5149,6 +5384,16 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
 
   response: BookingPlannerResponse = this.emptyPlannerResponse();
   daySummary: BookingPlannerDaySummaryResponse | null = null;
+  plannerOverlays: PlannerOverlay[] = [];
+  plannerOverlayError = '';
+  overlaySettings: PlannerOverlaySettings = {
+    includeHolidays: true,
+    includeSeasons: true,
+    includeEvents: true,
+    includeWeekends: true,
+    includeLongWeekends: true,
+    includeRateRules: false,
+  };
   visibleDates: string[] = [];
   rackRows: RackRow[] = [];
   selectedBooking: BookingPlannerBooking | null = null;
@@ -5290,6 +5535,27 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
     };
     this.registerShellFilters();
     this.load();
+  }
+
+  overlaySettingsChanged(): void {
+    if (!this.canViewPlannerOverlays()) {
+      this.plannerOverlays = [];
+      this.plannerOverlayError = '';
+      return;
+    }
+
+    this.load();
+  }
+
+  setOverlaySetting(key: keyof PlannerOverlaySettings, value: boolean): void {
+    if (!this.canViewPlannerOverlays()) {
+      this.plannerOverlays = [];
+      this.plannerOverlayError = '';
+      return;
+    }
+
+    this.overlaySettings = { ...this.overlaySettings, [key]: value };
+    this.overlaySettingsChanged();
   }
 
   private registerShellFilters(): void {
@@ -5438,13 +5704,17 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
     if (!this.hotelId) {
       this.response = this.emptyPlannerResponse();
       this.daySummary = null;
+      this.plannerOverlays = [];
+      this.plannerOverlayError = '';
       this.rackRows = [];
       return;
     }
 
     this.applyRangeForView();
     this.errorMessage = '';
+    this.plannerOverlayError = '';
     this.loading = true;
+    const canViewPlannerOverlays = this.canViewPlannerOverlays();
 
     const query: BookingPlannerQuery = {
       fromDate: this.fromDate,
@@ -5463,15 +5733,28 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
       date: this.selectedDate,
     };
 
+    const overlays = canViewPlannerOverlays
+      ? this.demandCalendarService.plannerOverlays(this.hotelId, {
+          fromDate: this.fromDate,
+          toDate: this.toDate,
+          ...this.overlaySettings,
+        }).pipe(catchError(error => {
+          this.plannerOverlayError = this.apiMessage(error, this.t('frontOffice.bookingPlanner.overlayLoadFailed', 'Demand calendar overlays could not be loaded.'));
+          return of({ hotelId: this.hotelId, fromDate: this.fromDate, toDate: this.toDate, overlays: [] as PlannerOverlay[] });
+        }))
+      : of({ hotelId: this.hotelId, fromDate: this.fromDate, toDate: this.toDate, overlays: [] as PlannerOverlay[] });
+
     forkJoin({
       planner: this.plannerService.planner(this.hotelId, query),
       day: this.isDayMode() ? this.plannerService.daySummary(this.hotelId, dayQuery) : of(null),
+      overlays,
     })
       .pipe(finalize(() => (this.loading = false)))
       .subscribe({
         next: result => {
           this.response = result.planner;
           this.daySummary = result.day;
+          this.plannerOverlays = canViewPlannerOverlays ? result.overlays.overlays : [];
           this.visibleDates = this.buildVisibleDates(this.response.fromDate, this.response.toDate);
           this.rebuildRackRows();
         },
@@ -8154,6 +8437,178 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
       .map(block => block.roomId)
       .filter((roomId, index, roomIds) => roomIds.indexOf(roomId) === index)
       .length;
+  }
+
+  visibleOverlaysForDate(date: string): PlannerOverlay[] {
+    if (!this.canViewPlannerOverlays()) return [];
+
+    return this.plannerOverlays
+      .filter(overlay => this.overlayAppliesToDate(overlay, date) && this.overlayTypeEnabled(overlay))
+      .sort((left, right) => (right.priority ?? 0) - (left.priority ?? 0) || left.title.localeCompare(right.title));
+  }
+
+  canViewPlannerOverlays(): boolean {
+    return this.auth.hasAnyPermission(PLANNER_OVERLAY_VIEW_PERMISSION);
+  }
+
+  dateOverlayBadges(date: string): PlannerOverlay[] {
+    return this.visibleOverlaysForDate(date).slice(0, 3);
+  }
+
+  primaryOverlayForDate(date: string): PlannerOverlay | null {
+    return this.visibleOverlaysForDate(date)[0] ?? null;
+  }
+
+  primaryOverlayColor(date: string): string | null {
+    return this.primaryOverlayForDate(date)?.displayColor || null;
+  }
+
+  dateOverlayTitle(date: string): string {
+    const overlays = this.visibleOverlaysForDate(date);
+    return overlays
+      .map(overlay => [overlay.title, this.overlayDetailText(overlay)].filter(Boolean).join('\n'))
+      .join('\n\n');
+  }
+
+  overlayBadgeText(overlay: PlannerOverlay): string {
+    if (overlay.overlayType === 'Weekend') return 'Weekend';
+    if (overlay.overlayType === 'LongWeekend') return 'Long Weekend';
+    if (overlay.overlayType === 'Season') return overlay.seasonType ? this.label(overlay.seasonType) : 'Season';
+    if (overlay.overlayType === 'Event') return overlay.holidayType ? this.label(overlay.holidayType) : 'Event';
+    return overlay.holidayType ? this.label(overlay.holidayType) : 'Holiday';
+  }
+
+  overlayBadgeClass(overlay: PlannerOverlay): string {
+    const type = overlay.overlayType;
+    if (type === 'Season') return 'overlay-season';
+    if (type === 'Event') return 'overlay-event';
+    if (type === 'LongWeekend') return 'overlay-long-weekend';
+    if (type === 'Weekend') return 'overlay-weekend';
+    if (type === 'RateRule') return 'overlay-rate-rule';
+    return 'overlay-holiday';
+  }
+
+  overlayDetailText(overlay: PlannerOverlay): string {
+    return this.overlayDetailParts(overlay).join(' | ');
+  }
+
+  private overlayDetailParts(overlay: PlannerOverlay): string[] {
+    return [
+      this.overlayCategoryLabel(overlay),
+      `${this.t('frontOffice.bookingPlanner.demand', 'Demand')}: ${this.label(overlay.demandLevel)}`,
+      overlay.minimumStay ? `${this.t('frontOffice.bookingPlanner.minimumStay', 'Minimum stay')}: ${overlay.minimumStay}` : '',
+      this.formatRateRuleSummary(overlay),
+      this.overlayNote(overlay),
+    ].filter(Boolean);
+  }
+
+  private overlayCategoryLabel(overlay: PlannerOverlay): string {
+    if (overlay.seasonType) return this.label(overlay.seasonType);
+    if (overlay.holidayType) return this.label(overlay.holidayType);
+    if (overlay.overlayType === 'LongWeekend') return 'Long Weekend';
+    return this.label(overlay.overlayType);
+  }
+
+  private formatRateRuleSummary(overlay: PlannerOverlay): string {
+    const rawSummary = overlay.rateRuleSummary?.trim();
+    if (!rawSummary) return '';
+
+    const summaryParts = rawSummary
+      .split(';')
+      .map(part => part.trim().replace(/\.$/, ''))
+      .filter(Boolean)
+      .map(part => this.formatRateRulePart(part, overlay))
+      .filter(Boolean);
+
+    return summaryParts.length
+      ? `${this.t('frontOffice.bookingPlanner.rateGuidance', 'Rate guidance')}: ${summaryParts.join('; ')}`
+      : '';
+  }
+
+  private formatRateRulePart(part: string, overlay: PlannerOverlay): string {
+    const normalized = part.toLowerCase();
+    const adjustment = this.formatRateAdjustment(part);
+    if (adjustment) return adjustment;
+    if (normalized.startsWith('approval ')) {
+      return `${this.t('frontOffice.bookingPlanner.approval', 'Approval')}: ${this.label(part.slice('approval '.length))}`;
+    }
+    if (normalized.startsWith('min stay')) {
+      const value = Number(part.replace(/[^0-9]/g, ''));
+      return overlay.minimumStay === value ? '' : this.label(part);
+    }
+    if (normalized.startsWith('max stay')) return this.label(part);
+    if (normalized === 'stop sell') return 'Stop sell';
+    if (normalized === 'cta') return 'CTA';
+    if (normalized === 'ctd') return 'CTD';
+    return part;
+  }
+
+  private formatRateAdjustment(value: string): string {
+    const match = value.match(/^(PercentageIncrease|PercentageDecrease|FixedIncrease|FixedDecrease|OverrideRate|None)\s+(-?\d+(?:\.\d+)?)$/i);
+    if (!match) return '';
+
+    const amount = Number(match[2]);
+    if (Number.isNaN(amount)) return value;
+
+    const normalizedAmount = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(amount);
+    switch (match[1].toLowerCase()) {
+      case 'percentageincrease':
+        return `+${normalizedAmount}%`;
+      case 'percentagedecrease':
+        return `-${normalizedAmount}%`;
+      case 'fixedincrease':
+        return `+${this.money(amount)}`;
+      case 'fixeddecrease':
+        return `-${this.money(amount)}`;
+      case 'overriderate':
+        return `${this.t('frontOffice.bookingPlanner.overrideRate', 'Override rate')}: ${this.money(amount)}`;
+      case 'none':
+        return this.t('frontOffice.bookingPlanner.noRateChange', 'No rate change');
+      default:
+        return value;
+    }
+  }
+
+  private overlayNote(overlay: PlannerOverlay): string {
+    const rawTooltip = overlay.tooltip?.trim();
+    if (!rawTooltip) return '';
+
+    const noteParts = rawTooltip
+      .split('|')
+      .map(part => part.trim())
+      .filter(part => part && !this.isGeneratedOverlayTooltipPart(part, overlay));
+
+    return noteParts.join(' | ');
+  }
+
+  private isGeneratedOverlayTooltipPart(part: string, overlay: PlannerOverlay): boolean {
+    const normalized = part.toLowerCase();
+    return normalized === overlay.title.toLowerCase()
+      || normalized === overlay.overlayType.toLowerCase()
+      || normalized.startsWith('type:')
+      || normalized.startsWith('demand:');
+  }
+
+  private overlayAppliesToDate(overlay: PlannerOverlay, date: string): boolean {
+    if (overlay.date) {
+      return overlay.date === date;
+    }
+
+    if (overlay.fromDate && overlay.toDate) {
+      return date >= overlay.fromDate && date < overlay.toDate;
+    }
+
+    return false;
+  }
+
+  private overlayTypeEnabled(overlay: PlannerOverlay): boolean {
+    if (overlay.overlayType === 'Holiday') return this.overlaySettings.includeHolidays;
+    if (overlay.overlayType === 'Season') return this.overlaySettings.includeSeasons;
+    if (overlay.overlayType === 'Event') return this.overlaySettings.includeEvents;
+    if (overlay.overlayType === 'Weekend') return this.overlaySettings.includeWeekends;
+    if (overlay.overlayType === 'LongWeekend') return this.overlaySettings.includeLongWeekends;
+    if (overlay.overlayType === 'RateRule') return this.overlaySettings.includeRateRules;
+    return true;
   }
 
   goRoomStatus(room: BookingPlannerRoom, status: string): void {

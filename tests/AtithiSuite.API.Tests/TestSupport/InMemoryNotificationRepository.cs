@@ -117,6 +117,7 @@ public sealed class InMemoryNotificationRepository : INotificationRepository
             Subject = command.Subject,
             Body = command.Body,
             TemplateId = command.TemplateId,
+            LanguageCode = string.IsNullOrWhiteSpace(command.LanguageCode) ? "en-IN" : command.LanguageCode,
             RelatedEntityType = command.RelatedEntityType,
             RelatedEntityId = command.RelatedEntityId,
             Priority = command.Priority,

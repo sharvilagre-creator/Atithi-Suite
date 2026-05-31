@@ -43,6 +43,7 @@ public sealed class CollectPaymentCommand
     public string PaymentMode { get; set; } = string.Empty;
     public decimal PaymentAmount { get; set; }
     public string CurrencyCode { get; set; } = "INR";
+    public string LanguageCode { get; set; } = "en-IN";
     public string? TransactionReference { get; set; }
     public string? GatewayTransactionId { get; set; }
     public DateTime PaidOnUtc { get; set; }
@@ -58,6 +59,7 @@ public sealed class CollectPaymentResult
     public Guid PaymentId { get; set; }
     public string ReceiptNumber { get; set; } = string.Empty;
     public string BookingNumber { get; set; } = string.Empty;
+    public string LanguageCode { get; set; } = "en-IN";
     public decimal PaidAmount { get; set; }
     public decimal BalanceAmount { get; set; }
     public decimal RefundDueAmount { get; set; }
@@ -76,6 +78,7 @@ public class BookingPaymentHistoryRecord
     public string PaymentMode { get; set; } = string.Empty;
     public decimal PaymentAmount { get; set; }
     public string CurrencyCode { get; set; } = "INR";
+    public string LanguageCode { get; set; } = "en-IN";
     public string PaymentStatus { get; set; } = string.Empty;
     public DateTime? PaidOnUtc { get; set; }
     public string? TransactionReference { get; set; }

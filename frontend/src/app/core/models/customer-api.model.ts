@@ -1,8 +1,33 @@
 import type { PagedResult } from './api.model';
 
 export interface CustomerApiError {
+  success?: boolean;
   message: string;
+  messageCode?: string;
   errors?: Record<string, string[]>;
+  traceId?: string | null;
+}
+
+export interface CustomerApiErrorDetail {
+  code: string;
+  field?: string | null;
+  message: string;
+}
+
+export interface CustomerApiEnvelope<T> {
+  success: boolean;
+  message: string;
+  messageCode: string;
+  data: T;
+  traceId?: string | null;
+}
+
+export interface CustomerApiErrorEnvelope {
+  success: false;
+  message: string;
+  messageCode: string;
+  errors: CustomerApiErrorDetail[];
+  traceId?: string | null;
 }
 
 export type CustomerPagedResult<T> = PagedResult<T>;
@@ -25,8 +50,13 @@ export interface PublicHotelSearchQuery {
 
 export interface PublicHotelSummary {
   hotelId: string;
+  slug?: string | null;
   hotelName: string;
   description?: string | null;
+  languageCode?: string | null;
+  translationFallbackUsed?: boolean | null;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
   city?: string | null;
   state?: string | null;
   country?: string | null;
@@ -45,6 +75,56 @@ export interface PublicHotelDetail extends PublicHotelSummary {
   checkOutTime: string;
   roomTypes: PublicRoomType[];
   policies: string[];
+  theme?: PublicTheme | null;
+  reviewSummary?: PublicReviewSummary | null;
+}
+
+export interface PublicSiteConfig {
+  defaultLanguage: string;
+  defaultCurrency: string;
+  supportedLanguages: PublicLanguage[];
+  theme?: PublicTheme | null;
+  features: PublicFeatureFlags;
+}
+
+export interface PublicLanguage {
+  languageCode: string;
+  displayName: string;
+  isDefault: boolean;
+}
+
+export interface PublicFeatureFlags {
+  onlinePayment: boolean;
+  payAtHotel: boolean;
+  documentUpload: boolean;
+  reviews: boolean;
+  marathiLanguage: boolean;
+}
+
+export interface PublicTheme {
+  primaryColor: string;
+  secondaryColor: string;
+  logoUrl?: string | null;
+  faviconUrl?: string | null;
+  bannerImageUrl?: string | null;
+  buttonRadius: string;
+  fontFamily: string;
+}
+
+export interface PublicReviewSummary {
+  averageRating: number;
+  totalReviews: number;
+  recentReviews: PublicReview[];
+}
+
+export interface PublicReview {
+  reviewId: string;
+  hotelId: string;
+  reviewerName: string;
+  rating: number;
+  title?: string | null;
+  comment?: string | null;
+  submittedOnUtc: string;
 }
 
 export interface CustomerAddress {
@@ -61,8 +141,13 @@ export interface CustomerAddress {
 export interface PublicRoomType {
   roomTypeId: string;
   hotelId: string;
+  slug?: string | null;
   roomTypeName: string;
   description?: string | null;
+  languageCode?: string | null;
+  translationFallbackUsed?: boolean | null;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
   baseOccupancy: number;
   maxOccupancy: number;
   maxAdults: number;
@@ -294,6 +379,7 @@ export interface CustomerCancelBookingRequest {
   rowVersion: string;
   cancellationReason?: string | null;
   cancellationRemarks?: string | null;
+  idempotencyKey?: string | null;
 }
 
 export interface CustomerPaymentInitiateRequest {
@@ -396,6 +482,7 @@ export interface CustomerReceipt {
   currencyCode: string;
   paymentStatus: string;
   paidOnUtc?: string | null;
+  downloadUrl?: string | null;
 }
 
 export interface CustomerProfile {
@@ -406,6 +493,7 @@ export interface CustomerProfile {
   email?: string | null;
   mobileNumber?: string | null;
   preferredCurrency: string;
+  preferredLanguageCode?: string | null;
   address?: CustomerAddress | null;
 }
 
@@ -418,6 +506,35 @@ export interface CustomerProfileUpdateRequest {
   address?: CustomerAddress | null;
 }
 
+export interface CustomerCurrentUser {
+  userId: string;
+  customerAccountId?: string | null;
+  customerId?: string | null;
+  guestId?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  email?: string | null;
+  mobileNumber?: string | null;
+  isMobileVerified: boolean;
+  isEmailVerified: boolean;
+  preferredLanguageCode: string;
+}
+
+export interface CustomerNotificationPreferences {
+  allowEmail: boolean;
+  allowSms: boolean;
+  allowWhatsApp: boolean;
+  allowPush: boolean;
+  bookingUpdates: boolean;
+  paymentUpdates: boolean;
+  marketingMessages: boolean;
+  preferredLanguageCode: string;
+}
+
+export interface CustomerLanguageUpdateRequest {
+  preferredLanguageCode: string;
+}
+
 export interface CustomerIdProofUploadResponse {
   documentId: string;
   bookingId: string;
@@ -425,4 +542,88 @@ export interface CustomerIdProofUploadResponse {
   displayName: string;
   status: string;
   uploadedOnUtc: string;
+}
+
+export interface CustomerReviewSubmitRequest {
+  rating: number;
+  title?: string | null;
+  comment?: string | null;
+  idempotencyKey?: string | null;
+}
+
+export interface CustomerReview {
+  reviewId: string;
+  bookingId: string;
+  hotelId: string;
+  rating: number;
+  title?: string | null;
+  comment?: string | null;
+  status: string;
+  submittedOnUtc: string;
+}
+
+export interface CustomerNotification {
+  notificationId: string;
+  eventCode: string;
+  title: string;
+  body: string;
+  channel: string;
+  isRead: boolean;
+  createdOnUtc: string;
+  readOnUtc?: string | null;
+  relatedEntityType?: string | null;
+  relatedEntityId?: string | null;
+}
+
+export interface MobileAppConfig {
+  minimumAppVersion: string;
+  supportedLanguages: string[];
+  defaultLanguage: string;
+  defaultCurrency: string;
+  features: MobileFeatureFlags;
+  maintenanceMode: boolean;
+}
+
+export interface MobileFeatureFlags {
+  onlinePayment: boolean;
+  payAtHotel: boolean;
+  documentUpload: boolean;
+  pushNotifications: boolean;
+  marathiLanguage: boolean;
+  reviews: boolean;
+}
+
+export interface MobileDeviceRegistrationRequest {
+  deviceId?: string | null;
+  deviceToken: string;
+  platform: string;
+  pushProvider?: string | null;
+  deviceName?: string | null;
+  appVersion?: string | null;
+  osVersion?: string | null;
+}
+
+export interface MobileDeviceUnregisterRequest {
+  deviceId?: string | null;
+  deviceToken?: string | null;
+}
+
+export interface MobileDeviceRegistrationResponse {
+  deviceRegistrationId: string;
+  deviceToken: string;
+  platform: string;
+  isActive: boolean;
+  lastSeenOnUtc: string;
+}
+
+export interface MobileNotificationsQuery {
+  unreadOnly?: boolean;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface MobileNotificationReadResponse {
+  notificationId: string;
+  isRead: boolean;
+  readOnUtc: string;
 }

@@ -29,6 +29,62 @@ public sealed class BookingPaymentHoldExpiryJobTests
         Assert.Contains("Expired 3 unpaid booking payment holds", backgroundJobs.LastMessage);
     }
 
+    [Fact]
+    public async Task ExecuteAsync_WhenExpiryFails_RecordsUnhealthyHeartbeatAndRethrows()
+    {
+        var repo = new RecordingPaymentGatewayRepository
+        {
+            ExpireException = new InvalidOperationException("expiry failed")
+        };
+        var paymentGateway = new PaymentGatewayApplicationService(
+            repo,
+            new RecordingPaymentGatewayFactory(new RecordingPaymentGatewayService()),
+            new RecordingNotifications(),
+            NullLogger<PaymentGatewayApplicationService>.Instance);
+        var backgroundJobs = new RecordingBackgroundJobRepository();
+        var job = new BookingHoldExpiryJob(backgroundJobs, paymentGateway, NullLogger<BookingHoldExpiryJob>.Instance);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => job.ExecuteAsync());
+
+        Assert.Equal("expiry failed", exception.Message);
+        Assert.Equal("BookingHoldExpiryJob", backgroundJobs.LastJobName);
+        Assert.Equal("Unhealthy", backgroundJobs.LastStatus);
+        Assert.Contains("expiry failed", backgroundJobs.LastMessage);
+    }
+
+    [Fact]
+    public void PaymentGatewayRepository_ExpiresOnlyUnpaidHoldsAndReleasesInventoryWithNotification()
+    {
+        var source = File.ReadAllText(SourcePath("src", "AtithiSuite.Infrastructure", "Repositories", "PaymentGatewayRepository.cs"));
+
+        Assert.Contains("BookingStatus IN ('Hold','PendingPayment')", source, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("PaymentSessionStatus = 'Paid'", source, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("PaymentSessionStatus = 'Expired'", source, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("BookingStatus = 'Expired'", source, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("RoomInventories ri WITH (UPDLOCK, HOLDLOCK)", source, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("ri.BookedRooms - rl.NumberOfRooms", source, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("NotificationQueue", source, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("BOOKING_HOLD_EXPIRED", source, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("booking-hold-expired:", source, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string SourcePath(params string[] parts)
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            var candidate = Path.Combine([directory.FullName, .. parts]);
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new FileNotFoundException($"{Path.Combine(parts)} was not found from the test output directory.");
+    }
+
     private sealed class RecordingBackgroundJobRepository : IBackgroundJobRepository
     {
         public string? LastJobName { get; private set; }

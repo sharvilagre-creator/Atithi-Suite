@@ -26,21 +26,21 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
         <article class="invoice-paper">
           <header class="invoice-header">
             <section>
-              <h1>{{ invoice.invoiceType === 'TaxInvoice' ? t('billingPayments.taxInvoice', 'Tax Invoice') : t('billingPayments.invoice', 'Invoice') }}</h1>
+              <h1>{{ invoiceTypeLabel(invoice.invoiceType) }}</h1>
               <h2>{{ invoice.hotelName }}</h2>
               <p>{{ invoice.hotelAddress || t('billingPayments.hotelAddressNotConfigured', 'Hotel address not configured') }}</p>
               <p>{{ t('billingPayments.taxNo', 'Tax No') }}: {{ invoice.hotelTaxNumber || '-' }}</p>
             </section>
             <section class="invoice-meta">
-              <div><span>{{ t('billingPayments.invoiceNumber', 'Invoice Number') }}</span><strong>{{ invoice.invoiceNumber }}</strong></div>
-              <div><span>{{ t('billingPayments.invoiceDate', 'Invoice Date') }}</span><strong>{{ invoice.invoiceDateUtc | date: 'mediumDate' }}</strong></div>
-              <div><span>{{ t('common.status', 'Status') }}</span><strong>{{ statusLabel(invoice.invoiceStatus, 'invoice') }}</strong></div>
+              <div><span>{{ docLabel('invoiceNumber', 'Invoice Number') }}</span><strong>{{ invoice.invoiceNumber }}</strong></div>
+              <div><span>{{ docLabel('invoiceDate', 'Invoice Date') }}</span><strong>{{ invoice.invoiceDateUtc | date: 'mediumDate' }}</strong></div>
+              <div><span>{{ docLabel('invoiceStatus', 'Status') }}</span><strong>{{ statusLabel(invoice.invoiceStatus, 'invoice') }}</strong></div>
             </section>
           </header>
 
           <section class="invoice-context">
             <div>
-              <h3>{{ t('billingPayments.billTo', 'Bill To') }}</h3>
+              <h3>{{ docLabel('billingTo', 'Bill To') }}</h3>
               <strong>{{ invoice.billingName }}</strong>
               <p>{{ invoice.billingAddress || t('billingPayments.noBillingAddress', 'No billing address') }}</p>
               <p>{{ t('billingPayments.email', 'Email') }}: {{ invoice.billingEmail || '-' }}</p>
@@ -59,7 +59,7 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
 
           <section class="invoice-table-scroll">
             <table class="amenity-grid invoice-line-grid">
-              <thead><tr><th>{{ t('frontOffice.common.date', 'Date') }}</th><th>{{ t('common.description', 'Description') }}</th><th>{{ t('billingPayments.qty', 'Qty') }}</th><th>{{ t('billingPayments.rate', 'Rate') }}</th><th>{{ t('frontOffice.common.tax', 'Tax') }}</th><th>{{ t('frontOffice.common.total', 'Total') }}</th></tr></thead>
+              <thead><tr><th>{{ t('frontOffice.common.date', 'Date') }}</th><th>{{ docLabel('lineDescription', 'Description') }}</th><th>{{ docLabel('quantity', 'Qty') }}</th><th>{{ docLabel('unitAmount', 'Rate') }}</th><th>{{ docLabel('taxAmount', 'Tax') }}</th><th>{{ docLabel('netAmount', 'Total') }}</th></tr></thead>
               <tbody>
                 @for (line of invoice.lines; track line.id || line.displayOrder) {
                   <tr>
@@ -79,7 +79,7 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
             <section>
               <h3>{{ t('billingPayments.taxBreakdown', 'Tax Breakdown') }}</h3>
               <table class="small-table">
-                <thead><tr><th>{{ t('frontOffice.common.tax', 'Tax') }}</th><th>{{ t('billingPayments.taxable', 'Taxable') }}</th><th>{{ t('billingPayments.amount', 'Amount') }}</th></tr></thead>
+                <thead><tr><th>{{ docLabel('taxAmount', 'Tax') }}</th><th>{{ docLabel('taxableAmount', 'Taxable') }}</th><th>{{ t('billingPayments.amount', 'Amount') }}</th></tr></thead>
                 <tbody>
                   @for (tax of invoice.taxBreakdowns; track tax.taxName + tax.taxPercentage) {
                     <tr>
@@ -96,13 +96,13 @@ import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-e
             </section>
 
             <section class="invoice-totals">
-              <div><span>{{ t('billingPayments.subtotal', 'Subtotal') }}</span><strong>{{ money(invoice.subTotalAmount, invoice.currencyCode) }}</strong></div>
-              <div><span>{{ t('frontOffice.common.discount', 'Discount') }}</span><strong>{{ money(invoice.discountAmount, invoice.currencyCode) }}</strong></div>
-              <div><span>{{ t('frontOffice.common.tax', 'Tax') }}</span><strong>{{ money(invoice.taxAmount, invoice.currencyCode) }}</strong></div>
-              <div><span>{{ t('billingPayments.roundOff', 'Round Off') }}</span><strong>{{ money(invoice.roundOffAmount, invoice.currencyCode) }}</strong></div>
-              <div class="grand"><span>{{ t('frontOffice.common.grandTotal', 'Grand Total') }}</span><strong>{{ money(invoice.grandTotalAmount, invoice.currencyCode) }}</strong></div>
-              <div><span>{{ t('billingPayments.common.paid', 'Paid') }}</span><strong>{{ money(invoice.paidAmount, invoice.currencyCode) }}</strong></div>
-              <div><span>{{ t('frontOffice.common.balance', 'Balance') }}</span><strong>{{ money(invoice.balanceAmount, invoice.currencyCode) }}</strong></div>
+              <div><span>{{ docLabel('subTotalAmount', 'Subtotal') }}</span><strong>{{ money(invoice.subTotalAmount, invoice.currencyCode) }}</strong></div>
+              <div><span>{{ docLabel('discountAmount', 'Discount') }}</span><strong>{{ money(invoice.discountAmount, invoice.currencyCode) }}</strong></div>
+              <div><span>{{ docLabel('taxAmount', 'Tax') }}</span><strong>{{ money(invoice.taxAmount, invoice.currencyCode) }}</strong></div>
+              <div><span>{{ docLabel('roundOffAmount', 'Round Off') }}</span><strong>{{ money(invoice.roundOffAmount, invoice.currencyCode) }}</strong></div>
+              <div class="grand"><span>{{ docLabel('grandTotalAmount', 'Grand Total') }}</span><strong>{{ money(invoice.grandTotalAmount, invoice.currencyCode) }}</strong></div>
+              <div><span>{{ docLabel('paidAmount', 'Paid') }}</span><strong>{{ money(invoice.paidAmount, invoice.currencyCode) }}</strong></div>
+              <div><span>{{ docLabel('balanceAmount', 'Balance') }}</span><strong>{{ money(invoice.balanceAmount, invoice.currencyCode) }}</strong></div>
             </section>
           </section>
 
@@ -192,6 +192,18 @@ export class InvoiceViewPageComponent implements OnInit {
 
   money(value: number, currencyCode = 'INR') {
     return new Intl.NumberFormat(this.translations.activeLanguage(), { style: 'currency', currency: currencyCode || 'INR' }).format(value ?? 0);
+  }
+
+  docLabel(key: string, fallback: string) {
+    return this.invoice?.labels?.[key] || this.t(`documents.invoice.${key}`, fallback);
+  }
+
+  invoiceTypeLabel(value: string | null | undefined) {
+    if (!value) {
+      return this.t('billingPayments.invoice', 'Invoice');
+    }
+
+    return this.t(`billingPayments.invoiceType.${enumKey(value)}`, value.replace(/([a-z])([A-Z])/g, '$1 $2'));
   }
 
   statusLabel(value: string | null | undefined, group: 'payment' | 'booking' | 'invoice') {

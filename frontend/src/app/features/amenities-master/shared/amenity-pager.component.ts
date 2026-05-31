@@ -26,11 +26,11 @@ export interface AmenityPageEvent {
   imports: [TranslatePipe],
   template: `
     <footer class="amenity-pager" [attr.aria-label]="'common.tablePagination' | t">
-      <span class="amenity-page-range">Showing {{ startItem }} - {{ endItem }} {{ 'common.of' | t }} {{ length }}</span>
+      <span class="amenity-page-range">{{ 'common.showing' | t }} {{ startItem }} - {{ endItem }} {{ 'common.of' | t }} {{ length }}</span>
 
       <section class="amenity-pager-tools">
         <label class="amenity-page-size">
-          <span>Rows</span>
+          <span>{{ 'common.rows' | t }}</span>
           <select [value]="pageSize" (change)="changePageSize($event)">
             @for (option of pageSizeOptions; track option) {
               <option [value]="option">{{ option }}</option>

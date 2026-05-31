@@ -328,6 +328,28 @@ IF OBJECT_ID(N'dbo.PaymentReceipts', N'U') IS NOT NULL
     ALTER TABLE dbo.PaymentReceipts WITH NOCHECK ADD CONSTRAINT FK_PaymentReceipts_Languages FOREIGN KEY (LanguageCode) REFERENCES dbo.Languages (LanguageCode);
 GO
 
+IF OBJECT_ID(N'dbo.BookingPayments', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.BookingPayments', N'LanguageCode') IS NULL
+    ALTER TABLE dbo.BookingPayments ADD LanguageCode NVARCHAR(10) NOT NULL CONSTRAINT DF_BookingPayments_LanguageCode DEFAULT N'en-IN';
+GO
+
+IF OBJECT_ID(N'dbo.BookingPayments', N'U') IS NOT NULL
+   AND COL_LENGTH(N'dbo.BookingPayments', N'LanguageCode') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_BookingPayments_Languages')
+    ALTER TABLE dbo.BookingPayments WITH NOCHECK ADD CONSTRAINT FK_BookingPayments_Languages FOREIGN KEY (LanguageCode) REFERENCES dbo.Languages (LanguageCode);
+GO
+
+IF OBJECT_ID(N'dbo.NotificationQueue', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.NotificationQueue', N'LanguageCode') IS NULL
+    ALTER TABLE dbo.NotificationQueue ADD LanguageCode NVARCHAR(10) NOT NULL CONSTRAINT DF_NotificationQueue_LanguageCode_Localization DEFAULT N'en-IN';
+GO
+
+IF OBJECT_ID(N'dbo.NotificationLogs', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.NotificationLogs', N'TemplateId') IS NULL
+    ALTER TABLE dbo.NotificationLogs ADD TemplateId UNIQUEIDENTIFIER NULL;
+GO
+
+IF OBJECT_ID(N'dbo.NotificationLogs', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.NotificationLogs', N'LanguageCode') IS NULL
+    ALTER TABLE dbo.NotificationLogs ADD LanguageCode NVARCHAR(10) NOT NULL CONSTRAINT DF_NotificationLogs_LanguageCode_Localization DEFAULT N'en-IN';
+GO
+
 IF OBJECT_ID(N'dbo.NotificationTemplates', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.NotificationTemplates', N'LanguageCode') IS NULL
     ALTER TABLE dbo.NotificationTemplates ADD LanguageCode NVARCHAR(10) NOT NULL CONSTRAINT DF_NotificationTemplates_LanguageCode_Localization DEFAULT N'en-IN';
 GO
@@ -397,6 +419,41 @@ BEGIN
     CREATE UNIQUE INDEX UX_NotificationTemplates_Hotel_Code_Channel_Language
     ON dbo.NotificationTemplates (HotelId, TemplateCode, Channel, LanguageCode)
     WHERE HotelId IS NOT NULL AND Status = N'Active' AND IsDeleted = 0;
+END
+GO
+
+IF OBJECT_ID(N'dbo.NotificationTemplates', N'U') IS NOT NULL
+BEGIN
+    MERGE dbo.NotificationTemplates AS target
+    USING
+    (
+        VALUES
+            (N'BOOKING_CONFIRMED', N'Booking confirmed', N'BookingConfirmation', N'Email', N'en-IN', N'Booking {{BookingNumber}} confirmed', N'Dear {{GuestName}}, your booking {{BookingNumber}} at {{HotelName}} is confirmed.'),
+            (N'BOOKING_CONFIRMED', N'बुकिंग निश्चित', N'BookingConfirmation', N'Email', N'mr-IN', N'बुकिंग {{BookingNumber}} निश्चित', N'प्रिय {{GuestName}}, {{HotelName}} येथील आपली बुकिंग {{BookingNumber}} निश्चित झाली आहे.'),
+            (N'PAYMENT_RECEIPT', N'Payment receipt', N'PaymentReceipt', N'Email', N'en-IN', N'Payment receipt {{ReceiptNumber}}', N'Dear {{GuestName}}, payment of {{Amount}} for booking {{BookingNumber}} has been received.'),
+            (N'PAYMENT_RECEIPT', N'पेमेंट पावती', N'PaymentReceipt', N'Email', N'mr-IN', N'पेमेंट पावती {{ReceiptNumber}}', N'प्रिय {{GuestName}}, बुकिंग {{BookingNumber}} साठी {{Amount}} पेमेंट प्राप्त झाले आहे.'),
+            (N'INVOICE_GENERATED', N'Invoice generated', N'InvoiceGenerated', N'Email', N'en-IN', N'Invoice {{InvoiceNumber}} generated', N'Dear {{GuestName}}, invoice {{InvoiceNumber}} for booking {{BookingNumber}} is ready.'),
+            (N'INVOICE_GENERATED', N'चलन तयार', N'InvoiceGenerated', N'Email', N'mr-IN', N'चलन {{InvoiceNumber}} तयार', N'प्रिय {{GuestName}}, बुकिंग {{BookingNumber}} साठी चलन {{InvoiceNumber}} तयार आहे.')
+    ) AS source (TemplateCode, TemplateName, TemplateType, Channel, LanguageCode, SubjectTemplate, BodyTemplate)
+    ON target.HotelId IS NULL
+       AND target.TemplateCode = source.TemplateCode
+       AND target.Channel = source.Channel
+       AND target.LanguageCode = source.LanguageCode
+    WHEN MATCHED THEN UPDATE SET
+        TemplateName = source.TemplateName,
+        TemplateType = source.TemplateType,
+        SubjectTemplate = source.SubjectTemplate,
+        BodyTemplate = source.BodyTemplate,
+        Subject = source.SubjectTemplate,
+        Body = source.BodyTemplate,
+        IsDefault = 1,
+        Status = N'Active',
+        IsDeleted = 0,
+        ModifiedOnUtc = SYSUTCDATETIME()
+    WHEN NOT MATCHED THEN INSERT
+        (HotelId, TemplateCode, TemplateName, TemplateType, Channel, LanguageCode, SubjectTemplate, BodyTemplate, Subject, Body, IsHtml, IsDefault, Status, IsDeleted, CreatedOnUtc)
+    VALUES
+        (NULL, source.TemplateCode, source.TemplateName, source.TemplateType, source.Channel, source.LanguageCode, source.SubjectTemplate, source.BodyTemplate, source.SubjectTemplate, source.BodyTemplate, 0, 1, N'Active', 0, SYSUTCDATETIME());
 END
 GO
 
@@ -509,6 +566,7 @@ CREATE OR ALTER PROCEDURE dbo.sp_Localization_MissingTranslationLog_List
     @LanguageCode NVARCHAR(10) = NULL,
     @ResourceType NVARCHAR(50) = NULL,
     @ModuleName NVARCHAR(100) = NULL,
+    @Search NVARCHAR(200) = NULL,
     @FromUtc DATETIME2(7) = NULL,
     @ToUtc DATETIME2(7) = NULL,
     @Page INT = 1,
@@ -526,6 +584,12 @@ BEGIN
         WHERE (@LanguageCode IS NULL OR LanguageCode = @LanguageCode)
           AND (@ResourceType IS NULL OR ResourceType = @ResourceType)
           AND (@ModuleName IS NULL OR ModuleName = @ModuleName)
+          AND (
+              @Search IS NULL
+              OR ResourceKey LIKE N'%' + @Search + N'%'
+              OR ResourceType LIKE N'%' + @Search + N'%'
+              OR ModuleName LIKE N'%' + @Search + N'%'
+          )
           AND (@FromUtc IS NULL OR RequestedOnUtc >= @FromUtc)
           AND (@ToUtc IS NULL OR RequestedOnUtc <= @ToUtc)
     )
@@ -630,5 +694,349 @@ BEGIN
     WHEN NOT MATCHED THEN INSERT (MenuId, LanguageCode, MenuName) VALUES (source.MenuId, source.LanguageCode, source.MenuName);
 
     EXEC dbo.sp_Localization_MenuTranslations_List @LanguageCode = @LanguageCode;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Localization_RoomTypeTranslation_Get
+    @RoomTypeId UNIQUEIDENTIFIER,
+    @LanguageCode NVARCHAR(10)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        COALESCE(t.Id, CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000')) AS Id,
+        rt.RoomTypeId,
+        CASE WHEN t.Id IS NULL THEN N'en-IN' ELSE @LanguageCode END AS LanguageCode,
+        COALESCE(NULLIF(t.RoomTypeName, N''), NULLIF(rt.RoomTypeName, N''), rt.Name, N'') AS RoomTypeName,
+        COALESCE(NULLIF(t.Description, N''), rt.Description) AS Description,
+        t.SeoTitle,
+        t.SeoDescription,
+        CAST(CASE WHEN t.Id IS NULL THEN 1 ELSE 0 END AS BIT) AS TranslationFallbackUsed
+    FROM dbo.RoomTypes rt
+    LEFT JOIN dbo.RoomTypeTranslations t ON t.RoomTypeId = rt.RoomTypeId AND t.LanguageCode = @LanguageCode
+    WHERE rt.RoomTypeId = @RoomTypeId
+      AND ISNULL(rt.IsDeleted, 0) = 0;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Localization_RoomTypeTranslation_Save
+    @RoomTypeId UNIQUEIDENTIFIER,
+    @LanguageCode NVARCHAR(10),
+    @RoomTypeName NVARCHAR(150),
+    @Description NVARCHAR(2000) = NULL,
+    @SeoTitle NVARCHAR(250) = NULL,
+    @SeoDescription NVARCHAR(500) = NULL,
+    @ActorUserId UNIQUEIDENTIFIER = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.Languages WHERE LanguageCode = @LanguageCode AND IsActive = 1)
+        THROW 53000, 'Unsupported or inactive language code.', 1;
+
+    MERGE dbo.RoomTypeTranslations AS target
+    USING (SELECT @RoomTypeId AS RoomTypeId, @LanguageCode AS LanguageCode) AS source
+    ON target.RoomTypeId = source.RoomTypeId AND target.LanguageCode = source.LanguageCode
+    WHEN MATCHED THEN UPDATE SET
+        RoomTypeName = @RoomTypeName,
+        Description = @Description,
+        SeoTitle = @SeoTitle,
+        SeoDescription = @SeoDescription,
+        ModifiedBy = @ActorUserId,
+        ModifiedOnUtc = SYSUTCDATETIME()
+    WHEN NOT MATCHED THEN INSERT
+        (RoomTypeId, LanguageCode, RoomTypeName, Description, SeoTitle, SeoDescription, CreatedBy)
+        VALUES (@RoomTypeId, @LanguageCode, @RoomTypeName, @Description, @SeoTitle, @SeoDescription, @ActorUserId);
+
+    EXEC dbo.sp_Localization_RoomTypeTranslation_Get @RoomTypeId = @RoomTypeId, @LanguageCode = @LanguageCode;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Localization_AmenityTranslation_Get
+    @AmenityId INT,
+    @LanguageCode NVARCHAR(10)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        COALESCE(t.Id, CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000')) AS Id,
+        a.Id AS AmenityId,
+        CASE WHEN t.Id IS NULL THEN N'en-IN' ELSE @LanguageCode END AS LanguageCode,
+        COALESCE(NULLIF(t.AmenityName, N''), a.AmenityName, N'') AS AmenityName,
+        COALESCE(NULLIF(t.Description, N''), a.Description) AS Description,
+        CAST(CASE WHEN t.Id IS NULL THEN 1 ELSE 0 END AS BIT) AS TranslationFallbackUsed
+    FROM dbo.Amenities a
+    LEFT JOIN dbo.AmenityTranslations t ON t.AmenityId = a.Id AND t.LanguageCode = @LanguageCode
+    WHERE a.Id = @AmenityId
+      AND ISNULL(a.IsDeleted, 0) = 0;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Localization_AmenityTranslation_Save
+    @AmenityId INT,
+    @LanguageCode NVARCHAR(10),
+    @AmenityName NVARCHAR(150),
+    @Description NVARCHAR(1000) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.Languages WHERE LanguageCode = @LanguageCode AND IsActive = 1)
+        THROW 53000, 'Unsupported or inactive language code.', 1;
+
+    MERGE dbo.AmenityTranslations AS target
+    USING (SELECT @AmenityId AS AmenityId, @LanguageCode AS LanguageCode) AS source
+    ON target.AmenityId = source.AmenityId AND target.LanguageCode = source.LanguageCode
+    WHEN MATCHED THEN UPDATE SET AmenityName = @AmenityName, Description = @Description, ModifiedOnUtc = SYSUTCDATETIME()
+    WHEN NOT MATCHED THEN INSERT (AmenityId, LanguageCode, AmenityName, Description)
+        VALUES (@AmenityId, @LanguageCode, @AmenityName, @Description);
+
+    EXEC dbo.sp_Localization_AmenityTranslation_Get @AmenityId = @AmenityId, @LanguageCode = @LanguageCode;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Localization_MealPlanTranslation_Get
+    @MealPlanId INT,
+    @LanguageCode NVARCHAR(10)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        COALESCE(t.Id, CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000')) AS Id,
+        mp.Id AS MealPlanId,
+        CASE WHEN t.Id IS NULL THEN N'en-IN' ELSE @LanguageCode END AS LanguageCode,
+        COALESCE(NULLIF(t.MealPlanName, N''), mp.MealPlanName, N'') AS MealPlanName,
+        COALESCE(NULLIF(t.Description, N''), mp.Description) AS Description,
+        CAST(CASE WHEN t.Id IS NULL THEN 1 ELSE 0 END AS BIT) AS TranslationFallbackUsed
+    FROM dbo.MealPlans mp
+    LEFT JOIN dbo.MealPlanTranslations t ON t.MealPlanId = mp.Id AND t.LanguageCode = @LanguageCode
+    WHERE mp.Id = @MealPlanId
+      AND ISNULL(mp.IsDeleted, 0) = 0;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Localization_MealPlanTranslation_Save
+    @MealPlanId INT,
+    @LanguageCode NVARCHAR(10),
+    @MealPlanName NVARCHAR(150),
+    @Description NVARCHAR(1000) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.Languages WHERE LanguageCode = @LanguageCode AND IsActive = 1)
+        THROW 53000, 'Unsupported or inactive language code.', 1;
+
+    MERGE dbo.MealPlanTranslations AS target
+    USING (SELECT @MealPlanId AS MealPlanId, @LanguageCode AS LanguageCode) AS source
+    ON target.MealPlanId = source.MealPlanId AND target.LanguageCode = source.LanguageCode
+    WHEN MATCHED THEN UPDATE SET MealPlanName = @MealPlanName, Description = @Description, ModifiedOnUtc = SYSUTCDATETIME()
+    WHEN NOT MATCHED THEN INSERT (MealPlanId, LanguageCode, MealPlanName, Description)
+        VALUES (@MealPlanId, @LanguageCode, @MealPlanName, @Description);
+
+    EXEC dbo.sp_Localization_MealPlanTranslation_Get @MealPlanId = @MealPlanId, @LanguageCode = @LanguageCode;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Localization_RatePlanTranslation_Get
+    @RatePlanId UNIQUEIDENTIFIER,
+    @LanguageCode NVARCHAR(10)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        COALESCE(t.Id, CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000')) AS Id,
+        rp.Id AS RatePlanId,
+        CASE WHEN t.Id IS NULL THEN N'en-IN' ELSE @LanguageCode END AS LanguageCode,
+        COALESCE(NULLIF(t.RatePlanName, N''), rp.RatePlanName, N'') AS RatePlanName,
+        COALESCE(NULLIF(t.Description, N''), rp.Description) AS Description,
+        t.TermsText,
+        CAST(CASE WHEN t.Id IS NULL THEN 1 ELSE 0 END AS BIT) AS TranslationFallbackUsed
+    FROM dbo.RatePlans rp
+    LEFT JOIN dbo.RatePlanTranslations t ON t.RatePlanId = rp.Id AND t.LanguageCode = @LanguageCode
+    WHERE rp.Id = @RatePlanId
+      AND ISNULL(rp.IsDeleted, 0) = 0;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Localization_RatePlanTranslation_Save
+    @RatePlanId UNIQUEIDENTIFIER,
+    @LanguageCode NVARCHAR(10),
+    @RatePlanName NVARCHAR(150),
+    @Description NVARCHAR(2000) = NULL,
+    @TermsText NVARCHAR(MAX) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.Languages WHERE LanguageCode = @LanguageCode AND IsActive = 1)
+        THROW 53000, 'Unsupported or inactive language code.', 1;
+
+    MERGE dbo.RatePlanTranslations AS target
+    USING (SELECT @RatePlanId AS RatePlanId, @LanguageCode AS LanguageCode) AS source
+    ON target.RatePlanId = source.RatePlanId AND target.LanguageCode = source.LanguageCode
+    WHEN MATCHED THEN UPDATE SET RatePlanName = @RatePlanName, Description = @Description, TermsText = @TermsText, ModifiedOnUtc = SYSUTCDATETIME()
+    WHEN NOT MATCHED THEN INSERT (RatePlanId, LanguageCode, RatePlanName, Description, TermsText)
+        VALUES (@RatePlanId, @LanguageCode, @RatePlanName, @Description, @TermsText);
+
+    EXEC dbo.sp_Localization_RatePlanTranslation_Get @RatePlanId = @RatePlanId, @LanguageCode = @LanguageCode;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Localization_CancellationPolicyTranslation_Get
+    @PolicyId INT,
+    @LanguageCode NVARCHAR(10)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        COALESCE(t.Id, CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000')) AS Id,
+        cp.Id AS PolicyId,
+        CASE WHEN t.Id IS NULL THEN N'en-IN' ELSE @LanguageCode END AS LanguageCode,
+        COALESCE(NULLIF(t.PolicyName, N''), cp.PolicyName, N'') AS PolicyName,
+        COALESCE(NULLIF(t.Description, N''), cp.Description) AS Description,
+        t.TermsText,
+        CAST(CASE WHEN t.Id IS NULL THEN 1 ELSE 0 END AS BIT) AS TranslationFallbackUsed
+    FROM dbo.CancellationPolicies cp
+    LEFT JOIN dbo.CancellationPolicyTranslations t ON t.PolicyId = cp.Id AND t.LanguageCode = @LanguageCode
+    WHERE cp.Id = @PolicyId;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Localization_CancellationPolicyTranslation_Save
+    @PolicyId INT,
+    @LanguageCode NVARCHAR(10),
+    @PolicyName NVARCHAR(150),
+    @Description NVARCHAR(2000) = NULL,
+    @TermsText NVARCHAR(MAX) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.Languages WHERE LanguageCode = @LanguageCode AND IsActive = 1)
+        THROW 53000, 'Unsupported or inactive language code.', 1;
+
+    MERGE dbo.CancellationPolicyTranslations AS target
+    USING (SELECT @PolicyId AS PolicyId, @LanguageCode AS LanguageCode) AS source
+    ON target.PolicyId = source.PolicyId AND target.LanguageCode = source.LanguageCode
+    WHEN MATCHED THEN UPDATE SET PolicyName = @PolicyName, Description = @Description, TermsText = @TermsText, ModifiedOnUtc = SYSUTCDATETIME()
+    WHEN NOT MATCHED THEN INSERT (PolicyId, LanguageCode, PolicyName, Description, TermsText)
+        VALUES (@PolicyId, @LanguageCode, @PolicyName, @Description, @TermsText);
+
+    EXEC dbo.sp_Localization_CancellationPolicyTranslation_Get @PolicyId = @PolicyId, @LanguageCode = @LanguageCode;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Localization_ChargeTypeTranslation_Get
+    @ChargeTypeId INT,
+    @LanguageCode NVARCHAR(10)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        COALESCE(t.Id, CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000')) AS Id,
+        ct.Id AS ChargeTypeId,
+        CASE WHEN t.Id IS NULL THEN N'en-IN' ELSE @LanguageCode END AS LanguageCode,
+        COALESCE(NULLIF(t.ChargeTypeName, N''), ct.ChargeTypeName, N'') AS ChargeTypeName,
+        COALESCE(NULLIF(t.Description, N''), ct.Description) AS Description,
+        CAST(CASE WHEN t.Id IS NULL THEN 1 ELSE 0 END AS BIT) AS TranslationFallbackUsed
+    FROM dbo.ChargeTypes ct
+    LEFT JOIN dbo.ChargeTypeTranslations t ON t.ChargeTypeId = ct.Id AND t.LanguageCode = @LanguageCode
+    WHERE ct.Id = @ChargeTypeId;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Localization_ChargeTypeTranslation_Save
+    @ChargeTypeId INT,
+    @LanguageCode NVARCHAR(10),
+    @ChargeTypeName NVARCHAR(150),
+    @Description NVARCHAR(1000) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.Languages WHERE LanguageCode = @LanguageCode AND IsActive = 1)
+        THROW 53000, 'Unsupported or inactive language code.', 1;
+
+    MERGE dbo.ChargeTypeTranslations AS target
+    USING (SELECT @ChargeTypeId AS ChargeTypeId, @LanguageCode AS LanguageCode) AS source
+    ON target.ChargeTypeId = source.ChargeTypeId AND target.LanguageCode = source.LanguageCode
+    WHEN MATCHED THEN UPDATE SET ChargeTypeName = @ChargeTypeName, Description = @Description, ModifiedOnUtc = SYSUTCDATETIME()
+    WHEN NOT MATCHED THEN INSERT (ChargeTypeId, LanguageCode, ChargeTypeName, Description)
+        VALUES (@ChargeTypeId, @LanguageCode, @ChargeTypeName, @Description);
+
+    EXEC dbo.sp_Localization_ChargeTypeTranslation_Get @ChargeTypeId = @ChargeTypeId, @LanguageCode = @LanguageCode;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Localization_HotelContentTranslation_Get
+    @HotelId UNIQUEIDENTIFIER,
+    @LanguageCode NVARCHAR(10)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        COALESCE(t.Id, CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000')) AS Id,
+        h.HotelId,
+        CASE WHEN t.Id IS NULL THEN N'en-IN' ELSE @LanguageCode END AS LanguageCode,
+        COALESCE(NULLIF(t.DisplayName, N''), h.HotelName) AS DisplayName,
+        COALESCE(NULLIF(t.ShortDescription, N''), h.Description) AS ShortDescription,
+        COALESCE(NULLIF(t.LongDescription, N''), h.Description) AS LongDescription,
+        t.TermsAndConditions,
+        t.PrivacyPolicyText,
+        t.HouseRulesText,
+        t.SeoTitle,
+        t.SeoDescription,
+        CAST(CASE WHEN t.Id IS NULL THEN 1 ELSE 0 END AS BIT) AS TranslationFallbackUsed
+    FROM dbo.Hotels h
+    LEFT JOIN dbo.HotelContentTranslations t ON t.HotelId = h.HotelId AND t.LanguageCode = @LanguageCode
+    WHERE h.HotelId = @HotelId
+      AND ISNULL(h.IsDeleted, 0) = 0;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Localization_HotelContentTranslation_Save
+    @HotelId UNIQUEIDENTIFIER,
+    @LanguageCode NVARCHAR(10),
+    @DisplayName NVARCHAR(200) = NULL,
+    @ShortDescription NVARCHAR(1000) = NULL,
+    @LongDescription NVARCHAR(MAX) = NULL,
+    @TermsAndConditions NVARCHAR(MAX) = NULL,
+    @PrivacyPolicyText NVARCHAR(MAX) = NULL,
+    @HouseRulesText NVARCHAR(MAX) = NULL,
+    @SeoTitle NVARCHAR(250) = NULL,
+    @SeoDescription NVARCHAR(500) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.Languages WHERE LanguageCode = @LanguageCode AND IsActive = 1)
+        THROW 53000, 'Unsupported or inactive language code.', 1;
+
+    MERGE dbo.HotelContentTranslations AS target
+    USING (SELECT @HotelId AS HotelId, @LanguageCode AS LanguageCode) AS source
+    ON target.HotelId = source.HotelId AND target.LanguageCode = source.LanguageCode
+    WHEN MATCHED THEN UPDATE SET
+        DisplayName = @DisplayName,
+        ShortDescription = @ShortDescription,
+        LongDescription = @LongDescription,
+        TermsAndConditions = @TermsAndConditions,
+        PrivacyPolicyText = @PrivacyPolicyText,
+        HouseRulesText = @HouseRulesText,
+        SeoTitle = @SeoTitle,
+        SeoDescription = @SeoDescription,
+        ModifiedOnUtc = SYSUTCDATETIME()
+    WHEN NOT MATCHED THEN INSERT
+        (HotelId, LanguageCode, DisplayName, ShortDescription, LongDescription, TermsAndConditions, PrivacyPolicyText, HouseRulesText, SeoTitle, SeoDescription)
+        VALUES (@HotelId, @LanguageCode, @DisplayName, @ShortDescription, @LongDescription, @TermsAndConditions, @PrivacyPolicyText, @HouseRulesText, @SeoTitle, @SeoDescription);
+
+    EXEC dbo.sp_Localization_HotelContentTranslation_Get @HotelId = @HotelId, @LanguageCode = @LanguageCode;
 END
 GO
