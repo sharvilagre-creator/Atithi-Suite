@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { TranslationService } from '../../core/services/translation.service';
 import type {
   ThemeDetail,
   ThemeFontSetting,
@@ -17,19 +18,19 @@ import type {
   template: `
     <section class="amenity-modal-backdrop" role="presentation" (click)="requestCancel(true)">
       <section class="amenity-modal theme-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
-        <h3 class="amenity-modal-title">{{ theme ? 'Edit' : 'Add' }} Theme</h3>
+        <h3 class="amenity-modal-title">{{ theme ? t('themeMaster.editTheme', 'Edit Theme') : t('themeMaster.addTheme', 'Add Theme') }}</h3>
         <form class="amenity-dialog-form" #formRef="ngForm" (ngSubmit)="submit()" (input)="dirty = true" (change)="dirty = true">
           <section class="amenity-modal-body theme-modal-body">
             <section class="theme-basic-grid">
               <label class="amenity-field">
-                <span>Theme Name <b>*</b></span>
+                <span>{{ t('themeMaster.themeNameRequired', 'Theme Name *') }}</span>
                 <input class="amenity-input" required maxlength="80" name="themeName" [(ngModel)]="themeName" />
                 <small *ngIf="fieldError('themeName')">{{ fieldError('themeName') }}</small>
               </label>
               <label class="amenity-field">
-                <span>Status <b>*</b></span>
+                <span>{{ t('themeMaster.statusRequired', 'Status *') }}</span>
                 <select class="amenity-select" required name="status" [(ngModel)]="status">
-                  <option *ngFor="let item of lookups.statuses" [value]="item">{{ item }}</option>
+                  <option *ngFor="let item of lookups.statuses" [value]="item">{{ statusLabel(item) }}</option>
                 </select>
                 <small *ngIf="fieldError('status')">{{ fieldError('status') }}</small>
               </label>
@@ -37,14 +38,14 @@ import type {
 
             <section class="theme-guidance">
               <section class="theme-guidance-panel">
-                <strong>Theme Content Guidance</strong>
+                <strong>{{ t('themeMaster.contentGuidance', 'Theme Content Guidance') }}</strong>
                 <span *ngFor="let item of activeGuidance">{{ item.number }}. {{ item.label }}</span>
               </section>
             </section>
 
             <section class="theme-setting-tools">
               <label class="amenity-field theme-setting-search">
-                <span>Search settings</span>
+                <span>{{ t('themeMaster.searchSettings', 'Search settings') }}</span>
                 <input
                   class="amenity-input"
                   name="themeSettingSearch"
@@ -52,10 +53,10 @@ import type {
                   [ngModelOptions]="{ standalone: true }"
                   (ngModelChange)="settingSearch = $event"
                   (input)="$event.stopPropagation()"
-                  placeholder="Color, button, grid, status..."
+                  [placeholder]="t('themeMaster.searchSettingsPlaceholder', 'Color, button, grid, status...')"
                 />
               </label>
-              <nav class="theme-setting-tabs" aria-label="Theme setting groups">
+              <nav class="theme-setting-tabs" [attr.aria-label]="t('themeMaster.settingGroups', 'Theme setting groups')">
                 <button
                   *ngFor="let group of groupNames"
                   type="button"
@@ -99,7 +100,7 @@ import type {
                         <section *ngSwitchCase="'Asset'" class="theme-asset-row">
                           <input class="amenity-input" [name]="setting.key" [ngModel]="setting.value" (ngModelChange)="setSettingValue(setting, $event)" />
                           <input type="file" accept="image/*" [disabled]="!theme" (change)="emitUpload(setting.key, $event)" />
-                          <small *ngIf="!theme">Save the theme before uploading assets.</small>
+                          <small *ngIf="!theme">{{ t('themeMaster.saveBeforeUpload', 'Save the theme before uploading assets.') }}</small>
                         </section>
                         <input *ngSwitchDefault class="amenity-input" [name]="setting.key" [ngModel]="setting.value" (ngModelChange)="setSettingValue(setting, $event)" />
                       </ng-container>
@@ -113,8 +114,8 @@ import type {
 
           <p class="amenity-error" *ngIf="saveError">{{ saveError }}</p>
           <footer class="amenity-modal-actions">
-            <button class="amenity-cancel-button" type="button" (click)="requestCancel(!!formRef.dirty)">Cancel</button>
-            <button class="amenity-primary-button" type="submit" [disabled]="saving">{{ saving ? 'Saving...' : 'Save' }}</button>
+            <button class="amenity-cancel-button" type="button" (click)="requestCancel(!!formRef.dirty)">{{ t('common.cancel', 'Cancel') }}</button>
+            <button class="amenity-primary-button" type="submit" [disabled]="saving">{{ saving ? t('common.saving', 'Saving...') : t('common.save', 'Save') }}</button>
           </footer>
         </form>
       </section>
@@ -255,6 +256,8 @@ import type {
   ],
 })
 export class ThemeMasterDialogComponent implements OnChanges {
+  private readonly translations = inject(TranslationService);
+
   @Input() theme: ThemeDetail | null = null;
   @Input() lookups: ThemeLookups = { statuses: ['Active', 'Inactive'], fontFamilies: [], fontWeights: [], fontSizes: [], settingGuidance: [] };
   @Input() saveError = '';
@@ -287,6 +290,18 @@ export class ThemeMasterDialogComponent implements OnChanges {
 
   requestCancel(checkDirty: boolean) {
     this.cancel.emit(checkDirty && this.dirty);
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
+  }
+
+  statusLabel(status: string | null | undefined) {
+    if (!status) return '-';
+    const normalized = status.trim().toLowerCase();
+    if (normalized === 'active') return this.t('master.value.active', 'Active');
+    if (normalized === 'inactive') return this.t('master.value.inactive', 'Inactive');
+    return this.t(`themeMaster.status.${normalized}`, status);
   }
 
   fieldError(field: string) {

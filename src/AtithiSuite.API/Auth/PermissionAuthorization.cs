@@ -21,9 +21,7 @@ public sealed class PermissionAuthorizationHandler : AuthorizationHandler<Permis
 {
     protected override Task HandleRequirementAsync(AuthorizationHandlerContext context, PermissionRequirement requirement)
     {
-        if (context.User.IsInRole("Admin") ||
-            context.User.HasClaim("permission", requirement.PermissionCode) ||
-            context.User.Claims.Any(c => c.Type == "permission" && string.Equals(c.Value, requirement.PermissionCode, StringComparison.OrdinalIgnoreCase)))
+        if (context.User.Claims.Any(c => c.Type == "permission" && string.Equals(c.Value, requirement.PermissionCode, StringComparison.OrdinalIgnoreCase)))
         {
             context.Succeed(requirement);
         }

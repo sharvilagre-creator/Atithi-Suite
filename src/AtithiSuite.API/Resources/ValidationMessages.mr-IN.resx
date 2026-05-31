@@ -27,4 +27,13 @@
   <data name="PaymentAmountGreaterThanZero" xml:space="preserve">
     <value>पेमेंट रक्कम शून्यापेक्षा जास्त असावी.</value>
   </data>
+  <data name="ValidationFailed" xml:space="preserve">
+    <value>&#x092A;&#x0921;&#x0924;&#x093E;&#x0933;&#x0923;&#x0940; &#x0905;&#x092F;&#x0936;&#x0938;&#x094D;&#x0935;&#x0940; &#x091D;&#x093E;&#x0932;&#x0940;.</value>
+  </data>
+  <data name="InvalidValue" xml:space="preserve">
+    <value>&#x0905;&#x0935;&#x0948;&#x0927; &#x092E;&#x0942;&#x0932;&#x094D;&#x092F;.</value>
+  </data>
+  <data name="PasswordTooShort" xml:space="preserve">
+    <value>&#x092A;&#x093E;&#x0938;&#x0935;&#x0930;&#x094D;&#x0921; &#x0916;&#x0942;&#x092A; &#x0932;&#x0939;&#x093E;&#x0928; &#x0906;&#x0939;&#x0947;.</value>
+  </data>
 </root>

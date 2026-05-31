@@ -16,9 +16,13 @@ public interface IMasterDataTranslationService
 public sealed class MasterDataTranslationService : IMasterDataTranslationService
 {
     private readonly ILocalizationRepository _repository;
-    private readonly Dictionary<string, string?> _cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ILocalizationCacheService _cache;
 
-    public MasterDataTranslationService(ILocalizationRepository repository) => _repository = repository;
+    public MasterDataTranslationService(ILocalizationRepository repository, ILocalizationCacheService cache)
+    {
+        _repository = repository;
+        _cache = cache;
+    }
 
     public async Task<string> TranslateOrDefaultAsync(
         string entityType,
@@ -37,8 +41,8 @@ public sealed class MasterDataTranslationService : IMasterDataTranslationService
             return fallback ?? string.Empty;
         }
 
-        var cacheKey = $"{normalizedLanguage}|{entityType}|{entityId}|{fieldName}";
-        if (!_cache.TryGetValue(cacheKey, out var translatedValue))
+        var cacheKey = ILocalizationCacheService.BuildKey(entityType, entityId, fieldName);
+        if (!_cache.TryGet("EntityTranslations", normalizedLanguage, cacheKey, out var translatedValue))
         {
             var record = await _repository.GetEntityTranslationAsync(new EntityTranslationKey
             {
@@ -49,7 +53,7 @@ public sealed class MasterDataTranslationService : IMasterDataTranslationService
             }, cancellationToken);
 
             translatedValue = record?.TranslatedValue;
-            _cache[cacheKey] = translatedValue;
+            _cache.Set("EntityTranslations", normalizedLanguage, cacheKey, translatedValue);
         }
 
         return string.IsNullOrWhiteSpace(translatedValue)

@@ -8,8 +8,12 @@ import { SYSTEM_ADMINISTRATION_ROUTES } from './system-administration.routes';
 import { SystemAdministrationShellComponent } from './system-administration-shell.component';
 
 class FakeTranslationService {
-  translateOrDefault(_key: string | undefined, fallback: string) {
-    return fallback;
+  translate(key: string, params?: Record<string, string | number>) {
+    return Object.entries(params ?? {}).reduce((message, [name, replacement]) => message.replaceAll(`{${name}}`, String(replacement)), key);
+  }
+
+  translateOrDefault(_key: string | undefined, fallback: string, params?: Record<string, string | number>) {
+    return Object.entries(params ?? {}).reduce((message, [key, replacement]) => message.replaceAll(`{${key}}`, String(replacement)), fallback);
   }
 }
 
@@ -108,6 +112,7 @@ describe('BackgroundJobsPageComponent', () => {
       imports: [BackgroundJobsPageComponent],
       providers: [
         { provide: ProductionReadinessService, useValue: service },
+        { provide: TranslationService, useClass: FakeTranslationService },
         provideRouter([]),
       ],
     }).compileComponents();
@@ -118,8 +123,8 @@ describe('BackgroundJobsPageComponent', () => {
 
   it('renders job table and dispatches run actions', () => {
     const buttons = Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[];
-    const runNow = buttons.find(button => button.textContent?.trim() === 'Run Now')!;
-    const retry = buttons.find(button => button.textContent?.trim() === 'Retry')!;
+    const runNow = buttons.find(button => button.textContent?.trim() === 'Queue run')!;
+    const retry = buttons.find(button => button.textContent?.trim() === 'Queue retry')!;
 
     expect(fixture.nativeElement.textContent).toContain('Notification Dispatch');
     expect(fixture.nativeElement.textContent).toContain('Provider queue is backing up.');

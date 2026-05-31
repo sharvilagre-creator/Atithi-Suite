@@ -3386,10 +3386,11 @@ textarea.amenity-input {
 
 .legacy-login-shell {
   display: grid;
-  grid-template-columns: minmax(820px, 1fr) 1px 460px;
-  align-items: start;
-  column-gap: 56px;
+  grid-template-columns: minmax(560px, 1fr) 1px 460px;
+  align-items: center;
+  column-gap: 48px;
   width: calc(100% - 64px);
+  max-width: 100%;
   min-height: 100vh;
   margin: 0 auto;
   padding: 28px 0 92px;
@@ -3400,15 +3401,18 @@ textarea.amenity-input {
   justify-content: center;
   align-items: center;
   min-width: 0;
+  padding-top: 6px;
 }
 
 .legacy-login-visual img,
 .login-bg-img {
   display: block;
-  width: 100%;
-  max-width: 1350px;
+  width: min(100%, 860px);
+  max-width: 860px;
   height: auto;
   object-fit: contain;
+  opacity: 0.86;
+  filter: saturate(0.88);
   background: transparent;
   border: none;
   box-shadow: none;
@@ -3416,13 +3420,14 @@ textarea.amenity-input {
 
 .legacy-login-divider {
   width: 2px;
-  height: 780px;
+  height: min(780px, calc(100vh - 56px));
   background: linear-gradient(180deg, var(--login-gold), var(--login-navy-soft));
 }
 
 .legacy-login-panel {
   width: 100%;
   max-width: 420px;
+  min-width: 0;
   margin: 0 auto;
   transform: translateY(6px);
 }
@@ -3445,12 +3450,13 @@ textarea.amenity-input {
 
 .legacy-login-box {
   width: 100%;
+  min-width: 0;
   margin: 0;
 }
 
 .legacy-login-title {
   display: grid;
-  grid-template-columns: auto 1fr 34px;
+  grid-template-columns: auto 1fr;
   align-items: center;
   gap: 8px;
   width: 100%;
@@ -3468,55 +3474,50 @@ textarea.amenity-input {
   background: linear-gradient(90deg, var(--login-gold), var(--login-navy-soft));
 }
 
-.legacy-login-arrow {
-  position: relative;
-  display: block;
-  grid-column: 3;
-  grid-row: 1;
-  width: 34px;
-  height: 30px;
-  border: 1px solid var(--login-navy-soft);
-  border-radius: 2px;
-}
-
-.legacy-login-arrow::before,
-.legacy-login-arrow::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  background: var(--login-navy-soft);
-}
-
-.legacy-login-arrow::before {
-  right: 8px;
-  width: 15px;
-  height: 1px;
-}
-
-.legacy-login-arrow::after {
-  right: 7px;
-  width: 8px;
-  height: 8px;
-  border-top: 1px solid var(--login-navy-soft);
-  border-right: 1px solid var(--login-navy-soft);
-  background: transparent;
-  transform: translateY(-50%) rotate(45deg);
-}
-
 .legacy-login-form {
   display: flex;
   flex-direction: column;
   gap: 20px;
   width: 100%;
+  min-width: 0;
   padding: 0;
   background: transparent;
+}
+
+.legacy-login-copy {
+  margin: -4px 0 0;
+  color: #61758c;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: break-word;
 }
 
 .legacy-field-row {
   display: block;
   width: 100%;
+  min-width: 0;
   padding-bottom: 0;
   position: relative;
+}
+
+.legacy-field-label {
+  display: block;
+  margin: 0 0 6px;
+  color: #425b73;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.legacy-field-label b {
+  color: var(--login-gold-dark);
+}
+
+.legacy-field-error {
+  display: block;
+  margin-top: 6px;
+  color: #b00028;
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .legacy-text-field {
@@ -3547,6 +3548,61 @@ textarea.amenity-input {
   background-size: contain;
 }
 
+.legacy-mfa-field::after {
+  content: "6";
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(15, 95, 148, 0.42);
+  border-radius: 50%;
+  color: var(--login-navy-soft);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.legacy-password-toggle {
+  position: absolute;
+  top: 30px;
+  right: 10px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: rgba(15, 95, 148, 0.82);
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.legacy-password-toggle:hover,
+.legacy-password-toggle:focus-visible {
+  background: rgba(15, 95, 148, 0.08);
+  color: var(--login-navy-soft);
+  outline: 0;
+  box-shadow: 0 0 0 2px rgba(15, 95, 148, 0.12);
+}
+
+.legacy-login-warning {
+  margin-top: 8px;
+  color: #9a650b;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.legacy-password-icon {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .legacy-text-field input {
   width: 100%;
   height: 48px;
@@ -3558,6 +3614,10 @@ textarea.amenity-input {
   outline: 0;
   font-family: Raleway, Arial, sans-serif;
   font-size: 13px;
+}
+
+.legacy-password-field input {
+  padding-right: 56px;
 }
 
 .legacy-text-field input:focus {
@@ -3576,6 +3636,10 @@ textarea.amenity-input {
 }
 
 .legacy-login-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   width: 100%;
   height: 48px;
   padding: 0;
@@ -3593,6 +3657,16 @@ textarea.amenity-input {
   border-bottom: 3px solid var(--login-gold-dark);
 }
 
+.legacy-login-button-icon {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .legacy-login-button:disabled {
   cursor: default;
   opacity: 0.65;
@@ -3600,11 +3674,14 @@ textarea.amenity-input {
 
 .legacy-forgot-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 7px;
   padding-top: 2px;
   color: #71839a;
   font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
 }
 
 .legacy-forgot-row a {
@@ -3618,6 +3695,23 @@ textarea.amenity-input {
   color: var(--login-gold-dark);
 }
 
+.legacy-link-button {
+  border: 0;
+  background: transparent;
+  color: #71839a;
+  cursor: pointer;
+  font-family: Raleway, Arial, sans-serif;
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.legacy-link-button:hover,
+.legacy-link-button:focus-visible {
+  color: var(--login-gold-dark);
+  outline: 0;
+  text-decoration: underline;
+}
+
 .legacy-login-error {
   display: block;
   width: 100%;
@@ -3627,6 +3721,18 @@ textarea.amenity-input {
   border-radius: 3px;
   background: #fff4f6;
   color: #b00028;
+  font-size: 13px;
+}
+
+.legacy-login-success {
+  display: block;
+  width: 100%;
+  margin: 0 0 6px;
+  padding: 8px 10px;
+  border: 1px solid rgba(15, 111, 73, 0.35);
+  border-radius: 3px;
+  background: #f0fff7;
+  color: #0f6f49;
   font-size: 13px;
 }
 
@@ -3654,7 +3760,8 @@ textarea.amenity-input {
   }
 
   .legacy-login-visual img {
-    width: min(100%, 640px);
+    width: min(100%, 540px);
+    opacity: 0.78;
   }
 
   .legacy-login-divider {
@@ -4014,11 +4121,13 @@ textarea.amenity-input {
 
   .legacy-login-shell {
     min-height: 100vh;
-    align-items: center;
-    padding: 24px 0;
+    align-items: start;
+    width: calc(100% - 28px);
+    padding: clamp(44px, 10vh, 76px) 0 24px;
   }
 
   .legacy-login-panel {
+    width: 100%;
     max-width: 100%;
   }
 }

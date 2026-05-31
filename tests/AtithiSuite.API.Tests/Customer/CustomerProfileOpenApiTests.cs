@@ -18,8 +18,28 @@ public class CustomerProfileOpenApiTests : IClassFixture<AtithiSuiteApiFactory>
         var swagger = await response.Content.ReadAsStringAsync();
 
         response.EnsureSuccessStatusCode();
-        Assert.Contains("/api/v1/customer/profile", swagger);
+        var expectedPaths = new[]
+        {
+            "/api/v1/customer/auth/request-otp",
+            "/api/v1/customer/auth/verify-otp",
+            "/api/v1/customer/auth/refresh",
+            "/api/v1/customer/auth/refresh-token",
+            "/api/v1/customer/auth/logout",
+            "/api/v1/customer/me",
+            "/api/v1/customer/profile",
+            "/api/v1/customer/language",
+            "/api/v1/customer/notification-preferences"
+        };
+
+        foreach (var path in expectedPaths)
+        {
+            Assert.Contains(path, swagger);
+        }
+
+        Assert.Contains("CustomerOtpRequestDto", swagger);
+        Assert.Contains("CustomerOtpVerifyRequest", swagger);
         Assert.Contains("CustomerProfileDto", swagger);
         Assert.Contains("CustomerProfileUpdateRequest", swagger);
+        Assert.Contains("CustomerNotificationPreferencesDto", swagger);
     }
 }

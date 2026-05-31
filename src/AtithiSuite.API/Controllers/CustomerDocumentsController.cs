@@ -30,7 +30,62 @@ public sealed class CustomerDocumentsController : ControllerBase
     {
         try
         {
+            ApplyPrivateDocumentCacheHeaders();
             return Ok(await _service.GetVoucherAsync(bookingId, CurrentUserId(), cancellationToken));
+        }
+        catch (CustomerApiNotFoundException ex)
+        {
+            return NotFound(new CustomerApiErrorResponse { Message = ex.Message });
+        }
+    }
+
+    [HttpGet("bookings/{bookingId:guid}/documents")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
+    [ProducesResponseType(typeof(IReadOnlyList<CustomerDocumentDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Documents(Guid bookingId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            ApplyPrivateDocumentCacheHeaders();
+            return Ok(await _service.GetDocumentsAsync(bookingId, CurrentUserId(), cancellationToken));
+        }
+        catch (CustomerApiNotFoundException ex)
+        {
+            return NotFound(new CustomerApiErrorResponse { Message = ex.Message });
+        }
+    }
+
+    [HttpPost("bookings/{bookingId:guid}/documents")]
+    [EnableRateLimiting(ProductionRatePolicies.DocumentUpload)]
+    [RequestSizeLimit(5 * 1024 * 1024)]
+    [ProducesResponseType(typeof(CustomerIdProofUploadResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
+    public Task<IActionResult> UploadDocument(
+        Guid bookingId,
+        [FromForm] int? documentTypeId,
+        [FromForm] string? documentType,
+        [FromForm] string documentNumber,
+        [FromForm] string? issuingCountry,
+        [FromForm] IFormFile? file,
+        CancellationToken cancellationToken,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey = null) =>
+        UploadDocumentCore(bookingId, documentTypeId ?? (string.IsNullOrWhiteSpace(documentType) ? 0 : 1), documentNumber, issuingCountry, file, cancellationToken, useGenericEndpoint: true, idempotencyKey);
+
+    [HttpDelete("bookings/{bookingId:guid}/documents/{documentId:guid}")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteDocument(Guid bookingId, Guid documentId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _service.DeleteDocumentAsync(bookingId, documentId, CurrentUserId(), cancellationToken);
+            return NoContent();
         }
         catch (CustomerApiNotFoundException ex)
         {
@@ -41,8 +96,11 @@ public sealed class CustomerDocumentsController : ControllerBase
     [HttpGet("bookings/{bookingId:guid}/invoices")]
     [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
     [ProducesResponseType(typeof(IReadOnlyList<CustomerInvoiceDto>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Invoices(Guid bookingId, CancellationToken cancellationToken) =>
-        Ok(await _service.GetInvoicesAsync(bookingId, CurrentUserId(), cancellationToken));
+    public async Task<IActionResult> Invoices(Guid bookingId, CancellationToken cancellationToken)
+    {
+        ApplyPrivateDocumentCacheHeaders();
+        return Ok(await _service.GetInvoicesAsync(bookingId, CurrentUserId(), cancellationToken));
+    }
 
     [HttpGet("invoices/{invoiceId:guid}")]
     [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
@@ -52,7 +110,25 @@ public sealed class CustomerDocumentsController : ControllerBase
     {
         try
         {
+            ApplyPrivateDocumentCacheHeaders();
             return Ok(await _service.GetInvoiceAsync(invoiceId, CurrentUserId(), cancellationToken));
+        }
+        catch (CustomerApiNotFoundException ex)
+        {
+            return NotFound(new CustomerApiErrorResponse { Message = ex.Message });
+        }
+    }
+
+    [HttpGet("bookings/{bookingId:guid}/invoice")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
+    [ProducesResponseType(typeof(CustomerInvoiceDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> LatestInvoice(Guid bookingId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            ApplyPrivateDocumentCacheHeaders();
+            return Ok(await _service.GetLatestInvoiceForBookingAsync(bookingId, CurrentUserId(), cancellationToken));
         }
         catch (CustomerApiNotFoundException ex)
         {
@@ -68,6 +144,7 @@ public sealed class CustomerDocumentsController : ControllerBase
     {
         try
         {
+            ApplyPrivateDocumentCacheHeaders();
             return Ok(await _service.GetInvoiceDownloadAsync(invoiceId, CurrentUserId(), cancellationToken));
         }
         catch (CustomerApiNotFoundException ex)
@@ -84,12 +161,22 @@ public sealed class CustomerDocumentsController : ControllerBase
     {
         try
         {
+            ApplyPrivateDocumentCacheHeaders();
             return Ok(await _service.GetReceiptAsync(paymentId, CurrentUserId(), cancellationToken));
         }
         catch (CustomerApiNotFoundException ex)
         {
             return NotFound(new CustomerApiErrorResponse { Message = ex.Message });
         }
+    }
+
+    [HttpGet("bookings/{bookingId:guid}/receipts")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
+    [ProducesResponseType(typeof(IReadOnlyList<CustomerReceiptDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Receipts(Guid bookingId, CancellationToken cancellationToken)
+    {
+        ApplyPrivateDocumentCacheHeaders();
+        return Ok(await _service.GetReceiptsAsync(bookingId, CurrentUserId(), cancellationToken));
     }
 
     [HttpGet("payments/{paymentId:guid}/receipt/download")]
@@ -100,6 +187,7 @@ public sealed class CustomerDocumentsController : ControllerBase
     {
         try
         {
+            ApplyPrivateDocumentCacheHeaders();
             return Ok(await _service.GetReceiptDownloadAsync(paymentId, CurrentUserId(), cancellationToken));
         }
         catch (CustomerApiNotFoundException ex)
@@ -109,10 +197,12 @@ public sealed class CustomerDocumentsController : ControllerBase
     }
 
     [HttpPost("bookings/{bookingId:guid}/id-proof")]
-    [EnableRateLimiting(ProductionRatePolicies.Upload)]
+    [EnableRateLimiting(ProductionRatePolicies.DocumentUpload)]
     [RequestSizeLimit(5 * 1024 * 1024)]
     [ProducesResponseType(typeof(CustomerIdProofUploadResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status413PayloadTooLarge)]
     [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
     public async Task<IActionResult> UploadIdProof(
@@ -121,12 +211,24 @@ public sealed class CustomerDocumentsController : ControllerBase
         [FromForm] string documentNumber,
         [FromForm] string? issuingCountry,
         [FromForm] IFormFile? file,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey = null)
+        => await UploadDocumentCore(bookingId, documentTypeId, documentNumber, issuingCountry, file, cancellationToken, useGenericEndpoint: false, idempotencyKey);
+
+    private async Task<IActionResult> UploadDocumentCore(
+        Guid bookingId,
+        int documentTypeId,
+        string documentNumber,
+        string? issuingCountry,
+        IFormFile? file,
+        CancellationToken cancellationToken,
+        bool useGenericEndpoint,
+        string? idempotencyKey)
     {
         var maxBytes = _configuration.GetValue<long?>("CustomerApi:MaxIdProofUploadBytes") ?? 5 * 1024 * 1024;
         try
         {
-            var response = await _service.UploadIdProofAsync(new CustomerIdProofUploadCommand
+            var command = new CustomerIdProofUploadCommand
             {
                 BookingId = bookingId,
                 DocumentTypeId = documentTypeId,
@@ -136,8 +238,12 @@ public sealed class CustomerDocumentsController : ControllerBase
                 ContentType = file?.ContentType,
                 FileSizeInBytes = file?.Length ?? 0,
                 MaxFileSizeBytes = maxBytes,
-                FileSignatureMatchesContentType = await FileSignatureMatchesContentTypeAsync(file, cancellationToken)
-            }, CurrentUserId(), cancellationToken);
+                FileSignatureMatchesContentType = await FileSignatureMatchesContentTypeAsync(file, cancellationToken),
+                IdempotencyKey = idempotencyKey?.Trim()
+            };
+            var response = useGenericEndpoint
+                ? await _service.UploadDocumentAsync(command, CurrentUserId(), cancellationToken)
+                : await _service.UploadIdProofAsync(command, CurrentUserId(), cancellationToken);
             return Ok(response);
         }
         catch (CustomerApiValidationException ex)
@@ -154,12 +260,27 @@ public sealed class CustomerDocumentsController : ControllerBase
 
             return BadRequest(new CustomerApiErrorResponse { Message = ex.Message, Errors = ex.Errors });
         }
+        catch (CustomerApiNotFoundException ex)
+        {
+            return NotFound(new CustomerApiErrorResponse { Message = ex.Message });
+        }
+        catch (CustomerApiConflictException ex)
+        {
+            return Conflict(new CustomerApiErrorResponse { Message = ex.Message, Errors = ex.Errors });
+        }
     }
 
     private Guid CurrentUserId()
     {
         var value = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
         return Guid.TryParse(value, out var userId) ? userId : Guid.Empty;
+    }
+
+    private void ApplyPrivateDocumentCacheHeaders()
+    {
+        Response.Headers.CacheControl = "private, no-store, max-age=0";
+        Response.Headers.Pragma = "no-cache";
+        Response.Headers.Expires = "0";
     }
 
     private static async Task<bool> FileSignatureMatchesContentTypeAsync(IFormFile? file, CancellationToken cancellationToken)

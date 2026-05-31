@@ -17,6 +17,7 @@ import { RoomApiService } from '../../../core/services/room-api.service';
 import { TranslationService } from '../../../core/services/translation.service';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { AmenityToastComponent, type AmenityToastType } from '../../amenities-master/shared/amenity-toast.component';
+import { roomSetupErrorMessage } from '../room-setup-form-errors';
 
 const OCCUPANCY_STATUSES = ['Vacant', 'Occupied', 'Reserved', 'DueIn', 'DueOut', 'CheckedOut'];
 const HOUSEKEEPING_STATUSES = ['Clean', 'Dirty', 'InCleaning', 'Inspected', 'Blocked'];
@@ -272,7 +273,7 @@ interface PreviewRoom {
             }
           </header>
           <section class="amenity-table-wrap">
-            <section class="amenity-table-scroll bulk-preview-scroll">
+            <section class="amenity-table-scroll bulk-preview-scroll" tabindex="0" [attr.aria-label]="'bulkRoom.previewTable' | t">
               <table class="amenity-grid bulk-preview-grid">
                 <thead>
                   <tr>
@@ -428,7 +429,7 @@ export class BulkRoomCreationComponent {
       },
       error: error => {
         this.saving.set(false);
-        this.showToast(error?.error?.message ?? this.t('bulkRoom.createFailed', 'Bulk room creation failed.'), 'error', 4200);
+        this.showToast(roomSetupErrorMessage(error, this.t('bulkRoom.createFailed', 'Bulk room creation failed.')), 'error', 4200);
       },
     });
   }

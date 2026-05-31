@@ -1,7 +1,10 @@
 using System.Security.Claims;
+using System.Text;
 using AtithiSuite.API.Auth;
+using AtithiSuite.Application.DTOs.Localization;
 using AtithiSuite.Application.DTOs.RoomSetup;
 using AtithiSuite.Application.Services;
+using AtithiSuite.Application.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -14,9 +17,15 @@ namespace AtithiSuite.API.Controllers;
 public class RoomSetupController : ControllerBase
 {
     private readonly IRoomSetupService _roomSetupService;
+    private readonly ILocalizationService _localizationService;
+    private readonly IConfiguration _configuration;
 
-    public RoomSetupController(IRoomSetupService roomSetupService) =>
+    public RoomSetupController(IRoomSetupService roomSetupService, ILocalizationService localizationService, IConfiguration configuration)
+    {
         _roomSetupService = roomSetupService;
+        _localizationService = localizationService;
+        _configuration = configuration;
+    }
 
     [HttpGet("room-setup/health")]
     public async Task<IActionResult> GetHealth(CancellationToken cancellationToken)
@@ -272,6 +281,21 @@ public class RoomSetupController : ControllerBase
         return deleted ? NoContent() : NotFound();
     }
 
+    [HttpGet("room-types/{roomTypeId:guid}/translations")]
+    public async Task<IActionResult> GetRoomTypeTranslation(Guid roomTypeId, [FromQuery] string languageCode = "en-IN", CancellationToken cancellationToken = default)
+    {
+        var result = await _localizationService.GetRoomTypeTranslationAsync(roomTypeId, languageCode, cancellationToken);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpPut("room-types/{roomTypeId:guid}/translations")]
+    [ProducesResponseType(typeof(RoomTypeTranslationDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> SaveRoomTypeTranslation(Guid roomTypeId, [FromBody] RoomTypeTranslationUpsertRequest request, CancellationToken cancellationToken)
+    {
+        var result = await _localizationService.SaveRoomTypeTranslationAsync(roomTypeId, request, CurrentUserId(), cancellationToken);
+        return result is null ? NotFound() : Ok(result);
+    }
+
     [HttpGet("hotels/{hotelId:guid}/rooms")]
     [RequireHotelAccess]
     public async Task<IActionResult> GetRooms(Guid hotelId, [FromQuery] RoomMasterListQuery query, CancellationToken cancellationToken) =>
@@ -283,6 +307,171 @@ public class RoomSetupController : ControllerBase
         var room = await _roomSetupService.GetRoomAsync(roomId, cancellationToken);
         return room is null ? NotFound() : Ok(room);
     }
+
+    [HttpPost("rooms/{roomId:guid}/status")]
+    public async Task<IActionResult> UpdateRoomStatus(Guid roomId, [FromBody] RoomStatusChangeRequest request, CancellationToken cancellationToken)
+    {
+        if (request.AllowDirtyOverride && !CanUseDirtyOverride())
+        {
+            return Forbid();
+        }
+
+        try
+        {
+            var result = await _roomSetupService.UpdateRoomStatusAsync(roomId, request, CurrentUserId(), cancellationToken);
+            return result is null ? NotFound() : Ok(result);
+        }
+        catch (RoomSetupConflictException ex)
+        {
+            return Conflict(ToError(ex));
+        }
+        catch (RoomSetupValidationException ex)
+        {
+            return BadRequest(ToError(ex));
+        }
+    }
+
+    [HttpPost("rooms/{roomId:guid}/assignment-eligibility")]
+    public async Task<IActionResult> CheckRoomAssignmentEligibility(Guid roomId, [FromBody] RoomAssignmentEligibilityRequest request, CancellationToken cancellationToken)
+    {
+        var result = await _roomSetupService.GetRoomAssignmentEligibilityAsync(roomId, request, CanUseDirtyOverride(), cancellationToken);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpGet("rooms/{roomId:guid}/photos")]
+    public async Task<IActionResult> GetRoomPhotos(Guid roomId, CancellationToken cancellationToken)
+    {
+        var result = await _roomSetupService.GetRoomPhotosAsync(roomId, cancellationToken);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpPost("rooms/{roomId:guid}/photos")]
+    [Consumes("multipart/form-data")]
+    public async Task<IActionResult> UploadRoomPhoto(Guid roomId, [FromForm] RoomPhotoUploadForm form, CancellationToken cancellationToken)
+    {
+        if (form.File is null)
+        {
+            return BadRequest(new RoomSetupErrorResponse
+            {
+                Message = "Photo file is required.",
+                Errors = new Dictionary<string, string[]> { ["file"] = ["Photo file is required."] }
+            });
+        }
+
+        await using var stream = form.File.OpenReadStream();
+        try
+        {
+            var result = await _roomSetupService.UploadRoomPhotoAsync(roomId, new RoomPhotoUploadRequest
+            {
+                Content = stream,
+                FileName = form.File.FileName,
+                ContentType = form.File.ContentType,
+                FileSizeInBytes = form.File.Length,
+                AltText = form.AltText,
+                DisplayOrder = form.DisplayOrder,
+                Status = form.Status,
+                StorageRootPath = RoomPhotoRootPath(),
+                PublicBasePath = RoomPhotoRequestPath()
+            }, CurrentUserId(), cancellationToken);
+            return result is null ? NotFound() : CreatedAtAction(nameof(GetRoomPhotos), new { roomId }, result);
+        }
+        catch (RoomSetupValidationException ex)
+        {
+            return BadRequest(ToError(ex));
+        }
+    }
+
+    [HttpPut("rooms/{roomId:guid}/photos/{photoId:guid}")]
+    public async Task<IActionResult> UpdateRoomPhoto(Guid roomId, Guid photoId, [FromBody] UpdateRoomPhotoRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await _roomSetupService.UpdateRoomPhotoAsync(roomId, photoId, request, CurrentUserId(), cancellationToken);
+            return result is null ? NotFound() : Ok(result);
+        }
+        catch (RoomSetupValidationException ex)
+        {
+            return BadRequest(ToError(ex));
+        }
+    }
+
+    [HttpDelete("rooms/{roomId:guid}/photos/{photoId:guid}")]
+    public async Task<IActionResult> DeleteRoomPhoto(Guid roomId, Guid photoId, CancellationToken cancellationToken)
+    {
+        var result = await _roomSetupService.DeleteRoomPhotoAsync(roomId, photoId, CurrentUserId(), cancellationToken);
+        return result == true ? NoContent() : NotFound();
+    }
+
+    [HttpPost("rooms/{roomId:guid}/photos/{photoId:guid}/primary")]
+    public async Task<IActionResult> SetPrimaryRoomPhoto(Guid roomId, Guid photoId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await _roomSetupService.SetPrimaryRoomPhotoAsync(roomId, photoId, CurrentUserId(), cancellationToken);
+            return result is null ? NotFound() : Ok(result);
+        }
+        catch (RoomSetupValidationException ex)
+        {
+            return BadRequest(ToError(ex));
+        }
+    }
+
+    [HttpGet("rooms/{roomId:guid}/amenities")]
+    public async Task<IActionResult> GetRoomAmenities(Guid roomId, [FromQuery] RoomSetupListQuery query, CancellationToken cancellationToken)
+    {
+        var result = await _roomSetupService.GetRoomAmenitiesAsync(roomId, query, cancellationToken);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpPut("rooms/{roomId:guid}/amenities")]
+    public async Task<IActionResult> UpdateRoomAmenities(Guid roomId, [FromBody] UpdateRoomAmenityMappingsRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await _roomSetupService.UpdateRoomAmenitiesAsync(roomId, request, CurrentUserId(), cancellationToken);
+            return result == true ? NoContent() : NotFound();
+        }
+        catch (RoomSetupValidationException ex)
+        {
+            return BadRequest(ToError(ex));
+        }
+    }
+
+    [HttpGet("room-reports/room-list")]
+    public async Task<IActionResult> GetRoomListReport([FromQuery] RoomReportQuery query, CancellationToken cancellationToken) =>
+        await ExecuteRoomReport(() => _roomSetupService.GetRoomListReportAsync(query, cancellationToken));
+
+    [HttpGet("room-reports/status")]
+    public async Task<IActionResult> GetRoomStatusReport([FromQuery] RoomReportQuery query, CancellationToken cancellationToken) =>
+        await ExecuteRoomReport(() => _roomSetupService.GetRoomStatusReportAsync(query, cancellationToken));
+
+    [HttpGet("room-reports/floor-wise")]
+    public async Task<IActionResult> GetFloorWiseRoomReport([FromQuery] RoomReportQuery query, CancellationToken cancellationToken) =>
+        await ExecuteRoomReport(() => _roomSetupService.GetFloorWiseRoomReportAsync(query, cancellationToken));
+
+    [HttpGet("room-reports/room-type-wise")]
+    public async Task<IActionResult> GetRoomTypeWiseReport([FromQuery] RoomReportQuery query, CancellationToken cancellationToken) =>
+        await ExecuteRoomReport(() => _roomSetupService.GetRoomTypeWiseReportAsync(query, cancellationToken));
+
+    [HttpGet("room-reports/housekeeping-status")]
+    public async Task<IActionResult> GetHousekeepingStatusReport([FromQuery] RoomReportQuery query, CancellationToken cancellationToken) =>
+        await ExecuteRoomReport(() => _roomSetupService.GetHousekeepingStatusReportAsync(query, cancellationToken));
+
+    [HttpGet("room-reports/out-of-order")]
+    public async Task<IActionResult> GetOutOfOrderRoomsReport([FromQuery] RoomReportQuery query, CancellationToken cancellationToken) =>
+        await ExecuteRoomReport(() => _roomSetupService.GetOutOfOrderRoomsReportAsync(query, cancellationToken));
+
+    [HttpGet("room-reports/out-of-service")]
+    public async Task<IActionResult> GetOutOfServiceRoomsReport([FromQuery] RoomReportQuery query, CancellationToken cancellationToken) =>
+        await ExecuteRoomReport(() => _roomSetupService.GetOutOfServiceRoomsReportAsync(query, cancellationToken));
+
+    [HttpGet("room-reports/maintenance-history")]
+    public async Task<IActionResult> GetRoomMaintenanceHistoryReport([FromQuery] RoomReportQuery query, CancellationToken cancellationToken) =>
+        await ExecuteRoomReport(() => _roomSetupService.GetRoomMaintenanceHistoryReportAsync(query, cancellationToken));
+
+    [HttpGet("room-reports/assignment-history")]
+    public async Task<IActionResult> GetRoomAssignmentHistoryReport([FromQuery] RoomReportQuery query, CancellationToken cancellationToken) =>
+        await ExecuteRoomReport(() => _roomSetupService.GetRoomAssignmentHistoryReportAsync(query, cancellationToken));
 
     [HttpPost("rooms")]
     public async Task<IActionResult> CreateRoom([FromBody] UpsertRoomMasterRequest request, CancellationToken cancellationToken)
@@ -329,6 +518,106 @@ public class RoomSetupController : ControllerBase
         {
             var result = await _roomSetupService.BulkCreateRoomsAsync(hotelId, request, cancellationToken);
             return Ok(result);
+        }
+        catch (RoomSetupConflictException ex)
+        {
+            return Conflict(ToError(ex));
+        }
+        catch (RoomSetupValidationException ex)
+        {
+            return BadRequest(ToError(ex));
+        }
+    }
+
+    [HttpPost("hotels/{hotelId:guid}/rooms/bulk-preview")]
+    [RequireHotelAccess]
+    public async Task<IActionResult> PreviewHotelRooms(Guid hotelId, [FromBody] BulkRoomCreateRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await _roomSetupService.PreviewBulkRoomsAsync(hotelId, request, cancellationToken);
+            return Ok(result);
+        }
+        catch (RoomSetupConflictException ex)
+        {
+            return Conflict(ToError(ex));
+        }
+        catch (RoomSetupValidationException ex)
+        {
+            return BadRequest(ToError(ex));
+        }
+    }
+
+    [HttpPost("rooms/bulk-preview")]
+    [RequireHotelAccess]
+    public async Task<IActionResult> PreviewRooms([FromBody] BulkRoomCreateRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await _roomSetupService.PreviewBulkRoomsAsync(RequireHotelId(request.HotelId), request, cancellationToken);
+            return Ok(result);
+        }
+        catch (RoomSetupConflictException ex)
+        {
+            return Conflict(ToError(ex));
+        }
+        catch (RoomSetupValidationException ex)
+        {
+            return BadRequest(ToError(ex));
+        }
+    }
+
+    [HttpPost("rooms/bulk-create")]
+    [RequireHotelAccess]
+    public async Task<IActionResult> BulkCreateRooms([FromBody] BulkRoomCreateRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await _roomSetupService.BulkCreateRoomsAsync(RequireHotelId(request.HotelId), request, cancellationToken);
+            return Ok(result);
+        }
+        catch (RoomSetupConflictException ex)
+        {
+            return Conflict(ToError(ex));
+        }
+        catch (RoomSetupValidationException ex)
+        {
+            return BadRequest(ToError(ex));
+        }
+    }
+
+    [HttpGet("rooms/import-template")]
+    public IActionResult GetRoomImportTemplate()
+    {
+        var template = _roomSetupService.GetRoomImportTemplate();
+        return File(Encoding.UTF8.GetBytes(template.Content), template.ContentType, template.FileName);
+    }
+
+    [HttpPost("rooms/import/validate")]
+    public async Task<IActionResult> ValidateRoomImport([FromBody] RoomImportValidateRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await _roomSetupService.ValidateRoomImportAsync(request, CurrentUserId(), cancellationToken);
+            return Ok(result);
+        }
+        catch (RoomSetupConflictException ex)
+        {
+            return Conflict(ToError(ex));
+        }
+        catch (RoomSetupValidationException ex)
+        {
+            return BadRequest(ToError(ex));
+        }
+    }
+
+    [HttpPost("rooms/import/{batchId:guid}/commit")]
+    public async Task<IActionResult> CommitRoomImport(Guid batchId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await _roomSetupService.CommitRoomImportAsync(batchId, CurrentUserId(), cancellationToken);
+            return result is null ? NotFound() : Ok(result);
         }
         catch (RoomSetupConflictException ex)
         {
@@ -439,9 +728,58 @@ public class RoomSetupController : ControllerBase
         Errors = exception.Errors
     };
 
+    private async Task<IActionResult> ExecuteRoomReport<T>(Func<Task<T>> action)
+    {
+        try
+        {
+            return Ok(await action());
+        }
+        catch (RoomSetupValidationException ex)
+        {
+            return BadRequest(ToError(ex));
+        }
+    }
+
+    private static Guid RequireHotelId(Guid? hotelId)
+    {
+        if (hotelId is not { } value || value == Guid.Empty)
+        {
+            throw RoomSetupValidationException.For("hotelId", "Hotel is required.");
+        }
+
+        return value;
+    }
+
     private Guid? CurrentUserId()
     {
         var raw = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
         return Guid.TryParse(raw, out var userId) ? userId : null;
     }
+
+    private bool CanUseDirtyOverride() =>
+        User.IsInRole(RoomSetupAuthorization.Admin) || User.IsInRole(RoomSetupAuthorization.Manager);
+
+    private string RoomPhotoRootPath()
+    {
+        var root = _configuration["RoomPhotos:RootPath"];
+        if (string.IsNullOrWhiteSpace(root))
+        {
+            root = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "room-photos");
+        }
+
+        return Path.IsPathRooted(root) ? root : Path.GetFullPath(root);
+    }
+
+    private string RoomPhotoRequestPath() =>
+        string.IsNullOrWhiteSpace(_configuration["RoomPhotos:RequestPath"])
+            ? "/room-photos"
+            : _configuration["RoomPhotos:RequestPath"]!;
+}
+
+public sealed class RoomPhotoUploadForm
+{
+    public IFormFile? File { get; set; }
+    public string? AltText { get; set; }
+    public int? DisplayOrder { get; set; }
+    public string? Status { get; set; }
 }

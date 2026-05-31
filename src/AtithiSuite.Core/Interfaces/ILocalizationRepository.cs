@@ -13,6 +13,34 @@ public interface ILocalizationRepository
     Task<EntityTranslationRecord?> SaveEntityTranslationAsync(EntityTranslationSaveCommand command, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<MenuTranslationRecord>> GetMenuTranslationsAsync(string languageCode, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<MenuTranslationRecord>> SaveMenuTranslationAsync(MenuTranslationSaveCommand command, CancellationToken cancellationToken = default);
+    Task<RoomTypeTranslationRecord?> GetRoomTypeTranslationAsync(Guid roomTypeId, string languageCode, CancellationToken cancellationToken = default) =>
+        Task.FromResult<RoomTypeTranslationRecord?>(null);
+    Task<RoomTypeTranslationRecord?> SaveRoomTypeTranslationAsync(RoomTypeTranslationSaveCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<RoomTypeTranslationRecord?>(null);
+    Task<AmenityTranslationRecord?> GetAmenityTranslationAsync(int amenityId, string languageCode, CancellationToken cancellationToken = default) =>
+        Task.FromResult<AmenityTranslationRecord?>(null);
+    Task<AmenityTranslationRecord?> SaveAmenityTranslationAsync(AmenityTranslationSaveCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<AmenityTranslationRecord?>(null);
+    Task<MealPlanTranslationRecord?> GetMealPlanTranslationAsync(int mealPlanId, string languageCode, CancellationToken cancellationToken = default) =>
+        Task.FromResult<MealPlanTranslationRecord?>(null);
+    Task<MealPlanTranslationRecord?> SaveMealPlanTranslationAsync(MealPlanTranslationSaveCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<MealPlanTranslationRecord?>(null);
+    Task<RatePlanTranslationRecord?> GetRatePlanTranslationAsync(Guid ratePlanId, string languageCode, CancellationToken cancellationToken = default) =>
+        Task.FromResult<RatePlanTranslationRecord?>(null);
+    Task<RatePlanTranslationRecord?> SaveRatePlanTranslationAsync(RatePlanTranslationSaveCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<RatePlanTranslationRecord?>(null);
+    Task<CancellationPolicyTranslationRecord?> GetCancellationPolicyTranslationAsync(int policyId, string languageCode, CancellationToken cancellationToken = default) =>
+        Task.FromResult<CancellationPolicyTranslationRecord?>(null);
+    Task<CancellationPolicyTranslationRecord?> SaveCancellationPolicyTranslationAsync(CancellationPolicyTranslationSaveCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<CancellationPolicyTranslationRecord?>(null);
+    Task<ChargeTypeTranslationRecord?> GetChargeTypeTranslationAsync(int chargeTypeId, string languageCode, CancellationToken cancellationToken = default) =>
+        Task.FromResult<ChargeTypeTranslationRecord?>(null);
+    Task<ChargeTypeTranslationRecord?> SaveChargeTypeTranslationAsync(ChargeTypeTranslationSaveCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<ChargeTypeTranslationRecord?>(null);
+    Task<HotelContentTranslationRecord?> GetHotelContentTranslationAsync(Guid hotelId, string languageCode, CancellationToken cancellationToken = default) =>
+        Task.FromResult<HotelContentTranslationRecord?>(null);
+    Task<HotelContentTranslationRecord?> SaveHotelContentTranslationAsync(HotelContentTranslationSaveCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<HotelContentTranslationRecord?>(null);
 }
 
 public sealed class LanguageRecord
@@ -122,4 +150,151 @@ public sealed class MenuTranslationSaveCommand
     public Guid MenuId { get; set; }
     public string LanguageCode { get; set; } = "en-IN";
     public string MenuName { get; set; } = string.Empty;
+}
+
+public sealed class RoomTypeTranslationRecord
+{
+    public Guid Id { get; set; }
+    public Guid RoomTypeId { get; set; }
+    public string LanguageCode { get; set; } = string.Empty;
+    public string RoomTypeName { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public string? SeoTitle { get; set; }
+    public string? SeoDescription { get; set; }
+    public bool TranslationFallbackUsed { get; set; }
+}
+
+public sealed class RoomTypeTranslationSaveCommand
+{
+    public Guid RoomTypeId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
+    public string RoomTypeName { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public string? SeoTitle { get; set; }
+    public string? SeoDescription { get; set; }
+    public Guid? ActorUserId { get; set; }
+}
+
+public sealed class AmenityTranslationRecord
+{
+    public Guid Id { get; set; }
+    public int AmenityId { get; set; }
+    public string LanguageCode { get; set; } = string.Empty;
+    public string AmenityName { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public bool TranslationFallbackUsed { get; set; }
+}
+
+public sealed class AmenityTranslationSaveCommand
+{
+    public int AmenityId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
+    public string AmenityName { get; set; } = string.Empty;
+    public string? Description { get; set; }
+}
+
+public sealed class MealPlanTranslationRecord
+{
+    public Guid Id { get; set; }
+    public int MealPlanId { get; set; }
+    public string LanguageCode { get; set; } = string.Empty;
+    public string MealPlanName { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public bool TranslationFallbackUsed { get; set; }
+}
+
+public sealed class MealPlanTranslationSaveCommand
+{
+    public int MealPlanId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
+    public string MealPlanName { get; set; } = string.Empty;
+    public string? Description { get; set; }
+}
+
+public sealed class RatePlanTranslationRecord
+{
+    public Guid Id { get; set; }
+    public Guid RatePlanId { get; set; }
+    public string LanguageCode { get; set; } = string.Empty;
+    public string RatePlanName { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public string? TermsText { get; set; }
+    public bool TranslationFallbackUsed { get; set; }
+}
+
+public sealed class RatePlanTranslationSaveCommand
+{
+    public Guid RatePlanId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
+    public string RatePlanName { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public string? TermsText { get; set; }
+}
+
+public sealed class CancellationPolicyTranslationRecord
+{
+    public Guid Id { get; set; }
+    public int PolicyId { get; set; }
+    public string LanguageCode { get; set; } = string.Empty;
+    public string PolicyName { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public string? TermsText { get; set; }
+    public bool TranslationFallbackUsed { get; set; }
+}
+
+public sealed class CancellationPolicyTranslationSaveCommand
+{
+    public int PolicyId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
+    public string PolicyName { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public string? TermsText { get; set; }
+}
+
+public sealed class ChargeTypeTranslationRecord
+{
+    public Guid Id { get; set; }
+    public int ChargeTypeId { get; set; }
+    public string LanguageCode { get; set; } = string.Empty;
+    public string ChargeTypeName { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public bool TranslationFallbackUsed { get; set; }
+}
+
+public sealed class ChargeTypeTranslationSaveCommand
+{
+    public int ChargeTypeId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
+    public string ChargeTypeName { get; set; } = string.Empty;
+    public string? Description { get; set; }
+}
+
+public sealed class HotelContentTranslationRecord
+{
+    public Guid Id { get; set; }
+    public Guid HotelId { get; set; }
+    public string LanguageCode { get; set; } = string.Empty;
+    public string? DisplayName { get; set; }
+    public string? ShortDescription { get; set; }
+    public string? LongDescription { get; set; }
+    public string? TermsAndConditions { get; set; }
+    public string? PrivacyPolicyText { get; set; }
+    public string? HouseRulesText { get; set; }
+    public string? SeoTitle { get; set; }
+    public string? SeoDescription { get; set; }
+    public bool TranslationFallbackUsed { get; set; }
+}
+
+public sealed class HotelContentTranslationSaveCommand
+{
+    public Guid HotelId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
+    public string? DisplayName { get; set; }
+    public string? ShortDescription { get; set; }
+    public string? LongDescription { get; set; }
+    public string? TermsAndConditions { get; set; }
+    public string? PrivacyPolicyText { get; set; }
+    public string? HouseRulesText { get; set; }
+    public string? SeoTitle { get; set; }
+    public string? SeoDescription { get; set; }
 }

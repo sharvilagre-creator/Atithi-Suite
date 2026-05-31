@@ -7,14 +7,17 @@ import { AuthService } from './auth.service';
 describe('AuthService', () => {
   let service: AuthService;
   let http: HttpTestingController;
+  let router: { navigate: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
+    router = { navigate: vi.fn() };
+
     TestBed.configureTestingModule({
       providers: [
         AuthService,
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: Router, useValue: router },
       ],
     });
     service = TestBed.inject(AuthService);
@@ -50,6 +53,54 @@ describe('AuthService', () => {
     expect(service.defaultAuthenticatedUrl()).toBe('/admin/dashboard');
   });
 
+  it('does not store a staff session when MFA is still required', () => {
+    service.login({ email: 'admin@atithisuite.com', password: 'Admin@1234' }).subscribe();
+
+    const req = http.expectOne('/api/v1/auth/staff/login');
+    req.flush({
+      accessToken: '',
+      mfaRequired: true,
+      mfaChallengeId: 'challenge-1',
+      user: {
+        userId: 'admin-user',
+        fullName: 'Admin User',
+        email: 'admin@atithisuite.com',
+        userType: 'SuperAdmin',
+        roles: ['Admin'],
+        roleCodes: ['SUPER_ADMIN'],
+      },
+    });
+
+    expect(service.isAuthenticated()).toBe(false);
+    expect(service.accessToken()).toBeNull();
+  });
+
+  it('verifies staff MFA through the v1 endpoint and stores access context', () => {
+    service.verifyStaffMfa({ mfaChallengeId: 'challenge-1', code: '123456' }).subscribe();
+
+    const req = http.expectOne('/api/v1/auth/staff/mfa/verify');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.withCredentials).toBe(true);
+    expect(req.request.body).toEqual({ mfaChallengeId: 'challenge-1', code: '123456' });
+    req.flush({
+      accessToken: 'token',
+      user: {
+        userId: 'admin-user',
+        fullName: 'Admin User',
+        email: 'admin@atithisuite.com',
+        userType: 'SuperAdmin',
+        roles: ['Admin'],
+        roleCodes: ['SUPER_ADMIN'],
+        permissions: ['dashboard.view'],
+        hotels: [],
+        menus: [],
+      },
+    });
+
+    expect(service.isAuthenticated()).toBe(true);
+    expect(service.accessToken()).toBe('token');
+  });
+
   it('requests and verifies customer OTP through customer auth endpoints', () => {
     service.requestCustomerOtp({ purpose: 'Login', email: 'guest@example.com' }).subscribe(result => {
       expect(result.otpRequestId).toBe('otp-1');
@@ -57,7 +108,12 @@ describe('AuthService', () => {
 
     const requestOtp = http.expectOne('/api/v1/customer/auth/request-otp');
     expect(requestOtp.request.method).toBe('POST');
-    requestOtp.flush({ otpRequestId: 'otp-1', expiresOnUtc: new Date().toISOString(), deliveryStatus: 'Queued' });
+    requestOtp.flush({
+      success: true,
+      message: '',
+      messageCode: 'OK',
+      data: { otpRequestId: 'otp-1', expiresOnUtc: new Date().toISOString(), deliveryStatus: 'Queued' },
+    });
 
     service.verifyCustomerOtp({ otpRequestId: 'otp-1', otp: '123456' }).subscribe();
 
@@ -65,19 +121,185 @@ describe('AuthService', () => {
     expect(verifyOtp.request.method).toBe('POST');
     expect(verifyOtp.request.withCredentials).toBe(true);
     verifyOtp.flush({
-      accessToken: 'customer-token',
-      user: {
-        userId: 'customer-user',
-        fullName: 'Customer Guest',
-        email: 'guest@example.com',
-        userType: 'Customer',
-        roles: ['Customer'],
-        roleCodes: ['CUSTOMER'],
+      success: true,
+      message: '',
+      messageCode: 'OK',
+      data: {
+        accessToken: 'customer-token',
+        user: {
+          userId: 'customer-user',
+          fullName: 'Customer Guest',
+          email: 'guest@example.com',
+          userType: 'Customer',
+          roles: ['Customer'],
+          roleCodes: ['CUSTOMER'],
+        },
       },
     });
 
     expect(service.isCustomer()).toBe(true);
     expect(service.defaultAuthenticatedUrl()).toBe('/bookings/my');
+  });
+
+  it('loads the current customer through the customer envelope and preserves the token', () => {
+    service.currentUser.set({
+      userId: 'customer-user',
+      name: 'Customer Guest',
+      role: 'Customer',
+      roles: ['Customer'],
+      roleCodes: ['CUSTOMER'],
+      userType: 'Customer',
+      permissions: [],
+      hotels: [],
+      menus: [],
+      accessToken: 'customer-token',
+    });
+
+    service.loadMe().subscribe();
+
+    const req = http.expectOne('/api/v1/customer/me');
+    expect(req.request.method).toBe('GET');
+    req.flush({
+      success: true,
+      message: '',
+      messageCode: 'OK',
+      data: {
+        user: {
+          userId: 'customer-user',
+          firstName: 'Asha',
+          lastName: 'Patel',
+          fullName: 'Asha Patel',
+          email: 'asha@example.com',
+          userType: 'Customer',
+          roles: ['Customer'],
+          roleCodes: ['CUSTOMER'],
+          permissions: ['customer.api.access'],
+        },
+      },
+    });
+
+    expect(service.accessToken()).toBe('customer-token');
+    expect(service.currentUser()?.name).toBe('Asha Patel');
+    expect(service.hasPermission('customer.api.access')).toBe(true);
+  });
+
+  it('logs staff out to the admin login screen', () => {
+    service.currentUser.set({
+      userId: 'admin-user',
+      name: 'Admin User',
+      role: 'Admin',
+      roles: ['Admin'],
+      roleCodes: ['SUPER_ADMIN'],
+      userType: 'SuperAdmin',
+      permissions: [],
+      hotels: [],
+      menus: [],
+      accessToken: 'staff-token',
+    });
+
+    service.logout().subscribe();
+
+    const req = http.expectOne('/api/v1/auth/staff/logout');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.withCredentials).toBe(true);
+    req.flush({});
+
+    expect(service.currentUser()).toBeNull();
+    expect(router.navigate).toHaveBeenCalledWith(['/auth/admin-login']);
+  });
+
+  it('logs customers out to the customer login screen', () => {
+    service.currentUser.set({
+      userId: 'customer-user',
+      name: 'Customer Guest',
+      role: 'Customer',
+      roles: ['Customer'],
+      roleCodes: ['CUSTOMER'],
+      userType: 'Customer',
+      permissions: [],
+      hotels: [],
+      menus: [],
+      accessToken: 'customer-token',
+    });
+
+    service.logout().subscribe();
+
+    const req = http.expectOne('/api/v1/customer/auth/logout');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.withCredentials).toBe(true);
+    req.flush({});
+
+    expect(service.currentUser()).toBeNull();
+    expect(router.navigate).toHaveBeenCalledWith(['/auth/login']);
+  });
+
+  it('refreshes customer sessions through the customer auth endpoint envelope', () => {
+    service.currentUser.set({
+      userId: 'customer-user',
+      name: 'Customer Guest',
+      role: 'Customer',
+      roles: ['Customer'],
+      roleCodes: ['CUSTOMER'],
+      userType: 'Customer',
+      permissions: [],
+      hotels: [],
+      menus: [],
+      accessToken: 'old-token',
+    });
+
+    service.refresh().subscribe();
+
+    const req = http.expectOne('/api/v1/customer/auth/refresh');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.withCredentials).toBe(true);
+    req.flush({
+      success: true,
+      message: '',
+      messageCode: 'OK',
+      data: {
+        accessToken: 'new-customer-token',
+        user: {
+          userId: 'customer-user',
+          fullName: 'Customer Guest',
+          email: 'guest@example.com',
+          userType: 'Customer',
+          roles: ['Customer'],
+          roleCodes: ['CUSTOMER'],
+        },
+      },
+    });
+
+    expect(service.accessToken()).toBe('new-customer-token');
+    expect(service.isCustomer()).toBe(true);
+  });
+
+  it('surfaces customer OTP error envelopes', () => {
+    const error = vi.fn();
+    service.requestCustomerOtp({ purpose: 'Login', mobileNumber: '+919876543210' }).subscribe({ next: vi.fn(), error });
+
+    const req = http.expectOne('/api/v1/customer/auth/request-otp');
+    req.flush({
+      success: false,
+      message: 'Too many requests.',
+      messageCode: 'RATE_LIMITED',
+      errors: {},
+      traceId: 'trace-otp',
+    }, { status: 429, statusText: 'Too Many Requests' });
+
+    expect(error).toHaveBeenCalled();
+    expect(error.mock.calls[0][0].status).toBe(429);
+    expect(error.mock.calls[0][0].error.messageCode).toBe('RATE_LIMITED');
+  });
+
+  it('requests staff password reset through the v1 staff auth endpoint', () => {
+    service.requestStaffPasswordReset({ identifier: 'admin@atithisuite.com' }).subscribe(result => {
+      expect(result.deliveryStatus).toBe('Queued');
+    });
+
+    const req = http.expectOne('/api/v1/auth/staff/forgot-password');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ identifier: 'admin@atithisuite.com' });
+    req.flush({ deliveryStatus: 'Queued' });
   });
 
   it('routes housekeeping staff to their cleaning task queue by default', () => {

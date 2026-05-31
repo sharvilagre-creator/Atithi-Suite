@@ -1,4 +1,5 @@
 using AtithiSuite.Application.DTOs.Communication;
+using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Interfaces;
 
 namespace AtithiSuite.Application.Services;
@@ -236,13 +237,22 @@ public sealed class NotificationService : INotificationService
         string? subject = NormalizeOptional(request.Subject);
         var body = NormalizeOptional(request.Message);
         Guid? templateId = null;
+        var languageCode = LocalizationService.NormalizeLanguageCode(request.LanguageCode);
 
         if (request.TemplateId.HasValue)
         {
             var template = await _repository.GetTemplateAsync(request.TemplateId.Value, cancellationToken)
                 ?? throw new NotificationNotFoundException("Notification template was not found.");
+            template = await _repository.FindTemplateAsync(new NotificationTemplateLookupCommand
+            {
+                HotelId = request.HotelId ?? template.HotelId,
+                TemplateCode = template.TemplateCode,
+                Channel = template.Channel,
+                LanguageCode = languageCode
+            }, cancellationToken) ?? template;
             var rendered = _renderer.RenderProduction(template, request.Variables);
             templateId = template.Id;
+            languageCode = rendered.LanguageCode;
             subject ??= rendered.Subject;
             body ??= rendered.Body;
         }
@@ -264,6 +274,7 @@ public sealed class NotificationService : INotificationService
             Subject = subject,
             Body = body!,
             TemplateId = templateId,
+            LanguageCode = languageCode,
             RelatedEntityType = NormalizeOptional(request.RelatedEntityType),
             RelatedEntityId = request.RelatedEntityId,
             Priority = "Normal",
@@ -568,6 +579,8 @@ public sealed class NotificationService : INotificationService
         RecipientName = record.RecipientName,
         RecipientAddress = record.RecipientAddress,
         Subject = record.Subject,
+        TemplateId = record.TemplateId,
+        LanguageCode = record.LanguageCode,
         RelatedEntityType = record.RelatedEntityType,
         RelatedEntityId = record.RelatedEntityId,
         Priority = record.Priority,
@@ -600,6 +613,8 @@ public sealed class NotificationService : INotificationService
         RecipientName = record.RecipientName,
         RecipientAddress = record.RecipientAddress,
         Subject = record.Subject,
+        TemplateId = record.TemplateId,
+        LanguageCode = record.LanguageCode,
         RelatedEntityType = record.RelatedEntityType,
         RelatedEntityId = record.RelatedEntityId,
         DeliveryStatus = record.DeliveryStatus,
@@ -625,6 +640,8 @@ public sealed class NotificationService : INotificationService
         dto.RecipientName = basic.RecipientName;
         dto.RecipientAddress = basic.RecipientAddress;
         dto.Subject = basic.Subject;
+        dto.TemplateId = basic.TemplateId;
+        dto.LanguageCode = basic.LanguageCode;
         dto.RelatedEntityType = basic.RelatedEntityType;
         dto.RelatedEntityId = basic.RelatedEntityId;
         dto.DeliveryStatus = basic.DeliveryStatus;
@@ -648,6 +665,8 @@ public sealed class NotificationService : INotificationService
         target.RecipientName = source.RecipientName;
         target.RecipientAddress = source.RecipientAddress;
         target.Subject = source.Subject;
+        target.TemplateId = source.TemplateId;
+        target.LanguageCode = source.LanguageCode;
         target.RelatedEntityType = source.RelatedEntityType;
         target.RelatedEntityId = source.RelatedEntityId;
         target.Priority = source.Priority;

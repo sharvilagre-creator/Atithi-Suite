@@ -1,4 +1,5 @@
 using AtithiSuite.Application.DTOs.Booking;
+using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.Extensions.Logging;
 
@@ -32,12 +33,14 @@ public sealed class GuestFolioService : IGuestFolioService
     private readonly IGuestFolioRepository _repository;
     private readonly ILogger<GuestFolioService> _logger;
     private readonly IAuditLogService? _auditLogService;
+    private readonly IReportLabelLocalizationService _labels;
 
-    public GuestFolioService(IGuestFolioRepository repository, ILogger<GuestFolioService> logger, IAuditLogService? auditLogService = null)
+    public GuestFolioService(IGuestFolioRepository repository, ILogger<GuestFolioService> logger, IAuditLogService? auditLogService = null, IReportLabelLocalizationService? labels = null)
     {
         _repository = repository;
         _logger = logger;
         _auditLogService = auditLogService;
+        _labels = labels ?? new ReportLabelLocalizationService();
     }
 
     public async Task<ChargeTypeListResponse> GetChargeTypesAsync(Guid hotelId, ChargeTypeListQuery query, Guid actorId, CancellationToken cancellationToken = default)
@@ -61,7 +64,7 @@ public sealed class GuestFolioService : IGuestFolioService
         var command = BuildChargeTypeCommand(request, actorId);
         await EnsureChargeTypeCodeIsUniqueAsync(command.ChargeTypeCode, null, cancellationToken);
         var record = await _repository.CreateChargeTypeAsync(command, cancellationToken);
-        return new GuestFolioApiResponse<ChargeTypeDto> { Success = true, Message = "Charge type created successfully.", Data = Map(record!) };
+        return new GuestFolioApiResponse<ChargeTypeDto> { Success = true, Message = _labels.Message("folio.chargeTypeCreated", "Charge type created successfully."), Data = Map(record!) };
     }
 
     public async Task<GuestFolioApiResponse<ChargeTypeDto>> UpdateChargeTypeAsync(int chargeTypeId, UpsertChargeTypeRequest request, Guid actorId, CancellationToken cancellationToken = default)
@@ -72,7 +75,7 @@ public sealed class GuestFolioService : IGuestFolioService
         var record = await _repository.UpdateChargeTypeAsync(chargeTypeId, command, cancellationToken);
         return record is null
             ? throw new GuestFolioNotFoundException("Charge type was not found.")
-            : new GuestFolioApiResponse<ChargeTypeDto> { Success = true, Message = "Charge type updated successfully.", Data = Map(record) };
+            : new GuestFolioApiResponse<ChargeTypeDto> { Success = true, Message = _labels.Message("folio.chargeTypeUpdated", "Charge type updated successfully."), Data = Map(record) };
     }
 
     public async Task<GuestFolioApiResponse<object>> DeactivateChargeTypeAsync(int chargeTypeId, Guid actorId, CancellationToken cancellationToken = default)
@@ -80,7 +83,7 @@ public sealed class GuestFolioService : IGuestFolioService
         if (chargeTypeId <= 0) throw new GuestFolioValidationException("Charge type is required.", Error("chargeTypeId", "Charge type is required."));
         var deactivated = await _repository.DeactivateChargeTypeAsync(chargeTypeId, actorId, cancellationToken);
         if (!deactivated) throw new GuestFolioNotFoundException("Charge type was not found.");
-        return new GuestFolioApiResponse<object> { Success = true, Message = "Charge type deactivated successfully.", Data = new { chargeTypeId } };
+        return new GuestFolioApiResponse<object> { Success = true, Message = _labels.Message("folio.chargeTypeDeactivated", "Charge type deactivated successfully."), Data = new { chargeTypeId } };
     }
 
     public async Task<GuestFolioListResponse> GetFoliosAsync(Guid hotelId, GuestFolioListQuery query, Guid actorId, CancellationToken cancellationToken = default)
@@ -161,7 +164,7 @@ public sealed class GuestFolioService : IGuestFolioService
             request.DiscountAmount,
             request.ChargeSource
         }, cancellationToken: cancellationToken);
-        return new GuestFolioApiResponse<PostFolioChargeResponse> { Success = true, Message = "Charge posted successfully.", Data = Map(result) };
+        return new GuestFolioApiResponse<PostFolioChargeResponse> { Success = true, Message = _labels.Message("folio.chargePosted", "Charge posted successfully."), Data = Map(result) };
     }
 
     public async Task<GuestFolioApiResponse<VoidFolioChargeResponse>> VoidChargeAsync(Guid chargeId, VoidFolioChargeRequest request, Guid actorId, CancellationToken cancellationToken = default)
@@ -187,7 +190,7 @@ public sealed class GuestFolioService : IGuestFolioService
             result.ChargeStatus,
             request.VoidReason
         }, cancellationToken: cancellationToken);
-        return new GuestFolioApiResponse<VoidFolioChargeResponse> { Success = true, Message = "Charge voided successfully.", Data = Map(result) };
+        return new GuestFolioApiResponse<VoidFolioChargeResponse> { Success = true, Message = _labels.Message("folio.chargeVoided", "Charge voided successfully."), Data = Map(result) };
     }
 
     public async Task<FolioStatementResponse> GetStatementAsync(Guid bookingId, Guid actorId, CancellationToken cancellationToken = default)

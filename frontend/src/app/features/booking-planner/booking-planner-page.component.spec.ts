@@ -11,6 +11,7 @@ import type {
   BookingPlannerSummary,
 } from '../../core/models/booking-planner.model';
 import type { PlannerOverlay } from '../../core/models/demand-calendar.model';
+import { AuthService } from '../../core/auth/auth.service';
 import { AvailabilitySearchService } from '../../core/services/availability-search.service';
 import { BookingPaymentService } from '../../core/services/booking-payment.service';
 import { BookingPlannerService } from '../../core/services/booking-planner.service';
@@ -90,6 +91,8 @@ describe('BookingPlannerPageComponent', () => {
     expect(header.textContent).toContain('Peak Season');
     expect(header.textContent).toContain('National Holiday');
     expect(header.getAttribute('title')).toContain('Cricket Match');
+    expect(header.getAttribute('title')).toContain('Diwali Peak\nPeak Season | Demand: Peak | Minimum stay: 2 | Rate guidance: +30%; Approval: Approved; Stop sell; CTA; CTD');
+    expect(header.getAttribute('title')).not.toContain('Type: PeakSeason');
 
     component.openDateSummary('2026-05-10');
     fixture.detectChanges();
@@ -97,7 +100,7 @@ describe('BookingPlannerPageComponent', () => {
     const drawerText = fixture.nativeElement.querySelector('.overlay-detail-list')?.textContent ?? '';
     expect(drawerText).toContain('Cricket Match');
     expect(drawerText).toContain('Diwali Peak');
-    expect(drawerText).toContain('Suggested +30%; approval pending; stop sell; CTA; CTD.');
+    expect(drawerText).toContain('Rate guidance: +30%; Approval: Approved; Stop sell; CTA; CTD');
 
     component.setOverlaySetting('includeEvents', false);
     fixture.detectChanges();
@@ -106,6 +109,17 @@ describe('BookingPlannerPageComponent', () => {
       includeEvents: false,
     }));
     expect(component.visibleOverlaysForDate('2026-05-10').some(overlay => overlay.overlayType === 'Event')).toBe(false);
+  });
+
+  it('hides demand overlays when planner overlay permission is not granted', async () => {
+    const { fixture, demandCalendarService } = await setup({}, {}, demandOverlays(), false, []);
+    const component = fixture.componentInstance;
+
+    expect(demandCalendarService.plannerOverlays).not.toHaveBeenCalled();
+    expect(component.visibleOverlaysForDate('2026-05-10')).toEqual([]);
+    expect(fixture.nativeElement.querySelector('.overlay-toggle-bar')).toBeFalsy();
+    expect(fixture.nativeElement.querySelector('.legend-demand-overlay')).toBeFalsy();
+    expect(fixture.nativeElement.querySelector('.date-header[data-date="2026-05-10"]')?.classList.contains('has-overlay')).toBe(false);
   });
 
   it('keeps planner data visible when demand overlays fail to load', async () => {
@@ -979,10 +993,17 @@ async function setup(
   overrides: Partial<BookingPlannerResponse> = {},
   routeParams: Record<string, string> = {},
   plannerOverlays: PlannerOverlay[] = [],
-  overlayError = false
+  overlayError = false,
+  permissions: string[] = ['planner.overlay.view']
 ) {
   TestBed.resetTestingModule();
   const router = { navigate: vi.fn() };
+  const authService = {
+    hasAnyPermission: vi.fn((permission: string | readonly string[]) => {
+      const values = Array.isArray(permission) ? permission : [permission];
+      return values.some(value => permissions.some(granted => granted.toLowerCase() === value.toLowerCase()));
+    }),
+  };
   const plannerService = {
     planner: vi.fn((_hotelId: string, query: { fromDate: string; toDate: string; view: BookingPlannerResponse['view'] }) =>
       of(plannerResponse({ fromDate: query.fromDate, toDate: query.toDate, view: query.view, ...overrides }))
@@ -1125,6 +1146,7 @@ async function setup(
     providers: [
       { provide: Router, useValue: router },
       { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(routeParams) } } },
+      { provide: AuthService, useValue: authService },
       { provide: BookingPlannerService, useValue: plannerService },
       { provide: DemandCalendarService, useValue: demandCalendarService },
       { provide: BookingPaymentService, useValue: paymentService },
@@ -1160,7 +1182,7 @@ async function setup(
   fixture.detectChanges();
   const shellFilters = TestBed.inject(ShellTopFilterDrawerService);
   router.navigate.mockClear();
-  return { fixture, router, plannerService, demandCalendarService, paymentService, walkInService, availabilitySearchService, housekeepingService, roomApiService, shellFilters };
+  return { fixture, router, authService, plannerService, demandCalendarService, paymentService, walkInService, availabilitySearchService, housekeepingService, roomApiService, shellFilters };
 }
 
 function demandOverlays(): PlannerOverlay[] {
@@ -1201,8 +1223,8 @@ function demandOverlays(): PlannerOverlay[] {
       priority: 400,
       isRateImpact: true,
       minimumStay: 2,
-      rateRuleSummary: 'Suggested +30%; approval pending; stop sell; CTA; CTD.',
-      tooltip: 'Expected high demand.',
+      rateRuleSummary: 'PercentageIncrease 30.00; approval Approved; min stay 2; stop sell; CTA; CTD',
+      tooltip: 'Diwali Peak | Type: PeakSeason | Demand: Peak',
       source: 'DIWALI_PEAK',
     },
     {

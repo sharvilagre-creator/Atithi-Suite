@@ -11,6 +11,7 @@ import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { AmenityEmptyStateComponent } from '../../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-master/shared/amenity-pager.component';
 import { AmenityToastComponent, type AmenityToastType } from '../../amenities-master/shared/amenity-toast.component';
+import { roomSetupErrorMessage } from '../room-setup-form-errors';
 
 interface RoomTypeListRow extends RoomTypeMaster {
   hotelCode: string;
@@ -36,7 +37,9 @@ interface RoomTypeDraft extends UpsertRoomTypeMasterRequest {
             type="search"
             [ngModel]="search()"
             [placeholder]="'roomType.searchPlaceholder' | t"
+            [attr.aria-label]="'roomType.searchPlaceholder' | t"
             (ngModelChange)="search.set($event); resetListPage()"
+            (keyup.enter)="load()"
           />
         </label>
         <label class="amenity-toolbar-field">
@@ -74,7 +77,7 @@ interface RoomTypeDraft extends UpsertRoomTypeMasterRequest {
         <app-amenity-empty-state [title]="'roomType.emptyTitle' | t" [message]="'roomType.emptyMessage' | t" />
       } @else {
         <section class="amenity-table-wrap">
-          <section class="amenity-table-scroll room-type-table-scroll">
+          <section class="amenity-table-scroll room-type-table-scroll" tabindex="0" [attr.aria-label]="'roomType.table' | t">
             <table class="amenity-grid room-type-property-grid">
               <thead>
                 <tr>
@@ -381,9 +384,9 @@ export class RoomTypeListComponent {
         this.showToast(successMessage);
         this.load();
       },
-      error: (error: { error?: { message?: string } }) => {
+      error: error => {
         this.saving.set(false);
-        this.showToast(error?.error?.message ?? this.t('roomType.saveFailed'), 'error', 4200);
+        this.showToast(roomSetupErrorMessage(error, this.t('roomType.saveFailed')), 'error', 4200);
       },
     });
   }
@@ -400,7 +403,7 @@ export class RoomTypeListComponent {
       },
       error: error => {
         this.saving.set(false);
-        this.showToast(error?.error?.message ?? this.t('roomType.deleteFailed'), 'error', 4200);
+        this.showToast(roomSetupErrorMessage(error, this.t('roomType.deleteFailed')), 'error', 4200);
       },
     });
   }

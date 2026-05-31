@@ -20,7 +20,7 @@ import type { CustomerBookingSummary } from '../../../core/models/customer-booki
               <p class="mt-1 text-sm text-slate-500">{{ booking().location }} - {{ booking().roomTypeName }}</p>
             </div>
             <span class="rounded-full px-3 py-1 text-xs font-bold" [class]="statusClass(booking().status)">
-              {{ booking().status }}
+              {{ statusLabel(booking().status) }}
             </span>
           </div>
 
@@ -61,10 +61,18 @@ export class BookingCardComponent {
   statusClass(status: string) {
     const map: Record<string, string> = {
       Pending: 'bg-amber-100 text-amber-800',
+      PendingPayment: 'bg-amber-100 text-amber-800',
+      Hold: 'bg-amber-100 text-amber-800',
+      Failed: 'bg-rose-100 text-rose-800',
+      Expired: 'bg-rose-100 text-rose-800',
       Confirmed: 'bg-emerald-100 text-emerald-800',
       Cancelled: 'bg-rose-100 text-rose-800',
       Refunded: 'bg-slate-100 text-slate-700',
     };
     return map[status] ?? 'bg-slate-100 text-slate-700';
+  }
+
+  statusLabel(status: string) {
+    return status === 'PendingPayment' ? 'Pending payment' : status;
   }
 }

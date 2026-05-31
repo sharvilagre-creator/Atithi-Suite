@@ -1,5 +1,6 @@
 import { Type } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActivatedRoute, Router } from '@angular/router';
 import { of } from 'rxjs';
 import { RoomApiService } from '../../../core/services/room-api.service';
 import { HotelPropertyService } from '../../../core/services/hotel-property.service';
@@ -61,6 +62,8 @@ describe('Room setup master screens', () => {
       providers: [
         { provide: RoomApiService, useValue: api },
         { provide: HotelPropertyService, useValue: hotelsApi },
+        { provide: ActivatedRoute, useValue: {} },
+        { provide: Router, useValue: { navigate: spy(() => Promise.resolve(true)) } },
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(component);

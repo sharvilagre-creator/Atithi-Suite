@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
-import { Component, Input } from '@angular/core';
+import { Component, Input, inject } from '@angular/core';
 import type { CurrentTheme } from '../../core/models/theme-master.model';
+import { TranslationService } from '../../core/services/translation.service';
 
 @Component({
   selector: 'app-theme-preview',
@@ -14,55 +15,55 @@ import type { CurrentTheme } from '../../core/models/theme-master.model';
       </header>
       <section class="theme-preview-body">
         <aside class="theme-preview-nav">
-          <a>Dashboard</a>
-          <a>Front Office</a>
-          <a class="active">Theme Master</a>
-          <a class="nested">Reports</a>
+          <a>{{ t('nav.dashboard', 'Dashboard') }}</a>
+          <a>{{ t('nav.front-office', 'Front Office') }}</a>
+          <a class="active">{{ t('nav.theme-master', 'Theme Master') }}</a>
+          <a class="nested">{{ t('nav.reports', 'Reports') }}</a>
         </aside>
         <main class="theme-preview-main">
           <nav class="theme-preview-tabs">
-            <button class="active">Settings</button>
-            <button>Preview</button>
-            <button>History</button>
+            <button class="active">{{ t('nav.settings', 'Settings') }}</button>
+            <button>{{ t('themeMaster.preview', 'Preview') }}</button>
+            <button>{{ t('themeMaster.history', 'History') }}</button>
           </nav>
           <section class="theme-preview-card">
-            <h4>Theme Master</h4>
+            <h4>{{ t('nav.theme-master', 'Theme Master') }}</h4>
             <section class="theme-preview-form-grid">
-              <label>Name<input value="Classic Green" readonly /></label>
-              <label>Status<select><option>Active</option></select></label>
-              <label class="check"><input type="checkbox" checked /> Current property only</label>
+              <label>{{ t('common.name', 'Name') }}<input [value]="t('themeMaster.previewThemeName', 'Classic Green')" readonly /></label>
+              <label>{{ t('common.status', 'Status') }}<select><option>{{ t('master.value.active', 'Active') }}</option></select></label>
+              <label class="check"><input type="checkbox" checked /> {{ t('themeMaster.currentPropertyOnly', 'Current property only') }}</label>
             </section>
             <section class="theme-preview-actions">
-              <button class="primary">Save</button>
-              <button class="secondary">Search</button>
-              <button class="ghost">Cancel</button>
-              <button class="danger">Delete</button>
-              <button class="link">Preview</button>
+              <button class="primary">{{ t('common.save', 'Save') }}</button>
+              <button class="secondary">{{ t('common.search', 'Search') }}</button>
+              <button class="ghost">{{ t('common.cancel', 'Cancel') }}</button>
+              <button class="danger">{{ t('common.delete', 'Delete') }}</button>
+              <button class="link">{{ t('themeMaster.preview', 'Preview') }}</button>
             </section>
-            <section class="theme-preview-alert">Theme contrast and status colors remain readable.</section>
+            <section class="theme-preview-alert">{{ t('themeMaster.previewAlert', 'Theme contrast and status colors remain readable.') }}</section>
             <table>
-              <thead><tr><th>Code</th><th>Name</th><th>Status</th></tr></thead>
+              <thead><tr><th>{{ t('common.code', 'Code') }}</th><th>{{ t('common.name', 'Name') }}</th><th>{{ t('common.status', 'Status') }}</th></tr></thead>
               <tbody>
-                <tr><td>001</td><td>Classic Green</td><td><span class="chip active">Active</span></td></tr>
-                <tr><td>002</td><td>Warm Desk</td><td><span class="chip inactive">Inactive</span></td></tr>
+                <tr><td>001</td><td>{{ t('themeMaster.previewThemeName', 'Classic Green') }}</td><td><span class="chip active">{{ t('master.value.active', 'Active') }}</span></td></tr>
+                <tr><td>002</td><td>{{ t('themeMaster.previewThemeAltName', 'Warm Desk') }}</td><td><span class="chip inactive">{{ t('master.value.inactive', 'Inactive') }}</span></td></tr>
               </tbody>
             </table>
           </section>
           <section class="theme-preview-lower">
             <section class="theme-preview-kpi">
-              <span>Occupancy</span>
+              <span>{{ t('themeMaster.occupancy', 'Occupancy') }}</span>
               <strong>76%</strong>
               <i></i>
             </section>
             <section class="theme-preview-planner">
-              <b>May 21</b>
+              <b>{{ t('themeMaster.previewDate', 'May 21') }}</b>
               <span class="cell today"><i class="booking confirmed"></i></span>
               <span class="cell muted"></span>
               <span class="cell"><i class="booking tentative"></i></span>
             </section>
             <section class="theme-preview-modal-mini">
-              <strong>Dialog Header</strong>
-              <span>Drawer/modal body and footer</span>
+              <strong>{{ t('themeMaster.dialogHeader', 'Dialog Header') }}</strong>
+              <span>{{ t('themeMaster.dialogBodyFooter', 'Drawer/modal body and footer') }}</span>
             </section>
           </section>
         </main>
@@ -422,7 +423,13 @@ import type { CurrentTheme } from '../../core/models/theme-master.model';
   ],
 })
 export class ThemePreviewComponent {
+  private readonly translations = inject(TranslationService);
+
   @Input() theme: CurrentTheme | null = null;
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
+  }
 
   get previewStyles() {
     const vars = this.theme?.cssVariables ?? {};

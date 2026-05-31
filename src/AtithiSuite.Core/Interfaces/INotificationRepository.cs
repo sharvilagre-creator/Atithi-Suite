@@ -5,6 +5,49 @@ public interface INotificationRepository
     Task<NotificationDashboardRecord> GetDashboardAsync(Guid? hotelId, CancellationToken cancellationToken = default);
     Task<NotificationTemplateListResult> GetTemplatesAsync(NotificationTemplateListCommand command, CancellationToken cancellationToken = default);
     Task<NotificationTemplateRecord?> GetTemplateAsync(Guid id, CancellationToken cancellationToken = default);
+    async Task<NotificationTemplateRecord?> FindTemplateAsync(NotificationTemplateLookupCommand command, CancellationToken cancellationToken = default)
+    {
+        var requestedLanguage = NormalizeLanguage(command.LanguageCode);
+        var hotelDefaultLanguage = NormalizeLanguage(command.HotelDefaultLanguageCode);
+        var templateCode = NormalizeCode(command.TemplateCode);
+        var channel = NormalizeCode(command.Channel);
+        if (string.IsNullOrWhiteSpace(templateCode) || string.IsNullOrWhiteSpace(channel))
+        {
+            return null;
+        }
+
+        var result = await GetTemplatesAsync(new NotificationTemplateListCommand
+        {
+            Page = 1,
+            PageSize = 200,
+            TemplateCode = templateCode,
+            Channel = channel,
+            Status = "Active"
+        }, cancellationToken);
+
+        return result.Items
+            .Where(row => row.HotelId == command.HotelId || row.HotelId is null)
+            .OrderBy(row => TemplateLanguageRank(row, command.HotelId, requestedLanguage, hotelDefaultLanguage))
+            .ThenByDescending(row => row.IsDefault)
+            .FirstOrDefault();
+
+        static string NormalizeLanguage(string? value) =>
+            string.IsNullOrWhiteSpace(value) ? "en-IN" : value.Trim();
+
+        static string NormalizeCode(string? value) =>
+            string.IsNullOrWhiteSpace(value) ? string.Empty : value.Trim().ToUpperInvariant();
+
+        static int TemplateLanguageRank(NotificationTemplateRecord row, Guid? hotelId, string requestedLanguage, string hotelDefaultLanguage)
+        {
+            var language = NormalizeLanguage(row.LanguageCode);
+            var hotelRank = row.HotelId == hotelId ? 0 : 1;
+            var languageRank =
+                language.Equals(requestedLanguage, StringComparison.OrdinalIgnoreCase) ? 0 :
+                language.Equals(hotelDefaultLanguage, StringComparison.OrdinalIgnoreCase) ? 1 :
+                language.Equals("en-IN", StringComparison.OrdinalIgnoreCase) ? 2 : 3;
+            return (languageRank * 10) + hotelRank;
+        }
+    }
     Task<NotificationTemplateRecord?> SaveTemplateAsync(NotificationTemplateSaveCommand command, CancellationToken cancellationToken = default);
     Task<bool> DeleteTemplateAsync(Guid id, Guid? actorId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<NotificationTemplateVariableRecord>> GetTemplateVariablesAsync(string? templateType, CancellationToken cancellationToken = default);
@@ -67,6 +110,15 @@ public sealed class NotificationTemplateListResult
     public int TotalCount { get; set; }
 }
 
+public sealed class NotificationTemplateLookupCommand
+{
+    public Guid? HotelId { get; set; }
+    public string TemplateCode { get; set; } = string.Empty;
+    public string Channel { get; set; } = "Email";
+    public string? LanguageCode { get; set; }
+    public string? HotelDefaultLanguageCode { get; set; }
+}
+
 public class NotificationTemplateRecord
 {
     public Guid Id { get; set; }
@@ -112,6 +164,7 @@ public sealed class NotificationEnqueueCommand
     public string? Subject { get; set; }
     public string Body { get; set; } = string.Empty;
     public Guid? TemplateId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
     public string? RelatedEntityType { get; set; }
     public Guid? RelatedEntityId { get; set; }
     public string Priority { get; set; } = "Normal";
@@ -154,6 +207,7 @@ public sealed class NotificationQueueRecord
     public string? Subject { get; set; }
     public string Body { get; set; } = string.Empty;
     public Guid? TemplateId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
     public string? RelatedEntityType { get; set; }
     public Guid? RelatedEntityId { get; set; }
     public string Priority { get; set; } = "Normal";
@@ -234,6 +288,8 @@ public class NotificationLogRecord
     public string RecipientAddress { get; set; } = string.Empty;
     public string? Subject { get; set; }
     public string? Body { get; set; }
+    public Guid? TemplateId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
     public string? RelatedEntityType { get; set; }
     public Guid? RelatedEntityId { get; set; }
     public string DeliveryStatus { get; set; } = string.Empty;

@@ -134,7 +134,13 @@ export class LoginComponent {
         return 'Unable to reach the backend API. Start the API on http://localhost:5011 and try again.';
       }
 
-      const apiError = typeof err.error?.error === 'string' ? err.error.error : null;
+      if (err.status === 429) {
+        return typeof err.error?.message === 'string' ? err.error.message : 'Too many OTP attempts. Please wait and try again.';
+      }
+
+      const apiError = typeof err.error?.error === 'string'
+        ? err.error.error
+        : (typeof err.error?.message === 'string' ? err.error.message : null);
       return apiError ?? 'Sign in failed. Please check your OTP and try again.';
     }
 

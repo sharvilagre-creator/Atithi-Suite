@@ -13,7 +13,7 @@ const STORAGE_KEY = 'atithi.language';
 const DEFAULT_LANGUAGE: SupportedLanguageCode = 'en-IN';
 const SUPPORTED_LANGUAGES: SupportedLanguage[] = [
   { languageCode: 'en-IN', languageName: 'English India', nativeName: 'English', isDefault: true },
-  { languageCode: 'mr-IN', languageName: 'Marathi India', nativeName: 'मराठी', isDefault: false },
+  { languageCode: 'mr-IN', languageName: 'Marathi India', nativeName: '\u092e\u0930\u093e\u0920\u0940', isDefault: false },
 ];
 
 @Injectable({ providedIn: 'root' })

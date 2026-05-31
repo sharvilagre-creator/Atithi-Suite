@@ -56,9 +56,13 @@ public class ExceptionMiddleware
         }
 
         var descriptor = ApiErrorResponseFactory.FromException(exception, ApiErrorResponseFactory.CurrentTraceId(ctx), _env.IsDevelopment());
+        object response = CustomerApiEnvelopeFactory.Applies(ctx)
+            ? CustomerApiEnvelopeFactory.FromApiError(ctx, descriptor.Response, descriptor.ErrorCode)
+            : descriptor.Response;
+
         ctx.Response.StatusCode = descriptor.StatusCode;
         ctx.Response.ContentType = "application/json";
 
-        return ctx.Response.WriteAsync(JsonSerializer.Serialize(descriptor.Response, JsonOptions));
+        return ctx.Response.WriteAsync(JsonSerializer.Serialize(response, JsonOptions));
     }
 }

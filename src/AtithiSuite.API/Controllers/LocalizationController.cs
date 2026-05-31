@@ -36,55 +36,23 @@ public sealed class LocalizationController : ControllerBase
     public async Task<IActionResult> SaveMenuTranslation(Guid menuId, [FromBody] MenuTranslationUpsertRequest request, CancellationToken cancellationToken) =>
         Ok(await _service.SaveMenuTranslationAsync(menuId, request, cancellationToken));
 
-    [HttpGet("users/me/language")]
-    [Authorize]
-    [ProducesResponseType(typeof(LanguagePreferenceResponse), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetMyUserLanguage(CancellationToken cancellationToken) =>
-        Ok(await _service.GetUserLanguagePreferenceAsync(CurrentUserId(), cancellationToken));
-
-    [HttpPut("users/me/language")]
-    [Authorize]
-    [ProducesResponseType(typeof(LanguagePreferenceResponse), StatusCodes.Status200OK)]
-    public async Task<IActionResult> SaveMyUserLanguage([FromBody] UpdateLanguagePreferenceRequest request, CancellationToken cancellationToken) =>
-        Ok(await _service.SaveUserLanguagePreferenceAsync(CurrentUserId(), request.LanguageCode, cancellationToken));
-
-    [HttpGet("customer/me/language")]
-    [Authorize(Policy = "customer.self-service")]
-    [ProducesResponseType(typeof(LanguagePreferenceResponse), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetMyCustomerLanguage(CancellationToken cancellationToken)
+    [HttpGet("localization/entity-translations")]
+    [Authorize(Roles = RoomSetupAuthorization.SetupRoles)]
+    [EnableRateLimiting("SearchPolicy")]
+    [ProducesResponseType(typeof(EntityTranslationDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetEntityTranslation([FromQuery] EntityTranslationQuery query, CancellationToken cancellationToken)
     {
-        var customerAccountId = CurrentCustomerAccountId();
-        if (customerAccountId == Guid.Empty)
-        {
-            return BadRequest(new ApiMessageResponse<object>
-            {
-                Success = false,
-                MessageCode = "CUSTOMER_ACCOUNT_MISSING",
-                Message = "Customer account identity is missing."
-            });
-        }
-
-        return Ok(await _service.GetCustomerLanguagePreferenceAsync(customerAccountId, cancellationToken));
+        var result = await _service.GetEntityTranslationAsync(query, cancellationToken);
+        return result is null ? NotFound() : Ok(result);
     }
 
-    [HttpPut("customer/me/language")]
-    [Authorize(Policy = "customer.self-service")]
-    [ProducesResponseType(typeof(LanguagePreferenceResponse), StatusCodes.Status200OK)]
-    public async Task<IActionResult> SaveMyCustomerLanguage([FromBody] UpdateLanguagePreferenceRequest request, CancellationToken cancellationToken)
-    {
-        var customerAccountId = CurrentCustomerAccountId();
-        if (customerAccountId == Guid.Empty)
-        {
-            return BadRequest(new ApiMessageResponse<object>
-            {
-                Success = false,
-                MessageCode = "CUSTOMER_ACCOUNT_MISSING",
-                Message = "Customer account identity is missing."
-            });
-        }
-
-        return Ok(await _service.SaveCustomerLanguagePreferenceAsync(customerAccountId, request.LanguageCode, cancellationToken));
-    }
+    [HttpPut("localization/entity-translations")]
+    [Authorize(Roles = RoomSetupAuthorization.SetupRoles)]
+    [EnableRateLimiting("BookingPolicy")]
+    [ProducesResponseType(typeof(IReadOnlyList<EntityTranslationDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> SaveEntityTranslations([FromBody] EntityTranslationBatchUpsertRequest request, CancellationToken cancellationToken) =>
+        Ok(await _service.SaveEntityTranslationsAsync(request, cancellationToken));
 
     [HttpGet("localization/missing-translations")]
     [Authorize(Roles = RoomSetupAuthorization.SetupRoles)]
@@ -93,15 +61,16 @@ public sealed class LocalizationController : ControllerBase
     public async Task<IActionResult> GetMissingTranslations([FromQuery] MissingTranslationLogQuery query, CancellationToken cancellationToken) =>
         Ok(await _service.GetMissingTranslationLogsAsync(query, cancellationToken));
 
-    private Guid CurrentUserId()
-    {
-        var value = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
-        return Guid.TryParse(value, out var userId) ? userId : Guid.Empty;
-    }
+    [HttpPost("localization/cache/invalidate")]
+    [Authorize(Roles = RoomSetupAuthorization.SetupRoles)]
+    [EnableRateLimiting("BookingPolicy")]
+    [ProducesResponseType(typeof(TranslationCacheInvalidationResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> InvalidateTranslationCache([FromBody] TranslationCacheInvalidationRequest request, CancellationToken cancellationToken) =>
+        Ok(await _service.InvalidateTranslationCacheAsync(request, CurrentUserId(), cancellationToken));
 
-    private Guid CurrentCustomerAccountId()
+    private Guid? CurrentUserId()
     {
-        var value = User.FindFirstValue("customer_account_id");
-        return Guid.TryParse(value, out var customerAccountId) ? customerAccountId : Guid.Empty;
+        var raw = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        return Guid.TryParse(raw, out var userId) ? userId : null;
     }
 }

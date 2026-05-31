@@ -1,4 +1,6 @@
 import { Component } from '@angular/core';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { of } from 'rxjs';
@@ -43,6 +45,7 @@ const REVISED_ITEM_LABELS = [
   'Tax Profiles',
   'Room Rate Calendar',
   'Room Inventory Calendar',
+  'Holiday / Season Calendar',
   'Customer Types',
   'Guest Types',
   'Guest Categories',
@@ -149,6 +152,8 @@ describe('OwnerLayoutComponent', () => {
           { path: 'owner/property/communication/rules', component: TestRouteComponent },
           { path: 'owner/property/theme-master/themes', component: TestRouteComponent },
         ]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
         {
           provide: AuthService,
           useValue: {
@@ -182,14 +187,14 @@ describe('OwnerLayoutComponent', () => {
     }
   });
 
-  it('renders all 29 revised master form items', () => {
+  it('renders all 30 revised master form items', () => {
     const fixture = TestBed.createComponent(OwnerLayoutComponent);
     fixture.detectChanges();
 
     const text = fixture.nativeElement.textContent as string;
     const itemNodes = fixture.nativeElement.querySelectorAll('[data-access-scope*="menu.masters-setup."]');
 
-    expect(itemNodes.length).toBe(29);
+    expect(itemNodes.length).toBe(30);
     for (const label of REVISED_ITEM_LABELS) {
       expect(text).toContain(label);
     }

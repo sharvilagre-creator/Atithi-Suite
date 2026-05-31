@@ -394,6 +394,7 @@ public sealed class CheckoutRepository : ICheckoutRepository
                 i.TaxRegistrationNumber,
                 i.PlaceOfSupply,
                 i.CurrencyCode,
+                ISNULL(i.LanguageCode, 'en-IN') AS LanguageCode,
                 i.SubTotalAmount,
                 i.DiscountAmount,
                 i.TaxableAmount,
@@ -550,6 +551,7 @@ public sealed class CheckoutRepository : ICheckoutRepository
                 i.InvoiceDateUtc,
                 i.BillingTo,
                 i.CurrencyCode,
+                ISNULL(i.LanguageCode, 'en-IN') AS LanguageCode,
                 i.GrandTotalAmount,
                 i.PaidAmount,
                 i.BalanceAmount,
@@ -948,6 +950,7 @@ public sealed class CheckoutRepository : ICheckoutRepository
             PlaceOfSupply = command.PlaceOfSupply,
             InvoiceDateUtc = command.InvoiceDateUtc ?? DateTime.UtcNow,
             CurrencyCode = row.FolioCurrencyCode ?? row.CurrencyCode,
+            LanguageCode = string.IsNullOrWhiteSpace(command.LanguageCode) ? "en-IN" : command.LanguageCode,
             SubTotalAmount = subtotal,
             DiscountAmount = discount,
             TaxableAmount = taxable,
@@ -1056,11 +1059,13 @@ public sealed class CheckoutRepository : ICheckoutRepository
             INSERT INTO dbo.Invoices
                 (InvoiceId, HotelId, BookingId, FolioId, InvoiceNumber, InvoiceType, InvoiceDateUtc, BillingTo, BillingName,
                  BillingEmail, BillingPhone, BillingAddress, TaxRegistrationNumber, PlaceOfSupply, CurrencyCode,
+                 LanguageCode,
                  SubTotalAmount, DiscountAmount, TaxableAmount, TaxAmount, RoundOffAmount, GrandTotalAmount,
                  PaidAmount, BalanceAmount, InvoiceStatus, Notes, FooterText, CreatedBy, CreatedOnUtc)
             VALUES
                 (@InvoiceId, @HotelId, @BookingId, @FolioId, @InvoiceNumber, @InvoiceType, @InvoiceDateUtc, @BillingTo, @BillingName,
                  @BillingEmail, @BillingPhone, @BillingAddress, @TaxRegistrationNumber, @PlaceOfSupply, @CurrencyCode,
+                 @LanguageCode,
                  @SubTotalAmount, @DiscountAmount, @TaxableAmount, @TaxAmount, @RoundOffAmount, @GrandTotalAmount,
                  @PaidAmount, @BalanceAmount, @InvoiceStatus, @Notes, @FooterText, @ActorId, SYSUTCDATETIME());
             """,
@@ -1081,6 +1086,7 @@ public sealed class CheckoutRepository : ICheckoutRepository
                 preview.TaxRegistrationNumber,
                 preview.PlaceOfSupply,
                 preview.CurrencyCode,
+                preview.LanguageCode,
                 preview.SubTotalAmount,
                 preview.DiscountAmount,
                 preview.TaxableAmount,
@@ -1387,6 +1393,7 @@ public sealed class CheckoutRepository : ICheckoutRepository
         PlaceOfSupply = row.PlaceOfSupply,
         InvoiceDateUtc = row.InvoiceDateUtc,
         CurrencyCode = row.CurrencyCode,
+        LanguageCode = row.LanguageCode,
         SubTotalAmount = row.SubTotalAmount,
         DiscountAmount = row.DiscountAmount,
         TaxableAmount = row.TaxableAmount,
@@ -1664,6 +1671,7 @@ public sealed class CheckoutRepository : ICheckoutRepository
         public string? TaxRegistrationNumber { get; set; }
         public string? PlaceOfSupply { get; set; }
         public string CurrencyCode { get; set; } = "INR";
+        public string LanguageCode { get; set; } = "en-IN";
         public decimal SubTotalAmount { get; set; }
         public decimal DiscountAmount { get; set; }
         public decimal TaxableAmount { get; set; }

@@ -24,4 +24,13 @@
   <data name="MissingTranslationFallback" xml:space="preserve">
     <value>भाषांतर उपलब्ध नाही. इंग्रजी मजकूर दाखवला आहे.</value>
   </data>
+  <data name="CustomerAccountMissing" xml:space="preserve">
+    <value>&#x0917;&#x094D;&#x0930;&#x093E;&#x0939;&#x0915; &#x0913;&#x0933;&#x0916; &#x0909;&#x092A;&#x0932;&#x092C;&#x094D;&#x0927; &#x0928;&#x093E;&#x0939;&#x0940;.</value>
+  </data>
+  <data name="UserLanguageUpdated" xml:space="preserve">
+    <value>&#x092D;&#x093E;&#x0937;&#x093E; &#x092A;&#x0938;&#x0902;&#x0924;&#x0940; &#x0905;&#x0926;&#x094D;&#x092F;&#x0924;&#x0928;&#x093F;&#x0924; &#x091D;&#x093E;&#x0932;&#x0940;.</value>
+  </data>
+  <data name="CustomerLanguageUpdated" xml:space="preserve">
+    <value>&#x092D;&#x093E;&#x0937;&#x093E; &#x092A;&#x0938;&#x0902;&#x0924;&#x0940; &#x0905;&#x0926;&#x094D;&#x092F;&#x0924;&#x0928;&#x093F;&#x0924; &#x091D;&#x093E;&#x0932;&#x0940;.</value>
+  </data>
 </root>

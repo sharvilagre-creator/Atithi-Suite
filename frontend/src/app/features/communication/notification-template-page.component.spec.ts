@@ -7,6 +7,7 @@ import { NotificationTemplatePageComponent } from './notification-template-page.
 class FakeTranslationService {
   private readonly labels: Record<string, string> = {
     'communication.channel.inApp': 'In-app',
+    'localization.language.mr-IN': 'Marathi',
   };
 
   translate(key: string, params?: Record<string, string | number>) {
@@ -53,6 +54,7 @@ describe('NotificationTemplatePageComponent', () => {
     expect(text).toContain('SMS');
     expect(text).toContain('WhatsApp');
     expect(text).toContain('In-app');
+    expect(text).toContain('Marathi');
     expect(text).toContain('Template Library');
     expect(service.listNotificationTemplates).toHaveBeenCalled();
   });
@@ -70,7 +72,7 @@ function template() {
     body: 'Dear {{GuestName}}',
     bodyTemplate: 'Dear {{GuestName}}',
     availableVariables: ['GuestName'],
-    languageCode: 'en',
+    languageCode: 'mr-IN',
     isDefault: true,
     status: 'Active',
   };

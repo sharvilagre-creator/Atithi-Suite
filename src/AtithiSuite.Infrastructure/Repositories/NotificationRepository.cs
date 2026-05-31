@@ -59,6 +59,23 @@ public sealed class NotificationRepository : INotificationRepository
             cancellationToken: cancellationToken));
     }
 
+    public async Task<NotificationTemplateRecord?> FindTemplateAsync(NotificationTemplateLookupCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        return await connection.QueryFirstOrDefaultAsync<NotificationTemplateRecord>(new CommandDefinition(
+            "dbo.sp_NotificationTemplate_SelectLocalized",
+            new
+            {
+                command.HotelId,
+                command.TemplateCode,
+                command.Channel,
+                command.LanguageCode,
+                command.HotelDefaultLanguageCode
+            },
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken));
+    }
+
     public async Task<NotificationTemplateRecord?> SaveTemplateAsync(NotificationTemplateSaveCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
@@ -259,6 +276,8 @@ public sealed class NotificationRepository : INotificationRepository
                 command.Subject,
                 command.Body,
                 command.RelatedEntityType,
+                command.TemplateId,
+                command.LanguageCode,
                 command.RelatedEntityId,
                 command.DeliveryStatus,
                 command.ProviderName,

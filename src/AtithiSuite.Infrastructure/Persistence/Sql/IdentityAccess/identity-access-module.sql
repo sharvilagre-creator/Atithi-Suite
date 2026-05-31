@@ -133,6 +133,9 @@ GO
 IF COL_LENGTH('dbo.Roles', 'Status') IS NULL
     ALTER TABLE dbo.Roles ADD Status NVARCHAR(20) NOT NULL CONSTRAINT DF_Roles_Status DEFAULT ('Active');
 GO
+IF COL_LENGTH('dbo.Roles', 'SecurityRank') IS NULL
+    ALTER TABLE dbo.Roles ADD SecurityRank INT NOT NULL CONSTRAINT DF_Roles_SecurityRank DEFAULT (0);
+GO
 IF COL_LENGTH('dbo.Roles', 'CreatedBy') IS NULL
     ALTER TABLE dbo.Roles ADD CreatedBy UNIQUEIDENTIFIER NULL;
 GO
@@ -162,11 +165,36 @@ SET RoleCode = CASE RoleName
 END
 WHERE RoleCode IS NULL OR RoleCode = '';
 GO
+UPDATE dbo.Roles
+SET SecurityRank = CASE RoleCode
+    WHEN 'SUPER_ADMIN' THEN 1000
+    WHEN 'OWNER' THEN 900
+    WHEN 'HOTEL_ADMIN' THEN 800
+    WHEN 'GENERAL_MANAGER' THEN 700
+    WHEN 'ACCOUNTANT' THEN 600
+    WHEN 'RESERVATION_STAFF' THEN 550
+    WHEN 'FRONT_DESK' THEN 500
+    WHEN 'HOUSEKEEPING_SUPERVISOR' THEN 450
+    WHEN 'MAINTENANCE_SUPERVISOR' THEN 450
+    WHEN 'HOUSEKEEPING_STAFF' THEN 350
+    WHEN 'MAINTENANCE_STAFF' THEN 350
+    WHEN 'STAFF' THEN 300
+    WHEN 'CUSTOMER' THEN 0
+    ELSE SecurityRank
+END
+WHERE RoleCode IS NOT NULL;
+GO
 IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_Roles_Status')
     ALTER TABLE dbo.Roles WITH NOCHECK ADD CONSTRAINT CK_Roles_Status CHECK (Status IN ('Active','Inactive'));
 GO
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_Roles_SecurityRank')
+    ALTER TABLE dbo.Roles WITH NOCHECK ADD CONSTRAINT CK_Roles_SecurityRank CHECK (SecurityRank >= 0);
+GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_Roles_RoleCode' AND object_id = OBJECT_ID('dbo.Roles'))
     CREATE UNIQUE INDEX UX_Roles_RoleCode ON dbo.Roles (RoleCode) WHERE IsDeleted = 0 AND RoleCode IS NOT NULL;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_Roles_SecurityRank' AND object_id = OBJECT_ID('dbo.Roles'))
+    CREATE INDEX IX_Roles_SecurityRank ON dbo.Roles (SecurityRank, Status);
 GO
 
 IF COL_LENGTH('dbo.UserRoles', 'Id') IS NULL
@@ -472,6 +500,30 @@ BEGIN
 END
 GO
 
+IF OBJECT_ID('dbo.StaffMfaChallenges', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.StaffMfaChallenges
+    (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_StaffMfaChallenges_Id DEFAULT NEWSEQUENTIALID(),
+        UserId UNIQUEIDENTIFIER NOT NULL,
+        OtpHash NVARCHAR(500) NOT NULL,
+        ExpiresOnUtc DATETIME2(7) NOT NULL,
+        VerifiedOnUtc DATETIME2(7) NULL,
+        AttemptCount INT NOT NULL CONSTRAINT DF_StaffMfaChallenges_AttemptCount DEFAULT (0),
+        IsUsed BIT NOT NULL CONSTRAINT DF_StaffMfaChallenges_IsUsed DEFAULT (0),
+        DeviceId NVARCHAR(150) NULL,
+        IpAddress NVARCHAR(100) NULL,
+        UserAgent NVARCHAR(500) NULL,
+        CreatedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_StaffMfaChallenges_CreatedOnUtc DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT PK_StaffMfaChallenges PRIMARY KEY CLUSTERED (Id),
+        CONSTRAINT FK_StaffMfaChallenges_Users FOREIGN KEY (UserId) REFERENCES dbo.Users (UserId)
+    );
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_StaffMfaChallenges_User_Expires' AND object_id = OBJECT_ID('dbo.StaffMfaChallenges'))
+    CREATE INDEX IX_StaffMfaChallenges_User_Expires ON dbo.StaffMfaChallenges (UserId, ExpiresOnUtc, IsUsed);
+GO
+
 IF OBJECT_ID('dbo.PasswordResetTokens', 'U') IS NULL
 BEGIN
     CREATE TABLE dbo.PasswordResetTokens
@@ -559,34 +611,34 @@ IF TYPE_ID('dbo.HotelAccessListType') IS NULL
     EXEC('CREATE TYPE dbo.HotelAccessListType AS TABLE (HotelId UNIQUEIDENTIFIER NOT NULL PRIMARY KEY, EmployeeId NVARCHAR(50) NULL, DepartmentId UNIQUEIDENTIFIER NULL, Designation NVARCHAR(100) NULL, CanAccessHotel BIT NOT NULL, IsPrimaryHotel BIT NOT NULL)');
 GO
 
-DECLARE @SeedRoles TABLE (RoleCode NVARCHAR(50), RoleName NVARCHAR(100), Description NVARCHAR(500), IsSystemRole BIT);
-INSERT INTO @SeedRoles (RoleCode, RoleName, Description, IsSystemRole)
+DECLARE @SeedRoles TABLE (RoleCode NVARCHAR(50), RoleName NVARCHAR(100), Description NVARCHAR(500), IsSystemRole BIT, SecurityRank INT);
+INSERT INTO @SeedRoles (RoleCode, RoleName, Description, IsSystemRole, SecurityRank)
 VALUES
-('SUPER_ADMIN', 'Admin', 'Platform-wide administrator with all permissions.', 1),
-('OWNER', 'Owner', 'Tenant or hotel-group owner.', 1),
-('HOTEL_ADMIN', 'Hotel Admin', 'Property administrator for hotel setup and operations.', 1),
-('GENERAL_MANAGER', 'General Manager', 'General manager with operational and reporting access.', 1),
-('FRONT_DESK', 'Front Desk', 'Front office reservations, check-in, checkout, and payment collection.', 1),
-('RESERVATION_STAFF', 'Reservation Staff', 'Reservation handling and booking operations.', 1),
-('ACCOUNTANT', 'Accountant', 'Billing, payment, invoice, refund, and tax reporting access.', 1),
-('HOUSEKEEPING_SUPERVISOR', 'Housekeeping Supervisor', 'Housekeeping assignment, inspection, and reports.', 1),
-('HOUSEKEEPING_STAFF', 'Housekeeping Staff', 'Housekeeping task execution.', 1),
-('MAINTENANCE_SUPERVISOR', 'Maintenance Supervisor', 'Maintenance assignment and monitoring.', 1),
-('MAINTENANCE_STAFF', 'Maintenance Staff', 'Maintenance task execution.', 1),
-('CUSTOMER', 'Customer', 'Customer self-service account.', 1),
-('STAFF', 'Staff', 'Generic staff role retained for compatibility.', 1);
+('SUPER_ADMIN', 'Admin', 'Platform-wide administrator with all permissions.', 1, 1000),
+('OWNER', 'Owner', 'Tenant or hotel-group owner.', 1, 900),
+('HOTEL_ADMIN', 'Hotel Admin', 'Property administrator for hotel setup and operations.', 1, 800),
+('GENERAL_MANAGER', 'General Manager', 'General manager with operational and reporting access.', 1, 700),
+('FRONT_DESK', 'Front Desk', 'Front office reservations, check-in, checkout, and payment collection.', 1, 500),
+('RESERVATION_STAFF', 'Reservation Staff', 'Reservation handling and booking operations.', 1, 550),
+('ACCOUNTANT', 'Accountant', 'Billing, payment, invoice, refund, and tax reporting access.', 1, 600),
+('HOUSEKEEPING_SUPERVISOR', 'Housekeeping Supervisor', 'Housekeeping assignment, inspection, and reports.', 1, 450),
+('HOUSEKEEPING_STAFF', 'Housekeeping Staff', 'Housekeeping task execution.', 1, 350),
+('MAINTENANCE_SUPERVISOR', 'Maintenance Supervisor', 'Maintenance assignment and monitoring.', 1, 450),
+('MAINTENANCE_STAFF', 'Maintenance Staff', 'Maintenance task execution.', 1, 350),
+('CUSTOMER', 'Customer', 'Customer self-service account.', 1, 0),
+('STAFF', 'Staff', 'Generic staff role retained for compatibility.', 1, 300);
 
 MERGE dbo.Roles AS target
 USING @SeedRoles AS source
 ON target.RoleCode = source.RoleCode OR target.RoleName = source.RoleName
 WHEN MATCHED THEN
-    UPDATE SET RoleCode = source.RoleCode, Description = source.Description, IsSystemRole = source.IsSystemRole, Status = 'Active';
+    UPDATE SET RoleCode = source.RoleCode, Description = source.Description, IsSystemRole = source.IsSystemRole, SecurityRank = source.SecurityRank, Status = 'Active';
 
 DECLARE @CurrentMaxRoleId INT = (SELECT ISNULL(MAX(RoleId), 0) FROM dbo.Roles);
 
-INSERT INTO dbo.Roles (RoleId, RoleCode, RoleName, Description, IsSystemRole, Status, CreatedOnUtc, IsDeleted)
+INSERT INTO dbo.Roles (RoleId, RoleCode, RoleName, Description, IsSystemRole, SecurityRank, Status, CreatedOnUtc, IsDeleted)
 SELECT @CurrentMaxRoleId + ROW_NUMBER() OVER (ORDER BY source.RoleCode),
-       source.RoleCode, source.RoleName, source.Description, source.IsSystemRole, 'Active', SYSUTCDATETIME(), 0
+       source.RoleCode, source.RoleName, source.Description, source.IsSystemRole, source.SecurityRank, 'Active', SYSUTCDATETIME(), 0
 FROM @SeedRoles source
 WHERE NOT EXISTS (
     SELECT 1 FROM dbo.Roles target WHERE target.RoleCode = source.RoleCode OR target.RoleName = source.RoleName
@@ -1118,7 +1170,7 @@ CREATE OR ALTER PROCEDURE dbo.sp_IdentityAccess_User_GetRoles
 AS
 BEGIN
     SET NOCOUNT ON;
-    SELECT r.RoleId, r.RoleCode, r.RoleName
+    SELECT r.RoleId, r.RoleCode, r.RoleName, r.SecurityRank
     FROM dbo.UserRoles ur
     JOIN dbo.Roles r ON r.RoleId = ur.RoleId
     WHERE ur.UserId = @UserId
@@ -1503,21 +1555,42 @@ CREATE OR ALTER PROCEDURE dbo.sp_IdentityAccess_User_List
     @UserType NVARCHAR(30) = NULL,
     @Status NVARCHAR(20) = NULL,
     @PageNumber INT = 1,
-    @PageSize INT = 25
+    @PageSize INT = 25,
+    @ActorUserId UNIQUEIDENTIFIER = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET @PageNumber = CASE WHEN @PageNumber < 1 THEN 1 ELSE @PageNumber END;
     SET @PageSize = CASE WHEN @PageSize < 1 THEN 25 WHEN @PageSize > 5000 THEN 5000 ELSE @PageSize END;
 
+    DECLARE @ActorMaxRoleRank INT = NULL;
+    DECLARE @ActorIsSuperAdmin BIT = 0;
+
+    IF @ActorUserId IS NOT NULL
+    BEGIN
+        SELECT
+            @ActorMaxRoleRank = MAX(COALESCE(r.SecurityRank, 0)),
+            @ActorIsSuperAdmin = CAST(MAX(CASE WHEN r.RoleCode = 'SUPER_ADMIN' OR COALESCE(r.SecurityRank, 0) >= 1000 THEN 1 ELSE 0 END) AS BIT)
+        FROM dbo.UserRoles ur
+        JOIN dbo.Roles r ON r.RoleId = ur.RoleId
+        WHERE ur.UserId = @ActorUserId
+          AND COALESCE(ur.Status, 'Active') = 'Active'
+          AND COALESCE(r.Status, 'Active') = 'Active'
+          AND COALESCE(r.IsDeleted, 0) = 0;
+
+        SET @ActorMaxRoleRank = COALESCE(@ActorMaxRoleRank, -1);
+        SET @ActorIsSuperAdmin = COALESCE(@ActorIsSuperAdmin, 0);
+    END
+
     ;WITH Filtered AS
     (
         SELECT u.UserId, u.FullName, u.UserName, u.Email, u.MobileNumber, u.UserType, u.Status, u.LastLoginOnUtc,
-               u.IsMfaEnabled, u.AccessFailedCount, u.PasswordChangedOnUtc, u.CreatedOnUtc, latestSession.LastActivityOnUtc, u.LockoutEndUtc,
-               STRING_AGG(r.RoleName, ', ') WITHIN GROUP (ORDER BY r.RoleName) AS Roles,
-               MAX(CASE WHEN hsa.IsPrimaryHotel = 1 THEN h.HotelName END) AS PrimaryHotel,
-               MAX(CASE WHEN hsa.IsPrimaryHotel = 1 THEN hd.DepartmentName END) AS Department,
-               COUNT(*) OVER () AS TotalCount
+                u.IsMfaEnabled, u.AccessFailedCount, u.PasswordChangedOnUtc, u.CreatedOnUtc, latestSession.LastActivityOnUtc, u.LockoutEndUtc,
+                STRING_AGG(r.RoleName, ', ') WITHIN GROUP (ORDER BY r.RoleName) AS Roles,
+                MAX(CASE WHEN hsa.IsPrimaryHotel = 1 THEN h.HotelName END) AS PrimaryHotel,
+                MAX(CASE WHEN hsa.IsPrimaryHotel = 1 THEN hd.DepartmentName END) AS Department,
+                COALESCE(MAX(r.SecurityRank), 0) AS HighestRoleRank,
+                COUNT(*) OVER () AS TotalCount
         FROM dbo.Users u
         LEFT JOIN dbo.UserRoles ur ON ur.UserId = u.UserId AND COALESCE(ur.Status, 'Active') = 'Active'
         LEFT JOIN dbo.Roles r ON r.RoleId = ur.RoleId
@@ -1544,9 +1617,22 @@ BEGIN
                     AND COALESCE(searchUr.Status, 'Active') = 'Active'
                     AND (searchRole.RoleName LIKE '%' + @Search + '%' OR searchRole.RoleCode LIKE '%' + @Search + '%')
               )
-          )
-          AND (@UserType IS NULL OR u.UserType = @UserType)
-          AND (@Status IS NULL OR u.Status = @Status)
+           )
+           AND (@UserType IS NULL OR u.UserType = @UserType)
+           AND (@Status IS NULL OR u.Status = @Status)
+           AND (
+               @ActorUserId IS NULL
+               OR @ActorIsSuperAdmin = 1
+               OR COALESCE((
+                   SELECT MAX(COALESCE(targetRole.SecurityRank, 0))
+                   FROM dbo.UserRoles targetUr
+                   INNER JOIN dbo.Roles targetRole ON targetRole.RoleId = targetUr.RoleId
+                   WHERE targetUr.UserId = u.UserId
+                     AND COALESCE(targetUr.Status, 'Active') = 'Active'
+                     AND COALESCE(targetRole.Status, 'Active') = 'Active'
+                     AND COALESCE(targetRole.IsDeleted, 0) = 0
+               ), 0) < @ActorMaxRoleRank
+           )
         GROUP BY u.UserId, u.FullName, u.UserName, u.Email, u.MobileNumber, u.UserType, u.Status, u.LastLoginOnUtc,
                  u.IsMfaEnabled, u.AccessFailedCount, u.PasswordChangedOnUtc, u.CreatedOnUtc, latestSession.LastActivityOnUtc, u.LockoutEndUtc
     )
@@ -1569,17 +1655,42 @@ END
 GO
 
 CREATE OR ALTER PROCEDURE dbo.sp_IdentityAccess_Role_List
+    @ActorUserId UNIQUEIDENTIFIER = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
-    SELECT r.RoleId, r.RoleCode, r.RoleName, r.Description, r.IsSystemRole, r.Status,
+    DECLARE @ActorMaxRoleRank INT = NULL;
+    DECLARE @ActorIsSuperAdmin BIT = 0;
+
+    IF @ActorUserId IS NOT NULL
+    BEGIN
+        SELECT
+            @ActorMaxRoleRank = MAX(COALESCE(r.SecurityRank, 0)),
+            @ActorIsSuperAdmin = CAST(MAX(CASE WHEN r.RoleCode = 'SUPER_ADMIN' OR COALESCE(r.SecurityRank, 0) >= 1000 THEN 1 ELSE 0 END) AS BIT)
+        FROM dbo.UserRoles ur
+        JOIN dbo.Roles r ON r.RoleId = ur.RoleId
+        WHERE ur.UserId = @ActorUserId
+          AND COALESCE(ur.Status, 'Active') = 'Active'
+          AND COALESCE(r.Status, 'Active') = 'Active'
+          AND COALESCE(r.IsDeleted, 0) = 0;
+
+        SET @ActorMaxRoleRank = COALESCE(@ActorMaxRoleRank, -1);
+        SET @ActorIsSuperAdmin = COALESCE(@ActorIsSuperAdmin, 0);
+    END
+
+    SELECT r.RoleId, r.RoleCode, r.RoleName, r.Description, r.IsSystemRole, r.SecurityRank, r.Status,
            COUNT(DISTINCT ur.UserId) AS UserCount,
            COUNT(DISTINCT rp.PermissionId) AS PermissionCount
     FROM dbo.Roles r
     LEFT JOIN dbo.UserRoles ur ON ur.RoleId = r.RoleId AND COALESCE(ur.Status, 'Active') = 'Active'
     LEFT JOIN dbo.RolePermissions rp ON rp.RoleId = r.RoleId AND rp.CanAccess = 1
     WHERE COALESCE(r.IsDeleted, 0) = 0
-    GROUP BY r.RoleId, r.RoleCode, r.RoleName, r.Description, r.IsSystemRole, r.Status
+      AND (
+          @ActorUserId IS NULL
+          OR @ActorIsSuperAdmin = 1
+          OR COALESCE(r.SecurityRank, 0) < @ActorMaxRoleRank
+      )
+    GROUP BY r.RoleId, r.RoleCode, r.RoleName, r.Description, r.IsSystemRole, r.SecurityRank, r.Status
     ORDER BY r.RoleName;
 END
 GO
@@ -1591,6 +1702,7 @@ CREATE OR ALTER PROCEDURE dbo.sp_IdentityAccess_Role_Save
     @Description NVARCHAR(500) = NULL,
     @IsSystemRole BIT = 0,
     @Status NVARCHAR(20) = 'Active',
+    @SecurityRank INT = NULL,
     @ActorUserId UNIQUEIDENTIFIER = NULL
 AS
 BEGIN
@@ -1602,15 +1714,15 @@ BEGIN
     IF @ResolvedRoleId IS NULL
     BEGIN
         SELECT @ResolvedRoleId = ISNULL(MAX(RoleId), 0) + 1 FROM dbo.Roles;
-        INSERT INTO dbo.Roles (RoleId, RoleCode, RoleName, Description, IsSystemRole, Status, CreatedBy, CreatedOnUtc, IsDeleted)
-        VALUES (@ResolvedRoleId, UPPER(@RoleCode), @RoleName, @Description, @IsSystemRole, @Status, @ActorUserId, SYSUTCDATETIME(), 0);
+        INSERT INTO dbo.Roles (RoleId, RoleCode, RoleName, Description, IsSystemRole, SecurityRank, Status, CreatedBy, CreatedOnUtc, IsDeleted)
+        VALUES (@ResolvedRoleId, UPPER(@RoleCode), @RoleName, @Description, @IsSystemRole, COALESCE(@SecurityRank, 0), @Status, @ActorUserId, SYSUTCDATETIME(), 0);
         EXEC dbo.sp_IdentityAccess_Audit_Insert @ActorUserId, 'RoleCreated', 'Roles', @ResolvedRoleId, NULL, NULL, NULL, NULL, NULL, NULL;
     END
     ELSE
     BEGIN
         UPDATE dbo.Roles
         SET RoleCode = UPPER(@RoleCode), RoleName = @RoleName, Description = @Description, IsSystemRole = @IsSystemRole,
-            Status = @Status, ModifiedBy = @ActorUserId, ModifiedOnUtc = SYSUTCDATETIME()
+            SecurityRank = COALESCE(@SecurityRank, SecurityRank), Status = @Status, ModifiedBy = @ActorUserId, ModifiedOnUtc = SYSUTCDATETIME()
         WHERE RoleId = @ResolvedRoleId;
         EXEC dbo.sp_IdentityAccess_Audit_Insert @ActorUserId, 'RoleUpdated', 'Roles', @ResolvedRoleId, NULL, NULL, NULL, NULL, NULL, NULL;
     END
@@ -1808,6 +1920,70 @@ BEGIN
         VerifiedOnUtc = CASE WHEN @IsVerified = 1 THEN SYSUTCDATETIME() ELSE VerifiedOnUtc END,
         IsUsed = CASE WHEN @IsVerified = 1 THEN 1 ELSE IsUsed END
     WHERE Id = @OtpRequestId;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_IdentityAccess_StaffMfaChallenge_Create
+    @UserId UNIQUEIDENTIFIER,
+    @OtpHash NVARCHAR(500),
+    @ExpiresOnUtc DATETIME2(7),
+    @DeviceId NVARCHAR(150) = NULL,
+    @IpAddress NVARCHAR(100) = NULL,
+    @UserAgent NVARCHAR(500) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    UPDATE dbo.StaffMfaChallenges
+    SET IsUsed = 1
+    WHERE UserId = @UserId
+      AND IsUsed = 0
+      AND VerifiedOnUtc IS NULL
+      AND ExpiresOnUtc > SYSUTCDATETIME();
+
+    DECLARE @Id UNIQUEIDENTIFIER = NEWID();
+    INSERT INTO dbo.StaffMfaChallenges (Id, UserId, OtpHash, ExpiresOnUtc, DeviceId, IpAddress, UserAgent)
+    VALUES (@Id, @UserId, @OtpHash, @ExpiresOnUtc, @DeviceId, @IpAddress, @UserAgent);
+
+    SELECT @Id AS MfaChallengeId, @ExpiresOnUtc AS ExpiresOnUtc;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_IdentityAccess_StaffMfaChallenge_Get
+    @MfaChallengeId UNIQUEIDENTIFIER
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT TOP (1)
+        Id AS MfaChallengeId,
+        UserId,
+        OtpHash,
+        ExpiresOnUtc,
+        VerifiedOnUtc,
+        AttemptCount,
+        IsUsed,
+        DeviceId,
+        IpAddress,
+        UserAgent,
+        CreatedOnUtc
+    FROM dbo.StaffMfaChallenges
+    WHERE Id = @MfaChallengeId;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_IdentityAccess_StaffMfaChallenge_MarkAttempt
+    @MfaChallengeId UNIQUEIDENTIFIER,
+    @IsVerified BIT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    UPDATE dbo.StaffMfaChallenges
+    SET AttemptCount = AttemptCount + CASE WHEN @IsVerified = 1 THEN 0 ELSE 1 END,
+        VerifiedOnUtc = CASE WHEN @IsVerified = 1 THEN SYSUTCDATETIME() ELSE VerifiedOnUtc END,
+        IsUsed = CASE WHEN @IsVerified = 1 THEN 1 ELSE IsUsed END
+    WHERE Id = @MfaChallengeId;
 END
 GO
 

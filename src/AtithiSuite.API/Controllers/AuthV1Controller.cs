@@ -29,8 +29,20 @@ public sealed class AuthV1Controller : ControllerBase
         ApplyMetadata(request);
         var result = await _auth.LoginAsync(request, cancellationToken);
         if (result is null) return Unauthorized(new { error = "Invalid credentials or account is locked." });
-        SetRefreshCookie(result.RefreshToken);
-        return Ok(new { result.AccessToken, result.User, result.MfaRequired });
+        if (!result.MfaRequired && !string.IsNullOrWhiteSpace(result.RefreshToken))
+        {
+            SetRefreshCookie(result.RefreshToken);
+        }
+
+        return Ok(new
+        {
+            result.AccessToken,
+            result.User,
+            result.MfaRequired,
+            result.MfaChallengeId,
+            result.MfaExpiresOnUtc,
+            result.DevelopmentMfaCode
+        });
     }
 
     [HttpPost("staff/refresh")]
@@ -88,7 +100,16 @@ public sealed class AuthV1Controller : ControllerBase
     }
 
     [HttpPost("staff/mfa/verify")]
-    public IActionResult VerifyMfa() => Accepted(new { status = "MfaPreparedForLater" });
+    [EnableRateLimiting("LoginPolicy")]
+    public async Task<IActionResult> VerifyMfa([FromBody] StaffMfaVerifyRequest request, CancellationToken cancellationToken)
+    {
+        request.SetRequestMetadata(ClientIp(), Request.Headers.UserAgent.ToString());
+        var result = await _auth.VerifyMfaAsync(request, cancellationToken);
+        if (result is null) return Unauthorized(new { error = "Invalid or expired verification code." });
+
+        SetRefreshCookie(result.RefreshToken);
+        return Ok(new { result.AccessToken, result.User, result.MfaRequired });
+    }
 
     private void SetRefreshCookie(string token)
     {

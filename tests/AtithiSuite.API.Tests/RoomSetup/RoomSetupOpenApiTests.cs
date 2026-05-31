@@ -25,5 +25,29 @@ public class RoomSetupOpenApiTests : IClassFixture<TestSupport.AtithiSuiteApiFac
         Assert.Contains("/api/v1/hotels/{hotelId}/rooms", swagger);
         Assert.Contains("/api/v1/rooms", swagger);
         Assert.Contains("/api/v1/rooms/{roomId}", swagger);
+        Assert.Contains("/api/v1/rooms/{roomId}/status", swagger);
+        Assert.Contains("/api/v1/rooms/{roomId}/status-history", swagger);
+        Assert.Contains("/api/v1/rooms/{roomId}/assignment-eligibility", swagger);
+        Assert.Contains("/api/v1/rooms/{roomId}/photos", swagger);
+        Assert.Contains("/api/v1/rooms/{roomId}/photos/{photoId}", swagger);
+        Assert.Contains("/api/v1/rooms/{roomId}/photos/{photoId}/primary", swagger);
+        Assert.Contains("/api/v1/rooms/{roomId}/amenities", swagger);
+        Assert.Contains("multipart/form-data", swagger);
+        Assert.Contains("/api/v1/room-reports/room-list", swagger);
+        Assert.Contains("/api/v1/room-reports/status", swagger);
+        Assert.Contains("/api/v1/room-reports/floor-wise", swagger);
+        Assert.Contains("/api/v1/room-reports/room-type-wise", swagger);
+        Assert.Contains("/api/v1/room-reports/housekeeping-status", swagger);
+        Assert.Contains("/api/v1/room-reports/out-of-order", swagger);
+        Assert.Contains("/api/v1/room-reports/out-of-service", swagger);
+        Assert.Contains("/api/v1/room-reports/maintenance-history", swagger);
+        Assert.Contains("/api/v1/room-reports/assignment-history", swagger);
+        Assert.Contains("/api/v1/rooms/bulk-preview", swagger);
+        Assert.Contains("/api/v1/rooms/bulk-create", swagger);
+        Assert.Contains("/api/v1/hotels/{hotelId}/rooms/bulk-preview", swagger);
+        Assert.Contains("/api/v1/hotels/{hotelId}/rooms/bulk-create", swagger);
+        Assert.Contains("/api/v1/rooms/import-template", swagger);
+        Assert.Contains("/api/v1/rooms/import/validate", swagger);
+        Assert.Contains("/api/v1/rooms/import/{batchId}/commit", swagger);
     }
 }

@@ -14,6 +14,39 @@
     <PackageReference Include="Swashbuckle.AspNetCore" Version="6.5.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Update="Resources\SharedResource.resx">
+      <LogicalName>AtithiSuite.API.Resources.SharedResource.resources</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Resources\SharedResource.en-IN.resx">
+      <DependentUpon>SharedResource.resx</DependentUpon>
+      <WithCulture>true</WithCulture>
+      <Culture>en-IN</Culture>
+      <LogicalName>AtithiSuite.API.Resources.SharedResource.resources</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Resources\SharedResource.mr-IN.resx">
+      <DependentUpon>SharedResource.resx</DependentUpon>
+      <WithCulture>true</WithCulture>
+      <Culture>mr-IN</Culture>
+      <LogicalName>AtithiSuite.API.Resources.SharedResource.resources</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Resources\ValidationMessages.resx">
+      <LogicalName>AtithiSuite.API.Resources.ValidationMessages.resources</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Resources\ValidationMessages.en-IN.resx">
+      <DependentUpon>ValidationMessages.resx</DependentUpon>
+      <WithCulture>true</WithCulture>
+      <Culture>en-IN</Culture>
+      <LogicalName>AtithiSuite.API.Resources.ValidationMessages.resources</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Resources\ValidationMessages.mr-IN.resx">
+      <DependentUpon>ValidationMessages.resx</DependentUpon>
+      <WithCulture>true</WithCulture>
+      <Culture>mr-IN</Culture>
+      <LogicalName>AtithiSuite.API.Resources.ValidationMessages.resources</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>

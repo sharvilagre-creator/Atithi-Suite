@@ -14,6 +14,9 @@ public interface IIdentityAccessRepository
     Task<IdentityRefreshTokenRecord?> GetRefreshTokenAsync(string tokenHash, CancellationToken cancellationToken = default);
     Task RevokeRefreshTokenAsync(string tokenHash, string? replacedByTokenHash = null, CancellationToken cancellationToken = default);
     Task RevokeAllRefreshTokensForUserAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<StaffMfaChallengeCreateRecord> CreateStaffMfaChallengeAsync(StaffMfaChallengeCreateCommand command, CancellationToken cancellationToken = default);
+    Task<StaffMfaChallengeRecord?> GetStaffMfaChallengeAsync(Guid mfaChallengeId, CancellationToken cancellationToken = default);
+    Task MarkStaffMfaAttemptAsync(Guid mfaChallengeId, bool isVerified, CancellationToken cancellationToken = default);
     Task<Guid> CreateSessionAsync(UserSessionCreateCommand command, CancellationToken cancellationToken = default);
     Task<bool> HasHotelAccessAsync(Guid userId, Guid hotelId, CancellationToken cancellationToken = default);
 
@@ -22,7 +25,7 @@ public interface IIdentityAccessRepository
     Task<Guid> SaveUserAsync(SecurityUserSaveCommand command, CancellationToken cancellationToken = default);
     Task SetUserRolesAsync(Guid userId, IReadOnlyList<int> roleIds, Guid? actorUserId, CancellationToken cancellationToken = default);
     Task SetUserStatusAsync(Guid userId, string status, Guid? actorUserId, string? reason = null, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<SecurityRoleRecord>> ListRolesAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<SecurityRoleRecord>> ListRolesAsync(Guid? actorUserId = null, CancellationToken cancellationToken = default);
     Task<int> SaveRoleAsync(SecurityRoleSaveCommand command, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<IdentityPermissionRecord>> ListPermissionsAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<RolePermissionRecord>> GetRolePermissionsAsync(int roleId, CancellationToken cancellationToken = default);
@@ -84,6 +87,7 @@ public class IdentityRoleRecord
     public int RoleId { get; set; }
     public string RoleCode { get; set; } = string.Empty;
     public string RoleName { get; set; } = string.Empty;
+    public int SecurityRank { get; set; }
 }
 
 public class IdentityPermissionRecord
@@ -166,6 +170,36 @@ public sealed class IdentityRefreshTokenRecord
     public bool IsActive => RevokedOnUtc is null && ExpiresOnUtc > DateTime.UtcNow;
 }
 
+public sealed class StaffMfaChallengeCreateCommand
+{
+    public Guid UserId { get; set; }
+    public string OtpHash { get; set; } = string.Empty;
+    public DateTime ExpiresOnUtc { get; set; }
+    public string? DeviceId { get; set; }
+    public string? IpAddress { get; set; }
+    public string? UserAgent { get; set; }
+}
+
+public class StaffMfaChallengeCreateRecord
+{
+    public Guid MfaChallengeId { get; set; }
+    public DateTime ExpiresOnUtc { get; set; }
+}
+
+public sealed class StaffMfaChallengeRecord : StaffMfaChallengeCreateRecord
+{
+    public Guid UserId { get; set; }
+    public string OtpHash { get; set; } = string.Empty;
+    public DateTime? VerifiedOnUtc { get; set; }
+    public int AttemptCount { get; set; }
+    public bool IsUsed { get; set; }
+    public string? DeviceId { get; set; }
+    public string? IpAddress { get; set; }
+    public string? UserAgent { get; set; }
+    public DateTime CreatedOnUtc { get; set; }
+    public bool IsActive => !IsUsed && VerifiedOnUtc is null && ExpiresOnUtc > DateTime.UtcNow;
+}
+
 public sealed class UserSessionCreateCommand
 {
     public Guid? UserId { get; set; }
@@ -194,6 +228,7 @@ public class SecurityListCommand
 public sealed class SecurityUserListCommand : SecurityListCommand
 {
     public string? UserType { get; set; }
+    public Guid? ActorUserId { get; set; }
 }
 
 public sealed class SecurityUserListRecord
@@ -215,6 +250,7 @@ public sealed class SecurityUserListRecord
     public string? Roles { get; set; }
     public string? PrimaryHotel { get; set; }
     public string? Department { get; set; }
+    public int HighestRoleRank { get; set; }
     public int TotalCount { get; set; }
 }
 
@@ -258,6 +294,7 @@ public sealed class SecurityRoleSaveCommand
     public string? Description { get; set; }
     public bool IsSystemRole { get; set; }
     public string Status { get; set; } = "Active";
+    public int? SecurityRank { get; set; }
     public Guid? ActorUserId { get; set; }
 }
 

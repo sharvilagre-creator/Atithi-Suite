@@ -19,6 +19,7 @@ public sealed class NotificationRenderingService : INotificationRenderingService
         var missing = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         return new NotificationTemplatePreviewResponse
         {
+            LanguageCode = NormalizeLanguageCode(template.LanguageCode),
             Subject = Render(template.SubjectTemplate, variables, missing, failOnMissing: false),
             Body = Render(template.BodyTemplate, variables, missing, failOnMissing: false) ?? string.Empty,
             MissingVariables = missing.ToList(),
@@ -36,7 +37,7 @@ public sealed class NotificationRenderingService : INotificationRenderingService
             throw new NotificationRenderingException($"Missing notification variable(s): {string.Join(", ", missing)}.");
         }
 
-        return new NotificationRenderedMessage(subject, body);
+        return new NotificationRenderedMessage(subject, body, NormalizeLanguageCode(template.LanguageCode));
     }
 
     private static string? Render(string? template, IReadOnlyDictionary<string, string?> variables, ISet<string> missing, bool failOnMissing)
@@ -54,9 +55,12 @@ public sealed class NotificationRenderingService : INotificationRenderingService
             return failOnMissing ? match.Value : string.Empty;
         });
     }
+
+    private static string NormalizeLanguageCode(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? "en-IN" : value.Trim();
 }
 
-public sealed record NotificationRenderedMessage(string? Subject, string Body);
+public sealed record NotificationRenderedMessage(string? Subject, string Body, string LanguageCode);
 
 public sealed class NotificationRenderingException : Exception
 {

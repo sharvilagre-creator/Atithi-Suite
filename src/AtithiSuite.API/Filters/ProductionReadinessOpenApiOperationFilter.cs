@@ -1,6 +1,7 @@
 using System.Reflection;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.OpenApi.Any;
 using Microsoft.OpenApi.Models;
 using Swashbuckle.AspNetCore.SwaggerGen;
@@ -25,7 +26,7 @@ public sealed class ProductionReadinessOpenApiOperationFilter : IOperationFilter
 
         operation.Extensions["x-api-audience"] = new OpenApiString(tag);
         operation.Extensions["x-standard-error-envelope"] = new OpenApiBoolean(true);
-        operation.Extensions["x-rate-limit-policy"] = new OpenApiString(ResolveRateLimit(path));
+        operation.Extensions["x-rate-limit-policy"] = new OpenApiString(ResolveRateLimit(path, context));
         operation.Extensions["x-authorization"] = new OpenApiString(ResolveAuthorization(context));
 
         if (tag is CustomerApis or MobileApis || path.Contains("/customer/", StringComparison.OrdinalIgnoreCase))
@@ -33,6 +34,35 @@ public sealed class ProductionReadinessOpenApiOperationFilter : IOperationFilter
             operation.Extensions["x-mobile-compatible"] = new OpenApiBoolean(true);
             operation.Extensions["x-mobile-note"] = new OpenApiString("Stable JSON contract for customer/mobile clients; standard error envelope on failure.");
         }
+
+        if (path.Contains("/api/v1/mobile/", StringComparison.OrdinalIgnoreCase))
+        {
+            AddHeader(operation, "X-App-Version", "Mobile app version used for compatibility checks.", required: false);
+            AddHeader(operation, "X-Device-Id", "Client-generated device identifier for mobile/device-scoped requests.", required: false);
+            AddHeader(operation, "X-Platform", "Client platform. Supported values: Android, iOS, Web.", required: false, "Android", "iOS", "Web");
+        }
+    }
+
+    private static void AddHeader(OpenApiOperation operation, string name, string description, bool required, params string[] enumValues)
+    {
+        operation.Parameters ??= [];
+        if (operation.Parameters.Any(parameter => parameter.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
+        operation.Parameters.Add(new OpenApiParameter
+        {
+            Name = name,
+            In = ParameterLocation.Header,
+            Required = required,
+            Description = description,
+            Schema = new OpenApiSchema
+            {
+                Type = "string",
+                Enum = enumValues.Select(value => new OpenApiString(value)).Cast<IOpenApiAny>().ToList()
+            }
+        });
     }
 
     private static string ResolveAudienceTag(string path)
@@ -46,8 +76,15 @@ public sealed class ProductionReadinessOpenApiOperationFilter : IOperationFilter
         return path.Contains("/auth", StringComparison.OrdinalIgnoreCase) ? MobileApis : AdminApis;
     }
 
-    private static string ResolveRateLimit(string path)
+    private static string ResolveRateLimit(string path, OperationFilterContext context)
     {
+        var rateLimit = context.MethodInfo.GetCustomAttributes<EnableRateLimitingAttribute>(inherit: true).FirstOrDefault()
+            ?? context.MethodInfo.DeclaringType?.GetCustomAttributes<EnableRateLimitingAttribute>(inherit: true).FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(rateLimit?.PolicyName))
+        {
+            return rateLimit.PolicyName;
+        }
+
         if (path.Contains("/webhooks/", StringComparison.OrdinalIgnoreCase)) return "WebhookPolicy";
         if (path.Contains("/public/", StringComparison.OrdinalIgnoreCase)) return "PublicApiPolicy";
         if (path.Contains("/customer/", StringComparison.OrdinalIgnoreCase)) return "CustomerApiPolicy";

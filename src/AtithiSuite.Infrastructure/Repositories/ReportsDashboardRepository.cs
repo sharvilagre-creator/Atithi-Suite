@@ -251,6 +251,7 @@ public sealed class ReportsDashboardRepository : IReportsDashboardRepository
             {
                 command.ReportCode,
                 command.HotelId,
+                command.LanguageCode,
                 command.ExportFormat,
                 command.FilterJson,
                 command.FileName,

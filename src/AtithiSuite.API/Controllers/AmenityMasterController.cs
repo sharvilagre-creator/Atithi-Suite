@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using AtithiSuite.Application.DTOs.Localization;
+using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Infrastructure.Data;
 using Microsoft.AspNetCore.Mvc;
@@ -16,8 +18,13 @@ public class AmenityMasterController : ControllerBase
     private static readonly string[] RoomAmenityLevels = ["RoomType", "Both"];
 
     private readonly AppDbContext _context;
+    private readonly ILocalizationService _localizationService;
 
-    public AmenityMasterController(AppDbContext context) => _context = context;
+    public AmenityMasterController(AppDbContext context, ILocalizationService localizationService)
+    {
+        _context = context;
+        _localizationService = localizationService;
+    }
 
     private Guid? CurrentUserId
     {
@@ -274,6 +281,22 @@ public class AmenityMasterController : ControllerBase
         return NoContent();
     }
 
+    [HttpGet("amenities/{id:int}/translations")]
+    [ProducesResponseType(typeof(AmenityTranslationDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetAmenityTranslation(int id, [FromQuery] string languageCode = "en-IN", CancellationToken cancellationToken = default)
+    {
+        var result = await _localizationService.GetAmenityTranslationAsync(id, languageCode, cancellationToken);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpPut("amenities/{id:int}/translations")]
+    [ProducesResponseType(typeof(AmenityTranslationDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> SaveAmenityTranslation(int id, [FromBody] AmenityTranslationUpsertRequest request, CancellationToken cancellationToken)
+    {
+        var result = await _localizationService.SaveAmenityTranslationAsync(id, request, cancellationToken);
+        return result is null ? NotFound() : Ok(result);
+    }
+
     [HttpGet("hotels/{hotelId:guid}/amenities")]
     public async Task<IActionResult> GetHotelAmenities(Guid hotelId, [FromQuery] ListQueryRequest query)
     {
@@ -426,86 +449,6 @@ public class AmenityMasterController : ControllerBase
             ChargeAmount = item.IsFree ? null : item.ChargeAmount ?? amenityMap[item.AmenityId].DefaultChargeAmount,
             Description = TrimToNull(item.Description),
             DisplayOrder = item.DisplayOrder > 0 ? item.DisplayOrder : index + 1,
-            Status = NormalizeStatus(item.Status),
-            CreatedBy = currentUserId,
-            CreatedOnUtc = now,
-            IsDeleted = false
-        }));
-
-        await _context.SaveChangesAsync();
-        return NoContent();
-    }
-
-    [HttpGet("rooms/{roomId:guid}/amenities")]
-    public async Task<IActionResult> GetRoomAmenities(Guid roomId, [FromQuery] ListQueryRequest query)
-    {
-        var roomExists = await _context.Rooms.AnyAsync(x => x.RoomId == roomId);
-        if (!roomExists) return NotFound();
-
-        var amenitiesQuery = _context.RoomAmenities
-            .Include(x => x.Amenity)
-            .ThenInclude(x => x.AmenityCategory)
-            .Where(x => x.RoomId == roomId && !x.IsDeleted && !x.Amenity.IsDeleted);
-
-        amenitiesQuery = FilterAssignedAmenities(amenitiesQuery, query.Search);
-        amenitiesQuery = ApplyRoomAssignedAmenitySort(amenitiesQuery, query.Sort);
-
-        var dtoQuery = amenitiesQuery.Select(x => new AssignedAmenityDto
-        {
-            Id = x.Id,
-            AmenityId = x.AmenityId,
-            AmenityCode = x.Amenity.AmenityCode,
-            Name = x.Amenity.Name,
-            AmenityCategoryId = x.Amenity.AmenityCategoryId,
-            AmenityCategoryName = x.Amenity.AmenityCategory == null ? null : x.Amenity.AmenityCategory.CategoryName,
-            AmenityLevel = x.Amenity.AmenityLevel,
-            Icon = x.Amenity.Icon,
-            IsAvailable = x.IsAvailable,
-            IsFree = x.IsFree,
-            ChargeAmount = x.ChargeAmount,
-            Description = x.Description,
-            DisplayOrder = 0,
-            Status = x.Status
-        });
-
-        return Ok(await ToListOrPagedAsync(dtoQuery, query));
-    }
-
-    [HttpPut("rooms/{roomId:guid}/amenities")]
-    public async Task<IActionResult> UpdateRoomAmenities(Guid roomId, [FromBody] UpdateAmenityAssignmentsRequest request)
-    {
-        var roomExists = await _context.Rooms.AnyAsync(x => x.RoomId == roomId);
-        if (!roomExists) return NotFound();
-
-        var validation = await ValidateAssignmentsAsync(request, RoomAmenityLevels);
-        if (validation is not null) return BadRequest(validation);
-
-        var assignments = NormalizeAssignments(request);
-        var amenityMap = await GetAmenityMapAsync(assignments.Select(x => x.AmenityId));
-        var now = DateTime.UtcNow;
-        var currentUserId = CurrentUserId;
-
-        var existing = await _context.RoomAmenities
-            .Where(x => x.RoomId == roomId && !x.IsDeleted)
-            .ToListAsync();
-
-        foreach (var item in existing)
-        {
-            item.IsDeleted = true;
-            item.Status = "Inactive";
-            item.ModifiedBy = currentUserId;
-            item.ModifiedOnUtc = now;
-        }
-
-        _context.RoomAmenities.AddRange(assignments.Select(item => new RoomAmenity
-        {
-            Id = Guid.NewGuid(),
-            RoomId = roomId,
-            AmenityId = item.AmenityId,
-            IsAvailable = item.IsAvailable,
-            IsFree = item.IsFree,
-            ChargeAmount = item.IsFree ? null : item.ChargeAmount ?? amenityMap[item.AmenityId].DefaultChargeAmount,
-            Description = TrimToNull(item.Description),
             Status = NormalizeStatus(item.Status),
             CreatedBy = currentUserId,
             CreatedOnUtc = now,

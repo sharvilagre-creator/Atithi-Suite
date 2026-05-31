@@ -15,7 +15,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-ma
     <section class="amenity-panel">
       <header class="amenity-panel-toolbar">
         <label class="amenity-toolbar-field">
-          <input class="amenity-input" #searchBox [placeholder]="'roomSetup.searchViewTypes' | t" [value]="search" (keyup.enter)="applySearch(searchBox.value)" />
+          <input class="amenity-input" #searchBox [placeholder]="'roomSetup.searchViewTypes' | t" [attr.aria-label]="'roomSetup.searchViewTypes' | t" [value]="search" (keyup.enter)="applySearch(searchBox.value)" />
         </label>
         <section></section>
         <section class="toolbar-actions">
@@ -28,7 +28,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-ma
         <app-amenity-empty-state [title]="'roomSetup.noViewTypesFound' | t" [message]="'roomSetup.emptyViewTypes' | t" />
       } @else {
         <section class="amenity-table-wrap">
-          <section class="amenity-table-scroll">
+          <section class="amenity-table-scroll" tabindex="0" [attr.aria-label]="'roomViewType.table' | t">
             <table class="amenity-grid room-setup-grid">
               <thead>
                 <tr>

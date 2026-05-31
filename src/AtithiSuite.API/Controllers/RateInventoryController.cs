@@ -1,6 +1,8 @@
 using AtithiSuite.API.Auth;
+using AtithiSuite.Application.DTOs.Localization;
 using AtithiSuite.Application.DTOs.RateInventory;
 using AtithiSuite.Application.Services;
+using AtithiSuite.Application.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -13,8 +15,13 @@ namespace AtithiSuite.API.Controllers;
 public sealed class RateInventoryController : ControllerBase
 {
     private readonly IRateInventoryService _service;
+    private readonly ILocalizationService _localizationService;
 
-    public RateInventoryController(IRateInventoryService service) => _service = service;
+    public RateInventoryController(IRateInventoryService service, ILocalizationService localizationService)
+    {
+        _service = service;
+        _localizationService = localizationService;
+    }
 
     [HttpGet("lookups/hotels")]
     public async Task<IActionResult> GetHotels(CancellationToken cancellationToken) =>
@@ -80,6 +87,24 @@ public sealed class RateInventoryController : ControllerBase
     public async Task<IActionResult> DeleteMealPlan(int id, CancellationToken cancellationToken) =>
         await _service.DeleteMealPlanAsync(id, cancellationToken) ? NoContent() : NotFound();
 
+    [HttpGet("meal-plans/{id:int}/translations")]
+    [HttpGet("/api/v1/meal-plans/{id:int}/translations")]
+    [ProducesResponseType(typeof(MealPlanTranslationDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetMealPlanTranslation(int id, [FromQuery] string languageCode = "en-IN", CancellationToken cancellationToken = default)
+    {
+        var result = await _localizationService.GetMealPlanTranslationAsync(id, languageCode, cancellationToken);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpPut("meal-plans/{id:int}/translations")]
+    [HttpPut("/api/v1/meal-plans/{id:int}/translations")]
+    [ProducesResponseType(typeof(MealPlanTranslationDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> SaveMealPlanTranslation(int id, [FromBody] MealPlanTranslationUpsertRequest request, CancellationToken cancellationToken)
+    {
+        var result = await _localizationService.SaveMealPlanTranslationAsync(id, request, cancellationToken);
+        return result is null ? NotFound() : Ok(result);
+    }
+
     [HttpGet("cancellation-policies")]
     public async Task<IActionResult> GetCancellationPolicies([FromQuery] RateInventoryListQuery query, CancellationToken cancellationToken) =>
         await OkOrClientClosed(token => _service.GetCancellationPoliciesAsync(query, token), cancellationToken);
@@ -124,6 +149,24 @@ public sealed class RateInventoryController : ControllerBase
     public async Task<IActionResult> DeleteCancellationPolicy(int id, CancellationToken cancellationToken) =>
         await _service.DeleteCancellationPolicyAsync(id, cancellationToken) ? NoContent() : NotFound();
 
+    [HttpGet("cancellation-policies/{id:int}/translations")]
+    [HttpGet("/api/v1/cancellation-policies/{id:int}/translations")]
+    [ProducesResponseType(typeof(CancellationPolicyTranslationDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetCancellationPolicyTranslation(int id, [FromQuery] string languageCode = "en-IN", CancellationToken cancellationToken = default)
+    {
+        var result = await _localizationService.GetCancellationPolicyTranslationAsync(id, languageCode, cancellationToken);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpPut("cancellation-policies/{id:int}/translations")]
+    [HttpPut("/api/v1/cancellation-policies/{id:int}/translations")]
+    [ProducesResponseType(typeof(CancellationPolicyTranslationDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> SaveCancellationPolicyTranslation(int id, [FromBody] CancellationPolicyTranslationUpsertRequest request, CancellationToken cancellationToken)
+    {
+        var result = await _localizationService.SaveCancellationPolicyTranslationAsync(id, request, cancellationToken);
+        return result is null ? NotFound() : Ok(result);
+    }
+
     [HttpGet("rate-plans")]
     public async Task<IActionResult> GetRatePlans([FromQuery] RateInventoryListQuery query, CancellationToken cancellationToken) =>
         await OkOrClientClosed(token => _service.GetRatePlansAsync(query, token), cancellationToken);
@@ -167,6 +210,24 @@ public sealed class RateInventoryController : ControllerBase
     [HttpDelete("rate-plans/{id:guid}")]
     public async Task<IActionResult> DeleteRatePlan(Guid id, CancellationToken cancellationToken) =>
         await _service.DeleteRatePlanAsync(id, cancellationToken) ? NoContent() : NotFound();
+
+    [HttpGet("rate-plans/{id:guid}/translations")]
+    [HttpGet("/api/v1/rate-plans/{id:guid}/translations")]
+    [ProducesResponseType(typeof(RatePlanTranslationDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetRatePlanTranslation(Guid id, [FromQuery] string languageCode = "en-IN", CancellationToken cancellationToken = default)
+    {
+        var result = await _localizationService.GetRatePlanTranslationAsync(id, languageCode, cancellationToken);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpPut("rate-plans/{id:guid}/translations")]
+    [HttpPut("/api/v1/rate-plans/{id:guid}/translations")]
+    [ProducesResponseType(typeof(RatePlanTranslationDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> SaveRatePlanTranslation(Guid id, [FromBody] RatePlanTranslationUpsertRequest request, CancellationToken cancellationToken)
+    {
+        var result = await _localizationService.SaveRatePlanTranslationAsync(id, request, cancellationToken);
+        return result is null ? NotFound() : Ok(result);
+    }
 
     [HttpGet("tax-profiles")]
     public async Task<IActionResult> GetTaxProfiles([FromQuery] RateInventoryListQuery query, CancellationToken cancellationToken) =>

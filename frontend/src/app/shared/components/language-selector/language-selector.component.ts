@@ -7,6 +7,12 @@ interface LanguagePreferenceResponse {
   languageCode: string;
 }
 
+interface CustomerLanguagePreferenceEnvelope {
+  data?: LanguagePreferenceResponse | null;
+}
+
+type LanguagePreferencePayload = LanguagePreferenceResponse | CustomerLanguagePreferenceEnvelope;
+
 @Component({
   selector: 'app-language-selector',
   standalone: true,
@@ -100,8 +106,13 @@ export class LanguageSelectorComponent implements OnInit {
     }
 
     const endpoint = this.auth.isCustomer() ? '/api/v1/customer/me/language' : '/api/v1/users/me/language';
-    this.http.get<LanguagePreferenceResponse>(endpoint).subscribe({
-      next: response => this.languageService.setLanguage(response.languageCode),
+    this.http.get<LanguagePreferencePayload>(endpoint).subscribe({
+      next: response => {
+        const languageCode = this.readLanguageCode(response);
+        if (languageCode) {
+          this.languageService.setLanguage(languageCode);
+        }
+      },
       error: () => undefined,
     });
   }
@@ -118,5 +129,17 @@ export class LanguageSelectorComponent implements OnInit {
 
     const endpoint = this.auth.isCustomer() ? '/api/v1/customer/me/language' : '/api/v1/users/me/language';
     this.http.put(endpoint, { languageCode }).subscribe({ error: () => undefined });
+  }
+
+  private readLanguageCode(response: LanguagePreferencePayload | null | undefined): string | null {
+    if (!response) {
+      return null;
+    }
+
+    if ('languageCode' in response) {
+      return response.languageCode;
+    }
+
+    return response.data?.languageCode ?? null;
   }
 }

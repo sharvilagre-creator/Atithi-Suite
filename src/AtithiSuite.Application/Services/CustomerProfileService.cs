@@ -7,6 +7,9 @@ public interface ICustomerProfileService
 {
     Task<CustomerProfileDto> GetProfileAsync(Guid actorUserId, CancellationToken cancellationToken = default);
     Task<CustomerProfileDto> UpdateProfileAsync(CustomerProfileUpdateRequest request, Guid actorUserId, CancellationToken cancellationToken = default);
+    Task<CustomerProfileDto> UpdateLanguageAsync(CustomerLanguageUpdateRequest request, Guid actorUserId, CancellationToken cancellationToken = default);
+    Task<CustomerNotificationPreferencesDto> GetNotificationPreferencesAsync(Guid actorUserId, CancellationToken cancellationToken = default);
+    Task<CustomerNotificationPreferencesDto> UpdateNotificationPreferencesAsync(CustomerNotificationPreferencesDto request, Guid actorUserId, CancellationToken cancellationToken = default);
 }
 
 public sealed class CustomerProfileService : ICustomerProfileService
@@ -82,6 +85,61 @@ public sealed class CustomerProfileService : ICustomerProfileService
         return Map(profile);
     }
 
+    public async Task<CustomerProfileDto> UpdateLanguageAsync(CustomerLanguageUpdateRequest request, Guid actorUserId, CancellationToken cancellationToken = default)
+    {
+        if (!IsSupportedLanguage(request.PreferredLanguageCode))
+        {
+            throw new CustomerApiValidationException("Language request is invalid.", new Dictionary<string, string[]>
+            {
+                ["preferredLanguageCode"] = ["Language must be en-IN or mr-IN."]
+            });
+        }
+
+        var scope = await _scopeService.ResolveAsync(actorUserId, cancellationToken);
+        await _repository.UpdatePreferredLanguageAsync(new CustomerLanguageUpdateCommandRecord
+        {
+            UserId = actorUserId,
+            PreferredLanguageCode = request.PreferredLanguageCode
+        }, scope, cancellationToken);
+
+        var profile = await GetProfileAsync(actorUserId, cancellationToken);
+        profile.PreferredLanguageCode = request.PreferredLanguageCode;
+        return profile;
+    }
+
+    public async Task<CustomerNotificationPreferencesDto> GetNotificationPreferencesAsync(Guid actorUserId, CancellationToken cancellationToken = default)
+    {
+        var scope = await _scopeService.ResolveAsync(actorUserId, cancellationToken);
+        var record = await _repository.GetNotificationPreferencesAsync(scope, cancellationToken);
+        return record is null ? new CustomerNotificationPreferencesDto() : Map(record);
+    }
+
+    public async Task<CustomerNotificationPreferencesDto> UpdateNotificationPreferencesAsync(CustomerNotificationPreferencesDto request, Guid actorUserId, CancellationToken cancellationToken = default)
+    {
+        if (!IsSupportedLanguage(request.PreferredLanguageCode))
+        {
+            throw new CustomerApiValidationException("Notification preference request is invalid.", new Dictionary<string, string[]>
+            {
+                ["preferredLanguageCode"] = ["Language must be en-IN or mr-IN."]
+            });
+        }
+
+        var scope = await _scopeService.ResolveAsync(actorUserId, cancellationToken);
+        var record = await _repository.UpsertNotificationPreferencesAsync(new CustomerNotificationPreferencesCommand
+        {
+            UserId = actorUserId,
+            AllowEmail = request.AllowEmail,
+            AllowSms = request.AllowSms,
+            AllowWhatsApp = request.AllowWhatsApp,
+            AllowPush = request.AllowPush,
+            BookingUpdates = request.BookingUpdates,
+            PaymentUpdates = request.PaymentUpdates,
+            MarketingMessages = request.MarketingMessages,
+            PreferredLanguageCode = request.PreferredLanguageCode
+        }, scope, cancellationToken);
+        return Map(record);
+    }
+
     private static CustomerProfileDto Map(CustomerProfileRecord record) => new()
     {
         CustomerId = record.CustomerId,
@@ -91,6 +149,7 @@ public sealed class CustomerProfileService : ICustomerProfileService
         Email = record.Email,
         MobileNumber = record.MobileNumber,
         PreferredCurrency = record.PreferredCurrency,
+        PreferredLanguageCode = record.PreferredLanguageCode,
         Address = new PublicAddressDto
         {
             City = record.City,
@@ -100,5 +159,21 @@ public sealed class CustomerProfileService : ICustomerProfileService
         }
     };
 
+    private static CustomerNotificationPreferencesDto Map(CustomerNotificationPreferencesRecord record) => new()
+    {
+        AllowEmail = record.AllowEmail,
+        AllowSms = record.AllowSms,
+        AllowWhatsApp = record.AllowWhatsApp,
+        AllowPush = record.AllowPush,
+        BookingUpdates = record.BookingUpdates,
+        PaymentUpdates = record.PaymentUpdates,
+        MarketingMessages = record.MarketingMessages,
+        PreferredLanguageCode = record.PreferredLanguageCode
+    };
+
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static bool IsSupportedLanguage(string? languageCode) =>
+        string.Equals(languageCode, "en-IN", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(languageCode, "mr-IN", StringComparison.OrdinalIgnoreCase);
 }

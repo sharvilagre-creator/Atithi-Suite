@@ -17,6 +17,7 @@ import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { AmenityEmptyStateComponent } from '../../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-master/shared/amenity-pager.component';
 import { AmenityToastComponent, type AmenityToastType } from '../../amenities-master/shared/amenity-toast.component';
+import { roomSetupErrorMessage } from '../room-setup-form-errors';
 
 const OCCUPANCY_STATUSES = ['Vacant', 'Occupied', 'Reserved', 'DueIn', 'DueOut', 'CheckedOut'];
 const HOUSEKEEPING_STATUSES = ['Clean', 'Dirty', 'InCleaning', 'Inspected', 'Blocked'];
@@ -56,7 +57,9 @@ interface StatusDraft {
             type="search"
             [ngModel]="search()"
             [placeholder]="'roomStatusUpdate.searchPlaceholder' | t"
+            [attr.aria-label]="'roomStatusUpdate.searchPlaceholder' | t"
             (ngModelChange)="search.set($event)"
+            (keyup.enter)="load()"
           />
         </label>
         <label class="amenity-toolbar-field">
@@ -220,7 +223,7 @@ interface StatusDraft {
         <app-amenity-empty-state [title]="'roomMaster.noRoomsFound' | t" [message]="'roomStatusUpdate.emptyRooms' | t" />
       } @else {
         <section class="amenity-table-wrap">
-          <section class="amenity-table-scroll status-table-scroll">
+          <section class="amenity-table-scroll status-table-scroll" tabindex="0" [attr.aria-label]="'roomStatusUpdate.table' | t">
             <table class="amenity-grid room-status-grid">
               <thead>
                 <tr>
@@ -520,9 +523,9 @@ export class RoomStatusUpdateComponent {
         }));
         this.load();
       },
-      error: (error: { error?: { message?: string } }) => {
+      error: error => {
         this.saving.set(false);
-        this.showToast(error?.error?.message ?? this.t('roomStatusUpdate.updateFailed', 'Room status update failed.'), 'error', 4200);
+        this.showToast(roomSetupErrorMessage(error, this.t('roomStatusUpdate.updateFailed', 'Room status update failed.')), 'error', 4200);
       },
     });
   }

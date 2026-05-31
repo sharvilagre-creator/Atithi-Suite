@@ -52,11 +52,13 @@ public sealed class ReportsDashboardService : IReportsDashboardService
 
     private readonly IReportsDashboardRepository _repository;
     private readonly ILogger<ReportsDashboardService> _logger;
+    private readonly IReportLabelLocalizationService _labels;
 
-    public ReportsDashboardService(IReportsDashboardRepository repository, ILogger<ReportsDashboardService> logger)
+    public ReportsDashboardService(IReportsDashboardRepository repository, ILogger<ReportsDashboardService> logger, IReportLabelLocalizationService? labels = null)
     {
         _repository = repository;
         _logger = logger;
+        _labels = labels ?? new ReportLabelLocalizationService();
     }
 
     public async Task<ManagementDashboardResponse> GetManagementDashboardAsync(Guid hotelId, DashboardDateRangeQuery query, Guid actorId, CancellationToken cancellationToken = default)
@@ -118,7 +120,7 @@ public sealed class ReportsDashboardService : IReportsDashboardService
         var result = await _repository.ExecuteReportAsync(command, cancellationToken);
         return result is null
             ? throw new ReportsNotFoundException("Report was not found.")
-            : Map(result);
+            : Map(_labels.LocalizeReport(result, command.LanguageCode));
     }
 
     public async Task<ReportExportResponse> CreateExportAsync(string reportCode, ReportExportRequest request, Guid actorId, CancellationToken cancellationToken = default)
@@ -155,12 +157,21 @@ public sealed class ReportsDashboardService : IReportsDashboardService
             ? "pdf"
             : format.Equals("Csv", StringComparison.OrdinalIgnoreCase) ? "csv" : "xlsx";
 
+        var languageCode = CurrentLanguageCode();
+        var exportFilters = new
+        {
+            languageCode,
+            filters,
+            headers = _labels.DocumentLabels("notification", languageCode)
+        };
+
         var result = await _repository.CreateExportAsync(new ReportExportCommand
         {
             ReportCode = code,
             HotelId = filters.HotelId,
+            LanguageCode = languageCode,
             ExportFormat = format,
-            FilterJson = JsonSerializer.Serialize(filters),
+            FilterJson = JsonSerializer.Serialize(exportFilters),
             FileName = $"{code}-{DateTime.UtcNow:yyyyMMddHHmmss}.{extension}",
             RequestedBy = actorId == Guid.Empty ? null : actorId
         }, cancellationToken);

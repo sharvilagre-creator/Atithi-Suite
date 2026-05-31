@@ -1,4 +1,5 @@
 using AtithiSuite.Application.DTOs.Booking;
+using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.Extensions.Logging;
 
@@ -44,13 +45,15 @@ public sealed class BookingPaymentService : IBookingPaymentService
     private readonly ILogger<BookingPaymentService> _logger;
     private readonly IAuditLogService? _auditLogService;
     private readonly IFileAssetService? _fileAssets;
+    private readonly IReportLabelLocalizationService _labels;
 
-    public BookingPaymentService(IBookingPaymentRepository repository, ILogger<BookingPaymentService> logger, IAuditLogService? auditLogService = null, IFileAssetService? fileAssets = null)
+    public BookingPaymentService(IBookingPaymentRepository repository, ILogger<BookingPaymentService> logger, IAuditLogService? auditLogService = null, IFileAssetService? fileAssets = null, IReportLabelLocalizationService? labels = null)
     {
         _repository = repository;
         _logger = logger;
         _auditLogService = auditLogService;
         _fileAssets = fileAssets;
+        _labels = labels ?? new ReportLabelLocalizationService();
     }
 
     public async Task<PaymentSummaryResponse> GetPaymentSummaryAsync(Guid bookingId, Guid actorId, CancellationToken cancellationToken = default)
@@ -100,6 +103,7 @@ public sealed class BookingPaymentService : IBookingPaymentService
             PaymentMode = paymentMode,
             PaymentAmount = Money(request.PaymentAmount),
             CurrencyCode = currencyCode,
+            LanguageCode = LocalizationService.NormalizeLanguageCode(request.LanguageCode),
             TransactionReference = NormalizeOptional(request.TransactionReference),
             GatewayTransactionId = NormalizeOptional(request.GatewayTransactionId),
             PaidOnUtc = request.PaidOnUtc ?? DateTime.UtcNow,
@@ -131,7 +135,7 @@ public sealed class BookingPaymentService : IBookingPaymentService
         return new BookingPaymentApiResponse<CollectPaymentResponse>
         {
             Success = true,
-            Message = "Payment collected successfully.",
+            Message = _labels.Message("payment.collected", "Payment collected successfully.", request.LanguageCode),
             Data = Map(result)
         };
     }
@@ -247,7 +251,7 @@ public sealed class BookingPaymentService : IBookingPaymentService
         return new BookingPaymentApiResponse<ProcessRefundResponse>
         {
             Success = true,
-            Message = "Refund processed successfully.",
+            Message = _labels.Message("refund.processed", "Refund processed successfully."),
             Data = Map(result)
         };
     }
@@ -296,7 +300,7 @@ public sealed class BookingPaymentService : IBookingPaymentService
         return new BookingPaymentApiResponse<object>
         {
             Success = true,
-            Message = "Receipt send request accepted.",
+            Message = _labels.Message("receipt.sendAccepted", "Receipt send request accepted."),
             Data = new { paymentId, request.Channel, request.Recipient }
         };
     }
@@ -359,6 +363,7 @@ public sealed class BookingPaymentService : IBookingPaymentService
         PaymentId = result.PaymentId,
         ReceiptNumber = result.ReceiptNumber,
         BookingNumber = result.BookingNumber,
+        LanguageCode = result.LanguageCode,
         PaidAmount = result.PaidAmount,
         BalanceAmount = result.BalanceAmount,
         RefundDueAmount = result.RefundDueAmount,
@@ -377,6 +382,7 @@ public sealed class BookingPaymentService : IBookingPaymentService
         PaymentMode = record.PaymentMode,
         PaymentAmount = record.PaymentAmount,
         CurrencyCode = record.CurrencyCode,
+        LanguageCode = record.LanguageCode,
         PaymentStatus = record.PaymentStatus,
         PaidOnUtc = record.PaidOnUtc,
         TransactionReference = record.TransactionReference,
@@ -385,7 +391,7 @@ public sealed class BookingPaymentService : IBookingPaymentService
         CreatedByName = record.CreatedByName
     };
 
-    private static PaymentReceiptResponse MapReceipt(PaymentReceiptRecord record) => new()
+    private PaymentReceiptResponse MapReceipt(PaymentReceiptRecord record) => new()
     {
         PaymentId = record.PaymentId,
         ReceiptNumber = record.ReceiptNumber ?? string.Empty,
@@ -395,6 +401,8 @@ public sealed class BookingPaymentService : IBookingPaymentService
         BookingNumber = record.BookingNumber,
         GuestName = record.GuestName,
         HotelName = record.HotelName,
+        LanguageCode = record.LanguageCode,
+        Labels = _labels.DocumentLabels("receipt", record.LanguageCode),
         Amount = record.PaymentAmount,
         CurrencyCode = record.CurrencyCode,
         PaymentType = record.PaymentType,
@@ -472,6 +480,7 @@ public sealed class BookingPaymentService : IBookingPaymentService
         PaymentMethodName = record.PaymentMethodName,
         PaymentAmount = record.PaymentAmount,
         CurrencyCode = record.CurrencyCode,
+        LanguageCode = record.LanguageCode,
         PaymentStatus = record.PaymentStatus,
         PaidOnUtc = record.PaidOnUtc,
         TransactionReference = record.TransactionReference,

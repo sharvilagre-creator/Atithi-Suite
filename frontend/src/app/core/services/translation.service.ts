@@ -22,7 +22,7 @@ export class TranslationService {
   }
 
   translate(key: string, params?: Record<string, string | number>): string {
-    const value = this.translations()[key] ?? this.fallbackTranslations()[key] ?? key;
+    const value = this.resolveTranslation(key) ?? humanizeMissingKey(key);
     return this.interpolate(value, params);
   }
 
@@ -31,8 +31,11 @@ export class TranslationService {
       return this.interpolate(defaultValue, params);
     }
 
-    const translated = this.translate(key, params);
-    return translated === key ? this.interpolate(defaultValue, params) : translated;
+    return this.interpolate(this.resolveTranslation(key) ?? defaultValue, params);
+  }
+
+  private resolveTranslation(key: string): string | undefined {
+    return this.translations()[key] ?? this.fallbackTranslations()[key];
   }
 
   private interpolate(value: string, params?: Record<string, string | number>) {
@@ -68,4 +71,14 @@ export class TranslationService {
       })
     );
   }
+}
+
+function humanizeMissingKey(key: string) {
+  const leaf = key.split('.').filter(Boolean).pop() ?? key;
+  return leaf
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\b\w/g, match => match.toUpperCase()) || key;
 }

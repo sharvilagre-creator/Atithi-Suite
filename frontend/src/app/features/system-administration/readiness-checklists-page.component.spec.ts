@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { ProductionReadinessService } from '../../core/services/production-readiness.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { ReadinessChecklistsPageComponent } from './readiness-checklists-page.component';
 
 class FakeProductionReadinessService {
@@ -38,7 +39,10 @@ describe('ReadinessChecklistsPageComponent', () => {
     service = new FakeProductionReadinessService();
     await TestBed.configureTestingModule({
       imports: [ReadinessChecklistsPageComponent],
-      providers: [{ provide: ProductionReadinessService, useValue: service }],
+      providers: [
+        { provide: ProductionReadinessService, useValue: service },
+        { provide: TranslationService, useValue: translationService() },
+      ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(ReadinessChecklistsPageComponent);
@@ -72,3 +76,12 @@ describe('ReadinessChecklistsPageComponent', () => {
     expect(failedFixture.nativeElement.textContent).toContain('Request failed.');
   });
 });
+
+function translationService() {
+  return {
+    translate: (key: string, params?: Record<string, string | number>) =>
+      Object.entries(params ?? {}).reduce((message, [name, replacement]) => message.replaceAll(`{${name}}`, String(replacement)), key),
+    translateOrDefault: (_key: string | undefined, fallback: string, params?: Record<string, string | number>) =>
+      Object.entries(params ?? {}).reduce((message, [key, replacement]) => message.replaceAll(`{${key}}`, String(replacement)), fallback),
+  };
+}

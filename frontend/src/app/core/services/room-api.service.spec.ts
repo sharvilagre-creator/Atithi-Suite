@@ -78,4 +78,86 @@ describe('RoomApiService', () => {
     expect(req.request.method).toBe('GET');
     req.flush({ roomId: 'room-1', hotelId: 'hotel-1', hotelName: 'Test Hotel', buildingId: 1, buildingName: 'Main', floorId: 1, floorName: 'First', roomTypeId: 'type-1', roomTypeName: 'Deluxe', roomNumber: '101', smokingAllowed: false, extraBedAllowed: false, maxExtraBeds: 0, occupancyStatus: 'Vacant', housekeepingStatus: 'Clean', maintenanceStatus: 'None', operationalStatus: 'Active', isAvailableForBooking: true, isFeatured: false, displayOrder: 1 });
   });
+
+  it('uses hotel scoped bulk preview and create endpoints', () => {
+    const payload = {
+      hotelId: 'hotel-1',
+      buildingId: 1,
+      floorId: 2,
+      roomTypeId: 'type-1',
+      startNumber: 201,
+      endNumber: 202,
+      numberPadding: 0,
+      smokingAllowed: false,
+      extraBedAllowed: false,
+      maxExtraBeds: 0,
+      occupancyStatus: 'Vacant',
+      housekeepingStatus: 'Clean',
+      maintenanceStatus: 'None',
+      operationalStatus: 'Active',
+      isAvailableForBooking: true,
+      isFeatured: false,
+      displayOrderStart: 1,
+    };
+
+    service.previewBulkRooms('hotel-1', payload).subscribe(result => expect(result.successCount).toBe(2));
+    const preview = http.expectOne('/api/v1/hotels/hotel-1/rooms/bulk-preview');
+    expect(preview.request.method).toBe('POST');
+    preview.flush({ batchId: 'batch-1', successCount: 2, failedCount: 0, rows: [] });
+
+    service.bulkCreateRooms('hotel-1', payload).subscribe(result => expect(result.createdCount).toBe(2));
+    const create = http.expectOne('/api/v1/hotels/hotel-1/rooms/bulk-create');
+    expect(create.request.method).toBe('POST');
+    create.flush({ requestedCount: 2, createdCount: 2, skippedCount: 0, createdRooms: [], skippedRooms: [] });
+  });
+
+  it('uses room import template, validate, and commit endpoints', () => {
+    service.getRoomImportTemplate().subscribe(result => expect(result).toContain('HotelCode'));
+    const template = http.expectOne('/api/v1/rooms/import-template');
+    expect(template.request.method).toBe('GET');
+    template.flush('HotelCode,RoomNumber');
+
+    service.validateRoomImport({ fileName: 'rooms.csv', content: 'HotelCode,RoomNumber' }).subscribe(result => expect(result.batchId).toBe('batch-1'));
+    const validate = http.expectOne('/api/v1/rooms/import/validate');
+    expect(validate.request.method).toBe('POST');
+    validate.flush({ batchId: 'batch-1', totalRows: 1, successCount: 1, failedCount: 0, rows: [] });
+
+    service.commitRoomImport('batch-1').subscribe(result => expect(result.createdCount).toBe(1));
+    const commit = http.expectOne('/api/v1/rooms/import/batch-1/commit');
+    expect(commit.request.method).toBe('POST');
+    commit.flush({ batchId: 'batch-1', createdCount: 1, failedCount: 0, rows: [] });
+  });
+
+  it('loads room reports with shared report filters', () => {
+    service.getRoomListReport({
+      hotelId: 'hotel-1',
+      page: 2,
+      size: 25,
+      search: ' 101 ',
+      occupancyStatus: 'Vacant',
+    }).subscribe(result => expect(result.items[0].roomNumber).toBe('101'));
+
+    const list = http.expectOne('/api/v1/room-reports/room-list?page=2&size=25&search=101&hotelId=hotel-1&occupancyStatus=Vacant');
+    expect(list.request.method).toBe('GET');
+    list.flush({
+      items: [{ roomId: 'room-1', hotelId: 'hotel-1', hotelName: 'Test Hotel', buildingId: 1, buildingName: 'Main', floorId: 1, floorName: 'First', roomTypeId: 'type-1', roomTypeName: 'Deluxe', roomNumber: '101', occupancyStatus: 'Vacant', housekeepingStatus: 'Clean', maintenanceStatus: 'None', operationalStatus: 'Active', isAvailableForBooking: true }],
+      totalCount: 1,
+      page: 2,
+      size: 25,
+      pageSize: 25,
+    });
+
+    service.getRoomMaintenanceHistoryReport({ hotelId: 'hotel-1', fromDate: '2026-05-01', toDate: '2026-05-31' })
+      .subscribe(result => expect(result.items[0].newMaintenanceStatus).toBe('OutOfOrder'));
+
+    const history = http.expectOne('/api/v1/room-reports/maintenance-history?page=1&size=8&hotelId=hotel-1&fromDate=2026-05-01&toDate=2026-05-31');
+    expect(history.request.method).toBe('GET');
+    history.flush({
+      items: [{ id: 'history-1', roomId: 'room-1', roomNumber: '101', hotelId: 'hotel-1', hotelName: 'Test Hotel', previousMaintenanceStatus: 'None', newMaintenanceStatus: 'OutOfOrder', reason: 'Repair', createdOnUtc: '2026-05-31T00:00:00Z' }],
+      totalCount: 1,
+      page: 1,
+      size: 8,
+      pageSize: 8,
+    });
+  });
 });

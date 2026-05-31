@@ -121,7 +121,7 @@ import { channelLabel, countNoun, statusLabel, t, valueLabel } from './communica
                   </td>
                   <td [attr.data-label]="t('communication.common.templateType', 'Template Type')">{{ templateTypeLabel(row.templateType) }}</td>
                   <td [attr.data-label]="t('communication.common.channel', 'Channel')"><span class="channel-badge">{{ channelLabel(row.channel) }}</span></td>
-                  <td [attr.data-label]="t('communication.common.language', 'Language')">{{ row.languageCode || '-' }}</td>
+                  <td [attr.data-label]="t('communication.common.language', 'Language')">{{ languageLabel(row.languageCode) }}</td>
                   <td [attr.data-label]="t('communication.common.default', 'Default')"><span class="default-badge" [class.off]="!row.isDefault">{{ defaultLabel(row.isDefault) }}</span></td>
                   <td [attr.data-label]="t('common.status', 'Status')"><span class="status-badge" [class.inactive]="row.status !== 'Active'">{{ statusLabel(row.status) }}</span></td>
                   <td class="amenity-actions">
@@ -168,7 +168,10 @@ import { channelLabel, countNoun, statusLabel, t, valueLabel } from './communica
                 </label>
                 <label class="amenity-field">
                   <span>{{ t('communication.common.languageCode', 'Language Code') }}</span>
-                  <input class="amenity-input" maxlength="10" name="languageCode" [(ngModel)]="draft.languageCode" placeholder="en-IN" />
+                  <select class="amenity-select" name="languageCode" [(ngModel)]="draft.languageCode">
+                    <option value="">{{ t('communication.common.defaultLanguage', 'Default language') }}</option>
+                    <option *ngFor="let language of languageOptions" [value]="language">{{ languageLabel(language) }}</option>
+                  </select>
                   <small *ngIf="fieldError('languageCode')">{{ fieldError('languageCode') }}</small>
                 </label>
                 <label class="amenity-field">
@@ -533,6 +536,7 @@ export class NotificationTemplatePageComponent implements OnInit {
   editingRow: NotificationTemplate | null = null;
   draft: UpsertNotificationTemplateRequest = this.emptyDraft();
   variableText = '';
+  readonly languageOptions = ['en-IN', 'mr-IN'];
 
   ngOnInit() {
     this.service.getLookups().subscribe({
@@ -732,6 +736,16 @@ export class NotificationTemplatePageComponent implements OnInit {
 
   defaultLabel(isDefault: boolean) {
     return isDefault ? this.t('communication.common.default', 'Default') : this.t('communication.common.custom', 'Custom');
+  }
+
+  languageLabel(value: string | null | undefined) {
+    const code = value?.trim();
+    if (!code) {
+      return this.t('communication.common.defaultLanguage', 'Default language');
+    }
+
+    const fallback = code.toLowerCase() === 'en-in' ? 'English (India)' : code.toLowerCase() === 'mr-in' ? 'Marathi' : code;
+    return this.t(`localization.language.${code}`, fallback);
   }
 
   recordNoun(count: number) {

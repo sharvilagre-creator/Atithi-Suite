@@ -1,10 +1,14 @@
 import { Injectable, inject, signal, computed } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { tap } from 'rxjs/operators';
+import { map, tap } from 'rxjs/operators';
+import { unwrapCustomerEnvelope } from '../services/customer-booking-api.service';
 import type {
   AuthState,
   LoginRequest,
+  StaffMfaVerifyRequest,
+  StaffPasswordResetRequest,
+  StaffPasswordResetResponse,
   RegisterRequest,
   AuthResponse,
   AuthUser,
@@ -29,8 +33,18 @@ export class AuthService {
 
   login(body: LoginRequest) {
     return this.http.post<AuthResponse>('/api/v1/auth/staff/login', body, { withCredentials: true }).pipe(
+      tap(res => this.currentUser.set(res.mfaRequired ? null : this.toAuthState(res)))
+    );
+  }
+
+  verifyStaffMfa(body: StaffMfaVerifyRequest) {
+    return this.http.post<AuthResponse>('/api/v1/auth/staff/mfa/verify', body, { withCredentials: true }).pipe(
       tap(res => this.currentUser.set(this.toAuthState(res)))
     );
+  }
+
+  requestStaffPasswordReset(body: StaffPasswordResetRequest) {
+    return this.http.post<StaffPasswordResetResponse>('/api/v1/auth/staff/forgot-password', body);
   }
 
   register(body: RegisterRequest) {
@@ -40,16 +54,20 @@ export class AuthService {
   refresh() {
     const endpoint = this.isCustomer() ? '/api/v1/customer/auth/refresh' : '/api/v1/auth/staff/refresh';
     return this.http.post<RefreshTokenResponse>(endpoint, {}, { withCredentials: true }).pipe(
+      map(unwrapCustomerEnvelope),
       tap(res => this.currentUser.update(u => this.mergeAuthState(u, res)))
     );
   }
 
   logout() {
-    const endpoint = this.isCustomer() ? '/api/v1/customer/auth/logout' : '/api/v1/auth/staff/logout';
+    const isCustomerSession = this.isCustomer();
+    const endpoint = isCustomerSession ? '/api/v1/customer/auth/logout' : '/api/v1/auth/staff/logout';
+    const loginRoute = isCustomerSession ? '/auth/login' : '/auth/admin-login';
+
     return this.http.post<void>(endpoint, {}, { withCredentials: true }).pipe(
       tap(() => {
         this.currentUser.set(null);
-        this.router.navigate(['/']);
+        this.router.navigate([loginRoute]);
       })
     );
   }
@@ -57,6 +75,7 @@ export class AuthService {
   loadMe() {
     const endpoint = this.isCustomer() ? '/api/v1/customer/me' : '/api/v1/auth/me';
     return this.http.get<MeResponse>(endpoint).pipe(
+      map(unwrapCustomerEnvelope),
       tap(res => this.currentUser.update(current => {
         if (!current) return current;
         return this.toAuthState({ accessToken: current.accessToken, user: this.mergeMeUser(res) });
@@ -65,11 +84,12 @@ export class AuthService {
   }
 
   requestCustomerOtp(body: CustomerOtpRequest) {
-    return this.http.post<CustomerOtpResponse>('/api/v1/customer/auth/request-otp', body);
+    return this.http.post<CustomerOtpResponse>('/api/v1/customer/auth/request-otp', body).pipe(map(unwrapCustomerEnvelope));
   }
 
   verifyCustomerOtp(body: CustomerOtpVerifyRequest) {
     return this.http.post<AuthResponse>('/api/v1/customer/auth/verify-otp', body, { withCredentials: true }).pipe(
+      map(unwrapCustomerEnvelope),
       tap(res => this.currentUser.set(this.toAuthState(res)))
     );
   }

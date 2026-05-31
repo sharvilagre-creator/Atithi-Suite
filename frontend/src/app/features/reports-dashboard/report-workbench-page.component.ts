@@ -179,7 +179,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
               @for (row of rows; track rowKey(row, $index)) {
                 <tr>
                   @for (column of columns; track column.key) {
-                    <td [attr.data-label]="columnLabel(column)" [class.right]="column.align === 'right'" [class.money-cell]="column.dataType === 'currency'">{{ format(row[column.key], column) }}</td>
+                    <td [attr.data-label]="columnLabel(column)" [class.right]="column.align === 'right'" [class.money-cell]="column.dataType === 'currency'">{{ format(row, column) }}</td>
                   }
                 </tr>
               } @empty {
@@ -535,11 +535,16 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
     return `${row['bookingId'] || row['invoiceNumber'] || row['receiptNumber'] || row['taskNumber'] || row['requestNumber'] || index}`;
   }
 
-  format(value: unknown, column: ReportColumn) {
+  format(row: ReportRow, column: ReportColumn) {
+    const value = row[column.key];
     if (value === null || value === undefined || value === '') return '--';
     if (column.dataType === 'currency') return this.money(Number(value));
     if (column.dataType === 'number') return new Intl.NumberFormat(this.language.currentLanguage, { maximumFractionDigits: 2 }).format(Number(value));
     if (column.dataType === 'date') return String(value).slice(0, 10);
+    const localized = row[`${column.key}Label`];
+    if (localized !== null && localized !== undefined && localized !== '') {
+      return String(localized);
+    }
     return this.valueLabel(String(value), column.key);
   }
 

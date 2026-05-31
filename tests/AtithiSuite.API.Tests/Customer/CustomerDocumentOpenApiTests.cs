@@ -18,13 +18,26 @@ public class CustomerDocumentOpenApiTests : IClassFixture<AtithiSuiteApiFactory>
         var swagger = await response.Content.ReadAsStringAsync();
 
         response.EnsureSuccessStatusCode();
-        Assert.Contains("/api/v1/customer/bookings/{bookingId}/voucher", swagger);
-        Assert.Contains("/api/v1/customer/bookings/{bookingId}/invoices", swagger);
-        Assert.Contains("/api/v1/customer/bookings/{bookingId}/id-proof", swagger);
-        Assert.Contains("/api/v1/customer/invoices/{invoiceId}", swagger);
-        Assert.Contains("/api/v1/customer/invoices/{invoiceId}/download", swagger);
-        Assert.Contains("/api/v1/customer/payments/{paymentId}/receipt", swagger);
-        Assert.Contains("/api/v1/customer/payments/{paymentId}/receipt/download", swagger);
+        var expectedPaths = new[]
+        {
+            "/api/v1/customer/bookings/{bookingId}/documents",
+            "/api/v1/customer/bookings/{bookingId}/documents/{documentId}",
+            "/api/v1/customer/bookings/{bookingId}/voucher",
+            "/api/v1/customer/bookings/{bookingId}/invoices",
+            "/api/v1/customer/bookings/{bookingId}/invoice",
+            "/api/v1/customer/bookings/{bookingId}/receipts",
+            "/api/v1/customer/bookings/{bookingId}/id-proof",
+            "/api/v1/customer/invoices/{invoiceId}",
+            "/api/v1/customer/invoices/{invoiceId}/download",
+            "/api/v1/customer/payments/{paymentId}/receipt",
+            "/api/v1/customer/payments/{paymentId}/receipt/download"
+        };
+
+        foreach (var path in expectedPaths)
+        {
+            Assert.Contains(path, swagger);
+        }
+
         Assert.Contains("CustomerInvoiceDto", swagger);
         Assert.Contains("CustomerIdProofUploadResponse", swagger);
     }

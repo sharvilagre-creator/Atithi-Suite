@@ -14,7 +14,35 @@ public sealed class CustomerPagedResult<T>
 public sealed class CustomerApiErrorResponse
 {
     public string Message { get; set; } = string.Empty;
+    public string MessageCode { get; set; } = string.Empty;
+    public bool Success { get; set; }
+    public string? TraceId { get; set; }
     public Dictionary<string, string[]> Errors { get; set; } = new();
+}
+
+public sealed class CustomerApiResponse<T>
+{
+    public bool Success { get; set; } = true;
+    public string Message { get; set; } = string.Empty;
+    public string MessageCode { get; set; } = string.Empty;
+    public T? Data { get; set; }
+    public string? TraceId { get; set; }
+}
+
+public sealed class CustomerApiErrorEnvelope
+{
+    public bool Success { get; set; }
+    public string Message { get; set; } = string.Empty;
+    public string MessageCode { get; set; } = string.Empty;
+    public IReadOnlyList<CustomerApiErrorDetailDto> Errors { get; set; } = Array.Empty<CustomerApiErrorDetailDto>();
+    public string? TraceId { get; set; }
+}
+
+public sealed class CustomerApiErrorDetailDto
+{
+    public string Code { get; set; } = string.Empty;
+    public string? Field { get; set; }
+    public string Message { get; set; } = string.Empty;
 }
 
 public sealed class PublicHotelSearchQuery
@@ -37,8 +65,13 @@ public sealed class PublicHotelSearchQuery
 public class PublicHotelSummaryDto
 {
     public Guid HotelId { get; set; }
+    public string Slug { get; set; } = string.Empty;
     public string HotelName { get; set; } = string.Empty;
     public string? Description { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
+    public bool TranslationFallbackUsed { get; set; }
+    public string? SeoTitle { get; set; }
+    public string? SeoDescription { get; set; }
     public string? City { get; set; }
     public string? State { get; set; }
     public string? Country { get; set; }
@@ -76,8 +109,13 @@ public sealed class PublicRoomTypeDto
 {
     public Guid RoomTypeId { get; set; }
     public Guid HotelId { get; set; }
+    public string Slug { get; set; } = string.Empty;
     public string RoomTypeName { get; set; } = string.Empty;
     public string? Description { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
+    public bool TranslationFallbackUsed { get; set; }
+    public string? SeoTitle { get; set; }
+    public string? SeoDescription { get; set; }
     public int BaseOccupancy { get; set; }
     public int MaxOccupancy { get; set; }
     public int MaxAdults { get; set; }
@@ -348,6 +386,9 @@ public sealed class CustomerCancelBookingRequest
     public string RowVersion { get; set; } = string.Empty;
     public string? CancellationReason { get; set; }
     public string? CancellationRemarks { get; set; }
+    public string? IdempotencyKey { get; set; }
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? AdditionalData { get; set; }
 }
 
 public sealed class CustomerPaymentInitiateRequest
@@ -448,6 +489,7 @@ public sealed class CustomerProfileDto
     public string? Email { get; set; }
     public string? MobileNumber { get; set; }
     public string PreferredCurrency { get; set; } = "INR";
+    public string PreferredLanguageCode { get; set; } = "en-IN";
     public PublicAddressDto? Address { get; set; }
 }
 
@@ -471,4 +513,184 @@ public sealed class CustomerIdProofUploadResponse
     public string DisplayName { get; set; } = string.Empty;
     public string Status { get; set; } = "PendingVerification";
     public DateTime UploadedOnUtc { get; set; }
+}
+
+public sealed class PublicSiteConfigDto
+{
+    public string DefaultLanguage { get; set; } = "en-IN";
+    public string DefaultCurrency { get; set; } = "INR";
+    public IReadOnlyList<PublicLanguageDto> SupportedLanguages { get; set; } = Array.Empty<PublicLanguageDto>();
+    public PublicThemeDto? Theme { get; set; }
+    public PublicFeatureFlagsDto Features { get; set; } = new();
+}
+
+public sealed class PublicLanguageDto
+{
+    public string LanguageCode { get; set; } = string.Empty;
+    public string DisplayName { get; set; } = string.Empty;
+    public bool IsDefault { get; set; }
+}
+
+public sealed class PublicFeatureFlagsDto
+{
+    public bool OnlinePayment { get; set; } = true;
+    public bool PayAtHotel { get; set; } = true;
+    public bool DocumentUpload { get; set; } = true;
+    public bool Reviews { get; set; } = true;
+    public bool MarathiLanguage { get; set; } = true;
+}
+
+public sealed class PublicThemeDto
+{
+    public string PrimaryColor { get; set; } = "#0f766e";
+    public string SecondaryColor { get; set; } = "#f59e0b";
+    public string? LogoUrl { get; set; }
+    public string? FaviconUrl { get; set; }
+    public string? BannerImageUrl { get; set; }
+    public string ButtonRadius { get; set; } = "6px";
+    public string FontFamily { get; set; } = "Inter";
+}
+
+public sealed class PublicReviewSummaryDto
+{
+    public decimal AverageRating { get; set; }
+    public int TotalReviews { get; set; }
+    public IReadOnlyList<PublicReviewDto> RecentReviews { get; set; } = Array.Empty<PublicReviewDto>();
+}
+
+public sealed class PublicReviewDto
+{
+    public Guid ReviewId { get; set; }
+    public Guid HotelId { get; set; }
+    public string ReviewerName { get; set; } = string.Empty;
+    public int Rating { get; set; }
+    public string? Title { get; set; }
+    public string? Comment { get; set; }
+    public DateTime SubmittedOnUtc { get; set; }
+}
+
+public sealed class CustomerCurrentUserDto
+{
+    public Guid UserId { get; set; }
+    public Guid? CustomerAccountId { get; set; }
+    public Guid? CustomerId { get; set; }
+    public Guid? GuestId { get; set; }
+    public string? FirstName { get; set; }
+    public string? LastName { get; set; }
+    public string? Email { get; set; }
+    public string? MobileNumber { get; set; }
+    public bool IsMobileVerified { get; set; }
+    public bool IsEmailVerified { get; set; }
+    public string PreferredLanguageCode { get; set; } = "en-IN";
+}
+
+public sealed class CustomerNotificationPreferencesDto
+{
+    public bool AllowEmail { get; set; } = true;
+    public bool AllowSms { get; set; } = true;
+    public bool AllowWhatsApp { get; set; } = true;
+    public bool AllowPush { get; set; } = true;
+    public bool BookingUpdates { get; set; } = true;
+    public bool PaymentUpdates { get; set; } = true;
+    public bool MarketingMessages { get; set; }
+    public string PreferredLanguageCode { get; set; } = "en-IN";
+}
+
+public sealed class CustomerLanguageUpdateRequest
+{
+    public string PreferredLanguageCode { get; set; } = "en-IN";
+}
+
+public sealed class CustomerReviewSubmitRequest
+{
+    public int Rating { get; set; }
+    public string? Title { get; set; }
+    public string? Comment { get; set; }
+    public string? IdempotencyKey { get; set; }
+}
+
+public sealed class CustomerReviewDto
+{
+    public Guid ReviewId { get; set; }
+    public Guid BookingId { get; set; }
+    public Guid HotelId { get; set; }
+    public int Rating { get; set; }
+    public string? Title { get; set; }
+    public string? Comment { get; set; }
+    public string Status { get; set; } = "PendingModeration";
+    public DateTime SubmittedOnUtc { get; set; }
+}
+
+public sealed class CustomerNotificationDto
+{
+    public Guid NotificationId { get; set; }
+    public string EventCode { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Body { get; set; } = string.Empty;
+    public string Channel { get; set; } = "InApp";
+    public bool IsRead { get; set; }
+    public DateTime CreatedOnUtc { get; set; }
+    public DateTime? ReadOnUtc { get; set; }
+    public string? RelatedEntityType { get; set; }
+    public Guid? RelatedEntityId { get; set; }
+}
+
+public sealed class MobileAppConfigDto
+{
+    public string MinimumAppVersion { get; set; } = "1.0.0";
+    public IReadOnlyList<string> SupportedLanguages { get; set; } = ["en-IN", "mr-IN"];
+    public string DefaultLanguage { get; set; } = "en-IN";
+    public string DefaultCurrency { get; set; } = "INR";
+    public MobileFeatureFlagsDto Features { get; set; } = new();
+    public bool MaintenanceMode { get; set; }
+}
+
+public sealed class MobileFeatureFlagsDto
+{
+    public bool OnlinePayment { get; set; } = true;
+    public bool PayAtHotel { get; set; } = true;
+    public bool DocumentUpload { get; set; } = true;
+    public bool PushNotifications { get; set; } = true;
+    public bool MarathiLanguage { get; set; } = true;
+    public bool Reviews { get; set; } = true;
+}
+
+public sealed class MobileDeviceRegistrationRequest
+{
+    public string? DeviceId { get; set; }
+    public string DeviceToken { get; set; } = string.Empty;
+    public string Platform { get; set; } = string.Empty;
+    public string? PushProvider { get; set; }
+    public string? DeviceName { get; set; }
+    public string? AppVersion { get; set; }
+    public string? OsVersion { get; set; }
+}
+
+public sealed class MobileDeviceUnregisterRequest
+{
+    public string? DeviceId { get; set; }
+    public string? DeviceToken { get; set; }
+}
+
+public sealed class MobileDeviceRegistrationResponse
+{
+    public Guid DeviceRegistrationId { get; set; }
+    public string DeviceToken { get; set; } = string.Empty;
+    public string Platform { get; set; } = string.Empty;
+    public bool IsActive { get; set; } = true;
+    public DateTime LastSeenOnUtc { get; set; }
+}
+
+public sealed class MobileNotificationsQuery
+{
+    public bool UnreadOnly { get; set; }
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 20;
+}
+
+public sealed class MobileNotificationReadResponse
+{
+    public Guid NotificationId { get; set; }
+    public bool IsRead { get; set; } = true;
+    public DateTime ReadOnUtc { get; set; }
 }

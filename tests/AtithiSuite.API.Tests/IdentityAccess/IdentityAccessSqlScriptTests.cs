@@ -130,6 +130,33 @@ public sealed class IdentityAccessSqlScriptTests
         Assert.Contains("m.ModuleName IN ('AdminNavigation','OwnerNavigation')", sql, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void Migration_seeds_role_security_rank_for_hierarchy_enforcement()
+    {
+        var sql = File.ReadAllText(IdentityAccessSqlPath());
+
+        Assert.Contains("ALTER TABLE dbo.Roles ADD SecurityRank INT", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("CK_Roles_SecurityRank", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("('SUPER_ADMIN', 'Admin', 'Platform-wide administrator with all permissions.', 1, 1000)", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("('OWNER', 'Owner', 'Tenant or hotel-group owner.', 1, 900)", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("('HOTEL_ADMIN', 'Hotel Admin', 'Property administrator for hotel setup and operations.', 1, 800)", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("('GENERAL_MANAGER', 'General Manager', 'General manager with operational and reporting access.', 1, 700)", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("('CUSTOMER', 'Customer', 'Customer self-service account.', 1, 0)", sql, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void User_and_role_lists_filter_by_actor_security_rank()
+    {
+        var sql = File.ReadAllText(IdentityAccessSqlPath());
+
+        Assert.Contains("@ActorUserId UNIQUEIDENTIFIER = NULL", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("@ActorMaxRoleRank", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("@ActorIsSuperAdmin", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("COALESCE(r.SecurityRank, 0) < @ActorMaxRoleRank", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("COALESCE(targetRole.SecurityRank, 0)", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("RoleCode = 'SUPER_ADMIN'", sql, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static string IdentityAccessSqlPath() =>
         IdentityAccessTestPaths.Source("src", "AtithiSuite.Infrastructure", "Persistence", "Sql", "IdentityAccess", "identity-access-module.sql");
 }

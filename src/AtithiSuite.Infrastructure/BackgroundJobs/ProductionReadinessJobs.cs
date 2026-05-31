@@ -35,9 +35,18 @@ public sealed class BookingHoldExpiryJob : IProductionReadinessBackgroundJob
 
     public async Task ExecuteAsync(CancellationToken cancellationToken = default)
     {
-        var expired = await _paymentGatewayService.ExpireHoldsAsync(DateTime.UtcNow, Guid.Empty, cancellationToken);
-        await _backgroundJobs.UpdateHeartbeatAsync(JobName, "Healthy", $"Expired {expired} unpaid booking payment holds.", cancellationToken);
-        _logger.LogInformation("Booking hold expiry job expired {ExpiredCount} unpaid holds", expired);
+        try
+        {
+            var expired = await _paymentGatewayService.ExpireHoldsAsync(DateTime.UtcNow, Guid.Empty, cancellationToken);
+            await _backgroundJobs.UpdateHeartbeatAsync(JobName, "Healthy", $"Expired {expired} unpaid booking payment holds.", cancellationToken);
+            _logger.LogInformation("Booking hold expiry job expired {ExpiredCount} unpaid holds", expired);
+        }
+        catch (Exception ex)
+        {
+            await _backgroundJobs.UpdateHeartbeatAsync(JobName, "Unhealthy", ex.Message, cancellationToken);
+            _logger.LogError(ex, "Booking hold expiry job failed");
+            throw;
+        }
     }
 }
 

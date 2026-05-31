@@ -1,4 +1,5 @@
 using AtithiSuite.Application.DTOs.Booking;
+using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.Extensions.Logging;
 
@@ -31,12 +32,14 @@ public sealed class CheckInService : ICheckInService
     private readonly ICheckInRepository _repository;
     private readonly ILogger<CheckInService> _logger;
     private readonly IAuditLogService? _auditLogService;
+    private readonly IReportLabelLocalizationService _labels;
 
-    public CheckInService(ICheckInRepository repository, ILogger<CheckInService> logger, IAuditLogService? auditLogService = null)
+    public CheckInService(ICheckInRepository repository, ILogger<CheckInService> logger, IAuditLogService? auditLogService = null, IReportLabelLocalizationService? labels = null)
     {
         _repository = repository;
         _logger = logger;
         _auditLogService = auditLogService;
+        _labels = labels ?? new ReportLabelLocalizationService();
     }
 
     public async Task<IReadOnlyList<ArrivalBookingDto>> GetArrivalsAsync(CheckInListQuery query, CancellationToken cancellationToken = default)
@@ -194,7 +197,7 @@ public sealed class CheckInService : ICheckInService
                 AssignedRooms = result.AssignedRooms,
                 RequiredRooms = result.RequiredRooms,
                 RowVersion = EncodeRowVersion(result.RowVersion),
-                Message = "Room assigned successfully."
+                Message = _labels.Message("checkin.roomAssigned", "Room assigned successfully.")
             };
         }
         catch (CheckInRepositoryException ex) when (ex.IsConflict)
@@ -236,7 +239,7 @@ public sealed class CheckInService : ICheckInService
                 Reason = request.Reason,
                 request.Remarks
             }, cancellationToken: cancellationToken);
-            return new OperationResponse { Message = "Room assignment released successfully." };
+            return new OperationResponse { Message = _labels.Message("checkin.assignmentReleased", "Room assignment released successfully.") };
         }
         catch (CheckInRepositoryException ex) when (ex.IsConflict)
         {
@@ -314,7 +317,7 @@ public sealed class CheckInService : ICheckInService
                 AssignedRoomNumbers = result.AssignedRoomNumbers,
                 RowVersion = EncodeRowVersion(result.RowVersion),
                 RegistrationCardAvailable = true,
-                Message = "Guest checked in successfully."
+                Message = _labels.Message("checkin.completed", "Guest checked in successfully.")
             };
         }
         catch (CheckInRepositoryException ex) when (ex.IsConflict)

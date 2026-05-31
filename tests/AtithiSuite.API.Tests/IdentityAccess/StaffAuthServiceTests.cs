@@ -42,4 +42,16 @@ public sealed class StaffAuthServiceTests
         Assert.Contains("DevelopmentResetToken", source);
         Assert.Contains("false", source);
     }
+
+    [Fact]
+    public void AuthService_RequiresMfaVerificationBeforeIssuingStaffSession()
+    {
+        var source = File.ReadAllText(IdentityAccessTestPaths.Source("src", "AtithiSuite.Application", "Services", "AuthService.cs"));
+
+        Assert.Contains("user.IsMfaEnabled", source);
+        Assert.Contains("CreateStaffMfaChallengeAsync", source);
+        Assert.Contains("VerifyMfaAsync", source);
+        Assert.Contains("MarkStaffMfaAttemptAsync", source);
+        Assert.Contains("IssueAuthResponseAsync(user.UserId, context, \"AdminWeb\"", source);
+    }
 }

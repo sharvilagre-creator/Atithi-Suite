@@ -16,14 +16,14 @@ import { TranslationService } from '../../core/services/translation.service';
         </header>
         @if (receipt) {
           <dl>
-            <div><dt>{{ t('billingPayments.receiptNumber', 'Receipt Number') }}</dt><dd>{{ receipt.receiptNumber }}</dd></div>
-            <div><dt>{{ t('frontOffice.common.bookingNumber', 'Booking Number') }}</dt><dd>{{ receipt.bookingNumber }}</dd></div>
-            <div><dt>{{ t('frontOffice.common.guest', 'Guest') }}</dt><dd>{{ receipt.guestName }}</dd></div>
-            <div><dt>{{ t('master.hotel', 'Hotel') }}</dt><dd>{{ receipt.hotelName }}</dd></div>
-            <div><dt>{{ t('billingPayments.amount', 'Amount') }}</dt><dd>{{ money(receipt.amount, receipt.currencyCode) }}</dd></div>
-            <div><dt>{{ t('billingPayments.method', 'Method') }}</dt><dd>{{ receipt.paymentMethodName || paymentModeLabel(receipt.paymentMode) }}</dd></div>
-            <div><dt>{{ t('billingPayments.reference', 'Reference') }}</dt><dd>{{ receipt.transactionReference || '--' }}</dd></div>
-            <div><dt>{{ t('billingPayments.paidOn', 'Paid On') }}</dt><dd>{{ receipt.paidOnUtc | date: 'dd-MMM-yyyy HH:mm' }}</dd></div>
+            <div><dt>{{ docLabel('receiptNumber', 'Receipt Number') }}</dt><dd>{{ receipt.receiptNumber }}</dd></div>
+            <div><dt>{{ docLabel('bookingNumber', 'Booking Number') }}</dt><dd>{{ receipt.bookingNumber }}</dd></div>
+            <div><dt>{{ docLabel('guestName', 'Guest') }}</dt><dd>{{ receipt.guestName }}</dd></div>
+            <div><dt>{{ docLabel('hotelName', 'Hotel') }}</dt><dd>{{ receipt.hotelName }}</dd></div>
+            <div><dt>{{ docLabel('amount', 'Amount') }}</dt><dd>{{ money(receipt.amount, receipt.currencyCode) }}</dd></div>
+            <div><dt>{{ docLabel('paymentMethod', 'Method') }}</dt><dd>{{ receipt.paymentMethodName || paymentModeLabel(receipt.paymentMode) }}</dd></div>
+            <div><dt>{{ docLabel('transactionReference', 'Reference') }}</dt><dd>{{ receipt.transactionReference || '--' }}</dd></div>
+            <div><dt>{{ docLabel('paidOnUtc', 'Paid On') }}</dt><dd>{{ receipt.paidOnUtc | date: 'dd-MMM-yyyy HH:mm' }}</dd></div>
           </dl>
           <footer>
             <button type="button" class="primary-btn" (click)="print()">{{ t('billingPayments.printReceipt', 'Print Receipt') }}</button>
@@ -63,6 +63,10 @@ export class PaymentReceiptDialogComponent {
 
   money(value: number, currencyCode: string) {
     return new Intl.NumberFormat(this.translations.activeLanguage(), { style: 'currency', currency: currencyCode || 'INR' }).format(value ?? 0);
+  }
+
+  docLabel(key: string, fallback: string) {
+    return this.receipt?.labels?.[key] || this.t(`documents.receipt.${key}`, fallback);
   }
 
   receiptTypeLabel(value: string | null | undefined) {

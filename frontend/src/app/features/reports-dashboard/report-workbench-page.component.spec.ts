@@ -66,6 +66,7 @@ describe('ReportWorkbenchPageComponent', () => {
     expect(text).toContain('Booking Report');
     expect(text).toContain('Total Records');
     expect(text).toContain('BK-1001');
+    expect(text).toContain('\u0928\u093f\u0936\u094d\u091a\u093f\u0924');
     const table = fixture.nativeElement.querySelector('table.report-workbench-grid') as HTMLTableElement;
     expect(table.classList.contains('app-list-table')).toBe(true);
   });
@@ -107,6 +108,8 @@ describe('ReportWorkbenchPageComponent', () => {
     const rows = Array.from({ length: 30 }, (_, index) => ({
       bookingNumber: `BK-${String(index + 1).padStart(4, '0')}`,
       guestName: `Guest ${index + 1}`,
+      bookingStatus: 'Confirmed',
+      bookingStatusLabel: 'Confirmed',
       grandTotal: index + 1,
     }));
 
@@ -198,11 +201,12 @@ function reportResponse() {
     columns: [
       { key: 'bookingNumber', label: 'Booking Number', dataType: 'text', align: 'left' },
       { key: 'guestName', label: 'Guest Name', dataType: 'text', align: 'left' },
+      { key: 'bookingStatus', label: 'Booking Status', dataType: 'text', align: 'left' },
       { key: 'grandTotal', label: 'Grand Total', dataType: 'currency', align: 'right' },
     ],
     rows: [
-      { bookingNumber: 'BK-1001', guestName: 'Asha Patel', grandTotal: 1000 },
-      { bookingNumber: 'BK-1002', guestName: 'Ravi Shah', grandTotal: 1500 },
+      { bookingNumber: 'BK-1001', guestName: 'Asha Patel', bookingStatus: 'Confirmed', bookingStatusLabel: '\u0928\u093f\u0936\u094d\u091a\u093f\u0924', grandTotal: 1000 },
+      { bookingNumber: 'BK-1002', guestName: 'Ravi Shah', bookingStatus: 'CheckedIn', bookingStatusLabel: 'Checked in', grandTotal: 1500 },
     ],
     totalCount: 50,
     pageNumber: 1,

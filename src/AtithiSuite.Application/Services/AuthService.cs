@@ -13,6 +13,7 @@ public interface IAuthService
 {
     Task<(bool Success, string? Error)> RegisterAsync(RegisterRequest request);
     Task<AuthResponse?> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default);
+    Task<AuthResponse?> VerifyMfaAsync(StaffMfaVerifyRequest request, CancellationToken cancellationToken = default);
     Task<AuthResponse?> RefreshAsync(string? refreshToken, LoginRequest? context = null, CancellationToken cancellationToken = default);
     Task RevokeTokenAsync(string? refreshToken, CancellationToken cancellationToken = default);
     Task<UserDto?> GetMeAsync(Guid userId, CancellationToken cancellationToken = default);
@@ -102,9 +103,52 @@ public sealed class AuthService : IAuthService
             return null;
         }
 
+        if (user.IsMfaEnabled)
+        {
+            return await CreateMfaChallengeResponseAsync(user, identifier, request, cancellationToken);
+        }
+
         await _identityRepository.RecordSuccessfulLoginAsync(user.UserId, cancellationToken);
         await RecordLoginAsync(user.UserId, identifier, request, "Success", null, cancellationToken);
         return await IssueAuthResponseAsync(user.UserId, request, "AdminWeb", null, cancellationToken);
+    }
+
+    public async Task<AuthResponse?> VerifyMfaAsync(StaffMfaVerifyRequest request, CancellationToken cancellationToken = default)
+    {
+        if (request.MfaChallengeId == Guid.Empty || string.IsNullOrWhiteSpace(request.Code)) return null;
+
+        var context = request.ToLoginContext();
+        var challenge = await _identityRepository.GetStaffMfaChallengeAsync(request.MfaChallengeId, cancellationToken);
+        if (challenge is null)
+        {
+            await RecordMfaActivityAsync(null, null, context, "Failed", "Unknown MFA challenge.", cancellationToken);
+            return null;
+        }
+
+        if (!challenge.IsActive || challenge.AttemptCount >= ReadInt("Identity:MfaMaxAttempts", 5))
+        {
+            await RecordMfaActivityAsync(challenge.UserId, null, context, "Failed", "Expired or exhausted MFA challenge.", cancellationToken);
+            return null;
+        }
+
+        var isValid = IsMfaCodeValid(request.Code, challenge.OtpHash);
+        await _identityRepository.MarkStaffMfaAttemptAsync(request.MfaChallengeId, isValid, cancellationToken);
+        if (!isValid)
+        {
+            await RecordMfaActivityAsync(challenge.UserId, null, context, "Failed", "Invalid MFA code.", cancellationToken);
+            return null;
+        }
+
+        var user = await _identityRepository.GetUserByIdAsync(challenge.UserId, cancellationToken);
+        if (user is null || !CanAttemptPasswordLogin(user) || !CanUseStaffPortal(user))
+        {
+            await RecordMfaActivityAsync(challenge.UserId, null, context, "Blocked", "User cannot complete staff MFA.", cancellationToken);
+            return null;
+        }
+
+        await _identityRepository.RecordSuccessfulLoginAsync(user.UserId, cancellationToken);
+        await RecordMfaActivityAsync(user.UserId, user.Email, context, "Success", null, cancellationToken);
+        return await IssueAuthResponseAsync(user.UserId, context, "AdminWeb", null, cancellationToken);
     }
 
     public async Task<AuthResponse?> RefreshAsync(string? refreshToken, LoginRequest? context = null, CancellationToken cancellationToken = default)
@@ -237,6 +281,36 @@ public sealed class AuthService : IAuthService
         return true;
     }
 
+    private async Task<AuthResponse> CreateMfaChallengeResponseAsync(
+        IdentityUserRecord user,
+        string identifier,
+        LoginRequest request,
+        CancellationToken cancellationToken)
+    {
+        var code = GenerateMfaCode();
+        var expires = DateTime.UtcNow.AddMinutes(ReadInt("Identity:MfaMinutes", 5));
+        var created = await _identityRepository.CreateStaffMfaChallengeAsync(new StaffMfaChallengeCreateCommand
+        {
+            UserId = user.UserId,
+            OtpHash = SecurityTokenHasher.Hash(code),
+            ExpiresOnUtc = expires,
+            DeviceId = request.DeviceId,
+            IpAddress = request.IpAddress(),
+            UserAgent = request.UserAgent()
+        }, cancellationToken);
+
+        await RecordLoginAsync(user.UserId, identifier, request, "Success", "MFA challenge issued.", cancellationToken);
+
+        return new AuthResponse
+        {
+            MfaRequired = true,
+            MfaChallengeId = created.MfaChallengeId,
+            MfaExpiresOnUtc = created.ExpiresOnUtc,
+            DevelopmentMfaCode = ReadBool("Identity:ExposeDevelopmentSecrets", false) ? code : null,
+            User = MapMfaPendingUser(user)
+        };
+    }
+
     private async Task<AuthResponse?> IssueAuthResponseAsync(Guid userId, LoginRequest request, string sessionType, Guid? customerAccountId, CancellationToken cancellationToken)
     {
         var rawRefresh = _jwtService.GenerateRefreshToken();
@@ -288,6 +362,28 @@ public sealed class AuthService : IAuthService
         };
     }
 
+    private async Task RecordMfaActivityAsync(Guid? userId, string? identifier, LoginRequest request, string status, string? failureReason, CancellationToken cancellationToken)
+    {
+        var loginIdentifier = identifier;
+        if (loginIdentifier is null && userId is not null)
+        {
+            var user = await _identityRepository.GetUserByIdAsync(userId.Value, cancellationToken);
+            loginIdentifier = user?.Email ?? user?.UserName;
+        }
+
+        await _identityRepository.RecordLoginActivityAsync(new LoginActivityCreateCommand
+        {
+            UserId = userId,
+            LoginType = "StaffPassword",
+            LoginIdentifier = loginIdentifier ?? "mfa",
+            IpAddress = request.IpAddress(),
+            UserAgent = request.UserAgent(),
+            DeviceId = request.DeviceId,
+            LoginStatus = status,
+            FailureReason = failureReason
+        }, cancellationToken);
+    }
+
     private async Task RecordLoginAsync(Guid? userId, string identifier, LoginRequest request, string status, string? failureReason, CancellationToken cancellationToken)
     {
         await _identityRepository.RecordLoginActivityAsync(new LoginActivityCreateCommand
@@ -301,6 +397,16 @@ public sealed class AuthService : IAuthService
             LoginStatus = status,
             FailureReason = failureReason
         }, cancellationToken);
+    }
+
+    private static string GenerateMfaCode() => RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
+
+    private static bool IsMfaCodeValid(string code, string expectedHash)
+    {
+        var submittedHash = SecurityTokenHasher.Hash(code.Trim());
+        return CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(submittedHash),
+            Encoding.UTF8.GetBytes(expectedHash));
     }
 
     private bool VerifyPassword(string password, string? passwordHash, Guid userId)
@@ -340,6 +446,17 @@ public sealed class AuthService : IAuthService
             || userType.Equals("Manager", StringComparison.OrdinalIgnoreCase)
             || userType.Equals("Staff", StringComparison.OrdinalIgnoreCase);
     }
+
+    private static UserDto MapMfaPendingUser(IdentityUserRecord user) => new()
+    {
+        UserId = user.UserId,
+        FirstName = user.FirstName,
+        LastName = user.LastName,
+        FullName = user.FullName,
+        Email = user.Email,
+        MobileNumber = user.MobileNumber,
+        UserType = user.UserType
+    };
 
     internal static UserDto MapUser(IdentityContextRecord context)
     {
@@ -439,6 +556,28 @@ public static class IdentityRequestMetadataExtensions
 
     public static string? UserAgent(this LoginRequest request) =>
         request.Metadata.TryGetValue(UserAgentKey, out var value) ? value : null;
+
+    public static void SetRequestMetadata(this StaffMfaVerifyRequest request, string? ipAddress, string? userAgent)
+    {
+        request.Metadata[IpAddressKey] = ipAddress;
+        request.Metadata[UserAgentKey] = userAgent;
+    }
+
+    public static LoginRequest ToLoginContext(this StaffMfaVerifyRequest request)
+    {
+        var context = new LoginRequest
+        {
+            DeviceId = request.DeviceId,
+            DeviceName = request.DeviceName
+        };
+
+        foreach (var item in request.Metadata)
+        {
+            context.Metadata[item.Key] = item.Value;
+        }
+
+        return context;
+    }
 
     public static void SetRequestMetadata(this PasswordResetRequestDto request, string? ipAddress, string? userAgent)
     {

@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
-import { delay, of } from 'rxjs';
+import { delay, of, throwError } from 'rxjs';
+import { environment } from '../../../environments/environment';
 import type { BookingDraft, BookingStatus } from '../models/booking.model';
 import type {
   CustomerBookingSummary,
@@ -356,9 +357,19 @@ const initialBookings: CustomerBookingSummary[] = [
   },
 ];
 
+interface CustomerDemoEnvironment {
+  production?: boolean;
+  customerDemoDataEnabled?: boolean;
+}
+
+export function customerDemoDataEnabled(config: CustomerDemoEnvironment = environment): boolean {
+  return config.production !== true && config.customerDemoDataEnabled === true;
+}
+
 @Injectable({ providedIn: 'root' })
 export class CustomerBookingMockService {
-  private readonly bookings = [...initialBookings];
+  private readonly demoEnabled = customerDemoDataEnabled();
+  private readonly bookings = this.demoEnabled ? [...initialBookings] : [];
 
   getDefaultSearch(): CustomerSearchQuery {
     return {
@@ -372,30 +383,42 @@ export class CustomerBookingMockService {
   }
 
   getFilterOptions() {
-    return of({
-      price: { min: 2500, max: 18000 },
-      amenities: ['Pool', 'Spa', 'Free WiFi', 'Breakfast', 'Family rooms', 'Airport transfer', 'Gym'],
-      propertyTypes: ['Hotel', 'Resort', 'Heritage Stay', 'Business Hotel'],
-    }).pipe(delay(180));
+    return this.demo(
+      {
+        price: { min: 2500, max: 18000 },
+        amenities: ['Pool', 'Spa', 'Free WiFi', 'Breakfast', 'Family rooms', 'Airport transfer', 'Gym'],
+        propertyTypes: ['Hotel', 'Resort', 'Heritage Stay', 'Business Hotel'],
+      },
+      {
+        price: { min: 0, max: 0 },
+        amenities: [],
+        propertyTypes: [],
+      },
+      180
+    );
   }
 
   getPopularDestinations() {
-    return of(destinations).pipe(delay(220));
+    return this.demo(destinations, [], 220);
   }
 
   getFeaturedHotels() {
-    return of(hotels.map(toSummary).slice(0, 4)).pipe(delay(260));
+    return this.demo(hotels.map(toSummary).slice(0, 4), [], 260);
   }
 
   getSpecialOffers() {
-    return of(offers).pipe(delay(200));
+    return this.demo(offers, [], 200);
   }
 
   getTestimonials() {
-    return of(testimonials).pipe(delay(200));
+    return this.demo(testimonials, [], 200);
   }
 
   searchHotels(query: CustomerSearchQuery, filters: HotelFilters, sort: HotelSort) {
+    if (!this.demoEnabled) {
+      return of({ hotels: [], totalCount: 0 });
+    }
+
     const term = query.destination.trim().toLowerCase();
     let results = hotels
       .map(toSummary)
@@ -411,10 +434,14 @@ export class CustomerBookingMockService {
   }
 
   getHotel(id: string) {
-    return of(hotels.find(hotel => hotel.hotelId === id) ?? null).pipe(delay(260));
+    return this.demo(hotels.find(hotel => hotel.hotelId === id) ?? null, null, 260);
   }
 
   getRoom(hotelId: string, roomTypeId: string) {
+    if (!this.demoEnabled) {
+      return of(null);
+    }
+
     const hotel = hotels.find(item => item.hotelId === hotelId);
     return of(hotel?.roomTypes.find(roomType => roomType.roomTypeId === roomTypeId) ?? null).pipe(delay(180));
   }
@@ -425,6 +452,10 @@ export class CustomerBookingMockService {
     paymentMethod: string,
     couponCode: string
   ) {
+    if (!this.demoEnabled) {
+      return throwError(() => new Error('Demo booking creation is disabled. Use the customer booking API instead.'));
+    }
+
     const nights = nightsBetween(draft.checkIn, draft.checkOut);
     const rooms = draft.rooms ?? 1;
     const baseAmount = draft.baseRate ?? draft.basePricePerNight * nights * rooms;
@@ -465,15 +496,27 @@ export class CustomerBookingMockService {
   }
 
   getBookings(status?: BookingStatus | 'All') {
+    if (!this.demoEnabled) {
+      return of({ items: [], totalCount: 0, page: 1, pageSize: 10 });
+    }
+
     const items = !status || status === 'All' ? this.bookings : this.bookings.filter(booking => booking.status === status);
     return of({ items, totalCount: items.length, page: 1, pageSize: items.length || 10 }).pipe(delay(260));
   }
 
   getBooking(id: string) {
+    if (!this.demoEnabled) {
+      return of(null);
+    }
+
     return of(this.bookings.find(booking => booking.bookingId === id || booking.bookingReference === id) ?? null).pipe(delay(220));
   }
 
   cancelBooking(id: string) {
+    if (!this.demoEnabled) {
+      return of(null);
+    }
+
     const booking = this.bookings.find(item => item.bookingId === id || item.bookingReference === id);
     if (booking) {
       booking.status = 'Cancelled';
@@ -484,6 +527,10 @@ export class CustomerBookingMockService {
 
   getProfile() {
     return of(profile).pipe(delay(180));
+  }
+
+  private demo<T>(value: T, fallback: T, delayMs: number) {
+    return of(this.demoEnabled ? value : fallback).pipe(delay(this.demoEnabled ? delayMs : 0));
   }
 }
 

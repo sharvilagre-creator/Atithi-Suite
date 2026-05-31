@@ -6,6 +6,9 @@ public class AuthResponse
     public string RefreshToken { get; set; } = string.Empty;
     public UserDto User { get; set; } = null!;
     public bool MfaRequired { get; set; }
+    public Guid? MfaChallengeId { get; set; }
+    public DateTime? MfaExpiresOnUtc { get; set; }
+    public string? DevelopmentMfaCode { get; set; }
 }
 
 public class UserDto

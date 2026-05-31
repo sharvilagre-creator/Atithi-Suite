@@ -1554,6 +1554,7 @@ BEGIN
     BEGIN TRANSACTION;
 
     DECLARE @ExistingRequestHash NVARCHAR(128);
+    DECLARE @WasCreated BIT = 0;
 
     SELECT TOP (1)
         @ExistingRequestHash = RequestHash
@@ -1567,6 +1568,7 @@ BEGIN
     BEGIN
         INSERT INTO dbo.IdempotencyRecords (Scope, IdempotencyKey, HotelId, RequestHash, LockedUntilUtc)
         VALUES (@Scope, @IdempotencyKey, @HotelId, @RequestHash, @LockedUntilUtc);
+        SET @WasCreated = 1;
     END
     ELSE IF @RequestHash IS NOT NULL
          AND @ExistingRequestHash IS NOT NULL
@@ -1575,7 +1577,7 @@ BEGIN
         THROW 51080, 'Idempotency key was reused with a different request hash.', 1;
     END
 
-    SELECT TOP (1) Id, Scope, IdempotencyKey, HotelId, RequestHash, ResponseJson, Status, LockedUntilUtc, CreatedOnUtc, CompletedOnUtc
+    SELECT TOP (1) Id, Scope, IdempotencyKey, HotelId, RequestHash, ResponseJson, Status, LockedUntilUtc, CreatedOnUtc, CompletedOnUtc, @WasCreated AS WasCreated
     FROM dbo.IdempotencyRecords
     WHERE Scope = @Scope AND IdempotencyKey = @IdempotencyKey;
 

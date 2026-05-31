@@ -31,6 +31,10 @@ export interface Room extends RoomType {
   hotelName?: string;
   hotelLocation?: string;
   hotelImageUrl?: string;
+  languageCode?: string | null;
+  translationFallbackUsed?: boolean | null;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
   ratePlanId?: string;
   ratePlanName?: string;
   availabilityOptionId?: string;

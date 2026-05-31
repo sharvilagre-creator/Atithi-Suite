@@ -1,4 +1,5 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { Meta, Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CustomerBookingMockService } from '../../core/services/customer-booking-mock.service';
 import { BookingDraftService } from '../../core/services/booking-draft.service';
@@ -158,6 +159,8 @@ export class HotelDetailsComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly customerBooking = inject(CustomerBookingMockService);
   private readonly bookingDraft = inject(BookingDraftService);
+  private readonly title = inject(Title);
+  private readonly meta = inject(Meta);
 
   readonly hotel = signal<CustomerHotelDetail | null>(null);
   readonly loading = signal(true);
@@ -183,9 +186,11 @@ export class HotelDetailsComponent implements OnInit {
       return;
     }
 
-    this.customerBooking.getHotel(id).subscribe(hotel => {
+    this.customerBooking.getHotel(this.resolveHotelId(id)).subscribe(hotel => {
       if (!hotel) {
         this.error.set('The hotel may no longer be available.');
+      } else {
+        this.applySeo(hotel);
       }
       this.hotel.set(hotel);
       this.loading.set(false);
@@ -215,4 +220,28 @@ export class HotelDetailsComponent implements OnInit {
     });
     this.router.navigate(['/bookings/new']);
   }
+
+  private resolveHotelId(routeValue: string) {
+    const value = decodeURIComponent(routeValue).trim();
+    return value.match(/--([^/]+)$/)?.[1] ?? value;
+  }
+
+  private applySeo(hotel: CustomerHotelDetail) {
+    const title = hotel.seoTitle?.trim() || hotel.name;
+    const description = hotel.seoDescription?.trim() || hotel.shortDescription || hotel.description;
+    const slug = hotel.slug?.trim() || stableSlug(hotel.name);
+    this.title.setTitle(title);
+    this.meta.updateTag({ name: 'description', content: description });
+    this.meta.updateTag({ property: 'og:title', content: title });
+    this.meta.updateTag({ property: 'og:description', content: description });
+    this.meta.updateTag({ property: 'og:url', content: `/hotels/${slug}--${hotel.hotelId}` });
+  }
+}
+
+function stableSlug(value: string) {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 }

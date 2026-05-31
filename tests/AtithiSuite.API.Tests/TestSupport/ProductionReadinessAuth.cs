@@ -21,10 +21,8 @@ public static class ProductionReadinessAuth
 
     public static HttpClient Customer(AtithiSuiteApiFactory factory)
     {
-        var client = Create(factory, CustomerUserId, "Customer");
-        client.DefaultRequestHeaders.Add(TestAuthHandler.CustomerAccountIdHeader, CustomerApiTestData.CustomerId.ToString());
-        client.DefaultRequestHeaders.Add(TestAuthHandler.PermissionsHeader, "customer.api.access");
-        return client;
+        return Create(factory, CustomerUserId, "Customer")
+            .WithCustomerIdentity(CustomerUserId, CustomerApiTestData.CustomerAccountId);
     }
 
     public static HttpClient WithPermissions(this HttpClient client, params string[] permissions)

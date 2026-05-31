@@ -42,6 +42,7 @@ const EXPECTED_ITEM_LABELS = [
   'Tax Profiles',
   'Room Rate Calendar',
   'Room Inventory Calendar',
+  'Holiday / Season Calendar',
   'Customer Types',
   'Guest Types',
   'Guest Categories',
@@ -74,6 +75,7 @@ const EXPECTED_ITEM_IDS = [
   'tax-profiles',
   'room-rate-calendar',
   'room-inventory-calendar',
+  'holiday-season-calendar',
   'customer-types',
   'guest-types',
   'guest-categories',
@@ -85,8 +87,8 @@ const EXPECTED_ITEM_IDS = [
   'promo-codes-discounts',
 ];
 
-const EXPECTED_SETTINGS_ITEM_LABELS = ['Theme Master', 'System Administration'];
-const EXPECTED_SETTINGS_ITEM_IDS = ['theme-master', 'system-administration'];
+const EXPECTED_SETTINGS_ITEM_LABELS = ['Theme Master', 'System Administration', 'Missing Translations'];
+const EXPECTED_SETTINGS_ITEM_IDS = ['theme-master', 'system-administration', 'missing-translations'];
 
 const EXPECTED_COMMUNICATION_ITEM_LABELS = [
   'Dashboard',
@@ -180,12 +182,12 @@ describe('masters setup menu catalog', () => {
     expect(menu.children?.map(group => group.sequence)).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
 
-  it('contains exactly 29 revised items with global sequences 1 through 29', () => {
+  it('contains exactly 30 revised items with global sequences 1 through 30', () => {
     const items = flattenMenuItems(buildMastersSetupMenu('admin'));
 
-    expect(items).toHaveLength(29);
+    expect(items).toHaveLength(30);
     expect(items.map(item => item.sequence).sort((left, right) => left - right)).toEqual(
-      Array.from({ length: 29 }, (_, index) => index + 1)
+      Array.from({ length: 30 }, (_, index) => index + 1)
     );
     expect(items.map(item => item.label)).toEqual(EXPECTED_ITEM_LABELS);
     expect(items.map(item => item.id)).toEqual(EXPECTED_ITEM_IDS);
@@ -196,7 +198,7 @@ describe('masters setup menu catalog', () => {
     const ids = new Set(nodes.map(node => node.id));
     const accessScopes = new Set(nodes.map(node => node.accessScope));
 
-    expect(nodes).toHaveLength(37);
+    expect(nodes).toHaveLength(38);
     expect(ids.size).toBe(nodes.length);
     expect(accessScopes.size).toBe(nodes.length);
     expect(nodes.every(node => Boolean(node.id && node.label && node.accessScope))).toBe(true);
@@ -217,6 +219,7 @@ describe('masters setup menu catalog', () => {
     expect(items.map(item => item.accessScope)).toEqual([
       'menu.settings.theme-master',
       'menu.settings.system-administration',
+      'menu.settings.missing-translations',
     ]);
   });
 
@@ -335,6 +338,7 @@ describe('masters setup menu catalog', () => {
     expect(adminItems.find(item => item.id === 'theme-master')?.route).toBe('/admin/property/theme-master/themes');
     expect(ownerItems.find(item => item.id === 'theme-master')?.route).toBe('/owner/property/theme-master/themes');
     expect(adminItems.find(item => item.id === 'system-administration')?.route).toBe('/admin/system-administration');
+    expect(adminItems.find(item => item.id === 'missing-translations')?.route).toBe('/admin/localization/missing-translations');
   });
 
   it('finds the active item and group from direct routes', () => {
@@ -356,6 +360,7 @@ describe('masters setup menu catalog', () => {
     const menu = buildSettingsMenu('admin');
 
     expect(findActiveMenuItem(menu, '/admin/property/theme-master/themes')?.id).toBe('theme-master');
+    expect(findActiveMenuItem(menu, '/admin/localization/missing-translations')?.id).toBe('missing-translations');
     expect(findActiveMenuGroup(menu, '/admin/property/theme-master/themes')).toBeUndefined();
   });
 
@@ -400,6 +405,7 @@ describe('masters setup menu catalog', () => {
       'tax-profiles',
       'room-rate-calendar',
       'room-inventory-calendar',
+      'holiday-season-calendar',
     ]);
   });
 

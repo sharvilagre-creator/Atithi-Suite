@@ -65,4 +65,12 @@ public static class ProductionRatePolicies
     public const string CustomerApi = "CustomerApiPolicy";
     public const string Upload = "UploadPolicy";
     public const string Webhook = "WebhookPolicy";
+    public const string CustomerOtp = "CustomerOtpPolicy";
+    public const string PublicAvailability = "PublicAvailabilityPolicy";
+    public const string BookingCreate = "BookingCreatePolicy";
+    public const string PaymentSession = "PaymentSessionPolicy";
+    public const string DocumentUpload = "DocumentUploadPolicy";
+    public const string BookingLookup = "BookingLookupPolicy";
+    public const string MobileApi = "MobileApiPolicy";
+    public const string SuspiciousTraffic = "SuspiciousTrafficPolicy";
 }

@@ -23,13 +23,13 @@ public sealed class SecurityController : ControllerBase
     [RequirePermission("user.view")]
     [EnableRateLimiting("SearchPolicy")]
     public async Task<IActionResult> Users([FromQuery] SecurityUserListQuery query, CancellationToken cancellationToken) =>
-        Ok(await _service.ListUsersAsync(query, cancellationToken));
+        Ok(await _service.ListUsersAsync(query, CurrentUserId(), cancellationToken));
 
     [HttpGet("users/{userId:guid}")]
     [RequirePermission("user.view")]
     public async Task<IActionResult> GetUser(Guid userId, CancellationToken cancellationToken)
     {
-        var user = await _service.GetUserAsync(userId, cancellationToken);
+        var user = await _service.GetUserAsync(userId, CurrentUserId(), cancellationToken);
         return user is null ? NotFound() : Ok(user);
     }
 
@@ -105,7 +105,7 @@ public sealed class SecurityController : ControllerBase
     [HttpGet("users/{userId:guid}/hotel-access")]
     [RequirePermission("hotel-access.manage")]
     public async Task<IActionResult> GetHotelAccess(Guid userId, CancellationToken cancellationToken) =>
-        Ok(await _service.GetHotelAccessAsync(userId, cancellationToken));
+        Ok(await _service.GetHotelAccessAsync(userId, CurrentUserId(), cancellationToken));
 
     [HttpPut("users/{userId:guid}/hotel-access")]
     [RequirePermission("hotel-access.manage")]
@@ -125,7 +125,7 @@ public sealed class SecurityController : ControllerBase
     [HttpGet("roles")]
     [RequirePermission("role.manage")]
     public async Task<IActionResult> Roles(CancellationToken cancellationToken) =>
-        Ok(await _service.ListRolesAsync(cancellationToken));
+        Ok(await _service.ListRolesAsync(CurrentUserId(), cancellationToken));
 
     [HttpPost("roles")]
     [RequirePermission("role.manage")]
@@ -151,7 +151,7 @@ public sealed class SecurityController : ControllerBase
     [HttpGet("roles/{roleId:int}/permissions")]
     [RequirePermission("permission.manage")]
     public async Task<IActionResult> RolePermissions(int roleId, CancellationToken cancellationToken) =>
-        Ok(await _service.GetRolePermissionsAsync(roleId, cancellationToken));
+        Ok(await _service.GetRolePermissionsAsync(roleId, CurrentUserId(), cancellationToken));
 
     [HttpPut("roles/{roleId:int}/permissions")]
     [RequirePermission("permission.manage")]
@@ -169,7 +169,7 @@ public sealed class SecurityController : ControllerBase
     [HttpGet("roles/{roleId:int}/menus")]
     [RequirePermission("menu-access.manage")]
     public async Task<IActionResult> RoleMenus(int roleId, CancellationToken cancellationToken) =>
-        Ok(await _service.GetRoleMenusAsync(roleId, cancellationToken));
+        Ok(await _service.GetRoleMenusAsync(roleId, CurrentUserId(), cancellationToken));
 
     [HttpPut("roles/{roleId:int}/menus")]
     [RequirePermission("menu-access.manage")]

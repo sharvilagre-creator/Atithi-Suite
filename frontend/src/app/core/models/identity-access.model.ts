@@ -37,6 +37,7 @@ export interface SecurityUser {
   roles?: string | null;
   primaryHotel?: string | null;
   department?: string | null;
+  highestRoleRank?: number;
 }
 
 export interface SecurityUserSaveRequest {
@@ -58,6 +59,7 @@ export interface SecurityRole {
   description?: string | null;
   isSystemRole: boolean;
   status: string;
+  securityRank: number;
   userCount: number;
   permissionCount: number;
 }
@@ -68,6 +70,7 @@ export interface SecurityRoleSaveRequest {
   description?: string | null;
   isSystemRole: boolean;
   status: string;
+  securityRank?: number | null;
 }
 
 export interface Permission {

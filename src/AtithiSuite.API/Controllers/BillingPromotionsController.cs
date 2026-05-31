@@ -1,5 +1,7 @@
+using AtithiSuite.Application.DTOs.Localization;
 using AtithiSuite.Application.DTOs.BillingPromotions;
 using AtithiSuite.Application.Services;
+using AtithiSuite.Application.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -11,8 +13,13 @@ namespace AtithiSuite.API.Controllers;
 public sealed class BillingPromotionsController : ControllerBase
 {
     private readonly IBillingPromotionsService _service;
+    private readonly ILocalizationService _localizationService;
 
-    public BillingPromotionsController(IBillingPromotionsService service) => _service = service;
+    public BillingPromotionsController(IBillingPromotionsService service, ILocalizationService localizationService)
+    {
+        _service = service;
+        _localizationService = localizationService;
+    }
 
     [HttpGet("lookups")]
     public async Task<IActionResult> GetLookups(CancellationToken cancellationToken) =>
@@ -61,6 +68,22 @@ public sealed class BillingPromotionsController : ControllerBase
     [HttpDelete("payment-methods/{id:int}")]
     public async Task<IActionResult> DeletePaymentMethod(int id, CancellationToken cancellationToken) =>
         await _service.DeletePaymentMethodAsync(id, cancellationToken) ? NoContent() : NotFound();
+
+    [HttpGet("/api/v1/charge-types/{id:int}/translations")]
+    [ProducesResponseType(typeof(ChargeTypeTranslationDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetChargeTypeTranslation(int id, [FromQuery] string languageCode = "en-IN", CancellationToken cancellationToken = default)
+    {
+        var result = await _localizationService.GetChargeTypeTranslationAsync(id, languageCode, cancellationToken);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpPut("/api/v1/charge-types/{id:int}/translations")]
+    [ProducesResponseType(typeof(ChargeTypeTranslationDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> SaveChargeTypeTranslation(int id, [FromBody] ChargeTypeTranslationUpsertRequest request, CancellationToken cancellationToken)
+    {
+        var result = await _localizationService.SaveChargeTypeTranslationAsync(id, request, cancellationToken);
+        return result is null ? NotFound() : Ok(result);
+    }
 
     [HttpGet("promo-codes")]
     public async Task<IActionResult> GetPromoCodes([FromQuery] BillingPromotionsListQuery query, CancellationToken cancellationToken) =>

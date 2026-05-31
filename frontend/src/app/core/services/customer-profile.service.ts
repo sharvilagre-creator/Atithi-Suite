@@ -1,18 +1,44 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import type { CustomerProfile, CustomerProfileUpdateRequest } from '../models/customer-api.model';
+import { map } from 'rxjs';
+import type {
+  CustomerLanguageUpdateRequest,
+  CustomerNotificationPreferences,
+  CustomerProfile,
+  CustomerProfileUpdateRequest,
+} from '../models/customer-api.model';
+import { unwrapCustomerEnvelope } from './customer-booking-api.service';
 
 @Injectable({ providedIn: 'root' })
 export class CustomerProfileService {
   private readonly http = inject(HttpClient);
-  private readonly baseUrl = '/api/v1/customer/profile';
+  private readonly customerUrl = '/api/v1/customer';
+  private readonly baseUrl = `${this.customerUrl}/profile`;
 
   getProfile() {
-    return this.http.get<CustomerProfile>(this.baseUrl);
+    return this.http.get<CustomerProfile>(this.baseUrl).pipe(map(unwrapCustomerEnvelope));
   }
 
   updateProfile(request: CustomerProfileUpdateRequest) {
-    return this.http.put<CustomerProfile>(this.baseUrl, normalizeProfile(request));
+    return this.http.put<CustomerProfile>(this.baseUrl, normalizeProfile(request)).pipe(map(unwrapCustomerEnvelope));
+  }
+
+  updateLanguage(request: CustomerLanguageUpdateRequest) {
+    return this.http.put<CustomerProfile>(`${this.customerUrl}/language`, {
+      preferredLanguageCode: (request.preferredLanguageCode || 'en-IN').trim(),
+    }).pipe(map(unwrapCustomerEnvelope));
+  }
+
+  notificationPreferences() {
+    return this.http.get<CustomerNotificationPreferences>(`${this.customerUrl}/notification-preferences`)
+      .pipe(map(unwrapCustomerEnvelope));
+  }
+
+  updateNotificationPreferences(request: CustomerNotificationPreferences) {
+    return this.http.put<CustomerNotificationPreferences>(`${this.customerUrl}/notification-preferences`, {
+      ...request,
+      preferredLanguageCode: (request.preferredLanguageCode || 'en-IN').trim(),
+    }).pipe(map(unwrapCustomerEnvelope));
   }
 }
 

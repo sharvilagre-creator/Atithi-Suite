@@ -79,10 +79,12 @@ export interface UpsertNotificationTemplateRequest {
 }
 
 export interface NotificationTemplatePreviewRequest {
+  languageCode?: string | null;
   variables: Record<string, string | null>;
 }
 
 export interface NotificationTemplatePreviewResponse {
+  languageCode?: string;
   subject?: string | null;
   body: string;
   missingVariables: string[];
@@ -117,6 +119,8 @@ export interface NotificationQueueItem {
   recipientName?: string | null;
   recipientAddress: string;
   subject?: string | null;
+  templateId?: string | null;
+  languageCode?: string;
   relatedEntityType?: string | null;
   relatedEntityId?: string | null;
   priority: string;
@@ -167,6 +171,8 @@ export interface NotificationLog {
   recipientName?: string | null;
   recipientAddress: string;
   subject?: string | null;
+  templateId?: string | null;
+  languageCode?: string;
   relatedEntityType?: string | null;
   relatedEntityId?: string | null;
   deliveryStatus: string;
@@ -239,6 +245,7 @@ export interface ManualNotificationRequest {
   templateId?: string | null;
   subject?: string | null;
   message?: string | null;
+  languageCode?: string | null;
   relatedEntityType?: string | null;
   relatedEntityId?: string | null;
   variables: Record<string, string | null>;

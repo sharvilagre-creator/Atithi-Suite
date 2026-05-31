@@ -1,7 +1,10 @@
 import { Component, inject, signal } from '@angular/core';
+import { Meta, Title } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { BookingDraftService } from '../../core/services/booking-draft.service';
+import { CustomerBookingApiService } from '../../core/services/customer-booking-api.service';
 import { LuxuryHotelService } from '../../core/services/luxury-hotel.service';
+import type { PublicReviewSummary } from '../../core/models/customer-api.model';
 import type { Room } from '../../core/models/customer-hotel.model';
 import type { RoomType } from '../../core/models/room.model';
 import { RoomCardComponent } from '../../shared/components/room-card/room-card.component';
@@ -43,20 +46,54 @@ import { RoomCardComponent } from '../../shared/components/room-card/room-card.c
         }
       </div>
     </section>
+
+    <section class="bg-[#f7f3ee] px-5 py-16 sm:px-8 lg:px-10">
+      <div class="mx-auto max-w-[1420px]">
+        <h2 class="text-2xl font-black uppercase text-[#1d1a17]">Guest reviews</h2>
+        @if (reviewSummary() && reviewSummary()!.totalReviews > 0) {
+          <p class="mt-3 text-sm font-bold text-[#62574f]">{{ reviewSummary()!.averageRating }} / 5 from {{ reviewSummary()!.totalReviews }} reviews</p>
+          <div class="mt-5 grid gap-4 md:grid-cols-3">
+            @for (review of reviewSummary()!.recentReviews; track review.reviewId) {
+              <article class="border border-[#eadfd4] bg-white p-5">
+                <p class="text-sm font-black text-[#1d1a17]">{{ review.title || 'Guest review' }}</p>
+                <p class="mt-1 text-xs font-bold uppercase text-[#73685e]">{{ review.reviewerName }} - {{ review.rating }} / 5</p>
+                @if (review.comment) {
+                  <p class="mt-3 text-sm leading-6 text-[#62574f]">{{ review.comment }}</p>
+                }
+              </article>
+            }
+          </div>
+        } @else {
+          <p class="mt-3 text-sm font-bold text-[#62574f]">No approved reviews yet.</p>
+        }
+      </div>
+    </section>
   `,
 })
 export class AccommodationPageComponent {
   private readonly hotelService = inject(LuxuryHotelService);
+  private readonly customerApi = inject(CustomerBookingApiService);
   private readonly bookingDraft = inject(BookingDraftService);
   private readonly router = inject(Router);
+  private readonly title = inject(Title);
+  private readonly meta = inject(Meta);
 
   readonly rooms = signal<Room[]>([]);
   readonly loading = signal(true);
+  readonly reviewSummary = signal<PublicReviewSummary | null>(null);
 
   constructor() {
     this.hotelService.getRooms().subscribe(items => {
       this.rooms.set(items);
       this.loading.set(false);
+      this.applySeo(items);
+      const hotelId = items[0]?.hotelId;
+      if (hotelId) {
+        this.customerApi.getHotelReviews(hotelId).subscribe({
+          next: summary => this.reviewSummary.set(summary),
+          error: () => this.reviewSummary.set(null),
+        });
+      }
     });
   }
 
@@ -67,5 +104,15 @@ export class AccommodationPageComponent {
   bookRoom(roomType: RoomType) {
     this.bookingDraft.set(this.hotelService.createDraft(roomType as Room));
     this.router.navigate(['/bookings/new']);
+  }
+
+  private applySeo(items: Room[]) {
+    const firstRoom = items[0];
+    const title = firstRoom?.seoTitle?.trim() || 'Rooms and suites at Juhu Beach';
+    const description = firstRoom?.seoDescription?.trim() || 'Choose from elegant city comforts, premier rooms, ocean-view suites, and signature celebration stays.';
+    this.title.setTitle(title);
+    this.meta.updateTag({ name: 'description', content: description });
+    this.meta.updateTag({ property: 'og:title', content: title });
+    this.meta.updateTag({ property: 'og:description', content: description });
   }
 }

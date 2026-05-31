@@ -1,9 +1,9 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { CustomerBookingMockService } from '../../core/services/customer-booking-mock.service';
 import type { BookingStatus } from '../../core/models/booking.model';
-import type { CustomerBookingSummary } from '../../core/models/customer-booking.model';
+import { CustomerBookingApiService } from '../../core/services/customer-booking-api.service';
 import { BookingCardComponent } from '../../shared/components/booking-card/booking-card.component';
+import { isCustomerAuthError, statusLabel, toBookingViewModel, type CustomerBookingViewModel } from './customer-booking-view-model';
 
 type BookingTab = BookingStatus | 'All';
 
@@ -26,10 +26,16 @@ type BookingTab = BookingStatus | 'All';
         <div class="mb-5 flex gap-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
           @for (tab of tabs; track tab) {
             <button type="button" (click)="setTab(tab)" class="rounded-xl px-4 py-2 text-sm font-bold transition" [class]="activeTab() === tab ? 'bg-teal-600 text-white' : 'text-slate-600 hover:bg-slate-50'">
-              {{ tab }}
+              {{ label(tab) }}
             </button>
           }
         </div>
+
+        @if (error()) {
+          <div class="mb-5 rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm font-bold text-rose-800">
+            {{ error() }}
+          </div>
+        }
 
         @if (loading()) {
           <div class="grid gap-4">
@@ -49,18 +55,29 @@ type BookingTab = BookingStatus | 'All';
               </div>
             }
           </div>
+          @if (totalCount() > pageSize) {
+            <div class="mt-5 flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-4 text-sm font-bold text-slate-700">
+              <button type="button" (click)="previousPage()" [disabled]="page() === 1" class="rounded-lg border border-slate-200 px-4 py-2 disabled:cursor-not-allowed disabled:opacity-50">Previous</button>
+              <span>Page {{ page() }} of {{ totalPages() }}</span>
+              <button type="button" (click)="nextPage()" [disabled]="page() >= totalPages()" class="rounded-lg border border-slate-200 px-4 py-2 disabled:cursor-not-allowed disabled:opacity-50">Next</button>
+            </div>
+          }
         }
       </div>
     </section>
   `,
 })
 export class MyBookingsComponent implements OnInit {
-  private readonly customerBooking = inject(CustomerBookingMockService);
+  private readonly customerBookingApi = inject(CustomerBookingApiService);
 
-  readonly tabs: BookingTab[] = ['All', 'Confirmed', 'Pending', 'Cancelled', 'Refunded'];
+  readonly tabs: BookingTab[] = ['All', 'Confirmed', 'PendingPayment', 'Cancelled', 'Refunded'];
   readonly activeTab = signal<BookingTab>('All');
-  readonly bookings = signal<CustomerBookingSummary[]>([]);
+  readonly bookings = signal<CustomerBookingViewModel[]>([]);
   readonly loading = signal(true);
+  readonly error = signal<string | null>(null);
+  readonly page = signal(1);
+  readonly pageSize = 5;
+  readonly totalCount = signal(0);
 
   ngOnInit() {
     this.loadBookings();
@@ -68,18 +85,55 @@ export class MyBookingsComponent implements OnInit {
 
   setTab(tab: BookingTab) {
     this.activeTab.set(tab);
+    this.page.set(1);
     this.loadBookings();
   }
 
   loadBookings() {
     this.loading.set(true);
-    this.customerBooking.getBookings(this.activeTab()).subscribe(result => {
-      this.bookings.set(result.items);
-      this.loading.set(false);
+    this.error.set(null);
+    this.customerBookingApi.listBookings({
+      status: this.activeTab() === 'All' ? null : this.activeTab(),
+      page: this.page(),
+      pageSize: this.pageSize,
+    }).subscribe({
+      next: result => {
+        this.bookings.set(result.items.map(toBookingViewModel));
+        this.totalCount.set(result.totalCount);
+        this.loading.set(false);
+      },
+      error: error => {
+        this.bookings.set([]);
+        this.totalCount.set(0);
+        this.loading.set(false);
+        this.error.set(isCustomerAuthError(error)
+          ? 'Sign in with your customer account to view your bookings.'
+          : 'We could not load your bookings. Please try again.');
+      },
     });
   }
 
   cancelBooking(bookingId: string) {
-    this.customerBooking.cancelBooking(bookingId).subscribe(() => this.loadBookings());
+    this.error.set(`Open booking ${bookingId} to review cancellation options.`);
+  }
+
+  previousPage() {
+    if (this.page() <= 1) return;
+    this.page.update(value => value - 1);
+    this.loadBookings();
+  }
+
+  nextPage() {
+    if (this.page() >= this.totalPages()) return;
+    this.page.update(value => value + 1);
+    this.loadBookings();
+  }
+
+  totalPages() {
+    return Math.max(1, Math.ceil(this.totalCount() / this.pageSize));
+  }
+
+  label(tab: BookingTab) {
+    return statusLabel(tab);
   }
 }

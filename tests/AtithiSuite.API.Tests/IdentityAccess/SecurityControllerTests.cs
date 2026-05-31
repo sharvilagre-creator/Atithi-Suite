@@ -49,4 +49,17 @@ public sealed class SecurityControllerTests
             Assert.Contains($"RequirePermission(\"{permission}\")", source);
         }
     }
+
+    [Fact]
+    public void SecurityController_PassesActorIdentityToHierarchyScopedQueries()
+    {
+        var source = File.ReadAllText(IdentityAccessTestPaths.Source("src", "AtithiSuite.API", "Controllers", "SecurityController.cs"));
+
+        Assert.Contains("ListUsersAsync(query, CurrentUserId()", source);
+        Assert.Contains("GetUserAsync(userId, CurrentUserId()", source);
+        Assert.Contains("ListRolesAsync(CurrentUserId()", source);
+        Assert.Contains("GetRolePermissionsAsync(roleId, CurrentUserId()", source);
+        Assert.Contains("GetRoleMenusAsync(roleId, CurrentUserId()", source);
+        Assert.Contains("GetHotelAccessAsync(userId, CurrentUserId()", source);
+    }
 }

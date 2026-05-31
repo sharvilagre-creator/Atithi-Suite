@@ -45,6 +45,22 @@ public sealed class ProductionReadinessBackgroundJobTests
     }
 
     [Fact]
+    public async Task Run_now_queues_booking_hold_expiry_job_for_worker_execution()
+    {
+        var repository = new CapturingBackgroundJobRepository();
+        repository.Definition.JobName = "BookingHoldExpiryJob";
+        repository.Definition.DisplayName = "Booking Hold Expiry";
+        var service = new BackgroundJobAdminService(repository);
+
+        var run = await service.RunNowAsync("BookingHoldExpiryJob", Guid.NewGuid(), new BackgroundJobActionRequest(), CancellationToken.None);
+
+        Assert.Equal("BookingHoldExpiryJob", run.JobName);
+        Assert.Equal("Manual", run.TriggerType);
+        Assert.Equal("Queued", run.Status);
+        Assert.Single(repository.CreatedRuns);
+    }
+
+    [Fact]
     public async Task Run_now_queues_even_when_another_run_is_active()
     {
         var repository = new CapturingBackgroundJobRepository
@@ -235,11 +251,12 @@ public sealed class ProductionReadinessBackgroundJobTests
     {
         var appsettings = File.ReadAllText(ProductionReadinessTestPaths.Source("src", "AtithiSuite.API", "appsettings.json"));
 
-        foreach (var jobName in new[] { "RoomBlockExpiryJob", "CheckInReminderJob", "CheckoutReminderJob", "PaymentReminderJob", "DailyManagerSummaryJob", "ReportAggregationJob", "DatabaseCleanupJob" })
+        foreach (var jobName in new[] { "BookingHoldExpiryJob", "RoomBlockExpiryJob", "CheckInReminderJob", "CheckoutReminderJob", "PaymentReminderJob", "DailyManagerSummaryJob", "ReportAggregationJob", "DatabaseCleanupJob" })
         {
             Assert.Contains($"\"{jobName}\"", appsettings);
         }
 
+        Assert.Contains("\"BookingHoldExpiryJob\": { \"Enabled\": true, \"IntervalMinutes\": 5", appsettings, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("\"ReportAggregationJob\": { \"Enabled\": true, \"Cron\"", appsettings, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("\"DatabaseCleanupJob\": { \"Enabled\": true, \"Cron\"", appsettings, StringComparison.OrdinalIgnoreCase);
     }

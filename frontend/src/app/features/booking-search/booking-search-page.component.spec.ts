@@ -1,9 +1,11 @@
 import { convertToParamMap, ActivatedRoute, Router } from '@angular/router';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { By } from '@angular/platform-browser';
+import { of, Subject } from 'rxjs';
 import { BookingDraftService } from '../../core/services/booking-draft.service';
 import { LuxuryHotelService } from '../../core/services/luxury-hotel.service';
 import type { Room } from '../../core/models/customer-hotel.model';
+import { BookingSearchComponent } from '../../shared/components/booking-search/booking-search.component';
 import { BookingSearchPageComponent } from './booking-search-page.component';
 
 describe('BookingSearchPageComponent', () => {
@@ -27,6 +29,31 @@ describe('BookingSearchPageComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('No rooms found');
   });
 
+  it('renders loading state while public search is pending', async () => {
+    const pending = new Subject<Room[]>();
+    const { fixture } = await setup(pending, { destination: 'Mumbai' });
+
+    expect(fixture.nativeElement.querySelectorAll('.animate-pulse').length).toBeGreaterThan(0);
+
+    pending.next([roomMock()]);
+    pending.complete();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Deluxe Room');
+  });
+
+  it('shows validation messaging before navigating a bad search', async () => {
+    const { fixture, router } = await setup([roomMock()], {});
+    const search = fixture.debugElement.query(By.directive(BookingSearchComponent)).componentInstance as BookingSearchComponent;
+
+    search.form.patchValue({ checkIn: '2026-06-04', checkOut: '2026-06-01' });
+    search.submit();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Check-out must be after check-in');
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
   it('stores a booking draft when Book Now is selected', async () => {
     const { fixture, draftService } = await setup([roomMock()], {});
 
@@ -34,14 +61,21 @@ describe('BookingSearchPageComponent', () => {
 
     expect(draftService.set).toHaveBeenCalled();
   });
+
+  it('keeps search results present across desktop, tablet, and mobile widths', async () => {
+    const { fixture } = await setup([roomMock()], { destination: 'Mumbai' });
+
+    verifyResponsiveSurface(fixture, ['Mumbai stays', 'Deluxe Room']);
+  });
 });
 
-async function setup(rooms: Room[], queryParams: Record<string, string>) {
+async function setup(rooms: Room[] | Subject<Room[]>, queryParams: Record<string, string>) {
   TestBed.resetTestingModule();
   const draftService = { set: vi.fn() };
+  const rooms$ = Array.isArray(rooms) ? of(rooms) : rooms.asObservable();
   const hotelService = {
     getDefaultSearch: () => ({ destination: 'Mumbai', checkIn: '2026-06-01', checkOut: '2026-06-03', guests: 2, rooms: 1, promoCode: '' }),
-    searchRooms: vi.fn(() => of(rooms)),
+    searchRooms: vi.fn(() => rooms$),
     createDraft: vi.fn(() => ({ hotelId: 'hotel-1', hotelName: 'Sai Dwarka Ashirwad', roomTypeId: 'deluxe-room', roomTypeName: 'Deluxe Room', checkIn: '2026-06-01', checkOut: '2026-06-03', guestCount: 2, basePricePerNight: 9800 })),
   };
   const router = { navigate: vi.fn() };
@@ -83,4 +117,20 @@ function roomMock(): Room {
     policies: ['Policy'],
     gallery: ['room.jpg'],
   };
+}
+
+function verifyResponsiveSurface(fixture: ComponentFixture<BookingSearchPageComponent>, snippets: string[]) {
+  for (const width of [1280, 768, 390]) {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+    window.dispatchEvent(new Event('resize'));
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    for (const snippet of snippets) {
+      expect(host.textContent).toContain(snippet);
+    }
+
+    expect(host.querySelector('button, a, input, select, textarea')).toBeTruthy();
+    expect(host.querySelector('[class*="grid"], [class*="flex"], [class*="max-w"]')).toBeTruthy();
+  }
 }

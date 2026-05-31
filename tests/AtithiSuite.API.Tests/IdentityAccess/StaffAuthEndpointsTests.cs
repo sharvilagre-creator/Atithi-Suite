@@ -27,6 +27,8 @@ public sealed class StaffAuthEndpointsTests
         }
 
         Assert.Contains("SetRefreshCookie", source);
+        Assert.Contains("VerifyMfaAsync", source);
+        Assert.DoesNotContain("MfaPreparedForLater", source);
         Assert.Contains("HttpOnly = true", source);
         Assert.Contains("SameSite = SameSiteMode.Strict", source);
     }

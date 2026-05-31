@@ -82,7 +82,9 @@ export class OwnerLayoutComponent {
   readonly navExpanded = signal(false);
   readonly filterDrawerOpen = signal(false);
   readonly featureFlags = ['theme-preview'];
-  readonly leftMenuItems = computed(() => buildPortalLeftMenuItems(this.auth.currentUser()?.menus, 'owner'));
+  readonly leftMenuItems = computed(() =>
+    this.localizeMenuItems(buildPortalLeftMenuItems(this.auth.currentUser()?.menus, 'owner'))
+  );
   readonly topLevelMenuIds = computed(() => this.leftMenuItems().map(menu => menu.id));
 
   get mastersMenu(): LeftMenuItem {
@@ -186,6 +188,15 @@ export class OwnerLayoutComponent {
 
   private activePath() {
     return findActiveMenuPath(this.leftMenuItems(), this.router.url);
+  }
+
+  private localizeMenuItems(items: readonly LeftMenuItem[]): readonly LeftMenuItem[] {
+    return items.map(item => ({
+      ...item,
+      label: this.text(`nav.${item.id}`, item.label),
+      description: item.description ? this.text(`nav.${item.id}.purpose`, item.description) : item.description,
+      children: item.children ? this.localizeMenuItems(item.children) : undefined,
+    }));
   }
 
   private isEmailLike(value: string) {

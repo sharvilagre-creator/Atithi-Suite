@@ -4,6 +4,7 @@ import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import type { CurrentTheme, ThemeDetail, ThemeListItem, ThemeLookups, UpsertThemeRequest } from '../../core/models/theme-master.model';
+import { TranslationService } from '../../core/services/translation.service';
 import { ThemeMasterService } from '../../core/services/theme-master.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
@@ -19,53 +20,53 @@ import { ThemePreviewComponent } from './theme-preview.component';
       <section class="amenity-panel">
         <header class="amenity-panel-toolbar theme-toolbar">
           <label class="amenity-toolbar-field">
-            <input class="amenity-input" type="search" [(ngModel)]="search" placeholder="Search theme name or identifier" (keyup.enter)="load()" />
+            <input class="amenity-input" type="search" [(ngModel)]="search" [placeholder]="t('themeMaster.searchPlaceholder', 'Search theme name or identifier')" (keyup.enter)="load()" />
           </label>
           <label class="amenity-toolbar-field">
-            <span>Status</span>
+            <span>{{ t('common.status', 'Status') }}</span>
             <select class="amenity-select" [(ngModel)]="status">
-              <option value="">All Status</option>
-              <option *ngFor="let item of lookups.statuses" [value]="item">{{ item }}</option>
+              <option value="">{{ t('master.allStatus', 'All Status') }}</option>
+              <option *ngFor="let item of lookups.statuses" [value]="item">{{ statusLabel(item) }}</option>
             </select>
           </label>
           <section class="toolbar-actions">
-            <button class="amenity-secondary-button" type="button" (click)="clearFilters()">Clear</button>
-            <button class="amenity-primary-button" type="button" (click)="load()">Search</button>
-            <button class="amenity-primary-button" type="button" (click)="openCreate()">Add Theme</button>
+            <button class="amenity-secondary-button" type="button" (click)="clearFilters()">{{ t('common.clear', 'Clear') }}</button>
+            <button class="amenity-primary-button" type="button" (click)="load()">{{ t('common.search', 'Search') }}</button>
+            <button class="amenity-primary-button" type="button" (click)="openCreate()">{{ t('themeMaster.addTheme', 'Add Theme') }}</button>
           </section>
         </header>
 
         @if (loading) {
-          <section class="amenity-loading"><span class="amenity-spinner" aria-label="Loading"></span></section>
+          <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="t('common.loading', 'Loading')"></span></section>
         } @else if (error) {
-          <app-amenity-empty-state title="Unable to load themes" [message]="error" />
+          <app-amenity-empty-state [title]="t('themeMaster.unableToLoadThemes', 'Unable to load themes')" [message]="error" />
         } @else if (rows.length === 0) {
-          <app-amenity-empty-state title="No themes found" message="Add a theme or adjust the filters." />
+          <app-amenity-empty-state [title]="t('themeMaster.noThemesFound', 'No themes found')" [message]="t('themeMaster.noThemesMessage', 'Add a theme or adjust the filters.')" />
         } @else {
           <section class="amenity-table-wrap">
             <section class="amenity-table-scroll">
               <table class="amenity-grid room-setup-grid">
                 <thead>
                   <tr>
-                    <th><button class="amenity-sort-button" type="button" (click)="sortBy('id')">Code</button></th>
-                    <th><button class="amenity-sort-button" type="button" (click)="sortBy('name')">Name</button></th>
-                    <th><button class="amenity-sort-button" type="button" (click)="sortBy('status')">Status</button></th>
-                    <th>Current</th>
-                    <th>Manage</th>
+                    <th><button class="amenity-sort-button" type="button" (click)="sortBy('id')">{{ t('common.code', 'Code') }}</button></th>
+                    <th><button class="amenity-sort-button" type="button" (click)="sortBy('name')">{{ t('common.name', 'Name') }}</button></th>
+                    <th><button class="amenity-sort-button" type="button" (click)="sortBy('status')">{{ t('common.status', 'Status') }}</button></th>
+                    <th>{{ t('themeMaster.current', 'Current') }}</th>
+                    <th>{{ t('themeMaster.manage', 'Manage') }}</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr *ngFor="let row of rows">
                     <td>{{ row.id.slice(0, 8) }}</td>
                     <td>{{ row.themeName }}</td>
-                    <td>{{ row.status }}</td>
-                    <td>{{ row.isCurrent ? 'Yes' : 'No' }}</td>
+                    <td>{{ statusLabel(row.status) }}</td>
+                    <td>{{ row.isCurrent ? t('common.yes', 'Yes') : t('common.no', 'No') }}</td>
                     <td class="amenity-actions theme-actions">
-                      <button class="amenity-row-action" type="button" (click)="preview(row)">Preview</button>
-                      <button class="amenity-row-action edit-icon-action" type="button" (click)="edit(row)">Edit</button>
-                      <button class="amenity-row-action" type="button" (click)="toggleStatus(row)">{{ row.status === 'Active' ? 'Deactivate' : 'Activate' }}</button>
-                      <button class="amenity-row-action" type="button" [disabled]="row.isCurrent || row.status !== 'Active'" (click)="selectCurrent(row)">Set Current</button>
-                      <button class="amenity-row-action warn delete-icon-action" type="button" [disabled]="row.isCurrent" (click)="remove(row)">Delete</button>
+                      <button class="amenity-row-action" type="button" (click)="preview(row)">{{ t('themeMaster.preview', 'Preview') }}</button>
+                      <button class="amenity-row-action edit-icon-action" type="button" (click)="edit(row)">{{ t('common.edit', 'Edit') }}</button>
+                      <button class="amenity-row-action" type="button" (click)="toggleStatus(row)">{{ row.status === 'Active' ? t('themeMaster.deactivate', 'Deactivate') : t('themeMaster.activate', 'Activate') }}</button>
+                      <button class="amenity-row-action" type="button" [disabled]="row.isCurrent || row.status !== 'Active'" (click)="selectCurrent(row)">{{ t('themeMaster.setCurrent', 'Set Current') }}</button>
+                      <button class="amenity-row-action warn delete-icon-action" type="button" [disabled]="row.isCurrent" (click)="remove(row)">{{ t('common.delete', 'Delete') }}</button>
                     </td>
                   </tr>
                 </tbody>
@@ -91,12 +92,12 @@ import { ThemePreviewComponent } from './theme-preview.component';
         @if (previewOpen) {
           <section class="amenity-modal-backdrop" role="presentation" (click)="previewOpen = false">
             <section class="amenity-modal theme-preview-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
-              <h3 class="amenity-modal-title">Theme Preview</h3>
+              <h3 class="amenity-modal-title">{{ t('themeMaster.previewTitle', 'Theme Preview') }}</h3>
               <section class="amenity-modal-body">
                 <app-theme-preview [theme]="previewTheme" />
               </section>
               <footer class="amenity-modal-actions">
-                <button class="amenity-cancel-button" type="button" (click)="previewOpen = false">Close</button>
+                <button class="amenity-cancel-button" type="button" (click)="previewOpen = false">{{ t('common.close', 'Close') }}</button>
               </footer>
             </section>
           </section>
@@ -135,6 +136,7 @@ import { ThemePreviewComponent } from './theme-preview.component';
 })
 export class ThemeMasterPageComponent implements OnInit {
   private readonly service = inject(ThemeMasterService);
+  private readonly translations = inject(TranslationService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
@@ -164,7 +166,7 @@ export class ThemeMasterPageComponent implements OnInit {
         this.load();
       },
       error: () => {
-        this.error = 'Unable to load theme lookup values.';
+        this.error = this.t('themeMaster.unableToLoadLookups', 'Unable to load theme lookup values.');
         this.load();
       },
     });
@@ -183,7 +185,7 @@ export class ThemeMasterPageComponent implements OnInit {
         this.loading = false;
       },
       error: () => {
-        this.error = 'Unable to load themes.';
+        this.error = this.t('themeMaster.unableToLoadThemesMessage', 'Unable to load themes.');
         this.loading = false;
       },
     });
@@ -224,7 +226,7 @@ export class ThemeMasterPageComponent implements OnInit {
         this.editingTheme = theme;
         this.dialogOpen = true;
       },
-      error: () => (this.error = 'Unable to load theme details.'),
+      error: () => (this.error = this.t('themeMaster.unableToLoadDetails', 'Unable to load theme details.')),
     });
   }
 
@@ -256,15 +258,15 @@ export class ThemeMasterPageComponent implements OnInit {
   }
 
   closeDialog(hasUnsavedChanges: boolean) {
-    if (hasUnsavedChanges && !confirm('Discard unsaved changes?')) return;
+    if (hasUnsavedChanges && !confirm(this.t('themeMaster.discardChanges', 'Discard unsaved changes?'))) return;
     this.dialogOpen = false;
   }
 
   remove(row: ThemeListItem) {
-    if (!confirm(`Delete theme ${row.themeName}?`)) return;
+    if (!confirm(this.t('themeMaster.deleteConfirm', 'Delete theme {name}?', { name: row.themeName }))) return;
     this.service.deleteTheme(row.id).subscribe({
       next: () => this.load(),
-      error: (error: HttpErrorResponse) => (this.error = error.error?.message ?? 'Unable to delete theme.'),
+      error: (error: HttpErrorResponse) => (this.error = error.error?.message ?? this.t('themeMaster.unableToDelete', 'Unable to delete theme.')),
     });
   }
 
@@ -272,7 +274,7 @@ export class ThemeMasterPageComponent implements OnInit {
     const nextStatus = row.status === 'Active' ? 'Inactive' : 'Active';
     this.service.changeThemeStatus(row.id, nextStatus).subscribe({
       next: () => this.load(),
-      error: (error: HttpErrorResponse) => (this.error = error.error?.message ?? 'Unable to change theme status.'),
+      error: (error: HttpErrorResponse) => (this.error = error.error?.message ?? this.t('themeMaster.unableToChangeStatus', 'Unable to change theme status.')),
     });
   }
 
@@ -282,7 +284,7 @@ export class ThemeMasterPageComponent implements OnInit {
         this.service.getCurrentTheme().subscribe();
         this.load();
       },
-      error: (error: HttpErrorResponse) => (this.error = error.error?.message ?? 'Unable to select current theme.'),
+      error: (error: HttpErrorResponse) => (this.error = error.error?.message ?? this.t('themeMaster.unableToSelectCurrent', 'Unable to select current theme.')),
     });
   }
 
@@ -292,7 +294,7 @@ export class ThemeMasterPageComponent implements OnInit {
         this.previewTheme = theme;
         this.previewOpen = true;
       },
-      error: () => (this.error = 'Unable to preview theme.'),
+      error: () => (this.error = this.t('themeMaster.unableToPreview', 'Unable to preview theme.')),
     });
   }
 
@@ -305,8 +307,20 @@ export class ThemeMasterPageComponent implements OnInit {
   }
 
   private applySaveError(error: HttpErrorResponse) {
-    this.saveError = error.error?.message ?? 'Unable to save theme.';
+    this.saveError = error.error?.message ?? this.t('themeMaster.unableToSave', 'Unable to save theme.');
     this.fieldErrors = error.error?.errors ?? {};
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
+  }
+
+  statusLabel(status: string | null | undefined) {
+    if (!status) return '-';
+    const normalized = status.trim().toLowerCase();
+    if (normalized === 'active') return this.t('master.value.active', 'Active');
+    if (normalized === 'inactive') return this.t('master.value.inactive', 'Inactive');
+    return this.t(`themeMaster.status.${normalized}`, status);
   }
 
   private applyQueryState() {

@@ -12,6 +12,7 @@ namespace AtithiSuite.API.Controllers;
 [ApiController]
 [Route("api/v1/customer/bookings")]
 [Authorize(Policy = "customer.self-service")]
+[Produces("application/json")]
 public sealed class CustomerBookingsController : ControllerBase
 {
     private readonly ICustomerBookingService _service;
@@ -19,7 +20,7 @@ public sealed class CustomerBookingsController : ControllerBase
     public CustomerBookingsController(ICustomerBookingService service) => _service = service;
 
     [HttpGet]
-    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
+    [EnableRateLimiting(ProductionRatePolicies.BookingLookup)]
     [ProducesResponseType(typeof(CustomerPagedResult<CustomerBookingSummaryDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> List([FromQuery] CustomerBookingListQuery query, CancellationToken cancellationToken)
@@ -29,15 +30,19 @@ public sealed class CustomerBookingsController : ControllerBase
     }
 
     [HttpPost]
-    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
-    [ProducesResponseType(typeof(CustomerBookingResponse), StatusCodes.Status201Created)]
+    [EnableRateLimiting(ProductionRatePolicies.BookingCreate)]
+    [ProducesResponseType(typeof(CustomerApiResponse<CustomerBookingResponse>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> Create([FromBody] CustomerBookingCreateRequest request, CancellationToken cancellationToken)
+    public async Task<IActionResult> Create(
+        [FromBody] CustomerBookingCreateRequest request,
+        CancellationToken cancellationToken,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey = null)
     {
         try
         {
+            ApplyIdempotencyKey(request, idempotencyKey);
             var response = await _service.CreateBookingAsync(request, CurrentUserId(), cancellationToken);
             return CreatedAtAction(nameof(Get), new { bookingId = response.BookingId }, response);
         }
@@ -45,19 +50,22 @@ public sealed class CustomerBookingsController : ControllerBase
     }
 
     [HttpPost("online")]
-    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
-    [ProducesResponseType(typeof(CustomerBookingResponse), StatusCodes.Status201Created)]
+    [EnableRateLimiting(ProductionRatePolicies.BookingCreate)]
+    [ProducesResponseType(typeof(CustomerApiResponse<CustomerBookingResponse>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status409Conflict)]
-    public Task<IActionResult> CreateOnline([FromBody] CustomerBookingCreateRequest request, CancellationToken cancellationToken)
+    public Task<IActionResult> CreateOnline(
+        [FromBody] CustomerBookingCreateRequest request,
+        CancellationToken cancellationToken,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey = null)
     {
         request.PaymentOption = "PayNow";
-        return Create(request, cancellationToken);
+        return Create(request, cancellationToken, idempotencyKey);
     }
 
     [HttpGet("{bookingId:guid}")]
-    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
+    [EnableRateLimiting(ProductionRatePolicies.BookingLookup)]
     [ProducesResponseType(typeof(CustomerBookingDetailDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -68,7 +76,7 @@ public sealed class CustomerBookingsController : ControllerBase
     }
 
     [HttpGet("by-reference/{bookingNumber}")]
-    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
+    [EnableRateLimiting(ProductionRatePolicies.BookingLookup)]
     [ProducesResponseType(typeof(CustomerBookingDetailDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -83,11 +91,21 @@ public sealed class CustomerBookingsController : ControllerBase
     [ProducesResponseType(typeof(CustomerCancellationQuoteDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> QuoteCancellation(Guid bookingId, [FromBody] CustomerCancellationQuoteRequest request, CancellationToken cancellationToken)
     {
         try { return Ok(await _service.QuoteCancellationAsync(bookingId, request, CurrentUserId(), cancellationToken)); }
         catch (Exception ex) when (IsCustomerHandled(ex)) { return CustomerError(ex); }
     }
+
+    [HttpPost("{bookingId:guid}/cancel-quote")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
+    [ProducesResponseType(typeof(CustomerCancellationQuoteDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status409Conflict)]
+    public Task<IActionResult> CancelQuote(Guid bookingId, [FromBody] CustomerCancellationQuoteRequest request, CancellationToken cancellationToken) =>
+        QuoteCancellation(bookingId, request, cancellationToken);
 
     [HttpPost("{bookingId:guid}/cancel")]
     [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
@@ -95,35 +113,71 @@ public sealed class CustomerBookingsController : ControllerBase
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> Cancel(Guid bookingId, [FromBody] CustomerCancelBookingRequest request, CancellationToken cancellationToken)
+    public async Task<IActionResult> Cancel(
+        Guid bookingId,
+        [FromBody] CustomerCancelBookingRequest request,
+        CancellationToken cancellationToken,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey = null)
     {
-        try { return Ok(await _service.CancelAsync(bookingId, request, CurrentUserId(), cancellationToken)); }
+        try
+        {
+            ApplyIdempotencyKey(request, idempotencyKey);
+            return Ok(await _service.CancelAsync(bookingId, request, CurrentUserId(), cancellationToken));
+        }
         catch (Exception ex) when (IsCustomerHandled(ex)) { return CustomerError(ex); }
     }
 
     [HttpPost("{bookingId:guid}/payments/initiate")]
-    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
+    [EnableRateLimiting(ProductionRatePolicies.PaymentSession)]
     [ProducesResponseType(typeof(CustomerPaymentSessionDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> InitiatePayment(Guid bookingId, [FromBody] CustomerPaymentInitiateRequest request, CancellationToken cancellationToken)
+    public async Task<IActionResult> InitiatePayment(
+        Guid bookingId,
+        [FromBody] CustomerPaymentInitiateRequest request,
+        CancellationToken cancellationToken,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey = null)
     {
-        try { return Ok(await _service.InitiatePaymentAsync(bookingId, request, CurrentUserId(), cancellationToken)); }
+        try
+        {
+            ApplyIdempotencyKey(request, idempotencyKey);
+            return Ok(await _service.InitiatePaymentAsync(bookingId, request, CurrentUserId(), cancellationToken));
+        }
         catch (Exception ex) when (IsCustomerHandled(ex)) { return CustomerError(ex); }
     }
 
     [HttpPost("{bookingId:guid}/payment-session")]
-    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
+    [EnableRateLimiting(ProductionRatePolicies.PaymentSession)]
     [ProducesResponseType(typeof(CustomerPaymentSessionDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status409Conflict)]
-    public Task<IActionResult> CreatePaymentSession(Guid bookingId, [FromBody] CustomerPaymentInitiateRequest request, CancellationToken cancellationToken) =>
-        InitiatePayment(bookingId, request, cancellationToken);
+    public Task<IActionResult> CreatePaymentSession(
+        Guid bookingId,
+        [FromBody] CustomerPaymentInitiateRequest request,
+        CancellationToken cancellationToken,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey = null) =>
+        InitiatePayment(bookingId, request, cancellationToken, idempotencyKey);
+
+    [HttpPost("{bookingId:guid}/pay-balance")]
+    [EnableRateLimiting(ProductionRatePolicies.PaymentSession)]
+    [ProducesResponseType(typeof(CustomerPaymentSessionDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status409Conflict)]
+    public Task<IActionResult> PayBalance(
+        Guid bookingId,
+        [FromBody] CustomerPaymentInitiateRequest request,
+        CancellationToken cancellationToken,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey = null)
+    {
+        request.PaymentPurpose = "PayBalance";
+        return InitiatePayment(bookingId, request, cancellationToken, idempotencyKey);
+    }
 
     [HttpPost("{bookingId:guid}/payments/confirm")]
-    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
+    [EnableRateLimiting(ProductionRatePolicies.PaymentSession)]
     [ProducesResponseType(typeof(CustomerPaymentSessionDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -134,7 +188,7 @@ public sealed class CustomerBookingsController : ControllerBase
     }
 
     [HttpGet("{bookingId:guid}/payments")]
-    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
+    [EnableRateLimiting(ProductionRatePolicies.BookingLookup)]
     [ProducesResponseType(typeof(IReadOnlyList<CustomerPaymentHistoryDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Payments(Guid bookingId, CancellationToken cancellationToken)
@@ -144,7 +198,7 @@ public sealed class CustomerBookingsController : ControllerBase
     }
 
     [HttpGet("{bookingId:guid}/payment-status")]
-    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
+    [EnableRateLimiting(ProductionRatePolicies.BookingLookup)]
     [ProducesResponseType(typeof(BookingPaymentStatusDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> PaymentStatus(Guid bookingId, CancellationToken cancellationToken)
@@ -154,13 +208,39 @@ public sealed class CustomerBookingsController : ControllerBase
     }
 
     [HttpGet("/api/v1/customer/payment-sessions/{paymentSessionId:guid}")]
-    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
+    [EnableRateLimiting(ProductionRatePolicies.BookingLookup)]
     [ProducesResponseType(typeof(CustomerPaymentSessionDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> PaymentSession(Guid paymentSessionId, CancellationToken cancellationToken)
     {
         try { return Ok(await _service.GetPaymentSessionAsync(paymentSessionId, CurrentUserId(), cancellationToken)); }
+        catch (Exception ex) when (IsCustomerHandled(ex)) { return CustomerError(ex); }
+    }
+
+    [HttpPost("{bookingId:guid}/review")]
+    [EnableRateLimiting(ProductionRatePolicies.CustomerApi)]
+    [ProducesResponseType(typeof(CustomerReviewDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> SubmitReview(Guid bookingId, [FromBody] CustomerReviewSubmitRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var response = await _service.SubmitReviewAsync(bookingId, request, CurrentUserId(), cancellationToken);
+            return StatusCode(StatusCodes.Status201Created, response);
+        }
+        catch (Exception ex) when (IsCustomerHandled(ex)) { return CustomerError(ex); }
+    }
+
+    [HttpGet("{bookingId:guid}/review")]
+    [EnableRateLimiting(ProductionRatePolicies.BookingLookup)]
+    [ProducesResponseType(typeof(CustomerReviewDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(CustomerApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Review(Guid bookingId, CancellationToken cancellationToken)
+    {
+        try { return Ok(await _service.GetReviewAsync(bookingId, CurrentUserId(), cancellationToken)); }
         catch (Exception ex) when (IsCustomerHandled(ex)) { return CustomerError(ex); }
     }
 
@@ -179,6 +259,30 @@ public sealed class CustomerBookingsController : ControllerBase
     private static bool IsCustomerHandled(Exception ex) =>
         ex is CustomerApiValidationException or CustomerApiNotFoundException or CustomerApiConflictException or
             PaymentGatewayValidationException or PaymentGatewayConflictException or PaymentGatewayForbiddenException or PaymentGatewayNotFoundException;
+
+    private static void ApplyIdempotencyKey(CustomerBookingCreateRequest request, string? idempotencyKey)
+    {
+        if (!string.IsNullOrWhiteSpace(idempotencyKey))
+        {
+            request.IdempotencyKey = idempotencyKey.Trim();
+        }
+    }
+
+    private static void ApplyIdempotencyKey(CustomerPaymentInitiateRequest request, string? idempotencyKey)
+    {
+        if (!string.IsNullOrWhiteSpace(idempotencyKey))
+        {
+            request.IdempotencyKey = idempotencyKey.Trim();
+        }
+    }
+
+    private static void ApplyIdempotencyKey(CustomerCancelBookingRequest request, string? idempotencyKey)
+    {
+        if (!string.IsNullOrWhiteSpace(idempotencyKey))
+        {
+            request.IdempotencyKey = idempotencyKey.Trim();
+        }
+    }
 
     private Guid CurrentUserId()
     {

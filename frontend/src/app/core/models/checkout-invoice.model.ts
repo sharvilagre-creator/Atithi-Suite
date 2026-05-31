@@ -104,6 +104,7 @@ export interface InvoiceBillingRequest {
   taxRegistrationNumber?: string | null;
   placeOfSupply?: string | null;
   invoiceDateUtc?: string | null;
+  languageCode?: string | null;
   notes?: string | null;
   footerText?: string | null;
 }
@@ -157,6 +158,8 @@ export interface InvoicePreview {
   placeOfSupply?: string | null;
   invoiceDateUtc: string;
   currencyCode: string;
+  languageCode?: string;
+  labels?: Record<string, string>;
   subTotalAmount: number;
   discountAmount: number;
   taxableAmount: number;
@@ -224,6 +227,7 @@ export interface InvoiceListItem {
   invoiceDateUtc: string;
   billingTo: string;
   currencyCode: string;
+  languageCode?: string;
   grandTotalAmount: number;
   paidAmount: number;
   balanceAmount: number;

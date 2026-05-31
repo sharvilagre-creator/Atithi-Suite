@@ -35,6 +35,27 @@ public sealed class LocalizationSqlScriptTests
         Assert.Contains("FK_Invoices_Languages", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("UX_NotificationTemplates_Global_Code_Channel_Language", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("UX_NotificationTemplates_Hotel_Code_Channel_Language", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("IX_MissingTranslationLogs_Language_Key", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("UX_UserLanguagePreferences_User", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("UX_CustomerLanguagePreferences_Customer", sql, StringComparison.OrdinalIgnoreCase);
+
+        string[] requiredTranslationIndexes =
+        [
+            "UX_MenuTranslations_Menu_Language",
+            "UX_RoomTypeTranslations_RoomType_Language",
+            "UX_AmenityTranslations_Amenity_Language",
+            "UX_MealPlanTranslations_MealPlan_Language",
+            "UX_RatePlanTranslations_RatePlan_Language",
+            "UX_CancellationPolicyTranslations_Policy_Language",
+            "UX_ChargeTypeTranslations_ChargeType_Language",
+            "UX_HotelContentTranslations_Hotel_Language",
+            "UX_EntityTranslations"
+        ];
+
+        foreach (var indexName in requiredTranslationIndexes)
+        {
+            Assert.Contains(indexName, sql, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     [Fact]
@@ -54,7 +75,21 @@ public sealed class LocalizationSqlScriptTests
             "sp_Localization_EntityTranslation_Get",
             "sp_Localization_EntityTranslation_Save",
             "sp_Localization_MenuTranslations_List",
-            "sp_Localization_MenuTranslation_Save"
+            "sp_Localization_MenuTranslation_Save",
+            "sp_Localization_RoomTypeTranslation_Get",
+            "sp_Localization_RoomTypeTranslation_Save",
+            "sp_Localization_AmenityTranslation_Get",
+            "sp_Localization_AmenityTranslation_Save",
+            "sp_Localization_MealPlanTranslation_Get",
+            "sp_Localization_MealPlanTranslation_Save",
+            "sp_Localization_RatePlanTranslation_Get",
+            "sp_Localization_RatePlanTranslation_Save",
+            "sp_Localization_CancellationPolicyTranslation_Get",
+            "sp_Localization_CancellationPolicyTranslation_Save",
+            "sp_Localization_ChargeTypeTranslation_Get",
+            "sp_Localization_ChargeTypeTranslation_Save",
+            "sp_Localization_HotelContentTranslation_Get",
+            "sp_Localization_HotelContentTranslation_Save"
         ];
 
         foreach (var procedure in requiredProcedures)

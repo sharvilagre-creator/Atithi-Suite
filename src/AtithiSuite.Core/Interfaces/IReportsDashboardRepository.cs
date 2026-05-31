@@ -300,6 +300,7 @@ public sealed class ReportExportCommand
 {
     public string ReportCode { get; set; } = string.Empty;
     public Guid? HotelId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
     public string ExportFormat { get; set; } = "Excel";
     public string? FilterJson { get; set; }
     public string? FileName { get; set; }

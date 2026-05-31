@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TranslationService } from '../../core/services/translation.service';
 import { ThemeMasterDialogComponent } from './theme-master-dialog.component';
 
 describe('ThemeMasterDialogComponent', () => {
@@ -7,6 +8,7 @@ describe('ThemeMasterDialogComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [ThemeMasterDialogComponent],
+      providers: [{ provide: TranslationService, useValue: translationService() }],
     }).compileComponents();
 
     fixture = TestBed.createComponent(ThemeMasterDialogComponent);
@@ -69,3 +71,12 @@ describe('ThemeMasterDialogComponent', () => {
     expect(fixture.componentInstance.themeName).toBe('Ocean Blue');
   });
 });
+
+function translationService() {
+  return {
+    translate: (key: string, params?: Record<string, string | number>) =>
+      Object.entries(params ?? {}).reduce((message, [name, replacement]) => message.replaceAll(`{${name}}`, String(replacement)), key),
+    translateOrDefault: (_key: string | undefined, fallback: string, params?: Record<string, string | number>) =>
+      Object.entries(params ?? {}).reduce((message, [key, replacement]) => message.replaceAll(`{${key}}`, String(replacement)), fallback),
+  };
+}

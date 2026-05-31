@@ -13,14 +13,14 @@ describe('public hotel routes', () => {
     expect(childPaths).toContain('contact');
   });
 
-  it('redirects legacy hotel search routes to the public booking flow', () => {
+  it('redirects legacy hotel search and keeps localized hotel detail routes active', () => {
     const publicShell = routes.find(route => route.path === '');
     const hotelsRoute = publicShell?.children?.find(route => route.path === 'hotels');
     const searchRoute = hotelsRoute?.children?.find(route => route.path === 'search');
     const detailRoute = hotelsRoute?.children?.find(route => route.path === ':id');
 
     expect(searchRoute?.redirectTo).toBe('/booking-search');
-    expect(detailRoute?.redirectTo).toBe('/accommodation');
+    expect(detailRoute?.loadComponent).toBeDefined();
   });
 });
 
@@ -37,5 +37,13 @@ describe('admin routes', () => {
     const overviewRoute = adminShell?.children?.find(route => route.path === 'overview');
 
     expect(overviewRoute?.redirectTo).toBe('dashboard');
+  });
+
+  it('registers the missing translation dashboard route', () => {
+    const adminShell = routes.find(route => route.path === 'admin');
+    const route = adminShell?.children?.find(route => route.path === 'localization/missing-translations');
+
+    expect(route).toBeDefined();
+    expect(route?.canActivate?.length).toBeGreaterThan(0);
   });
 });

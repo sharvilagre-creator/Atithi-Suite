@@ -1,4 +1,5 @@
 using AtithiSuite.Application.DTOs.Booking;
+using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.Extensions.Logging;
 
@@ -23,12 +24,14 @@ public sealed class BookingLifecycleService : IBookingLifecycleService
     private readonly IBookingLifecycleRepository _repository;
     private readonly ILogger<BookingLifecycleService> _logger;
     private readonly IAuditLogService? _auditLogService;
+    private readonly IReportLabelLocalizationService _labels;
 
-    public BookingLifecycleService(IBookingLifecycleRepository repository, ILogger<BookingLifecycleService> logger, IAuditLogService? auditLogService = null)
+    public BookingLifecycleService(IBookingLifecycleRepository repository, ILogger<BookingLifecycleService> logger, IAuditLogService? auditLogService = null, IReportLabelLocalizationService? labels = null)
     {
         _repository = repository;
         _logger = logger;
         _auditLogService = auditLogService;
+        _labels = labels ?? new ReportLabelLocalizationService();
     }
 
     public async Task<CancellationQuoteResponse> QuoteCancellationAsync(Guid bookingId, CancellationQuoteRequest request, Guid actorId, CancellationToken cancellationToken = default)
@@ -209,25 +212,31 @@ public sealed class BookingLifecycleService : IBookingLifecycleService
         return booking ?? throw new BookingLifecycleNotFoundException("Booking was not found.");
     }
 
-    private static void EnsureCancellable(string status)
+    private void EnsureCancellable(string status)
     {
         if (!CancellableStatuses.Contains(status))
         {
-            throw new BookingLifecycleValidationException($"Booking status '{status}' does not allow cancellation.", Error("bookingStatus", "Booking status does not allow cancellation."));
+            throw new BookingLifecycleValidationException(
+                _labels.Message("booking.cancellationNotAllowed", $"Booking status '{status}' does not allow cancellation."),
+                Error("bookingStatus", _labels.Message("booking.cancellationNotAllowed", "Booking status does not allow cancellation.")));
         }
     }
 
-    private static void EnsureNoShowAllowed(BookingLifecycleQuoteRecord booking)
+    private void EnsureNoShowAllowed(BookingLifecycleQuoteRecord booking)
     {
         if (!booking.BookingStatus.Equals("Confirmed", StringComparison.OrdinalIgnoreCase))
         {
-            throw new BookingLifecycleValidationException("Only confirmed bookings can be marked no-show.", Error("bookingStatus", "Only confirmed bookings can be marked no-show."));
+            throw new BookingLifecycleValidationException(
+                _labels.Message("booking.noShowConfirmedOnly", "Only confirmed bookings can be marked no-show."),
+                Error("bookingStatus", _labels.Message("booking.noShowConfirmedOnly", "Only confirmed bookings can be marked no-show.")));
         }
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         if (booking.CheckInDate > today)
         {
-            throw new BookingLifecycleValidationException("Future bookings cannot be marked no-show.", Error("checkInDate", "Check-in date must be today or past."));
+            throw new BookingLifecycleValidationException(
+                _labels.Message("booking.noShowFutureNotAllowed", "Future bookings cannot be marked no-show."),
+                Error("checkInDate", _labels.Message("booking.noShowFutureNotAllowed", "Check-in date must be today or past.")));
         }
     }
 

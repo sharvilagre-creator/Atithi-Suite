@@ -3,6 +3,7 @@ import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { FailedPayment } from '../../core/models/production-readiness.model';
 import { ProductionReadinessService } from '../../core/services/production-readiness.service';
+import { TranslationService } from '../../core/services/translation.service';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
 @Component({
@@ -12,13 +13,13 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
   template: `
     <section class="system-admin-page">
       <div class="system-admin-toolbar">
-        <h4>Failed Payments</h4>
-        <input type="text" [(ngModel)]="hotelId" placeholder="Hotel ID" (keyup.enter)="applyFilters()" />
-        <button type="button" (click)="applyFilters()">Apply</button>
+        <h4>{{ t('nav.failed-payments', 'Failed Payments') }}</h4>
+        <input type="text" [(ngModel)]="hotelId" [placeholder]="t('systemAdmin.placeholder.hotelId', 'Hotel ID')" (keyup.enter)="applyFilters()" />
+        <button type="button" (click)="applyFilters()">{{ t('systemAdmin.action.apply', 'Apply') }}</button>
       </div>
       @if (errorMessage) { <p class="system-admin-error" role="alert">{{ errorMessage }}</p> }
       <table class="system-admin-table">
-        <thead><tr><th>Paid On</th><th>Booking</th><th>Guest</th><th>Type</th><th>Amount</th><th>Reference</th><th>Actions</th></tr></thead>
+        <thead><tr><th>{{ t('systemAdmin.column.paidOn', 'Paid On') }}</th><th>{{ t('systemAdmin.column.booking', 'Booking') }}</th><th>{{ t('systemAdmin.column.guest', 'Guest') }}</th><th>{{ t('systemAdmin.column.type', 'Type') }}</th><th>{{ t('systemAdmin.column.amount', 'Amount') }}</th><th>{{ t('systemAdmin.column.reference', 'Reference') }}</th><th>{{ t('common.actions', 'Actions') }}</th></tr></thead>
         <tbody>
           @for (item of items; track item.paymentId) {
             <tr>
@@ -28,10 +29,10 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
               <td>{{ item.paymentType }}</td>
               <td>{{ item.currencyCode }} {{ item.paymentAmount | number: '1.2-2' }}</td>
               <td>{{ item.transactionReference || item.receiptNumber || '-' }}</td>
-              <td><button type="button" (click)="retry(item)">Retry</button></td>
+              <td><button type="button" (click)="retry(item)">{{ t('systemAdmin.action.retry', 'Retry') }}</button></td>
             </tr>
           } @empty {
-            <tr><td colspan="7">No failed payments found.</td></tr>
+            <tr><td colspan="7">{{ t('systemAdmin.failedPayments.empty', 'No failed payments found.') }}</td></tr>
           }
         </tbody>
       </table>
@@ -48,6 +49,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
 })
 export class FailedPaymentsPageComponent implements OnInit {
   private readonly api = inject(ProductionReadinessService);
+  private readonly translations = inject(TranslationService);
   items: FailedPayment[] = [];
   hotelId = '';
   page = 1;
@@ -56,7 +58,7 @@ export class FailedPaymentsPageComponent implements OnInit {
   errorMessage = '';
 
   ngOnInit() {
-    this.errorMessage = 'Enter a hotel ID to view failed payments.';
+    this.errorMessage = this.t('systemAdmin.failedPayments.hotelRequired', 'Enter a hotel ID to view failed payments.');
   }
 
   load() {
@@ -64,7 +66,7 @@ export class FailedPaymentsPageComponent implements OnInit {
     if (!this.hotelId.trim()) {
       this.items = [];
       this.totalCount = 0;
-      this.errorMessage = 'Enter a hotel ID to view failed payments.';
+      this.errorMessage = this.t('systemAdmin.failedPayments.hotelRequired', 'Enter a hotel ID to view failed payments.');
       return;
     }
 
@@ -73,7 +75,7 @@ export class FailedPaymentsPageComponent implements OnInit {
         this.items = result.items;
         this.totalCount = result.totalCount;
       },
-      error: error => this.errorMessage = this.api.standardErrorMessage(error, 'Failed payments require a hotel filter.'),
+      error: error => this.errorMessage = this.api.standardErrorMessage(error, this.t('systemAdmin.failedPayments.hotelFilterRequired', 'Failed payments require a hotel filter.')),
     });
   }
 
@@ -89,11 +91,15 @@ export class FailedPaymentsPageComponent implements OnInit {
   }
 
   retry(item: FailedPayment) {
-    const reason = window.prompt('Retry reason');
+    const reason = window.prompt(this.t('systemAdmin.prompt.retryReason', 'Retry reason'));
     if (!reason?.trim()) return;
     this.api.retryFailedPayment(item.paymentId, { hotelId: this.hotelId || undefined, reason }).subscribe({
       next: () => this.load(),
       error: error => this.errorMessage = this.api.standardErrorMessage(error),
     });
+  }
+
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 }
