@@ -3,6 +3,7 @@ using AtithiSuite.Core.Interfaces;
 using AtithiSuite.Infrastructure.Auth;
 using AtithiSuite.Infrastructure.BackgroundJobs;
 using AtithiSuite.Infrastructure.Data;
+using AtithiSuite.Infrastructure.Distribution;
 using AtithiSuite.Infrastructure.Notifications;
 using AtithiSuite.Infrastructure.Persistence;
 using AtithiSuite.Infrastructure.Payments;
@@ -130,12 +131,18 @@ public static class DependencyInjection
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
         services.AddScoped<IBackgroundJobRepository, BackgroundJobRepository>();
         services.AddScoped<IPaymentGatewayRepository, PaymentGatewayRepository>();
+        services.AddScoped<IOtaRepository, OtaRepository>();
         services.AddHttpClient<RazorpayPaymentGatewayService>(client =>
         {
             client.BaseAddress = new Uri(config["Payments:Razorpay:BaseUrl"] ?? "https://api.razorpay.com/");
             client.Timeout = TimeSpan.FromSeconds(ReadInt(config["Payments:Razorpay:TimeoutSeconds"], 30));
         });
         services.AddScoped<IPaymentGatewayFactory, PaymentGatewayFactory>();
+        services.AddScoped<IOtaProviderAdapter, BookingComAdapter>();
+        services.AddScoped<IOtaProviderAdapter, ExpediaAdapter>();
+        services.AddScoped<IOtaProviderAdapter, AgodaAdapter>();
+        services.AddScoped<IOtaProviderAdapter, MakeMyTripAdapter>();
+        services.AddScoped<IOtaProviderFactory, OtaProviderFactory>();
         services.AddScoped<IBackgroundJobExecutionDispatcher, BackgroundJobExecutionDispatcher>();
         services.AddProductionReadinessBackgroundJobs();
 

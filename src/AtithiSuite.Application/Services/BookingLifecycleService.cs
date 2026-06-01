@@ -25,13 +25,20 @@ public sealed class BookingLifecycleService : IBookingLifecycleService
     private readonly ILogger<BookingLifecycleService> _logger;
     private readonly IAuditLogService? _auditLogService;
     private readonly IReportLabelLocalizationService _labels;
+    private readonly IOtaAriSyncService? _otaAriSyncService;
 
-    public BookingLifecycleService(IBookingLifecycleRepository repository, ILogger<BookingLifecycleService> logger, IAuditLogService? auditLogService = null, IReportLabelLocalizationService? labels = null)
+    public BookingLifecycleService(
+        IBookingLifecycleRepository repository,
+        ILogger<BookingLifecycleService> logger,
+        IAuditLogService? auditLogService = null,
+        IReportLabelLocalizationService? labels = null,
+        IOtaAriSyncService? otaAriSyncService = null)
     {
         _repository = repository;
         _logger = logger;
         _auditLogService = auditLogService;
         _labels = labels ?? new ReportLabelLocalizationService();
+        _otaAriSyncService = otaAriSyncService;
     }
 
     public async Task<CancellationQuoteResponse> QuoteCancellationAsync(Guid bookingId, CancellationQuoteRequest request, Guid actorId, CancellationToken cancellationToken = default)
@@ -86,6 +93,8 @@ public sealed class BookingLifecycleService : IBookingLifecycleService
             result.InventoryReleased,
             Reason = reason
         }, cancellationToken: cancellationToken);
+
+        await QueueOtaSyncQuietlyAsync(booking.HotelId, "BookingCancellation", bookingId, actorId, cancellationToken);
 
         return new CancelBookingResponse
         {
@@ -392,6 +401,23 @@ public sealed class BookingLifecycleService : IBookingLifecycleService
     private static string EncodeRowVersion(byte[] rowVersion) => rowVersion.Length == 0 ? string.Empty : Convert.ToBase64String(rowVersion);
     private static decimal Money(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
     private static Dictionary<string, string[]> Error(string field, string message) => new() { [field] = [message] };
+
+    private async Task QueueOtaSyncQuietlyAsync(Guid hotelId, string relatedEntityType, Guid relatedEntityId, Guid actorId, CancellationToken cancellationToken)
+    {
+        if (_otaAriSyncService is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _otaAriSyncService.QueuePostCommitAriSyncAsync(hotelId, relatedEntityType, relatedEntityId, actorId, cancellationToken);
+        }
+        catch
+        {
+            // OTA queue hooks should never hide the completed booking lifecycle action.
+        }
+    }
 
     private sealed record LifecycleCalculation(int? PolicyId, string PolicyName, decimal ChargeAmount, decimal RefundDueAmount, decimal BalanceToCollect);
 }

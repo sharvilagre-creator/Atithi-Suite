@@ -21,13 +21,43 @@ public sealed class PermissionAuthorizationHandler : AuthorizationHandler<Permis
 {
     protected override Task HandleRequirementAsync(AuthorizationHandlerContext context, PermissionRequirement requirement)
     {
-        if (context.User.Claims.Any(c => c.Type == "permission" && string.Equals(c.Value, requirement.PermissionCode, StringComparison.OrdinalIgnoreCase)))
+        if (context.User.Claims.Any(c => c.Type == "permission" && string.Equals(c.Value, requirement.PermissionCode, StringComparison.OrdinalIgnoreCase)) ||
+            OtaPermissionRules.RoleAllows(context.User, requirement.PermissionCode))
         {
             context.Succeed(requirement);
         }
 
         return Task.CompletedTask;
     }
+}
+
+public static class OtaPermissionRules
+{
+    private static readonly string[] ViewRoles = ["Admin", "Owner", "Manager", "Staff", "Front Desk", "Reservation Staff"];
+    private static readonly string[] ManageRoles = ["Admin", "Owner", "Manager"];
+
+    public static bool RoleAllows(ClaimsPrincipal user, string permissionCode)
+    {
+        if (!permissionCode.StartsWith("ota.", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (permissionCode.Equals(ProductionPermissions.OtaRawPayloadView, StringComparison.OrdinalIgnoreCase))
+        {
+            return user.IsInRole("Admin") || HasPermission(user, ProductionPermissions.AdminManage);
+        }
+
+        if (permissionCode.EndsWith(".manage", StringComparison.OrdinalIgnoreCase))
+        {
+            return ManageRoles.Any(user.IsInRole);
+        }
+
+        return ViewRoles.Any(user.IsInRole);
+    }
+
+    private static bool HasPermission(ClaimsPrincipal user, string permissionCode) =>
+        user.Claims.Any(claim => claim.Type == "permission" && string.Equals(claim.Value, permissionCode, StringComparison.OrdinalIgnoreCase));
 }
 
 public sealed class PermissionPolicyProvider : DefaultAuthorizationPolicyProvider

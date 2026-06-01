@@ -44,6 +44,17 @@ public static class ProductionPermissions
     public const string PaymentGatewayEventRetry = "payment-gateway.event.retry";
     public const string PaymentGatewayRefundCreate = "payment-gateway.refund.create";
     public const string PaymentGatewayRefundView = "payment-gateway.refund.view";
+    public const string OtaConnectionView = "ota.connection.view";
+    public const string OtaConnectionManage = "ota.connection.manage";
+    public const string OtaMappingView = "ota.mapping.view";
+    public const string OtaMappingManage = "ota.mapping.manage";
+    public const string OtaSyncView = "ota.sync.view";
+    public const string OtaSyncManage = "ota.sync.manage";
+    public const string OtaImportView = "ota.import.view";
+    public const string OtaImportManage = "ota.import.manage";
+    public const string OtaErrorView = "ota.error.view";
+    public const string OtaErrorManage = "ota.error.manage";
+    public const string OtaRawPayloadView = "ota.raw-payload.view";
     public const string CheckInPerform = "checkin.perform";
     public const string CheckoutPerform = "checkout.perform";
     public const string FolioPostCharge = "folio.post-charge";

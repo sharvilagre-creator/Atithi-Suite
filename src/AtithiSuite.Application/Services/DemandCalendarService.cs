@@ -41,11 +41,13 @@ public sealed class DemandCalendarService : IDemandCalendarService
     private const int MaxPlannerRangeDays = 62;
     private readonly IDemandCalendarRepository _repository;
     private readonly IAuditLogService? _auditLogService;
+    private readonly IOtaAriSyncService? _otaAriSyncService;
 
-    public DemandCalendarService(IDemandCalendarRepository repository, IAuditLogService? auditLogService = null)
+    public DemandCalendarService(IDemandCalendarRepository repository, IAuditLogService? auditLogService = null, IOtaAriSyncService? otaAriSyncService = null)
     {
         _repository = repository;
         _auditLogService = auditLogService;
+        _otaAriSyncService = otaAriSyncService;
     }
 
     public async Task<PlannerOverlayResponse> GetPlannerOverlaysAsync(Guid hotelId, PlannerOverlayQuery query, Guid actorId, CancellationToken cancellationToken = default)
@@ -508,6 +510,7 @@ public sealed class DemandCalendarService : IDemandCalendarService
         var appliedRows = await _repository.ApplyApprovedSeasonRateRuleAsync(seasonRateRuleId, actorId, cancellationToken);
         var updated = await _repository.GetSeasonRateRuleAsync(seasonRateRuleId, cancellationToken) ?? rule;
         await AuditLogWriter.WriteAsync(_auditLogService, "SeasonRateRule", AuditLogWriter.StatusChange, actorId, rule.HotelId, seasonRateRuleId, oldValue: rule.ApprovalStatus, newValue: new { ApprovalStatus = updated.ApprovalStatus, AppliedRows = appliedRows }, cancellationToken: cancellationToken);
+        await QueueOtaSyncQuietlyAsync(rule.HotelId, "SeasonRateRule", seasonRateRuleId, actorId, cancellationToken);
         return new ApplySeasonRateRuleResponse
         {
             Rule = MapSeasonRateRule(updated),
@@ -955,6 +958,23 @@ public sealed class DemandCalendarService : IDemandCalendarService
         if (string.IsNullOrWhiteSpace(value))
         {
             throw DemandCalendarValidationException.For(field, message);
+        }
+    }
+
+    private async Task QueueOtaSyncQuietlyAsync(Guid hotelId, string relatedEntityType, Guid relatedEntityId, Guid actorId, CancellationToken cancellationToken)
+    {
+        if (_otaAriSyncService is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _otaAriSyncService.QueuePostCommitAriSyncAsync(hotelId, relatedEntityType, relatedEntityId, actorId, cancellationToken);
+        }
+        catch
+        {
+            // Demand-calendar commits remain authoritative even if an OTA queue hook is unavailable.
         }
     }
 }

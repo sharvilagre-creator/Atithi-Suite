@@ -19,6 +19,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\AtithiSuite.Application\AtithiSuite.Application.csproj" />
     <ProjectReference Include="..\..\src\AtithiSuite.Core\AtithiSuite.Core.csproj" />
+    <ProjectReference Include="..\..\src\AtithiSuite.Infrastructure\AtithiSuite.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>
