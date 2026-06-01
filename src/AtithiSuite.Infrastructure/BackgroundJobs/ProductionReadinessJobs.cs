@@ -1183,6 +1183,7 @@ public static class ProductionReadinessJobRegistration
         services.AddScoped<IProductionReadinessBackgroundJob, MaintenanceOverdueRequestJob>();
         services.AddScoped<IProductionReadinessBackgroundJob, ReportAggregationJob>();
         services.AddScoped<IProductionReadinessBackgroundJob, DatabaseCleanupJob>();
+        services.AddScoped<IProductionReadinessBackgroundJob, OtaAriSyncWorker>();
         return services;
     }
 }

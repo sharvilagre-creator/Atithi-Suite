@@ -105,6 +105,12 @@ try
     builder.Services.AddScoped<IFileAssetService, FileAssetService>();
     builder.Services.AddScoped<IPaymentGatewayApplicationService, PaymentGatewayApplicationService>();
     builder.Services.AddScoped<IPaymentWebhookSignatureValidator, PaymentWebhookSignatureValidator>();
+    builder.Services.AddScoped<IOtaConnectionService, OtaConnectionService>();
+    builder.Services.AddScoped<IOtaAriSyncService, OtaAriSyncService>();
+    builder.Services.AddScoped<IOtaReservationImportService, OtaReservationImportService>();
+    builder.Services.AddScoped<IOtaNeedsReviewService, OtaNeedsReviewService>();
+    builder.Services.AddScoped<IOtaErrorCenterService, OtaErrorCenterService>();
+    builder.Services.AddScoped<IOtaReconciliationService, OtaReconciliationService>();
 
     builder.Services.AddLocalization(options => options.ResourcesPath = "Resources");
     builder.Services.Configure<RequestLocalizationOptions>(options =>

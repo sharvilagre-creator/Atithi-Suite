@@ -27,19 +27,22 @@ public class BookingService : IBookingService
     private readonly IRoomRepository _roomRepo;
     private readonly IAvailabilitySearchService _availabilitySearchService;
     private readonly IBookingQuoteService _bookingQuoteService;
+    private readonly IOtaAriSyncService? _otaAriSyncService;
 
     public BookingService(
         IBookingRepository bookingRepo,
         IHotelRepository hotelRepo,
         IRoomRepository roomRepo,
         IAvailabilitySearchService availabilitySearchService,
-        IBookingQuoteService bookingQuoteService)
+        IBookingQuoteService bookingQuoteService,
+        IOtaAriSyncService? otaAriSyncService = null)
     {
         _bookingRepo = bookingRepo;
         _hotelRepo   = hotelRepo;
         _roomRepo    = roomRepo;
         _availabilitySearchService = availabilitySearchService;
         _bookingQuoteService = bookingQuoteService;
+        _otaAriSyncService = otaAriSyncService;
     }
 
     public async Task<BookingDto?> CreateAsync(CreateBookingRequest req, Guid customerId)
@@ -128,6 +131,7 @@ public class BookingService : IBookingService
         if (bookingId == Guid.Empty) return null;
 
         var result = await _bookingRepo.GetByIdAsync(booking.BookingId);
+        await QueueOtaSyncQuietlyAsync(req.HotelId, "Booking", booking.BookingId, customerId);
         return result is null ? null : MapToDto(result);
     }
 
@@ -140,6 +144,11 @@ public class BookingService : IBookingService
 
         // Payment record is created by PaymentsController
         var updated = await _bookingRepo.GetByIdAsync(bookingId);
+        if (updated is not null)
+        {
+            await QueueOtaSyncQuietlyAsync(updated.HotelId, "BookingConfirmation", bookingId, requesterId: updated.UserId);
+        }
+
         return updated is null ? null : MapToDto(updated);
     }
 
@@ -154,6 +163,7 @@ public class BookingService : IBookingService
         if (booking.BookingStatus is "PendingPayment" or "Hold")
         {
             await _bookingRepo.UpdateStatusAndReleaseInventoryAsync(bookingId, "Cancelled");
+            await QueueOtaSyncQuietlyAsync(booking.HotelId, "BookingCancellation", bookingId, requesterId);
             return (true, null);
         }
 
@@ -162,7 +172,25 @@ public class BookingService : IBookingService
             return (false, "Cancellation is not allowed within 24 hours of check-in.");
 
         await _bookingRepo.UpdateStatusAndReleaseInventoryAsync(bookingId, "Cancelled");
+        await QueueOtaSyncQuietlyAsync(booking.HotelId, "BookingCancellation", bookingId, requesterId);
         return (true, null);
+    }
+
+    private async Task QueueOtaSyncQuietlyAsync(Guid hotelId, string relatedEntityType, Guid relatedEntityId, Guid requesterId)
+    {
+        if (_otaAriSyncService is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _otaAriSyncService.QueuePostCommitAriSyncAsync(hotelId, relatedEntityType, relatedEntityId, requesterId, CancellationToken.None);
+        }
+        catch
+        {
+            // OTA queue hooks must not roll back the core booking transaction path.
+        }
     }
 
     public async Task<int> ExpirePendingAsync(int olderThanMinutes = DefaultPendingHoldMinutes)

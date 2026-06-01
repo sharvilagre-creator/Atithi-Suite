@@ -278,6 +278,14 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'distribution',
+        canActivate: [permissionGuard(['ota.connection.view', 'ota.mapping.view', 'ota.sync.view', 'ota.import.view', 'ota.error.view'])],
+        loadChildren: () =>
+          import('./features/distribution/distribution.routes').then(
+            m => m.DISTRIBUTION_ROUTES
+          ),
+      },
+      {
         path: 'property/billing-promotions',
         canActivate: [permissionGuard('admin.manage')],
         loadChildren: () =>
@@ -522,6 +530,14 @@ export const routes: Routes = [
         loadChildren: () =>
           import('./features/theme-master/theme-master.routes').then(
             m => m.THEME_MASTER_ROUTES
+          ),
+      },
+      {
+        path: 'distribution',
+        canActivate: [permissionGuard(['ota.connection.view', 'ota.mapping.view', 'ota.sync.view', 'ota.import.view', 'ota.error.view'])],
+        loadChildren: () =>
+          import('./features/distribution/distribution.routes').then(
+            m => m.DISTRIBUTION_ROUTES
           ),
       },
       {
