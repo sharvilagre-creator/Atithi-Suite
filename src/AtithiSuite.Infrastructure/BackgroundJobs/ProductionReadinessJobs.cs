@@ -1184,6 +1184,10 @@ public static class ProductionReadinessJobRegistration
         services.AddScoped<IProductionReadinessBackgroundJob, ReportAggregationJob>();
         services.AddScoped<IProductionReadinessBackgroundJob, DatabaseCleanupJob>();
         services.AddScoped<IProductionReadinessBackgroundJob, OtaAriSyncWorker>();
+        services.AddScoped<IProductionReadinessBackgroundJob, OtaAriRetryJob>();
+        services.AddScoped<IProductionReadinessBackgroundJob, OtaAriReconciliationJob>();
+        services.AddScoped<IProductionReadinessBackgroundJob, AgodaBookingPollJob>();
+        services.AddScoped<IProductionReadinessBackgroundJob, AgodaTokenRefreshJob>();
         return services;
     }
 }

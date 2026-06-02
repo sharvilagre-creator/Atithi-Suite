@@ -195,6 +195,8 @@ public sealed class BookingLifecycleService : IBookingLifecycleService
             Reason = reason
         }, cancellationToken: cancellationToken);
 
+        await QueueOtaSyncQuietlyAsync(booking.HotelId, "BookingNoShow", bookingId, actorId, cancellationToken);
+
         return new MarkNoShowResponse
         {
             BookingId = result.BookingId,

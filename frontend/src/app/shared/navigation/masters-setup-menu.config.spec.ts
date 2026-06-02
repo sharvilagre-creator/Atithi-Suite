@@ -113,7 +113,7 @@ const EXPECTED_COMMUNICATION_ITEM_IDS = [
   'notification-rules',
 ];
 
-const EXPECTED_OPERATION_MENU_LABELS = ['Dashboard', 'Front Office', 'Billing & Payments', 'Housekeeping & Maintenance', 'Reports'];
+const EXPECTED_OPERATION_MENU_LABELS = ['Dashboard', 'Front Office', 'Billing & Payments', 'Housekeeping & Maintenance', 'Distribution', 'Reports'];
 
 const EXPECTED_OPERATION_ITEM_LABELS = [
   'Analytical Dashboard',
@@ -154,6 +154,15 @@ const EXPECTED_OPERATION_ITEM_LABELS = [
   'Maintenance Requests',
   'Out of Service',
   'Room Status History',
+  'OTA Dashboard',
+  'OTA Connections',
+  'OTA Mappings',
+  'ARI Sync',
+  'ARI Monitor',
+  'ARI Matrix',
+  'OTA Imports',
+  'OTA Modifications',
+  'Error Center',
   'Booking Report',
   'Arrival Report',
   'Departure Report',

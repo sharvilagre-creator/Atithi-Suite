@@ -96,7 +96,12 @@ describe('DeparturesPageComponent', () => {
     expect(checkoutApi.departures).toHaveBeenCalledWith('hotel-1', expect.objectContaining({
       departureDate: component.departureDate,
       bookingStatus: 'CheckedIn',
-      pageSize: 100,
+      paymentStatus: '',
+      folioStatus: '',
+      balanceStatus: '',
+      search: '',
+      pageNumber: 1,
+      pageSize: 20,
     }));
   });
 

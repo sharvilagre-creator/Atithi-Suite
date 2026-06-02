@@ -465,6 +465,7 @@ describe('AdminLayoutComponent', () => {
       'System Administration',
       'Masters / Setup',
       'Dashboard',
+      'Distribution',
       'Front Office',
       'Billing & Payments',
       'Housekeeping & Maintenance',

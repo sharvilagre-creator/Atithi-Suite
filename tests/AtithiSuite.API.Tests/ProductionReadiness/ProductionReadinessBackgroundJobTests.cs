@@ -251,7 +251,7 @@ public sealed class ProductionReadinessBackgroundJobTests
     {
         var appsettings = File.ReadAllText(ProductionReadinessTestPaths.Source("src", "AtithiSuite.API", "appsettings.json"));
 
-        foreach (var jobName in new[] { "BookingHoldExpiryJob", "RoomBlockExpiryJob", "CheckInReminderJob", "CheckoutReminderJob", "PaymentReminderJob", "DailyManagerSummaryJob", "ReportAggregationJob", "DatabaseCleanupJob" })
+        foreach (var jobName in new[] { "BookingHoldExpiryJob", "RoomBlockExpiryJob", "CheckInReminderJob", "CheckoutReminderJob", "PaymentReminderJob", "DailyManagerSummaryJob", "ReportAggregationJob", "DatabaseCleanupJob", "AgodaBookingPollJob", "AgodaTokenRefreshJob" })
         {
             Assert.Contains($"\"{jobName}\"", appsettings);
         }
@@ -259,6 +259,8 @@ public sealed class ProductionReadinessBackgroundJobTests
         Assert.Contains("\"BookingHoldExpiryJob\": { \"Enabled\": true, \"IntervalMinutes\": 5", appsettings, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("\"ReportAggregationJob\": { \"Enabled\": true, \"Cron\"", appsettings, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("\"DatabaseCleanupJob\": { \"Enabled\": true, \"Cron\"", appsettings, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"AgodaBookingPollJob\": { \"Enabled\": true, \"IntervalMinutes\": 5", appsettings, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"AgodaTokenRefreshJob\": { \"Enabled\": true, \"IntervalMinutes\": 15", appsettings, StringComparison.OrdinalIgnoreCase);
     }
 
     private sealed class CapturingBackgroundJobRepository : IBackgroundJobRepository
