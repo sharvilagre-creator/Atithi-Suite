@@ -62,6 +62,34 @@ public sealed class NotificationRenderingService : INotificationRenderingService
 
 public sealed record NotificationRenderedMessage(string? Subject, string Body, string LanguageCode);
 
+public static class NotificationRenderingData
+{
+    public static Dictionary<string, string?> ForOtaModification(
+        string externalReservationId,
+        string? bookingNumber,
+        string reviewStatus,
+        string riskLevel,
+        string? guestName,
+        DateOnly? checkInDate,
+        DateOnly? checkoutDate,
+        decimal? financialImpactAmount,
+        string? reviewLink)
+    {
+        return new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["ExternalReservationId"] = externalReservationId,
+            ["BookingNumber"] = bookingNumber,
+            ["ReviewStatus"] = reviewStatus,
+            ["RiskLevel"] = riskLevel,
+            ["GuestName"] = guestName,
+            ["CheckInDate"] = checkInDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            ["CheckoutDate"] = checkoutDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            ["FinancialImpactAmount"] = financialImpactAmount?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture),
+            ["ReviewLink"] = reviewLink
+        };
+    }
+}
+
 public sealed class NotificationRenderingException : Exception
 {
     public NotificationRenderingException(string message) : base(message)

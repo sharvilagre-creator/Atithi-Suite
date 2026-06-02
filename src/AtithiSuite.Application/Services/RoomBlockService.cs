@@ -27,12 +27,18 @@ public sealed class RoomBlockService : IRoomBlockService
     private readonly IRoomBlockRepository _repository;
     private readonly ILogger<RoomBlockService> _logger;
     private readonly IAuditLogService? _auditLogService;
+    private readonly IOtaAriSyncService? _otaAriSyncService;
 
-    public RoomBlockService(IRoomBlockRepository repository, ILogger<RoomBlockService> logger, IAuditLogService? auditLogService = null)
+    public RoomBlockService(
+        IRoomBlockRepository repository,
+        ILogger<RoomBlockService> logger,
+        IAuditLogService? auditLogService = null,
+        IOtaAriSyncService? otaAriSyncService = null)
     {
         _repository = repository;
         _logger = logger;
         _auditLogService = auditLogService;
+        _otaAriSyncService = otaAriSyncService;
     }
 
     public async Task<RoomBlockListResponse> GetBlocksAsync(Guid hotelId, RoomBlockListQuery query, Guid actorId, CancellationToken cancellationToken = default)
@@ -105,6 +111,7 @@ public sealed class RoomBlockService : IRoomBlockService
         var response = CreatedOrNotFound(result, "Room blocked.");
         var block = response.Data ?? throw new HousekeepingNotFoundException("Room block was not found.");
         await AuditLogWriter.WriteAsync(_auditLogService, "RoomMaintenanceBlock", AuditLogWriter.Create, actorId, request.HotelId, block.Id, newValue: block, cancellationToken: cancellationToken);
+        await QueueOtaSyncQuietlyAsync(request.HotelId, "RoomBlockCreate", block.Id, actorId, cancellationToken);
         return response;
     }
 
@@ -147,6 +154,7 @@ public sealed class RoomBlockService : IRoomBlockService
             request.ReleaseRemarks,
             request.Remarks
         }, cancellationToken: cancellationToken);
+        await QueueOtaSyncQuietlyAsync(block.HotelId, message.Contains("released", StringComparison.OrdinalIgnoreCase) ? "RoomBlockRelease" : "RoomBlockCancel", blockId, actorId, cancellationToken);
         return response;
     }
 
@@ -183,4 +191,21 @@ public sealed class RoomBlockService : IRoomBlockService
         RowVersion = HousekeepingService.EncodeRowVersion(block.RowVersion),
         Actions = HousekeepingService.MapActions(block.Actions)
     };
+
+    private async Task QueueOtaSyncQuietlyAsync(Guid hotelId, string relatedEntityType, Guid relatedEntityId, Guid actorId, CancellationToken cancellationToken)
+    {
+        if (_otaAriSyncService is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _otaAriSyncService.QueuePostCommitAriSyncAsync(hotelId, relatedEntityType, relatedEntityId, actorId, cancellationToken);
+        }
+        catch
+        {
+            // Room-block workflows should not fail after commit because an OTA queue hook is unavailable.
+        }
+    }
 }

@@ -142,6 +142,17 @@ public static class DependencyInjection
         services.AddScoped<IOtaProviderAdapter, ExpediaAdapter>();
         services.AddScoped<IOtaProviderAdapter, AgodaAdapter>();
         services.AddScoped<IOtaProviderAdapter, MakeMyTripAdapter>();
+        services.AddScoped<IOtaAriPayloadBuilder, BookingComAriPayloadBuilder>();
+        services.AddScoped<IOtaAriPayloadBuilder, AgodaAriPayloadBuilder>();
+        services.Configure<AgodaOptions>(config.GetSection("Agoda"));
+        services.AddScoped<IAgodaTokenCacheService, AgodaTokenCacheService>();
+        services.AddScoped<IAgodaAuthService, AgodaAuthService>();
+        services.AddScoped<AgodaErrorMapper>();
+        services.AddScoped<AgodaProductMapper>();
+        services.AddScoped<AgodaBookingParser>();
+        services.AddScoped<AgodaCancellationParser>();
+        services.AddScoped<AgodaYcsClient>();
+        services.AddScoped<AgodaOtaDirectClient>();
         services.AddScoped<IOtaProviderFactory, OtaProviderFactory>();
         services.AddScoped<IBackgroundJobExecutionDispatcher, BackgroundJobExecutionDispatcher>();
         services.AddProductionReadinessBackgroundJobs();

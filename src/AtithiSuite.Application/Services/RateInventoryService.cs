@@ -51,12 +51,18 @@ public sealed class RateInventoryService : IRateInventoryService
     private readonly IRateInventoryRepository _repo;
     private readonly IMasterDataTranslationService _translations;
     private readonly IAuditLogService? _auditLogService;
+    private readonly IOtaAriChangePublisher? _otaAriChangePublisher;
 
-    public RateInventoryService(IRateInventoryRepository repo, IMasterDataTranslationService translations, IAuditLogService? auditLogService = null)
+    public RateInventoryService(
+        IRateInventoryRepository repo,
+        IMasterDataTranslationService translations,
+        IAuditLogService? auditLogService = null,
+        IOtaAriChangePublisher? otaAriChangePublisher = null)
     {
         _repo = repo;
         _translations = translations;
         _auditLogService = auditLogService;
+        _otaAriChangePublisher = otaAriChangePublisher;
     }
 
     public async Task<RateInventoryPagedResult<MealPlanDto>> GetMealPlansAsync(RateInventoryListQuery query, CancellationToken cancellationToken = default)
@@ -447,6 +453,7 @@ public sealed class RateInventoryService : IRateInventoryService
             request.ExtraChildRate,
             Count = rows.Count
         }, cancellationToken: cancellationToken);
+        await PublishRateAndRestrictionAsync(request.HotelId, request.RoomTypeId, request.RatePlanId, request.FromDate, request.ToDate, rows.FirstOrDefault()?.Id, cancellationToken);
         return await _repo.RoomRateCalendars
             .Where(x => ids.Contains(x.Id))
             .OrderBy(x => x.RateDate)
@@ -467,6 +474,7 @@ public sealed class RateInventoryService : IRateInventoryService
         row.ModifiedOnUtc = DateTime.UtcNow;
         await _repo.SaveChangesAsync(cancellationToken);
         await AuditLogWriter.WriteAsync(_auditLogService, "RoomRate", AuditLogWriter.Update, hotelId: row.HotelId, entityId: id, oldValue: before, newValue: new { row.Id, row.HotelId, row.RoomTypeId, row.RatePlanId, row.RateDate, row.BaseRate, row.Status }, cancellationToken: cancellationToken);
+        await PublishRateAndRestrictionAsync(row.HotelId, row.RoomTypeId, row.RatePlanId, row.RateDate, row.RateDate, id, cancellationToken);
         return true;
     }
 
@@ -478,6 +486,7 @@ public sealed class RateInventoryService : IRateInventoryService
         _repo.RemoveRoomRateCalendar(row);
         await _repo.SaveChangesAsync(cancellationToken);
         await AuditLogWriter.WriteAsync(_auditLogService, "RoomRate", AuditLogWriter.Delete, hotelId: row.HotelId, entityId: id, oldValue: before, cancellationToken: cancellationToken);
+        await PublishRateAndRestrictionAsync(before.HotelId, before.RoomTypeId, before.RatePlanId, before.RateDate, before.RateDate, id, cancellationToken);
         return true;
     }
 
@@ -537,6 +546,7 @@ public sealed class RateInventoryService : IRateInventoryService
             request.StopSell,
             Count = rows.Count
         }, cancellationToken: cancellationToken);
+        await PublishAvailabilityAsync(request.HotelId, request.RoomTypeId, request.FromDate, request.ToDate, rows.FirstOrDefault()?.Id, cancellationToken);
         return await _repo.RoomInventories
             .Where(x => ids.Contains(x.Id))
             .OrderBy(x => x.InventoryDate)
@@ -562,6 +572,7 @@ public sealed class RateInventoryService : IRateInventoryService
         row.ModifiedOnUtc = DateTime.UtcNow;
         await _repo.SaveChangesAsync(cancellationToken);
         await AuditLogWriter.WriteAsync(_auditLogService, "RoomInventory", AuditLogWriter.Update, hotelId: row.HotelId, entityId: id, oldValue: before, newValue: new { row.Id, row.HotelId, row.RoomTypeId, row.InventoryDate, row.TotalRooms, row.BookedRooms, row.BlockedRooms, row.StopSell, row.Status }, cancellationToken: cancellationToken);
+        await PublishAvailabilityAsync(row.HotelId, row.RoomTypeId, row.InventoryDate, row.InventoryDate, id, cancellationToken);
         return true;
     }
 
@@ -573,6 +584,7 @@ public sealed class RateInventoryService : IRateInventoryService
         _repo.RemoveRoomInventory(row);
         await _repo.SaveChangesAsync(cancellationToken);
         await AuditLogWriter.WriteAsync(_auditLogService, "RoomInventory", AuditLogWriter.Delete, hotelId: row.HotelId, entityId: id, oldValue: before, cancellationToken: cancellationToken);
+        await PublishAvailabilityAsync(before.HotelId, before.RoomTypeId, before.InventoryDate, before.InventoryDate, id, cancellationToken);
         return true;
     }
 
@@ -1047,6 +1059,41 @@ public sealed class RateInventoryService : IRateInventoryService
         for (var date = fromDate; date <= toDate; date = date.AddDays(1))
         {
             yield return date;
+        }
+    }
+
+    private async Task PublishAvailabilityAsync(Guid hotelId, Guid roomTypeId, DateOnly fromDate, DateOnly toDate, Guid? entityId, CancellationToken cancellationToken)
+    {
+        if (_otaAriChangePublisher is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _otaAriChangePublisher.PublishAvailabilityChangedAsync(hotelId, roomTypeId, fromDate, toDate, "RoomInventory", entityId, "High", cancellationToken);
+        }
+        catch
+        {
+            // Rate/inventory commits remain authoritative even if the OTA queue hook is unavailable.
+        }
+    }
+
+    private async Task PublishRateAndRestrictionAsync(Guid hotelId, Guid roomTypeId, Guid ratePlanId, DateOnly fromDate, DateOnly toDate, Guid? entityId, CancellationToken cancellationToken)
+    {
+        if (_otaAriChangePublisher is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _otaAriChangePublisher.PublishRateChangedAsync(hotelId, roomTypeId, ratePlanId, fromDate, toDate, entityId, cancellationToken);
+            await _otaAriChangePublisher.PublishRestrictionChangedAsync(hotelId, roomTypeId, ratePlanId, fromDate, toDate, entityId, cancellationToken);
+        }
+        catch
+        {
+            // Rate/inventory commits remain authoritative even if the OTA queue hook is unavailable.
         }
     }
 
