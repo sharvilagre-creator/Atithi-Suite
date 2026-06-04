@@ -11,6 +11,7 @@ public sealed class BookingPlannerSplitMergeWorkflowTests
     private static readonly Guid Assignment1 = Guid.Parse("22222222-2222-2222-2222-222222222222");
     private static readonly Guid Assignment2 = Guid.Parse("33333333-3333-3333-3333-333333333333");
     private static readonly Guid Room205 = Guid.Parse("44444444-4444-4444-4444-444444444444");
+    private static readonly Guid HotelId = Guid.Parse("66666666-6666-6666-6666-666666666666");
     private static readonly Guid ActorId = Guid.Parse("55555555-5555-5555-5555-555555555555");
     private static readonly byte[] RowVersion = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -53,6 +54,7 @@ public sealed class BookingPlannerSplitMergeWorkflowTests
 
         Assert.False(response.CanSplit);
         Assert.Equal(2, response.Segments.Count);
+        Assert.Equal(HotelId, repository.LastSplitPreviewCommand?.HotelId);
         Assert.Equal(RowVersion, repository.LastSplitPreviewCommand?.BookingRowVersion);
         Assert.Contains("not available", response.Errors.Single());
     }
@@ -83,6 +85,7 @@ public sealed class BookingPlannerSplitMergeWorkflowTests
 
         Assert.True(response.Success);
         Assert.Equal(2, response.Segments.Count);
+        Assert.Equal(HotelId, repository.LastSplitCommand?.HotelId);
         Assert.Equal("Room maintenance required", repository.LastSplitCommand?.Reason);
     }
 
@@ -123,6 +126,7 @@ public sealed class BookingPlannerSplitMergeWorkflowTests
 
         Assert.False(response.CanMerge);
         Assert.Equal("Conflict", response.AvailabilityImpact);
+        Assert.Equal(HotelId, repository.LastMergePreviewCommand?.HotelId);
         Assert.Equal(RowVersion, repository.LastMergePreviewCommand?.BookingRowVersion);
         Assert.Contains("not adjacent", response.Errors.Single());
     }
@@ -143,6 +147,7 @@ public sealed class BookingPlannerSplitMergeWorkflowTests
 
         var response = await service.MergeAsync(BookingId, new BookingPlannerRoomMergeRequest
         {
+            HotelId = HotelId,
             AssignmentIds = [Assignment1, Assignment2],
             TargetRoomId = Room205,
             Reason = "  Same room available  ",
@@ -152,12 +157,14 @@ public sealed class BookingPlannerSplitMergeWorkflowTests
 
         Assert.True(response.Success);
         Assert.Equal("205", response.Segment.RoomNumber);
+        Assert.Equal(HotelId, repository.LastMergeCommand?.HotelId);
         Assert.Equal("Same room available", repository.LastMergeCommand?.Reason);
         Assert.Equal("preview-token", repository.LastMergeCommand?.PreviewToken);
     }
 
     private static BookingPlannerRoomSplitPreviewRequest ValidSplitRequest() => new()
     {
+        HotelId = HotelId,
         CurrentRoomAssignmentId = Assignment1,
         SplitDate = new DateOnly(2026, 5, 12),
         NewRoomId = Room205,
@@ -167,6 +174,7 @@ public sealed class BookingPlannerSplitMergeWorkflowTests
 
     private static BookingPlannerRoomSplitRequest ValidSplitApply(string reason) => new()
     {
+        HotelId = HotelId,
         CurrentRoomAssignmentId = Assignment1,
         SplitDate = new DateOnly(2026, 5, 12),
         NewRoomId = Room205,
@@ -177,6 +185,7 @@ public sealed class BookingPlannerSplitMergeWorkflowTests
 
     private static BookingPlannerRoomMergePreviewRequest ValidMergeRequest() => new()
     {
+        HotelId = HotelId,
         AssignmentIds = [Assignment1, Assignment2],
         TargetRoomId = Room205,
         Reason = "Same room available",

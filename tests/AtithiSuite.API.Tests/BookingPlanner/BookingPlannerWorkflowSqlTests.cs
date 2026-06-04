@@ -12,6 +12,9 @@ public sealed class BookingPlannerWorkflowSqlTests
 
         Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_MovePreview", sql);
         Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_Move", sql);
+        Assert.Contains("Booking does not belong to the selected hotel.", sql);
+        Assert.Contains("Different room type move requires the room-type change workflow.", sql);
+        Assert.Contains("EXEC dbo.sp_BookingPlanner_Resize", sql);
         Assert.Contains("@BookingRowVersion VARBINARY(8)", sql);
         Assert.Contains("RowVersion <> @BookingRowVersion", sql);
         Assert.Contains("OperationalStatus", sql);
@@ -34,6 +37,8 @@ public sealed class BookingPlannerWorkflowSqlTests
 
         Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_ResizePreview", sql);
         Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_Resize", sql);
+        Assert.Contains("@HotelId UNIQUEIDENTIFIER", sql);
+        Assert.Contains("Booking does not belong to the selected hotel.", sql);
         Assert.Contains("Checked-in shorten stay must use early checkout.", sql);
         Assert.Contains("HotelOperationalSettings", sql);
         Assert.Contains("Stay exceeds hotel maximum booking nights.", sql);
@@ -69,6 +74,8 @@ public sealed class BookingPlannerWorkflowSqlTests
         Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_RoomSplit", sql);
         Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_RoomMergePreview", sql);
         Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_RoomMerge", sql);
+        Assert.Contains("a.HotelId = @HotelId", sql);
+        Assert.Contains("b.HotelId = @HotelId", sql);
         Assert.Contains("Different room type split requires manager-approved price preview.", sql);
         Assert.Contains("RoomMoveHistories", sql);
         Assert.Contains("Selected room segments are not adjacent.", sql);

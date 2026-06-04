@@ -258,7 +258,7 @@ public sealed class BookingPlannerServiceTests
                 BookingRowVersion = RowVersion
             });
 
-        public Task<BookingPlannerQuickViewRecord?> GetQuickViewAsync(Guid bookingId, Guid actorId, CancellationToken cancellationToken = default) =>
+        public Task<BookingPlannerQuickViewRecord?> GetQuickViewAsync(Guid bookingId, Guid hotelId, Guid actorId, CancellationToken cancellationToken = default) =>
             Task.FromResult<BookingPlannerQuickViewRecord?>(new BookingPlannerQuickViewRecord
             {
                 BookingId = bookingId,

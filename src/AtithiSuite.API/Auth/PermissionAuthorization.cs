@@ -19,31 +19,96 @@ public sealed class PermissionRequirement : IAuthorizationRequirement
 
 public sealed class PermissionAuthorizationHandler : AuthorizationHandler<PermissionRequirement>
 {
-    protected override Task HandleRequirementAsync(AuthorizationHandlerContext context, PermissionRequirement requirement)
+    private readonly IIdentityAccessRepository? _repository;
+
+    public PermissionAuthorizationHandler(IIdentityAccessRepository? repository = null)
     {
-        if (context.User.Claims.Any(c => c.Type == "permission" && string.Equals(c.Value, requirement.PermissionCode, StringComparison.OrdinalIgnoreCase)) ||
-            OtaPermissionRules.RoleAllows(context.User, requirement.PermissionCode))
+        _repository = repository;
+    }
+
+    protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, PermissionRequirement requirement)
+    {
+        if (OtaPermissionRules.RoleAllows(context.User, requirement.PermissionCode))
+        {
+            context.Succeed(requirement);
+            return;
+        }
+
+        if (_repository is not null && TryGetUserId(context.User, out var userId))
+        {
+            if (await _repository.HasPermissionAsync(userId, requirement.PermissionCode))
+            {
+                context.Succeed(requirement);
+            }
+
+            return;
+        }
+
+        if (HasPermissionClaim(context.User, requirement.PermissionCode))
         {
             context.Succeed(requirement);
         }
-
-        return Task.CompletedTask;
     }
+
+    private static bool TryGetUserId(ClaimsPrincipal user, out Guid userId)
+    {
+        var raw = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub");
+        return Guid.TryParse(raw, out userId);
+    }
+
+    private static bool HasPermissionClaim(ClaimsPrincipal user, string permissionCode) =>
+        user.Claims.Any(claim => claim.Type == "permission" && string.Equals(claim.Value, permissionCode, StringComparison.OrdinalIgnoreCase));
 }
 
 public static class OtaPermissionRules
 {
     private static readonly string[] ViewRoles = ["Admin", "Owner", "Manager", "Staff", "Front Desk", "Reservation Staff"];
     private static readonly string[] ManageRoles = ["Admin", "Owner", "Manager"];
+    private static readonly string[] HousekeepingRoles = ["Admin", "Owner", "Hotel Admin", "Manager", "Staff", "Housekeeping Staff", "Housekeeping Supervisor"];
+    private static readonly string[] HousekeepingExecutionRoles = ["Admin", "Hotel Admin", "Manager", "Staff", "Housekeeping Staff", "Housekeeping Supervisor"];
+    private static readonly string[] HousekeepingSupervisorRoles = ["Admin", "Hotel Admin", "Manager", "Housekeeping Supervisor"];
+    private static readonly string[] MaintenanceRoles = ["Admin", "Owner", "Hotel Admin", "Manager", "Staff", "Maintenance Staff", "Maintenance Supervisor", "Housekeeping Staff", "Housekeeping Supervisor"];
+    private static readonly string[] MaintenanceExecutionRoles = ["Admin", "Hotel Admin", "Manager", "Staff", "Maintenance Staff", "Maintenance Supervisor"];
+    private static readonly string[] MaintenanceSupervisorRoles = ["Admin", "Hotel Admin", "Manager", "Maintenance Supervisor"];
+    private static readonly string[] RoomBlockRoles = ["Admin", "Hotel Admin", "Manager", "Housekeeping Supervisor", "Maintenance Supervisor"];
+    private static readonly string[] RoomStatusHistoryRoles = ["Admin", "Owner", "Hotel Admin", "Manager", "Housekeeping Supervisor", "Maintenance Supervisor"];
+    private static readonly string[] FinanceViewRoles = ["Admin", "Owner", "Manager", "Accounts", "Accountant"];
+    private static readonly string[] FinanceManageRoles = ["Admin", "Owner", "Manager", "Accounts", "Accountant"];
+    private static readonly string[] FinanceCashierRoles = ["Admin", "Owner", "Manager", "Staff", "Front Desk", "Accounts", "Accountant"];
 
     public static bool RoleAllows(ClaimsPrincipal user, string permissionCode)
     {
+        if (permissionCode.StartsWith("housekeeping.", StringComparison.OrdinalIgnoreCase))
+        {
+            return HousekeepingRoleAllows(user, permissionCode);
+        }
+
+        if (permissionCode.StartsWith("maintenance.", StringComparison.OrdinalIgnoreCase))
+        {
+            return MaintenanceRoleAllows(user, permissionCode);
+        }
+
+        if (permissionCode.StartsWith("room.block.", StringComparison.OrdinalIgnoreCase))
+        {
+            return RoomBlockRoleAllows(user, permissionCode);
+        }
+
+        if (permissionCode.StartsWith("room.status.", StringComparison.OrdinalIgnoreCase))
+        {
+            return RoomStatusRoleAllows(user, permissionCode);
+        }
+
+        if (permissionCode.StartsWith("finance.", StringComparison.OrdinalIgnoreCase))
+        {
+            return FinanceRoleAllows(user, permissionCode);
+        }
+
         if (!permissionCode.StartsWith("ota.", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
 
-        if (permissionCode.Equals(ProductionPermissions.OtaRawPayloadView, StringComparison.OrdinalIgnoreCase))
+        if (IsRawPayloadPermission(permissionCode))
         {
             return user.IsInRole("Admin") || HasPermission(user, ProductionPermissions.AdminManage);
         }
@@ -56,8 +121,81 @@ public static class OtaPermissionRules
         return ViewRoles.Any(user.IsInRole);
     }
 
+    private static bool HousekeepingRoleAllows(ClaimsPrincipal user, string permissionCode)
+    {
+        if (permissionCode.Equals("housekeeping.task.view", StringComparison.OrdinalIgnoreCase))
+        {
+            return HousekeepingRoles.Any(user.IsInRole);
+        }
+
+        if (permissionCode is "housekeeping.task.start" or "housekeeping.task.complete")
+        {
+            return HousekeepingExecutionRoles.Any(user.IsInRole);
+        }
+
+        return HousekeepingSupervisorRoles.Any(user.IsInRole);
+    }
+
+    private static bool MaintenanceRoleAllows(ClaimsPrincipal user, string permissionCode)
+    {
+        if (permissionCode is "maintenance.request.view" or "maintenance.request.create")
+        {
+            return MaintenanceRoles.Any(user.IsInRole);
+        }
+
+        if (permissionCode is "maintenance.request.start" or "maintenance.request.complete")
+        {
+            return MaintenanceExecutionRoles.Any(user.IsInRole);
+        }
+
+        return MaintenanceSupervisorRoles.Any(user.IsInRole);
+    }
+
+    private static bool RoomBlockRoleAllows(ClaimsPrincipal user, string permissionCode)
+    {
+        if (permissionCode.Equals("room.block.view", StringComparison.OrdinalIgnoreCase))
+        {
+            return HousekeepingRoles.Any(user.IsInRole) || MaintenanceRoles.Any(user.IsInRole);
+        }
+
+        return RoomBlockRoles.Any(user.IsInRole);
+    }
+
+    private static bool RoomStatusRoleAllows(ClaimsPrincipal user, string permissionCode)
+    {
+        if (permissionCode.Equals("room.status.history.view", StringComparison.OrdinalIgnoreCase))
+        {
+            return RoomStatusHistoryRoles.Any(user.IsInRole);
+        }
+
+        return RoomBlockRoles.Any(user.IsInRole);
+    }
+
+    private static bool FinanceRoleAllows(ClaimsPrincipal user, string permissionCode)
+    {
+        if (permissionCode is ProductionPermissions.FinanceCashierOpen or ProductionPermissions.FinanceCashierClose)
+        {
+            return FinanceCashierRoles.Any(user.IsInRole);
+        }
+
+        if (permissionCode.StartsWith("finance.report.", StringComparison.OrdinalIgnoreCase) ||
+            permissionCode.EndsWith(".view", StringComparison.OrdinalIgnoreCase))
+        {
+            return FinanceViewRoles.Any(user.IsInRole);
+        }
+
+        return FinanceManageRoles.Any(user.IsInRole) || HasPermission(user, ProductionPermissions.AdminManage);
+    }
+
     private static bool HasPermission(ClaimsPrincipal user, string permissionCode) =>
         user.Claims.Any(claim => claim.Type == "permission" && string.Equals(claim.Value, permissionCode, StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsRawPayloadPermission(string permissionCode) =>
+        permissionCode.Equals(ProductionPermissions.OtaRawPayloadView, StringComparison.OrdinalIgnoreCase) ||
+        permissionCode.Equals(ProductionPermissions.OtaAriRawPayloadView, StringComparison.OrdinalIgnoreCase) ||
+        permissionCode.Equals(ProductionPermissions.OtaModificationRawPayloadView, StringComparison.OrdinalIgnoreCase) ||
+        permissionCode.Equals(ProductionPermissions.ExpediaRawPayloadView, StringComparison.OrdinalIgnoreCase) ||
+        permissionCode.Equals(ProductionPermissions.GoMmtRawPayloadView, StringComparison.OrdinalIgnoreCase);
 }
 
 public sealed class PermissionPolicyProvider : DefaultAuthorizationPolicyProvider

@@ -87,6 +87,22 @@ public sealed class MaintenanceRepository : IMaintenanceRepository
         };
     }
 
+    public async Task<MaintenanceRequestAccessRecord?> GetRequestAccessAsync(Guid requestId, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        return await connection.QuerySingleOrDefaultAsync<MaintenanceRequestAccessRecord>(new CommandDefinition(
+            """
+            SELECT
+                r.Id AS RequestId,
+                r.HotelId,
+                r.AssignedTo
+            FROM dbo.MaintenanceRequests r
+            WHERE r.Id = @RequestId;
+            """,
+            new { RequestId = requestId },
+            cancellationToken: cancellationToken));
+    }
+
     public async Task<MaintenanceRequestResult?> CreateRequestAsync(CreateMaintenanceRequestCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();

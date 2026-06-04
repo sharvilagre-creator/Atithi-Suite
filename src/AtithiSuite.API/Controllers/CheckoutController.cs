@@ -11,7 +11,7 @@ namespace AtithiSuite.API.Controllers;
 
 [ApiController]
 [Route("api/v1")]
-[Authorize(Roles = "Admin,Manager,Staff,Accounts")]
+[Authorize]
 public sealed class CheckoutController : ControllerBase
 {
     private readonly ICheckoutService _checkoutService;

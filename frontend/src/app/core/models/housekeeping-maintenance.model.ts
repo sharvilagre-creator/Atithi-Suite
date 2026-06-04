@@ -82,6 +82,7 @@ export interface HousekeepingTaskListQuery {
   taskStatus?: string | null;
   priority?: string | null;
   assignedTo?: string | null;
+  roomId?: string | null;
   floorId?: number | null;
   roomTypeId?: string | null;
   search?: string | null;

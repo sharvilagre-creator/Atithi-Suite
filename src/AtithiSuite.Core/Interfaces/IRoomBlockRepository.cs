@@ -3,10 +3,17 @@ namespace AtithiSuite.Core.Interfaces;
 public interface IRoomBlockRepository
 {
     Task<RoomBlockListResult> GetBlocksAsync(RoomBlockListCommand command, CancellationToken cancellationToken = default);
+    Task<RoomBlockAccessRecord?> GetBlockAccessAsync(Guid blockId, CancellationToken cancellationToken = default);
     Task<RoomMaintenanceBlockResult?> CreateBlockAsync(CreateRoomBlockCommand command, CancellationToken cancellationToken = default);
     Task<RoomMaintenanceBlockResult?> ReleaseBlockAsync(RoomBlockActionCommand command, CancellationToken cancellationToken = default);
     Task<RoomMaintenanceBlockResult?> CancelBlockAsync(RoomBlockActionCommand command, CancellationToken cancellationToken = default);
     Task<int> ExpireDueBlocksAsync(DateOnly businessDate, Guid actorUserId, CancellationToken cancellationToken = default);
+}
+
+public sealed class RoomBlockAccessRecord
+{
+    public Guid BlockId { get; set; }
+    public Guid HotelId { get; set; }
 }
 
 public sealed class RoomBlockListCommand

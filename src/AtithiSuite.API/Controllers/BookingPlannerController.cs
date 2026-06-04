@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace AtithiSuite.API.Controllers;
 
 [ApiController]
-[Authorize(Roles = "Admin,Manager,Staff")]
+[Authorize]
 public sealed class BookingPlannerController : ControllerBase
 {
     private readonly IBookingPlannerService _service;
@@ -179,7 +179,7 @@ public sealed class BookingPlannerController : ControllerBase
     {
         try
         {
-            var response = await _service.GetQuickViewAsync(bookingId, CurrentUserId(), cancellationToken);
+            var response = await _service.GetQuickViewAsync(bookingId, hotelId, CurrentUserId(), cancellationToken);
             return response is null ? NotFound() : Ok(response);
         }
         catch (BookingPlannerValidationException ex)

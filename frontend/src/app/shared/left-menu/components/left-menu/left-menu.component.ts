@@ -79,7 +79,8 @@ export class LeftMenuComponent {
     const viewport = this.viewport();
     return viewport === 'mobile' || viewport === 'tablet';
   });
-  readonly isCollapsedRail = computed(() => !this.expanded() && !this.isDrawerMode());
+  readonly isVisuallyExpanded = computed(() => this.expanded() || this.hoverExpandedByPointer());
+  readonly isCollapsedRail = computed(() => !this.isVisuallyExpanded() && !this.isDrawerMode());
   readonly sourceItems = computed(() => this.items() ?? this.configuredItems());
   readonly visibleItems = computed(() =>
     filterMenuItems(this.sourceItems(), {
@@ -169,12 +170,12 @@ export class LeftMenuComponent {
     this.clearHoverOpenTimer();
     this.hoverOpenTimer = window.setTimeout(() => {
       this.hoverExpandedByPointer.set(true);
-      this.setExpanded(true);
     }, 200);
   }
 
   onMenuPointerLeave(): void {
     this.clearHoverOpenTimer();
+    this.hoverExpandedByPointer.set(false);
   }
 
   closeMenu(): void {
@@ -301,7 +302,7 @@ export class LeftMenuComponent {
       return;
     }
 
-    if (this.open() || this.expanded()) {
+    if (this.open() || this.expanded() || this.hoverExpandedByPointer()) {
       this.closeMenu();
     }
   }

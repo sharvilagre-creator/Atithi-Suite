@@ -116,6 +116,7 @@ public sealed class HousekeepingTaskListQuery
     public string? TaskStatus { get; set; }
     public string? Priority { get; set; }
     public Guid? AssignedTo { get; set; }
+    public Guid? RoomId { get; set; }
     public int? FloorId { get; set; }
     public Guid? RoomTypeId { get; set; }
     public string? Search { get; set; }

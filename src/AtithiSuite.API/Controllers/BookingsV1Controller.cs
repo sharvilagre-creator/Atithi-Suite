@@ -10,7 +10,7 @@ namespace AtithiSuite.API.Controllers;
 
 [ApiController]
 [Route("api/v1/bookings")]
-[Authorize(Roles = "Admin,Manager,Staff")]
+[Authorize]
 public sealed class BookingsV1Controller : ControllerBase
 {
     private readonly INewReservationService _service;

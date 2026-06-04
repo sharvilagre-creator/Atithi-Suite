@@ -18,7 +18,7 @@ public class RoomsController : ControllerBase
     private Guid CurrentUserId =>
         Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
-    [Authorize(Roles = "Owner")]
+    [Authorize]
     [RequirePermission(ProductionPermissions.AdminManage)]
     [HttpPost("types")]
     public async Task<IActionResult> CreateRoomType([FromBody] CreateRoomTypeRequest request)
@@ -27,7 +27,7 @@ public class RoomsController : ControllerBase
         return CreatedAtAction(null, new { id }, new { id });
     }
 
-    [Authorize(Roles = "Owner")]
+    [Authorize]
     [RequirePermission(ProductionPermissions.AdminManage)]
     [HttpPost]
     public async Task<IActionResult> CreateRoom([FromBody] CreateRoomRequest request)
@@ -36,7 +36,7 @@ public class RoomsController : ControllerBase
         return CreatedAtAction(null, new { id }, new { id });
     }
 
-    [Authorize(Roles = "Owner")]
+    [Authorize]
     [RequirePermission(ProductionPermissions.AdminManage)]
     [HttpPut("{roomId:guid}/availability")]
     public async Task<IActionResult> BlockDates(Guid roomId, [FromBody] BlockDatesRequest request)

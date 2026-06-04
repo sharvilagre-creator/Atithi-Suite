@@ -364,12 +364,12 @@ public sealed class DemandCalendarRepository : IDemandCalendarRepository
         return affected > 0;
     }
 
-    public async Task<bool> DeleteHotelHolidayCalendarMappingAsync(Guid mappingId, CancellationToken cancellationToken = default)
+    public async Task<bool> DeleteHotelHolidayCalendarMappingAsync(Guid hotelId, Guid mappingId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
         var affected = await connection.ExecuteAsync(new CommandDefinition(
-            "UPDATE dbo.HotelHolidayCalendarMappings SET Status = N'Inactive' WHERE Id = @MappingId;",
-            new { MappingId = mappingId },
+            "UPDATE dbo.HotelHolidayCalendarMappings SET Status = N'Inactive' WHERE Id = @MappingId AND HotelId = @HotelId;",
+            new { HotelId = hotelId, MappingId = mappingId },
             cancellationToken: cancellationToken));
         return affected > 0;
     }
@@ -577,12 +577,12 @@ public sealed class DemandCalendarRepository : IDemandCalendarRepository
         return affected > 0;
     }
 
-    public async Task<bool> DeleteSeasonAsync(Guid seasonId, CancellationToken cancellationToken = default)
+    public async Task<bool> DeleteSeasonAsync(Guid hotelId, Guid seasonId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
         var affected = await connection.ExecuteAsync(new CommandDefinition(
-            "UPDATE dbo.Seasons SET Status = N'Inactive', ModifiedOnUtc = SYSUTCDATETIME() WHERE SeasonId = @SeasonId;",
-            new { SeasonId = seasonId },
+            "UPDATE dbo.Seasons SET Status = N'Inactive', ModifiedOnUtc = SYSUTCDATETIME() WHERE SeasonId = @SeasonId AND HotelId = @HotelId;",
+            new { HotelId = hotelId, SeasonId = seasonId },
             cancellationToken: cancellationToken));
         return affected > 0;
     }
@@ -678,12 +678,19 @@ public sealed class DemandCalendarRepository : IDemandCalendarRepository
         return affected > 0;
     }
 
-    public async Task<bool> DeleteSeasonDateRangeAsync(Guid seasonDateRangeId, CancellationToken cancellationToken = default)
+    public async Task<bool> DeleteSeasonDateRangeAsync(Guid hotelId, Guid seasonDateRangeId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
         var affected = await connection.ExecuteAsync(new CommandDefinition(
-            "UPDATE dbo.SeasonDateRanges SET Status = N'Inactive' WHERE SeasonDateRangeId = @SeasonDateRangeId;",
-            new { SeasonDateRangeId = seasonDateRangeId },
+            """
+            UPDATE ranges
+            SET Status = N'Inactive'
+            FROM dbo.SeasonDateRanges ranges
+            JOIN dbo.Seasons season ON season.SeasonId = ranges.SeasonId
+            WHERE ranges.SeasonDateRangeId = @SeasonDateRangeId
+              AND season.HotelId = @HotelId;
+            """,
+            new { HotelId = hotelId, SeasonDateRangeId = seasonDateRangeId },
             cancellationToken: cancellationToken));
         return affected > 0;
     }
@@ -802,17 +809,17 @@ public sealed class DemandCalendarRepository : IDemandCalendarRepository
         return affected > 0;
     }
 
-    public async Task<bool> DeleteSeasonRateRuleAsync(Guid seasonRateRuleId, CancellationToken cancellationToken = default)
+    public async Task<bool> DeleteSeasonRateRuleAsync(Guid hotelId, Guid seasonRateRuleId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
         var affected = await connection.ExecuteAsync(new CommandDefinition(
-            "UPDATE dbo.SeasonRateRules SET Status = N'Inactive' WHERE SeasonRateRuleId = @SeasonRateRuleId;",
-            new { SeasonRateRuleId = seasonRateRuleId },
+            "UPDATE dbo.SeasonRateRules SET Status = N'Inactive' WHERE SeasonRateRuleId = @SeasonRateRuleId AND HotelId = @HotelId;",
+            new { HotelId = hotelId, SeasonRateRuleId = seasonRateRuleId },
             cancellationToken: cancellationToken));
         return affected > 0;
     }
 
-    public async Task<bool> UpdateSeasonRateRuleApprovalStatusAsync(Guid seasonRateRuleId, string approvalStatus, Guid actorId, CancellationToken cancellationToken = default)
+    public async Task<bool> UpdateSeasonRateRuleApprovalStatusAsync(Guid hotelId, Guid seasonRateRuleId, string approvalStatus, Guid actorId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
         var affected = await connection.ExecuteAsync(new CommandDefinition(
@@ -822,14 +829,15 @@ public sealed class DemandCalendarRepository : IDemandCalendarRepository
                 ApprovedBy = CASE WHEN @ApprovalStatus = N'Approved' THEN @ActorId ELSE ApprovedBy END,
                 ApprovedOnUtc = CASE WHEN @ApprovalStatus = N'Approved' THEN SYSUTCDATETIME() ELSE ApprovedOnUtc END,
                 AppliedOnUtc = CASE WHEN @ApprovalStatus = N'Applied' THEN SYSUTCDATETIME() ELSE AppliedOnUtc END
-            WHERE SeasonRateRuleId = @SeasonRateRuleId;
+            WHERE SeasonRateRuleId = @SeasonRateRuleId
+              AND HotelId = @HotelId;
             """,
-            new { SeasonRateRuleId = seasonRateRuleId, ApprovalStatus = approvalStatus, ActorId = actorId },
+            new { HotelId = hotelId, SeasonRateRuleId = seasonRateRuleId, ApprovalStatus = approvalStatus, ActorId = actorId },
             cancellationToken: cancellationToken));
         return affected > 0;
     }
 
-    public async Task<int> ApplyApprovedSeasonRateRuleAsync(Guid seasonRateRuleId, Guid actorId, CancellationToken cancellationToken = default)
+    public async Task<int> ApplyApprovedSeasonRateRuleAsync(Guid hotelId, Guid seasonRateRuleId, Guid actorId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
         using var transaction = connection.BeginTransaction();
@@ -844,6 +852,7 @@ public sealed class DemandCalendarRepository : IDemandCalendarRepository
                     SELECT *
                     FROM dbo.SeasonRateRules
                     WHERE SeasonRateRuleId = @SeasonRateRuleId
+                      AND HotelId = @HotelId
                       AND ApprovalStatus = N'Approved'
                       AND Status = N'Active'
                 )
@@ -882,11 +891,12 @@ public sealed class DemandCalendarRepository : IDemandCalendarRepository
                 SET ApprovalStatus = N'Applied',
                     AppliedOnUtc = SYSUTCDATETIME()
                 WHERE SeasonRateRuleId = @SeasonRateRuleId
+                  AND HotelId = @HotelId
                   AND ApprovalStatus = N'Approved';
 
                 SELECT @AffectedRows;
                 """,
-                new { SeasonRateRuleId = seasonRateRuleId, ActorId = actorId },
+                new { HotelId = hotelId, SeasonRateRuleId = seasonRateRuleId, ActorId = actorId },
                 transaction,
                 cancellationToken: cancellationToken));
 

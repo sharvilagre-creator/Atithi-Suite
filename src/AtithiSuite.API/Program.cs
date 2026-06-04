@@ -107,11 +107,22 @@ try
     builder.Services.AddScoped<IFileAssetService, FileAssetService>();
     builder.Services.AddScoped<IPaymentGatewayApplicationService, PaymentGatewayApplicationService>();
     builder.Services.AddScoped<IPaymentWebhookSignatureValidator, PaymentWebhookSignatureValidator>();
+    builder.Services.AddScoped<IOtaWebhookSignatureValidator, OtaWebhookSignatureValidator>();
+    builder.Services.AddScoped<IFinanceSetupService, FinanceSetupService>();
+    builder.Services.AddScoped<IAccountingPostingService, AccountingPostingService>();
+    builder.Services.AddScoped<IFinanceJournalService, FinanceJournalService>();
+    builder.Services.AddScoped<IFinanceReceivableService, FinanceReceivableService>();
+    builder.Services.AddScoped<IFinanceCashBankService, FinanceCashBankService>();
+    builder.Services.AddScoped<ICashierShiftService, CashierShiftService>();
+    builder.Services.AddScoped<IBankReconciliationService, BankReconciliationService>();
+    builder.Services.AddScoped<IFinanceReportService, FinanceReportService>();
     builder.Services.AddScoped<IOtaConnectionService, OtaConnectionService>();
     builder.Services.AddScoped<IAgodaIntegrationService, AgodaIntegrationService>();
+    builder.Services.AddScoped<IExpediaIntegrationService, ExpediaIntegrationService>();
     builder.Services.AddScoped<IOtaAriQueueService, OtaAriQueueService>();
     builder.Services.AddScoped<IOtaAriChangePublisher, OtaAriChangePublisher>();
     builder.Services.AddScoped<IOtaAriModelBuilder, OtaAriModelBuilder>();
+    builder.Services.AddScoped<IOtaProviderPolicyService, OtaProviderPolicyService>();
     builder.Services.AddScoped<IOtaAriValidationService, OtaAriValidationService>();
     builder.Services.AddScoped<IOtaAriSyncStateService, OtaAriSyncStateService>();
     builder.Services.AddScoped<IOtaAriSyncService, OtaAriSyncService>();
@@ -122,6 +133,7 @@ try
     builder.Services.AddScoped<IOtaModificationAriImpactService, OtaModificationAriImpactService>();
     builder.Services.AddScoped<IOtaModificationApplyService, OtaModificationApplyService>();
     builder.Services.AddScoped<IOtaModificationReviewService, OtaModificationReviewService>();
+    builder.Services.AddScoped<IOtaBookingImportApplicationService, OtaBookingImportApplicationService>();
     builder.Services.AddScoped<IOtaReservationImportService, OtaReservationImportService>();
     builder.Services.AddScoped<IOtaNeedsReviewService, OtaNeedsReviewService>();
     builder.Services.AddScoped<IOtaErrorCenterService, OtaErrorCenterService>();
@@ -187,85 +199,144 @@ try
 
     builder.Services.AddAuthorization(options =>
     {
-        var frontDeskRoles = new[] { "Admin", "Owner", "Manager", "Staff", "Front Desk", "Reservation Staff" };
-        var housekeepingRoles = new[] { "Admin", "Owner", "Manager", "Staff", "Housekeeping Staff", "Housekeeping Supervisor" };
-        var housekeepingExecutionRoles = new[] { "Admin", "Manager", "Staff", "Housekeeping Staff", "Housekeeping Supervisor" };
-        var housekeepingSupervisorRoles = new[] { "Admin", "Manager", "Housekeeping Supervisor" };
-        var maintenanceRoles = new[] { "Admin", "Owner", "Manager", "Staff", "Maintenance Staff", "Maintenance Supervisor", "Housekeeping Staff", "Housekeeping Supervisor" };
-        var maintenanceExecutionRoles = new[] { "Admin", "Manager", "Staff", "Maintenance Staff", "Maintenance Supervisor" };
-        var maintenanceSupervisorRoles = new[] { "Admin", "Manager", "Maintenance Supervisor" };
-        var operationalStatusRoles = new[] { "Admin", "Manager", "Staff", "Housekeeping Staff", "Housekeeping Supervisor", "Maintenance Staff", "Maintenance Supervisor" };
-
         options.AddPolicy(HotelAccessRequirement.PolicyName, policy => policy.Requirements.Add(new HotelAccessRequirement()));
-        options.AddPolicy("room.move.view", policy => policy.RequireRole("Admin", "Manager", "Staff"));
-        options.AddPolicy("room.move.create", policy => policy.RequireRole("Admin", "Manager", "Staff"));
-        options.AddPolicy("room.move.history.view", policy => policy.RequireRole("Admin", "Manager", "Staff"));
-        options.AddPolicy(CheckoutPermissions.DeparturesView, policy => policy.RequireRole("Admin", "Manager", "Staff"));
-        options.AddPolicy(CheckoutPermissions.View, policy => policy.RequireRole("Admin", "Manager", "Staff"));
-        options.AddPolicy(CheckoutPermissions.Perform, policy => policy.RequireRole("Admin", "Manager", "Staff"));
-        options.AddPolicy(CheckoutPermissions.WithBalance, policy => policy.RequireRole("Admin", "Manager"));
-        options.AddPolicy(InvoicePermissions.Generate, policy => policy.RequireRole("Admin", "Manager", "Staff", "Accounts"));
-        options.AddPolicy(InvoicePermissions.View, policy => policy.RequireRole("Admin", "Manager", "Staff", "Accounts"));
-        options.AddPolicy(InvoicePermissions.Print, policy => policy.RequireRole("Admin", "Manager", "Staff", "Accounts"));
-        options.AddPolicy(InvoicePermissions.Download, policy => policy.RequireRole("Admin", "Manager", "Accounts"));
-        options.AddPolicy(HousekeepingPermissions.DashboardView, policy => policy.RequireRole(housekeepingRoles));
-        options.AddPolicy(HousekeepingPermissions.TaskView, policy => policy.RequireRole(housekeepingRoles));
-        options.AddPolicy(HousekeepingPermissions.TaskCreate, policy => policy.RequireRole(housekeepingRoles));
-        options.AddPolicy(HousekeepingPermissions.TaskAssign, policy => policy.RequireRole(housekeepingSupervisorRoles));
-        options.AddPolicy(HousekeepingPermissions.TaskStart, policy => policy.RequireRole(housekeepingExecutionRoles));
-        options.AddPolicy(HousekeepingPermissions.TaskComplete, policy => policy.RequireRole(housekeepingExecutionRoles));
-        options.AddPolicy(HousekeepingPermissions.TaskInspect, policy => policy.RequireRole(housekeepingSupervisorRoles));
-        options.AddPolicy(HousekeepingPermissions.TaskFailInspection, policy => policy.RequireRole(housekeepingSupervisorRoles));
-        options.AddPolicy(MaintenancePermissions.RequestView, policy => policy.RequireRole(maintenanceRoles));
-        options.AddPolicy(MaintenancePermissions.RequestCreate, policy => policy.RequireRole(maintenanceRoles));
-        options.AddPolicy(MaintenancePermissions.RequestAssign, policy => policy.RequireRole(maintenanceSupervisorRoles));
-        options.AddPolicy(MaintenancePermissions.RequestStart, policy => policy.RequireRole(maintenanceExecutionRoles));
-        options.AddPolicy(MaintenancePermissions.RequestComplete, policy => policy.RequireRole(maintenanceExecutionRoles));
-        options.AddPolicy(MaintenancePermissions.RequestReopen, policy => policy.RequireRole(maintenanceSupervisorRoles));
-        options.AddPolicy(MaintenancePermissions.RequestCancel, policy => policy.RequireRole(maintenanceSupervisorRoles));
-        options.AddPolicy(RoomBlockPermissions.View, policy => policy.RequireRole(operationalStatusRoles));
-        options.AddPolicy(RoomBlockPermissions.Create, policy => policy.RequireRole("Admin", "Manager", "Housekeeping Supervisor", "Maintenance Supervisor"));
-        options.AddPolicy(RoomBlockPermissions.Release, policy => policy.RequireRole("Admin", "Manager", "Housekeeping Supervisor", "Maintenance Supervisor"));
-        options.AddPolicy(RoomStatusPermissions.Override, policy => policy.RequireRole("Admin", "Manager", "Housekeeping Supervisor"));
-        options.AddPolicy(RoomStatusPermissions.HistoryView, policy => policy.RequireRole(operationalStatusRoles));
-        options.AddPolicy(DashboardPermissions.ManagementView, policy => policy.RequireRole("Admin", "Owner", "Manager"));
-        options.AddPolicy(DashboardPermissions.FrontDeskView, policy => policy.RequireRole(frontDeskRoles));
-        options.AddPolicy(DashboardPermissions.RevenueView, policy => policy.RequireRole("Admin", "Owner", "Manager", "Accounts"));
-        options.AddPolicy(DashboardPermissions.HousekeepingView, policy => policy.RequireRole(housekeepingRoles));
-        options.AddPolicy(DashboardPermissions.MaintenanceView, policy => policy.RequireRole(maintenanceRoles));
-        options.AddPolicy(ReportPermissions.DefinitionView, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff", "Accounts"));
-        options.AddPolicy(ReportPermissions.BookingView, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff", "Accounts"));
-        options.AddPolicy(ReportPermissions.OccupancyView, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff"));
-        options.AddPolicy(ReportPermissions.RevenueView, policy => policy.RequireRole("Admin", "Owner", "Manager", "Accounts"));
-        options.AddPolicy(ReportPermissions.PaymentView, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff", "Accounts"));
-        options.AddPolicy(ReportPermissions.InvoiceView, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff", "Accounts"));
-        options.AddPolicy(ReportPermissions.TaxView, policy => policy.RequireRole("Admin", "Owner", "Manager", "Accounts"));
-        options.AddPolicy(ReportPermissions.GuestView, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff"));
-        options.AddPolicy(ReportPermissions.HousekeepingView, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff"));
-        options.AddPolicy(ReportPermissions.MaintenanceView, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff"));
-        options.AddPolicy(ReportPermissions.AuditView, policy => policy.RequireRole("Admin", "Owner", "Manager"));
-        options.AddPolicy(ReportPermissions.Export, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff", "Accounts"));
-        options.AddPolicy(ReportPermissions.ExportExcel, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff", "Accounts"));
-        options.AddPolicy(ReportPermissions.ExportPdf, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff", "Accounts"));
-        options.AddPolicy(ReportPermissions.ExportCsv, policy => policy.RequireRole("Admin", "Owner", "Manager", "Staff", "Accounts"));
-        options.AddPolicy(NotificationPermissions.TemplateView, policy => policy.RequireRole("Admin", "Manager"));
-        options.AddPolicy(NotificationPermissions.TemplateCreate, policy => policy.RequireRole("Admin", "Manager"));
-        options.AddPolicy(NotificationPermissions.TemplateEdit, policy => policy.RequireRole("Admin", "Manager"));
-        options.AddPolicy(NotificationPermissions.TemplateDelete, policy => policy.RequireRole("Admin", "Manager"));
-        options.AddPolicy(NotificationPermissions.TemplateTest, policy => policy.RequireRole("Admin", "Manager"));
-        options.AddPolicy(NotificationPermissions.QueueView, policy => policy.RequireRole("Admin", "Manager", "Staff", "Accounts"));
-        options.AddPolicy(NotificationPermissions.QueueRetry, policy => policy.RequireRole("Admin", "Manager", "Staff", "Accounts"));
-        options.AddPolicy(NotificationPermissions.QueueCancel, policy => policy.RequireRole("Admin", "Manager"));
-        options.AddPolicy(NotificationPermissions.LogView, policy => policy.RequireRole("Admin", "Manager", "Staff", "Accounts"));
-        options.AddPolicy(NotificationPermissions.LogResend, policy => policy.RequireRole("Admin", "Manager", "Staff", "Accounts"));
-        options.AddPolicy(NotificationPermissions.InAppView, policy => policy.RequireRole("Admin", "Manager", "Staff", "Accounts"));
-        options.AddPolicy(NotificationPermissions.InAppSend, policy => policy.RequireRole("Admin", "Manager"));
-        options.AddPolicy(NotificationPermissions.RulesManage, policy => policy.RequireRole("Admin", "Manager"));
-        options.AddPolicy(NotificationPermissions.RemindersManage, policy => policy.RequireRole("Admin", "Manager"));
-        options.AddPolicy(NotificationPermissions.ManualSend, policy => policy.RequireRole("Admin", "Manager", "Staff", "Accounts"));
-        options.AddPolicy(NotificationPermissions.ProviderSettingsManage, policy => policy.RequireRole("Admin", "Manager"));
-        options.AddPolicy("customer.self-service", policy => policy
-            .RequireRole("Customer"));
+
+        void AddPermissionPolicy(string policyName, string permissionCode) =>
+            options.AddPolicy(policyName, policy =>
+            {
+                policy.RequireAuthenticatedUser();
+                policy.Requirements.Add(new PermissionRequirement(permissionCode));
+            });
+
+        void AddExactPermissionPolicy(string permissionCode) => AddPermissionPolicy(permissionCode, permissionCode);
+
+        AddPermissionPolicy("room.move.view", ProductionPermissions.RoomMove);
+        AddPermissionPolicy("room.move.create", ProductionPermissions.RoomMove);
+        AddPermissionPolicy("room.move.history.view", ProductionPermissions.RoomMove);
+        AddPermissionPolicy(CheckoutPermissions.DeparturesView, ProductionPermissions.BookingView);
+        AddPermissionPolicy(CheckoutPermissions.View, CheckoutPermissions.View);
+        AddPermissionPolicy(CheckoutPermissions.Perform, ProductionPermissions.CheckoutPerform);
+        AddPermissionPolicy(CheckoutPermissions.WithBalance, CheckoutPermissions.WithBalance);
+        AddPermissionPolicy(InvoicePermissions.Generate, ProductionPermissions.CheckoutPerform);
+        AddPermissionPolicy(InvoicePermissions.View, InvoicePermissions.View);
+        AddPermissionPolicy(InvoicePermissions.Print, InvoicePermissions.Print);
+        AddPermissionPolicy(InvoicePermissions.Download, InvoicePermissions.View);
+        AddPermissionPolicy(HousekeepingPermissions.DashboardView, HousekeepingPermissions.TaskView);
+        AddExactPermissionPolicy(HousekeepingPermissions.TaskView);
+        AddExactPermissionPolicy(HousekeepingPermissions.TaskCreate);
+        AddExactPermissionPolicy(HousekeepingPermissions.TaskAssign);
+        AddExactPermissionPolicy(HousekeepingPermissions.TaskStart);
+        AddExactPermissionPolicy(HousekeepingPermissions.TaskComplete);
+        AddExactPermissionPolicy(HousekeepingPermissions.TaskInspect);
+        AddExactPermissionPolicy(HousekeepingPermissions.TaskFailInspection);
+        AddExactPermissionPolicy(MaintenancePermissions.RequestView);
+        AddExactPermissionPolicy(MaintenancePermissions.RequestCreate);
+        AddExactPermissionPolicy(MaintenancePermissions.RequestAssign);
+        AddExactPermissionPolicy(MaintenancePermissions.RequestStart);
+        AddExactPermissionPolicy(MaintenancePermissions.RequestComplete);
+        AddExactPermissionPolicy(MaintenancePermissions.RequestReopen);
+        AddExactPermissionPolicy(MaintenancePermissions.RequestCancel);
+        AddExactPermissionPolicy(RoomBlockPermissions.View);
+        AddExactPermissionPolicy(RoomBlockPermissions.Create);
+        AddExactPermissionPolicy(RoomBlockPermissions.Release);
+        AddExactPermissionPolicy(RoomStatusPermissions.Override);
+        AddExactPermissionPolicy(RoomStatusPermissions.HistoryView);
+        AddPermissionPolicy(DashboardPermissions.ManagementView, ProductionPermissions.ReportView);
+        AddPermissionPolicy(DashboardPermissions.FrontDeskView, ProductionPermissions.ReportView);
+        AddPermissionPolicy(DashboardPermissions.RevenueView, ProductionPermissions.ReportView);
+        AddPermissionPolicy(DashboardPermissions.HousekeepingView, ProductionPermissions.ReportView);
+        AddPermissionPolicy(DashboardPermissions.MaintenanceView, ProductionPermissions.ReportView);
+        AddPermissionPolicy(ReportPermissions.DefinitionView, ProductionPermissions.ReportView);
+        AddExactPermissionPolicy(ReportPermissions.BookingView);
+        AddExactPermissionPolicy(ReportPermissions.OccupancyView);
+        AddExactPermissionPolicy(ReportPermissions.RevenueView);
+        AddExactPermissionPolicy(ReportPermissions.PaymentView);
+        AddPermissionPolicy(ReportPermissions.InvoiceView, ProductionPermissions.ReportView);
+        AddExactPermissionPolicy(ReportPermissions.TaxView);
+        AddPermissionPolicy(ReportPermissions.GuestView, ProductionPermissions.ReportView);
+        AddExactPermissionPolicy(ReportPermissions.HousekeepingView);
+        AddPermissionPolicy(ReportPermissions.MaintenanceView, ProductionPermissions.ReportView);
+        AddExactPermissionPolicy(ReportPermissions.AuditView);
+        AddExactPermissionPolicy(ReportPermissions.Export);
+        AddPermissionPolicy(ReportPermissions.ExportExcel, ReportPermissions.Export);
+        AddPermissionPolicy(ReportPermissions.ExportPdf, ReportPermissions.Export);
+        AddPermissionPolicy(ReportPermissions.ExportCsv, ReportPermissions.Export);
+        foreach (var permission in new[]
+        {
+            ProductionPermissions.FinanceChartOfAccountsView,
+            ProductionPermissions.FinancePeriodView,
+            ProductionPermissions.FinancePostingView,
+            ProductionPermissions.FinanceJournalView,
+            ProductionPermissions.FinanceReceivableView,
+            ProductionPermissions.FinanceBankReconciliationView,
+            ProductionPermissions.FinanceTaxView,
+            ProductionPermissions.FinanceReportTrialBalance,
+            ProductionPermissions.FinanceReportGeneralLedger,
+            ProductionPermissions.FinanceReportProfitLoss,
+            ProductionPermissions.FinanceReportBalanceSheet,
+            ProductionPermissions.FinanceReportReceivables,
+            ProductionPermissions.FinanceReportTax
+        })
+        {
+            AddExactPermissionPolicy(permission);
+        }
+
+        foreach (var permission in new[]
+        {
+            ProductionPermissions.FinanceChartOfAccountsManage,
+            ProductionPermissions.FinancePeriodManage,
+            ProductionPermissions.FinancePeriodLock,
+            ProductionPermissions.FinancePeriodReopen,
+            ProductionPermissions.FinancePostingRetry,
+            ProductionPermissions.FinancePostingManual,
+            ProductionPermissions.FinanceJournalCreate,
+            ProductionPermissions.FinanceJournalPost,
+            ProductionPermissions.FinanceJournalReverse,
+            ProductionPermissions.FinanceReceivableAdjust,
+            ProductionPermissions.FinanceCashierApprove,
+            ProductionPermissions.FinanceBankReconciliationManage,
+            ProductionPermissions.FinanceTaxExport,
+            ProductionPermissions.FinanceExport
+        })
+        {
+            AddExactPermissionPolicy(permission);
+        }
+
+        AddExactPermissionPolicy(ProductionPermissions.FinanceCashierOpen);
+        AddExactPermissionPolicy(ProductionPermissions.FinanceCashierClose);
+        AddPermissionPolicy(NotificationPermissions.TemplateView, ProductionPermissions.NotificationManage);
+        AddPermissionPolicy(NotificationPermissions.TemplateCreate, ProductionPermissions.NotificationManage);
+        AddPermissionPolicy(NotificationPermissions.TemplateEdit, ProductionPermissions.NotificationManage);
+        AddPermissionPolicy(NotificationPermissions.TemplateDelete, ProductionPermissions.NotificationManage);
+        AddPermissionPolicy(NotificationPermissions.TemplateTest, ProductionPermissions.NotificationManage);
+        AddPermissionPolicy(NotificationPermissions.QueueView, ProductionPermissions.NotificationManage);
+        AddPermissionPolicy(NotificationPermissions.QueueRetry, ProductionPermissions.NotificationManage);
+        AddPermissionPolicy(NotificationPermissions.QueueCancel, ProductionPermissions.NotificationManage);
+        AddPermissionPolicy(NotificationPermissions.LogView, ProductionPermissions.NotificationManage);
+        AddPermissionPolicy(NotificationPermissions.LogResend, ProductionPermissions.NotificationManage);
+        AddPermissionPolicy(NotificationPermissions.InAppView, ProductionPermissions.NotificationManage);
+        AddPermissionPolicy(NotificationPermissions.InAppSend, ProductionPermissions.NotificationManage);
+        AddPermissionPolicy(NotificationPermissions.RulesManage, ProductionPermissions.NotificationManage);
+        AddPermissionPolicy(NotificationPermissions.RemindersManage, ProductionPermissions.NotificationManage);
+        AddPermissionPolicy(NotificationPermissions.ManualSend, ProductionPermissions.NotificationManage);
+        AddPermissionPolicy(NotificationPermissions.ProviderSettingsManage, ProductionPermissions.NotificationManage);
+        options.AddPolicy("customer.self-service", policy =>
+        {
+            policy.RequireAuthenticatedUser();
+            policy.RequireAssertion(context =>
+            {
+                var isCustomerIdentity =
+                    context.User.IsInRole("Customer") ||
+                    context.User.Claims.Any(claim => claim.Type == "user_type" && string.Equals(claim.Value, "Customer", StringComparison.OrdinalIgnoreCase)) ||
+                    context.User.HasClaim(claim => claim.Type == "customer_account_id");
+
+                var hasCustomerAccess = context.User.Claims.Any(claim =>
+                    claim.Type == "permission" &&
+                    string.Equals(claim.Value, ProductionPermissions.CustomerApiAccess, StringComparison.OrdinalIgnoreCase));
+
+                return isCustomerIdentity && hasCustomerAccess;
+            });
+        });
     });
     builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
     builder.Services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();

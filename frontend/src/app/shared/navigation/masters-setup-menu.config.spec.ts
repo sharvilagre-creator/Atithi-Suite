@@ -113,7 +113,7 @@ const EXPECTED_COMMUNICATION_ITEM_IDS = [
   'notification-rules',
 ];
 
-const EXPECTED_OPERATION_MENU_LABELS = ['Dashboard', 'Front Office', 'Billing & Payments', 'Housekeeping & Maintenance', 'Distribution', 'Reports'];
+const EXPECTED_OPERATION_MENU_LABELS = ['Dashboard', 'Front Office', 'Billing & Payments', 'Housekeeping & Maintenance', 'Distribution', 'Finance & Accounting', 'Reports'];
 
 const EXPECTED_OPERATION_ITEM_LABELS = [
   'Analytical Dashboard',
@@ -163,6 +163,21 @@ const EXPECTED_OPERATION_ITEM_LABELS = [
   'OTA Imports',
   'OTA Modifications',
   'Error Center',
+  'Expedia Health',
+  'Go-MMT Health',
+  'Go-MMT Settlement',
+  'Go-MMT GST',
+  'Chart of Accounts',
+  'Posting Rules',
+  'Posting Queue',
+  'Journals',
+  'Receivables',
+  'Cash & Bank',
+  'Cashier Closing',
+  'Bank Accounts',
+  'Bank Reconciliation',
+  'Finance Reports',
+  'GST Output Register',
   'Booking Report',
   'Arrival Report',
   'Departure Report',

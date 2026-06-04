@@ -259,8 +259,8 @@ public sealed class ProductionReadinessBackgroundJobTests
         Assert.Contains("\"BookingHoldExpiryJob\": { \"Enabled\": true, \"IntervalMinutes\": 5", appsettings, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("\"ReportAggregationJob\": { \"Enabled\": true, \"Cron\"", appsettings, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("\"DatabaseCleanupJob\": { \"Enabled\": true, \"Cron\"", appsettings, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("\"AgodaBookingPollJob\": { \"Enabled\": true, \"IntervalMinutes\": 5", appsettings, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("\"AgodaTokenRefreshJob\": { \"Enabled\": true, \"IntervalMinutes\": 15", appsettings, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"AgodaBookingPollJob\": { \"Enabled\": false, \"IntervalMinutes\": 5", appsettings, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"AgodaTokenRefreshJob\": { \"Enabled\": false, \"IntervalMinutes\": 15", appsettings, StringComparison.OrdinalIgnoreCase);
     }
 
     private sealed class CapturingBackgroundJobRepository : IBackgroundJobRepository

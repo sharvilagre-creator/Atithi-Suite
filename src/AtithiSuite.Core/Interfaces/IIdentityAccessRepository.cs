@@ -6,6 +6,7 @@ public interface IIdentityAccessRepository
     Task<IdentityUserRecord?> GetUserByIdAsync(Guid userId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<IdentityRoleRecord>> GetUserRolesAsync(Guid userId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<IdentityPermissionRecord>> GetUserPermissionsAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<bool> HasPermissionAsync(Guid userId, string permissionCode, CancellationToken cancellationToken = default);
     Task<IdentityContextRecord?> GetContextAsync(Guid userId, CancellationToken cancellationToken = default);
     Task RecordLoginActivityAsync(LoginActivityCreateCommand command, CancellationToken cancellationToken = default);
     Task RecordFailedLoginAsync(Guid userId, int threshold, int lockoutMinutes, CancellationToken cancellationToken = default);
@@ -44,7 +45,8 @@ public interface IIdentityAccessRepository
     Task UpdatePasswordAsync(PasswordUpdateCommand command, CancellationToken cancellationToken = default);
     Task<IdentityPagedResult<CustomerAccountRecord>> ListCustomerAccountsAsync(SecurityListCommand command, CancellationToken cancellationToken = default);
     Task<IdentityPagedResult<LoginActivityRecord>> ListLoginActivityAsync(LoginActivityListCommand command, CancellationToken cancellationToken = default);
-    Task<IdentityPagedResult<UserSessionRecord>> ListUserSessionsAsync(SecurityListCommand command, CancellationToken cancellationToken = default);
+    Task<UserSessionRecord?> GetUserSessionAsync(Guid sessionId, CancellationToken cancellationToken = default);
+    Task<IdentityPagedResult<UserSessionRecord>> ListUserSessionsAsync(UserSessionListCommand command, CancellationToken cancellationToken = default);
     Task RevokeSessionAsync(Guid sessionId, string? reason, Guid? actorUserId, CancellationToken cancellationToken = default);
     Task<IdentityPagedResult<AuditLogRecord>> ListAuditLogsAsync(AuditLogListCommand command, CancellationToken cancellationToken = default);
 }
@@ -453,7 +455,13 @@ public sealed class UserSessionRecord
     public DateTime? RevokedOnUtc { get; set; }
     public string? RevokeReason { get; set; }
     public string Status { get; set; } = "Active";
+    public int HighestRoleRank { get; set; }
     public int TotalCount { get; set; }
+}
+
+public sealed class UserSessionListCommand : SecurityListCommand
+{
+    public Guid? ActorUserId { get; set; }
 }
 
 public sealed class AuditLogListCommand : SecurityListCommand

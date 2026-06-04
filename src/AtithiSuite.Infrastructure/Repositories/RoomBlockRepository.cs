@@ -84,6 +84,21 @@ public sealed class RoomBlockRepository : IRoomBlockRepository
         };
     }
 
+    public async Task<RoomBlockAccessRecord?> GetBlockAccessAsync(Guid blockId, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        return await connection.QuerySingleOrDefaultAsync<RoomBlockAccessRecord>(new CommandDefinition(
+            """
+            SELECT
+                b.Id AS BlockId,
+                b.HotelId
+            FROM dbo.RoomMaintenanceBlocks b
+            WHERE b.Id = @BlockId;
+            """,
+            new { BlockId = blockId },
+            cancellationToken: cancellationToken));
+    }
+
     public async Task<RoomMaintenanceBlockResult?> CreateBlockAsync(CreateRoomBlockCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();

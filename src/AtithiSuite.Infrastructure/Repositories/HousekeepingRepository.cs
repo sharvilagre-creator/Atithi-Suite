@@ -129,6 +129,7 @@ public sealed class HousekeepingRepository : IHousekeepingRepository
         if (!string.IsNullOrWhiteSpace(command.TaskStatus)) where.Add("t.TaskStatus = @TaskStatus");
         if (!string.IsNullOrWhiteSpace(command.Priority)) where.Add("t.Priority = @Priority");
         if (command.AssignedTo.HasValue) where.Add("t.AssignedTo = @AssignedTo");
+        if (command.RoomId.HasValue) where.Add("t.RoomId = @RoomId");
         if (command.FloorId.HasValue) where.Add("r.FloorId = @FloorId");
         if (command.RoomTypeId.HasValue) where.Add("r.RoomTypeId = @RoomTypeId");
         if (command.OverdueOnly)
@@ -201,6 +202,22 @@ public sealed class HousekeepingRepository : IHousekeepingRepository
             Items = rows.Select(MapTask).ToList(),
             TotalCount = rows.FirstOrDefault()?.TotalCount ?? 0
         };
+    }
+
+    public async Task<HousekeepingTaskAccessRecord?> GetTaskAccessAsync(Guid taskId, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        return await connection.QuerySingleOrDefaultAsync<HousekeepingTaskAccessRecord>(new CommandDefinition(
+            """
+            SELECT
+                t.Id AS TaskId,
+                t.HotelId,
+                t.AssignedTo
+            FROM dbo.HousekeepingTasks t
+            WHERE t.Id = @TaskId;
+            """,
+            new { TaskId = taskId },
+            cancellationToken: cancellationToken));
     }
 
     public async Task<HousekeepingStaffWorkloadResult> GetStaffWorkloadAsync(HousekeepingStaffWorkloadCommand command, CancellationToken cancellationToken = default)
@@ -571,6 +588,7 @@ public sealed class HousekeepingRepository : IHousekeepingRepository
 
             EnsureRowVersion(task.RowVersion, command.TaskRowVersion);
             EnsureTaskStatus(task.TaskStatus, allowedCurrentStatuses);
+            EnsureAssignedActor(task, command);
             var oldHousekeepingStatus = await LoadRoomHousekeepingStatusAsync(connection, transaction, task.RoomId, cancellationToken);
 
             await connection.ExecuteAsync(new CommandDefinition(
@@ -866,6 +884,16 @@ public sealed class HousekeepingRepository : IHousekeepingRepository
         if (!allowedStatuses.Contains(currentStatus, StringComparer.OrdinalIgnoreCase))
         {
             throw new HousekeepingRepositoryException($"Task status {currentStatus} cannot perform this action.", isConflict: true);
+        }
+    }
+
+    private static void EnsureAssignedActor(HousekeepingTaskResult task, HousekeepingTaskActionCommand command)
+    {
+        if (!command.RequireAssignedToActor) return;
+
+        if (task.AssignedTo != command.ActorUserId)
+        {
+            throw new UnauthorizedAccessException("You can only update housekeeping tasks assigned to you.");
         }
     }
 

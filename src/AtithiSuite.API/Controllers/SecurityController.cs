@@ -192,7 +192,7 @@ public sealed class SecurityController : ControllerBase
     [HttpGet("active-sessions")]
     [RequirePermission("session.manage")]
     public async Task<IActionResult> ActiveSessions([FromQuery] SecurityListCommand query, CancellationToken cancellationToken) =>
-        Ok(await _service.ListSessionsAsync(query, cancellationToken));
+        Ok(await _service.ListSessionsAsync(query, CurrentUserId(), cancellationToken));
 
     [HttpPost("sessions/{sessionId:guid}/revoke")]
     [RequirePermission("session.manage")]

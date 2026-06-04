@@ -1,3 +1,4 @@
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.ThemeMaster;
 using AtithiSuite.Application.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -7,7 +8,8 @@ namespace AtithiSuite.API.Controllers;
 
 [ApiController]
 [Route("api/v1")]
-[Authorize(Roles = RoomSetupAuthorization.SetupRoles)]
+[Authorize]
+[RequirePermission(ProductionPermissions.AdminManage)]
 public sealed class ThemeMasterController : ControllerBase
 {
     private readonly IThemeMasterService _service;

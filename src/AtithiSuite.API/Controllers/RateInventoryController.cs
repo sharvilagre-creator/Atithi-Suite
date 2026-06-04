@@ -10,7 +10,7 @@ namespace AtithiSuite.API.Controllers;
 
 [ApiController]
 [Route("api/v1/rate-inventory")]
-[Authorize(Roles = RoomSetupAuthorization.SetupRoles)]
+[Authorize]
 [RequirePermission(ProductionPermissions.AdminManage)]
 public sealed class RateInventoryController : ControllerBase
 {

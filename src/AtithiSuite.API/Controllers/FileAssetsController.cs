@@ -25,7 +25,7 @@ public sealed class FileAssetsController : ControllerBase
         CancellationToken cancellationToken) =>
         Ok(await _fileAssets.ListPublicAssetsAsync(query, cancellationToken));
 
-    [Authorize(Roles = "Admin,Owner,Manager,Staff,Accounts")]
+    [Authorize]
     [RequirePermission(ProductionPermissions.AdminManage)]
     [HttpGet("system/file-assets")]
     [EnableRateLimiting(ProductionRatePolicies.Search)]

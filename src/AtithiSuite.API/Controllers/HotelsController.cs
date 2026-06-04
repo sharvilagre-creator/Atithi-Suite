@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.Hotel;
 using AtithiSuite.Application.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -24,7 +25,8 @@ public class HotelsController : ControllerBase
         return hotel is null ? NotFound() : Ok(hotel);
     }
 
-    [Authorize(Roles = "Owner,Admin")]
+    [Authorize]
+    [RequirePermission(ProductionPermissions.AdminManage)]
     [HttpGet("my")]
     public async Task<IActionResult> GetMyHotels()
     {
@@ -32,7 +34,8 @@ public class HotelsController : ControllerBase
         return Ok(hotels);
     }
 
-    [Authorize(Roles = "Owner,Admin")]
+    [Authorize]
+    [RequirePermission(ProductionPermissions.AdminManage)]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateHotelRequest request)
     {
@@ -40,7 +43,8 @@ public class HotelsController : ControllerBase
         return CreatedAtAction(nameof(GetById), new { id }, new { id });
     }
 
-    [Authorize(Roles = "Owner")]
+    [Authorize]
+    [RequirePermission(ProductionPermissions.AdminManage)]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateHotelRequest request)
     {
@@ -48,7 +52,8 @@ public class HotelsController : ControllerBase
         return ok ? NoContent() : NotFound();
     }
 
-    [Authorize(Roles = "Owner")]
+    [Authorize]
+    [RequirePermission(ProductionPermissions.AdminManage)]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Deactivate(Guid id)
     {
@@ -56,7 +61,8 @@ public class HotelsController : ControllerBase
         return ok ? NoContent() : NotFound();
     }
 
-    [Authorize(Roles = "Admin")]
+    [Authorize]
+    [RequirePermission(ProductionPermissions.AdminManage)]
     [HttpDelete("admin/{id:guid}")]
     public async Task<IActionResult> AdminDeactivate(Guid id)
     {

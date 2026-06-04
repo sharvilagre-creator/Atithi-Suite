@@ -30,6 +30,10 @@ public sealed class BookingPlannerWorkflowApiTests
     [Fact]
     public void Controller_ProtectsWorkflowRoutesWithPlannerPermissions()
     {
+        var controllerAuthorize = typeof(BookingPlannerController).GetCustomAttribute<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>();
+        Assert.NotNull(controllerAuthorize);
+        Assert.Null(controllerAuthorize!.Roles);
+
         Assert.Contains(ProductionPermissions.PlannerDragMove, PermissionPoliciesFor(nameof(BookingPlannerController.MovePreview)));
         Assert.Contains(ProductionPermissions.PlannerDragMove, PermissionPoliciesFor(nameof(BookingPlannerController.Move)));
         Assert.Contains(ProductionPermissions.PlannerResizeBooking, PermissionPoliciesFor(nameof(BookingPlannerController.ResizePreview)));
@@ -286,7 +290,7 @@ public sealed class BookingPlannerWorkflowApiTests
         public Task<BookingPlannerMoveResponse> MoveAsync(BookingPlannerMoveRequest request, Guid actorId, CancellationToken cancellationToken = default) => Task.FromResult(MoveHandler?.Invoke() ?? new BookingPlannerMoveResponse());
         public Task<BookingPlannerResizePreviewResponse> PreviewResizeAsync(BookingPlannerResizePreviewRequest request, Guid actorId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<BookingPlannerResizeResponse> ResizeAsync(BookingPlannerResizeRequest request, Guid actorId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<BookingPlannerQuickViewResponse?> GetQuickViewAsync(Guid bookingId, Guid actorId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<BookingPlannerQuickViewResponse?> GetQuickViewAsync(Guid bookingId, Guid? hotelId, Guid actorId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<BookingPlannerModificationHistoryDto>> GetModificationHistoryAsync(Guid bookingId, Guid? hotelId, Guid actorId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<BookingPlannerRoomSplitPreviewResponse> PreviewSplitAsync(Guid bookingId, BookingPlannerRoomSplitPreviewRequest request, Guid actorId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<BookingPlannerRoomSplitResponse> SplitAsync(Guid bookingId, BookingPlannerRoomSplitRequest request, Guid actorId, CancellationToken cancellationToken = default) => throw new NotSupportedException();

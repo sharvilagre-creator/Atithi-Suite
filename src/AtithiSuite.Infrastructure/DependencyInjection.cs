@@ -113,6 +113,11 @@ public static class DependencyInjection
                 };
             }
         });
+        services.Configure<AccountingPostingWorkerOptions>(options =>
+        {
+            options.Enabled = ReadBool(config["Finance:PostingWorker:Enabled"], true);
+            options.BatchSize = ReadInt(config["Finance:PostingWorker:BatchSize"], 50);
+        });
         services.AddHostedService<BackgroundJobSchedulerWorker>();
         services.AddScoped<INewReservationRepository, NewReservationRepository>();
         services.AddScoped<IWalkInBookingRepository, WalkInBookingRepository>();
@@ -131,6 +136,9 @@ public static class DependencyInjection
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
         services.AddScoped<IBackgroundJobRepository, BackgroundJobRepository>();
         services.AddScoped<IPaymentGatewayRepository, PaymentGatewayRepository>();
+        services.AddScoped<IFinanceRepository, FinanceRepository>();
+        services.AddScoped<IAccountingPostingRepository, AccountingPostingRepository>();
+        services.AddScoped<IFinanceReportRepository, FinanceReportRepository>();
         services.AddScoped<IOtaRepository, OtaRepository>();
         services.AddHttpClient<RazorpayPaymentGatewayService>(client =>
         {
@@ -141,18 +149,48 @@ public static class DependencyInjection
         services.AddScoped<IOtaProviderAdapter, BookingComAdapter>();
         services.AddScoped<IOtaProviderAdapter, ExpediaAdapter>();
         services.AddScoped<IOtaProviderAdapter, AgodaAdapter>();
+        services.AddScoped<IOtaProviderAdapter, GoMmtAdapter>();
         services.AddScoped<IOtaProviderAdapter, MakeMyTripAdapter>();
         services.AddScoped<IOtaAriPayloadBuilder, BookingComAriPayloadBuilder>();
         services.AddScoped<IOtaAriPayloadBuilder, AgodaAriPayloadBuilder>();
+        services.AddScoped<IOtaAriPayloadBuilder, ExpediaPayloadBuilder>();
+        services.AddScoped<IOtaAriPayloadBuilder, GoMmtPayloadBuilder>();
         services.Configure<AgodaOptions>(config.GetSection("Agoda"));
+        services.Configure<ExpediaOptions>(config.GetSection("Expedia"));
+        services.Configure<GoMmtOptions>(config.GetSection("GoMmt"));
         services.AddScoped<IAgodaTokenCacheService, AgodaTokenCacheService>();
         services.AddScoped<IAgodaAuthService, AgodaAuthService>();
+        services.AddScoped<IGoMmtIntegrationService, GoMmtIntegrationService>();
         services.AddScoped<AgodaErrorMapper>();
         services.AddScoped<AgodaProductMapper>();
         services.AddScoped<AgodaBookingParser>();
         services.AddScoped<AgodaCancellationParser>();
         services.AddScoped<AgodaYcsClient>();
         services.AddScoped<AgodaOtaDirectClient>();
+        services.AddScoped<ExpediaErrorMapper>();
+        services.AddScoped<ExpediaAuthHandler>();
+        services.AddScoped<ExpediaPaymentMapper>();
+        services.AddScoped<ExpediaProductMapper>();
+        services.AddScoped<ExpediaReservationParser>();
+        services.AddScoped<ExpediaAvailabilityRateClient>();
+        services.AddScoped<ExpediaReservationClient>();
+        services.AddScoped<GoMmtAuthService>();
+        services.AddHttpClient<GoMmtAriClient>();
+        services.AddScoped<GoMmtBookingClient>();
+        services.AddScoped<GoMmtPaymentClient>();
+        services.AddScoped<GoMmtInvoiceClient>();
+        services.AddScoped<GoMmtPayloadBuilder>();
+        services.AddScoped<GoMmtResponseParser>();
+        services.AddScoped<GoMmtReservationMapper>();
+        services.AddScoped<GoMmtPaymentMapper>();
+        services.AddScoped<GoMmtSettlementMapper>();
+        services.AddScoped<GoMmtErrorMapper>();
+        services.AddScoped<GoMmtBookingPullJob>();
+        services.AddScoped<GoMmtPaymentStatusSyncJob>();
+        services.AddScoped<GoMmtSettlementSyncJob>();
+        services.AddScoped<GoMmtInvoiceUploadRetryJob>();
+        services.AddScoped<GoMmtReconciliationJob>();
+        services.AddScoped<AccountingPostingWorker>();
         services.AddScoped<IOtaProviderFactory, OtaProviderFactory>();
         services.AddScoped<IBackgroundJobExecutionDispatcher, BackgroundJobExecutionDispatcher>();
         services.AddProductionReadinessBackgroundJobs();

@@ -25,17 +25,20 @@ public sealed class RoomBlockService : IRoomBlockService
     };
 
     private readonly IRoomBlockRepository _repository;
+    private readonly IIdentityAccessRepository _identityRepository;
     private readonly ILogger<RoomBlockService> _logger;
     private readonly IAuditLogService? _auditLogService;
     private readonly IOtaAriSyncService? _otaAriSyncService;
 
     public RoomBlockService(
         IRoomBlockRepository repository,
+        IIdentityAccessRepository identityRepository,
         ILogger<RoomBlockService> logger,
         IAuditLogService? auditLogService = null,
         IOtaAriSyncService? otaAriSyncService = null)
     {
         _repository = repository;
+        _identityRepository = identityRepository;
         _logger = logger;
         _auditLogService = auditLogService;
         _otaAriSyncService = otaAriSyncService;
@@ -53,6 +56,7 @@ public sealed class RoomBlockService : IRoomBlockService
         }
 
         HousekeepingService.ThrowIfInvalid("Room block query is invalid.", errors);
+        await EnsureHotelAccessAsync(actorId, hotelId, cancellationToken);
 
         var pageNumber = HousekeepingService.Page(query.PageNumber);
         var pageSize = HousekeepingService.PageSize(query.PageSize);
@@ -90,6 +94,7 @@ public sealed class RoomBlockService : IRoomBlockService
         if (request.ToDate <= request.FromDate) errors["toDate"] = ["To date must be after from date."];
         var rowVersion = HousekeepingService.DecodeRowVersion(request.RoomRowVersion, "roomRowVersion", errors, required: false);
         HousekeepingService.ThrowIfInvalid("Room block request is invalid.", errors);
+        await EnsureHotelAccessAsync(actorId, request.HotelId, cancellationToken);
 
         var result = await _repository.CreateBlockAsync(new CreateRoomBlockCommand
         {
@@ -134,6 +139,7 @@ public sealed class RoomBlockService : IRoomBlockService
             : new Dictionary<string, string[]>();
         var rowVersion = HousekeepingService.DecodeRowVersion(request.BlockRowVersion, "blockRowVersion", errors, required: false);
         HousekeepingService.ThrowIfInvalid("Room block action is invalid.", errors);
+        await EnsureBlockAccessAsync(blockId, actorId, cancellationToken);
 
         var result = await action(new RoomBlockActionCommand
         {
@@ -167,6 +173,31 @@ public sealed class RoomBlockService : IRoomBlockService
 
         _logger.LogInformation("Room block {BlockId} changed to {Status}", result.Id, result.BlockStatus);
         return new HousekeepingApiResponse<RoomMaintenanceBlockDto> { Message = message, Data = MapBlock(result) };
+    }
+
+    private async Task EnsureBlockAccessAsync(Guid blockId, Guid actorId, CancellationToken cancellationToken)
+    {
+        var access = await _repository.GetBlockAccessAsync(blockId, cancellationToken)
+            ?? throw new HousekeepingNotFoundException("Room block was not found.");
+
+        await EnsureHotelAccessAsync(actorId, access.HotelId, cancellationToken);
+    }
+
+    private async Task EnsureHotelAccessAsync(Guid actorId, Guid hotelId, CancellationToken cancellationToken)
+    {
+        if (actorId == Guid.Empty)
+            throw new UnauthorizedAccessException("A signed-in user is required.");
+
+        var context = await _identityRepository.GetContextAsync(actorId, cancellationToken)
+            ?? throw new UnauthorizedAccessException("A signed-in user is required.");
+        if (context.Roles.Any(role => role.RoleCode.Equals("SUPER_ADMIN", StringComparison.OrdinalIgnoreCase))) return;
+
+        if (await _identityRepository.HasHotelAccessAsync(actorId, hotelId, cancellationToken))
+        {
+            return;
+        }
+
+        throw new UnauthorizedAccessException("You do not have access to this hotel.");
     }
 
     private static RoomMaintenanceBlockDto MapBlock(RoomMaintenanceBlockResult block) => new()

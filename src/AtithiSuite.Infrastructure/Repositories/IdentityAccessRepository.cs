@@ -49,6 +49,31 @@ public sealed class IdentityAccessRepository : IIdentityAccessRepository
         return rows.AsList();
     }
 
+    public async Task<bool> HasPermissionAsync(Guid userId, string permissionCode, CancellationToken cancellationToken = default)
+    {
+        using var connection = _connectionFactory.CreateConnection();
+        return await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
+            """
+            SELECT CAST(CASE WHEN EXISTS
+            (
+                SELECT 1
+                FROM dbo.UserRoles ur
+                JOIN dbo.Roles role ON role.RoleId = ur.RoleId
+                JOIN dbo.RolePermissions rolePermission ON rolePermission.RoleId = role.RoleId AND rolePermission.CanAccess = 1
+                JOIN dbo.Permissions permission ON permission.PermissionId = rolePermission.PermissionId
+                WHERE ur.UserId = @UserId
+                  AND COALESCE(ur.Status, 'Active') = 'Active'
+                  AND COALESCE(role.Status, 'Active') = 'Active'
+                  AND COALESCE(role.IsDeleted, 0) = 0
+                  AND permission.Status = 'Active'
+                  AND LOWER(permission.PermissionCode) = LOWER(@PermissionCode)
+            )
+            THEN 1 ELSE 0 END AS BIT);
+            """,
+            new { UserId = userId, PermissionCode = permissionCode },
+            cancellationToken: cancellationToken));
+    }
+
     public async Task<IdentityContextRecord?> GetContextAsync(Guid userId, CancellationToken cancellationToken = default)
     {
         using var connection = _connectionFactory.CreateConnection();
@@ -442,7 +467,16 @@ public sealed class IdentityAccessRepository : IIdentityAccessRepository
         return Page(rows);
     }
 
-    public async Task<IdentityPagedResult<UserSessionRecord>> ListUserSessionsAsync(SecurityListCommand command, CancellationToken cancellationToken = default)
+    public async Task<UserSessionRecord?> GetUserSessionAsync(Guid sessionId, CancellationToken cancellationToken = default)
+    {
+        using var connection = _connectionFactory.CreateConnection();
+        return await connection.QuerySingleOrDefaultAsync<UserSessionRecord>(Command(
+            "dbo.sp_IdentityAccess_UserSession_Get",
+            new { SessionId = sessionId },
+            cancellationToken));
+    }
+
+    public async Task<IdentityPagedResult<UserSessionRecord>> ListUserSessionsAsync(UserSessionListCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _connectionFactory.CreateConnection();
         var rows = (await connection.QueryAsync<UserSessionRecord>(Command("dbo.sp_IdentityAccess_UserSessions_List", command, cancellationToken))).AsList();

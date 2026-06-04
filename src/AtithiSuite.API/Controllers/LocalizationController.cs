@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.Localization;
 using AtithiSuite.Application.Services;
 using AtithiSuite.Application.Services.Localization;
@@ -30,14 +31,16 @@ public sealed class LocalizationController : ControllerBase
         Ok(await _service.GetMenuTranslationsAsync(languageCode, cancellationToken));
 
     [HttpPut("localization/menus/{menuId:guid}")]
-    [Authorize(Roles = RoomSetupAuthorization.SetupRoles)]
+    [Authorize]
+    [RequirePermission(ProductionPermissions.AdminManage)]
     [EnableRateLimiting("BookingPolicy")]
     [ProducesResponseType(typeof(IReadOnlyList<MenuTranslationDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> SaveMenuTranslation(Guid menuId, [FromBody] MenuTranslationUpsertRequest request, CancellationToken cancellationToken) =>
         Ok(await _service.SaveMenuTranslationAsync(menuId, request, cancellationToken));
 
     [HttpGet("localization/entity-translations")]
-    [Authorize(Roles = RoomSetupAuthorization.SetupRoles)]
+    [Authorize]
+    [RequirePermission(ProductionPermissions.AdminManage)]
     [EnableRateLimiting("SearchPolicy")]
     [ProducesResponseType(typeof(EntityTranslationDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -48,21 +51,24 @@ public sealed class LocalizationController : ControllerBase
     }
 
     [HttpPut("localization/entity-translations")]
-    [Authorize(Roles = RoomSetupAuthorization.SetupRoles)]
+    [Authorize]
+    [RequirePermission(ProductionPermissions.AdminManage)]
     [EnableRateLimiting("BookingPolicy")]
     [ProducesResponseType(typeof(IReadOnlyList<EntityTranslationDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> SaveEntityTranslations([FromBody] EntityTranslationBatchUpsertRequest request, CancellationToken cancellationToken) =>
         Ok(await _service.SaveEntityTranslationsAsync(request, cancellationToken));
 
     [HttpGet("localization/missing-translations")]
-    [Authorize(Roles = RoomSetupAuthorization.SetupRoles)]
+    [Authorize]
+    [RequirePermission(ProductionPermissions.AdminManage)]
     [EnableRateLimiting("SearchPolicy")]
     [ProducesResponseType(typeof(LocalizationPagedResult<MissingTranslationLogDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetMissingTranslations([FromQuery] MissingTranslationLogQuery query, CancellationToken cancellationToken) =>
         Ok(await _service.GetMissingTranslationLogsAsync(query, cancellationToken));
 
     [HttpPost("localization/cache/invalidate")]
-    [Authorize(Roles = RoomSetupAuthorization.SetupRoles)]
+    [Authorize]
+    [RequirePermission(ProductionPermissions.AdminManage)]
     [EnableRateLimiting("BookingPolicy")]
     [ProducesResponseType(typeof(TranslationCacheInvalidationResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> InvalidateTranslationCache([FromBody] TranslationCacheInvalidationRequest request, CancellationToken cancellationToken) =>

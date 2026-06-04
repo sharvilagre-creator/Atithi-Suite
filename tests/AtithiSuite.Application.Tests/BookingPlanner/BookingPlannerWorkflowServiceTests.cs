@@ -11,6 +11,7 @@ public sealed class BookingPlannerWorkflowServiceTests
     private static readonly Guid AssignmentId = Guid.Parse("22222222-2222-2222-2222-222222222222");
     private static readonly Guid Room101 = Guid.Parse("33333333-3333-3333-3333-333333333333");
     private static readonly Guid Room205 = Guid.Parse("44444444-4444-4444-4444-444444444444");
+    private static readonly Guid HotelId = Guid.Parse("66666666-6666-6666-6666-666666666666");
     private static readonly Guid ActorId = Guid.Parse("55555555-5555-5555-5555-555555555555");
 
     [Fact]
@@ -45,6 +46,7 @@ public sealed class BookingPlannerWorkflowServiceTests
 
         await service.PreviewMoveAsync(new BookingPlannerMovePreviewRequest
         {
+            HotelId = HotelId,
             BookingId = BookingId,
             RoomAssignmentId = AssignmentId,
             FromRoomId = Room101,
@@ -56,6 +58,7 @@ public sealed class BookingPlannerWorkflowServiceTests
             BookingRowVersion = rowVersion
         }, ActorId);
 
+        Assert.Equal(HotelId, repository.LastMovePreviewCommand?.HotelId);
         Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8], repository.LastMovePreviewCommand?.BookingRowVersion);
     }
 
@@ -66,6 +69,7 @@ public sealed class BookingPlannerWorkflowServiceTests
 
         var ex = await Assert.ThrowsAsync<BookingPlannerValidationException>(() => service.PreviewMoveAsync(new BookingPlannerMovePreviewRequest
         {
+            HotelId = HotelId,
             BookingId = BookingId,
             RoomAssignmentId = AssignmentId,
             FromRoomId = Room101,
@@ -97,7 +101,7 @@ public sealed class BookingPlannerWorkflowServiceTests
         public Task<BookingPlannerMoveApplyRecord> MoveAsync(BookingPlannerMoveCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<BookingPlannerResizePreviewRecord> PreviewResizeAsync(BookingPlannerResizePreviewCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<BookingPlannerResizeApplyRecord> ResizeAsync(BookingPlannerResizeCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<BookingPlannerQuickViewRecord?> GetQuickViewAsync(Guid bookingId, Guid actorId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<BookingPlannerQuickViewRecord?> GetQuickViewAsync(Guid bookingId, Guid hotelId, Guid actorId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<BookingPlannerModificationHistoryRecord>> GetModificationHistoryAsync(BookingPlannerModificationHistoryCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<BookingPlannerSplitPreviewRecord> PreviewSplitAsync(BookingPlannerSplitPreviewCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<BookingPlannerSplitApplyRecord> SplitAsync(BookingPlannerSplitCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();

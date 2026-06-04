@@ -9,7 +9,7 @@ public interface IBookingPlannerRepository
     Task<BookingPlannerMoveApplyRecord> MoveAsync(BookingPlannerMoveCommand command, CancellationToken cancellationToken = default);
     Task<BookingPlannerResizePreviewRecord> PreviewResizeAsync(BookingPlannerResizePreviewCommand command, CancellationToken cancellationToken = default);
     Task<BookingPlannerResizeApplyRecord> ResizeAsync(BookingPlannerResizeCommand command, CancellationToken cancellationToken = default);
-    Task<BookingPlannerQuickViewRecord?> GetQuickViewAsync(Guid bookingId, Guid actorId, CancellationToken cancellationToken = default);
+    Task<BookingPlannerQuickViewRecord?> GetQuickViewAsync(Guid bookingId, Guid hotelId, Guid actorId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<BookingPlannerModificationHistoryRecord>> GetModificationHistoryAsync(BookingPlannerModificationHistoryCommand command, CancellationToken cancellationToken = default);
     Task<BookingPlannerSplitPreviewRecord> PreviewSplitAsync(BookingPlannerSplitPreviewCommand command, CancellationToken cancellationToken = default);
     Task<BookingPlannerSplitApplyRecord> SplitAsync(BookingPlannerSplitCommand command, CancellationToken cancellationToken = default);
@@ -174,6 +174,7 @@ public sealed class BookingPlannerRoomStatusRecord : BookingPlannerRoomRecord
 
 public sealed class BookingPlannerMovePreviewCommand
 {
+    public Guid HotelId { get; set; }
     public Guid BookingId { get; set; }
     public Guid RoomAssignmentId { get; set; }
     public Guid FromRoomId { get; set; }
@@ -188,6 +189,7 @@ public sealed class BookingPlannerMovePreviewCommand
 
 public sealed class BookingPlannerMoveCommand
 {
+    public Guid HotelId { get; set; }
     public Guid BookingId { get; set; }
     public Guid RoomAssignmentId { get; set; }
     public Guid ToRoomId { get; set; }
@@ -229,6 +231,7 @@ public sealed class BookingPlannerMoveApplyRecord
 
 public sealed class BookingPlannerResizePreviewCommand
 {
+    public Guid HotelId { get; set; }
     public Guid BookingId { get; set; }
     public Guid RoomAssignmentId { get; set; }
     public DateOnly OldCheckInDate { get; set; }
@@ -241,6 +244,7 @@ public sealed class BookingPlannerResizePreviewCommand
 
 public sealed class BookingPlannerResizeCommand
 {
+    public Guid HotelId { get; set; }
     public Guid BookingId { get; set; }
     public Guid RoomAssignmentId { get; set; }
     public DateOnly NewCheckInDate { get; set; }
@@ -317,6 +321,7 @@ public sealed class BookingPlannerModificationHistoryRecord
 
 public class BookingPlannerSplitPreviewCommand
 {
+    public Guid HotelId { get; set; }
     public Guid BookingId { get; set; }
     public Guid CurrentRoomAssignmentId { get; set; }
     public DateOnly SplitDate { get; set; }
@@ -351,6 +356,7 @@ public sealed class BookingPlannerSplitApplyRecord
 
 public class BookingPlannerMergePreviewCommand
 {
+    public Guid HotelId { get; set; }
     public Guid BookingId { get; set; }
     public IReadOnlyList<Guid> AssignmentIds { get; set; } = Array.Empty<Guid>();
     public Guid TargetRoomId { get; set; }

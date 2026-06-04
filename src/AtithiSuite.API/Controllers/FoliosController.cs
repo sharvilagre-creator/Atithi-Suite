@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace AtithiSuite.API.Controllers;
 
 [ApiController]
-[Authorize(Roles = "Admin,Manager,Staff")]
+[Authorize]
 [Route("api/v1")]
 public sealed class FoliosController : ControllerBase
 {

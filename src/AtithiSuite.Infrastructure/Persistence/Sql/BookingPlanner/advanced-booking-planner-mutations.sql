@@ -106,6 +106,7 @@ END
 GO
 
 CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_MovePreview
+    @HotelId UNIQUEIDENTIFIER,
     @BookingId UNIQUEIDENTIFIER,
     @RoomAssignmentId UNIQUEIDENTIFIER,
     @FromRoomId UNIQUEIDENTIFIER,
@@ -123,7 +124,7 @@ BEGIN
     DECLARE @Warnings TABLE (Message NVARCHAR(500) NOT NULL);
     DECLARE @Errors TABLE (Message NVARCHAR(500) NOT NULL);
     DECLARE @BookingStatus NVARCHAR(30);
-    DECLARE @HotelId UNIQUEIDENTIFIER;
+    DECLARE @BookingHotelId UNIQUEIDENTIFIER;
     DECLARE @OldTotal DECIMAL(18,2) = 0;
     DECLARE @PaidAmount DECIMAL(18,2) = 0;
     DECLARE @OldRoomTypeId UNIQUEIDENTIFIER;
@@ -133,7 +134,7 @@ BEGIN
     DECLARE @MaximumBookingNights INT = NULL;
 
     SELECT
-        @HotelId = b.HotelId,
+        @BookingHotelId = b.HotelId,
         @BookingStatus = b.BookingStatus,
         @OldTotal = COALESCE(b.GrandTotalAmount, b.TotalAmount, 0),
         @PaidAmount = COALESCE(b.PaidAmount, b.AmountPaid, 0),
@@ -143,13 +144,17 @@ BEGIN
 
     SELECT @OldRoomTypeId = r.RoomTypeId
     FROM dbo.Rooms r
-    WHERE r.RoomId = @FromRoomId;
+    WHERE r.RoomId = @FromRoomId
+      AND r.HotelId = @HotelId;
 
     SELECT @NewRoomTypeId = r.RoomTypeId
     FROM dbo.Rooms r
-    WHERE r.RoomId = @ToRoomId;
+    WHERE r.RoomId = @ToRoomId
+      AND r.HotelId = @HotelId;
 
+    IF @HotelId IS NULL OR @HotelId = '00000000-0000-0000-0000-000000000000' INSERT INTO @Errors VALUES (N'Hotel is required.');
     IF @BookingStatus IS NULL INSERT INTO @Errors VALUES (N'Booking was not found.');
+    IF @BookingHotelId IS NOT NULL AND @BookingHotelId <> @HotelId INSERT INTO @Errors VALUES (N'Booking does not belong to the selected hotel.');
     IF @CurrentRowVersion IS NOT NULL AND @BookingRowVersion IS NOT NULL AND @CurrentRowVersion <> @BookingRowVersion INSERT INTO @Errors VALUES (N'Booking was changed by another user. Refresh the room rack and try again.');
     IF @NewCheckoutDate <= @NewCheckInDate INSERT INTO @Errors VALUES (N'Checkout date must be after check-in date.');
     IF @BookingStatus IN (N'Cancelled', N'NoShow', N'CheckedOut', N'Expired', N'Failed') INSERT INTO @Errors VALUES (N'Booking status does not allow planner movement.');
@@ -160,6 +165,7 @@ BEGIN
         SELECT 1
         FROM dbo.BookingRoomAssignments a
         WHERE a.Id = @RoomAssignmentId
+          AND a.HotelId = @HotelId
           AND a.BookingId = @BookingId
           AND a.RoomId = @FromRoomId
           AND a.AssignmentStatus IN (N'Active', N'Assigned', N'CheckedIn')
@@ -171,6 +177,7 @@ BEGIN
         SELECT 1
         FROM dbo.Rooms r
         WHERE r.RoomId = @ToRoomId
+          AND r.HotelId = @HotelId
           AND ISNULL(r.OperationalStatus, N'Active') = N'Active'
           AND ISNULL(r.HousekeepingStatus, N'Clean') IN (N'Clean', N'Inspected')
           AND ISNULL(r.MaintenanceStatus, N'None') = N'None'
@@ -183,6 +190,7 @@ BEGIN
         SELECT 1
         FROM dbo.BookingRoomAssignments a WITH (UPDLOCK, HOLDLOCK)
         WHERE a.RoomId = @ToRoomId
+          AND a.HotelId = @HotelId
           AND a.Id <> @RoomAssignmentId
           AND a.AssignmentStatus IN (N'Active', N'Assigned', N'CheckedIn')
           AND a.AssignedFromDate < @NewCheckoutDate
@@ -191,7 +199,7 @@ BEGIN
         INSERT INTO @Errors VALUES (N'Room is already assigned for the selected dates.');
 
     IF @OldRoomTypeId IS NOT NULL AND @NewRoomTypeId IS NOT NULL AND @OldRoomTypeId <> @NewRoomTypeId
-        INSERT INTO @Warnings VALUES (N'Room type change requires rate and inventory recalculation.');
+        INSERT INTO @Errors VALUES (N'Different room type move requires the room-type change workflow.');
 
     DECLARE @OldNights INT = DATEDIFF(DAY, @OldCheckInDate, @OldCheckoutDate);
     DECLARE @NewNights INT = DATEDIFF(DAY, @NewCheckInDate, @NewCheckoutDate);
@@ -236,6 +244,7 @@ END
 GO
 
 CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_Move
+    @HotelId UNIQUEIDENTIFIER,
     @BookingId UNIQUEIDENTIFIER,
     @RoomAssignmentId UNIQUEIDENTIFIER,
     @ToRoomId UNIQUEIDENTIFIER,
@@ -252,9 +261,12 @@ BEGIN
 
     BEGIN TRANSACTION;
     BEGIN TRY
-        DECLARE @HotelId UNIQUEIDENTIFIER;
+        DECLARE @BookingHotelId UNIQUEIDENTIFIER;
         DECLARE @BookingStatus NVARCHAR(30);
         DECLARE @OldRoomId UNIQUEIDENTIFIER;
+        DECLARE @BookingRoomLineId UNIQUEIDENTIFIER;
+        DECLARE @OldRoomTypeId UNIQUEIDENTIFIER;
+        DECLARE @NewRoomTypeId UNIQUEIDENTIFIER;
         DECLARE @OldCheckInDate DATE;
         DECLARE @OldCheckoutDate DATE;
         DECLARE @OldValueJson NVARCHAR(MAX);
@@ -267,7 +279,7 @@ BEGIN
         DECLARE @NewNights INT = DATEDIFF(DAY, @NewCheckInDate, @NewCheckoutDate);
 
         SELECT
-            @HotelId = b.HotelId,
+            @BookingHotelId = b.HotelId,
             @BookingStatus = b.BookingStatus,
             @OldCheckInDate = b.CheckInDate,
             @OldCheckoutDate = b.CheckoutDate,
@@ -279,18 +291,29 @@ BEGIN
         IF EXISTS (SELECT 1 FROM dbo.Bookings WHERE BookingId = @BookingId AND RowVersion <> @BookingRowVersion)
             THROW 51005, 'Booking was changed by another user. Refresh the room rack and try again.', 1;
 
-        SELECT @OldRoomId = a.RoomId
+        SELECT
+            @OldRoomId = a.RoomId,
+            @BookingRoomLineId = a.BookingRoomLineId,
+            @OldRoomTypeId = r.RoomTypeId
         FROM dbo.BookingRoomAssignments a WITH (UPDLOCK, HOLDLOCK)
+        INNER JOIN dbo.Rooms r ON r.RoomId = a.RoomId AND r.HotelId = @HotelId
         WHERE a.Id = @RoomAssignmentId
+          AND a.HotelId = @HotelId
           AND a.BookingId = @BookingId
           AND a.AssignmentStatus IN (N'Active', N'Assigned', N'CheckedIn');
 
-        SELECT @NewRoomNumber = r.RoomNumber
+        SELECT @NewRoomNumber = r.RoomNumber, @NewRoomTypeId = r.RoomTypeId
         FROM dbo.Rooms r
-        WHERE r.RoomId = @ToRoomId;
+        WHERE r.RoomId = @ToRoomId
+          AND r.HotelId = @HotelId;
 
-        IF @HotelId IS NULL THROW 51000, 'Booking was not found.', 1;
+        IF @HotelId IS NULL OR @HotelId = '00000000-0000-0000-0000-000000000000' THROW 51010, 'Hotel is required.', 1;
+        IF @BookingHotelId IS NULL THROW 51000, 'Booking was not found.', 1;
+        IF @BookingHotelId <> @HotelId THROW 51011, 'Booking does not belong to the selected hotel.', 1;
         IF @OldRoomId IS NULL THROW 51001, 'Current room assignment was not found.', 1;
+        IF @NewRoomNumber IS NULL THROW 51007, 'Target room is not ready for booking assignment.', 1;
+        IF @OldRoomTypeId IS NOT NULL AND @NewRoomTypeId IS NOT NULL AND @OldRoomTypeId <> @NewRoomTypeId
+            THROW 51012, 'Different room type move requires the room-type change workflow.', 1;
         IF @NewCheckoutDate <= @NewCheckInDate THROW 51002, 'Checkout date must be after check-in date.', 1;
         IF @BookingStatus IN (N'Cancelled', N'NoShow', N'CheckedOut', N'Expired', N'Failed') THROW 51003, 'Booking status does not allow planner movement.', 1;
         IF @BookingStatus = N'CheckedIn' AND (@OldCheckInDate <> @NewCheckInDate OR @OldCheckoutDate <> @NewCheckoutDate)
@@ -301,6 +324,7 @@ BEGIN
             SELECT 1
             FROM dbo.Rooms r
             WHERE r.RoomId = @ToRoomId
+              AND r.HotelId = @HotelId
               AND ISNULL(r.OperationalStatus, N'Active') = N'Active'
               AND ISNULL(r.HousekeepingStatus, N'Clean') IN (N'Clean', N'Inspected')
               AND ISNULL(r.MaintenanceStatus, N'None') = N'None'
@@ -326,6 +350,7 @@ BEGIN
             SELECT 1
             FROM dbo.BookingRoomAssignments a WITH (UPDLOCK, HOLDLOCK)
             WHERE a.RoomId = @ToRoomId
+              AND a.HotelId = @HotelId
               AND a.Id <> @RoomAssignmentId
               AND a.AssignmentStatus IN (N'Active', N'Assigned', N'CheckedIn')
               AND a.AssignedFromDate < @NewCheckoutDate
@@ -348,6 +373,38 @@ BEGIN
         -- Apply transaction flow: row version, status, room readiness, overlap, inventory,
         -- rates, booking dates, room lines, daily rates, inventories, assignment, totals,
         -- payment status, modification history, room move history, audit, commit.
+        IF @OldCheckInDate <> @NewCheckInDate OR @OldCheckoutDate <> @NewCheckoutDate
+        BEGIN
+            DECLARE @ResizeResult TABLE
+            (
+                BookingId UNIQUEIDENTIFIER,
+                BookingNumber NVARCHAR(50),
+                NewCheckInDate DATE,
+                NewCheckoutDate DATE,
+                NewNights INT,
+                NewGrandTotal DECIMAL(18,2),
+                PaymentStatus NVARCHAR(30),
+                BookingRowVersion VARBINARY(8)
+            );
+
+            INSERT INTO @ResizeResult
+            EXEC dbo.sp_BookingPlanner_Resize
+                @HotelId = @HotelId,
+                @BookingId = @BookingId,
+                @RoomAssignmentId = @RoomAssignmentId,
+                @NewCheckInDate = @NewCheckInDate,
+                @NewCheckoutDate = @NewCheckoutDate,
+                @Reason = @Reason,
+                @BookingRowVersion = @BookingRowVersion,
+                @PreviewToken = @PreviewToken,
+                @ActorId = @ActorId;
+
+            SELECT TOP (1)
+                @NewGrandTotal = NewGrandTotal,
+                @PaymentStatus = PaymentStatus
+            FROM @ResizeResult;
+        END
+
         UPDATE dbo.Bookings
         SET CheckInDate = @NewCheckInDate,
             CheckoutDate = @NewCheckoutDate,
@@ -361,11 +418,7 @@ BEGIN
             ModifiedOnUtc = SYSUTCDATETIME()
         WHERE BookingId = @BookingId
           AND COALESCE(Id, BookingRoomLineId) =
-          (
-              SELECT TOP (1) BookingRoomLineId
-              FROM dbo.BookingRoomAssignments
-              WHERE Id = @RoomAssignmentId
-          );
+              @BookingRoomLineId;
 
         UPDATE dbo.BookingRoomAssignments
         SET RoomId = @ToRoomId,
@@ -413,6 +466,7 @@ END
 GO
 
 CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_ResizePreview
+    @HotelId UNIQUEIDENTIFIER,
     @BookingId UNIQUEIDENTIFIER,
     @RoomAssignmentId UNIQUEIDENTIFIER,
     @OldCheckInDate DATE,
@@ -427,7 +481,7 @@ BEGIN
 
     DECLARE @Warnings TABLE (Message NVARCHAR(500) NOT NULL);
     DECLARE @Errors TABLE (Message NVARCHAR(500) NOT NULL);
-    DECLARE @HotelId UNIQUEIDENTIFIER;
+    DECLARE @BookingHotelId UNIQUEIDENTIFIER;
     DECLARE @BookingStatus NVARCHAR(30);
     DECLARE @OldTotal DECIMAL(18,2) = 0;
     DECLARE @PaidAmount DECIMAL(18,2) = 0;
@@ -437,7 +491,7 @@ BEGIN
     DECLARE @MaximumBookingNights INT = NULL;
 
     SELECT
-        @HotelId = b.HotelId,
+        @BookingHotelId = b.HotelId,
         @BookingStatus = b.BookingStatus,
         @OldTotal = COALESCE(b.GrandTotalAmount, b.TotalAmount, 0),
         @PaidAmount = COALESCE(b.PaidAmount, b.AmountPaid, 0),
@@ -448,10 +502,13 @@ BEGIN
     SELECT @RoomId = a.RoomId
     FROM dbo.BookingRoomAssignments a
     WHERE a.Id = @RoomAssignmentId
+      AND a.HotelId = @HotelId
       AND a.BookingId = @BookingId
       AND a.AssignmentStatus IN (N'Active', N'Assigned', N'CheckedIn');
 
+    IF @HotelId IS NULL OR @HotelId = '00000000-0000-0000-0000-000000000000' INSERT INTO @Errors VALUES (N'Hotel is required.');
     IF @BookingStatus IS NULL INSERT INTO @Errors VALUES (N'Booking was not found.');
+    IF @BookingHotelId IS NOT NULL AND @BookingHotelId <> @HotelId INSERT INTO @Errors VALUES (N'Booking does not belong to the selected hotel.');
     IF @CurrentRowVersion IS NOT NULL AND @BookingRowVersion IS NOT NULL AND @CurrentRowVersion <> @BookingRowVersion INSERT INTO @Errors VALUES (N'Booking was changed by another user. Refresh the room rack and try again.');
     IF @RoomId IS NULL INSERT INTO @Errors VALUES (N'Room assignment was not found.');
     IF @NewCheckoutDate <= @NewCheckInDate INSERT INTO @Errors VALUES (N'Checkout date must be after check-in date.');
@@ -463,6 +520,7 @@ BEGIN
         SELECT 1
         FROM dbo.BookingRoomAssignments a WITH (UPDLOCK, HOLDLOCK)
         WHERE a.RoomId = @RoomId
+          AND a.HotelId = @HotelId
           AND a.Id <> @RoomAssignmentId
           AND a.AssignmentStatus IN (N'Active', N'Assigned', N'CheckedIn')
           AND a.AssignedFromDate < @NewCheckoutDate
@@ -514,6 +572,7 @@ END
 GO
 
 CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_Resize
+    @HotelId UNIQUEIDENTIFIER,
     @BookingId UNIQUEIDENTIFIER,
     @RoomAssignmentId UNIQUEIDENTIFIER,
     @NewCheckInDate DATE,
@@ -531,7 +590,7 @@ BEGIN
 
     BEGIN TRANSACTION;
     BEGIN TRY
-        DECLARE @HotelId UNIQUEIDENTIFIER;
+        DECLARE @BookingHotelId UNIQUEIDENTIFIER;
         DECLARE @OldCheckInDate DATE;
         DECLARE @OldCheckoutDate DATE;
         DECLARE @BookingStatus NVARCHAR(30);
@@ -561,7 +620,7 @@ BEGIN
         DECLARE @OldNights INT;
 
         SELECT
-            @HotelId = HotelId,
+            @BookingHotelId = HotelId,
             @OldCheckInDate = CheckInDate,
             @OldCheckoutDate = CheckoutDate,
             @BookingStatus = BookingStatus,
@@ -570,7 +629,9 @@ BEGIN
         FROM dbo.Bookings WITH (UPDLOCK, HOLDLOCK)
         WHERE BookingId = @BookingId;
 
-        IF @HotelId IS NULL THROW 51100, 'Booking was not found.', 1;
+        IF @HotelId IS NULL OR @HotelId = '00000000-0000-0000-0000-000000000000' THROW 51114, 'Hotel is required.', 1;
+        IF @BookingHotelId IS NULL THROW 51100, 'Booking was not found.', 1;
+        IF @BookingHotelId <> @HotelId THROW 51115, 'Booking does not belong to the selected hotel.', 1;
         IF EXISTS (SELECT 1 FROM dbo.Bookings WHERE BookingId = @BookingId AND RowVersion <> @BookingRowVersion)
             THROW 51103, 'Booking was changed by another user. Refresh the room rack and try again.', 1;
         IF @NewCheckoutDate <= @NewCheckInDate THROW 51101, 'Checkout date must be after check-in date.', 1;
@@ -584,6 +645,7 @@ BEGIN
             @RoomId = a.RoomId
         FROM dbo.BookingRoomAssignments a WITH (UPDLOCK, HOLDLOCK)
         WHERE a.Id = @RoomAssignmentId
+          AND a.HotelId = @HotelId
           AND a.BookingId = @BookingId
           AND a.AssignmentStatus IN (N'Active', N'Assigned', N'CheckedIn');
 
@@ -605,6 +667,7 @@ BEGIN
             SELECT 1
             FROM dbo.BookingRoomAssignments a WITH (UPDLOCK, HOLDLOCK)
             WHERE a.RoomId = @RoomId
+              AND a.HotelId = @HotelId
               AND a.Id <> @RoomAssignmentId
               AND a.AssignmentStatus IN (N'Active', N'Assigned', N'CheckedIn')
               AND a.AssignedFromDate < @NewCheckoutDate
@@ -955,6 +1018,7 @@ GO
 
 CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_QuickView
     @BookingId UNIQUEIDENTIFIER,
+    @HotelId UNIQUEIDENTIFIER,
     @ActorId UNIQUEIDENTIFIER = NULL
 AS
 BEGIN
@@ -973,7 +1037,8 @@ BEGIN
     FROM dbo.Bookings b
     LEFT JOIN dbo.Customers c ON c.CustomerId = b.CustomerId
     LEFT JOIN dbo.Guests g ON g.GuestId = b.PrimaryGuestId
-    WHERE b.BookingId = @BookingId;
+    WHERE b.BookingId = @BookingId
+      AND b.HotelId = @HotelId;
 
     SELECT ActionName
     FROM
@@ -1023,6 +1088,7 @@ END
 GO
 
 CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_RoomSplitPreview
+    @HotelId UNIQUEIDENTIFIER,
     @BookingId UNIQUEIDENTIFIER,
     @CurrentRoomAssignmentId UNIQUEIDENTIFIER,
     @SplitDate DATE,
@@ -1044,8 +1110,9 @@ BEGIN
     DECLARE @NewRoomTypeId UNIQUEIDENTIFIER;
     DECLARE @BookingStatus NVARCHAR(30);
     DECLARE @CurrentRowVersion VARBINARY(8);
+    DECLARE @BookingHotelId UNIQUEIDENTIFIER;
 
-    SELECT @BookingStatus = b.BookingStatus, @CurrentRowVersion = b.RowVersion
+    SELECT @BookingHotelId = b.HotelId, @BookingStatus = b.BookingStatus, @CurrentRowVersion = b.RowVersion
     FROM dbo.Bookings b
     WHERE b.BookingId = @BookingId;
 
@@ -1057,13 +1124,18 @@ BEGIN
     FROM dbo.BookingRoomAssignments a
     INNER JOIN dbo.Rooms r ON r.RoomId = a.RoomId
     WHERE a.Id = @CurrentRoomAssignmentId
+      AND a.HotelId = @HotelId
       AND a.BookingId = @BookingId
       AND a.AssignmentStatus IN (N'Active', N'Assigned', N'CheckedIn');
 
     SELECT @NewRoomNumber = RoomNumber, @NewRoomTypeId = RoomTypeId
     FROM dbo.Rooms
-    WHERE RoomId = @NewRoomId;
+    WHERE RoomId = @NewRoomId
+      AND HotelId = @HotelId;
 
+    IF @HotelId IS NULL OR @HotelId = '00000000-0000-0000-0000-000000000000' INSERT INTO @Errors VALUES (N'Hotel is required.');
+    IF @BookingHotelId IS NULL INSERT INTO @Errors VALUES (N'Booking was not found.');
+    IF @BookingHotelId IS NOT NULL AND @BookingHotelId <> @HotelId INSERT INTO @Errors VALUES (N'Booking does not belong to the selected hotel.');
     IF @BookingStatus NOT IN (N'Confirmed', N'CheckedIn') INSERT INTO @Errors VALUES (N'Booking status does not allow room split.');
     IF @CurrentRowVersion IS NOT NULL AND @BookingRowVersion IS NOT NULL AND @CurrentRowVersion <> @BookingRowVersion INSERT INTO @Errors VALUES (N'Booking was changed by another user. Refresh the room rack and try again.');
     IF @SplitDate <= @FromDate OR @SplitDate >= @ToDate INSERT INTO @Errors VALUES (N'Split date must be inside the assigned stay range.');
@@ -1073,6 +1145,7 @@ BEGIN
         SELECT 1
         FROM dbo.Rooms r
         WHERE r.RoomId = @NewRoomId
+          AND r.HotelId = @HotelId
           AND ISNULL(r.OperationalStatus, N'Active') = N'Active'
           AND ISNULL(r.HousekeepingStatus, N'Clean') IN (N'Clean', N'Inspected')
           AND ISNULL(r.MaintenanceStatus, N'None') = N'None'
@@ -1084,6 +1157,7 @@ BEGIN
         SELECT 1
         FROM dbo.BookingRoomAssignments a WITH (UPDLOCK, HOLDLOCK)
         WHERE a.RoomId = @NewRoomId
+          AND a.HotelId = @HotelId
           AND a.Id <> @CurrentRoomAssignmentId
           AND a.AssignmentStatus IN (N'Active', N'Assigned', N'CheckedIn')
           AND a.AssignedFromDate < @ToDate
@@ -1107,6 +1181,7 @@ END
 GO
 
 CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_RoomSplit
+    @HotelId UNIQUEIDENTIFIER,
     @BookingId UNIQUEIDENTIFIER,
     @CurrentRoomAssignmentId UNIQUEIDENTIFIER,
     @SplitDate DATE,
@@ -1122,7 +1197,7 @@ BEGIN
 
     BEGIN TRANSACTION;
     BEGIN TRY
-        DECLARE @HotelId UNIQUEIDENTIFIER;
+        DECLARE @BookingHotelId UNIQUEIDENTIFIER;
         DECLARE @BookingRoomLineId UNIQUEIDENTIFIER;
         DECLARE @OldRoomId UNIQUEIDENTIFIER;
         DECLARE @FromDate DATE;
@@ -1134,7 +1209,7 @@ BEGIN
         DECLARE @NewRoomTypeId UNIQUEIDENTIFIER;
         DECLARE @GuestId UNIQUEIDENTIFIER;
 
-        SELECT @HotelId = HotelId, @BookingStatus = BookingStatus, @GuestId = PrimaryGuestId
+        SELECT @BookingHotelId = HotelId, @BookingStatus = BookingStatus, @GuestId = PrimaryGuestId
         FROM dbo.Bookings WITH (UPDLOCK, HOLDLOCK)
         WHERE BookingId = @BookingId;
 
@@ -1150,14 +1225,18 @@ BEGIN
         FROM dbo.BookingRoomAssignments a WITH (UPDLOCK, HOLDLOCK)
         INNER JOIN dbo.Rooms r ON r.RoomId = a.RoomId
         WHERE a.Id = @CurrentRoomAssignmentId
+          AND a.HotelId = @HotelId
           AND a.BookingId = @BookingId
           AND a.AssignmentStatus IN (N'Active', N'Assigned', N'CheckedIn');
 
         SELECT @NewRoomTypeId = RoomTypeId
         FROM dbo.Rooms
-        WHERE RoomId = @NewRoomId;
+        WHERE RoomId = @NewRoomId
+          AND HotelId = @HotelId;
 
-        IF @HotelId IS NULL THROW 51200, 'Booking was not found.', 1;
+        IF @HotelId IS NULL OR @HotelId = '00000000-0000-0000-0000-000000000000' THROW 51208, 'Hotel is required.', 1;
+        IF @BookingHotelId IS NULL THROW 51200, 'Booking was not found.', 1;
+        IF @BookingHotelId <> @HotelId THROW 51209, 'Booking does not belong to the selected hotel.', 1;
         IF @BookingRoomLineId IS NULL THROW 51201, 'Current assignment was not found.', 1;
         IF @BookingStatus NOT IN (N'Confirmed', N'CheckedIn') THROW 51203, 'Booking status does not allow room split.', 1;
         IF @SplitDate <= @FromDate OR @SplitDate >= @ToDate THROW 51202, 'Split date must be inside the assigned stay range.', 1;
@@ -1167,6 +1246,7 @@ BEGIN
             SELECT 1
             FROM dbo.Rooms r
             WHERE r.RoomId = @NewRoomId
+              AND r.HotelId = @HotelId
               AND ISNULL(r.OperationalStatus, N'Active') = N'Active'
               AND ISNULL(r.HousekeepingStatus, N'Clean') IN (N'Clean', N'Inspected')
               AND ISNULL(r.MaintenanceStatus, N'None') = N'None'
@@ -1178,6 +1258,7 @@ BEGIN
             SELECT 1
             FROM dbo.BookingRoomAssignments a WITH (UPDLOCK, HOLDLOCK)
             WHERE a.RoomId = @NewRoomId
+              AND a.HotelId = @HotelId
               AND a.Id <> @CurrentRoomAssignmentId
               AND a.AssignmentStatus IN (N'Active', N'Assigned', N'CheckedIn')
               AND a.AssignedFromDate < @ToDate
@@ -1256,6 +1337,7 @@ END
 GO
 
 CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_RoomMergePreview
+    @HotelId UNIQUEIDENTIFIER,
     @BookingId UNIQUEIDENTIFIER,
     @AssignmentIdsCsv NVARCHAR(MAX),
     @TargetRoomId UNIQUEIDENTIFIER,
@@ -1273,6 +1355,7 @@ BEGIN
     DECLARE @TargetRoomNumber NVARCHAR(50);
     DECLARE @BookingStatus NVARCHAR(30);
     DECLARE @CurrentRowVersion VARBINARY(8);
+    DECLARE @BookingHotelId UNIQUEIDENTIFIER;
     DECLARE @RequestedCount INT = (SELECT COUNT(1) FROM STRING_SPLIT(@AssignmentIdsCsv, N',') WHERE TRY_CONVERT(UNIQUEIDENTIFIER, value) IS NOT NULL);
     DECLARE @SelectedCount INT = 0;
     DECLARE @Selected TABLE
@@ -1285,8 +1368,8 @@ BEGIN
         RowNumber INT NOT NULL
     );
 
-    SELECT @TargetRoomNumber = RoomNumber FROM dbo.Rooms WHERE RoomId = @TargetRoomId;
-    SELECT @BookingStatus = BookingStatus, @CurrentRowVersion = RowVersion FROM dbo.Bookings WHERE BookingId = @BookingId;
+    SELECT @TargetRoomNumber = RoomNumber FROM dbo.Rooms WHERE RoomId = @TargetRoomId AND HotelId = @HotelId;
+    SELECT @BookingHotelId = HotelId, @BookingStatus = BookingStatus, @CurrentRowVersion = RowVersion FROM dbo.Bookings WHERE BookingId = @BookingId;
 
     INSERT INTO @Selected (Id, RoomId, RoomTypeId, AssignedFromDate, AssignedToDate, RowNumber)
     SELECT a.Id, a.RoomId, r.RoomTypeId, a.AssignedFromDate, a.AssignedToDate,
@@ -1295,11 +1378,15 @@ BEGIN
     INNER JOIN STRING_SPLIT(@AssignmentIdsCsv, N',') ids ON a.Id = TRY_CONVERT(UNIQUEIDENTIFIER, ids.value)
     INNER JOIN dbo.Rooms r ON r.RoomId = a.RoomId
     WHERE a.BookingId = @BookingId
+      AND a.HotelId = @HotelId
       AND a.AssignmentStatus IN (N'Active', N'Assigned', N'CheckedIn');
 
     SELECT @SelectedCount = COUNT(1), @MergedFromDate = MIN(AssignedFromDate), @MergedToDate = MAX(AssignedToDate)
     FROM @Selected;
 
+    IF @HotelId IS NULL OR @HotelId = '00000000-0000-0000-0000-000000000000' INSERT INTO @Errors VALUES (N'Hotel is required.');
+    IF @BookingHotelId IS NULL INSERT INTO @Errors VALUES (N'Booking was not found.');
+    IF @BookingHotelId IS NOT NULL AND @BookingHotelId <> @HotelId INSERT INTO @Errors VALUES (N'Booking does not belong to the selected hotel.');
     IF @RequestedCount < 2 OR @SelectedCount < 2 OR @SelectedCount <> @RequestedCount INSERT INTO @Errors VALUES (N'At least two adjacent segments from the same booking are required.');
     IF @CurrentRowVersion IS NOT NULL AND @BookingRowVersion IS NOT NULL AND @CurrentRowVersion <> @BookingRowVersion INSERT INTO @Errors VALUES (N'Booking was changed by another user. Refresh the room rack and try again.');
     IF @BookingStatus NOT IN (N'Confirmed', N'CheckedIn') INSERT INTO @Errors VALUES (N'Booking status does not allow room merge.');
@@ -1319,6 +1406,7 @@ BEGIN
         SELECT 1
         FROM dbo.BookingRoomAssignments a WITH (UPDLOCK, HOLDLOCK)
         WHERE a.RoomId = @TargetRoomId
+          AND a.HotelId = @HotelId
           AND a.BookingId <> @BookingId
           AND a.AssignmentStatus IN (N'Active', N'Assigned', N'CheckedIn')
           AND a.AssignedFromDate < @MergedToDate
@@ -1341,6 +1429,7 @@ END
 GO
 
 CREATE OR ALTER PROCEDURE dbo.sp_BookingPlanner_RoomMerge
+    @HotelId UNIQUEIDENTIFIER,
     @BookingId UNIQUEIDENTIFIER,
     @AssignmentIdsCsv NVARCHAR(MAX),
     @TargetRoomId UNIQUEIDENTIFIER,
@@ -1355,7 +1444,7 @@ BEGIN
 
     BEGIN TRANSACTION;
     BEGIN TRY
-        DECLARE @HotelId UNIQUEIDENTIFIER;
+        DECLARE @BookingHotelId UNIQUEIDENTIFIER;
         DECLARE @TargetAssignmentId UNIQUEIDENTIFIER;
         DECLARE @MergedFromDate DATE;
         DECLARE @MergedToDate DATE;
@@ -1372,7 +1461,7 @@ BEGIN
             RowNumber INT NOT NULL
         );
 
-        SELECT @HotelId = HotelId, @BookingStatus = BookingStatus
+        SELECT @BookingHotelId = HotelId, @BookingStatus = BookingStatus
         FROM dbo.Bookings WITH (UPDLOCK, HOLDLOCK)
         WHERE BookingId = @BookingId;
 
@@ -1386,6 +1475,7 @@ BEGIN
         INNER JOIN STRING_SPLIT(@AssignmentIdsCsv, N',') ids ON a.Id = TRY_CONVERT(UNIQUEIDENTIFIER, ids.value)
         INNER JOIN dbo.Rooms r ON r.RoomId = a.RoomId
         WHERE a.BookingId = @BookingId
+          AND a.HotelId = @HotelId
           AND a.AssignmentStatus IN (N'Active', N'Assigned', N'CheckedIn');
 
         SELECT
@@ -1395,7 +1485,9 @@ BEGIN
             @SelectedCount = COUNT(1)
         FROM @Selected;
 
-        IF @HotelId IS NULL THROW 51300, 'Booking was not found.', 1;
+        IF @HotelId IS NULL OR @HotelId = '00000000-0000-0000-0000-000000000000' THROW 51308, 'Hotel is required.', 1;
+        IF @BookingHotelId IS NULL THROW 51300, 'Booking was not found.', 1;
+        IF @BookingHotelId <> @HotelId THROW 51309, 'Booking does not belong to the selected hotel.', 1;
         IF @RequestedCount < 2 OR @SelectedCount < 2 OR @SelectedCount <> @RequestedCount THROW 51302, 'At least two adjacent segments from the same booking are required.', 1;
         IF @BookingStatus NOT IN (N'Confirmed', N'CheckedIn') THROW 51303, 'Booking status does not allow room merge.', 1;
         IF @TargetAssignmentId IS NULL THROW 51301, 'Selected segments cannot be merged into the target room.', 1;
@@ -1414,6 +1506,7 @@ BEGIN
             SELECT 1
             FROM dbo.BookingRoomAssignments a WITH (UPDLOCK, HOLDLOCK)
             WHERE a.RoomId = @TargetRoomId
+              AND a.HotelId = @HotelId
               AND a.BookingId <> @BookingId
               AND a.AssignmentStatus IN (N'Active', N'Assigned', N'CheckedIn')
               AND a.AssignedFromDate < @MergedToDate

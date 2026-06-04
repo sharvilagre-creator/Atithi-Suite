@@ -3,11 +3,15 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import { TranslationService } from '../../core/services/translation.service';
+import { AuthService } from '../../core/auth/auth.service';
 import {
   buildMastersSetupMenu,
   findActiveMenuItem,
   type MenuRoutePrefix,
 } from '../../shared/navigation/masters-setup-menu.config';
+
+const ADMIN_MANAGE_PERMISSION = ['admin.manage'] as const;
+const DEMAND_CALENDAR_VIEW_PERMISSIONS = ['holiday-calendar.view', 'season.view'] as const;
 
 @Component({
   selector: 'app-rate-inventory-shell',
@@ -22,7 +26,7 @@ import {
 
       <section class="legacy-client-panel room-setup-panel">
         <nav class="room-setup-tabs" [attr.aria-label]="tabsAriaLabel()">
-          @for (item of navItems; track item.path) {
+          @for (item of visibleNavItems(); track item.path) {
             <a [routerLink]="item.path" routerLinkActive="active">{{ tabLabel(item) }}</a>
           }
         </nav>
@@ -39,17 +43,22 @@ export class RateInventoryShellComponent {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly translations = inject(TranslationService);
+  private readonly auth = inject(AuthService);
   private readonly currentUrl = signal(this.router.url);
 
   readonly navItems = [
-    { path: 'meal-plans', sequence: 1, label: 'Meal Plan Master', translationKey: 'rateInventory.mealPlanMaster' },
-    { path: 'cancellation-policies', sequence: 2, label: 'Cancellation / No-show Policy Master', translationKey: 'rateInventory.cancellationPolicyMaster' },
-    { path: 'rate-plans', sequence: 3, label: 'Rate Plan Master', translationKey: 'rateInventory.ratePlanMaster' },
-    { path: 'tax-profiles', sequence: 4, label: 'Tax Profile / Tax Master', translationKey: 'rateInventory.taxProfileMaster' },
-    { path: 'room-rate-calendar', sequence: 5, label: 'Room Rate Calendar', translationKey: 'rateInventory.roomRateCalendar' },
-    { path: 'room-inventory-calendar', sequence: 6, label: 'Room Inventory Calendar', translationKey: 'rateInventory.roomInventoryCalendar' },
-    { path: 'holiday-season-calendar', sequence: 7, label: 'Holiday / Season Calendar', translationKey: 'rateInventory.holidaySeasonCalendar' },
+    { path: 'meal-plans', sequence: 1, label: 'Meal Plan Master', translationKey: 'rateInventory.mealPlanMaster', permissions: ADMIN_MANAGE_PERMISSION },
+    { path: 'cancellation-policies', sequence: 2, label: 'Cancellation / No-show Policy Master', translationKey: 'rateInventory.cancellationPolicyMaster', permissions: ADMIN_MANAGE_PERMISSION },
+    { path: 'rate-plans', sequence: 3, label: 'Rate Plan Master', translationKey: 'rateInventory.ratePlanMaster', permissions: ADMIN_MANAGE_PERMISSION },
+    { path: 'tax-profiles', sequence: 4, label: 'Tax Profile / Tax Master', translationKey: 'rateInventory.taxProfileMaster', permissions: ADMIN_MANAGE_PERMISSION },
+    { path: 'room-rate-calendar', sequence: 5, label: 'Room Rate Calendar', translationKey: 'rateInventory.roomRateCalendar', permissions: ADMIN_MANAGE_PERMISSION },
+    { path: 'room-inventory-calendar', sequence: 6, label: 'Room Inventory Calendar', translationKey: 'rateInventory.roomInventoryCalendar', permissions: ADMIN_MANAGE_PERMISSION },
+    { path: 'holiday-season-calendar', sequence: 7, label: 'Holiday / Season Calendar', translationKey: 'rateInventory.holidaySeasonCalendar', permissions: DEMAND_CALENDAR_VIEW_PERMISSIONS },
   ];
+
+  readonly visibleNavItems = computed(() =>
+    this.navItems.filter(item => this.auth.hasAnyPermission(item.permissions))
+  );
 
   private readonly activeMenuItem = computed(() => {
     const url = this.currentUrl();
@@ -59,7 +68,7 @@ export class RateInventoryShellComponent {
 
   private readonly activeTab = computed(() => {
     const url = this.currentUrl();
-    return this.navItems.find(item => url.endsWith(`/property/rate-inventory/${item.path}`) || url.includes(`/property/rate-inventory/${item.path}/`));
+    return this.visibleNavItems().find(item => url.endsWith(`/property/rate-inventory/${item.path}`) || url.includes(`/property/rate-inventory/${item.path}/`));
   });
 
   readonly pageTitle = computed(() => {

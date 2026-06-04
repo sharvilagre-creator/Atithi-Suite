@@ -3,12 +3,20 @@ namespace AtithiSuite.Core.Interfaces;
 public interface IMaintenanceRepository
 {
     Task<MaintenanceRequestListResult> GetRequestsAsync(MaintenanceRequestListCommand command, CancellationToken cancellationToken = default);
+    Task<MaintenanceRequestAccessRecord?> GetRequestAccessAsync(Guid requestId, CancellationToken cancellationToken = default);
     Task<MaintenanceRequestResult?> CreateRequestAsync(CreateMaintenanceRequestCommand command, CancellationToken cancellationToken = default);
     Task<MaintenanceRequestResult?> AssignRequestAsync(AssignMaintenanceRequestCommand command, CancellationToken cancellationToken = default);
     Task<MaintenanceRequestResult?> StartRequestAsync(MaintenanceRequestActionCommand command, CancellationToken cancellationToken = default);
     Task<MaintenanceRequestResult?> CompleteRequestAsync(MaintenanceRequestActionCommand command, CancellationToken cancellationToken = default);
     Task<MaintenanceRequestResult?> ReopenRequestAsync(MaintenanceRequestActionCommand command, CancellationToken cancellationToken = default);
     Task<MaintenanceRequestResult?> CancelRequestAsync(MaintenanceRequestActionCommand command, CancellationToken cancellationToken = default);
+}
+
+public sealed class MaintenanceRequestAccessRecord
+{
+    public Guid RequestId { get; set; }
+    public Guid HotelId { get; set; }
+    public Guid? AssignedTo { get; set; }
 }
 
 public sealed class MaintenanceRequestListCommand

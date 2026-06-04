@@ -182,12 +182,12 @@ public sealed class BookingPlannerRepository : IBookingPlannerRepository
         }
     }
 
-    public async Task<BookingPlannerQuickViewRecord?> GetQuickViewAsync(Guid bookingId, Guid actorId, CancellationToken cancellationToken = default)
+    public async Task<BookingPlannerQuickViewRecord?> GetQuickViewAsync(Guid bookingId, Guid hotelId, Guid actorId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
         using var multi = await connection.QueryMultipleAsync(new CommandDefinition(
             "dbo.sp_BookingPlanner_QuickView",
-            new { BookingId = bookingId, ActorId = actorId },
+            new { BookingId = bookingId, HotelId = hotelId, ActorId = actorId },
             commandType: CommandType.StoredProcedure,
             cancellationToken: cancellationToken));
         var record = await multi.ReadFirstOrDefaultAsync<BookingPlannerQuickViewRecord>();
@@ -253,6 +253,7 @@ public sealed class BookingPlannerRepository : IBookingPlannerRepository
             "dbo.sp_BookingPlanner_RoomMergePreview",
             new
             {
+                command.HotelId,
                 command.BookingId,
                 AssignmentIdsCsv = string.Join(",", command.AssignmentIds),
                 command.TargetRoomId,
@@ -277,6 +278,7 @@ public sealed class BookingPlannerRepository : IBookingPlannerRepository
                 "dbo.sp_BookingPlanner_RoomMerge",
                 new
                 {
+                    command.HotelId,
                     command.BookingId,
                     AssignmentIdsCsv = string.Join(",", command.AssignmentIds),
                     command.TargetRoomId,

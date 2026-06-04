@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.Booking;
 using AtithiSuite.Core.Interfaces;
 using AtithiSuite.Infrastructure.Persistence;
@@ -21,7 +22,8 @@ public class DashboardController : ControllerBase
         Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
     [HttpGet("owner")]
-    [Authorize(Roles = "Owner")]
+    [Authorize]
+    [RequirePermission(ProductionPermissions.ReportView)]
     public async Task<IActionResult> OwnerDashboard()
     {
         var sql = SqlLoader.Load("Bookings.GetOwnerDashboard");
@@ -32,7 +34,8 @@ public class DashboardController : ControllerBase
     }
 
     [HttpGet("admin")]
-    [Authorize(Roles = "Admin")]
+    [Authorize]
+    [RequirePermission(ProductionPermissions.AdminManage)]
     public async Task<IActionResult> AdminStats()
     {
         var sql = SqlLoader.Load("Bookings.GetAdminStats");

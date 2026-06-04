@@ -17,7 +17,7 @@ public class ReviewsController : ControllerBase
     private Guid CurrentUserId =>
         Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
-    [Authorize(Roles = "Customer")]
+    [Authorize(Policy = "customer.self-service")]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateReviewRequest request)
     {

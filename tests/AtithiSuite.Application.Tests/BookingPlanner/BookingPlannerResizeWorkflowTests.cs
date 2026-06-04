@@ -9,6 +9,7 @@ public sealed class BookingPlannerResizeWorkflowTests
 {
     private static readonly Guid BookingId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid AssignmentId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    private static readonly Guid HotelId = Guid.Parse("66666666-6666-6666-6666-666666666666");
     private static readonly Guid ActorId = Guid.Parse("55555555-5555-5555-5555-555555555555");
     private static readonly byte[] RowVersion = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -69,6 +70,7 @@ public sealed class BookingPlannerResizeWorkflowTests
         Assert.False(response.CanResize);
         Assert.False(response.InventoryAvailable);
         Assert.Equal("BalanceIncreased", response.PaymentImpact);
+        Assert.Equal(HotelId, repository.LastResizePreviewCommand?.HotelId);
         Assert.Equal(RowVersion, repository.LastResizePreviewCommand?.BookingRowVersion);
     }
 
@@ -93,6 +95,7 @@ public sealed class BookingPlannerResizeWorkflowTests
 
         var response = await service.ResizeAsync(new BookingPlannerResizeRequest
         {
+            HotelId = HotelId,
             BookingId = BookingId,
             RoomAssignmentId = AssignmentId,
             NewCheckInDate = new DateOnly(2026, 5, 10),
@@ -104,6 +107,7 @@ public sealed class BookingPlannerResizeWorkflowTests
 
         Assert.Equal(5, response.Data.NewNights);
         Assert.Equal(20000, response.Data.NewGrandTotal);
+        Assert.Equal(HotelId, repository.LastResizeCommand?.HotelId);
         Assert.Equal("Extend stay", repository.LastResizeCommand?.Reason);
     }
 
@@ -121,6 +125,7 @@ public sealed class BookingPlannerResizeWorkflowTests
 
     private static BookingPlannerResizePreviewRequest ValidResizePreview() => new()
     {
+        HotelId = HotelId,
         BookingId = BookingId,
         RoomAssignmentId = AssignmentId,
         OldCheckInDate = new DateOnly(2026, 5, 10),

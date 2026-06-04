@@ -17,23 +17,23 @@ public interface IDemandCalendarService
     Task<IReadOnlyList<HotelHolidayCalendarMappingDto>> ListHotelHolidayCalendarMappingsAsync(Guid hotelId, CancellationToken cancellationToken = default);
     Task<HotelHolidayCalendarMappingDto> CreateHotelHolidayCalendarMappingAsync(Guid hotelId, UpsertHotelHolidayCalendarMappingRequest request, Guid actorId, CancellationToken cancellationToken = default);
     Task<bool> UpdateHotelHolidayCalendarMappingAsync(Guid hotelId, Guid mappingId, UpsertHotelHolidayCalendarMappingRequest request, Guid actorId, CancellationToken cancellationToken = default);
-    Task<bool> DeleteHotelHolidayCalendarMappingAsync(Guid mappingId, CancellationToken cancellationToken = default);
+    Task<bool> DeleteHotelHolidayCalendarMappingAsync(Guid hotelId, Guid mappingId, CancellationToken cancellationToken = default);
     Task<HolidayImportBatchDto> ImportHolidayCalendarItemsAsync(Guid holidayCalendarId, HolidayImportRequest request, Guid actorId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<SeasonDto>> ListSeasonsAsync(Guid hotelId, SeasonListQuery query, CancellationToken cancellationToken = default);
     Task<SeasonDto> CreateSeasonAsync(Guid hotelId, UpsertSeasonRequest request, Guid actorId, CancellationToken cancellationToken = default);
     Task<bool> UpdateSeasonAsync(Guid hotelId, Guid seasonId, UpsertSeasonRequest request, Guid actorId, CancellationToken cancellationToken = default);
-    Task<bool> DeleteSeasonAsync(Guid seasonId, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<SeasonDateRangeDto>> ListSeasonDateRangesAsync(Guid seasonId, CancellationToken cancellationToken = default);
-    Task<SeasonDateRangeDto> CreateSeasonDateRangeAsync(Guid seasonId, UpsertSeasonDateRangeRequest request, Guid actorId, CancellationToken cancellationToken = default);
-    Task<bool> UpdateSeasonDateRangeAsync(Guid seasonDateRangeId, UpsertSeasonDateRangeRequest request, Guid actorId, CancellationToken cancellationToken = default);
-    Task<bool> DeleteSeasonDateRangeAsync(Guid seasonDateRangeId, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<SeasonRateRuleDto>> ListSeasonRateRulesAsync(Guid seasonId, CancellationToken cancellationToken = default);
-    Task<SeasonRateRuleDto> CreateSeasonRateRuleAsync(Guid seasonId, UpsertSeasonRateRuleRequest request, Guid actorId, CancellationToken cancellationToken = default);
-    Task<bool> UpdateSeasonRateRuleAsync(Guid seasonRateRuleId, UpsertSeasonRateRuleRequest request, Guid actorId, CancellationToken cancellationToken = default);
-    Task<bool> DeleteSeasonRateRuleAsync(Guid seasonRateRuleId, CancellationToken cancellationToken = default);
-    Task<SeasonRateRuleDto?> SubmitSeasonRateRuleForApprovalAsync(Guid seasonRateRuleId, Guid actorId, CancellationToken cancellationToken = default);
-    Task<SeasonRateRuleDto?> ApproveSeasonRateRuleAsync(Guid seasonRateRuleId, Guid actorId, CancellationToken cancellationToken = default);
-    Task<ApplySeasonRateRuleResponse?> ApplySeasonRateRuleAsync(Guid seasonRateRuleId, Guid actorId, CancellationToken cancellationToken = default);
+    Task<bool> DeleteSeasonAsync(Guid hotelId, Guid seasonId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<SeasonDateRangeDto>> ListSeasonDateRangesAsync(Guid hotelId, Guid seasonId, CancellationToken cancellationToken = default);
+    Task<SeasonDateRangeDto> CreateSeasonDateRangeAsync(Guid hotelId, Guid seasonId, UpsertSeasonDateRangeRequest request, Guid actorId, CancellationToken cancellationToken = default);
+    Task<bool> UpdateSeasonDateRangeAsync(Guid hotelId, Guid seasonDateRangeId, UpsertSeasonDateRangeRequest request, Guid actorId, CancellationToken cancellationToken = default);
+    Task<bool> DeleteSeasonDateRangeAsync(Guid hotelId, Guid seasonDateRangeId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<SeasonRateRuleDto>> ListSeasonRateRulesAsync(Guid hotelId, Guid seasonId, CancellationToken cancellationToken = default);
+    Task<SeasonRateRuleDto> CreateSeasonRateRuleAsync(Guid hotelId, Guid seasonId, UpsertSeasonRateRuleRequest request, Guid actorId, CancellationToken cancellationToken = default);
+    Task<bool> UpdateSeasonRateRuleAsync(Guid hotelId, Guid seasonRateRuleId, UpsertSeasonRateRuleRequest request, Guid actorId, CancellationToken cancellationToken = default);
+    Task<bool> DeleteSeasonRateRuleAsync(Guid hotelId, Guid seasonRateRuleId, CancellationToken cancellationToken = default);
+    Task<SeasonRateRuleDto?> SubmitSeasonRateRuleForApprovalAsync(Guid hotelId, Guid seasonRateRuleId, Guid actorId, CancellationToken cancellationToken = default);
+    Task<SeasonRateRuleDto?> ApproveSeasonRateRuleAsync(Guid hotelId, Guid seasonRateRuleId, Guid actorId, CancellationToken cancellationToken = default);
+    Task<ApplySeasonRateRuleResponse?> ApplySeasonRateRuleAsync(Guid hotelId, Guid seasonRateRuleId, Guid actorId, CancellationToken cancellationToken = default);
 }
 
 public sealed class DemandCalendarService : IDemandCalendarService
@@ -259,13 +259,17 @@ public sealed class DemandCalendarService : IDemandCalendarService
         return updated;
     }
 
-    public async Task<bool> DeleteHotelHolidayCalendarMappingAsync(Guid mappingId, CancellationToken cancellationToken = default)
+    public async Task<bool> DeleteHotelHolidayCalendarMappingAsync(Guid hotelId, Guid mappingId, CancellationToken cancellationToken = default)
     {
+        if (hotelId == Guid.Empty) throw DemandCalendarValidationException.For("hotelId", "Hotel is required.");
         if (mappingId == Guid.Empty) throw DemandCalendarValidationException.For("mappingId", "Holiday calendar mapping is required.");
-        var deleted = await _repository.DeleteHotelHolidayCalendarMappingAsync(mappingId, cancellationToken);
+        var existing = (await _repository.ListHotelHolidayCalendarMappingsAsync(hotelId, cancellationToken)).FirstOrDefault(mapping => mapping.Id == mappingId);
+        if (existing is null) return false;
+
+        var deleted = await _repository.DeleteHotelHolidayCalendarMappingAsync(hotelId, mappingId, cancellationToken);
         if (deleted)
         {
-            await AuditLogWriter.WriteAsync(_auditLogService, "HotelHolidayCalendarMapping", AuditLogWriter.Delete, entityId: mappingId, cancellationToken: cancellationToken);
+            await AuditLogWriter.WriteAsync(_auditLogService, "HotelHolidayCalendarMapping", AuditLogWriter.Delete, hotelId: hotelId, entityId: mappingId, oldValue: existing, cancellationToken: cancellationToken);
         }
 
         return deleted;
@@ -394,80 +398,90 @@ public sealed class DemandCalendarService : IDemandCalendarService
         return updated;
     }
 
-    public async Task<bool> DeleteSeasonAsync(Guid seasonId, CancellationToken cancellationToken = default)
+    public async Task<bool> DeleteSeasonAsync(Guid hotelId, Guid seasonId, CancellationToken cancellationToken = default)
     {
+        if (hotelId == Guid.Empty) throw DemandCalendarValidationException.For("hotelId", "Hotel is required.");
         if (seasonId == Guid.Empty) throw DemandCalendarValidationException.For("seasonId", "Season is required.");
-        return await _repository.DeleteSeasonAsync(seasonId, cancellationToken);
+        var existing = await _repository.GetSeasonAsync(seasonId, cancellationToken);
+        if (existing is null || existing.HotelId != hotelId) return false;
+
+        return await _repository.DeleteSeasonAsync(hotelId, seasonId, cancellationToken);
     }
 
-    public async Task<IReadOnlyList<SeasonDateRangeDto>> ListSeasonDateRangesAsync(Guid seasonId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<SeasonDateRangeDto>> ListSeasonDateRangesAsync(Guid hotelId, Guid seasonId, CancellationToken cancellationToken = default)
     {
-        if (seasonId == Guid.Empty) throw DemandCalendarValidationException.For("seasonId", "Season is required.");
-        if (await _repository.GetSeasonAsync(seasonId, cancellationToken) is null)
+        if (await GetSeasonForHotelAsync(hotelId, seasonId, cancellationToken) is null)
         {
-            throw DemandCalendarValidationException.For("seasonId", "Season was not found.");
+            throw DemandCalendarValidationException.For("seasonId", "Season was not found for this hotel.");
         }
 
         var rows = await _repository.ListSeasonDateRangesAsync(seasonId, cancellationToken);
         return rows.Select(MapSeasonDateRange).ToList();
     }
 
-    public async Task<SeasonDateRangeDto> CreateSeasonDateRangeAsync(Guid seasonId, UpsertSeasonDateRangeRequest request, Guid actorId, CancellationToken cancellationToken = default)
+    public async Task<SeasonDateRangeDto> CreateSeasonDateRangeAsync(Guid hotelId, Guid seasonId, UpsertSeasonDateRangeRequest request, Guid actorId, CancellationToken cancellationToken = default)
     {
-        var command = await ValidateSeasonDateRangeAsync(seasonId, request, actorId, cancellationToken);
+        var command = await ValidateSeasonDateRangeAsync(hotelId, seasonId, request, actorId, cancellationToken);
         var created = await _repository.CreateSeasonDateRangeAsync(command, cancellationToken);
-        await AuditLogWriter.WriteAsync(_auditLogService, "SeasonDateRange", AuditLogWriter.Create, actorId, entityId: created.SeasonDateRangeId, newValue: created, cancellationToken: cancellationToken);
+        await AuditLogWriter.WriteAsync(_auditLogService, "SeasonDateRange", AuditLogWriter.Create, actorId, hotelId, created.SeasonDateRangeId, newValue: created, cancellationToken: cancellationToken);
         return MapSeasonDateRange(created);
     }
 
-    public async Task<bool> UpdateSeasonDateRangeAsync(Guid seasonDateRangeId, UpsertSeasonDateRangeRequest request, Guid actorId, CancellationToken cancellationToken = default)
+    public async Task<bool> UpdateSeasonDateRangeAsync(Guid hotelId, Guid seasonDateRangeId, UpsertSeasonDateRangeRequest request, Guid actorId, CancellationToken cancellationToken = default)
     {
+        if (hotelId == Guid.Empty) throw DemandCalendarValidationException.For("hotelId", "Hotel is required.");
         if (seasonDateRangeId == Guid.Empty) throw DemandCalendarValidationException.For("seasonDateRangeId", "Season date range is required.");
         var existing = await _repository.GetSeasonDateRangeAsync(seasonDateRangeId, cancellationToken);
         if (existing is null) return false;
+        if (await GetSeasonForHotelAsync(hotelId, existing.SeasonId, cancellationToken) is null) return false;
 
-        var command = await ValidateSeasonDateRangeAsync(existing.SeasonId, request, actorId, cancellationToken);
+        var command = await ValidateSeasonDateRangeAsync(hotelId, existing.SeasonId, request, actorId, cancellationToken);
         var updated = await _repository.UpdateSeasonDateRangeAsync(seasonDateRangeId, command, cancellationToken);
         if (updated)
         {
-            await AuditLogWriter.WriteAsync(_auditLogService, "SeasonDateRange", AuditLogWriter.Update, actorId, entityId: seasonDateRangeId, oldValue: existing, newValue: command, cancellationToken: cancellationToken);
+            await AuditLogWriter.WriteAsync(_auditLogService, "SeasonDateRange", AuditLogWriter.Update, actorId, hotelId, seasonDateRangeId, oldValue: existing, newValue: command, cancellationToken: cancellationToken);
         }
 
         return updated;
     }
 
-    public Task<bool> DeleteSeasonDateRangeAsync(Guid seasonDateRangeId, CancellationToken cancellationToken = default) =>
-        seasonDateRangeId == Guid.Empty
-            ? throw DemandCalendarValidationException.For("seasonDateRangeId", "Season date range is required.")
-            : _repository.DeleteSeasonDateRangeAsync(seasonDateRangeId, cancellationToken);
-
-    public async Task<IReadOnlyList<SeasonRateRuleDto>> ListSeasonRateRulesAsync(Guid seasonId, CancellationToken cancellationToken = default)
+    public async Task<bool> DeleteSeasonDateRangeAsync(Guid hotelId, Guid seasonDateRangeId, CancellationToken cancellationToken = default)
     {
-        if (seasonId == Guid.Empty) throw DemandCalendarValidationException.For("seasonId", "Season is required.");
-        if (await _repository.GetSeasonAsync(seasonId, cancellationToken) is null)
+        if (hotelId == Guid.Empty) throw DemandCalendarValidationException.For("hotelId", "Hotel is required.");
+        if (seasonDateRangeId == Guid.Empty) throw DemandCalendarValidationException.For("seasonDateRangeId", "Season date range is required.");
+        var existing = await _repository.GetSeasonDateRangeAsync(seasonDateRangeId, cancellationToken);
+        if (existing is null || await GetSeasonForHotelAsync(hotelId, existing.SeasonId, cancellationToken) is null) return false;
+
+        return await _repository.DeleteSeasonDateRangeAsync(hotelId, seasonDateRangeId, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<SeasonRateRuleDto>> ListSeasonRateRulesAsync(Guid hotelId, Guid seasonId, CancellationToken cancellationToken = default)
+    {
+        if (await GetSeasonForHotelAsync(hotelId, seasonId, cancellationToken) is null)
         {
-            throw DemandCalendarValidationException.For("seasonId", "Season was not found.");
+            throw DemandCalendarValidationException.For("seasonId", "Season was not found for this hotel.");
         }
 
         var rows = await _repository.ListSeasonRateRulesAsync(seasonId, cancellationToken);
         return rows.Select(MapSeasonRateRule).ToList();
     }
 
-    public async Task<SeasonRateRuleDto> CreateSeasonRateRuleAsync(Guid seasonId, UpsertSeasonRateRuleRequest request, Guid actorId, CancellationToken cancellationToken = default)
+    public async Task<SeasonRateRuleDto> CreateSeasonRateRuleAsync(Guid hotelId, Guid seasonId, UpsertSeasonRateRuleRequest request, Guid actorId, CancellationToken cancellationToken = default)
     {
-        var command = await ValidateSeasonRateRuleAsync(seasonId, request, actorId, cancellationToken);
+        var command = await ValidateSeasonRateRuleAsync(hotelId, seasonId, request, actorId, cancellationToken);
         var created = await _repository.CreateSeasonRateRuleAsync(command, cancellationToken);
         await AuditLogWriter.WriteAsync(_auditLogService, "SeasonRateRule", AuditLogWriter.Create, actorId, command.HotelId, created.SeasonRateRuleId, newValue: created, cancellationToken: cancellationToken);
         return MapSeasonRateRule(created);
     }
 
-    public async Task<bool> UpdateSeasonRateRuleAsync(Guid seasonRateRuleId, UpsertSeasonRateRuleRequest request, Guid actorId, CancellationToken cancellationToken = default)
+    public async Task<bool> UpdateSeasonRateRuleAsync(Guid hotelId, Guid seasonRateRuleId, UpsertSeasonRateRuleRequest request, Guid actorId, CancellationToken cancellationToken = default)
     {
+        if (hotelId == Guid.Empty) throw DemandCalendarValidationException.For("hotelId", "Hotel is required.");
         if (seasonRateRuleId == Guid.Empty) throw DemandCalendarValidationException.For("seasonRateRuleId", "Season rate rule is required.");
         var existing = await _repository.GetSeasonRateRuleAsync(seasonRateRuleId, cancellationToken);
-        if (existing is null) return false;
+        if (existing is null || existing.HotelId != hotelId) return false;
 
-        var command = await ValidateSeasonRateRuleAsync(existing.SeasonId, request, actorId, cancellationToken);
+        var command = await ValidateSeasonRateRuleAsync(hotelId, existing.SeasonId, request, actorId, cancellationToken);
         var updated = await _repository.UpdateSeasonRateRuleAsync(seasonRateRuleId, command, cancellationToken);
         if (updated)
         {
@@ -477,37 +491,42 @@ public sealed class DemandCalendarService : IDemandCalendarService
         return updated;
     }
 
-    public Task<bool> DeleteSeasonRateRuleAsync(Guid seasonRateRuleId, CancellationToken cancellationToken = default) =>
-        seasonRateRuleId == Guid.Empty
-            ? throw DemandCalendarValidationException.For("seasonRateRuleId", "Season rate rule is required.")
-            : _repository.DeleteSeasonRateRuleAsync(seasonRateRuleId, cancellationToken);
-
-    public async Task<SeasonRateRuleDto?> SubmitSeasonRateRuleForApprovalAsync(Guid seasonRateRuleId, Guid actorId, CancellationToken cancellationToken = default)
+    public async Task<bool> DeleteSeasonRateRuleAsync(Guid hotelId, Guid seasonRateRuleId, CancellationToken cancellationToken = default)
     {
-        var rule = await GetRequiredSeasonRateRuleForTransitionAsync(seasonRateRuleId, "Draft", "submit approval", cancellationToken);
+        if (hotelId == Guid.Empty) throw DemandCalendarValidationException.For("hotelId", "Hotel is required.");
+        if (seasonRateRuleId == Guid.Empty) throw DemandCalendarValidationException.For("seasonRateRuleId", "Season rate rule is required.");
+        var existing = await _repository.GetSeasonRateRuleAsync(seasonRateRuleId, cancellationToken);
+        if (existing is null || existing.HotelId != hotelId) return false;
+
+        return await _repository.DeleteSeasonRateRuleAsync(hotelId, seasonRateRuleId, cancellationToken);
+    }
+
+    public async Task<SeasonRateRuleDto?> SubmitSeasonRateRuleForApprovalAsync(Guid hotelId, Guid seasonRateRuleId, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        var rule = await GetRequiredSeasonRateRuleForTransitionAsync(hotelId, seasonRateRuleId, "Draft", "submit approval", cancellationToken);
         if (rule is null) return null;
 
-        await _repository.UpdateSeasonRateRuleApprovalStatusAsync(seasonRateRuleId, "PendingApproval", actorId, cancellationToken);
+        await _repository.UpdateSeasonRateRuleApprovalStatusAsync(hotelId, seasonRateRuleId, "PendingApproval", actorId, cancellationToken);
         await AuditLogWriter.WriteAsync(_auditLogService, "SeasonRateRule", AuditLogWriter.StatusChange, actorId, rule.HotelId, seasonRateRuleId, oldValue: rule.ApprovalStatus, newValue: "PendingApproval", cancellationToken: cancellationToken);
         return MapSeasonRateRule((await _repository.GetSeasonRateRuleAsync(seasonRateRuleId, cancellationToken))!);
     }
 
-    public async Task<SeasonRateRuleDto?> ApproveSeasonRateRuleAsync(Guid seasonRateRuleId, Guid actorId, CancellationToken cancellationToken = default)
+    public async Task<SeasonRateRuleDto?> ApproveSeasonRateRuleAsync(Guid hotelId, Guid seasonRateRuleId, Guid actorId, CancellationToken cancellationToken = default)
     {
-        var rule = await GetRequiredSeasonRateRuleForTransitionAsync(seasonRateRuleId, "PendingApproval", "approve", cancellationToken);
+        var rule = await GetRequiredSeasonRateRuleForTransitionAsync(hotelId, seasonRateRuleId, "PendingApproval", "approve", cancellationToken);
         if (rule is null) return null;
 
-        await _repository.UpdateSeasonRateRuleApprovalStatusAsync(seasonRateRuleId, "Approved", actorId, cancellationToken);
+        await _repository.UpdateSeasonRateRuleApprovalStatusAsync(hotelId, seasonRateRuleId, "Approved", actorId, cancellationToken);
         await AuditLogWriter.WriteAsync(_auditLogService, "SeasonRateRule", AuditLogWriter.StatusChange, actorId, rule.HotelId, seasonRateRuleId, oldValue: rule.ApprovalStatus, newValue: "Approved", cancellationToken: cancellationToken);
         return MapSeasonRateRule((await _repository.GetSeasonRateRuleAsync(seasonRateRuleId, cancellationToken))!);
     }
 
-    public async Task<ApplySeasonRateRuleResponse?> ApplySeasonRateRuleAsync(Guid seasonRateRuleId, Guid actorId, CancellationToken cancellationToken = default)
+    public async Task<ApplySeasonRateRuleResponse?> ApplySeasonRateRuleAsync(Guid hotelId, Guid seasonRateRuleId, Guid actorId, CancellationToken cancellationToken = default)
     {
-        var rule = await GetRequiredSeasonRateRuleForTransitionAsync(seasonRateRuleId, "Approved", "apply", cancellationToken);
+        var rule = await GetRequiredSeasonRateRuleForTransitionAsync(hotelId, seasonRateRuleId, "Approved", "apply", cancellationToken);
         if (rule is null) return null;
 
-        var appliedRows = await _repository.ApplyApprovedSeasonRateRuleAsync(seasonRateRuleId, actorId, cancellationToken);
+        var appliedRows = await _repository.ApplyApprovedSeasonRateRuleAsync(hotelId, seasonRateRuleId, actorId, cancellationToken);
         var updated = await _repository.GetSeasonRateRuleAsync(seasonRateRuleId, cancellationToken) ?? rule;
         await AuditLogWriter.WriteAsync(_auditLogService, "SeasonRateRule", AuditLogWriter.StatusChange, actorId, rule.HotelId, seasonRateRuleId, oldValue: rule.ApprovalStatus, newValue: new { ApprovalStatus = updated.ApprovalStatus, AppliedRows = appliedRows }, cancellationToken: cancellationToken);
         await QueueOtaSyncQuietlyAsync(rule.HotelId, "SeasonRateRule", seasonRateRuleId, actorId, cancellationToken);
@@ -640,12 +659,11 @@ public sealed class DemandCalendarService : IDemandCalendarService
         };
     }
 
-    private async Task<UpsertSeasonDateRangeCommand> ValidateSeasonDateRangeAsync(Guid seasonId, UpsertSeasonDateRangeRequest request, Guid actorId, CancellationToken cancellationToken)
+    private async Task<UpsertSeasonDateRangeCommand> ValidateSeasonDateRangeAsync(Guid hotelId, Guid seasonId, UpsertSeasonDateRangeRequest request, Guid actorId, CancellationToken cancellationToken)
     {
-        if (seasonId == Guid.Empty) throw DemandCalendarValidationException.For("seasonId", "Season is required.");
-        if (await _repository.GetSeasonAsync(seasonId, cancellationToken) is null)
+        if (await GetSeasonForHotelAsync(hotelId, seasonId, cancellationToken) is null)
         {
-            throw DemandCalendarValidationException.For("seasonId", "Season was not found.");
+            throw DemandCalendarValidationException.For("seasonId", "Season was not found for this hotel.");
         }
 
         if (request.FromDate == default) throw DemandCalendarValidationException.For("fromDate", "From date is required.");
@@ -673,11 +691,10 @@ public sealed class DemandCalendarService : IDemandCalendarService
         };
     }
 
-    private async Task<UpsertSeasonRateRuleCommand> ValidateSeasonRateRuleAsync(Guid seasonId, UpsertSeasonRateRuleRequest request, Guid actorId, CancellationToken cancellationToken)
+    private async Task<UpsertSeasonRateRuleCommand> ValidateSeasonRateRuleAsync(Guid hotelId, Guid seasonId, UpsertSeasonRateRuleRequest request, Guid actorId, CancellationToken cancellationToken)
     {
-        if (seasonId == Guid.Empty) throw DemandCalendarValidationException.For("seasonId", "Season is required.");
-        var season = await _repository.GetSeasonAsync(seasonId, cancellationToken)
-            ?? throw DemandCalendarValidationException.For("seasonId", "Season was not found.");
+        var season = await GetSeasonForHotelAsync(hotelId, seasonId, cancellationToken)
+            ?? throw DemandCalendarValidationException.For("seasonId", "Season was not found for this hotel.");
 
         if (request.AdjustmentValue < 0)
         {
@@ -717,11 +734,22 @@ public sealed class DemandCalendarService : IDemandCalendarService
         };
     }
 
-    private async Task<SeasonRateRuleRecord?> GetRequiredSeasonRateRuleForTransitionAsync(Guid seasonRateRuleId, string expectedStatus, string actionName, CancellationToken cancellationToken)
+    private async Task<SeasonRecord?> GetSeasonForHotelAsync(Guid hotelId, Guid seasonId, CancellationToken cancellationToken)
     {
+        if (hotelId == Guid.Empty) throw DemandCalendarValidationException.For("hotelId", "Hotel is required.");
+        if (seasonId == Guid.Empty) throw DemandCalendarValidationException.For("seasonId", "Season is required.");
+
+        var season = await _repository.GetSeasonAsync(seasonId, cancellationToken);
+        return season is not null && season.HotelId == hotelId ? season : null;
+    }
+
+    private async Task<SeasonRateRuleRecord?> GetRequiredSeasonRateRuleForTransitionAsync(Guid hotelId, Guid seasonRateRuleId, string expectedStatus, string actionName, CancellationToken cancellationToken)
+    {
+        if (hotelId == Guid.Empty) throw DemandCalendarValidationException.For("hotelId", "Hotel is required.");
         if (seasonRateRuleId == Guid.Empty) throw DemandCalendarValidationException.For("seasonRateRuleId", "Season rate rule is required.");
         var rule = await _repository.GetSeasonRateRuleAsync(seasonRateRuleId, cancellationToken);
         if (rule is null) return null;
+        if (rule.HotelId != hotelId) return null;
         if (!rule.ApprovalStatus.Equals(expectedStatus, StringComparison.OrdinalIgnoreCase))
         {
             throw DemandCalendarValidationException.For("approvalStatus", $"Only {expectedStatus} season rate rules can {actionName}.");

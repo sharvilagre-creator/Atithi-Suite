@@ -24,6 +24,7 @@ public sealed class IdentityAccessRepositoryStoredProcedureTests
             "dbo.sp_IdentityAccess_CustomerAccount_GetOrCreate",
             "dbo.sp_IdentityAccess_RefreshToken_Create",
             "dbo.sp_IdentityAccess_LoginActivity_List",
+            "dbo.sp_IdentityAccess_UserSession_Get",
             "dbo.sp_IdentityAccess_UserSessions_List",
             "dbo.sp_IdentityAccess_Audit_List"
         ];

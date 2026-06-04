@@ -21,9 +21,15 @@ public sealed class HolidayCalendarApiTests
         AssertPermission(nameof(DemandCalendarController.DeleteHolidayCalendar), ProductionPermissions.HolidayCalendarDelete);
         AssertPermission(nameof(DemandCalendarController.ImportHolidayCalendarItems), ProductionPermissions.HolidayCalendarImport);
 
-        var mappingList = Method(nameof(DemandCalendarController.ListHotelHolidayCalendarMappings));
-        Assert.NotNull(mappingList.GetCustomAttribute<RequireHotelAccessAttribute>());
-        Assert.Equal(ProductionPermissions.HolidayCalendarView, PermissionCode(mappingList));
+        AssertPermission(nameof(DemandCalendarController.ListHotelHolidayCalendarMappings), ProductionPermissions.HolidayCalendarView);
+        AssertPermission(nameof(DemandCalendarController.CreateHotelHolidayCalendarMapping), ProductionPermissions.HolidayCalendarEdit);
+        AssertPermission(nameof(DemandCalendarController.UpdateHotelHolidayCalendarMapping), ProductionPermissions.HolidayCalendarEdit);
+        AssertPermission(nameof(DemandCalendarController.DeleteHotelHolidayCalendarMapping), ProductionPermissions.HolidayCalendarDelete);
+
+        Assert.NotNull(Method(nameof(DemandCalendarController.ListHotelHolidayCalendarMappings)).GetCustomAttribute<RequireHotelAccessAttribute>());
+        Assert.NotNull(Method(nameof(DemandCalendarController.CreateHotelHolidayCalendarMapping)).GetCustomAttribute<RequireHotelAccessAttribute>());
+        Assert.NotNull(Method(nameof(DemandCalendarController.UpdateHotelHolidayCalendarMapping)).GetCustomAttribute<RequireHotelAccessAttribute>());
+        Assert.NotNull(Method(nameof(DemandCalendarController.DeleteHotelHolidayCalendarMapping)).GetCustomAttribute<RequireHotelAccessAttribute>());
     }
 
     [Fact]
@@ -117,22 +123,22 @@ public sealed class HolidayCalendarApiTests
         public Task<HotelHolidayCalendarMappingDto> CreateHotelHolidayCalendarMappingAsync(Guid hotelId, UpsertHotelHolidayCalendarMappingRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
             Task.FromResult(CreateMappingHandler?.Invoke() ?? new HotelHolidayCalendarMappingDto());
         public Task<bool> UpdateHotelHolidayCalendarMappingAsync(Guid hotelId, Guid mappingId, UpsertHotelHolidayCalendarMappingRequest request, Guid actorId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
-        public Task<bool> DeleteHotelHolidayCalendarMappingAsync(Guid mappingId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<bool> DeleteHotelHolidayCalendarMappingAsync(Guid hotelId, Guid mappingId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<HolidayImportBatchDto> ImportHolidayCalendarItemsAsync(Guid holidayCalendarId, HolidayImportRequest request, Guid actorId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<SeasonDto>> ListSeasonsAsync(Guid hotelId, SeasonListQuery query, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<SeasonDto> CreateSeasonAsync(Guid hotelId, UpsertSeasonRequest request, Guid actorId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<bool> UpdateSeasonAsync(Guid hotelId, Guid seasonId, UpsertSeasonRequest request, Guid actorId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
-        public Task<bool> DeleteSeasonAsync(Guid seasonId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
-        public Task<IReadOnlyList<SeasonDateRangeDto>> ListSeasonDateRangesAsync(Guid seasonId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
-        public Task<SeasonDateRangeDto> CreateSeasonDateRangeAsync(Guid seasonId, UpsertSeasonDateRangeRequest request, Guid actorId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
-        public Task<bool> UpdateSeasonDateRangeAsync(Guid seasonDateRangeId, UpsertSeasonDateRangeRequest request, Guid actorId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
-        public Task<bool> DeleteSeasonDateRangeAsync(Guid seasonDateRangeId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
-        public Task<IReadOnlyList<SeasonRateRuleDto>> ListSeasonRateRulesAsync(Guid seasonId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
-        public Task<SeasonRateRuleDto> CreateSeasonRateRuleAsync(Guid seasonId, UpsertSeasonRateRuleRequest request, Guid actorId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
-        public Task<bool> UpdateSeasonRateRuleAsync(Guid seasonRateRuleId, UpsertSeasonRateRuleRequest request, Guid actorId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
-        public Task<bool> DeleteSeasonRateRuleAsync(Guid seasonRateRuleId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
-        public Task<SeasonRateRuleDto?> SubmitSeasonRateRuleForApprovalAsync(Guid seasonRateRuleId, Guid actorId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
-        public Task<SeasonRateRuleDto?> ApproveSeasonRateRuleAsync(Guid seasonRateRuleId, Guid actorId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
-        public Task<ApplySeasonRateRuleResponse?> ApplySeasonRateRuleAsync(Guid seasonRateRuleId, Guid actorId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<bool> DeleteSeasonAsync(Guid hotelId, Guid seasonId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<SeasonDateRangeDto>> ListSeasonDateRangesAsync(Guid hotelId, Guid seasonId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<SeasonDateRangeDto> CreateSeasonDateRangeAsync(Guid hotelId, Guid seasonId, UpsertSeasonDateRangeRequest request, Guid actorId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<bool> UpdateSeasonDateRangeAsync(Guid hotelId, Guid seasonDateRangeId, UpsertSeasonDateRangeRequest request, Guid actorId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<bool> DeleteSeasonDateRangeAsync(Guid hotelId, Guid seasonDateRangeId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<SeasonRateRuleDto>> ListSeasonRateRulesAsync(Guid hotelId, Guid seasonId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<SeasonRateRuleDto> CreateSeasonRateRuleAsync(Guid hotelId, Guid seasonId, UpsertSeasonRateRuleRequest request, Guid actorId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<bool> UpdateSeasonRateRuleAsync(Guid hotelId, Guid seasonRateRuleId, UpsertSeasonRateRuleRequest request, Guid actorId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<bool> DeleteSeasonRateRuleAsync(Guid hotelId, Guid seasonRateRuleId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<SeasonRateRuleDto?> SubmitSeasonRateRuleForApprovalAsync(Guid hotelId, Guid seasonRateRuleId, Guid actorId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<SeasonRateRuleDto?> ApproveSeasonRateRuleAsync(Guid hotelId, Guid seasonRateRuleId, Guid actorId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<ApplySeasonRateRuleResponse?> ApplySeasonRateRuleAsync(Guid hotelId, Guid seasonRateRuleId, Guid actorId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
     }
 }

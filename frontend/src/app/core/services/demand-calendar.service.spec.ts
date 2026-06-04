@@ -163,7 +163,7 @@ describe('DemandCalendarService', () => {
     expect(seasons.request.params.get('seasonType')).toBe('PeakSeason');
     seasons.flush([]);
 
-    service.createSeasonDateRange('season-1', {
+    service.createSeasonDateRange('hotel-1', 'season-1', {
       fromDate: '2026-12-20',
       toDate: '2027-01-05',
       appliesToWeekdays: true,
@@ -171,7 +171,7 @@ describe('DemandCalendarService', () => {
       status: 'Active',
     }).subscribe(response => expect(response.seasonDateRangeId).toBe('range-1'));
 
-    const range = http.expectOne('/api/v1/seasons/season-1/date-ranges');
+    const range = http.expectOne('/api/v1/hotels/hotel-1/seasons/season-1/date-ranges');
     expect(range.request.method).toBe('POST');
     range.flush({
       seasonDateRangeId: 'range-1',
@@ -183,7 +183,7 @@ describe('DemandCalendarService', () => {
       status: 'Active',
     });
 
-    service.createSeasonRateRule('season-1', {
+    service.createSeasonRateRule('hotel-1', 'season-1', {
       adjustmentType: 'PercentageIncrease',
       adjustmentValue: 30,
       minimumStay: 2,
@@ -193,7 +193,7 @@ describe('DemandCalendarService', () => {
       status: 'Active',
     }).subscribe(response => expect(response.approvalStatus).toBe('Draft'));
 
-    const rule = http.expectOne('/api/v1/seasons/season-1/rate-rules');
+    const rule = http.expectOne('/api/v1/hotels/hotel-1/seasons/season-1/rate-rules');
     expect(rule.request.method).toBe('POST');
     rule.flush({
       seasonRateRuleId: 'rule-1',
@@ -209,18 +209,18 @@ describe('DemandCalendarService', () => {
       status: 'Active',
     });
 
-    service.submitSeasonRateRuleForApproval('rule-1').subscribe(response => expect(response.approvalStatus).toBe('PendingApproval'));
-    const submit = http.expectOne('/api/v1/season-rate-rules/rule-1/submit-approval');
+    service.submitSeasonRateRuleForApproval('hotel-1', 'rule-1').subscribe(response => expect(response.approvalStatus).toBe('PendingApproval'));
+    const submit = http.expectOne('/api/v1/hotels/hotel-1/season-rate-rules/rule-1/submit-approval');
     expect(submit.request.method).toBe('POST');
     submit.flush({ seasonRateRuleId: 'rule-1', approvalStatus: 'PendingApproval' });
 
-    service.approveSeasonRateRule('rule-1').subscribe(response => expect(response.approvalStatus).toBe('Approved'));
-    const approve = http.expectOne('/api/v1/season-rate-rules/rule-1/approve');
+    service.approveSeasonRateRule('hotel-1', 'rule-1').subscribe(response => expect(response.approvalStatus).toBe('Approved'));
+    const approve = http.expectOne('/api/v1/hotels/hotel-1/season-rate-rules/rule-1/approve');
     expect(approve.request.method).toBe('POST');
     approve.flush({ seasonRateRuleId: 'rule-1', approvalStatus: 'Approved' });
 
-    service.applySeasonRateRule('rule-1').subscribe(response => expect(response.appliedRows).toBe(4));
-    const apply = http.expectOne('/api/v1/season-rate-rules/rule-1/apply');
+    service.applySeasonRateRule('hotel-1', 'rule-1').subscribe(response => expect(response.appliedRows).toBe(4));
+    const apply = http.expectOne('/api/v1/hotels/hotel-1/season-rate-rules/rule-1/apply');
     expect(apply.request.method).toBe('POST');
     apply.flush({ appliedRows: 4, rule: { seasonRateRuleId: 'rule-1', approvalStatus: 'Applied' } });
   });

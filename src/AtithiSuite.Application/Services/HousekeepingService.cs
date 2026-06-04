@@ -53,12 +53,14 @@ public sealed class HousekeepingService : IHousekeepingService
     };
 
     private readonly IHousekeepingRepository _repository;
+    private readonly IIdentityAccessRepository _identityRepository;
     private readonly ILogger<HousekeepingService> _logger;
     private readonly IReportLabelLocalizationService _labels;
 
-    public HousekeepingService(IHousekeepingRepository repository, ILogger<HousekeepingService> logger, IReportLabelLocalizationService? labels = null)
+    public HousekeepingService(IHousekeepingRepository repository, IIdentityAccessRepository identityRepository, ILogger<HousekeepingService> logger, IReportLabelLocalizationService? labels = null)
     {
         _repository = repository;
+        _identityRepository = identityRepository;
         _logger = logger;
         _labels = labels ?? new ReportLabelLocalizationService();
     }
@@ -71,6 +73,9 @@ public sealed class HousekeepingService : IHousekeepingService
         ValidateOptional("housekeepingStatus", query.HousekeepingStatus, HousekeepingStatuses, errors);
         ValidateOptional("maintenanceStatus", query.MaintenanceStatus, MaintenanceStatuses, errors);
         ThrowIfInvalid("Housekeeping dashboard query is invalid.", errors);
+
+        var actorAccess = await GetActorAccessAsync(actorId, cancellationToken);
+        await EnsureHotelAccessAsync(actorAccess, hotelId, cancellationToken);
 
         var date = query.Date ?? DateOnly.FromDateTime(DateTime.UtcNow);
         var result = await _repository.GetDashboardAsync(new HousekeepingDashboardCommand
@@ -115,6 +120,9 @@ public sealed class HousekeepingService : IHousekeepingService
         ValidateOptional("priority", query.Priority, Priorities, errors);
         ThrowIfInvalid("Housekeeping task query is invalid.", errors);
 
+        var actorAccess = await GetActorAccessAsync(actorId, cancellationToken);
+        await EnsureHotelAccessAsync(actorAccess, hotelId, cancellationToken);
+
         var pageNumber = Page(query.PageNumber);
         var pageSize = PageSize(query.PageSize);
         var result = await _repository.GetTasksAsync(new HousekeepingTaskListCommand
@@ -125,7 +133,8 @@ public sealed class HousekeepingService : IHousekeepingService
             TaskType = NormalizeOptional(query.TaskType),
             TaskStatus = NormalizeOptional(query.TaskStatus),
             Priority = NormalizeOptional(query.Priority),
-            AssignedTo = query.AssignedTo,
+            AssignedTo = actorAccess.RestrictHousekeepingTasksToActor ? actorId : query.AssignedTo,
+            RoomId = query.RoomId,
             FloorId = query.FloorId,
             RoomTypeId = query.RoomTypeId,
             Search = NormalizeOptional(query.Search),
@@ -149,6 +158,13 @@ public sealed class HousekeepingService : IHousekeepingService
         var errors = new Dictionary<string, string[]>();
         if (hotelId == Guid.Empty) errors["hotelId"] = ["Hotel is required."];
         ThrowIfInvalid("Housekeeping staff workload query is invalid.", errors);
+
+        var actorAccess = await GetActorAccessAsync(actorId, cancellationToken);
+        await EnsureHotelAccessAsync(actorAccess, hotelId, cancellationToken);
+        if (!actorAccess.CanManageHousekeeping)
+        {
+            throw new UnauthorizedAccessException("Only housekeeping supervisors or hotel administrators can view staff workload.");
+        }
 
         var date = query.Date ?? DateOnly.FromDateTime(DateTime.UtcNow);
         var result = await _repository.GetStaffWorkloadAsync(new HousekeepingStaffWorkloadCommand
@@ -191,6 +207,13 @@ public sealed class HousekeepingService : IHousekeepingService
         ValidateRequired("status", request.TaskStatus, TaskStatuses, errors);
         ThrowIfInvalid("Housekeeping task request is invalid.", errors);
 
+        var actorAccess = await GetActorAccessAsync(actorId, cancellationToken);
+        await EnsureHotelAccessAsync(actorAccess, request.HotelId, cancellationToken);
+        if (!actorAccess.CanManageHousekeeping)
+        {
+            throw new UnauthorizedAccessException("Only housekeeping supervisors or hotel administrators can create housekeeping tasks.");
+        }
+
         var result = await _repository.CreateTaskAsync(new CreateHousekeepingTaskCommand
         {
             HotelId = request.HotelId,
@@ -215,6 +238,8 @@ public sealed class HousekeepingService : IHousekeepingService
         var rowVersion = DecodeRowVersion(request.TaskRowVersion, "taskRowVersion", errors, required: false);
         ThrowIfInvalid("Housekeeping assignment request is invalid.", errors);
 
+        await EnsureTaskAccessAsync(taskId, actorId, requireAssignedToActor: false, cancellationToken);
+
         var result = await _repository.AssignTaskAsync(new AssignHousekeepingTaskCommand
         {
             TaskId = taskId,
@@ -229,10 +254,10 @@ public sealed class HousekeepingService : IHousekeepingService
     }
 
     public Task<HousekeepingApiResponse<HousekeepingTaskDto>> StartTaskAsync(Guid taskId, HousekeepingTaskActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
-        RunTaskActionAsync(taskId, request, actorId, _labels.Message("housekeeping.started", "Housekeeping task started."), _repository.StartTaskAsync, cancellationToken);
+        RunTaskActionAsync(taskId, request, actorId, _labels.Message("housekeeping.started", "Housekeeping task started."), _repository.StartTaskAsync, cancellationToken, requireAssignedToActor: true);
 
     public Task<HousekeepingApiResponse<HousekeepingTaskDto>> CompleteTaskAsync(Guid taskId, HousekeepingTaskActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
-        RunTaskActionAsync(taskId, request, actorId, _labels.Message("housekeeping.completed", "Housekeeping task completed."), _repository.CompleteTaskAsync, cancellationToken);
+        RunTaskActionAsync(taskId, request, actorId, _labels.Message("housekeeping.completed", "Housekeeping task completed."), _repository.CompleteTaskAsync, cancellationToken, requireAssignedToActor: true);
 
     public Task<HousekeepingApiResponse<HousekeepingTaskDto>> InspectTaskAsync(Guid taskId, HousekeepingTaskActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
         RunTaskActionAsync(taskId, request, actorId, _labels.Message("housekeeping.inspected", "Housekeeping task inspected."), _repository.InspectTaskAsync, cancellationToken);
@@ -245,6 +270,8 @@ public sealed class HousekeepingService : IHousekeepingService
             errors["reCleaningAssignedTo"] = ["Select a valid staff user for re-cleaning."];
         var rowVersion = DecodeRowVersion(request.TaskRowVersion, "taskRowVersion", errors, required: false);
         ThrowIfInvalid("Fail-inspection request is invalid.", errors);
+
+        await EnsureTaskAccessAsync(taskId, actorId, requireAssignedToActor: false, cancellationToken);
 
         var result = await _repository.FailInspectionAsync(new FailInspectionCommand
         {
@@ -270,11 +297,14 @@ public sealed class HousekeepingService : IHousekeepingService
         Guid actorId,
         string message,
         Func<HousekeepingTaskActionCommand, CancellationToken, Task<HousekeepingTaskResult?>> action,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool requireAssignedToActor = false)
     {
         var errors = ValidateTaskId(taskId);
         var rowVersion = DecodeRowVersion(request.TaskRowVersion, "taskRowVersion", errors, required: false);
         ThrowIfInvalid("Housekeeping task action is invalid.", errors);
+
+        var actorAccess = await EnsureTaskAccessAsync(taskId, actorId, requireAssignedToActor, cancellationToken);
 
         var result = await action(new HousekeepingTaskActionCommand
         {
@@ -282,10 +312,58 @@ public sealed class HousekeepingService : IHousekeepingService
             LanguageCode = CurrentLanguageCode(),
             TaskRowVersion = rowVersion,
             ActorUserId = actorId,
-            Remarks = NormalizeOptional(request.Remarks)
+            Remarks = NormalizeOptional(request.Remarks),
+            RequireAssignedToActor = requireAssignedToActor && actorAccess.RestrictHousekeepingTasksToActor
         }, cancellationToken);
 
         return CreatedOrNotFound(result, message);
+    }
+
+    private async Task<HousekeepingActorAccess> EnsureTaskAccessAsync(Guid taskId, Guid actorId, bool requireAssignedToActor, CancellationToken cancellationToken)
+    {
+        var taskAccess = await _repository.GetTaskAccessAsync(taskId, cancellationToken)
+            ?? throw new HousekeepingNotFoundException("Housekeeping task was not found.");
+        var actorAccess = await GetActorAccessAsync(actorId, cancellationToken);
+        await EnsureHotelAccessAsync(actorAccess, taskAccess.HotelId, cancellationToken);
+
+        if (requireAssignedToActor &&
+            actorAccess.RestrictHousekeepingTasksToActor &&
+            taskAccess.AssignedTo != actorId)
+        {
+            throw new UnauthorizedAccessException("You can only update housekeeping tasks assigned to you.");
+        }
+
+        return actorAccess;
+    }
+
+    private async Task<HousekeepingActorAccess> GetActorAccessAsync(Guid actorId, CancellationToken cancellationToken)
+    {
+        if (actorId == Guid.Empty)
+        {
+            throw new UnauthorizedAccessException("A signed-in user is required.");
+        }
+
+        var context = await _identityRepository.GetContextAsync(actorId, cancellationToken)
+            ?? throw new UnauthorizedAccessException("A signed-in user is required.");
+
+        var roleCodes = context.Roles.Select(role => role.RoleCode).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var permissions = context.Permissions.Select(permission => permission.PermissionCode).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var canManageHousekeeping =
+            roleCodes.Overlaps(["SUPER_ADMIN", "OWNER", "HOTEL_ADMIN", "GENERAL_MANAGER", "HOUSEKEEPING_SUPERVISOR"]) ||
+            permissions.Overlaps([HousekeepingPermissions.TaskAssign, HousekeepingPermissions.TaskInspect, HousekeepingPermissions.TaskFailInspection, "admin.manage"]);
+
+        return new HousekeepingActorAccess(
+            ActorId: actorId,
+            IsGlobalAdmin: roleCodes.Contains("SUPER_ADMIN"),
+            CanManageHousekeeping: canManageHousekeeping,
+            RestrictHousekeepingTasksToActor: !canManageHousekeeping);
+    }
+
+    private async Task EnsureHotelAccessAsync(HousekeepingActorAccess actorAccess, Guid hotelId, CancellationToken cancellationToken)
+    {
+        if (actorAccess.IsGlobalAdmin) return;
+        if (await _identityRepository.HasHotelAccessAsync(actorAccess.ActorId, hotelId, cancellationToken)) return;
+        throw new UnauthorizedAccessException("You do not have access to this hotel.");
     }
 
     private HousekeepingApiResponse<HousekeepingTaskDto> CreatedOrNotFound(HousekeepingTaskResult? result, string message)
@@ -448,3 +526,9 @@ public sealed class HousekeepingConflictException : Exception
 {
     public HousekeepingConflictException(string message) : base(message) { }
 }
+
+internal sealed record HousekeepingActorAccess(
+    Guid ActorId,
+    bool IsGlobalAdmin,
+    bool CanManageHousekeeping,
+    bool RestrictHousekeepingTasksToActor);

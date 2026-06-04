@@ -9,12 +9,12 @@ namespace AtithiSuite.API.Tests.BookingPlanner;
 public sealed class BookingPlannerApiTests
 {
     [Fact]
-    public void Controller_ExposesPlannerSummaryRoutesAndRoleAuthorization()
+    public void Controller_ExposesPlannerSummaryRoutesAndAuthenticatedAuthorization()
     {
         var authorize = typeof(BookingPlannerController).GetCustomAttribute<AuthorizeAttribute>();
 
         Assert.NotNull(authorize);
-        Assert.Equal("Admin,Manager,Staff", authorize!.Roles);
+        Assert.Null(authorize!.Roles);
         Assert.Equal("/api/v1/hotels/{hotelId:guid}/booking-planner", RouteFor(nameof(BookingPlannerController.GetPlanner)));
         Assert.Equal("/api/v1/hotels/{hotelId:guid}/booking-summary/day", RouteFor(nameof(BookingPlannerController.GetDaySummary)));
         Assert.Equal("/api/v1/hotels/{hotelId:guid}/booking-summary/month", RouteFor(nameof(BookingPlannerController.GetMonthSummary)));
