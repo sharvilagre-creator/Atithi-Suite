@@ -1,5 +1,7 @@
+using System.Linq.Expressions;
 using AtithiSuite.Application.DTOs.Communication;
 using AtithiSuite.Application.Services.Localization;
+using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -8,7 +10,10 @@ namespace AtithiSuite.Application.Services;
 
 public interface ICommunicationService
 {
-    Task<CommunicationLookupsDto> GetLookupsAsync(CancellationToken cancellationToken = default);
+    Task<CommunicationLookupsDto> GetLookupsAsync(
+        Guid? currentUserId = null,
+        bool canViewAll = true,
+        CancellationToken cancellationToken = default);
     Task<CommunicationPagedResult<NotificationTemplateDto>> GetNotificationTemplatesAsync(NotificationTemplateListQuery query, CancellationToken cancellationToken = default);
     Task<NotificationTemplateDto> CreateNotificationTemplateAsync(UpsertNotificationTemplateRequest request, CancellationToken cancellationToken = default);
     Task<bool> UpdateNotificationTemplateAsync(Guid id, UpsertNotificationTemplateRequest request, CancellationToken cancellationToken = default);
@@ -79,10 +84,12 @@ public sealed class CommunicationService : ICommunicationService
         _auditLogService = auditLogService;
     }
 
-    public async Task<CommunicationLookupsDto> GetLookupsAsync(CancellationToken cancellationToken = default)
+    public async Task<CommunicationLookupsDto> GetLookupsAsync(
+        Guid? currentUserId = null,
+        bool canViewAll = true,
+        CancellationToken cancellationToken = default)
     {
-        var hotels = await _repo.Hotels
-            .Where(x => !x.IsDeleted)
+        var hotels = await ScopedHotels(currentUserId, canViewAll)
             .OrderBy(x => x.Name)
             .Select(x => new CommunicationLookupDto
             {
@@ -102,6 +109,26 @@ public sealed class CommunicationService : ICommunicationService
             Hotels = hotels
         };
     }
+
+    private IQueryable<Hotel> ScopedHotels(Guid? currentUserId, bool canViewAll)
+    {
+        var hotels = _repo.Hotels.Where(x => !x.IsDeleted);
+        if (canViewAll)
+        {
+            return hotels;
+        }
+
+        return currentUserId is { } userId && userId != Guid.Empty
+            ? hotels.Where(AccessibleToUser(userId))
+            : hotels.Where(_ => false);
+    }
+
+    private static Expression<Func<Hotel, bool>> AccessibleToUser(Guid userId) => hotel =>
+        hotel.OwnerId == userId ||
+        hotel.StaffAssignments.Any(assignment =>
+            assignment.UserId == userId &&
+            assignment.CanAccessHotel &&
+            assignment.Status == "Active");
 
     public async Task<CommunicationPagedResult<NotificationTemplateDto>> GetNotificationTemplatesAsync(NotificationTemplateListQuery query, CancellationToken cancellationToken = default)
     {

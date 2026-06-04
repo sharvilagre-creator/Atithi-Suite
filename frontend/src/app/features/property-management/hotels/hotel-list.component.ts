@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { AuthService } from '../../../core/auth/auth.service';
 import { HotelPropertyService } from '../../../core/services/hotel-property.service';
 import { TranslationService } from '../../../core/services/translation.service';
 import type { HotelPropertyListItem } from '../../../core/models/hotel-property.model';
@@ -37,7 +38,9 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-ma
         </label>
         <section class="toolbar-actions">
           <button type="button" class="amenity-primary-button" (click)="applyFilters(searchBox.value)">{{ 'common.search' | t }}</button>
-          <a routerLink="add" class="amenity-primary-button">{{ 'hotelList.addHotel' | t }}</a>
+          @if (canCreateHotel()) {
+            <a routerLink="add" class="amenity-primary-button">{{ 'hotelList.addHotel' | t }}</a>
+          }
         </section>
       </header>
 
@@ -82,12 +85,18 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-ma
                     <td>{{ hotel.isDefaultHotel ? ('common.yes' | t) : ('common.no' | t) }}</td>
                     <td>{{ hotel.createdOnUtc | date: 'dd-MMM-yyyy' }}</td>
                     <td class="amenity-actions">
-                      <a class="amenity-row-action edit-icon-action" [routerLink]="[hotel.hotelId, 'edit']">{{ 'common.edit' | t }}</a>
-                      <button class="amenity-row-action warn" type="button" (click)="toggleStatus(hotel)">
-                        {{ hotel.status === 'Active' ? ('hotelList.inactivate' | t) : ('hotelList.activate' | t) }}
-                      </button>
-                      <button class="amenity-row-action" type="button" (click)="setDefault(hotel)">{{ 'hotelList.setDefault' | t }}</button>
-                      <button class="amenity-row-action warn delete-icon-action" type="button" (click)="deleteHotel(hotel)">{{ 'common.delete' | t }}</button>
+                      @if (canEditHotel()) {
+                        <a class="amenity-row-action edit-icon-action" [routerLink]="[hotel.hotelId, 'edit']">{{ 'common.edit' | t }}</a>
+                      }
+                      @if (canManageLifecycle()) {
+                        <button class="amenity-row-action warn" type="button" (click)="toggleStatus(hotel)">
+                          {{ hotel.status === 'Active' ? ('hotelList.inactivate' | t) : ('hotelList.activate' | t) }}
+                        </button>
+                        <button class="amenity-row-action" type="button" (click)="setDefault(hotel)">{{ 'hotelList.setDefault' | t }}</button>
+                      }
+                      @if (canDeleteHotel()) {
+                        <button class="amenity-row-action warn delete-icon-action" type="button" (click)="deleteHotel(hotel)">{{ 'common.delete' | t }}</button>
+                      }
                     </td>
                   </tr>
                 }
@@ -107,6 +116,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-ma
   `,
 })
 export class HotelListComponent {
+  private readonly auth = inject(AuthService);
   private readonly hotelsApi = inject(HotelPropertyService);
   private readonly translations = inject(TranslationService);
 
@@ -115,6 +125,18 @@ export class HotelListComponent {
   readonly error = signal<string | null>(null);
   readonly totalCount = signal(0);
   readonly hasRows = computed(() => this.hotels().length > 0);
+  readonly canCreateHotel = computed(() => this.auth.hasPermission('hotel.create'));
+  readonly canEditHotel = computed(() => this.auth.hasAnyPermission([
+    'hotel.standard.edit',
+    'hotel.operations.edit',
+    'hotel.policy.edit',
+    'hotel.billing.edit',
+    'hotel.sequence.manage',
+    'hotel.media.edit',
+    'hotel.structure.manage',
+  ]));
+  readonly canManageLifecycle = computed(() => this.auth.hasPermission('hotel.lifecycle.manage'));
+  readonly canDeleteHotel = computed(() => this.auth.hasPermission('hotel.delete'));
 
   search = '';
   status = '';
@@ -156,6 +178,7 @@ export class HotelListComponent {
   }
 
   toggleStatus(hotel: HotelPropertyListItem) {
+    if (!this.canManageLifecycle()) return;
     const request =
       hotel.status === 'Active'
         ? this.hotelsApi.inactivateHotel(hotel.hotelId)
@@ -164,6 +187,7 @@ export class HotelListComponent {
   }
 
   setDefault(hotel: HotelPropertyListItem) {
+    if (!this.canManageLifecycle()) return;
     this.hotelsApi.setDefaultHotel(hotel.hotelId).subscribe({
       next: () => this.load(),
       error: () => this.error.set(this.t('hotelList.defaultUpdateFailed', 'Default hotel update failed.')),
@@ -171,6 +195,7 @@ export class HotelListComponent {
   }
 
   deleteHotel(hotel: HotelPropertyListItem) {
+    if (!this.canDeleteHotel()) return;
     if (!window.confirm(this.t('common.deleteConfirm', 'Delete {name}?', { name: hotel.hotelName }))) return;
     this.hotelsApi.deleteHotel(hotel.hotelId).subscribe({
       next: () => this.load(),

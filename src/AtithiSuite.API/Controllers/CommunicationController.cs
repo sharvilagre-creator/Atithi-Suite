@@ -19,7 +19,7 @@ public sealed class CommunicationController : ControllerBase
     [HttpGet("communication/lookups")]
     [RequirePermission(ProductionPermissions.NotificationManage)]
     public async Task<IActionResult> GetLookups(CancellationToken cancellationToken) =>
-        Ok(await _service.GetLookupsAsync(cancellationToken));
+        Ok(await _service.GetLookupsAsync(CurrentUserId(), CanManageAll, cancellationToken));
 
     [HttpGet("notification-templates")]
     [RequirePermission(ProductionPermissions.NotificationManage)]
@@ -97,4 +97,6 @@ public sealed class CommunicationController : ControllerBase
         var raw = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
         return Guid.TryParse(raw, out var userId) ? userId : Guid.Empty;
     }
+
+    private bool CanManageAll => User.IsInRole("Admin");
 }

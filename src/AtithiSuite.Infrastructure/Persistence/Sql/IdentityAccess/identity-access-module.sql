@@ -735,6 +735,37 @@ VALUES
 ('report.occupancy.view','View occupancy report','Reports',650),
 ('report.housekeeping.view','View housekeeping report','Reports',660),
 ('report.export','Export reports','Reports',670),
+('finance.coa.view','View chart of accounts','Finance',201),
+('finance.coa.manage','Manage chart of accounts','Finance',202),
+('finance.ledger-mapping.view','View ledger mappings','Finance',203),
+('finance.ledger-mapping.manage','Manage ledger mappings','Finance',204),
+('finance.period.view','View accounting periods','Finance',205),
+('finance.period.manage','Manage accounting periods','Finance',206),
+('finance.period.lock','Lock accounting periods','Finance',207),
+('finance.period.reopen','Reopen accounting periods','Finance',208),
+('finance.posting.view','View accounting postings','Finance',209),
+('finance.posting.retry','Retry accounting postings','Finance',210),
+('finance.posting.manual','Manage posting rules','Finance',211),
+('finance.journal.view','View journals','Finance',212),
+('finance.journal.create','Create journals','Finance',213),
+('finance.journal.post','Post journals','Finance',214),
+('finance.journal.reverse','Reverse journals','Finance',215),
+('finance.receivable.view','View receivables','Finance',216),
+('finance.receivable.adjust','Adjust receivables','Finance',217),
+('finance.cashier.open','Open cashier shifts','Finance',218),
+('finance.cashier.close','Close cashier shifts','Finance',219),
+('finance.cashier.approve','Approve cashier shifts','Finance',220),
+('finance.bank-recon.view','View bank reconciliation','Finance',221),
+('finance.bank-recon.manage','Manage bank reconciliation','Finance',222),
+('finance.tax.view','View tax reports','Finance',223),
+('finance.tax.export','Export tax reports','Finance',224),
+('finance.report.trial-balance','View trial balance','Finance',225),
+('finance.report.general-ledger','View general ledger','Finance',226),
+('finance.report.profit-loss','View profit and loss','Finance',227),
+('finance.report.balance-sheet','View balance sheet','Finance',228),
+('finance.report.receivables','View receivable reports','Finance',229),
+('finance.report.tax','View tax reports','Finance',230),
+('finance.export','Export finance data','Finance',231),
 ('guest.view','View guests','Guest',700),
 ('guest.edit','Edit guests','Guest',710),
 ('folio.view','View folio','Billing',800),
@@ -757,8 +788,19 @@ VALUES
 ('session.manage','Manage sessions','Security',1010),
 ('audit.view','View audit logs','Security',1020),
 ('customer.api.access','Access customer APIs','Security',1030),
-('admin.manage','Manage system administration','System Administration',1040),
-('housekeeping.task.update','Update housekeeping task','Room / Housekeeping',1050);
+('hotel.view','View hotels/properties','Hotel Property',1040),
+('hotel.standard.edit','Edit hotel standard details','Hotel Property',1041),
+('hotel.operations.edit','Edit hotel operations','Hotel Property',1042),
+('hotel.policy.edit','Edit hotel booking policy','Hotel Property',1043),
+('hotel.billing.edit','Edit hotel billing and tax','Hotel Property',1044),
+('hotel.sequence.manage','Manage hotel number sequences','Hotel Property',1045),
+('hotel.media.edit','Edit hotel amenities and media','Hotel Property',1046),
+('hotel.structure.manage','Manage hotel buildings','Hotel Property',1047),
+('hotel.create','Create hotels/properties','Hotel Property',1048),
+('hotel.lifecycle.manage','Activate, inactivate, and default hotels','Hotel Property',1049),
+('hotel.delete','Delete hotels/properties','Hotel Property',1050),
+('admin.manage','Manage system administration','System Administration',1060),
+('housekeeping.task.update','Update housekeeping task','Room / Housekeeping',1070);
 
 MERGE dbo.Permissions AS target
 USING @SeedPermissions AS source
@@ -782,18 +824,59 @@ WHERE NOT EXISTS (
     SELECT 1 FROM dbo.RolePermissions rp WHERE rp.RoleId = r.RoleId AND rp.PermissionId = p.PermissionId
 );
 
+DECLARE @AllowedHotelPermissions TABLE (RoleCode NVARCHAR(50), PermissionCode NVARCHAR(100));
+INSERT INTO @AllowedHotelPermissions (RoleCode, PermissionCode)
+VALUES
+('OWNER','hotel.view'),('OWNER','hotel.standard.edit'),('OWNER','hotel.operations.edit'),('OWNER','hotel.policy.edit'),('OWNER','hotel.media.edit'),('OWNER','hotel.structure.manage'),
+('HOTEL_ADMIN','hotel.view'),('HOTEL_ADMIN','hotel.standard.edit'),('HOTEL_ADMIN','hotel.operations.edit'),('HOTEL_ADMIN','hotel.policy.edit'),('HOTEL_ADMIN','hotel.media.edit'),('HOTEL_ADMIN','hotel.structure.manage');
+
+UPDATE rp
+SET CanAccess = 1
+FROM dbo.RolePermissions rp
+JOIN dbo.Roles r ON r.RoleId = rp.RoleId
+JOIN dbo.Permissions p ON p.PermissionId = rp.PermissionId
+JOIN @AllowedHotelPermissions seed ON seed.RoleCode = r.RoleCode AND seed.PermissionCode = p.PermissionCode;
+
+INSERT INTO dbo.RolePermissions (RoleId, PermissionId, CanAccess, CreatedOnUtc)
+SELECT r.RoleId, p.PermissionId, 1, SYSUTCDATETIME()
+FROM @AllowedHotelPermissions seed
+JOIN dbo.Roles r ON r.RoleCode = seed.RoleCode
+JOIN dbo.Permissions p ON p.PermissionCode = seed.PermissionCode
+WHERE NOT EXISTS (
+    SELECT 1 FROM dbo.RolePermissions rp WHERE rp.RoleId = r.RoleId AND rp.PermissionId = p.PermissionId
+);
+
+DECLARE @ProtectedHotelPermissions TABLE (PermissionCode NVARCHAR(100));
+INSERT INTO @ProtectedHotelPermissions (PermissionCode)
+VALUES
+('hotel.create'),
+('hotel.lifecycle.manage'),
+('hotel.delete'),
+('hotel.billing.edit'),
+('hotel.sequence.manage');
+
+UPDATE rp
+SET CanAccess = 0
+FROM dbo.RolePermissions rp
+JOIN dbo.Roles r ON r.RoleId = rp.RoleId
+JOIN dbo.Permissions p ON p.PermissionId = rp.PermissionId
+JOIN @ProtectedHotelPermissions protected ON protected.PermissionCode = p.PermissionCode
+WHERE r.RoleCode IN ('OWNER','HOTEL_ADMIN');
+
 DECLARE @RolePermissionSeed TABLE (RoleCode NVARCHAR(50), PermissionCode NVARCHAR(100));
 INSERT INTO @RolePermissionSeed (RoleCode, PermissionCode)
 VALUES
 ('FRONT_DESK','booking.view'),('FRONT_DESK','booking.create'),('FRONT_DESK','booking.edit'),('FRONT_DESK','booking.cancel'),('FRONT_DESK','booking.no-show'),('FRONT_DESK','booking.modify-stay'),('FRONT_DESK','planner.view'),('FRONT_DESK','planner.overlay.view'),('FRONT_DESK','planner.drag-move'),('FRONT_DESK','planner.direct-create-booking'),('FRONT_DESK','checkin.perform'),('FRONT_DESK','checkout.perform'),('FRONT_DESK','payment.collect'),('FRONT_DESK','guest.view'),('FRONT_DESK','guest.edit'),('FRONT_DESK','room.assignment.create'),('FRONT_DESK','room.assignment.change'),('FRONT_DESK','folio.view'),('FRONT_DESK','folio.post-charge'),
 ('RESERVATION_STAFF','booking.view'),('RESERVATION_STAFF','booking.create'),('RESERVATION_STAFF','booking.edit'),('RESERVATION_STAFF','booking.cancel'),('RESERVATION_STAFF','booking.modify-stay'),('RESERVATION_STAFF','booking.export'),('RESERVATION_STAFF','planner.view'),('RESERVATION_STAFF','planner.overlay.view'),('RESERVATION_STAFF','planner.drag-move'),('RESERVATION_STAFF','planner.direct-create-booking'),('RESERVATION_STAFF','guest.view'),('RESERVATION_STAFF','guest.edit'),('RESERVATION_STAFF','room.assignment.change'),
-('ACCOUNTANT','payment.view'),('ACCOUNTANT','payment.collect'),('ACCOUNTANT','payment.refund'),('ACCOUNTANT','payment-gateway.settings.view'),('ACCOUNTANT','payment-gateway.session.view'),('ACCOUNTANT','payment-gateway.session.reconcile'),('ACCOUNTANT','payment-gateway.event.view'),('ACCOUNTANT','payment-gateway.refund.create'),('ACCOUNTANT','payment-gateway.refund.view'),('ACCOUNTANT','invoice.view'),('ACCOUNTANT','invoice.print'),('ACCOUNTANT','report.view'),('ACCOUNTANT','report.payment.view'),('ACCOUNTANT','report.revenue.view'),('ACCOUNTANT','report.tax.view'),('ACCOUNTANT','folio.view'),
+('ACCOUNTANT','payment.view'),('ACCOUNTANT','payment.collect'),('ACCOUNTANT','payment.refund'),('ACCOUNTANT','payment-gateway.settings.view'),('ACCOUNTANT','payment-gateway.session.view'),('ACCOUNTANT','payment-gateway.session.reconcile'),('ACCOUNTANT','payment-gateway.event.view'),('ACCOUNTANT','payment-gateway.refund.create'),('ACCOUNTANT','payment-gateway.refund.view'),('ACCOUNTANT','invoice.view'),('ACCOUNTANT','invoice.print'),('ACCOUNTANT','report.view'),('ACCOUNTANT','report.payment.view'),('ACCOUNTANT','report.revenue.view'),('ACCOUNTANT','report.tax.view'),('ACCOUNTANT','folio.view'),('ACCOUNTANT','finance.coa.view'),('ACCOUNTANT','finance.coa.manage'),('ACCOUNTANT','finance.ledger-mapping.view'),('ACCOUNTANT','finance.ledger-mapping.manage'),('ACCOUNTANT','finance.period.view'),('ACCOUNTANT','finance.period.manage'),('ACCOUNTANT','finance.period.lock'),('ACCOUNTANT','finance.period.reopen'),('ACCOUNTANT','finance.posting.view'),('ACCOUNTANT','finance.posting.retry'),('ACCOUNTANT','finance.posting.manual'),('ACCOUNTANT','finance.journal.view'),('ACCOUNTANT','finance.journal.create'),('ACCOUNTANT','finance.journal.post'),('ACCOUNTANT','finance.journal.reverse'),('ACCOUNTANT','finance.receivable.view'),('ACCOUNTANT','finance.receivable.adjust'),('ACCOUNTANT','finance.cashier.open'),('ACCOUNTANT','finance.cashier.close'),('ACCOUNTANT','finance.cashier.approve'),('ACCOUNTANT','finance.bank-recon.view'),('ACCOUNTANT','finance.bank-recon.manage'),('ACCOUNTANT','finance.tax.view'),('ACCOUNTANT','finance.tax.export'),('ACCOUNTANT','finance.report.trial-balance'),('ACCOUNTANT','finance.report.general-ledger'),('ACCOUNTANT','finance.report.profit-loss'),('ACCOUNTANT','finance.report.balance-sheet'),('ACCOUNTANT','finance.report.receivables'),('ACCOUNTANT','finance.report.tax'),('ACCOUNTANT','finance.export'),
 ('HOUSEKEEPING_STAFF','housekeeping.task.view'),('HOUSEKEEPING_STAFF','housekeeping.task.update'),('HOUSEKEEPING_STAFF','housekeeping.task.start'),('HOUSEKEEPING_STAFF','housekeeping.task.complete'),('HOUSEKEEPING_STAFF','room.view'),('HOUSEKEEPING_STAFF','room.status-update'),
 ('HOUSEKEEPING_SUPERVISOR','housekeeping.task.view'),('HOUSEKEEPING_SUPERVISOR','housekeeping.task.create'),('HOUSEKEEPING_SUPERVISOR','housekeeping.task.update'),('HOUSEKEEPING_SUPERVISOR','housekeeping.task.assign'),('HOUSEKEEPING_SUPERVISOR','housekeeping.task.inspect'),('HOUSEKEEPING_SUPERVISOR','housekeeping.task.fail-inspection'),('HOUSEKEEPING_SUPERVISOR','room.status-update'),('HOUSEKEEPING_SUPERVISOR','room.status.override'),('HOUSEKEEPING_SUPERVISOR','room.status.history.view'),('HOUSEKEEPING_SUPERVISOR','planner.direct-block-room'),('HOUSEKEEPING_SUPERVISOR','room.block.view'),('HOUSEKEEPING_SUPERVISOR','room.block.create'),('HOUSEKEEPING_SUPERVISOR','room.block.release'),('HOUSEKEEPING_SUPERVISOR','report.view'),('HOUSEKEEPING_SUPERVISOR','report.housekeeping.view'),
 ('MAINTENANCE_STAFF','maintenance.request.view'),('MAINTENANCE_STAFF','maintenance.request.start'),('MAINTENANCE_STAFF','maintenance.request.complete'),('MAINTENANCE_STAFF','maintenance.request.update'),('MAINTENANCE_STAFF','room.view'),
 ('MAINTENANCE_SUPERVISOR','maintenance.request.view'),('MAINTENANCE_SUPERVISOR','maintenance.request.create'),('MAINTENANCE_SUPERVISOR','maintenance.request.assign'),('MAINTENANCE_SUPERVISOR','maintenance.request.reopen'),('MAINTENANCE_SUPERVISOR','maintenance.request.cancel'),('MAINTENANCE_SUPERVISOR','maintenance.request.update'),('MAINTENANCE_SUPERVISOR','planner.direct-maintenance'),('MAINTENANCE_SUPERVISOR','planner.direct-block-room'),('MAINTENANCE_SUPERVISOR','room.block.view'),('MAINTENANCE_SUPERVISOR','room.block.create'),('MAINTENANCE_SUPERVISOR','room.block.release'),('MAINTENANCE_SUPERVISOR','room.view'),
-('GENERAL_MANAGER','booking.view'),('GENERAL_MANAGER','booking.modify-stay'),('GENERAL_MANAGER','booking.modify-room-type'),('GENERAL_MANAGER','planner.view'),('GENERAL_MANAGER','planner.overlay.view'),('GENERAL_MANAGER','planner.overlay.manage'),('GENERAL_MANAGER','planner.drag-move'),('GENERAL_MANAGER','planner.resize-booking'),('GENERAL_MANAGER','planner.split-room'),('GENERAL_MANAGER','planner.merge-room'),('GENERAL_MANAGER','planner.override-conflict'),('GENERAL_MANAGER','holiday-calendar.view'),('GENERAL_MANAGER','holiday-calendar.create'),('GENERAL_MANAGER','holiday-calendar.edit'),('GENERAL_MANAGER','holiday-calendar.import'),('GENERAL_MANAGER','season.view'),('GENERAL_MANAGER','season.create'),('GENERAL_MANAGER','season.edit'),('GENERAL_MANAGER','season.rate-rule.manage'),('GENERAL_MANAGER','rate-rule.approve'),('GENERAL_MANAGER','rate-rule.apply'),('GENERAL_MANAGER','payment.view'),('GENERAL_MANAGER','payment.refund'),('GENERAL_MANAGER','payment-gateway.settings.view'),('GENERAL_MANAGER','payment-gateway.session.view'),('GENERAL_MANAGER','payment-gateway.event.view'),('GENERAL_MANAGER','payment-gateway.refund.view'),('GENERAL_MANAGER','report.view'),('GENERAL_MANAGER','report.booking.view'),('GENERAL_MANAGER','report.revenue.view'),('GENERAL_MANAGER','report.occupancy.view'),('GENERAL_MANAGER','checkout.with-balance'),('GENERAL_MANAGER','checkin.with-balance'),('GENERAL_MANAGER','room.view'),('GENERAL_MANAGER','room.assignment.change'),('GENERAL_MANAGER','room.block.view'),('GENERAL_MANAGER','room.block.create'),('GENERAL_MANAGER','room.block.release'),('GENERAL_MANAGER','room.move'),
+('GENERAL_MANAGER','booking.view'),('GENERAL_MANAGER','booking.modify-stay'),('GENERAL_MANAGER','booking.modify-room-type'),('GENERAL_MANAGER','planner.view'),('GENERAL_MANAGER','planner.overlay.view'),('GENERAL_MANAGER','planner.overlay.manage'),('GENERAL_MANAGER','planner.drag-move'),('GENERAL_MANAGER','planner.resize-booking'),('GENERAL_MANAGER','planner.split-room'),('GENERAL_MANAGER','planner.merge-room'),('GENERAL_MANAGER','planner.override-conflict'),('GENERAL_MANAGER','holiday-calendar.view'),('GENERAL_MANAGER','holiday-calendar.create'),('GENERAL_MANAGER','holiday-calendar.edit'),('GENERAL_MANAGER','holiday-calendar.import'),('GENERAL_MANAGER','season.view'),('GENERAL_MANAGER','season.create'),('GENERAL_MANAGER','season.edit'),('GENERAL_MANAGER','season.rate-rule.manage'),('GENERAL_MANAGER','rate-rule.approve'),('GENERAL_MANAGER','rate-rule.apply'),('GENERAL_MANAGER','payment.view'),('GENERAL_MANAGER','payment.refund'),('GENERAL_MANAGER','payment-gateway.settings.view'),('GENERAL_MANAGER','payment-gateway.session.view'),('GENERAL_MANAGER','payment-gateway.event.view'),('GENERAL_MANAGER','payment-gateway.refund.view'),('GENERAL_MANAGER','report.view'),('GENERAL_MANAGER','report.booking.view'),('GENERAL_MANAGER','report.revenue.view'),('GENERAL_MANAGER','report.occupancy.view'),('GENERAL_MANAGER','checkout.with-balance'),('GENERAL_MANAGER','checkin.with-balance'),('GENERAL_MANAGER','room.view'),('GENERAL_MANAGER','room.assignment.change'),('GENERAL_MANAGER','room.block.view'),('GENERAL_MANAGER','room.block.create'),('GENERAL_MANAGER','room.block.release'),('GENERAL_MANAGER','room.move'),('GENERAL_MANAGER','finance.coa.view'),('GENERAL_MANAGER','finance.coa.manage'),('GENERAL_MANAGER','finance.ledger-mapping.view'),('GENERAL_MANAGER','finance.ledger-mapping.manage'),('GENERAL_MANAGER','finance.period.view'),('GENERAL_MANAGER','finance.period.manage'),('GENERAL_MANAGER','finance.period.lock'),('GENERAL_MANAGER','finance.period.reopen'),('GENERAL_MANAGER','finance.posting.view'),('GENERAL_MANAGER','finance.posting.retry'),('GENERAL_MANAGER','finance.posting.manual'),('GENERAL_MANAGER','finance.journal.view'),('GENERAL_MANAGER','finance.journal.create'),('GENERAL_MANAGER','finance.journal.post'),('GENERAL_MANAGER','finance.journal.reverse'),('GENERAL_MANAGER','finance.receivable.view'),('GENERAL_MANAGER','finance.receivable.adjust'),('GENERAL_MANAGER','finance.cashier.open'),('GENERAL_MANAGER','finance.cashier.close'),('GENERAL_MANAGER','finance.cashier.approve'),('GENERAL_MANAGER','finance.bank-recon.view'),('GENERAL_MANAGER','finance.bank-recon.manage'),('GENERAL_MANAGER','finance.tax.view'),('GENERAL_MANAGER','finance.tax.export'),('GENERAL_MANAGER','finance.report.trial-balance'),('GENERAL_MANAGER','finance.report.general-ledger'),('GENERAL_MANAGER','finance.report.profit-loss'),('GENERAL_MANAGER','finance.report.balance-sheet'),('GENERAL_MANAGER','finance.report.receivables'),('GENERAL_MANAGER','finance.report.tax'),('GENERAL_MANAGER','finance.export'),
 ('STAFF','booking.view'),('STAFF','planner.view'),('STAFF','planner.overlay.view'),('STAFF','checkin.view'),('STAFF','checkout.view'),('STAFF','room.view'),('STAFF','room.block.view'),
+('STAFF','finance.cashier.open'),('STAFF','finance.cashier.close'),
+('FRONT_DESK','finance.cashier.open'),('FRONT_DESK','finance.cashier.close'),
 ('CUSTOMER','booking.view'),('CUSTOMER','customer.api.access');
 
 INSERT INTO dbo.RolePermissions (RoleId, PermissionId, CanAccess, CreatedOnUtc)
@@ -920,6 +1003,21 @@ VALUES
 ('ADMIN_MAINTENANCE_REQUESTS', 'ADMIN_HOUSEKEEPING_MAINTENANCE', 'Maintenance Requests', '/admin/housekeeping-maintenance/maintenance-requests', 'submenu-housekeeping-maintenance-requests', 'AdminNavigation', 4),
 ('ADMIN_OUT_OF_SERVICE', 'ADMIN_HOUSEKEEPING_MAINTENANCE', 'Out of Service', '/admin/housekeeping-maintenance/out-of-service', 'submenu-housekeeping-out-of-service', 'AdminNavigation', 5),
 ('ADMIN_ROOM_STATUS_HISTORY', 'ADMIN_HOUSEKEEPING_MAINTENANCE', 'Room Status History', '/admin/housekeeping-maintenance/status-history', 'submenu-housekeeping-room-status-history', 'AdminNavigation', 6),
+('ADMIN_FINANCE_ACCOUNTING', NULL, 'Finance & Accounting', NULL, 'billing', 'AdminNavigation', 9),
+('ADMIN_FINANCE_ACCOUNT_GROUPS', 'ADMIN_FINANCE_ACCOUNTING', 'Account Groups', '/admin/finance-accounting/account-groups', 'submenu-finance-account-groups', 'AdminNavigation', 1),
+('ADMIN_FINANCE_CHART_OF_ACCOUNTS', 'ADMIN_FINANCE_ACCOUNTING', 'Chart of Accounts', '/admin/finance-accounting/chart-of-accounts', 'submenu-finance-chart-of-accounts', 'AdminNavigation', 2),
+('ADMIN_FINANCE_LEDGER_MAPPINGS', 'ADMIN_FINANCE_ACCOUNTING', 'Ledger Mappings', '/admin/finance-accounting/ledger-mappings', 'submenu-finance-ledger-mappings', 'AdminNavigation', 3),
+('ADMIN_FINANCE_FISCAL_PERIODS', 'ADMIN_FINANCE_ACCOUNTING', 'Fiscal Years / Periods', '/admin/finance-accounting/fiscal-periods', 'submenu-finance-fiscal-periods', 'AdminNavigation', 4),
+('ADMIN_FINANCE_POSTING_RULES', 'ADMIN_FINANCE_ACCOUNTING', 'Posting Rules', '/admin/finance-accounting/posting-rules', 'submenu-finance-posting-rules', 'AdminNavigation', 5),
+('ADMIN_FINANCE_POSTING_QUEUE', 'ADMIN_FINANCE_ACCOUNTING', 'Posting Queue', '/admin/finance-accounting/posting-queue', 'submenu-finance-posting-queue', 'AdminNavigation', 6),
+('ADMIN_FINANCE_JOURNALS', 'ADMIN_FINANCE_ACCOUNTING', 'Journals', '/admin/finance-accounting/journals', 'submenu-finance-journals', 'AdminNavigation', 7),
+('ADMIN_FINANCE_RECEIVABLES', 'ADMIN_FINANCE_ACCOUNTING', 'Receivables', '/admin/finance-accounting/receivables', 'submenu-finance-receivables', 'AdminNavigation', 8),
+('ADMIN_FINANCE_CASH_BANK', 'ADMIN_FINANCE_ACCOUNTING', 'Cash & Bank', '/admin/finance-accounting/cash-bank', 'submenu-finance-cash-bank', 'AdminNavigation', 9),
+('ADMIN_FINANCE_CASHIER_CLOSING', 'ADMIN_FINANCE_ACCOUNTING', 'Cashier Closing', '/admin/finance-accounting/cashier-closing', 'submenu-finance-cashier-closing', 'AdminNavigation', 10),
+('ADMIN_FINANCE_BANK_ACCOUNTS', 'ADMIN_FINANCE_ACCOUNTING', 'Bank Accounts', '/admin/finance-accounting/bank-accounts', 'submenu-finance-bank-accounts', 'AdminNavigation', 11),
+('ADMIN_FINANCE_BANK_RECONCILIATION', 'ADMIN_FINANCE_ACCOUNTING', 'Bank Reconciliation', '/admin/finance-accounting/bank-reconciliation', 'submenu-finance-bank-reconciliation', 'AdminNavigation', 12),
+('ADMIN_FINANCE_REPORTS', 'ADMIN_FINANCE_ACCOUNTING', 'Finance Reports', '/admin/finance-accounting/reports', 'submenu-finance-reports', 'AdminNavigation', 13),
+('ADMIN_FINANCE_GST_OUTPUT_REGISTER', 'ADMIN_FINANCE_ACCOUNTING', 'GST Output Register', '/admin/finance-accounting/gst-output-register', 'submenu-finance-gst-output-register', 'AdminNavigation', 14),
 ('ADMIN_REPORTS', NULL, 'Reports', NULL, 'reports', 'AdminNavigation', 9),
 ('ADMIN_BOOKING_REPORT', 'ADMIN_REPORTS', 'Booking Report', '/admin/reports/booking-report', 'submenu-reports-reservation-report', 'AdminNavigation', 1),
 ('ADMIN_ARRIVAL_REPORT', 'ADMIN_REPORTS', 'Arrival Report', '/admin/reports/arrival-report', 'submenu-reports-arrival-report', 'AdminNavigation', 2),
@@ -986,6 +1084,21 @@ VALUES
 ('OWNER_BILLING_PROMOTIONS', 'OWNER_MASTERS_SETUP', 'Billing & Promotions', NULL, 'master-promotion', 'OwnerNavigation', 7),
 ('OWNER_PAYMENT_METHODS', 'OWNER_BILLING_PROMOTIONS', 'Payment Methods', '/owner/property/billing-promotions/payment-methods', 'submenu-payment-methods', 'OwnerNavigation', 28),
 ('OWNER_PROMO_CODES_DISCOUNTS', 'OWNER_BILLING_PROMOTIONS', 'Promo Codes / Discounts', '/owner/property/billing-promotions/promo-codes-discounts', 'submenu-promo-codes-discounts', 'OwnerNavigation', 29),
+('OWNER_FINANCE_ACCOUNTING', NULL, 'Finance & Accounting', NULL, 'billing', 'OwnerNavigation', 5),
+('OWNER_FINANCE_ACCOUNT_GROUPS', 'OWNER_FINANCE_ACCOUNTING', 'Account Groups', '/owner/finance-accounting/account-groups', 'submenu-finance-account-groups', 'OwnerNavigation', 1),
+('OWNER_FINANCE_CHART_OF_ACCOUNTS', 'OWNER_FINANCE_ACCOUNTING', 'Chart of Accounts', '/owner/finance-accounting/chart-of-accounts', 'submenu-finance-chart-of-accounts', 'OwnerNavigation', 2),
+('OWNER_FINANCE_LEDGER_MAPPINGS', 'OWNER_FINANCE_ACCOUNTING', 'Ledger Mappings', '/owner/finance-accounting/ledger-mappings', 'submenu-finance-ledger-mappings', 'OwnerNavigation', 3),
+('OWNER_FINANCE_FISCAL_PERIODS', 'OWNER_FINANCE_ACCOUNTING', 'Fiscal Years / Periods', '/owner/finance-accounting/fiscal-periods', 'submenu-finance-fiscal-periods', 'OwnerNavigation', 4),
+('OWNER_FINANCE_POSTING_RULES', 'OWNER_FINANCE_ACCOUNTING', 'Posting Rules', '/owner/finance-accounting/posting-rules', 'submenu-finance-posting-rules', 'OwnerNavigation', 5),
+('OWNER_FINANCE_POSTING_QUEUE', 'OWNER_FINANCE_ACCOUNTING', 'Posting Queue', '/owner/finance-accounting/posting-queue', 'submenu-finance-posting-queue', 'OwnerNavigation', 6),
+('OWNER_FINANCE_JOURNALS', 'OWNER_FINANCE_ACCOUNTING', 'Journals', '/owner/finance-accounting/journals', 'submenu-finance-journals', 'OwnerNavigation', 7),
+('OWNER_FINANCE_RECEIVABLES', 'OWNER_FINANCE_ACCOUNTING', 'Receivables', '/owner/finance-accounting/receivables', 'submenu-finance-receivables', 'OwnerNavigation', 8),
+('OWNER_FINANCE_CASH_BANK', 'OWNER_FINANCE_ACCOUNTING', 'Cash & Bank', '/owner/finance-accounting/cash-bank', 'submenu-finance-cash-bank', 'OwnerNavigation', 9),
+('OWNER_FINANCE_CASHIER_CLOSING', 'OWNER_FINANCE_ACCOUNTING', 'Cashier Closing', '/owner/finance-accounting/cashier-closing', 'submenu-finance-cashier-closing', 'OwnerNavigation', 10),
+('OWNER_FINANCE_BANK_ACCOUNTS', 'OWNER_FINANCE_ACCOUNTING', 'Bank Accounts', '/owner/finance-accounting/bank-accounts', 'submenu-finance-bank-accounts', 'OwnerNavigation', 11),
+('OWNER_FINANCE_BANK_RECONCILIATION', 'OWNER_FINANCE_ACCOUNTING', 'Bank Reconciliation', '/owner/finance-accounting/bank-reconciliation', 'submenu-finance-bank-reconciliation', 'OwnerNavigation', 12),
+('OWNER_FINANCE_REPORTS', 'OWNER_FINANCE_ACCOUNTING', 'Finance Reports', '/owner/finance-accounting/reports', 'submenu-finance-reports', 'OwnerNavigation', 13),
+('OWNER_FINANCE_GST_OUTPUT_REGISTER', 'OWNER_FINANCE_ACCOUNTING', 'GST Output Register', '/owner/finance-accounting/gst-output-register', 'submenu-finance-gst-output-register', 'OwnerNavigation', 14),
 ('OWNER_COMMUNICATION', NULL, 'Communication', NULL, 'communication', 'OwnerNavigation', 4),
 ('OWNER_COMMUNICATION_DASHBOARD', 'OWNER_COMMUNICATION', 'Dashboard', '/owner/property/communication/dashboard', 'submenu-communication-dashboard', 'OwnerNavigation', 1),
 ('OWNER_NOTIFICATION_TEMPLATES', 'OWNER_COMMUNICATION', 'Templates', '/owner/property/communication/templates', 'submenu-notification-templates', 'OwnerNavigation', 2),
@@ -1035,15 +1148,17 @@ INSERT INTO @MenuPermissionSeed (MenuCode, PermissionCode)
 VALUES
 ('SECURITY_USERS','user.view'),('SECURITY_ROLES','role.manage'),('SECURITY_PERMISSIONS','permission.manage'),('SECURITY_ROLE_PERMISSIONS','role.manage'),('SECURITY_MENU_PERMISSIONS','menu-access.manage'),('SECURITY_HOTEL_ACCESS','hotel-access.manage'),('SECURITY_CUSTOMER_ACCOUNTS','customer.account.view'),('SECURITY_LOGIN_ACTIVITY','session.manage'),('SECURITY_ACTIVE_SESSIONS','session.manage'),
 ('ADMIN_BACKGROUND_JOBS','admin.manage'),('ADMIN_AUDIT_LOGS','admin.manage'),('ADMIN_ERROR_LOGS','admin.manage'),('ADMIN_FAILED_NOTIFICATIONS','admin.manage'),('ADMIN_FAILED_PAYMENTS','admin.manage'),('ADMIN_INVENTORY_TOOLS','admin.manage'),('ADMIN_DATA_RECALCULATION_TOOLS','admin.manage'),('ADMIN_SYSTEM_HEALTH','admin.manage'),('ADMIN_READINESS_CHECKLISTS','admin.manage'),
-('ADMIN_HOTELS_PROPERTIES','admin.manage'),('ADMIN_HOTEL_SETTINGS','admin.manage'),('ADMIN_BOOKING_POLICY_SETTINGS','admin.manage'),('ADMIN_BUILDINGS_WINGS','admin.manage'),('ADMIN_FLOORS','admin.manage'),('ADMIN_ROOM_TYPES','admin.manage'),('ADMIN_BED_TYPES','admin.manage'),('ADMIN_ROOM_VIEW_TYPES','admin.manage'),('ADMIN_ROOMS','admin.manage'),('ADMIN_AMENITY_CATEGORIES','admin.manage'),('ADMIN_AMENITIES','admin.manage'),('ADMIN_HOTEL_AMENITIES','admin.manage'),('ADMIN_ROOM_TYPE_AMENITIES','admin.manage'),('ADMIN_ROOM_AMENITIES','admin.manage'),('ADMIN_MEAL_PLANS','admin.manage'),('ADMIN_CANCELLATION_NO_SHOW_POLICIES','admin.manage'),('ADMIN_RATE_PLANS','admin.manage'),('ADMIN_TAX_PROFILES','admin.manage'),('ADMIN_ROOM_RATE_CALENDAR','admin.manage'),('ADMIN_ROOM_INVENTORY_CALENDAR','admin.manage'),('ADMIN_HOLIDAY_SEASON_CALENDAR','holiday-calendar.view'),('ADMIN_HOLIDAY_SEASON_CALENDAR','season.view'),('ADMIN_CUSTOMER_TYPES','admin.manage'),('ADMIN_GUEST_TYPES','admin.manage'),('ADMIN_GUEST_CATEGORIES','admin.manage'),('ADMIN_DOCUMENT_TYPES','admin.manage'),('ADMIN_CORPORATE_CUSTOMERS','admin.manage'),('ADMIN_BOOKING_SOURCES','admin.manage'),('ADMIN_TRAVEL_AGENTS_OTA','admin.manage'),('ADMIN_PAYMENT_METHODS','admin.manage'),('ADMIN_PROMO_CODES_DISCOUNTS','admin.manage'),
+('ADMIN_HOTELS_PROPERTIES','hotel.view'),('ADMIN_HOTEL_SETTINGS','hotel.operations.edit'),('ADMIN_BOOKING_POLICY_SETTINGS','hotel.policy.edit'),('ADMIN_BUILDINGS_WINGS','hotel.structure.manage'),('ADMIN_FLOORS','admin.manage'),('ADMIN_ROOM_TYPES','admin.manage'),('ADMIN_BED_TYPES','admin.manage'),('ADMIN_ROOM_VIEW_TYPES','admin.manage'),('ADMIN_ROOMS','admin.manage'),('ADMIN_AMENITY_CATEGORIES','admin.manage'),('ADMIN_AMENITIES','admin.manage'),('ADMIN_HOTEL_AMENITIES','hotel.media.edit'),('ADMIN_ROOM_TYPE_AMENITIES','admin.manage'),('ADMIN_ROOM_AMENITIES','admin.manage'),('ADMIN_MEAL_PLANS','admin.manage'),('ADMIN_CANCELLATION_NO_SHOW_POLICIES','admin.manage'),('ADMIN_RATE_PLANS','admin.manage'),('ADMIN_TAX_PROFILES','hotel.billing.edit'),('ADMIN_ROOM_RATE_CALENDAR','admin.manage'),('ADMIN_ROOM_INVENTORY_CALENDAR','admin.manage'),('ADMIN_HOLIDAY_SEASON_CALENDAR','holiday-calendar.view'),('ADMIN_HOLIDAY_SEASON_CALENDAR','season.view'),('ADMIN_CUSTOMER_TYPES','admin.manage'),('ADMIN_GUEST_TYPES','admin.manage'),('ADMIN_GUEST_CATEGORIES','admin.manage'),('ADMIN_DOCUMENT_TYPES','admin.manage'),('ADMIN_CORPORATE_CUSTOMERS','admin.manage'),('ADMIN_BOOKING_SOURCES','admin.manage'),('ADMIN_TRAVEL_AGENTS_OTA','admin.manage'),('ADMIN_PAYMENT_METHODS','admin.manage'),('ADMIN_PROMO_CODES_DISCOUNTS','admin.manage'),
 ('ADMIN_DASHBOARD_ANALYTICAL','booking.view'),('ADMIN_DASHBOARD_MANAGEMENT','report.occupancy.view'),('ADMIN_DASHBOARD_FRONT_DESK','booking.view'),('ADMIN_DASHBOARD_REVENUE','report.revenue.view'),('ADMIN_DASHBOARD_HOUSEKEEPING','housekeeping.task.update'),('ADMIN_DASHBOARD_MAINTENANCE','maintenance.request.update'),
 ('ADMIN_AVAILABILITY_SEARCH','booking.view'),('ADMIN_BOOKING_QUOTE_PRICE_CALCULATION','booking.create'),('ADMIN_NEW_RESERVATION','booking.create'),('ADMIN_WALK_IN_BOOKING','booking.create'),('ADMIN_BOOKING_PLANNER','booking.view'),('ADMIN_BOOKING_LIST','booking.view'),('ADMIN_CANCELLED_BOOKINGS','booking.view'),('ADMIN_NO_SHOW_BOOKINGS','booking.view'),('ADMIN_NO_SHOW_PENDING','booking.no-show'),('ADMIN_CHECK_IN','checkin.perform'),('ADMIN_ROOM_ASSIGNMENT','checkin.perform'),('ADMIN_ROOM_MOVE','checkin.perform'),('ADMIN_IN_HOUSE_GUESTS','booking.view'),('ADMIN_DEPARTURES_CHECKOUT','checkout.perform'),
 ('ADMIN_PAYMENT_COLLECTION','payment.collect'),('ADMIN_GUEST_FOLIO','folio.view'),('ADMIN_POST_EXTRA_CHARGES','folio.post-charge'),('ADMIN_CHARGE_TYPE_MASTER','admin.manage'),('ADMIN_FOLIO_STATEMENT','folio.view'),('ADMIN_INVOICES','invoice.view'),('ADMIN_FOLIO_ADJUSTMENTS','folio.view'),('ADMIN_PAYMENT_HISTORY','payment.view'),('ADMIN_REFUND_DUE','payment.refund'),('ADMIN_ONLINE_PAYMENT_SESSIONS','payment-gateway.session.view'),('ADMIN_PAYMENT_GATEWAY_EVENTS','payment-gateway.event.view'),('ADMIN_PAYMENT_GATEWAY_SETTINGS','payment-gateway.settings.view'),
 ('ADMIN_HOUSEKEEPING_DASHBOARD','housekeeping.task.assign'),('ADMIN_ROOM_CLEANING_TASKS','housekeeping.task.update'),('ADMIN_ROOM_STATUS_BOARD','housekeeping.task.assign'),('ADMIN_MAINTENANCE_REQUESTS','maintenance.request.update'),('ADMIN_OUT_OF_SERVICE','maintenance.request.update'),('ADMIN_ROOM_STATUS_HISTORY','housekeeping.task.inspect'),
+('ADMIN_FINANCE_ACCOUNT_GROUPS','finance.coa.view'),('ADMIN_FINANCE_CHART_OF_ACCOUNTS','finance.coa.view'),('ADMIN_FINANCE_LEDGER_MAPPINGS','finance.ledger-mapping.view'),('ADMIN_FINANCE_FISCAL_PERIODS','finance.period.view'),('ADMIN_FINANCE_POSTING_RULES','finance.posting.view'),('ADMIN_FINANCE_POSTING_QUEUE','finance.posting.view'),('ADMIN_FINANCE_JOURNALS','finance.journal.view'),('ADMIN_FINANCE_RECEIVABLES','finance.receivable.view'),('ADMIN_FINANCE_CASH_BANK','finance.bank-recon.view'),('ADMIN_FINANCE_CASHIER_CLOSING','finance.cashier.open'),('ADMIN_FINANCE_BANK_ACCOUNTS','finance.bank-recon.view'),('ADMIN_FINANCE_BANK_RECONCILIATION','finance.bank-recon.view'),('ADMIN_FINANCE_REPORTS','finance.report.trial-balance'),('ADMIN_FINANCE_GST_OUTPUT_REGISTER','finance.tax.view'),
 ('ADMIN_BOOKING_REPORT','report.booking.view'),('ADMIN_ARRIVAL_REPORT','report.booking.view'),('ADMIN_DEPARTURE_REPORT','report.booking.view'),('ADMIN_CANCELLATION_REPORT','report.booking.view'),('ADMIN_NO_SHOW_REPORT','report.booking.view'),('ADMIN_DAILY_OCCUPANCY_REPORT','report.occupancy.view'),('ADMIN_INVOICE_REPORT','report.revenue.view'),('ADMIN_PAYMENT_COLLECTION_REPORT','report.payment.view'),('ADMIN_TAX_REPORT','report.tax.view'),('ADMIN_BALANCE_DUE_REPORT','report.payment.view'),('ADMIN_HOUSEKEEPING_TASK_REPORT','report.housekeeping.view'),('ADMIN_MAINTENANCE_REQUEST_REPORT','report.housekeeping.view'),
 ('ADMIN_COMMUNICATION_DASHBOARD','notification.manage'),('ADMIN_NOTIFICATION_TEMPLATES','notification.manage'),('ADMIN_NOTIFICATION_REMINDERS','notification.manage'),('ADMIN_IN_APP_NOTIFICATIONS','notification.manage'),('ADMIN_NOTIFICATION_QUEUE','notification.manage'),('ADMIN_NOTIFICATION_LOGS','notification.manage'),('ADMIN_MANUAL_SEND','notification.manage'),('ADMIN_PROVIDER_SETTINGS','notification.manage'),('ADMIN_NOTIFICATION_RULES','notification.manage'),
 ('ADMIN_THEME_MASTER','admin.manage'),
-('OWNER_HOTELS_PROPERTIES','admin.manage'),('OWNER_HOTEL_SETTINGS','admin.manage'),('OWNER_BOOKING_POLICY_SETTINGS','admin.manage'),('OWNER_BUILDINGS_WINGS','admin.manage'),('OWNER_FLOORS','admin.manage'),('OWNER_ROOM_TYPES','admin.manage'),('OWNER_BED_TYPES','admin.manage'),('OWNER_ROOM_VIEW_TYPES','admin.manage'),('OWNER_ROOMS','admin.manage'),('OWNER_AMENITY_CATEGORIES','admin.manage'),('OWNER_AMENITIES','admin.manage'),('OWNER_HOTEL_AMENITIES','admin.manage'),('OWNER_ROOM_TYPE_AMENITIES','admin.manage'),('OWNER_ROOM_AMENITIES','admin.manage'),('OWNER_MEAL_PLANS','admin.manage'),('OWNER_CANCELLATION_NO_SHOW_POLICIES','admin.manage'),('OWNER_RATE_PLANS','admin.manage'),('OWNER_TAX_PROFILES','admin.manage'),('OWNER_ROOM_RATE_CALENDAR','admin.manage'),('OWNER_ROOM_INVENTORY_CALENDAR','admin.manage'),('OWNER_HOLIDAY_SEASON_CALENDAR','holiday-calendar.view'),('OWNER_HOLIDAY_SEASON_CALENDAR','season.view'),('OWNER_CUSTOMER_TYPES','admin.manage'),('OWNER_GUEST_TYPES','admin.manage'),('OWNER_GUEST_CATEGORIES','admin.manage'),('OWNER_DOCUMENT_TYPES','admin.manage'),('OWNER_CORPORATE_CUSTOMERS','admin.manage'),('OWNER_BOOKING_SOURCES','admin.manage'),('OWNER_TRAVEL_AGENTS_OTA','admin.manage'),('OWNER_PAYMENT_METHODS','admin.manage'),('OWNER_PROMO_CODES_DISCOUNTS','admin.manage'),
+('OWNER_HOTELS_PROPERTIES','hotel.view'),('OWNER_HOTEL_SETTINGS','hotel.operations.edit'),('OWNER_BOOKING_POLICY_SETTINGS','hotel.policy.edit'),('OWNER_BUILDINGS_WINGS','hotel.structure.manage'),('OWNER_FLOORS','admin.manage'),('OWNER_ROOM_TYPES','admin.manage'),('OWNER_BED_TYPES','admin.manage'),('OWNER_ROOM_VIEW_TYPES','admin.manage'),('OWNER_ROOMS','admin.manage'),('OWNER_AMENITY_CATEGORIES','admin.manage'),('OWNER_AMENITIES','admin.manage'),('OWNER_HOTEL_AMENITIES','hotel.media.edit'),('OWNER_ROOM_TYPE_AMENITIES','admin.manage'),('OWNER_ROOM_AMENITIES','admin.manage'),('OWNER_MEAL_PLANS','admin.manage'),('OWNER_CANCELLATION_NO_SHOW_POLICIES','admin.manage'),('OWNER_RATE_PLANS','admin.manage'),('OWNER_TAX_PROFILES','hotel.billing.edit'),('OWNER_ROOM_RATE_CALENDAR','admin.manage'),('OWNER_ROOM_INVENTORY_CALENDAR','admin.manage'),('OWNER_HOLIDAY_SEASON_CALENDAR','holiday-calendar.view'),('OWNER_HOLIDAY_SEASON_CALENDAR','season.view'),('OWNER_CUSTOMER_TYPES','admin.manage'),('OWNER_GUEST_TYPES','admin.manage'),('OWNER_GUEST_CATEGORIES','admin.manage'),('OWNER_DOCUMENT_TYPES','admin.manage'),('OWNER_CORPORATE_CUSTOMERS','admin.manage'),('OWNER_BOOKING_SOURCES','admin.manage'),('OWNER_TRAVEL_AGENTS_OTA','admin.manage'),('OWNER_PAYMENT_METHODS','admin.manage'),('OWNER_PROMO_CODES_DISCOUNTS','admin.manage'),
+('OWNER_FINANCE_ACCOUNT_GROUPS','finance.coa.view'),('OWNER_FINANCE_CHART_OF_ACCOUNTS','finance.coa.view'),('OWNER_FINANCE_LEDGER_MAPPINGS','finance.ledger-mapping.view'),('OWNER_FINANCE_FISCAL_PERIODS','finance.period.view'),('OWNER_FINANCE_POSTING_RULES','finance.posting.view'),('OWNER_FINANCE_POSTING_QUEUE','finance.posting.view'),('OWNER_FINANCE_JOURNALS','finance.journal.view'),('OWNER_FINANCE_RECEIVABLES','finance.receivable.view'),('OWNER_FINANCE_CASH_BANK','finance.bank-recon.view'),('OWNER_FINANCE_CASHIER_CLOSING','finance.cashier.open'),('OWNER_FINANCE_BANK_ACCOUNTS','finance.bank-recon.view'),('OWNER_FINANCE_BANK_RECONCILIATION','finance.bank-recon.view'),('OWNER_FINANCE_REPORTS','finance.report.trial-balance'),('OWNER_FINANCE_GST_OUTPUT_REGISTER','finance.tax.view'),
 ('OWNER_COMMUNICATION_DASHBOARD','notification.manage'),('OWNER_NOTIFICATION_TEMPLATES','notification.manage'),('OWNER_NOTIFICATION_REMINDERS','notification.manage'),('OWNER_IN_APP_NOTIFICATIONS','notification.manage'),('OWNER_NOTIFICATION_QUEUE','notification.manage'),('OWNER_NOTIFICATION_LOGS','notification.manage'),('OWNER_MANUAL_SEND','notification.manage'),('OWNER_PROVIDER_SETTINGS','notification.manage'),('OWNER_NOTIFICATION_RULES','notification.manage'),('OWNER_THEME_MASTER','admin.manage');
 
 DECLARE @GrantedRoleMenus TABLE (RoleId INT NOT NULL, MenuId UNIQUEIDENTIFIER NOT NULL, PRIMARY KEY (RoleId, MenuId));

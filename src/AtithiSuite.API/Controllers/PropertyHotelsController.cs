@@ -4,6 +4,7 @@ using AtithiSuite.Application.DTOs.Localization;
 using AtithiSuite.Application.DTOs.Hotel;
 using AtithiSuite.Application.Services;
 using AtithiSuite.Application.Services.Localization;
+using AtithiSuite.Core.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -12,24 +13,27 @@ namespace AtithiSuite.API.Controllers;
 [ApiController]
 [Route("api/v1/property")]
 [Authorize]
-[RequirePermission(ProductionPermissions.AdminManage)]
+[RequirePermission(ProductionPermissions.HotelView)]
 public sealed class PropertyHotelsController : ControllerBase
 {
     private readonly IHotelPropertyManagementService _hotels;
     private readonly IHotelOperationalSettingsService _operationalSettings;
     private readonly IHotelBookingPolicySettingsService _bookingPolicySettings;
     private readonly ILocalizationService _localizationService;
+    private readonly IIdentityAccessRepository _identityAccess;
 
     public PropertyHotelsController(
         IHotelPropertyManagementService hotels,
         IHotelOperationalSettingsService operationalSettings,
         IHotelBookingPolicySettingsService bookingPolicySettings,
-        ILocalizationService localizationService)
+        ILocalizationService localizationService,
+        IIdentityAccessRepository identityAccess)
     {
         _hotels = hotels;
         _operationalSettings = operationalSettings;
         _bookingPolicySettings = bookingPolicySettings;
         _localizationService = localizationService;
+        _identityAccess = identityAccess;
     }
 
     [HttpGet("hotels")]
@@ -47,6 +51,7 @@ public sealed class PropertyHotelsController : ControllerBase
     }
 
     [HttpPost("hotels")]
+    [RequirePermission(ProductionPermissions.HotelCreate)]
     public async Task<IActionResult> CreateHotel([FromBody] CreateHotelWizardRequest request, CancellationToken cancellationToken)
     {
         try
@@ -65,7 +70,13 @@ public sealed class PropertyHotelsController : ControllerBase
     {
         try
         {
-            var updated = await _hotels.UpdateHotelAsync(hotelId, request, CurrentUserId, CanManageAll, cancellationToken);
+            var access = await BuildHotelUpdateAccessAsync(cancellationToken);
+            if (!access.CanEditAny)
+            {
+                return Forbid();
+            }
+
+            var updated = await _hotels.UpdateHotelAsync(hotelId, request, CurrentUserId, access, cancellationToken);
             return updated is null ? NotFound() : Ok(updated);
         }
         catch (HotelPropertyConflictException ex)
@@ -75,6 +86,7 @@ public sealed class PropertyHotelsController : ControllerBase
     }
 
     [HttpPost("hotels/{hotelId:guid}/activate")]
+    [RequirePermission(ProductionPermissions.HotelLifecycleManage)]
     public async Task<IActionResult> Activate(Guid hotelId, CancellationToken cancellationToken)
     {
         var updated = await _hotels.ActivateAsync(hotelId, CurrentUserId, CanManageAll, cancellationToken);
@@ -82,6 +94,7 @@ public sealed class PropertyHotelsController : ControllerBase
     }
 
     [HttpPost("hotels/{hotelId:guid}/inactivate")]
+    [RequirePermission(ProductionPermissions.HotelLifecycleManage)]
     public async Task<IActionResult> Inactivate(Guid hotelId, CancellationToken cancellationToken)
     {
         var updated = await _hotels.InactivateAsync(hotelId, CurrentUserId, CanManageAll, cancellationToken);
@@ -89,6 +102,7 @@ public sealed class PropertyHotelsController : ControllerBase
     }
 
     [HttpPost("hotels/{hotelId:guid}/set-default")]
+    [RequirePermission(ProductionPermissions.HotelLifecycleManage)]
     public async Task<IActionResult> SetDefault(Guid hotelId, CancellationToken cancellationToken)
     {
         var updated = await _hotels.SetDefaultAsync(hotelId, CurrentUserId, CanManageAll, cancellationToken);
@@ -96,6 +110,7 @@ public sealed class PropertyHotelsController : ControllerBase
     }
 
     [HttpDelete("hotels/{hotelId:guid}")]
+    [RequirePermission(ProductionPermissions.HotelDelete)]
     public async Task<IActionResult> SoftDelete(Guid hotelId, CancellationToken cancellationToken)
     {
         var updated = await _hotels.SoftDeleteAsync(hotelId, CurrentUserId, CanManageAll, cancellationToken);
@@ -113,6 +128,7 @@ public sealed class PropertyHotelsController : ControllerBase
 
     [HttpPut("/api/v1/hotels/{hotelId:guid}/content-translations")]
     [HttpPut("hotels/{hotelId:guid}/content-translations")]
+    [RequirePermission(ProductionPermissions.HotelMediaEdit)]
     [ProducesResponseType(typeof(HotelContentTranslationDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> SaveHotelContentTranslation(Guid hotelId, [FromBody] HotelContentTranslationUpsertRequest request, CancellationToken cancellationToken)
     {
@@ -135,6 +151,7 @@ public sealed class PropertyHotelsController : ControllerBase
     }
 
     [HttpPost("hotel-operational-settings")]
+    [RequirePermission(ProductionPermissions.HotelOperationsEdit)]
     public async Task<IActionResult> CreateOperationalSetting([FromBody] UpsertHotelOperationalSettingsRequest request, CancellationToken cancellationToken)
     {
         try
@@ -149,6 +166,7 @@ public sealed class PropertyHotelsController : ControllerBase
     }
 
     [HttpPut("hotel-operational-settings/{id:guid}")]
+    [RequirePermission(ProductionPermissions.HotelOperationsEdit)]
     public async Task<IActionResult> UpdateOperationalSetting(Guid id, [FromBody] UpsertHotelOperationalSettingsRequest request, CancellationToken cancellationToken)
     {
         try
@@ -163,6 +181,7 @@ public sealed class PropertyHotelsController : ControllerBase
     }
 
     [HttpDelete("hotel-operational-settings/{id:guid}")]
+    [RequirePermission(ProductionPermissions.HotelLifecycleManage)]
     public async Task<IActionResult> DeleteOperationalSetting(Guid id, CancellationToken cancellationToken)
     {
         var deleted = await _operationalSettings.DeleteSettingAsync(id, CurrentUserId, CanManageAll, cancellationToken);
@@ -184,6 +203,7 @@ public sealed class PropertyHotelsController : ControllerBase
     }
 
     [HttpPost("hotel-booking-policy-settings")]
+    [RequirePermission(ProductionPermissions.HotelPolicyEdit)]
     public async Task<IActionResult> CreateBookingPolicySetting([FromBody] UpsertHotelBookingPolicySettingsRequest request, CancellationToken cancellationToken)
     {
         try
@@ -198,6 +218,7 @@ public sealed class PropertyHotelsController : ControllerBase
     }
 
     [HttpPut("hotel-booking-policy-settings/{id:guid}")]
+    [RequirePermission(ProductionPermissions.HotelPolicyEdit)]
     public async Task<IActionResult> UpdateBookingPolicySetting(Guid id, [FromBody] UpsertHotelBookingPolicySettingsRequest request, CancellationToken cancellationToken)
     {
         try
@@ -212,6 +233,7 @@ public sealed class PropertyHotelsController : ControllerBase
     }
 
     [HttpDelete("hotel-booking-policy-settings/{id:guid}")]
+    [RequirePermission(ProductionPermissions.HotelLifecycleManage)]
     public async Task<IActionResult> DeleteBookingPolicySetting(Guid id, CancellationToken cancellationToken)
     {
         var deleted = await _bookingPolicySettings.DeleteSettingAsync(id, CurrentUserId, CanManageAll, cancellationToken);
@@ -243,9 +265,39 @@ public sealed class PropertyHotelsController : ControllerBase
         Ok(await _hotels.GetCancellationPoliciesAsync(cancellationToken));
 
     private Guid CurrentUserId =>
-        Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : Guid.Empty;
+        Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub"), out var id) ? id : Guid.Empty;
 
     private bool CanManageAll => User.IsInRole("Admin");
+
+    private async Task<HotelPropertyUpdateAccess> BuildHotelUpdateAccessAsync(CancellationToken cancellationToken)
+    {
+        if (CanManageAll)
+        {
+            return HotelPropertyUpdateAccess.Full;
+        }
+
+        return new HotelPropertyUpdateAccess(
+            CanManageAll: false,
+            CanEditStandard: await HasPermissionAsync(ProductionPermissions.HotelStandardEdit, cancellationToken),
+            CanEditOperations: await HasPermissionAsync(ProductionPermissions.HotelOperationsEdit, cancellationToken),
+            CanEditPolicy: await HasPermissionAsync(ProductionPermissions.HotelPolicyEdit, cancellationToken),
+            CanEditBilling: await HasPermissionAsync(ProductionPermissions.HotelBillingEdit, cancellationToken),
+            CanManageSequences: await HasPermissionAsync(ProductionPermissions.HotelSequenceManage, cancellationToken),
+            CanEditMedia: await HasPermissionAsync(ProductionPermissions.HotelMediaEdit, cancellationToken),
+            CanManageStructure: await HasPermissionAsync(ProductionPermissions.HotelStructureManage, cancellationToken),
+            CanManageLifecycle: await HasPermissionAsync(ProductionPermissions.HotelLifecycleManage, cancellationToken));
+    }
+
+    private async Task<bool> HasPermissionAsync(string permission, CancellationToken cancellationToken)
+    {
+        if (User.HasClaim(claim => claim.Type == "permission" && string.Equals(claim.Value, permission, StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        return CurrentUserId != Guid.Empty &&
+            await _identityAccess.HasPermissionAsync(CurrentUserId, permission, cancellationToken);
+    }
 
     private static HotelPropertyErrorResponse ToError(HotelPropertyConflictException ex) => new()
     {

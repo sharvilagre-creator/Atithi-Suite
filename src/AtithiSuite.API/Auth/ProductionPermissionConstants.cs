@@ -46,6 +46,8 @@ public static class ProductionPermissions
     public const string PaymentGatewayRefundView = "payment-gateway.refund.view";
     public const string FinanceChartOfAccountsView = "finance.coa.view";
     public const string FinanceChartOfAccountsManage = "finance.coa.manage";
+    public const string FinanceLedgerMappingView = "finance.ledger-mapping.view";
+    public const string FinanceLedgerMappingManage = "finance.ledger-mapping.manage";
     public const string FinancePeriodView = "finance.period.view";
     public const string FinancePeriodManage = "finance.period.manage";
     public const string FinancePeriodLock = "finance.period.lock";
@@ -128,6 +130,17 @@ public static class ProductionPermissions
     public const string ReportView = "report.view";
     public const string NotificationManage = "notification.manage";
     public const string CustomerApiAccess = "customer.api.access";
+    public const string HotelView = "hotel.view";
+    public const string HotelStandardEdit = "hotel.standard.edit";
+    public const string HotelOperationsEdit = "hotel.operations.edit";
+    public const string HotelPolicyEdit = "hotel.policy.edit";
+    public const string HotelBillingEdit = "hotel.billing.edit";
+    public const string HotelSequenceManage = "hotel.sequence.manage";
+    public const string HotelMediaEdit = "hotel.media.edit";
+    public const string HotelStructureManage = "hotel.structure.manage";
+    public const string HotelCreate = "hotel.create";
+    public const string HotelLifecycleManage = "hotel.lifecycle.manage";
+    public const string HotelDelete = "hotel.delete";
     public const string AdminManage = "admin.manage";
 }
 

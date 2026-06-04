@@ -1195,6 +1195,7 @@ public static class ProductionReadinessJobRegistration
         services.AddScoped<IProductionReadinessBackgroundJob, GoMmtInvoiceUploadRetryJob>();
         services.AddScoped<IProductionReadinessBackgroundJob, GoMmtReconciliationJob>();
         services.AddScoped<IProductionReadinessBackgroundJob>(sp => sp.GetRequiredService<AccountingPostingWorker>());
+        services.AddScoped<IProductionReadinessBackgroundJob>(sp => sp.GetRequiredService<CashierShiftOverdueJob>());
         return services;
     }
 }

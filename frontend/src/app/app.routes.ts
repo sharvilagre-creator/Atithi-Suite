@@ -24,6 +24,22 @@ const DISTRIBUTION_ROUTE_PERMISSIONS = [
 
 const RATE_INVENTORY_ROUTE_PERMISSIONS = ['admin.manage', 'holiday-calendar.view', 'season.view'];
 
+export const FINANCE_ACCOUNTING_ROUTE_PERMISSIONS = [
+  'finance.coa.view',
+  'finance.ledger-mapping.view',
+  'finance.period.view',
+  'finance.posting.view',
+  'finance.journal.view',
+  'finance.receivable.view',
+  'finance.bank-recon.view',
+  'finance.cashier.open',
+  'finance.tax.view',
+  'finance.report.trial-balance',
+  'finance.report.general-ledger',
+  'finance.report.profit-loss',
+  'finance.report.balance-sheet',
+];
+
 export const routes: Routes = [
   // Public pages — wrapped in PublicLayoutComponent (nav bar + footer)
   {
@@ -302,7 +318,7 @@ export const routes: Routes = [
       },
       {
         path: 'finance-accounting',
-        canActivate: [permissionGuard(['finance.coa.view', 'finance.posting.view', 'finance.journal.view', 'finance.receivable.view', 'finance.bank-recon.view', 'finance.tax.view'])],
+        canActivate: [permissionGuard(FINANCE_ACCOUNTING_ROUTE_PERMISSIONS)],
         loadChildren: () =>
           import('./features/finance-accounting/finance-accounting.routes').then(
             m => m.FINANCE_ACCOUNTING_ROUTES
@@ -565,7 +581,7 @@ export const routes: Routes = [
       },
       {
         path: 'finance-accounting',
-        canActivate: [permissionGuard(['finance.coa.view', 'finance.posting.view', 'finance.journal.view', 'finance.receivable.view', 'finance.bank-recon.view', 'finance.tax.view'])],
+        canActivate: [permissionGuard(FINANCE_ACCOUNTING_ROUTE_PERMISSIONS)],
         loadChildren: () =>
           import('./features/finance-accounting/finance-accounting.routes').then(
             m => m.FINANCE_ACCOUNTING_ROUTES

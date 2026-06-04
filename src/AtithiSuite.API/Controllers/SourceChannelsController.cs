@@ -3,6 +3,7 @@ using AtithiSuite.Application.DTOs.SourceChannels;
 using AtithiSuite.Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 
 namespace AtithiSuite.API.Controllers;
 
@@ -18,7 +19,7 @@ public sealed class SourceChannelsController : ControllerBase
 
     [HttpGet("source-channels/lookups")]
     public async Task<IActionResult> GetLookups(CancellationToken cancellationToken) =>
-        Ok(await _service.GetLookupsAsync(cancellationToken));
+        Ok(await _service.GetLookupsAsync(CurrentUserId, CanManageAll, cancellationToken));
 
     [HttpGet("booking-sources")]
     public async Task<IActionResult> GetBookingSources([FromQuery] SourceChannelListQuery query, CancellationToken cancellationToken) =>
@@ -99,4 +100,9 @@ public sealed class SourceChannelsController : ControllerBase
         Message = exception.Message,
         Errors = exception.Errors
     };
+
+    private Guid CurrentUserId =>
+        Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub"), out var id) ? id : Guid.Empty;
+
+    private bool CanManageAll => User.IsInRole("Admin");
 }

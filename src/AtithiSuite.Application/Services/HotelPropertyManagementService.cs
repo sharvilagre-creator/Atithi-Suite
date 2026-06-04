@@ -2,6 +2,7 @@ using AtithiSuite.Application.DTOs.Hotel;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using System.Linq.Expressions;
 
 namespace AtithiSuite.Application.Services;
 
@@ -28,7 +29,7 @@ public interface IHotelPropertyManagementService
         Guid hotelId,
         CreateHotelWizardRequest request,
         Guid currentUserId,
-        bool canManageAll,
+        HotelPropertyUpdateAccess access,
         CancellationToken cancellationToken = default);
 
     Task<bool> ActivateAsync(Guid hotelId, Guid currentUserId, bool canManageAll, CancellationToken cancellationToken = default);
@@ -41,6 +42,40 @@ public interface IHotelPropertyManagementService
     Task<IReadOnlyList<HotelPropertyLookupDto>> GetPaymentMethodsAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<HotelPropertyLookupDto>> GetTaxProfilesAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<HotelPropertyLookupDto>> GetCancellationPoliciesAsync(CancellationToken cancellationToken = default);
+}
+
+public sealed record HotelPropertyUpdateAccess(
+    bool CanManageAll,
+    bool CanEditStandard,
+    bool CanEditOperations,
+    bool CanEditPolicy,
+    bool CanEditBilling,
+    bool CanManageSequences,
+    bool CanEditMedia,
+    bool CanManageStructure,
+    bool CanManageLifecycle)
+{
+    public static HotelPropertyUpdateAccess Full { get; } = new(
+        CanManageAll: true,
+        CanEditStandard: true,
+        CanEditOperations: true,
+        CanEditPolicy: true,
+        CanEditBilling: true,
+        CanManageSequences: true,
+        CanEditMedia: true,
+        CanManageStructure: true,
+        CanManageLifecycle: true);
+
+    public bool CanEditAny =>
+        CanManageAll ||
+        CanEditStandard ||
+        CanEditOperations ||
+        CanEditPolicy ||
+        CanEditBilling ||
+        CanManageSequences ||
+        CanEditMedia ||
+        CanManageStructure ||
+        CanManageLifecycle;
 }
 
 public sealed class HotelPropertyConflictException : Exception
@@ -74,7 +109,7 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
 
         if (!canViewAll)
         {
-            hotels = hotels.Where(h => h.OwnerId == currentUserId);
+            hotels = hotels.Where(AccessibleToUser(currentUserId));
         }
 
         if (query.OwnerId.HasValue && canViewAll)
@@ -219,9 +254,16 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
         bool canViewAll,
         CancellationToken cancellationToken = default)
     {
-        var hotel = await QueryHotelForm()
+        var hotelQuery = QueryHotelForm()
             .AsNoTracking()
-            .FirstOrDefaultAsync(h => h.HotelId == hotelId && (canViewAll || h.OwnerId == currentUserId), cancellationToken);
+            .Where(h => h.HotelId == hotelId);
+
+        if (!canViewAll)
+        {
+            hotelQuery = hotelQuery.Where(AccessibleToUser(currentUserId));
+        }
+
+        var hotel = await hotelQuery.FirstOrDefaultAsync(cancellationToken);
 
         return hotel is null ? null : await ToWizardRequestAsync(hotel, cancellationToken);
     }
@@ -230,56 +272,105 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
         Guid hotelId,
         CreateHotelWizardRequest request,
         Guid currentUserId,
-        bool canManageAll,
+        HotelPropertyUpdateAccess access,
         CancellationToken cancellationToken = default)
     {
-        var hotel = await QueryHotelForm()
-            .FirstOrDefaultAsync(h => h.HotelId == hotelId && (canManageAll || h.OwnerId == currentUserId), cancellationToken);
-        if (hotel is null) return null;
-
-        var hotelCode = NormalizeHotelCode(request.Hotel.HotelCode);
-        if (await _repo.HotelCodeExistsAsync(hotelCode, hotelId, cancellationToken))
+        if (!access.CanEditAny)
         {
-            throw new HotelPropertyConflictException("hotelCode", $"Hotel code '{hotelCode}' already exists.");
+            return null;
         }
 
-        var now = DateTime.UtcNow;
-        var status = request.SaveMode == HotelSaveMode.Activate ? "Active" : request.Hotel.Status;
-        var timeZoneId = await _repo.TimeZones.AsNoTracking()
-            .Where(x => x.TimeZoneCode == request.Hotel.TimeZoneCode)
-            .Select(x => (int?)x.Id)
-            .FirstOrDefaultAsync(cancellationToken);
+        var hotelQuery = QueryHotelForm()
+            .Where(h => h.HotelId == hotelId);
 
-        hotel.HotelCode = hotelCode;
-        hotel.Name = request.Hotel.HotelName.Trim();
-        hotel.LegalName = request.Hotel.LegalName;
-        hotel.PropertyTypeId = request.Hotel.PropertyTypeId;
-        hotel.Description = request.Hotel.Description;
-        hotel.StarRating = request.Hotel.StarRating.HasValue ? (byte?)request.Hotel.StarRating.Value : null;
-        hotel.EstablishedYear = request.Hotel.EstablishedYear;
-        hotel.DefaultCurrencyCode = request.Hotel.DefaultCurrencyCode.Trim().ToUpperInvariant();
-        hotel.TimeZoneId = timeZoneId;
-        hotel.DefaultLanguageCode = request.Hotel.DefaultLanguageCode;
-        hotel.Status = status;
-        hotel.IsActive = status == "Active";
-        hotel.IsDefaultHotel = request.Hotel.IsDefaultHotel;
-        hotel.DisplayOrder = request.Hotel.DisplayOrder;
-        hotel.Remarks = request.Hotel.Remarks;
-        hotel.ModifiedBy = currentUserId;
-        hotel.ModifiedOnUtc = now;
-
-        UpsertAddress(hotel, request.Address, currentUserId, now);
-        UpsertOperationalSettings(hotel, request.OperationalSettings, currentUserId, now);
-        UpsertBookingPolicy(hotel, request.BookingPolicy, currentUserId, now);
-        UpsertBillingSettings(hotel, request.BillingSettings, currentUserId, now);
-        ReplaceContacts(hotel, request.Contacts, currentUserId, now);
-        ReplaceTaxRegistrations(hotel, request.TaxRegistrations, currentUserId, now);
-        UpsertNumberSequences(hotel, request.NumberSequences, currentUserId, now);
-        UpsertBuildings(hotel, request.Buildings, currentUserId, now);
-
-        if (hotel.IsDefaultHotel)
+        if (!access.CanManageAll)
         {
-            await ClearOtherDefaultsAsync(hotel, currentUserId, canManageAll, cancellationToken);
+            hotelQuery = hotelQuery.Where(AccessibleToUser(currentUserId));
+        }
+
+        var hotel = await hotelQuery.FirstOrDefaultAsync(cancellationToken);
+        if (hotel is null) return null;
+
+        var now = DateTime.UtcNow;
+        string hotelCode = hotel.HotelCode;
+        int? timeZoneId = hotel.TimeZoneId;
+
+        if (access.CanManageLifecycle)
+        {
+            hotelCode = NormalizeHotelCode(request.Hotel.HotelCode);
+            if (await _repo.HotelCodeExistsAsync(hotelCode, hotelId, cancellationToken))
+            {
+                throw new HotelPropertyConflictException("hotelCode", $"Hotel code '{hotelCode}' already exists.");
+            }
+
+            timeZoneId = await _repo.TimeZones.AsNoTracking()
+                .Where(x => x.TimeZoneCode == request.Hotel.TimeZoneCode)
+                .Select(x => (int?)x.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+
+        if (access.CanEditStandard)
+        {
+            UpsertStandardDetails(hotel, request, hotelCode, timeZoneId, access.CanManageLifecycle, currentUserId, now);
+            UpsertAddress(hotel, request.Address, currentUserId, now);
+            ReplaceContacts(hotel, request.Contacts, currentUserId, now);
+        }
+
+        if (access.CanEditOperations)
+        {
+            if (access.CanManageLifecycle)
+            {
+                UpsertOperationalSettings(hotel, request.OperationalSettings, currentUserId, now);
+            }
+            else
+            {
+                UpsertOperationalSettingsLimited(hotel, request.OperationalSettings, currentUserId, now);
+            }
+        }
+
+        if (access.CanEditPolicy)
+        {
+            if (access.CanManageLifecycle)
+            {
+                UpsertBookingPolicy(hotel, request.BookingPolicy, currentUserId, now);
+            }
+            else
+            {
+                UpsertBookingPolicyLimited(hotel, request.BookingPolicy, currentUserId, now);
+            }
+        }
+
+        if (access.CanEditBilling)
+        {
+            UpsertBillingSettings(hotel, request.BillingSettings, currentUserId, now);
+            ReplaceTaxRegistrations(hotel, request.TaxRegistrations, currentUserId, now);
+        }
+
+        if (access.CanManageSequences)
+        {
+            UpsertNumberSequences(hotel, request.NumberSequences, currentUserId, now);
+        }
+
+        if (access.CanEditMedia)
+        {
+            ReplaceHotelAmenities(hotel, request.AmenityIds, currentUserId, now);
+        }
+
+        if (access.CanManageStructure)
+        {
+            if (access.CanManageLifecycle)
+            {
+                UpsertBuildings(hotel, request.Buildings, currentUserId, now);
+            }
+            else
+            {
+                UpsertBuildingsLimited(hotel, request.Buildings, currentUserId, now);
+            }
+        }
+
+        if (access.CanManageLifecycle && hotel.IsDefaultHotel)
+        {
+            await ClearOtherDefaultsAsync(hotel, currentUserId, access.CanManageAll, cancellationToken);
         }
 
         await _repo.SaveChangesAsync(cancellationToken);
@@ -379,8 +470,16 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
         return true;
     }
 
-    private async Task<Hotel?> FindManageableHotelAsync(Guid hotelId, Guid currentUserId, bool canManageAll, CancellationToken cancellationToken) =>
-        await _repo.Hotels.FirstOrDefaultAsync(h => h.HotelId == hotelId && (canManageAll || h.OwnerId == currentUserId), cancellationToken);
+    private async Task<Hotel?> FindManageableHotelAsync(Guid hotelId, Guid currentUserId, bool canManageAll, CancellationToken cancellationToken)
+    {
+        var query = _repo.Hotels.Where(h => h.HotelId == hotelId);
+        if (!canManageAll)
+        {
+            query = query.Where(AccessibleToUser(currentUserId));
+        }
+
+        return await query.FirstOrDefaultAsync(cancellationToken);
+    }
 
     private async Task ClearOtherDefaultsAsync(Hotel hotel, Guid currentUserId, bool canManageAll, CancellationToken cancellationToken)
     {
@@ -431,8 +530,16 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
             .Include(h => h.BillingSettings)
             .Include(h => h.TaxRegistrations)
             .Include(h => h.NumberSequences)
+            .Include(h => h.HotelAmenities)
             .Include(h => h.Buildings)
             .Where(h => !h.IsDeleted);
+
+    private static Expression<Func<Hotel, bool>> AccessibleToUser(Guid userId) =>
+        hotel => hotel.OwnerId == userId ||
+            hotel.StaffAssignments.Any(assignment =>
+                assignment.UserId == userId &&
+                assignment.CanAccessHotel &&
+                assignment.Status == "Active");
 
     private async Task<CreateHotelWizardRequest> ToWizardRequestAsync(Hotel hotel, CancellationToken cancellationToken)
     {
@@ -566,6 +673,11 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
                     Status = x.Status
                 })
                 .ToList(),
+            AmenityIds = hotel.HotelAmenities
+                .Where(x => !x.IsDeleted && x.IsAvailable)
+                .OrderBy(x => x.DisplayOrder)
+                .Select(x => x.AmenityId)
+                .ToList(),
             Buildings = hotel.Buildings
                 .Where(x => !x.IsDeleted)
                 .OrderBy(x => x.DisplayOrder)
@@ -595,6 +707,40 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
             WebsiteUrl = rows.FirstOrDefault(x => x.ContactType == "Website")?.ContactValue,
             ContactPersonName = rows.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x.ContactPersonName))?.ContactPersonName
         };
+    }
+
+    private static void UpsertStandardDetails(
+        Hotel hotel,
+        CreateHotelWizardRequest request,
+        string hotelCode,
+        int? timeZoneId,
+        bool canManageLifecycle,
+        Guid currentUserId,
+        DateTime now)
+    {
+        hotel.Name = request.Hotel.HotelName.Trim();
+        hotel.LegalName = request.Hotel.LegalName;
+        hotel.PropertyTypeId = request.Hotel.PropertyTypeId;
+        hotel.Description = request.Hotel.Description;
+        hotel.StarRating = request.Hotel.StarRating.HasValue ? (byte?)request.Hotel.StarRating.Value : null;
+        hotel.EstablishedYear = request.Hotel.EstablishedYear;
+        hotel.DefaultLanguageCode = request.Hotel.DefaultLanguageCode;
+        hotel.Remarks = request.Hotel.Remarks;
+
+        if (canManageLifecycle)
+        {
+            var status = request.SaveMode == HotelSaveMode.Activate ? "Active" : request.Hotel.Status;
+            hotel.HotelCode = hotelCode;
+            hotel.DefaultCurrencyCode = request.Hotel.DefaultCurrencyCode.Trim().ToUpperInvariant();
+            hotel.TimeZoneId = timeZoneId;
+            hotel.Status = status;
+            hotel.IsActive = status == "Active";
+            hotel.IsDefaultHotel = request.Hotel.IsDefaultHotel;
+            hotel.DisplayOrder = request.Hotel.DisplayOrder;
+        }
+
+        hotel.ModifiedBy = currentUserId;
+        hotel.ModifiedOnUtc = now;
     }
 
     private static void UpsertAddress(Hotel hotel, HotelAddressRequest request, Guid currentUserId, DateTime now)
@@ -688,6 +834,36 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
         hotel.OperationalSettings.ModifiedOnUtc = now;
     }
 
+    private static void UpsertOperationalSettingsLimited(Hotel hotel, HotelOperationalSettingsRequest request, Guid currentUserId, DateTime now)
+    {
+        if (hotel.OperationalSettings is null)
+        {
+            hotel.OperationalSettings = BuildOperationalSettings(request, hotel.HotelId, currentUserId, now);
+            hotel.OperationalSettings.OverbookingAllowed = false;
+            hotel.OperationalSettings.Status = "Active";
+            return;
+        }
+
+        var overbookingAllowed = hotel.OperationalSettings.OverbookingAllowed;
+        var status = hotel.OperationalSettings.Status;
+
+        hotel.OperationalSettings.DefaultCheckInTime = request.DefaultCheckInTime;
+        hotel.OperationalSettings.DefaultCheckoutTime = request.DefaultCheckoutTime;
+        hotel.OperationalSettings.EarlyCheckInAllowed = request.EarlyCheckInAllowed;
+        hotel.OperationalSettings.LateCheckoutAllowed = request.LateCheckoutAllowed;
+        hotel.OperationalSettings.MinimumBookingNights = request.MinimumBookingNights;
+        hotel.OperationalSettings.MaximumBookingNights = request.MaximumBookingNights;
+        hotel.OperationalSettings.AdvanceBookingDays = request.AdvanceBookingDays;
+        hotel.OperationalSettings.SameDayBookingAllowed = request.SameDayBookingAllowed;
+        hotel.OperationalSettings.AutoRoomAssignment = request.AutoRoomAssignment;
+        hotel.OperationalSettings.OverbookingAllowed = overbookingAllowed;
+        hotel.OperationalSettings.HousekeepingRequiredBeforeCheckIn = request.HousekeepingRequiredBeforeCheckIn;
+        hotel.OperationalSettings.DefaultRoomStatusOnCheckout = request.DefaultRoomStatusOnCheckout;
+        hotel.OperationalSettings.Status = status;
+        hotel.OperationalSettings.ModifiedBy = currentUserId;
+        hotel.OperationalSettings.ModifiedOnUtc = now;
+    }
+
     private static void UpsertBookingPolicy(Hotel hotel, HotelBookingPolicyRequest request, Guid currentUserId, DateTime now)
     {
         if (hotel.BookingPolicySettings is null)
@@ -710,6 +886,39 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
         hotel.BookingPolicySettings.TermsAndConditions = request.TermsAndConditions;
         hotel.BookingPolicySettings.PrivacyPolicyText = request.PrivacyPolicyText;
         hotel.BookingPolicySettings.Status = request.Status;
+        hotel.BookingPolicySettings.ModifiedBy = currentUserId;
+        hotel.BookingPolicySettings.ModifiedOnUtc = now;
+    }
+
+    private static void UpsertBookingPolicyLimited(Hotel hotel, HotelBookingPolicyRequest request, Guid currentUserId, DateTime now)
+    {
+        if (hotel.BookingPolicySettings is null)
+        {
+            hotel.BookingPolicySettings = BuildBookingPolicy(request, hotel.HotelId, currentUserId, now);
+            hotel.BookingPolicySettings.DefaultCancellationPolicyId = null;
+            hotel.BookingPolicySettings.DefaultNoShowPolicyId = null;
+            hotel.BookingPolicySettings.Status = "Active";
+            return;
+        }
+
+        var defaultCancellationPolicyId = hotel.BookingPolicySettings.DefaultCancellationPolicyId;
+        var defaultNoShowPolicyId = hotel.BookingPolicySettings.DefaultNoShowPolicyId;
+        var status = hotel.BookingPolicySettings.Status;
+
+        hotel.BookingPolicySettings.IdProofRequired = request.IdProofRequired;
+        hotel.BookingPolicySettings.IdProofRequiredAt = request.IdProofRequired ? request.IdProofRequiredAt : string.Empty;
+        hotel.BookingPolicySettings.MinimumGuestAge = request.MinimumGuestAge;
+        hotel.BookingPolicySettings.ChildrenAllowed = request.ChildrenAllowed;
+        hotel.BookingPolicySettings.ChildAgeLimit = request.ChildrenAllowed ? request.ChildAgeLimit : null;
+        hotel.BookingPolicySettings.PetsAllowed = request.PetsAllowed;
+        hotel.BookingPolicySettings.SmokingAllowed = request.SmokingAllowed;
+        hotel.BookingPolicySettings.UnmarriedCouplesAllowed = request.UnmarriedCouplesAllowed;
+        hotel.BookingPolicySettings.LocalIdAllowed = request.LocalIdAllowed;
+        hotel.BookingPolicySettings.DefaultCancellationPolicyId = defaultCancellationPolicyId;
+        hotel.BookingPolicySettings.DefaultNoShowPolicyId = defaultNoShowPolicyId;
+        hotel.BookingPolicySettings.TermsAndConditions = request.TermsAndConditions;
+        hotel.BookingPolicySettings.PrivacyPolicyText = request.PrivacyPolicyText;
+        hotel.BookingPolicySettings.Status = status;
         hotel.BookingPolicySettings.ModifiedBy = currentUserId;
         hotel.BookingPolicySettings.ModifiedOnUtc = now;
     }
@@ -749,6 +958,52 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
         foreach (var tax in BuildTaxRegistrations(rows, hotel.HotelId, currentUserId, now))
         {
             hotel.TaxRegistrations.Add(tax);
+        }
+    }
+
+    private static void ReplaceHotelAmenities(Hotel hotel, IEnumerable<int> amenityIds, Guid currentUserId, DateTime now)
+    {
+        var desiredIds = amenityIds
+            .Where(id => id > 0)
+            .Distinct()
+            .ToList();
+        var desiredSet = desiredIds.ToHashSet();
+
+        foreach (var amenity in hotel.HotelAmenities.Where(x => !x.IsDeleted && !desiredSet.Contains(x.AmenityId)))
+        {
+            amenity.IsDeleted = true;
+            amenity.IsAvailable = false;
+            amenity.Status = "Inactive";
+            amenity.ModifiedBy = currentUserId;
+            amenity.ModifiedOnUtc = now;
+        }
+
+        foreach (var (amenityId, index) in desiredIds.Select((amenityId, index) => (amenityId, index)))
+        {
+            var amenity = hotel.HotelAmenities.FirstOrDefault(x => x.AmenityId == amenityId);
+            if (amenity is null)
+            {
+                hotel.HotelAmenities.Add(new HotelAmenity
+                {
+                    Id = Guid.NewGuid(),
+                    HotelId = hotel.HotelId,
+                    AmenityId = amenityId,
+                    IsAvailable = true,
+                    IsFree = true,
+                    DisplayOrder = index + 1,
+                    Status = "Active",
+                    CreatedBy = currentUserId,
+                    CreatedOnUtc = now
+                });
+                continue;
+            }
+
+            amenity.IsAvailable = true;
+            amenity.IsDeleted = false;
+            amenity.DisplayOrder = index + 1;
+            amenity.Status = "Active";
+            amenity.ModifiedBy = currentUserId;
+            amenity.ModifiedOnUtc = now;
         }
     }
 
@@ -811,6 +1066,31 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
             building.IsDeleted = false;
             building.DeletedBy = null;
             building.DeletedOnUtc = null;
+            building.ModifiedBy = currentUserId;
+            building.ModifiedOnUtc = now;
+        }
+    }
+
+    private static void UpsertBuildingsLimited(Hotel hotel, IEnumerable<HotelBuildingRequest> rows, Guid currentUserId, DateTime now)
+    {
+        foreach (var row in rows)
+        {
+            var code = NormalizeMasterCode(row.BuildingCode);
+            var building = row.Id > 0
+                ? hotel.Buildings.FirstOrDefault(x => x.Id == row.Id && !x.IsDeleted)
+                : hotel.Buildings.FirstOrDefault(x => !x.IsDeleted && x.BuildingCode == code);
+
+            if (building is null)
+            {
+                var newBuilding = BuildBuilding(row, hotel.HotelId, currentUserId, now);
+                newBuilding.Status = "Active";
+                hotel.Buildings.Add(newBuilding);
+                continue;
+            }
+
+            building.BuildingName = row.BuildingName.Trim();
+            building.Description = TrimToNull(row.Description);
+            building.DisplayOrder = NormalizeDisplayOrder(row.DisplayOrder);
             building.ModifiedBy = currentUserId;
             building.ModifiedOnUtc = now;
         }

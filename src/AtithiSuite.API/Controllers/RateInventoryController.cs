@@ -5,6 +5,7 @@ using AtithiSuite.Application.Services;
 using AtithiSuite.Application.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 
 namespace AtithiSuite.API.Controllers;
 
@@ -25,7 +26,7 @@ public sealed class RateInventoryController : ControllerBase
 
     [HttpGet("lookups/hotels")]
     public async Task<IActionResult> GetHotels(CancellationToken cancellationToken) =>
-        await OkOrClientClosed(token => _service.GetHotelsAsync(token), cancellationToken);
+        await OkOrClientClosed(token => _service.GetHotelsAsync(CurrentUserId, CanManageAll, token), cancellationToken);
 
     [HttpGet("lookups/room-types")]
     public async Task<IActionResult> GetRoomTypes([FromQuery] Guid? hotelId, CancellationToken cancellationToken) =>
@@ -348,6 +349,11 @@ public sealed class RateInventoryController : ControllerBase
         Message = exception.Message,
         Errors = exception.Errors
     };
+
+    private Guid CurrentUserId =>
+        Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub"), out var id) ? id : Guid.Empty;
+
+    private bool CanManageAll => User.IsInRole("Admin");
 
     private async Task<IActionResult> OkOrClientClosed<T>(
         Func<CancellationToken, Task<T>> action,

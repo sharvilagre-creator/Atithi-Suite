@@ -5,6 +5,7 @@ using AtithiSuite.Application.Services;
 using AtithiSuite.Application.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 
 namespace AtithiSuite.API.Controllers;
 
@@ -25,7 +26,7 @@ public sealed class BillingPromotionsController : ControllerBase
 
     [HttpGet("lookups")]
     public async Task<IActionResult> GetLookups(CancellationToken cancellationToken) =>
-        Ok(await _service.GetLookupsAsync(cancellationToken));
+        Ok(await _service.GetLookupsAsync(CurrentUserId, CanManageAll, cancellationToken));
 
     [HttpGet("payment-methods")]
     public async Task<IActionResult> GetPaymentMethods([FromQuery] BillingPromotionsListQuery query, CancellationToken cancellationToken) =>
@@ -136,4 +137,9 @@ public sealed class BillingPromotionsController : ControllerBase
         Message = exception.Message,
         Errors = exception.Errors
     };
+
+    private Guid CurrentUserId =>
+        Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub"), out var id) ? id : Guid.Empty;
+
+    private bool CanManageAll => User.IsInRole("Admin");
 }

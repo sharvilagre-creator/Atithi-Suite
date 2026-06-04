@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq.Expressions;
 using AtithiSuite.Application.DTOs.GuestCustomer;
 using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Entities;
@@ -9,7 +10,10 @@ namespace AtithiSuite.Application.Services;
 
 public interface IGuestCustomerService
 {
-    Task<IReadOnlyList<GuestCustomerLookupDto>> GetHotelsAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<GuestCustomerLookupDto>> GetHotelsAsync(
+        Guid? currentUserId = null,
+        bool canViewAll = true,
+        CancellationToken cancellationToken = default);
     Task<IReadOnlyList<GuestCustomerLookupDto>> GetRatePlansAsync(Guid? hotelId, CancellationToken cancellationToken = default);
     Task<GuestCustomerPagedResult<CustomerTypeDto>> GetCustomerTypesAsync(GuestCustomerListQuery query, CancellationToken cancellationToken = default);
     Task<CustomerTypeDto> CreateCustomerTypeAsync(UpsertCustomerTypeRequest request, CancellationToken cancellationToken = default);
@@ -46,10 +50,23 @@ public sealed class GuestCustomerService : IGuestCustomerService
         _translations = translations;
     }
 
-    public async Task<IReadOnlyList<GuestCustomerLookupDto>> GetHotelsAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<GuestCustomerLookupDto>> GetHotelsAsync(
+        Guid? currentUserId = null,
+        bool canViewAll = true,
+        CancellationToken cancellationToken = default)
     {
-        var items = await _repo.Hotels
-            .Where(x => !x.IsDeleted)
+        var hotels = _repo.Hotels.Where(x => !x.IsDeleted);
+        if (!canViewAll)
+        {
+            if (currentUserId is not { } userId || userId == Guid.Empty)
+            {
+                return [];
+            }
+
+            hotels = hotels.Where(AccessibleToUser(userId));
+        }
+
+        var items = await hotels
             .OrderBy(x => x.Name)
             .Select(x => new GuestCustomerLookupDto
             {
@@ -62,6 +79,13 @@ public sealed class GuestCustomerService : IGuestCustomerService
         await LocalizeLookupNamesAsync(items, "Hotels", "DisplayName", cancellationToken);
         return items;
     }
+
+    private static Expression<Func<Hotel, bool>> AccessibleToUser(Guid userId) => hotel =>
+        hotel.OwnerId == userId ||
+        hotel.StaffAssignments.Any(assignment =>
+            assignment.UserId == userId &&
+            assignment.CanAccessHotel &&
+            assignment.Status == "Active");
 
     public async Task<IReadOnlyList<GuestCustomerLookupDto>> GetRatePlansAsync(Guid? hotelId, CancellationToken cancellationToken = default)
     {
