@@ -9,7 +9,7 @@ namespace AtithiSuite.API.Controllers;
 
 [ApiController]
 [Route("api/v1/availability")]
-[Authorize(Roles = "Admin,Manager,Staff")]
+[Authorize]
 public sealed class AvailabilityController : ControllerBase
 {
     private readonly IAvailabilitySearchService _service;

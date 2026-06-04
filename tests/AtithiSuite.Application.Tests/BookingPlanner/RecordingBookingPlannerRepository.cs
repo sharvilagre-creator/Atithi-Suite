@@ -52,7 +52,7 @@ internal sealed class RecordingBookingPlannerRepository : IBookingPlannerReposit
         return Task.FromResult(ResizeRecord);
     }
 
-    public Task<BookingPlannerQuickViewRecord?> GetQuickViewAsync(Guid bookingId, Guid actorId, CancellationToken cancellationToken = default) =>
+    public Task<BookingPlannerQuickViewRecord?> GetQuickViewAsync(Guid bookingId, Guid hotelId, Guid actorId, CancellationToken cancellationToken = default) =>
         Task.FromResult(QuickViewRecord);
 
     public Task<IReadOnlyList<BookingPlannerModificationHistoryRecord>> GetModificationHistoryAsync(BookingPlannerModificationHistoryCommand command, CancellationToken cancellationToken = default) =>

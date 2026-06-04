@@ -784,24 +784,24 @@ export class HolidaySeasonCalendarPageComponent implements OnInit {
   }
 
   loadSeasonRanges(): void {
-    if (!this.selectedSeasonId) {
+    if (!this.hotelId || !this.selectedSeasonId) {
       this.seasonRanges = [];
       return;
     }
 
-    this.api.listSeasonDateRanges(this.selectedSeasonId).subscribe({
+    this.api.listSeasonDateRanges(this.hotelId, this.selectedSeasonId).subscribe({
       next: ranges => this.seasonRanges = ranges,
       error: () => this.error = 'Unable to load season date ranges.',
     });
   }
 
   loadRateRules(): void {
-    if (!this.selectedSeasonId) {
+    if (!this.hotelId || !this.selectedSeasonId) {
       this.rateRules = [];
       return;
     }
 
-    this.api.listSeasonRateRules(this.selectedSeasonId).subscribe({
+    this.api.listSeasonRateRules(this.hotelId, this.selectedSeasonId).subscribe({
       next: rules => this.rateRules = rules,
       error: () => this.error = 'Unable to load season rate rules.',
     });
@@ -941,8 +941,9 @@ export class HolidaySeasonCalendarPageComponent implements OnInit {
   }
 
   deleteMapping(mapping: HotelHolidayCalendarMapping): void {
+    if (!this.hotelId) return;
     if (!window.confirm(`Disable ${mapping.calendarName || 'mapping'}?`)) return;
-    this.api.deleteHotelHolidayCalendarMapping(mapping.id).subscribe({
+    this.api.deleteHotelHolidayCalendarMapping(this.hotelId, mapping.id).subscribe({
       next: () => {
         this.message = 'Hotel mapping disabled.';
         this.loadMappings();
@@ -991,8 +992,9 @@ export class HolidaySeasonCalendarPageComponent implements OnInit {
   }
 
   deleteSeason(season: Season): void {
+    if (!this.hotelId) return;
     if (!window.confirm(`Disable ${season.seasonName}?`)) return;
-    this.api.deleteSeason(season.seasonId).subscribe({
+    this.api.deleteSeason(this.hotelId, season.seasonId).subscribe({
       next: () => {
         this.message = 'Season disabled.';
         this.loadSeasons();
@@ -1002,12 +1004,12 @@ export class HolidaySeasonCalendarPageComponent implements OnInit {
   }
 
   saveSeasonRange(): void {
-    if (!this.selectedSeasonId) return;
+    if (!this.hotelId || !this.selectedSeasonId) return;
     this.clearMessages();
     const request = { ...this.rangeDraft };
     const action: Observable<unknown> = this.editingRangeId
-      ? this.api.updateSeasonDateRange(this.editingRangeId, request)
-      : this.api.createSeasonDateRange(this.selectedSeasonId, request);
+      ? this.api.updateSeasonDateRange(this.hotelId, this.editingRangeId, request)
+      : this.api.createSeasonDateRange(this.hotelId, this.selectedSeasonId, request);
     action.subscribe({
       next: () => {
         this.message = 'Season date range saved.';
@@ -1031,8 +1033,9 @@ export class HolidaySeasonCalendarPageComponent implements OnInit {
   }
 
   deleteSeasonRange(range: SeasonDateRange): void {
+    if (!this.hotelId) return;
     if (!window.confirm('Disable this season date range?')) return;
-    this.api.deleteSeasonDateRange(range.seasonDateRangeId).subscribe({
+    this.api.deleteSeasonDateRange(this.hotelId, range.seasonDateRangeId).subscribe({
       next: () => {
         this.message = 'Season date range disabled.';
         this.loadSeasonRanges();
@@ -1042,7 +1045,7 @@ export class HolidaySeasonCalendarPageComponent implements OnInit {
   }
 
   saveSeasonRateRule(): void {
-    if (!this.selectedSeasonId) return;
+    if (!this.hotelId || !this.selectedSeasonId) return;
     this.clearMessages();
     const request: UpsertSeasonRateRuleRequest = {
       ...this.rateRuleDraft,
@@ -1053,8 +1056,8 @@ export class HolidaySeasonCalendarPageComponent implements OnInit {
       maximumStay: this.nullableNumber(this.rateRuleDraft.maximumStay),
     };
     const action: Observable<unknown> = this.editingRateRuleId
-      ? this.api.updateSeasonRateRule(this.editingRateRuleId, request)
-      : this.api.createSeasonRateRule(this.selectedSeasonId, request);
+      ? this.api.updateSeasonRateRule(this.hotelId, this.editingRateRuleId, request)
+      : this.api.createSeasonRateRule(this.hotelId, this.selectedSeasonId, request);
     action.subscribe({
       next: () => {
         this.message = 'Season rate rule saved.';
@@ -1082,8 +1085,9 @@ export class HolidaySeasonCalendarPageComponent implements OnInit {
   }
 
   submitRateRule(rule: SeasonRateRule): void {
+    if (!this.hotelId) return;
     this.clearMessages();
-    this.api.submitSeasonRateRuleForApproval(rule.seasonRateRuleId).subscribe({
+    this.api.submitSeasonRateRuleForApproval(this.hotelId, rule.seasonRateRuleId).subscribe({
       next: () => {
         this.message = 'Rate rule submitted for approval.';
         this.loadRateRules();
@@ -1093,8 +1097,9 @@ export class HolidaySeasonCalendarPageComponent implements OnInit {
   }
 
   approveRateRule(rule: SeasonRateRule): void {
+    if (!this.hotelId) return;
     this.clearMessages();
-    this.api.approveSeasonRateRule(rule.seasonRateRuleId).subscribe({
+    this.api.approveSeasonRateRule(this.hotelId, rule.seasonRateRuleId).subscribe({
       next: () => {
         this.message = 'Rate rule approved.';
         this.loadRateRules();
@@ -1104,9 +1109,10 @@ export class HolidaySeasonCalendarPageComponent implements OnInit {
   }
 
   applyRateRule(rule: SeasonRateRule): void {
+    if (!this.hotelId) return;
     if (!window.confirm('Apply this approved rate rule to existing room-rate calendar rows?')) return;
     this.clearMessages();
-    this.api.applySeasonRateRule(rule.seasonRateRuleId).subscribe({
+    this.api.applySeasonRateRule(this.hotelId, rule.seasonRateRuleId).subscribe({
       next: result => {
         this.message = `Rate rule applied to ${result.appliedRows} row${result.appliedRows === 1 ? '' : 's'}.`;
         this.loadRateRules();
@@ -1116,8 +1122,9 @@ export class HolidaySeasonCalendarPageComponent implements OnInit {
   }
 
   deleteRateRule(rule: SeasonRateRule): void {
+    if (!this.hotelId) return;
     if (!window.confirm('Disable this season rate rule?')) return;
-    this.api.deleteSeasonRateRule(rule.seasonRateRuleId).subscribe({
+    this.api.deleteSeasonRateRule(this.hotelId, rule.seasonRateRuleId).subscribe({
       next: () => {
         this.message = 'Season rate rule disabled.';
         this.loadRateRules();

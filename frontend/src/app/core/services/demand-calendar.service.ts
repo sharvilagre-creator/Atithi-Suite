@@ -80,8 +80,8 @@ export class DemandCalendarService {
     return this.http.put<void>(`${this.baseUrl}/hotels/${hotelId}/holiday-calendar-mappings/${mappingId}`, request);
   }
 
-  deleteHotelHolidayCalendarMapping(mappingId: string) {
-    return this.http.delete<void>(`${this.baseUrl}/holiday-calendar-mappings/${mappingId}`);
+  deleteHotelHolidayCalendarMapping(hotelId: string, mappingId: string) {
+    return this.http.delete<void>(`${this.baseUrl}/hotels/${hotelId}/holiday-calendar-mappings/${mappingId}`);
   }
 
   importHolidayCalendarItems(holidayCalendarId: string, request: HolidayImportRequest) {
@@ -100,52 +100,52 @@ export class DemandCalendarService {
     return this.http.put<void>(`${this.baseUrl}/hotels/${hotelId}/seasons/${seasonId}`, request);
   }
 
-  deleteSeason(seasonId: string) {
-    return this.http.delete<void>(`${this.baseUrl}/seasons/${seasonId}`);
+  deleteSeason(hotelId: string, seasonId: string) {
+    return this.http.delete<void>(`${this.baseUrl}/hotels/${hotelId}/seasons/${seasonId}`);
   }
 
-  listSeasonDateRanges(seasonId: string) {
-    return this.http.get<SeasonDateRange[]>(`${this.baseUrl}/seasons/${seasonId}/date-ranges`);
+  listSeasonDateRanges(hotelId: string, seasonId: string) {
+    return this.http.get<SeasonDateRange[]>(`${this.baseUrl}/hotels/${hotelId}/seasons/${seasonId}/date-ranges`);
   }
 
-  createSeasonDateRange(seasonId: string, request: UpsertSeasonDateRangeRequest) {
-    return this.http.post<SeasonDateRange>(`${this.baseUrl}/seasons/${seasonId}/date-ranges`, request);
+  createSeasonDateRange(hotelId: string, seasonId: string, request: UpsertSeasonDateRangeRequest) {
+    return this.http.post<SeasonDateRange>(`${this.baseUrl}/hotels/${hotelId}/seasons/${seasonId}/date-ranges`, request);
   }
 
-  updateSeasonDateRange(seasonDateRangeId: string, request: UpsertSeasonDateRangeRequest) {
-    return this.http.put<void>(`${this.baseUrl}/season-date-ranges/${seasonDateRangeId}`, request);
+  updateSeasonDateRange(hotelId: string, seasonDateRangeId: string, request: UpsertSeasonDateRangeRequest) {
+    return this.http.put<void>(`${this.baseUrl}/hotels/${hotelId}/season-date-ranges/${seasonDateRangeId}`, request);
   }
 
-  deleteSeasonDateRange(seasonDateRangeId: string) {
-    return this.http.delete<void>(`${this.baseUrl}/season-date-ranges/${seasonDateRangeId}`);
+  deleteSeasonDateRange(hotelId: string, seasonDateRangeId: string) {
+    return this.http.delete<void>(`${this.baseUrl}/hotels/${hotelId}/season-date-ranges/${seasonDateRangeId}`);
   }
 
-  listSeasonRateRules(seasonId: string) {
-    return this.http.get<SeasonRateRule[]>(`${this.baseUrl}/seasons/${seasonId}/rate-rules`);
+  listSeasonRateRules(hotelId: string, seasonId: string) {
+    return this.http.get<SeasonRateRule[]>(`${this.baseUrl}/hotels/${hotelId}/seasons/${seasonId}/rate-rules`);
   }
 
-  createSeasonRateRule(seasonId: string, request: UpsertSeasonRateRuleRequest) {
-    return this.http.post<SeasonRateRule>(`${this.baseUrl}/seasons/${seasonId}/rate-rules`, request);
+  createSeasonRateRule(hotelId: string, seasonId: string, request: UpsertSeasonRateRuleRequest) {
+    return this.http.post<SeasonRateRule>(`${this.baseUrl}/hotels/${hotelId}/seasons/${seasonId}/rate-rules`, request);
   }
 
-  updateSeasonRateRule(seasonRateRuleId: string, request: UpsertSeasonRateRuleRequest) {
-    return this.http.put<void>(`${this.baseUrl}/season-rate-rules/${seasonRateRuleId}`, request);
+  updateSeasonRateRule(hotelId: string, seasonRateRuleId: string, request: UpsertSeasonRateRuleRequest) {
+    return this.http.put<void>(`${this.baseUrl}/hotels/${hotelId}/season-rate-rules/${seasonRateRuleId}`, request);
   }
 
-  deleteSeasonRateRule(seasonRateRuleId: string) {
-    return this.http.delete<void>(`${this.baseUrl}/season-rate-rules/${seasonRateRuleId}`);
+  deleteSeasonRateRule(hotelId: string, seasonRateRuleId: string) {
+    return this.http.delete<void>(`${this.baseUrl}/hotels/${hotelId}/season-rate-rules/${seasonRateRuleId}`);
   }
 
-  submitSeasonRateRuleForApproval(seasonRateRuleId: string) {
-    return this.http.post<SeasonRateRule>(`${this.baseUrl}/season-rate-rules/${seasonRateRuleId}/submit-approval`, {});
+  submitSeasonRateRuleForApproval(hotelId: string, seasonRateRuleId: string) {
+    return this.http.post<SeasonRateRule>(`${this.baseUrl}/hotels/${hotelId}/season-rate-rules/${seasonRateRuleId}/submit-approval`, {});
   }
 
-  approveSeasonRateRule(seasonRateRuleId: string) {
-    return this.http.post<SeasonRateRule>(`${this.baseUrl}/season-rate-rules/${seasonRateRuleId}/approve`, {});
+  approveSeasonRateRule(hotelId: string, seasonRateRuleId: string) {
+    return this.http.post<SeasonRateRule>(`${this.baseUrl}/hotels/${hotelId}/season-rate-rules/${seasonRateRuleId}/approve`, {});
   }
 
-  applySeasonRateRule(seasonRateRuleId: string) {
-    return this.http.post<ApplySeasonRateRuleResponse>(`${this.baseUrl}/season-rate-rules/${seasonRateRuleId}/apply`, {});
+  applySeasonRateRule(hotelId: string, seasonRateRuleId: string) {
+    return this.http.post<ApplySeasonRateRuleResponse>(`${this.baseUrl}/hotels/${hotelId}/season-rate-rules/${seasonRateRuleId}/apply`, {});
   }
 }
 

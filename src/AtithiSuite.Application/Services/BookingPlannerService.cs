@@ -12,7 +12,7 @@ public interface IBookingPlannerService
     Task<BookingPlannerMoveResponse> MoveAsync(BookingPlannerMoveRequest request, Guid actorId, CancellationToken cancellationToken = default);
     Task<BookingPlannerResizePreviewResponse> PreviewResizeAsync(BookingPlannerResizePreviewRequest request, Guid actorId, CancellationToken cancellationToken = default);
     Task<BookingPlannerResizeResponse> ResizeAsync(BookingPlannerResizeRequest request, Guid actorId, CancellationToken cancellationToken = default);
-    Task<BookingPlannerQuickViewResponse?> GetQuickViewAsync(Guid bookingId, Guid actorId, CancellationToken cancellationToken = default);
+    Task<BookingPlannerQuickViewResponse?> GetQuickViewAsync(Guid bookingId, Guid? hotelId, Guid actorId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<BookingPlannerModificationHistoryDto>> GetModificationHistoryAsync(Guid bookingId, Guid? hotelId, Guid actorId, CancellationToken cancellationToken = default);
     Task<BookingPlannerRoomSplitPreviewResponse> PreviewSplitAsync(Guid bookingId, BookingPlannerRoomSplitPreviewRequest request, Guid actorId, CancellationToken cancellationToken = default);
     Task<BookingPlannerRoomSplitResponse> SplitAsync(Guid bookingId, BookingPlannerRoomSplitRequest request, Guid actorId, CancellationToken cancellationToken = default);
@@ -163,8 +163,10 @@ public sealed class BookingPlannerService : IBookingPlannerService
     public async Task<BookingPlannerMovePreviewResponse> PreviewMoveAsync(BookingPlannerMovePreviewRequest request, Guid actorId, CancellationToken cancellationToken = default)
     {
         ValidateMovePreview(request);
+        var hotelId = RequireHotelId(request.HotelId);
         var record = await _repository.PreviewMoveAsync(new BookingPlannerMovePreviewCommand
         {
+            HotelId = hotelId,
             BookingId = request.BookingId,
             RoomAssignmentId = request.RoomAssignmentId,
             FromRoomId = request.FromRoomId,
@@ -182,8 +184,10 @@ public sealed class BookingPlannerService : IBookingPlannerService
     public async Task<BookingPlannerMoveResponse> MoveAsync(BookingPlannerMoveRequest request, Guid actorId, CancellationToken cancellationToken = default)
     {
         ValidateMove(request);
+        var hotelId = RequireHotelId(request.HotelId);
         var record = await _repository.MoveAsync(new BookingPlannerMoveCommand
         {
+            HotelId = hotelId,
             BookingId = request.BookingId,
             RoomAssignmentId = request.RoomAssignmentId,
             ToRoomId = request.ToRoomId,
@@ -215,8 +219,10 @@ public sealed class BookingPlannerService : IBookingPlannerService
     public async Task<BookingPlannerResizePreviewResponse> PreviewResizeAsync(BookingPlannerResizePreviewRequest request, Guid actorId, CancellationToken cancellationToken = default)
     {
         ValidateResizePreview(request);
+        var hotelId = RequireHotelId(request.HotelId);
         var record = await _repository.PreviewResizeAsync(new BookingPlannerResizePreviewCommand
         {
+            HotelId = hotelId,
             BookingId = request.BookingId,
             RoomAssignmentId = request.RoomAssignmentId,
             OldCheckInDate = request.OldCheckInDate,
@@ -232,8 +238,10 @@ public sealed class BookingPlannerService : IBookingPlannerService
     public async Task<BookingPlannerResizeResponse> ResizeAsync(BookingPlannerResizeRequest request, Guid actorId, CancellationToken cancellationToken = default)
     {
         ValidateResize(request);
+        var hotelId = RequireHotelId(request.HotelId);
         var record = await _repository.ResizeAsync(new BookingPlannerResizeCommand
         {
+            HotelId = hotelId,
             BookingId = request.BookingId,
             RoomAssignmentId = request.RoomAssignmentId,
             NewCheckInDate = request.NewCheckInDate,
@@ -261,14 +269,15 @@ public sealed class BookingPlannerService : IBookingPlannerService
         };
     }
 
-    public async Task<BookingPlannerQuickViewResponse?> GetQuickViewAsync(Guid bookingId, Guid actorId, CancellationToken cancellationToken = default)
+    public async Task<BookingPlannerQuickViewResponse?> GetQuickViewAsync(Guid bookingId, Guid? hotelId, Guid actorId, CancellationToken cancellationToken = default)
     {
         if (bookingId == Guid.Empty)
         {
             throw BookingPlannerValidationException.For("bookingId", "Booking is required.");
         }
 
-        var record = await _repository.GetQuickViewAsync(bookingId, actorId, cancellationToken);
+        var requiredHotelId = RequireHotelId(hotelId);
+        var record = await _repository.GetQuickViewAsync(bookingId, requiredHotelId, actorId, cancellationToken);
         return record is null ? null : new BookingPlannerQuickViewResponse
         {
             BookingId = record.BookingId,
@@ -291,15 +300,12 @@ public sealed class BookingPlannerService : IBookingPlannerService
             throw BookingPlannerValidationException.For("bookingId", "Booking is required.");
         }
 
-        if (hotelId == Guid.Empty)
-        {
-            throw BookingPlannerValidationException.For("hotelId", "Hotel is required.");
-        }
+        var requiredHotelId = RequireHotelId(hotelId);
 
         var records = await _repository.GetModificationHistoryAsync(new BookingPlannerModificationHistoryCommand
         {
             BookingId = bookingId,
-            HotelId = hotelId,
+            HotelId = requiredHotelId,
             ActorId = actorId,
             PageSize = 20
         }, cancellationToken);
@@ -310,8 +316,10 @@ public sealed class BookingPlannerService : IBookingPlannerService
     public async Task<BookingPlannerRoomSplitPreviewResponse> PreviewSplitAsync(Guid bookingId, BookingPlannerRoomSplitPreviewRequest request, Guid actorId, CancellationToken cancellationToken = default)
     {
         ValidateSplit(bookingId, request.CurrentRoomAssignmentId, request.SplitDate, request.NewRoomId, request.Reason, request.BookingRowVersion, requireReason: false);
+        var hotelId = RequireHotelId(request.HotelId);
         var record = await _repository.PreviewSplitAsync(new BookingPlannerSplitPreviewCommand
         {
+            HotelId = hotelId,
             BookingId = bookingId,
             CurrentRoomAssignmentId = request.CurrentRoomAssignmentId,
             SplitDate = request.SplitDate,
@@ -326,8 +334,10 @@ public sealed class BookingPlannerService : IBookingPlannerService
     public async Task<BookingPlannerRoomSplitResponse> SplitAsync(Guid bookingId, BookingPlannerRoomSplitRequest request, Guid actorId, CancellationToken cancellationToken = default)
     {
         ValidateSplit(bookingId, request.CurrentRoomAssignmentId, request.SplitDate, request.NewRoomId, request.Reason, request.BookingRowVersion, requireReason: true);
+        var hotelId = RequireHotelId(request.HotelId);
         var record = await _repository.SplitAsync(new BookingPlannerSplitCommand
         {
+            HotelId = hotelId,
             BookingId = bookingId,
             CurrentRoomAssignmentId = request.CurrentRoomAssignmentId,
             SplitDate = request.SplitDate,
@@ -348,8 +358,10 @@ public sealed class BookingPlannerService : IBookingPlannerService
     public async Task<BookingPlannerRoomMergePreviewResponse> PreviewMergeAsync(Guid bookingId, BookingPlannerRoomMergePreviewRequest request, Guid actorId, CancellationToken cancellationToken = default)
     {
         ValidateMerge(bookingId, request.AssignmentIds, request.TargetRoomId, request.Reason, request.BookingRowVersion, requireReason: false);
+        var hotelId = RequireHotelId(request.HotelId);
         var record = await _repository.PreviewMergeAsync(new BookingPlannerMergePreviewCommand
         {
+            HotelId = hotelId,
             BookingId = bookingId,
             AssignmentIds = request.AssignmentIds,
             TargetRoomId = request.TargetRoomId,
@@ -363,8 +375,10 @@ public sealed class BookingPlannerService : IBookingPlannerService
     public async Task<BookingPlannerRoomMergeResponse> MergeAsync(Guid bookingId, BookingPlannerRoomMergeRequest request, Guid actorId, CancellationToken cancellationToken = default)
     {
         ValidateMerge(bookingId, request.AssignmentIds, request.TargetRoomId, request.Reason, request.BookingRowVersion, requireReason: true);
+        var hotelId = RequireHotelId(request.HotelId);
         var record = await _repository.MergeAsync(new BookingPlannerMergeCommand
         {
+            HotelId = hotelId,
             BookingId = bookingId,
             AssignmentIds = request.AssignmentIds,
             TargetRoomId = request.TargetRoomId,
@@ -473,6 +487,16 @@ public sealed class BookingPlannerService : IBookingPlannerService
         if (checkInDate == default) errors[$"{prefix}CheckInDate"] = ["Check-in date is required."];
         if (checkoutDate == default) errors[$"{prefix}CheckoutDate"] = ["Checkout date is required."];
         if (checkoutDate <= checkInDate) errors[$"{prefix}DateRange"] = ["Checkout date must be after check-in date."];
+    }
+
+    private static Guid RequireHotelId(Guid? hotelId)
+    {
+        if (!hotelId.HasValue || hotelId.Value == Guid.Empty)
+        {
+            throw BookingPlannerValidationException.For("hotelId", "Hotel is required.");
+        }
+
+        return hotelId.Value;
     }
 
     private static void ValidateFilters(string? bookingStatus, string? paymentStatus, IDictionary<string, string[]> errors)

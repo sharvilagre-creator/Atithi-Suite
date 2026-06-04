@@ -61,7 +61,7 @@ public sealed class SeasonServiceTests
         var service = new DemandCalendarService(repository);
 
         var invalidEnd = await Assert.ThrowsAsync<DemandCalendarValidationException>(() =>
-            service.CreateSeasonDateRangeAsync(seasonId, new UpsertSeasonDateRangeRequest
+            service.CreateSeasonDateRangeAsync(HotelId, seasonId, new UpsertSeasonDateRangeRequest
             {
                 FromDate = new DateOnly(2026, 12, 20),
                 ToDate = new DateOnly(2026, 12, 20),
@@ -72,7 +72,7 @@ public sealed class SeasonServiceTests
         Assert.Contains("toDate", invalidEnd.Errors.Keys);
 
         var invalidApplicability = await Assert.ThrowsAsync<DemandCalendarValidationException>(() =>
-            service.CreateSeasonDateRangeAsync(seasonId, new UpsertSeasonDateRangeRequest
+            service.CreateSeasonDateRangeAsync(HotelId, seasonId, new UpsertSeasonDateRangeRequest
             {
                 FromDate = new DateOnly(2026, 12, 20),
                 ToDate = new DateOnly(2027, 1, 5),
@@ -82,7 +82,7 @@ public sealed class SeasonServiceTests
 
         Assert.Contains("appliesTo", invalidApplicability.Errors.Keys);
 
-        var created = await service.CreateSeasonDateRangeAsync(seasonId, new UpsertSeasonDateRangeRequest
+        var created = await service.CreateSeasonDateRangeAsync(HotelId, seasonId, new UpsertSeasonDateRangeRequest
         {
             FromDate = new DateOnly(2026, 12, 20),
             ToDate = new DateOnly(2027, 1, 5),
@@ -138,7 +138,7 @@ internal sealed class SeasonDemandCalendarRepository : IDemandCalendarRepository
     public Task<bool> HotelCalendarMappingExistsAsync(Guid hotelId, Guid holidayCalendarId, Guid? exceptMappingId = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
     public Task<HotelHolidayCalendarMappingRecord> CreateHotelHolidayCalendarMappingAsync(UpsertHotelHolidayCalendarMappingCommand command, CancellationToken cancellationToken = default) => throw new NotImplementedException();
     public Task<bool> UpdateHotelHolidayCalendarMappingAsync(Guid mappingId, UpsertHotelHolidayCalendarMappingCommand command, CancellationToken cancellationToken = default) => throw new NotImplementedException();
-    public Task<bool> DeleteHotelHolidayCalendarMappingAsync(Guid mappingId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    public Task<bool> DeleteHotelHolidayCalendarMappingAsync(Guid hotelId, Guid mappingId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
     public Task<HolidayImportBatchRecord> CreateHolidayImportBatchAsync(CreateHolidayImportBatchCommand command, CancellationToken cancellationToken = default) => throw new NotImplementedException();
 
     public Task<IReadOnlyList<SeasonRecord>> ListSeasonsAsync(SeasonListCommand command, CancellationToken cancellationToken = default) =>
@@ -177,7 +177,7 @@ internal sealed class SeasonDemandCalendarRepository : IDemandCalendarRepository
     }
 
     public Task<bool> UpdateSeasonAsync(Guid seasonId, UpsertSeasonCommand command, CancellationToken cancellationToken = default) => Task.FromResult(true);
-    public Task<bool> DeleteSeasonAsync(Guid seasonId, CancellationToken cancellationToken = default) => Task.FromResult(true);
+    public Task<bool> DeleteSeasonAsync(Guid hotelId, Guid seasonId, CancellationToken cancellationToken = default) => Task.FromResult(true);
 
     public Task<IReadOnlyList<SeasonDateRangeRecord>> ListSeasonDateRangesAsync(Guid seasonId, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<SeasonDateRangeRecord>>(DateRanges.Where(range => range.SeasonId == seasonId).ToList());
@@ -203,7 +203,7 @@ internal sealed class SeasonDemandCalendarRepository : IDemandCalendarRepository
     }
 
     public Task<bool> UpdateSeasonDateRangeAsync(Guid seasonDateRangeId, UpsertSeasonDateRangeCommand command, CancellationToken cancellationToken = default) => Task.FromResult(true);
-    public Task<bool> DeleteSeasonDateRangeAsync(Guid seasonDateRangeId, CancellationToken cancellationToken = default) => Task.FromResult(true);
+    public Task<bool> DeleteSeasonDateRangeAsync(Guid hotelId, Guid seasonDateRangeId, CancellationToken cancellationToken = default) => Task.FromResult(true);
 
     public Task<IReadOnlyList<SeasonRateRuleRecord>> ListSeasonRateRulesAsync(Guid seasonId, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<SeasonRateRuleRecord>>(RateRules.Where(rule => rule.SeasonId == seasonId).ToList());
@@ -235,9 +235,9 @@ internal sealed class SeasonDemandCalendarRepository : IDemandCalendarRepository
     }
 
     public Task<bool> UpdateSeasonRateRuleAsync(Guid seasonRateRuleId, UpsertSeasonRateRuleCommand command, CancellationToken cancellationToken = default) => Task.FromResult(true);
-    public Task<bool> DeleteSeasonRateRuleAsync(Guid seasonRateRuleId, CancellationToken cancellationToken = default) => Task.FromResult(true);
+    public Task<bool> DeleteSeasonRateRuleAsync(Guid hotelId, Guid seasonRateRuleId, CancellationToken cancellationToken = default) => Task.FromResult(true);
 
-    public Task<bool> UpdateSeasonRateRuleApprovalStatusAsync(Guid seasonRateRuleId, string approvalStatus, Guid actorId, CancellationToken cancellationToken = default)
+    public Task<bool> UpdateSeasonRateRuleApprovalStatusAsync(Guid hotelId, Guid seasonRateRuleId, string approvalStatus, Guid actorId, CancellationToken cancellationToken = default)
     {
         var rule = RateRules.FirstOrDefault(rule => rule.SeasonRateRuleId == seasonRateRuleId);
         if (rule is null) return Task.FromResult(false);
@@ -245,7 +245,7 @@ internal sealed class SeasonDemandCalendarRepository : IDemandCalendarRepository
         return Task.FromResult(true);
     }
 
-    public Task<int> ApplyApprovedSeasonRateRuleAsync(Guid seasonRateRuleId, Guid actorId, CancellationToken cancellationToken = default)
+    public Task<int> ApplyApprovedSeasonRateRuleAsync(Guid hotelId, Guid seasonRateRuleId, Guid actorId, CancellationToken cancellationToken = default)
     {
         var rule = RateRules.First(rule => rule.SeasonRateRuleId == seasonRateRuleId);
         rule.ApprovalStatus = "Applied";

@@ -29,12 +29,14 @@ public sealed class MaintenanceService : IMaintenanceService
     };
 
     private readonly IMaintenanceRepository _repository;
+    private readonly IIdentityAccessRepository _identityRepository;
     private readonly ILogger<MaintenanceService> _logger;
     private readonly IReportLabelLocalizationService _labels;
 
-    public MaintenanceService(IMaintenanceRepository repository, ILogger<MaintenanceService> logger, IReportLabelLocalizationService? labels = null)
+    public MaintenanceService(IMaintenanceRepository repository, IIdentityAccessRepository identityRepository, ILogger<MaintenanceService> logger, IReportLabelLocalizationService? labels = null)
     {
         _repository = repository;
+        _identityRepository = identityRepository;
         _logger = logger;
         _labels = labels ?? new ReportLabelLocalizationService();
     }
@@ -46,6 +48,8 @@ public sealed class MaintenanceService : IMaintenanceService
         HousekeepingService.ValidateOptional("priority", query.Priority, Priorities, errors);
         HousekeepingService.ValidateOptional("requestStatus", query.RequestStatus, RequestStatuses, errors);
         HousekeepingService.ThrowIfInvalid("Maintenance request query is invalid.", errors);
+
+        await EnsureHotelAccessAsync(actorId, hotelId, cancellationToken);
 
         var pageNumber = HousekeepingService.Page(query.PageNumber);
         var pageSize = HousekeepingService.PageSize(query.PageSize);
@@ -95,6 +99,8 @@ public sealed class MaintenanceService : IMaintenanceService
 
         HousekeepingService.ThrowIfInvalid("Maintenance request is invalid.", errors);
 
+        await EnsureHotelAccessAsync(actorId, request.HotelId, cancellationToken);
+
         var result = await _repository.CreateRequestAsync(new CreateMaintenanceRequestCommand
         {
             HotelId = request.HotelId,
@@ -122,6 +128,8 @@ public sealed class MaintenanceService : IMaintenanceService
         if (request.AssignedTo == Guid.Empty) errors["assignedTo"] = ["Assigned technician is required."];
         var rowVersion = HousekeepingService.DecodeRowVersion(request.RequestRowVersion, "requestRowVersion", errors, required: false);
         HousekeepingService.ThrowIfInvalid("Maintenance assignment request is invalid.", errors);
+
+        await EnsureRequestAccessAsync(requestId, actorId, cancellationToken);
 
         var result = await _repository.AssignRequestAsync(new AssignMaintenanceRequestCommand
         {
@@ -160,6 +168,8 @@ public sealed class MaintenanceService : IMaintenanceService
         var rowVersion = HousekeepingService.DecodeRowVersion(request.RequestRowVersion, "requestRowVersion", errors, required: false);
         HousekeepingService.ThrowIfInvalid("Maintenance action request is invalid.", errors);
 
+        await EnsureRequestAccessAsync(requestId, actorId, cancellationToken);
+
         var result = await action(new MaintenanceRequestActionCommand
         {
             RequestId = requestId,
@@ -171,6 +181,28 @@ public sealed class MaintenanceService : IMaintenanceService
         }, cancellationToken);
 
         return CreatedOrNotFound(result, message);
+    }
+
+    private async Task EnsureRequestAccessAsync(Guid requestId, Guid actorId, CancellationToken cancellationToken)
+    {
+        var access = await _repository.GetRequestAccessAsync(requestId, cancellationToken)
+            ?? throw new HousekeepingNotFoundException("Maintenance request was not found.");
+        await EnsureHotelAccessAsync(actorId, access.HotelId, cancellationToken);
+    }
+
+    private async Task EnsureHotelAccessAsync(Guid actorId, Guid hotelId, CancellationToken cancellationToken)
+    {
+        if (actorId == Guid.Empty)
+        {
+            throw new UnauthorizedAccessException("A signed-in user is required.");
+        }
+
+        var context = await _identityRepository.GetContextAsync(actorId, cancellationToken)
+            ?? throw new UnauthorizedAccessException("A signed-in user is required.");
+        if (context.Roles.Any(role => role.RoleCode.Equals("SUPER_ADMIN", StringComparison.OrdinalIgnoreCase))) return;
+        if (await _identityRepository.HasHotelAccessAsync(actorId, hotelId, cancellationToken)) return;
+
+        throw new UnauthorizedAccessException("You do not have access to this hotel.");
     }
 
     private HousekeepingApiResponse<MaintenanceRequestDto> CreatedOrNotFound(MaintenanceRequestResult? result, string message)

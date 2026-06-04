@@ -17,7 +17,7 @@ public sealed class SeasonRateRuleServiceTests
         var service = new DemandCalendarService(repository);
 
         var invalidAdjustment = await Assert.ThrowsAsync<DemandCalendarValidationException>(() =>
-            service.CreateSeasonRateRuleAsync(seasonId, new UpsertSeasonRateRuleRequest
+            service.CreateSeasonRateRuleAsync(HotelId, seasonId, new UpsertSeasonRateRuleRequest
             {
                 AdjustmentType = "Unknown",
                 AdjustmentValue = 10,
@@ -27,7 +27,7 @@ public sealed class SeasonRateRuleServiceTests
         Assert.Contains("adjustmentType", invalidAdjustment.Errors.Keys);
 
         var invalidStay = await Assert.ThrowsAsync<DemandCalendarValidationException>(() =>
-            service.CreateSeasonRateRuleAsync(seasonId, new UpsertSeasonRateRuleRequest
+            service.CreateSeasonRateRuleAsync(HotelId, seasonId, new UpsertSeasonRateRuleRequest
             {
                 AdjustmentType = "PercentageIncrease",
                 AdjustmentValue = 30,
@@ -38,7 +38,7 @@ public sealed class SeasonRateRuleServiceTests
 
         Assert.Contains("maximumStay", invalidStay.Errors.Keys);
 
-        var created = await service.CreateSeasonRateRuleAsync(seasonId, new UpsertSeasonRateRuleRequest
+        var created = await service.CreateSeasonRateRuleAsync(HotelId, seasonId, new UpsertSeasonRateRuleRequest
         {
             AdjustmentType = "percentageincrease",
             AdjustmentValue = 30,
@@ -58,7 +58,7 @@ public sealed class SeasonRateRuleServiceTests
         var repository = new SeasonDemandCalendarRepository();
         var seasonId = repository.AddSeason(HotelId);
         var service = new DemandCalendarService(repository);
-        var created = await service.CreateSeasonRateRuleAsync(seasonId, new UpsertSeasonRateRuleRequest
+        var created = await service.CreateSeasonRateRuleAsync(HotelId, seasonId, new UpsertSeasonRateRuleRequest
         {
             AdjustmentType = "PercentageIncrease",
             AdjustmentValue = 25,
@@ -68,21 +68,21 @@ public sealed class SeasonRateRuleServiceTests
         }, ActorId);
 
         var applyBeforeApproval = await Assert.ThrowsAsync<DemandCalendarValidationException>(() =>
-            service.ApplySeasonRateRuleAsync(created.SeasonRateRuleId, ActorId));
+            service.ApplySeasonRateRuleAsync(HotelId, created.SeasonRateRuleId, ActorId));
 
         Assert.Contains("approvalStatus", applyBeforeApproval.Errors.Keys);
 
-        var pending = await service.SubmitSeasonRateRuleForApprovalAsync(created.SeasonRateRuleId, ActorId);
+        var pending = await service.SubmitSeasonRateRuleForApprovalAsync(HotelId, created.SeasonRateRuleId, ActorId);
         Assert.NotNull(pending);
         Assert.Equal("PendingApproval", pending.ApprovalStatus);
         Assert.Equal(0, repository.RoomRateCalendarMutationCount);
 
-        var approved = await service.ApproveSeasonRateRuleAsync(created.SeasonRateRuleId, ActorId);
+        var approved = await service.ApproveSeasonRateRuleAsync(HotelId, created.SeasonRateRuleId, ActorId);
         Assert.NotNull(approved);
         Assert.Equal("Approved", approved.ApprovalStatus);
         Assert.Equal(0, repository.RoomRateCalendarMutationCount);
 
-        var applied = await service.ApplySeasonRateRuleAsync(created.SeasonRateRuleId, ActorId);
+        var applied = await service.ApplySeasonRateRuleAsync(HotelId, created.SeasonRateRuleId, ActorId);
         Assert.NotNull(applied);
         Assert.Equal("Applied", applied.Rule.ApprovalStatus);
         Assert.Equal(repository.ApplyAffectedRows, applied.AppliedRows);

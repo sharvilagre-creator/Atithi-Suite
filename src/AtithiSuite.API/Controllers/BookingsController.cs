@@ -59,7 +59,7 @@ public class BookingsController : ControllerBase
     }
 
     [HttpPost("expire-pending")]
-    [Authorize(Roles = "Admin")]
+    [Authorize]
     [RequirePermission(ProductionPermissions.AdminManage)]
     public async Task<IActionResult> ExpirePending([FromQuery] int olderThanMinutes = 30)
     {
@@ -68,7 +68,7 @@ public class BookingsController : ControllerBase
     }
 
     [HttpGet("hotel/{hotelId:guid}")]
-    [Authorize(Roles = "Owner,Admin")]
+    [Authorize]
     [RequirePermission(ProductionPermissions.BookingView)]
     [RequireHotelAccess]
     public async Task<IActionResult> GetByHotel(Guid hotelId)

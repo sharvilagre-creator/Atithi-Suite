@@ -9,19 +9,21 @@
 
 <aside
   class="left-menu"
-  [class.is-expanded]="expanded()"
+  [class.is-expanded]="isVisuallyExpanded()"
   [class.is-collapsed]="isCollapsedRail()"
   [class.is-drawer-mode]="isDrawerMode()"
   [class.is-open]="open()"
   [class.is-action-disabled]="actionsDisabled()"
   [attr.aria-label]="navigationLabel()"
+  (pointerenter)="onMenuPointerEnter($event)"
+  (pointerleave)="onMenuPointerLeave()"
 >
   <section class="left-menu-topbar">
     <button
       type="button"
       class="left-menu-toggle"
-      [attr.aria-label]="expanded() || open() ? 'Collapse navigation' : 'Expand navigation'"
-      [attr.aria-expanded]="isDrawerMode() ? open() : expanded()"
+      [attr.aria-label]="isVisuallyExpanded() || open() ? 'Collapse navigation' : 'Expand navigation'"
+      [attr.aria-expanded]="isDrawerMode() ? open() : isVisuallyExpanded()"
       [attr.aria-disabled]="actionsDisabled() ? 'true' : null"
       aria-controls="left-menu-panel"
       (click)="toggleMenu()"
@@ -52,8 +54,6 @@
     id="left-menu-panel"
     class="left-menu-panel"
     [attr.aria-label]="navigationLabel()"
-    (pointerenter)="onMenuPointerEnter($event)"
-    (pointerleave)="onMenuPointerLeave()"
     (keydown)="onTreeKeydown($event)"
   >
     <app-menu-tree

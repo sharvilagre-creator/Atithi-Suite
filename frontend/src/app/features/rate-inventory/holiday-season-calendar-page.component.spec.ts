@@ -99,9 +99,9 @@ describe('HolidaySeasonCalendarPageComponent', () => {
     component.applyRateRule({ ...rule, approvalStatus: 'Approved' });
     fixture.detectChanges();
 
-    expect(demandCalendarService.submitSeasonRateRuleForApproval).toHaveBeenCalledWith('rule-1');
-    expect(demandCalendarService.approveSeasonRateRule).toHaveBeenCalledWith('rule-1');
-    expect(demandCalendarService.applySeasonRateRule).toHaveBeenCalledWith('rule-1');
+    expect(demandCalendarService.submitSeasonRateRuleForApproval).toHaveBeenCalledWith('hotel-1', 'rule-1');
+    expect(demandCalendarService.approveSeasonRateRule).toHaveBeenCalledWith('hotel-1', 'rule-1');
+    expect(demandCalendarService.applySeasonRateRule).toHaveBeenCalledWith('hotel-1', 'rule-1');
     expect(fixture.nativeElement.textContent).toContain('Rate rule applied to 4 rows.');
   });
 });

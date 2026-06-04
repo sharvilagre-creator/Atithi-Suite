@@ -703,22 +703,29 @@ VALUES
 ('room.create','Create rooms','Room / Housekeeping',310),
 ('room.edit','Edit rooms','Room / Housekeeping',320),
 ('room.status-update','Update room status','Room / Housekeeping',330),
+('room.status.override','Override room status','Room / Housekeeping',335),
+('room.status.history.view','View room status history','Room / Housekeeping',336),
 ('room.assignment.create','Assign room','Room / Housekeeping',340),
 ('room.assignment.change','Change room assignment','Room / Housekeeping',345),
+('room.block.view','View room blocks','Room / Housekeeping',348),
 ('room.block.create','Block room','Room / Housekeeping',350),
 ('room.block.release','Release room block','Room / Housekeeping',360),
 ('room.move','Move checked-in room','Room / Housekeeping',365),
 ('housekeeping.task.view','View housekeeping tasks','Room / Housekeeping',370),
+('housekeeping.task.create','Create housekeeping task','Room / Housekeeping',375),
 ('housekeeping.task.assign','Assign housekeeping tasks','Room / Housekeeping',380),
 ('housekeeping.task.start','Start housekeeping task','Room / Housekeeping',390),
 ('housekeeping.task.complete','Complete housekeeping task','Room / Housekeeping',400),
 ('housekeeping.task.inspect','Inspect housekeeping task','Room / Housekeeping',410),
 ('housekeeping.task.fail-inspection','Fail housekeeping inspection','Room / Housekeeping',420),
 ('maintenance.request.view','View maintenance requests','Maintenance',500),
+('maintenance.request.create','Create maintenance request','Maintenance',505),
 ('maintenance.request.assign','Assign maintenance requests','Maintenance',510),
 ('maintenance.request.start','Start maintenance request','Maintenance',520),
 ('maintenance.request.complete','Complete maintenance request','Maintenance',530),
+('maintenance.request.reopen','Reopen maintenance request','Maintenance',535),
 ('maintenance.request.update','Update maintenance request','Maintenance',540),
+('maintenance.request.cancel','Cancel maintenance request','Maintenance',545),
 ('report.view','View reports','Reports',590),
 ('report.booking.view','View booking report','Reports',600),
 ('report.revenue.view','View revenue report','Reports',610),
@@ -782,12 +789,12 @@ VALUES
 ('RESERVATION_STAFF','booking.view'),('RESERVATION_STAFF','booking.create'),('RESERVATION_STAFF','booking.edit'),('RESERVATION_STAFF','booking.cancel'),('RESERVATION_STAFF','booking.modify-stay'),('RESERVATION_STAFF','booking.export'),('RESERVATION_STAFF','planner.view'),('RESERVATION_STAFF','planner.overlay.view'),('RESERVATION_STAFF','planner.drag-move'),('RESERVATION_STAFF','planner.direct-create-booking'),('RESERVATION_STAFF','guest.view'),('RESERVATION_STAFF','guest.edit'),('RESERVATION_STAFF','room.assignment.change'),
 ('ACCOUNTANT','payment.view'),('ACCOUNTANT','payment.collect'),('ACCOUNTANT','payment.refund'),('ACCOUNTANT','payment-gateway.settings.view'),('ACCOUNTANT','payment-gateway.session.view'),('ACCOUNTANT','payment-gateway.session.reconcile'),('ACCOUNTANT','payment-gateway.event.view'),('ACCOUNTANT','payment-gateway.refund.create'),('ACCOUNTANT','payment-gateway.refund.view'),('ACCOUNTANT','invoice.view'),('ACCOUNTANT','invoice.print'),('ACCOUNTANT','report.view'),('ACCOUNTANT','report.payment.view'),('ACCOUNTANT','report.revenue.view'),('ACCOUNTANT','report.tax.view'),('ACCOUNTANT','folio.view'),
 ('HOUSEKEEPING_STAFF','housekeeping.task.view'),('HOUSEKEEPING_STAFF','housekeeping.task.update'),('HOUSEKEEPING_STAFF','housekeeping.task.start'),('HOUSEKEEPING_STAFF','housekeeping.task.complete'),('HOUSEKEEPING_STAFF','room.view'),('HOUSEKEEPING_STAFF','room.status-update'),
-('HOUSEKEEPING_SUPERVISOR','housekeeping.task.view'),('HOUSEKEEPING_SUPERVISOR','housekeeping.task.update'),('HOUSEKEEPING_SUPERVISOR','housekeeping.task.assign'),('HOUSEKEEPING_SUPERVISOR','housekeeping.task.inspect'),('HOUSEKEEPING_SUPERVISOR','housekeeping.task.fail-inspection'),('HOUSEKEEPING_SUPERVISOR','room.status-update'),('HOUSEKEEPING_SUPERVISOR','planner.direct-block-room'),('HOUSEKEEPING_SUPERVISOR','room.block.create'),('HOUSEKEEPING_SUPERVISOR','report.view'),('HOUSEKEEPING_SUPERVISOR','report.housekeeping.view'),
+('HOUSEKEEPING_SUPERVISOR','housekeeping.task.view'),('HOUSEKEEPING_SUPERVISOR','housekeeping.task.create'),('HOUSEKEEPING_SUPERVISOR','housekeeping.task.update'),('HOUSEKEEPING_SUPERVISOR','housekeeping.task.assign'),('HOUSEKEEPING_SUPERVISOR','housekeeping.task.inspect'),('HOUSEKEEPING_SUPERVISOR','housekeeping.task.fail-inspection'),('HOUSEKEEPING_SUPERVISOR','room.status-update'),('HOUSEKEEPING_SUPERVISOR','room.status.override'),('HOUSEKEEPING_SUPERVISOR','room.status.history.view'),('HOUSEKEEPING_SUPERVISOR','planner.direct-block-room'),('HOUSEKEEPING_SUPERVISOR','room.block.view'),('HOUSEKEEPING_SUPERVISOR','room.block.create'),('HOUSEKEEPING_SUPERVISOR','room.block.release'),('HOUSEKEEPING_SUPERVISOR','report.view'),('HOUSEKEEPING_SUPERVISOR','report.housekeeping.view'),
 ('MAINTENANCE_STAFF','maintenance.request.view'),('MAINTENANCE_STAFF','maintenance.request.start'),('MAINTENANCE_STAFF','maintenance.request.complete'),('MAINTENANCE_STAFF','maintenance.request.update'),('MAINTENANCE_STAFF','room.view'),
-('MAINTENANCE_SUPERVISOR','maintenance.request.view'),('MAINTENANCE_SUPERVISOR','maintenance.request.assign'),('MAINTENANCE_SUPERVISOR','maintenance.request.update'),('MAINTENANCE_SUPERVISOR','planner.direct-maintenance'),('MAINTENANCE_SUPERVISOR','planner.direct-block-room'),('MAINTENANCE_SUPERVISOR','room.block.create'),('MAINTENANCE_SUPERVISOR','room.view'),
-('GENERAL_MANAGER','booking.view'),('GENERAL_MANAGER','booking.modify-stay'),('GENERAL_MANAGER','booking.modify-room-type'),('GENERAL_MANAGER','planner.view'),('GENERAL_MANAGER','planner.overlay.view'),('GENERAL_MANAGER','planner.overlay.manage'),('GENERAL_MANAGER','planner.drag-move'),('GENERAL_MANAGER','planner.resize-booking'),('GENERAL_MANAGER','planner.split-room'),('GENERAL_MANAGER','planner.merge-room'),('GENERAL_MANAGER','planner.override-conflict'),('GENERAL_MANAGER','holiday-calendar.view'),('GENERAL_MANAGER','holiday-calendar.create'),('GENERAL_MANAGER','holiday-calendar.edit'),('GENERAL_MANAGER','holiday-calendar.import'),('GENERAL_MANAGER','season.view'),('GENERAL_MANAGER','season.create'),('GENERAL_MANAGER','season.edit'),('GENERAL_MANAGER','season.rate-rule.manage'),('GENERAL_MANAGER','rate-rule.approve'),('GENERAL_MANAGER','rate-rule.apply'),('GENERAL_MANAGER','payment.view'),('GENERAL_MANAGER','payment.refund'),('GENERAL_MANAGER','payment-gateway.settings.view'),('GENERAL_MANAGER','payment-gateway.session.view'),('GENERAL_MANAGER','payment-gateway.event.view'),('GENERAL_MANAGER','payment-gateway.refund.view'),('GENERAL_MANAGER','report.view'),('GENERAL_MANAGER','report.booking.view'),('GENERAL_MANAGER','report.revenue.view'),('GENERAL_MANAGER','report.occupancy.view'),('GENERAL_MANAGER','checkout.with-balance'),('GENERAL_MANAGER','checkin.with-balance'),('GENERAL_MANAGER','room.view'),('GENERAL_MANAGER','room.assignment.change'),('GENERAL_MANAGER','room.move'),
-('STAFF','booking.view'),('STAFF','planner.view'),('STAFF','planner.overlay.view'),('STAFF','checkin.view'),('STAFF','checkout.view'),('STAFF','room.view'),
-('CUSTOMER','booking.view');
+('MAINTENANCE_SUPERVISOR','maintenance.request.view'),('MAINTENANCE_SUPERVISOR','maintenance.request.create'),('MAINTENANCE_SUPERVISOR','maintenance.request.assign'),('MAINTENANCE_SUPERVISOR','maintenance.request.reopen'),('MAINTENANCE_SUPERVISOR','maintenance.request.cancel'),('MAINTENANCE_SUPERVISOR','maintenance.request.update'),('MAINTENANCE_SUPERVISOR','planner.direct-maintenance'),('MAINTENANCE_SUPERVISOR','planner.direct-block-room'),('MAINTENANCE_SUPERVISOR','room.block.view'),('MAINTENANCE_SUPERVISOR','room.block.create'),('MAINTENANCE_SUPERVISOR','room.block.release'),('MAINTENANCE_SUPERVISOR','room.view'),
+('GENERAL_MANAGER','booking.view'),('GENERAL_MANAGER','booking.modify-stay'),('GENERAL_MANAGER','booking.modify-room-type'),('GENERAL_MANAGER','planner.view'),('GENERAL_MANAGER','planner.overlay.view'),('GENERAL_MANAGER','planner.overlay.manage'),('GENERAL_MANAGER','planner.drag-move'),('GENERAL_MANAGER','planner.resize-booking'),('GENERAL_MANAGER','planner.split-room'),('GENERAL_MANAGER','planner.merge-room'),('GENERAL_MANAGER','planner.override-conflict'),('GENERAL_MANAGER','holiday-calendar.view'),('GENERAL_MANAGER','holiday-calendar.create'),('GENERAL_MANAGER','holiday-calendar.edit'),('GENERAL_MANAGER','holiday-calendar.import'),('GENERAL_MANAGER','season.view'),('GENERAL_MANAGER','season.create'),('GENERAL_MANAGER','season.edit'),('GENERAL_MANAGER','season.rate-rule.manage'),('GENERAL_MANAGER','rate-rule.approve'),('GENERAL_MANAGER','rate-rule.apply'),('GENERAL_MANAGER','payment.view'),('GENERAL_MANAGER','payment.refund'),('GENERAL_MANAGER','payment-gateway.settings.view'),('GENERAL_MANAGER','payment-gateway.session.view'),('GENERAL_MANAGER','payment-gateway.event.view'),('GENERAL_MANAGER','payment-gateway.refund.view'),('GENERAL_MANAGER','report.view'),('GENERAL_MANAGER','report.booking.view'),('GENERAL_MANAGER','report.revenue.view'),('GENERAL_MANAGER','report.occupancy.view'),('GENERAL_MANAGER','checkout.with-balance'),('GENERAL_MANAGER','checkin.with-balance'),('GENERAL_MANAGER','room.view'),('GENERAL_MANAGER','room.assignment.change'),('GENERAL_MANAGER','room.block.view'),('GENERAL_MANAGER','room.block.create'),('GENERAL_MANAGER','room.block.release'),('GENERAL_MANAGER','room.move'),
+('STAFF','booking.view'),('STAFF','planner.view'),('STAFF','planner.overlay.view'),('STAFF','checkin.view'),('STAFF','checkout.view'),('STAFF','room.view'),('STAFF','room.block.view'),
+('CUSTOMER','booking.view'),('CUSTOMER','customer.api.access');
 
 INSERT INTO dbo.RolePermissions (RoleId, PermissionId, CanAccess, CreatedOnUtc)
 SELECT r.RoleId, p.PermissionId, 1, SYSUTCDATETIME()
@@ -858,6 +865,7 @@ VALUES
 ('ADMIN_TAX_PROFILES', 'ADMIN_RATE_INVENTORY', 'Tax Profiles', '/admin/property/rate-inventory/tax-profiles', 'submenu-tax-profiles', 'AdminNavigation', 18),
 ('ADMIN_ROOM_RATE_CALENDAR', 'ADMIN_RATE_INVENTORY', 'Room Rate Calendar', '/admin/property/rate-inventory/room-rate-calendar', 'submenu-room-rate-calendar', 'AdminNavigation', 19),
 ('ADMIN_ROOM_INVENTORY_CALENDAR', 'ADMIN_RATE_INVENTORY', 'Room Inventory Calendar', '/admin/property/rate-inventory/room-inventory-calendar', 'submenu-room-inventory-calendar', 'AdminNavigation', 20),
+('ADMIN_HOLIDAY_SEASON_CALENDAR', 'ADMIN_RATE_INVENTORY', 'Holiday / Season Calendar', '/admin/property/rate-inventory/holiday-season-calendar', 'submenu-holiday-season-calendar', 'AdminNavigation', 21),
 ('ADMIN_GUEST_CUSTOMER', 'ADMIN_MASTERS_SETUP', 'Guest & Customer', NULL, 'master-guest', 'AdminNavigation', 5),
 ('ADMIN_CUSTOMER_TYPES', 'ADMIN_GUEST_CUSTOMER', 'Customer Types', '/admin/property/guest-customer/customer-types', 'submenu-customer-types', 'AdminNavigation', 21),
 ('ADMIN_GUEST_TYPES', 'ADMIN_GUEST_CUSTOMER', 'Guest Types', '/admin/property/guest-customer/guest-types', 'submenu-guest-types', 'AdminNavigation', 22),
@@ -965,6 +973,7 @@ VALUES
 ('OWNER_TAX_PROFILES', 'OWNER_RATE_INVENTORY', 'Tax Profiles', '/owner/property/rate-inventory/tax-profiles', 'submenu-tax-profiles', 'OwnerNavigation', 18),
 ('OWNER_ROOM_RATE_CALENDAR', 'OWNER_RATE_INVENTORY', 'Room Rate Calendar', '/owner/property/rate-inventory/room-rate-calendar', 'submenu-room-rate-calendar', 'OwnerNavigation', 19),
 ('OWNER_ROOM_INVENTORY_CALENDAR', 'OWNER_RATE_INVENTORY', 'Room Inventory Calendar', '/owner/property/rate-inventory/room-inventory-calendar', 'submenu-room-inventory-calendar', 'OwnerNavigation', 20),
+('OWNER_HOLIDAY_SEASON_CALENDAR', 'OWNER_RATE_INVENTORY', 'Holiday / Season Calendar', '/owner/property/rate-inventory/holiday-season-calendar', 'submenu-holiday-season-calendar', 'OwnerNavigation', 21),
 ('OWNER_GUEST_CUSTOMER', 'OWNER_MASTERS_SETUP', 'Guest & Customer', NULL, 'master-guest', 'OwnerNavigation', 5),
 ('OWNER_CUSTOMER_TYPES', 'OWNER_GUEST_CUSTOMER', 'Customer Types', '/owner/property/guest-customer/customer-types', 'submenu-customer-types', 'OwnerNavigation', 21),
 ('OWNER_GUEST_TYPES', 'OWNER_GUEST_CUSTOMER', 'Guest Types', '/owner/property/guest-customer/guest-types', 'submenu-guest-types', 'OwnerNavigation', 22),
@@ -1026,7 +1035,7 @@ INSERT INTO @MenuPermissionSeed (MenuCode, PermissionCode)
 VALUES
 ('SECURITY_USERS','user.view'),('SECURITY_ROLES','role.manage'),('SECURITY_PERMISSIONS','permission.manage'),('SECURITY_ROLE_PERMISSIONS','role.manage'),('SECURITY_MENU_PERMISSIONS','menu-access.manage'),('SECURITY_HOTEL_ACCESS','hotel-access.manage'),('SECURITY_CUSTOMER_ACCOUNTS','customer.account.view'),('SECURITY_LOGIN_ACTIVITY','session.manage'),('SECURITY_ACTIVE_SESSIONS','session.manage'),
 ('ADMIN_BACKGROUND_JOBS','admin.manage'),('ADMIN_AUDIT_LOGS','admin.manage'),('ADMIN_ERROR_LOGS','admin.manage'),('ADMIN_FAILED_NOTIFICATIONS','admin.manage'),('ADMIN_FAILED_PAYMENTS','admin.manage'),('ADMIN_INVENTORY_TOOLS','admin.manage'),('ADMIN_DATA_RECALCULATION_TOOLS','admin.manage'),('ADMIN_SYSTEM_HEALTH','admin.manage'),('ADMIN_READINESS_CHECKLISTS','admin.manage'),
-('ADMIN_HOTELS_PROPERTIES','admin.manage'),('ADMIN_HOTEL_SETTINGS','admin.manage'),('ADMIN_BOOKING_POLICY_SETTINGS','admin.manage'),('ADMIN_BUILDINGS_WINGS','admin.manage'),('ADMIN_FLOORS','admin.manage'),('ADMIN_ROOM_TYPES','admin.manage'),('ADMIN_BED_TYPES','admin.manage'),('ADMIN_ROOM_VIEW_TYPES','admin.manage'),('ADMIN_ROOMS','admin.manage'),('ADMIN_AMENITY_CATEGORIES','admin.manage'),('ADMIN_AMENITIES','admin.manage'),('ADMIN_HOTEL_AMENITIES','admin.manage'),('ADMIN_ROOM_TYPE_AMENITIES','admin.manage'),('ADMIN_ROOM_AMENITIES','admin.manage'),('ADMIN_MEAL_PLANS','admin.manage'),('ADMIN_CANCELLATION_NO_SHOW_POLICIES','admin.manage'),('ADMIN_RATE_PLANS','admin.manage'),('ADMIN_TAX_PROFILES','admin.manage'),('ADMIN_ROOM_RATE_CALENDAR','admin.manage'),('ADMIN_ROOM_INVENTORY_CALENDAR','admin.manage'),('ADMIN_CUSTOMER_TYPES','admin.manage'),('ADMIN_GUEST_TYPES','admin.manage'),('ADMIN_GUEST_CATEGORIES','admin.manage'),('ADMIN_DOCUMENT_TYPES','admin.manage'),('ADMIN_CORPORATE_CUSTOMERS','admin.manage'),('ADMIN_BOOKING_SOURCES','admin.manage'),('ADMIN_TRAVEL_AGENTS_OTA','admin.manage'),('ADMIN_PAYMENT_METHODS','admin.manage'),('ADMIN_PROMO_CODES_DISCOUNTS','admin.manage'),
+('ADMIN_HOTELS_PROPERTIES','admin.manage'),('ADMIN_HOTEL_SETTINGS','admin.manage'),('ADMIN_BOOKING_POLICY_SETTINGS','admin.manage'),('ADMIN_BUILDINGS_WINGS','admin.manage'),('ADMIN_FLOORS','admin.manage'),('ADMIN_ROOM_TYPES','admin.manage'),('ADMIN_BED_TYPES','admin.manage'),('ADMIN_ROOM_VIEW_TYPES','admin.manage'),('ADMIN_ROOMS','admin.manage'),('ADMIN_AMENITY_CATEGORIES','admin.manage'),('ADMIN_AMENITIES','admin.manage'),('ADMIN_HOTEL_AMENITIES','admin.manage'),('ADMIN_ROOM_TYPE_AMENITIES','admin.manage'),('ADMIN_ROOM_AMENITIES','admin.manage'),('ADMIN_MEAL_PLANS','admin.manage'),('ADMIN_CANCELLATION_NO_SHOW_POLICIES','admin.manage'),('ADMIN_RATE_PLANS','admin.manage'),('ADMIN_TAX_PROFILES','admin.manage'),('ADMIN_ROOM_RATE_CALENDAR','admin.manage'),('ADMIN_ROOM_INVENTORY_CALENDAR','admin.manage'),('ADMIN_HOLIDAY_SEASON_CALENDAR','holiday-calendar.view'),('ADMIN_HOLIDAY_SEASON_CALENDAR','season.view'),('ADMIN_CUSTOMER_TYPES','admin.manage'),('ADMIN_GUEST_TYPES','admin.manage'),('ADMIN_GUEST_CATEGORIES','admin.manage'),('ADMIN_DOCUMENT_TYPES','admin.manage'),('ADMIN_CORPORATE_CUSTOMERS','admin.manage'),('ADMIN_BOOKING_SOURCES','admin.manage'),('ADMIN_TRAVEL_AGENTS_OTA','admin.manage'),('ADMIN_PAYMENT_METHODS','admin.manage'),('ADMIN_PROMO_CODES_DISCOUNTS','admin.manage'),
 ('ADMIN_DASHBOARD_ANALYTICAL','booking.view'),('ADMIN_DASHBOARD_MANAGEMENT','report.occupancy.view'),('ADMIN_DASHBOARD_FRONT_DESK','booking.view'),('ADMIN_DASHBOARD_REVENUE','report.revenue.view'),('ADMIN_DASHBOARD_HOUSEKEEPING','housekeeping.task.update'),('ADMIN_DASHBOARD_MAINTENANCE','maintenance.request.update'),
 ('ADMIN_AVAILABILITY_SEARCH','booking.view'),('ADMIN_BOOKING_QUOTE_PRICE_CALCULATION','booking.create'),('ADMIN_NEW_RESERVATION','booking.create'),('ADMIN_WALK_IN_BOOKING','booking.create'),('ADMIN_BOOKING_PLANNER','booking.view'),('ADMIN_BOOKING_LIST','booking.view'),('ADMIN_CANCELLED_BOOKINGS','booking.view'),('ADMIN_NO_SHOW_BOOKINGS','booking.view'),('ADMIN_NO_SHOW_PENDING','booking.no-show'),('ADMIN_CHECK_IN','checkin.perform'),('ADMIN_ROOM_ASSIGNMENT','checkin.perform'),('ADMIN_ROOM_MOVE','checkin.perform'),('ADMIN_IN_HOUSE_GUESTS','booking.view'),('ADMIN_DEPARTURES_CHECKOUT','checkout.perform'),
 ('ADMIN_PAYMENT_COLLECTION','payment.collect'),('ADMIN_GUEST_FOLIO','folio.view'),('ADMIN_POST_EXTRA_CHARGES','folio.post-charge'),('ADMIN_CHARGE_TYPE_MASTER','admin.manage'),('ADMIN_FOLIO_STATEMENT','folio.view'),('ADMIN_INVOICES','invoice.view'),('ADMIN_FOLIO_ADJUSTMENTS','folio.view'),('ADMIN_PAYMENT_HISTORY','payment.view'),('ADMIN_REFUND_DUE','payment.refund'),('ADMIN_ONLINE_PAYMENT_SESSIONS','payment-gateway.session.view'),('ADMIN_PAYMENT_GATEWAY_EVENTS','payment-gateway.event.view'),('ADMIN_PAYMENT_GATEWAY_SETTINGS','payment-gateway.settings.view'),
@@ -1034,7 +1043,7 @@ VALUES
 ('ADMIN_BOOKING_REPORT','report.booking.view'),('ADMIN_ARRIVAL_REPORT','report.booking.view'),('ADMIN_DEPARTURE_REPORT','report.booking.view'),('ADMIN_CANCELLATION_REPORT','report.booking.view'),('ADMIN_NO_SHOW_REPORT','report.booking.view'),('ADMIN_DAILY_OCCUPANCY_REPORT','report.occupancy.view'),('ADMIN_INVOICE_REPORT','report.revenue.view'),('ADMIN_PAYMENT_COLLECTION_REPORT','report.payment.view'),('ADMIN_TAX_REPORT','report.tax.view'),('ADMIN_BALANCE_DUE_REPORT','report.payment.view'),('ADMIN_HOUSEKEEPING_TASK_REPORT','report.housekeeping.view'),('ADMIN_MAINTENANCE_REQUEST_REPORT','report.housekeeping.view'),
 ('ADMIN_COMMUNICATION_DASHBOARD','notification.manage'),('ADMIN_NOTIFICATION_TEMPLATES','notification.manage'),('ADMIN_NOTIFICATION_REMINDERS','notification.manage'),('ADMIN_IN_APP_NOTIFICATIONS','notification.manage'),('ADMIN_NOTIFICATION_QUEUE','notification.manage'),('ADMIN_NOTIFICATION_LOGS','notification.manage'),('ADMIN_MANUAL_SEND','notification.manage'),('ADMIN_PROVIDER_SETTINGS','notification.manage'),('ADMIN_NOTIFICATION_RULES','notification.manage'),
 ('ADMIN_THEME_MASTER','admin.manage'),
-('OWNER_HOTELS_PROPERTIES','admin.manage'),('OWNER_HOTEL_SETTINGS','admin.manage'),('OWNER_BOOKING_POLICY_SETTINGS','admin.manage'),('OWNER_BUILDINGS_WINGS','admin.manage'),('OWNER_FLOORS','admin.manage'),('OWNER_ROOM_TYPES','admin.manage'),('OWNER_BED_TYPES','admin.manage'),('OWNER_ROOM_VIEW_TYPES','admin.manage'),('OWNER_ROOMS','admin.manage'),('OWNER_AMENITY_CATEGORIES','admin.manage'),('OWNER_AMENITIES','admin.manage'),('OWNER_HOTEL_AMENITIES','admin.manage'),('OWNER_ROOM_TYPE_AMENITIES','admin.manage'),('OWNER_ROOM_AMENITIES','admin.manage'),('OWNER_MEAL_PLANS','admin.manage'),('OWNER_CANCELLATION_NO_SHOW_POLICIES','admin.manage'),('OWNER_RATE_PLANS','admin.manage'),('OWNER_TAX_PROFILES','admin.manage'),('OWNER_ROOM_RATE_CALENDAR','admin.manage'),('OWNER_ROOM_INVENTORY_CALENDAR','admin.manage'),('OWNER_CUSTOMER_TYPES','admin.manage'),('OWNER_GUEST_TYPES','admin.manage'),('OWNER_GUEST_CATEGORIES','admin.manage'),('OWNER_DOCUMENT_TYPES','admin.manage'),('OWNER_CORPORATE_CUSTOMERS','admin.manage'),('OWNER_BOOKING_SOURCES','admin.manage'),('OWNER_TRAVEL_AGENTS_OTA','admin.manage'),('OWNER_PAYMENT_METHODS','admin.manage'),('OWNER_PROMO_CODES_DISCOUNTS','admin.manage'),
+('OWNER_HOTELS_PROPERTIES','admin.manage'),('OWNER_HOTEL_SETTINGS','admin.manage'),('OWNER_BOOKING_POLICY_SETTINGS','admin.manage'),('OWNER_BUILDINGS_WINGS','admin.manage'),('OWNER_FLOORS','admin.manage'),('OWNER_ROOM_TYPES','admin.manage'),('OWNER_BED_TYPES','admin.manage'),('OWNER_ROOM_VIEW_TYPES','admin.manage'),('OWNER_ROOMS','admin.manage'),('OWNER_AMENITY_CATEGORIES','admin.manage'),('OWNER_AMENITIES','admin.manage'),('OWNER_HOTEL_AMENITIES','admin.manage'),('OWNER_ROOM_TYPE_AMENITIES','admin.manage'),('OWNER_ROOM_AMENITIES','admin.manage'),('OWNER_MEAL_PLANS','admin.manage'),('OWNER_CANCELLATION_NO_SHOW_POLICIES','admin.manage'),('OWNER_RATE_PLANS','admin.manage'),('OWNER_TAX_PROFILES','admin.manage'),('OWNER_ROOM_RATE_CALENDAR','admin.manage'),('OWNER_ROOM_INVENTORY_CALENDAR','admin.manage'),('OWNER_HOLIDAY_SEASON_CALENDAR','holiday-calendar.view'),('OWNER_HOLIDAY_SEASON_CALENDAR','season.view'),('OWNER_CUSTOMER_TYPES','admin.manage'),('OWNER_GUEST_TYPES','admin.manage'),('OWNER_GUEST_CATEGORIES','admin.manage'),('OWNER_DOCUMENT_TYPES','admin.manage'),('OWNER_CORPORATE_CUSTOMERS','admin.manage'),('OWNER_BOOKING_SOURCES','admin.manage'),('OWNER_TRAVEL_AGENTS_OTA','admin.manage'),('OWNER_PAYMENT_METHODS','admin.manage'),('OWNER_PROMO_CODES_DISCOUNTS','admin.manage'),
 ('OWNER_COMMUNICATION_DASHBOARD','notification.manage'),('OWNER_NOTIFICATION_TEMPLATES','notification.manage'),('OWNER_NOTIFICATION_REMINDERS','notification.manage'),('OWNER_IN_APP_NOTIFICATIONS','notification.manage'),('OWNER_NOTIFICATION_QUEUE','notification.manage'),('OWNER_NOTIFICATION_LOGS','notification.manage'),('OWNER_MANUAL_SEND','notification.manage'),('OWNER_PROVIDER_SETTINGS','notification.manage'),('OWNER_NOTIFICATION_RULES','notification.manage'),('OWNER_THEME_MASTER','admin.manage');
 
 DECLARE @GrantedRoleMenus TABLE (RoleId INT NOT NULL, MenuId UNIQUEIDENTIFIER NOT NULL, PRIMARY KEY (RoleId, MenuId));
@@ -1569,14 +1578,40 @@ BEGIN
     IF @ActorUserId IS NOT NULL
     BEGIN
         SELECT
-            @ActorMaxRoleRank = MAX(COALESCE(r.SecurityRank, 0)),
-            @ActorIsSuperAdmin = CAST(MAX(CASE WHEN r.RoleCode = 'SUPER_ADMIN' OR COALESCE(r.SecurityRank, 0) >= 1000 THEN 1 ELSE 0 END) AS BIT)
-        FROM dbo.UserRoles ur
-        JOIN dbo.Roles r ON r.RoleId = ur.RoleId
-        WHERE ur.UserId = @ActorUserId
-          AND COALESCE(ur.Status, 'Active') = 'Active'
-          AND COALESCE(r.Status, 'Active') = 'Active'
-          AND COALESCE(r.IsDeleted, 0) = 0;
+            @ActorMaxRoleRank = CASE
+                WHEN actorType.UserTypeSecurityRank > COALESCE(actorRoles.RoleSecurityRank, 0) THEN actorType.UserTypeSecurityRank
+                ELSE COALESCE(actorRoles.RoleSecurityRank, 0)
+            END,
+            @ActorIsSuperAdmin = CASE
+                WHEN actorType.UserTypeSecurityRank >= 1000 OR COALESCE(actorRoles.IsSuperAdminRole, 0) = 1 THEN 1
+                ELSE 0
+            END
+        FROM dbo.Users actor
+        CROSS APPLY (
+            SELECT CASE COALESCE(actor.UserType, 'Customer')
+                WHEN 'SuperAdmin' THEN 1000
+                WHEN 'Owner' THEN 900
+                WHEN 'HotelAdmin' THEN 800
+                WHEN 'ApiClient' THEN 800
+                WHEN 'Manager' THEN 700
+                WHEN 'Staff' THEN 300
+                WHEN 'Customer' THEN 0
+                ELSE 0
+            END AS UserTypeSecurityRank
+        ) actorType
+        OUTER APPLY (
+            SELECT
+                MAX(COALESCE(r.SecurityRank, 0)) AS RoleSecurityRank,
+                MAX(CASE WHEN r.RoleCode = 'SUPER_ADMIN' OR COALESCE(r.SecurityRank, 0) >= 1000 THEN 1 ELSE 0 END) AS IsSuperAdminRole
+            FROM dbo.UserRoles ur
+            JOIN dbo.Roles r ON r.RoleId = ur.RoleId
+            WHERE ur.UserId = actor.UserId
+              AND COALESCE(ur.Status, 'Active') = 'Active'
+              AND COALESCE(r.Status, 'Active') = 'Active'
+              AND COALESCE(r.IsDeleted, 0) = 0
+        ) actorRoles
+        WHERE actor.UserId = @ActorUserId
+          AND COALESCE(actor.IsDeleted, 0) = 0;
 
         SET @ActorMaxRoleRank = COALESCE(@ActorMaxRoleRank, -1);
         SET @ActorIsSuperAdmin = COALESCE(@ActorIsSuperAdmin, 0);
@@ -1589,7 +1624,10 @@ BEGIN
                 STRING_AGG(r.RoleName, ', ') WITHIN GROUP (ORDER BY r.RoleName) AS Roles,
                 MAX(CASE WHEN hsa.IsPrimaryHotel = 1 THEN h.HotelName END) AS PrimaryHotel,
                 MAX(CASE WHEN hsa.IsPrimaryHotel = 1 THEN hd.DepartmentName END) AS Department,
-                COALESCE(MAX(r.SecurityRank), 0) AS HighestRoleRank,
+                CASE
+                    WHEN userTypeRank.UserTypeSecurityRank > COALESCE(MAX(r.SecurityRank), 0) THEN userTypeRank.UserTypeSecurityRank
+                    ELSE COALESCE(MAX(r.SecurityRank), 0)
+                END AS HighestRoleRank,
                 COUNT(*) OVER () AS TotalCount
         FROM dbo.Users u
         LEFT JOIN dbo.UserRoles ur ON ur.UserId = u.UserId AND COALESCE(ur.Status, 'Active') = 'Active'
@@ -1602,6 +1640,27 @@ BEGIN
             FROM dbo.UserSessions s
             WHERE s.UserId = u.UserId
         ) latestSession
+        CROSS APPLY (
+            SELECT CASE COALESCE(u.UserType, 'Customer')
+                WHEN 'SuperAdmin' THEN 1000
+                WHEN 'Owner' THEN 900
+                WHEN 'HotelAdmin' THEN 800
+                WHEN 'ApiClient' THEN 800
+                WHEN 'Manager' THEN 700
+                WHEN 'Staff' THEN 300
+                WHEN 'Customer' THEN 0
+                ELSE 0
+            END AS UserTypeSecurityRank
+        ) userTypeRank
+        OUTER APPLY (
+            SELECT MAX(COALESCE(targetRole.SecurityRank, 0)) AS RoleSecurityRank
+            FROM dbo.UserRoles targetUr
+            INNER JOIN dbo.Roles targetRole ON targetRole.RoleId = targetUr.RoleId
+            WHERE targetUr.UserId = u.UserId
+              AND COALESCE(targetUr.Status, 'Active') = 'Active'
+              AND COALESCE(targetRole.Status, 'Active') = 'Active'
+              AND COALESCE(targetRole.IsDeleted, 0) = 0
+        ) targetRank
         WHERE u.IsDeleted = 0
           AND (
               @Search IS NULL
@@ -1623,18 +1682,14 @@ BEGIN
            AND (
                @ActorUserId IS NULL
                OR @ActorIsSuperAdmin = 1
-               OR COALESCE((
-                   SELECT MAX(COALESCE(targetRole.SecurityRank, 0))
-                   FROM dbo.UserRoles targetUr
-                   INNER JOIN dbo.Roles targetRole ON targetRole.RoleId = targetUr.RoleId
-                   WHERE targetUr.UserId = u.UserId
-                     AND COALESCE(targetUr.Status, 'Active') = 'Active'
-                     AND COALESCE(targetRole.Status, 'Active') = 'Active'
-                     AND COALESCE(targetRole.IsDeleted, 0) = 0
-               ), 0) < @ActorMaxRoleRank
-           )
+               OR CASE
+                   WHEN userTypeRank.UserTypeSecurityRank > COALESCE(targetRank.RoleSecurityRank, 0) THEN userTypeRank.UserTypeSecurityRank
+                   ELSE COALESCE(targetRank.RoleSecurityRank, 0)
+               END < @ActorMaxRoleRank
+            )
         GROUP BY u.UserId, u.FullName, u.UserName, u.Email, u.MobileNumber, u.UserType, u.Status, u.LastLoginOnUtc,
-                 u.IsMfaEnabled, u.AccessFailedCount, u.PasswordChangedOnUtc, u.CreatedOnUtc, latestSession.LastActivityOnUtc, u.LockoutEndUtc
+                 u.IsMfaEnabled, u.AccessFailedCount, u.PasswordChangedOnUtc, u.CreatedOnUtc, latestSession.LastActivityOnUtc, u.LockoutEndUtc,
+                 userTypeRank.UserTypeSecurityRank
     )
     SELECT *
     FROM Filtered
@@ -1665,14 +1720,40 @@ BEGIN
     IF @ActorUserId IS NOT NULL
     BEGIN
         SELECT
-            @ActorMaxRoleRank = MAX(COALESCE(r.SecurityRank, 0)),
-            @ActorIsSuperAdmin = CAST(MAX(CASE WHEN r.RoleCode = 'SUPER_ADMIN' OR COALESCE(r.SecurityRank, 0) >= 1000 THEN 1 ELSE 0 END) AS BIT)
-        FROM dbo.UserRoles ur
-        JOIN dbo.Roles r ON r.RoleId = ur.RoleId
-        WHERE ur.UserId = @ActorUserId
-          AND COALESCE(ur.Status, 'Active') = 'Active'
-          AND COALESCE(r.Status, 'Active') = 'Active'
-          AND COALESCE(r.IsDeleted, 0) = 0;
+            @ActorMaxRoleRank = CASE
+                WHEN actorType.UserTypeSecurityRank > COALESCE(actorRoles.RoleSecurityRank, 0) THEN actorType.UserTypeSecurityRank
+                ELSE COALESCE(actorRoles.RoleSecurityRank, 0)
+            END,
+            @ActorIsSuperAdmin = CASE
+                WHEN actorType.UserTypeSecurityRank >= 1000 OR COALESCE(actorRoles.IsSuperAdminRole, 0) = 1 THEN 1
+                ELSE 0
+            END
+        FROM dbo.Users actor
+        CROSS APPLY (
+            SELECT CASE COALESCE(actor.UserType, 'Customer')
+                WHEN 'SuperAdmin' THEN 1000
+                WHEN 'Owner' THEN 900
+                WHEN 'HotelAdmin' THEN 800
+                WHEN 'ApiClient' THEN 800
+                WHEN 'Manager' THEN 700
+                WHEN 'Staff' THEN 300
+                WHEN 'Customer' THEN 0
+                ELSE 0
+            END AS UserTypeSecurityRank
+        ) actorType
+        OUTER APPLY (
+            SELECT
+                MAX(COALESCE(r.SecurityRank, 0)) AS RoleSecurityRank,
+                MAX(CASE WHEN r.RoleCode = 'SUPER_ADMIN' OR COALESCE(r.SecurityRank, 0) >= 1000 THEN 1 ELSE 0 END) AS IsSuperAdminRole
+            FROM dbo.UserRoles ur
+            JOIN dbo.Roles r ON r.RoleId = ur.RoleId
+            WHERE ur.UserId = actor.UserId
+              AND COALESCE(ur.Status, 'Active') = 'Active'
+              AND COALESCE(r.Status, 'Active') = 'Active'
+              AND COALESCE(r.IsDeleted, 0) = 0
+        ) actorRoles
+        WHERE actor.UserId = @ActorUserId
+          AND COALESCE(actor.IsDeleted, 0) = 0;
 
         SET @ActorMaxRoleRank = COALESCE(@ActorMaxRoleRank, -1);
         SET @ActorIsSuperAdmin = COALESCE(@ActorIsSuperAdmin, 0);
@@ -2136,18 +2217,136 @@ CREATE OR ALTER PROCEDURE dbo.sp_IdentityAccess_UserSessions_List
     @Search NVARCHAR(100) = NULL,
     @Status NVARCHAR(20) = NULL,
     @PageNumber INT = 1,
-    @PageSize INT = 25
+    @PageSize INT = 25,
+    @ActorUserId UNIQUEIDENTIFIER = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
+    DECLARE @ActorMaxRoleRank INT = NULL;
+    DECLARE @ActorIsSuperAdmin BIT = 0;
+
+    IF @ActorUserId IS NOT NULL
+    BEGIN
+        SELECT
+            @ActorMaxRoleRank = CASE
+                WHEN actorType.UserTypeSecurityRank > COALESCE(actorRoles.RoleSecurityRank, 0) THEN actorType.UserTypeSecurityRank
+                ELSE COALESCE(actorRoles.RoleSecurityRank, 0)
+            END,
+            @ActorIsSuperAdmin = CASE
+                WHEN actorType.UserTypeSecurityRank >= 1000 OR COALESCE(actorRoles.IsSuperAdminRole, 0) = 1 THEN 1
+                ELSE 0
+            END
+        FROM dbo.Users actor
+        CROSS APPLY (
+            SELECT CASE COALESCE(actor.UserType, 'Customer')
+                WHEN 'SuperAdmin' THEN 1000
+                WHEN 'Owner' THEN 900
+                WHEN 'HotelAdmin' THEN 800
+                WHEN 'ApiClient' THEN 800
+                WHEN 'Manager' THEN 700
+                WHEN 'Staff' THEN 300
+                WHEN 'Customer' THEN 0
+                ELSE 0
+            END AS UserTypeSecurityRank
+        ) actorType
+        OUTER APPLY (
+            SELECT
+                MAX(COALESCE(r.SecurityRank, 0)) AS RoleSecurityRank,
+                MAX(CASE WHEN r.RoleCode = 'SUPER_ADMIN' OR COALESCE(r.SecurityRank, 0) >= 1000 THEN 1 ELSE 0 END) AS IsSuperAdminRole
+            FROM dbo.UserRoles ur
+            JOIN dbo.Roles r ON r.RoleId = ur.RoleId
+            WHERE ur.UserId = actor.UserId
+              AND COALESCE(ur.Status, 'Active') = 'Active'
+              AND COALESCE(r.Status, 'Active') = 'Active'
+              AND COALESCE(r.IsDeleted, 0) = 0
+        ) actorRoles
+        WHERE actor.UserId = @ActorUserId
+          AND COALESCE(actor.IsDeleted, 0) = 0;
+
+        SET @ActorMaxRoleRank = COALESCE(@ActorMaxRoleRank, -1);
+        SET @ActorIsSuperAdmin = COALESCE(@ActorIsSuperAdmin, 0);
+    END
+
     SELECT s.SessionId, s.UserId, u.FullName, s.CustomerAccountId, s.SessionType, s.IpAddress, s.UserAgent, s.DeviceId, s.StartedOnUtc, s.LastActivityOnUtc, s.ExpiresOnUtc, s.RevokedOnUtc, s.RevokeReason, s.Status,
+           CASE
+               WHEN userTypeRank.UserTypeSecurityRank > COALESCE(targetRank.RoleSecurityRank, 0) THEN userTypeRank.UserTypeSecurityRank
+               ELSE COALESCE(targetRank.RoleSecurityRank, 0)
+           END AS HighestRoleRank,
            COUNT(*) OVER () AS TotalCount
     FROM dbo.UserSessions s
     LEFT JOIN dbo.Users u ON u.UserId = s.UserId
+    CROSS APPLY (
+        SELECT CASE COALESCE(u.UserType, 'Customer')
+            WHEN 'SuperAdmin' THEN 1000
+            WHEN 'Owner' THEN 900
+            WHEN 'HotelAdmin' THEN 800
+            WHEN 'ApiClient' THEN 800
+            WHEN 'Manager' THEN 700
+            WHEN 'Staff' THEN 300
+            WHEN 'Customer' THEN 0
+            ELSE 0
+        END AS UserTypeSecurityRank
+    ) userTypeRank
+    OUTER APPLY (
+        SELECT MAX(COALESCE(r.SecurityRank, 0)) AS RoleSecurityRank
+        FROM dbo.UserRoles ur
+        INNER JOIN dbo.Roles r ON r.RoleId = ur.RoleId
+        WHERE ur.UserId = s.UserId
+          AND COALESCE(ur.Status, 'Active') = 'Active'
+          AND COALESCE(r.Status, 'Active') = 'Active'
+          AND COALESCE(r.IsDeleted, 0) = 0
+    ) targetRank
     WHERE (@Search IS NULL OR u.FullName LIKE '%' + @Search + '%' OR s.IpAddress LIKE '%' + @Search + '%')
       AND (@Status IS NULL OR s.Status = @Status)
+      AND (
+          @ActorUserId IS NULL
+          OR @ActorIsSuperAdmin = 1
+          OR CASE
+              WHEN userTypeRank.UserTypeSecurityRank > COALESCE(targetRank.RoleSecurityRank, 0) THEN userTypeRank.UserTypeSecurityRank
+              ELSE COALESCE(targetRank.RoleSecurityRank, 0)
+          END < @ActorMaxRoleRank
+      )
     ORDER BY s.StartedOnUtc DESC
     OFFSET (@PageNumber - 1) * @PageSize ROWS FETCH NEXT @PageSize ROWS ONLY;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_IdentityAccess_UserSession_Get
+    @SessionId UNIQUEIDENTIFIER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT TOP (1)
+           s.SessionId, s.UserId, u.FullName, s.CustomerAccountId, s.SessionType, s.IpAddress, s.UserAgent, s.DeviceId, s.StartedOnUtc, s.LastActivityOnUtc, s.ExpiresOnUtc, s.RevokedOnUtc, s.RevokeReason, s.Status,
+           CASE
+               WHEN userTypeRank.UserTypeSecurityRank > COALESCE(targetRank.RoleSecurityRank, 0) THEN userTypeRank.UserTypeSecurityRank
+               ELSE COALESCE(targetRank.RoleSecurityRank, 0)
+           END AS HighestRoleRank,
+           0 AS TotalCount
+    FROM dbo.UserSessions s
+    LEFT JOIN dbo.Users u ON u.UserId = s.UserId
+    CROSS APPLY (
+        SELECT CASE COALESCE(u.UserType, 'Customer')
+            WHEN 'SuperAdmin' THEN 1000
+            WHEN 'Owner' THEN 900
+            WHEN 'HotelAdmin' THEN 800
+            WHEN 'ApiClient' THEN 800
+            WHEN 'Manager' THEN 700
+            WHEN 'Staff' THEN 300
+            WHEN 'Customer' THEN 0
+            ELSE 0
+        END AS UserTypeSecurityRank
+    ) userTypeRank
+    OUTER APPLY (
+        SELECT MAX(COALESCE(r.SecurityRank, 0)) AS RoleSecurityRank
+        FROM dbo.UserRoles ur
+        INNER JOIN dbo.Roles r ON r.RoleId = ur.RoleId
+        WHERE ur.UserId = s.UserId
+          AND COALESCE(ur.Status, 'Active') = 'Active'
+          AND COALESCE(r.Status, 'Active') = 'Active'
+          AND COALESCE(r.IsDeleted, 0) = 0
+    ) targetRank
+    WHERE s.SessionId = @SessionId;
 END
 GO
 
@@ -2158,6 +2357,91 @@ CREATE OR ALTER PROCEDURE dbo.sp_IdentityAccess_UserSession_Revoke
 AS
 BEGIN
     SET NOCOUNT ON;
+    IF @ActorUserId IS NULL
+        THROW 51000, 'Authenticated actor is required to revoke sessions.', 1;
+
+    DECLARE @TargetUserId UNIQUEIDENTIFIER;
+    DECLARE @ActorMaxRoleRank INT = NULL;
+    DECLARE @ActorIsSuperAdmin BIT = 0;
+    DECLARE @TargetRoleRank INT = 0;
+    DECLARE @TargetUserTypeRank INT = 0;
+    DECLARE @TargetMaxRank INT = 0;
+
+    SELECT @TargetUserId = UserId
+    FROM dbo.UserSessions
+    WHERE SessionId = @SessionId;
+
+    IF @@ROWCOUNT = 0
+        THROW 51001, 'Session was not found.', 1;
+
+    SELECT
+        @ActorMaxRoleRank = CASE
+            WHEN actorType.UserTypeSecurityRank > COALESCE(actorRoles.RoleSecurityRank, 0) THEN actorType.UserTypeSecurityRank
+            ELSE COALESCE(actorRoles.RoleSecurityRank, 0)
+        END,
+        @ActorIsSuperAdmin = CASE
+            WHEN actorType.UserTypeSecurityRank >= 1000 OR COALESCE(actorRoles.IsSuperAdminRole, 0) = 1 THEN 1
+            ELSE 0
+        END
+    FROM dbo.Users actor
+    CROSS APPLY (
+        SELECT CASE COALESCE(actor.UserType, 'Customer')
+            WHEN 'SuperAdmin' THEN 1000
+            WHEN 'Owner' THEN 900
+            WHEN 'HotelAdmin' THEN 800
+            WHEN 'ApiClient' THEN 800
+            WHEN 'Manager' THEN 700
+            WHEN 'Staff' THEN 300
+            WHEN 'Customer' THEN 0
+            ELSE 0
+        END AS UserTypeSecurityRank
+    ) actorType
+    OUTER APPLY (
+        SELECT
+            MAX(COALESCE(r.SecurityRank, 0)) AS RoleSecurityRank,
+            MAX(CASE WHEN r.RoleCode = 'SUPER_ADMIN' OR COALESCE(r.SecurityRank, 0) >= 1000 THEN 1 ELSE 0 END) AS IsSuperAdminRole
+        FROM dbo.UserRoles ur
+        JOIN dbo.Roles r ON r.RoleId = ur.RoleId
+        WHERE ur.UserId = actor.UserId
+          AND COALESCE(ur.Status, 'Active') = 'Active'
+          AND COALESCE(r.Status, 'Active') = 'Active'
+          AND COALESCE(r.IsDeleted, 0) = 0
+    ) actorRoles
+    WHERE actor.UserId = @ActorUserId
+      AND COALESCE(actor.IsDeleted, 0) = 0;
+
+    SET @ActorMaxRoleRank = COALESCE(@ActorMaxRoleRank, -1);
+    SET @ActorIsSuperAdmin = COALESCE(@ActorIsSuperAdmin, 0);
+
+    IF @TargetUserId IS NOT NULL AND @ActorIsSuperAdmin = 0
+    BEGIN
+        SELECT @TargetUserTypeRank = CASE COALESCE(UserType, 'Customer')
+            WHEN 'SuperAdmin' THEN 1000
+            WHEN 'Owner' THEN 900
+            WHEN 'HotelAdmin' THEN 800
+            WHEN 'ApiClient' THEN 800
+            WHEN 'Manager' THEN 700
+            WHEN 'Staff' THEN 300
+            WHEN 'Customer' THEN 0
+            ELSE 0
+        END
+        FROM dbo.Users
+        WHERE UserId = @TargetUserId;
+
+        SELECT @TargetRoleRank = COALESCE(MAX(COALESCE(r.SecurityRank, 0)), 0)
+        FROM dbo.UserRoles ur
+        JOIN dbo.Roles r ON r.RoleId = ur.RoleId
+        WHERE ur.UserId = @TargetUserId
+          AND COALESCE(ur.Status, 'Active') = 'Active'
+          AND COALESCE(r.Status, 'Active') = 'Active'
+          AND COALESCE(r.IsDeleted, 0) = 0;
+
+        SET @TargetMaxRank = CASE WHEN @TargetUserTypeRank > @TargetRoleRank THEN @TargetUserTypeRank ELSE @TargetRoleRank END;
+
+        IF @TargetMaxRank >= @ActorMaxRoleRank
+            THROW 51002, 'Cannot revoke sessions for users at this role level.', 1;
+    END
+
     UPDATE dbo.UserSessions
     SET Status = 'Revoked', RevokedOnUtc = COALESCE(RevokedOnUtc, SYSUTCDATETIME()), RevokeReason = @Reason
     WHERE SessionId = @SessionId;

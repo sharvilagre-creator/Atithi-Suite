@@ -942,6 +942,7 @@ public sealed class NotificationDispatchWorkerTests
 
         public Task<HousekeepingDashboardResult> GetDashboardAsync(HousekeepingDashboardCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<HousekeepingStaffWorkloadResult> GetStaffWorkloadAsync(HousekeepingStaffWorkloadCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<HousekeepingTaskAccessRecord?> GetTaskAccessAsync(Guid taskId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<HousekeepingTaskResult?> CreateTaskAsync(CreateHousekeepingTaskCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<HousekeepingTaskResult?> AssignTaskAsync(AssignHousekeepingTaskCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<HousekeepingTaskResult?> StartTaskAsync(HousekeepingTaskActionCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
@@ -971,6 +972,7 @@ public sealed class NotificationDispatchWorkerTests
             });
         }
 
+        public Task<MaintenanceRequestAccessRecord?> GetRequestAccessAsync(Guid requestId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<MaintenanceRequestResult?> CreateRequestAsync(CreateMaintenanceRequestCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<MaintenanceRequestResult?> AssignRequestAsync(AssignMaintenanceRequestCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<MaintenanceRequestResult?> StartRequestAsync(MaintenanceRequestActionCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();

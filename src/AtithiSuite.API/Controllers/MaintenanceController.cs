@@ -11,7 +11,7 @@ namespace AtithiSuite.API.Controllers;
 
 [ApiController]
 [Route("api/v1")]
-[Authorize(Roles = "Admin,Manager,Staff,Housekeeping Staff,Housekeeping Supervisor,Maintenance Staff,Maintenance Supervisor")]
+[Authorize]
 public sealed class MaintenanceController : ControllerBase
 {
     private readonly IMaintenanceService _service;
@@ -19,7 +19,7 @@ public sealed class MaintenanceController : ControllerBase
     public MaintenanceController(IMaintenanceService service) => _service = service;
 
     [HttpGet("hotels/{hotelId:guid}/maintenance/requests")]
-    [RequirePermission(ProductionPermissions.MaintenanceRequestUpdate)]
+    [RequirePermission(MaintenancePermissions.RequestView)]
     [RequireHotelAccess]
     [Authorize(Policy = MaintenancePermissions.RequestView)]
     [ProducesResponseType(typeof(MaintenanceRequestListResponse), StatusCodes.Status200OK)]
@@ -28,7 +28,8 @@ public sealed class MaintenanceController : ControllerBase
         await Execute(() => _service.GetRequestsAsync(hotelId, query, CurrentUserId(), cancellationToken));
 
     [HttpPost("maintenance/requests")]
-    [RequirePermission(ProductionPermissions.MaintenanceRequestUpdate)]
+    [RequirePermission(MaintenancePermissions.RequestCreate)]
+    [RequireHotelAccess]
     [Authorize(Policy = MaintenancePermissions.RequestCreate)]
     [ProducesResponseType(typeof(HousekeepingApiResponse<MaintenanceRequestDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
@@ -37,31 +38,31 @@ public sealed class MaintenanceController : ControllerBase
         await Execute(() => _service.CreateRequestAsync(request, CurrentUserId(), cancellationToken));
 
     [HttpPost("maintenance/requests/{requestId:guid}/assign")]
-    [RequirePermission(ProductionPermissions.MaintenanceRequestUpdate)]
+    [RequirePermission(MaintenancePermissions.RequestAssign)]
     [Authorize(Policy = MaintenancePermissions.RequestAssign)]
     public async Task<IActionResult> AssignRequest(Guid requestId, [FromBody] AssignMaintenanceRequest request, CancellationToken cancellationToken) =>
         await Execute(() => _service.AssignRequestAsync(requestId, request, CurrentUserId(), cancellationToken));
 
     [HttpPost("maintenance/requests/{requestId:guid}/start")]
-    [RequirePermission(ProductionPermissions.MaintenanceRequestUpdate)]
+    [RequirePermission(MaintenancePermissions.RequestStart)]
     [Authorize(Policy = MaintenancePermissions.RequestStart)]
     public async Task<IActionResult> StartRequest(Guid requestId, [FromBody] MaintenanceActionRequest request, CancellationToken cancellationToken) =>
         await Execute(() => _service.StartRequestAsync(requestId, request, CurrentUserId(), cancellationToken));
 
     [HttpPost("maintenance/requests/{requestId:guid}/complete")]
-    [RequirePermission(ProductionPermissions.MaintenanceRequestUpdate)]
+    [RequirePermission(MaintenancePermissions.RequestComplete)]
     [Authorize(Policy = MaintenancePermissions.RequestComplete)]
     public async Task<IActionResult> CompleteRequest(Guid requestId, [FromBody] MaintenanceActionRequest request, CancellationToken cancellationToken) =>
         await Execute(() => _service.CompleteRequestAsync(requestId, request, CurrentUserId(), cancellationToken));
 
     [HttpPost("maintenance/requests/{requestId:guid}/reopen")]
-    [RequirePermission(ProductionPermissions.MaintenanceRequestUpdate)]
+    [RequirePermission(MaintenancePermissions.RequestReopen)]
     [Authorize(Policy = MaintenancePermissions.RequestReopen)]
     public async Task<IActionResult> ReopenRequest(Guid requestId, [FromBody] MaintenanceActionRequest request, CancellationToken cancellationToken) =>
         await Execute(() => _service.ReopenRequestAsync(requestId, request, CurrentUserId(), cancellationToken));
 
     [HttpPost("maintenance/requests/{requestId:guid}/cancel")]
-    [RequirePermission(ProductionPermissions.MaintenanceRequestUpdate)]
+    [RequirePermission(MaintenancePermissions.RequestCancel)]
     [Authorize(Policy = MaintenancePermissions.RequestCancel)]
     public async Task<IActionResult> CancelRequest(Guid requestId, [FromBody] MaintenanceActionRequest request, CancellationToken cancellationToken) =>
         await Execute(() => _service.CancelRequestAsync(requestId, request, CurrentUserId(), cancellationToken));
@@ -79,6 +80,10 @@ public sealed class MaintenanceController : ControllerBase
         catch (HousekeepingNotFoundException ex)
         {
             return NotFound(new NewReservationErrorResponse { Message = ex.Message });
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
         }
         catch (HousekeepingRepositoryException ex) when (ex.IsConflict)
         {

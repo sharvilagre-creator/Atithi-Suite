@@ -20,6 +20,7 @@ public sealed class PermissionAuthorizationTests
         Assert.Contains("PolicyPrefix = \"Permission:\"", source);
         Assert.Contains("hotel.access", source);
         Assert.Contains("permission", source);
+        Assert.Contains("HasPermissionAsync", source);
         Assert.Contains("HasHotelAccessAsync", source);
     }
 

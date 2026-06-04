@@ -12,7 +12,7 @@ namespace AtithiSuite.API.Controllers;
 
 [ApiController]
 [Route("api/v1")]
-[Authorize(Roles = RoomSetupAuthorization.SetupRoles)]
+[Authorize]
 [RequirePermission(ProductionPermissions.AdminManage)]
 public class RoomSetupController : ControllerBase
 {
@@ -438,38 +438,47 @@ public class RoomSetupController : ControllerBase
     }
 
     [HttpGet("room-reports/room-list")]
+    [RequireHotelAccess]
     public async Task<IActionResult> GetRoomListReport([FromQuery] RoomReportQuery query, CancellationToken cancellationToken) =>
         await ExecuteRoomReport(() => _roomSetupService.GetRoomListReportAsync(query, cancellationToken));
 
     [HttpGet("room-reports/status")]
+    [RequireHotelAccess]
     public async Task<IActionResult> GetRoomStatusReport([FromQuery] RoomReportQuery query, CancellationToken cancellationToken) =>
         await ExecuteRoomReport(() => _roomSetupService.GetRoomStatusReportAsync(query, cancellationToken));
 
     [HttpGet("room-reports/floor-wise")]
+    [RequireHotelAccess]
     public async Task<IActionResult> GetFloorWiseRoomReport([FromQuery] RoomReportQuery query, CancellationToken cancellationToken) =>
         await ExecuteRoomReport(() => _roomSetupService.GetFloorWiseRoomReportAsync(query, cancellationToken));
 
     [HttpGet("room-reports/room-type-wise")]
+    [RequireHotelAccess]
     public async Task<IActionResult> GetRoomTypeWiseReport([FromQuery] RoomReportQuery query, CancellationToken cancellationToken) =>
         await ExecuteRoomReport(() => _roomSetupService.GetRoomTypeWiseReportAsync(query, cancellationToken));
 
     [HttpGet("room-reports/housekeeping-status")]
+    [RequireHotelAccess]
     public async Task<IActionResult> GetHousekeepingStatusReport([FromQuery] RoomReportQuery query, CancellationToken cancellationToken) =>
         await ExecuteRoomReport(() => _roomSetupService.GetHousekeepingStatusReportAsync(query, cancellationToken));
 
     [HttpGet("room-reports/out-of-order")]
+    [RequireHotelAccess]
     public async Task<IActionResult> GetOutOfOrderRoomsReport([FromQuery] RoomReportQuery query, CancellationToken cancellationToken) =>
         await ExecuteRoomReport(() => _roomSetupService.GetOutOfOrderRoomsReportAsync(query, cancellationToken));
 
     [HttpGet("room-reports/out-of-service")]
+    [RequireHotelAccess]
     public async Task<IActionResult> GetOutOfServiceRoomsReport([FromQuery] RoomReportQuery query, CancellationToken cancellationToken) =>
         await ExecuteRoomReport(() => _roomSetupService.GetOutOfServiceRoomsReportAsync(query, cancellationToken));
 
     [HttpGet("room-reports/maintenance-history")]
+    [RequireHotelAccess]
     public async Task<IActionResult> GetRoomMaintenanceHistoryReport([FromQuery] RoomReportQuery query, CancellationToken cancellationToken) =>
         await ExecuteRoomReport(() => _roomSetupService.GetRoomMaintenanceHistoryReportAsync(query, cancellationToken));
 
     [HttpGet("room-reports/assignment-history")]
+    [RequireHotelAccess]
     public async Task<IActionResult> GetRoomAssignmentHistoryReport([FromQuery] RoomReportQuery query, CancellationToken cancellationToken) =>
         await ExecuteRoomReport(() => _roomSetupService.GetRoomAssignmentHistoryReportAsync(query, cancellationToken));
 

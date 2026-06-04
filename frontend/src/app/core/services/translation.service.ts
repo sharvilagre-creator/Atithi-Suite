@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, isDevMode, signal } from '@angular/core';
 import { catchError, map, of, tap } from 'rxjs';
 import { LanguageService, SupportedLanguageCode } from './language.service';
 
@@ -12,6 +12,8 @@ export class TranslationService {
   private readonly fallbackLanguage: SupportedLanguageCode = 'en-IN';
   private readonly translations = signal<TranslationMap>({});
   private readonly fallbackTranslations = signal<TranslationMap>({});
+  private readonly missingKeys = new Set<string>();
+  readonly missingTranslationKeys = signal<string[]>([]);
   readonly activeLanguage = computed(() => this.languageService.currentLanguageSignal());
 
   constructor() {
@@ -22,7 +24,7 @@ export class TranslationService {
   }
 
   translate(key: string, params?: Record<string, string | number>): string {
-    const value = this.resolveTranslation(key) ?? humanizeMissingKey(key);
+    const value = this.resolveTranslation(key) ?? this.trackMissingKey(key);
     return this.interpolate(value, params);
   }
 
@@ -36,6 +38,18 @@ export class TranslationService {
 
   private resolveTranslation(key: string): string | undefined {
     return this.translations()[key] ?? this.fallbackTranslations()[key];
+  }
+
+  private trackMissingKey(key: string) {
+    if (!this.missingKeys.has(key)) {
+      this.missingKeys.add(key);
+      this.missingTranslationKeys.set([...this.missingKeys].sort());
+      if (isDevMode()) {
+        console.warn(`Missing translation key: ${key}`);
+      }
+    }
+
+    return humanizeMissingKey(key);
   }
 
   private interpolate(value: string, params?: Record<string, string | number>) {

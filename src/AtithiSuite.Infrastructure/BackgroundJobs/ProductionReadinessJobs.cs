@@ -1188,6 +1188,13 @@ public static class ProductionReadinessJobRegistration
         services.AddScoped<IProductionReadinessBackgroundJob, OtaAriReconciliationJob>();
         services.AddScoped<IProductionReadinessBackgroundJob, AgodaBookingPollJob>();
         services.AddScoped<IProductionReadinessBackgroundJob, AgodaTokenRefreshJob>();
+        services.AddScoped<IProductionReadinessBackgroundJob, ExpediaReservationPullJob>();
+        services.AddScoped<IProductionReadinessBackgroundJob, GoMmtBookingPullJob>();
+        services.AddScoped<IProductionReadinessBackgroundJob, GoMmtPaymentStatusSyncJob>();
+        services.AddScoped<IProductionReadinessBackgroundJob, GoMmtSettlementSyncJob>();
+        services.AddScoped<IProductionReadinessBackgroundJob, GoMmtInvoiceUploadRetryJob>();
+        services.AddScoped<IProductionReadinessBackgroundJob, GoMmtReconciliationJob>();
+        services.AddScoped<IProductionReadinessBackgroundJob>(sp => sp.GetRequiredService<AccountingPostingWorker>());
         return services;
     }
 }

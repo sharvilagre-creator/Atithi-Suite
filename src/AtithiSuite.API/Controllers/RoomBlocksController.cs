@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.Booking;
 using AtithiSuite.Application.DTOs.Housekeeping;
 using AtithiSuite.Application.Services;
@@ -10,7 +11,7 @@ namespace AtithiSuite.API.Controllers;
 
 [ApiController]
 [Route("api/v1")]
-[Authorize(Roles = "Admin,Manager,Staff,Housekeeping Staff,Housekeeping Supervisor,Maintenance Staff,Maintenance Supervisor")]
+[Authorize]
 public sealed class RoomBlocksController : ControllerBase
 {
     private readonly IRoomBlockService _service;
@@ -18,6 +19,7 @@ public sealed class RoomBlocksController : ControllerBase
     public RoomBlocksController(IRoomBlockService service) => _service = service;
 
     [HttpGet("hotels/{hotelId:guid}/room-blocks")]
+    [RequireHotelAccess]
     [Authorize(Policy = RoomBlockPermissions.View)]
     [ProducesResponseType(typeof(RoomBlockListResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
@@ -25,6 +27,7 @@ public sealed class RoomBlocksController : ControllerBase
         await Execute(() => _service.GetBlocksAsync(hotelId, query, CurrentUserId(), cancellationToken));
 
     [HttpPost("rooms/{roomId:guid}/blocks")]
+    [RequireHotelAccess]
     [Authorize(Policy = RoomBlockPermissions.Create)]
     [ProducesResponseType(typeof(HousekeepingApiResponse<RoomMaintenanceBlockDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
@@ -59,6 +62,10 @@ public sealed class RoomBlocksController : ControllerBase
         catch (HousekeepingRepositoryException ex) when (ex.IsConflict)
         {
             return Conflict(new NewReservationErrorResponse { Message = ex.Message });
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
         }
     }
 

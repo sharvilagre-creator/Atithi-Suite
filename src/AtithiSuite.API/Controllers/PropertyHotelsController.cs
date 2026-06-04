@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.Localization;
 using AtithiSuite.Application.DTOs.Hotel;
 using AtithiSuite.Application.Services;
@@ -10,7 +11,8 @@ namespace AtithiSuite.API.Controllers;
 
 [ApiController]
 [Route("api/v1/property")]
-[Authorize(Roles = "Admin,Owner,Manager")]
+[Authorize]
+[RequirePermission(ProductionPermissions.AdminManage)]
 public sealed class PropertyHotelsController : ControllerBase
 {
     private readonly IHotelPropertyManagementService _hotels;

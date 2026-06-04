@@ -11,6 +11,7 @@ public sealed class BookingPlannerMoveWorkflowTests
     private static readonly Guid AssignmentId = Guid.Parse("22222222-2222-2222-2222-222222222222");
     private static readonly Guid Room101 = Guid.Parse("33333333-3333-3333-3333-333333333333");
     private static readonly Guid Room205 = Guid.Parse("44444444-4444-4444-4444-444444444444");
+    private static readonly Guid HotelId = Guid.Parse("66666666-6666-6666-6666-666666666666");
     private static readonly Guid ActorId = Guid.Parse("55555555-5555-5555-5555-555555555555");
     private static readonly byte[] RowVersion = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -38,6 +39,7 @@ public sealed class BookingPlannerMoveWorkflowTests
         Assert.Contains("Room is already assigned", response.Errors.Single());
         Assert.Equal(new DateOnly(2026, 5, 12), repository.LastMovePreviewCommand?.NewCheckInDate);
         Assert.Equal(new DateOnly(2026, 5, 15), repository.LastMovePreviewCommand?.NewCheckoutDate);
+        Assert.Equal(HotelId, repository.LastMovePreviewCommand?.HotelId);
         Assert.Equal(RowVersion, repository.LastMovePreviewCommand?.BookingRowVersion);
     }
 
@@ -73,6 +75,7 @@ public sealed class BookingPlannerMoveWorkflowTests
 
         var response = await service.MoveAsync(new BookingPlannerMoveRequest
         {
+            HotelId = HotelId,
             BookingId = BookingId,
             RoomAssignmentId = AssignmentId,
             ToRoomId = Room205,
@@ -84,6 +87,7 @@ public sealed class BookingPlannerMoveWorkflowTests
         }, ActorId);
 
         Assert.True(response.Success);
+        Assert.Equal(HotelId, repository.LastMoveCommand?.HotelId);
         Assert.Equal("Guest requested higher floor", repository.LastMoveCommand?.Reason);
         Assert.Equal("preview-token", repository.LastMoveCommand?.PreviewToken);
         Assert.Equal(Convert.ToBase64String(RowVersion), response.Data.BookingRowVersion);
@@ -104,6 +108,7 @@ public sealed class BookingPlannerMoveWorkflowTests
 
     private static BookingPlannerMovePreviewRequest ValidMovePreview() => new()
     {
+        HotelId = HotelId,
         BookingId = BookingId,
         RoomAssignmentId = AssignmentId,
         FromRoomId = Room101,

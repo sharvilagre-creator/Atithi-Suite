@@ -1106,10 +1106,6 @@ export class RoomCleaningTasksPageComponent implements OnInit {
     });
   }
 
-  private selectedRoomNumber() {
-    return this.rooms.find(room => room.roomId === this.roomId)?.roomNumber ?? '';
-  }
-
   load() {
     if (!this.hotelId) return;
     this.loading = true;
@@ -1121,7 +1117,8 @@ export class RoomCleaningTasksPageComponent implements OnInit {
       priority: this.priority,
       assignedTo: this.myTasksOnly ? this.auth.currentUser()?.userId : undefined,
       overdueOnly: this.overdueOnly,
-      search: this.selectedRoomNumber() || this.search,
+      roomId: this.roomId || undefined,
+      search: this.search,
     }).subscribe({
       next: response => {
         this.rows = response.items ?? [];

@@ -152,8 +152,15 @@ public sealed class IdentityAccessSqlScriptTests
         Assert.Contains("@ActorUserId UNIQUEIDENTIFIER = NULL", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("@ActorMaxRoleRank", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("@ActorIsSuperAdmin", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("actorType.UserTypeSecurityRank > COALESCE(actorRoles.RoleSecurityRank, 0)", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("actorType.UserTypeSecurityRank >= 1000", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("COALESCE(r.SecurityRank, 0) < @ActorMaxRoleRank", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("COALESCE(targetRole.SecurityRank, 0)", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("UserTypeSecurityRank", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("WHEN 'HotelAdmin' THEN 800", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("sp_IdentityAccess_UserSessions_List", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("sp_IdentityAccess_UserSession_Revoke", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Cannot revoke sessions for users at this role level.", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("RoleCode = 'SUPER_ADMIN'", sql, StringComparison.OrdinalIgnoreCase);
     }
 

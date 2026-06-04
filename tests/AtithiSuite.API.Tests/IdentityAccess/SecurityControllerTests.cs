@@ -61,5 +61,6 @@ public sealed class SecurityControllerTests
         Assert.Contains("GetRolePermissionsAsync(roleId, CurrentUserId()", source);
         Assert.Contains("GetRoleMenusAsync(roleId, CurrentUserId()", source);
         Assert.Contains("GetHotelAccessAsync(userId, CurrentUserId()", source);
+        Assert.Contains("ListSessionsAsync(query, CurrentUserId()", source);
     }
 }

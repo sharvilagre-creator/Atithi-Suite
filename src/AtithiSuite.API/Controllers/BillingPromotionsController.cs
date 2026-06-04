@@ -1,3 +1,4 @@
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.Localization;
 using AtithiSuite.Application.DTOs.BillingPromotions;
 using AtithiSuite.Application.Services;
@@ -9,7 +10,8 @@ namespace AtithiSuite.API.Controllers;
 
 [ApiController]
 [Route("api/v1/billing-promotions")]
-[Authorize(Roles = RoomSetupAuthorization.SetupRoles)]
+[Authorize]
+[RequirePermission(ProductionPermissions.AdminManage)]
 public sealed class BillingPromotionsController : ControllerBase
 {
     private readonly IBillingPromotionsService _service;

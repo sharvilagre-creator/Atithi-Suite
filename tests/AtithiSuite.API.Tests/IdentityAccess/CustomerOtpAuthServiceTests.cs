@@ -270,6 +270,7 @@ public sealed class CustomerOtpAuthServiceTests
         public Task<IdentityUserRecord?> GetUserByIdAsync(Guid userId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<IdentityRoleRecord>> GetUserRolesAsync(Guid userId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<IdentityPermissionRecord>> GetUserPermissionsAsync(Guid userId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> HasPermissionAsync(Guid userId, string permissionCode, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task RecordFailedLoginAsync(Guid userId, int threshold, int lockoutMinutes, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task RecordSuccessfulLoginAsync(Guid userId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IdentityRefreshTokenRecord?> GetRefreshTokenAsync(string tokenHash, CancellationToken cancellationToken = default) => throw new NotSupportedException();
@@ -299,7 +300,8 @@ public sealed class CustomerOtpAuthServiceTests
         public Task UpdatePasswordAsync(PasswordUpdateCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IdentityPagedResult<CustomerAccountRecord>> ListCustomerAccountsAsync(SecurityListCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IdentityPagedResult<LoginActivityRecord>> ListLoginActivityAsync(LoginActivityListCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<IdentityPagedResult<UserSessionRecord>> ListUserSessionsAsync(SecurityListCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<UserSessionRecord?> GetUserSessionAsync(Guid sessionId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IdentityPagedResult<UserSessionRecord>> ListUserSessionsAsync(UserSessionListCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task RevokeSessionAsync(Guid sessionId, string? reason, Guid? actorUserId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IdentityPagedResult<AuditLogRecord>> ListAuditLogsAsync(AuditLogListCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }

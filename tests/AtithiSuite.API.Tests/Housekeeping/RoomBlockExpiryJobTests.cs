@@ -56,6 +56,7 @@ public sealed class RoomBlockExpiryJobTests
         }
 
         public Task<RoomBlockListResult> GetBlocksAsync(RoomBlockListCommand command, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<RoomBlockAccessRecord?> GetBlockAccessAsync(Guid blockId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<RoomMaintenanceBlockResult?> CreateBlockAsync(CreateRoomBlockCommand command, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<RoomMaintenanceBlockResult?> ReleaseBlockAsync(RoomBlockActionCommand command, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<RoomMaintenanceBlockResult?> CancelBlockAsync(RoomBlockActionCommand command, CancellationToken cancellationToken = default) => throw new NotImplementedException();

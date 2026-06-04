@@ -28,7 +28,7 @@ public interface IIdentityAccessService
     Task SetHotelAccessAsync(Guid userId, HotelAccessSaveRequest request, Guid? actorUserId, CancellationToken cancellationToken = default);
     Task<PagedResponse<CustomerAccountDto>> ListCustomerAccountsAsync(SecurityListCommand query, CancellationToken cancellationToken = default);
     Task<PagedResponse<LoginActivityDto>> ListLoginActivityAsync(LoginActivityListCommand query, CancellationToken cancellationToken = default);
-    Task<PagedResponse<UserSessionDto>> ListSessionsAsync(SecurityListCommand query, CancellationToken cancellationToken = default);
+    Task<PagedResponse<UserSessionDto>> ListSessionsAsync(SecurityListCommand query, Guid? actorUserId, CancellationToken cancellationToken = default);
     Task RevokeSessionAsync(Guid sessionId, RevokeSessionRequest request, Guid? actorUserId, CancellationToken cancellationToken = default);
     Task<PagedResponse<AuditLogDto>> ListAuditLogsAsync(AuditLogListCommand query, CancellationToken cancellationToken = default);
 }
@@ -110,6 +110,8 @@ public sealed class IdentityAccessService : IIdentityAccessService
             await EnsureCanManageUserAsync(actor, userId.Value, cancellationToken);
         }
 
+        var requestedUserType = Normalize(request.UserType) ?? "Staff";
+        EnsureCanManageUserType(actor, requestedUserType);
         await EnsureCanAssignRolesAsync(actor, request.RoleIds, cancellationToken);
 
         var fullName = Normalize(request.FullName);
@@ -134,7 +136,7 @@ public sealed class IdentityAccessService : IIdentityAccessService
             savedUserId = await _repository.SaveUserAsync(new SecurityUserSaveCommand
             {
                 UserId = userId,
-                UserType = request.UserType,
+                UserType = requestedUserType,
                 UserName = userName,
                 Email = email,
                 MobileNumber = Normalize(request.MobileNumber),
@@ -166,7 +168,7 @@ public sealed class IdentityAccessService : IIdentityAccessService
         await AuditLogWriter.WriteAsync(_auditLogService, "Users", userId.HasValue ? AuditLogWriter.Update : AuditLogWriter.Create, actorUserId, entityId: savedUserId, newValue: new
         {
             savedUserId,
-            request.UserType,
+            UserType = requestedUserType,
             UserName = userName,
             Email = email,
             FullName = fullName,
@@ -369,9 +371,17 @@ public sealed class IdentityAccessService : IIdentityAccessService
         });
     }
 
-    public async Task<PagedResponse<UserSessionDto>> ListSessionsAsync(SecurityListCommand query, CancellationToken cancellationToken = default)
+    public async Task<PagedResponse<UserSessionDto>> ListSessionsAsync(SecurityListCommand query, Guid? actorUserId, CancellationToken cancellationToken = default)
     {
-        var result = await _repository.ListUserSessionsAsync(query, cancellationToken);
+        var actor = await GetActorAccessAsync(actorUserId, cancellationToken);
+        var result = await _repository.ListUserSessionsAsync(new UserSessionListCommand
+        {
+            Search = Normalize(query.Search),
+            Status = Normalize(query.Status),
+            PageNumber = query.PageNumber,
+            PageSize = query.PageSize,
+            ActorUserId = actor.UserId
+        }, cancellationToken);
         return Page(result, query.PageNumber, query.PageSize, x => new UserSessionDto
         {
             SessionId = x.SessionId,
@@ -391,8 +401,15 @@ public sealed class IdentityAccessService : IIdentityAccessService
         });
     }
 
-    public Task RevokeSessionAsync(Guid sessionId, RevokeSessionRequest request, Guid? actorUserId, CancellationToken cancellationToken = default) =>
-        _repository.RevokeSessionAsync(sessionId, request.Reason, actorUserId, cancellationToken);
+    public async Task RevokeSessionAsync(Guid sessionId, RevokeSessionRequest request, Guid? actorUserId, CancellationToken cancellationToken = default)
+    {
+        var actor = await GetActorAccessAsync(actorUserId, cancellationToken);
+        var session = await _repository.GetUserSessionAsync(sessionId, cancellationToken)
+            ?? throw new KeyNotFoundException("Session was not found.");
+
+        EnsureCanManageSession(actor, session);
+        await _repository.RevokeSessionAsync(sessionId, request.Reason, actorUserId, cancellationToken);
+    }
 
     public async Task<PagedResponse<AuditLogDto>> ListAuditLogsAsync(AuditLogListCommand query, CancellationToken cancellationToken = default)
     {
@@ -444,10 +461,37 @@ public sealed class IdentityAccessService : IIdentityAccessService
 
     private static void EnsureCanManageUser(ActorRoleAccess actor, SecurityUserDetailRecord target)
     {
-        var targetRank = HighestRoleRank(target.Roles);
+        var targetRank = HighestUserRank(target.User, target.Roles);
         if (!actor.IsSuperAdmin && targetRank >= actor.MaxRoleRank)
         {
             throw new IdentityAccessForbiddenException("You cannot view or manage users at this role level.");
+        }
+    }
+
+    private static void EnsureCanManageSession(ActorRoleAccess actor, UserSessionRecord session)
+    {
+        if (session.UserId is null)
+        {
+            return;
+        }
+
+        if (!actor.IsSuperAdmin && session.HighestRoleRank >= actor.MaxRoleRank)
+        {
+            throw new IdentityAccessForbiddenException("You cannot view or revoke sessions for users at this role level.");
+        }
+    }
+
+    private static void EnsureCanManageUserType(ActorRoleAccess actor, string userType)
+    {
+        if (actor.IsSuperAdmin)
+        {
+            return;
+        }
+
+        var userTypeRank = UserTypeSecurityRank(userType);
+        if (userTypeRank >= actor.MaxRoleRank)
+        {
+            throw new IdentityAccessForbiddenException($"User type '{userType}' is not within your role hierarchy.");
         }
     }
 
@@ -530,11 +574,34 @@ public sealed class IdentityAccessService : IIdentityAccessService
     private static int HighestRoleRank(IEnumerable<IdentityRoleRecord> roles) =>
         roles.Select(role => role.SecurityRank).DefaultIfEmpty(0).Max();
 
+    private static int HighestUserRank(IdentityUserRecord user, IEnumerable<IdentityRoleRecord> roles) =>
+        Math.Max(UserTypeSecurityRank(user.UserType), HighestRoleRank(roles));
+
+    private static int UserTypeSecurityRank(string? userType)
+    {
+        return NormalizeHierarchyToken(userType) switch
+        {
+            "SUPERADMIN" => 1000,
+            "OWNER" => 900,
+            "HOTELADMIN" => 800,
+            "APICLIENT" => 800,
+            "MANAGER" => 700,
+            "STAFF" => 300,
+            "CUSTOMER" => 0,
+            _ => 0
+        };
+    }
+
     private static bool IsSuperAdminRole(IdentityRoleRecord role) =>
         role.SecurityRank >= 1000 || NormalizeRoleCode(role.RoleCode) == "SUPER_ADMIN";
 
     private static string NormalizeRoleCode(string? roleCode) =>
         string.IsNullOrWhiteSpace(roleCode) ? string.Empty : roleCode.Trim().ToUpperInvariant();
+
+    private static string NormalizeHierarchyToken(string? value) =>
+        string.IsNullOrWhiteSpace(value)
+            ? string.Empty
+            : value.Trim().Replace("_", string.Empty, StringComparison.Ordinal).Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
 
     private static PagedResponse<TDto> Page<TRecord, TDto>(IdentityPagedResult<TRecord> result, int pageNumber, int pageSize, Func<TRecord, TDto> map) => new()
     {

@@ -88,6 +88,33 @@ public static class NotificationRenderingData
             ["ReviewLink"] = reviewLink
         };
     }
+
+    public static Dictionary<string, string?> ForOtaBookingImport(
+        string externalReservationId,
+        string? brandCode,
+        string importStatus,
+        string? guestName,
+        DateOnly? checkInDate,
+        DateOnly? checkoutDate,
+        string? paymentStatus,
+        string? invoiceStatus,
+        string importLink,
+        string? bookingLink)
+    {
+        return new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["ExternalReservationId"] = externalReservationId,
+            ["BrandCode"] = brandCode,
+            ["ImportStatus"] = importStatus,
+            ["GuestName"] = guestName,
+            ["CheckInDate"] = checkInDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            ["CheckoutDate"] = checkoutDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            ["PaymentStatus"] = paymentStatus,
+            ["InvoiceStatus"] = invoiceStatus,
+            ["ImportLink"] = importLink,
+            ["BookingLink"] = bookingLink
+        };
+    }
 }
 
 public sealed class NotificationRenderingException : Exception

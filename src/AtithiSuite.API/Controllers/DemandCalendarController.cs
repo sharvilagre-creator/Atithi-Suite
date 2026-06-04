@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace AtithiSuite.API.Controllers;
 
 [ApiController]
-[Authorize(Roles = "Admin,Manager,Staff")]
+[Authorize]
 public sealed class DemandCalendarController : ControllerBase
 {
     private readonly IDemandCalendarService _service;
@@ -176,15 +176,16 @@ public sealed class DemandCalendarController : ControllerBase
     public async Task<IActionResult> UpdateHotelHolidayCalendarMapping(Guid hotelId, Guid mappingId, [FromBody] UpsertHotelHolidayCalendarMappingRequest request, CancellationToken cancellationToken) =>
         await DemandCalendarNoContent(() => _service.UpdateHotelHolidayCalendarMappingAsync(hotelId, mappingId, request, CurrentUserId(), cancellationToken));
 
-    [HttpDelete("/api/v1/holiday-calendar-mappings/{mappingId:guid}")]
+    [HttpDelete("/api/v1/hotels/{hotelId:guid}/holiday-calendar-mappings/{mappingId:guid}")]
     [RequirePermission(ProductionPermissions.HolidayCalendarDelete)]
+    [RequireHotelAccess]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(DemandCalendarErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> DeleteHotelHolidayCalendarMapping(Guid mappingId, CancellationToken cancellationToken) =>
-        await DemandCalendarNoContent(() => _service.DeleteHotelHolidayCalendarMappingAsync(mappingId, cancellationToken));
+    public async Task<IActionResult> DeleteHotelHolidayCalendarMapping(Guid hotelId, Guid mappingId, CancellationToken cancellationToken) =>
+        await DemandCalendarNoContent(() => _service.DeleteHotelHolidayCalendarMappingAsync(hotelId, mappingId, cancellationToken));
 
     [HttpPost("/api/v1/holiday-calendars/{holidayCalendarId:guid}/imports")]
     [RequirePermission(ProductionPermissions.HolidayCalendarImport)]
@@ -237,38 +238,41 @@ public sealed class DemandCalendarController : ControllerBase
     public async Task<IActionResult> UpdateSeason(Guid hotelId, Guid seasonId, [FromBody] UpsertSeasonRequest request, CancellationToken cancellationToken) =>
         await DemandCalendarNoContent(() => _service.UpdateSeasonAsync(hotelId, seasonId, request, CurrentUserId(), cancellationToken));
 
-    [HttpDelete("/api/v1/seasons/{seasonId:guid}")]
+    [HttpDelete("/api/v1/hotels/{hotelId:guid}/seasons/{seasonId:guid}")]
     [RequirePermission(ProductionPermissions.SeasonEdit)]
+    [RequireHotelAccess]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(DemandCalendarErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> DeleteSeason(Guid seasonId, CancellationToken cancellationToken) =>
-        await DemandCalendarNoContent(() => _service.DeleteSeasonAsync(seasonId, cancellationToken));
+    public async Task<IActionResult> DeleteSeason(Guid hotelId, Guid seasonId, CancellationToken cancellationToken) =>
+        await DemandCalendarNoContent(() => _service.DeleteSeasonAsync(hotelId, seasonId, cancellationToken));
 
-    [HttpGet("/api/v1/seasons/{seasonId:guid}/date-ranges")]
+    [HttpGet("/api/v1/hotels/{hotelId:guid}/seasons/{seasonId:guid}/date-ranges")]
     [RequirePermission(ProductionPermissions.SeasonView)]
+    [RequireHotelAccess]
     [EnableRateLimiting("SearchPolicy")]
     [ProducesResponseType(typeof(IReadOnlyList<SeasonDateRangeDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(DemandCalendarErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> ListSeasonDateRanges(Guid seasonId, CancellationToken cancellationToken) =>
-        await DemandCalendarAction(() => _service.ListSeasonDateRangesAsync(seasonId, cancellationToken));
+    public async Task<IActionResult> ListSeasonDateRanges(Guid hotelId, Guid seasonId, CancellationToken cancellationToken) =>
+        await DemandCalendarAction(() => _service.ListSeasonDateRangesAsync(hotelId, seasonId, cancellationToken));
 
-    [HttpPost("/api/v1/seasons/{seasonId:guid}/date-ranges")]
+    [HttpPost("/api/v1/hotels/{hotelId:guid}/seasons/{seasonId:guid}/date-ranges")]
     [RequirePermission(ProductionPermissions.SeasonEdit)]
+    [RequireHotelAccess]
     [ProducesResponseType(typeof(SeasonDateRangeDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(DemandCalendarErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> CreateSeasonDateRange(Guid seasonId, [FromBody] UpsertSeasonDateRangeRequest request, CancellationToken cancellationToken)
+    public async Task<IActionResult> CreateSeasonDateRange(Guid hotelId, Guid seasonId, [FromBody] UpsertSeasonDateRangeRequest request, CancellationToken cancellationToken)
     {
         try
         {
-            var created = await _service.CreateSeasonDateRangeAsync(seasonId, request, CurrentUserId(), cancellationToken);
-            return Created($"/api/v1/season-date-ranges/{created.SeasonDateRangeId}", created);
+            var created = await _service.CreateSeasonDateRangeAsync(hotelId, seasonId, request, CurrentUserId(), cancellationToken);
+            return Created($"/api/v1/hotels/{hotelId}/season-date-ranges/{created.SeasonDateRangeId}", created);
         }
         catch (DemandCalendarValidationException ex)
         {
@@ -276,48 +280,52 @@ public sealed class DemandCalendarController : ControllerBase
         }
     }
 
-    [HttpPut("/api/v1/season-date-ranges/{seasonDateRangeId:guid}")]
+    [HttpPut("/api/v1/hotels/{hotelId:guid}/season-date-ranges/{seasonDateRangeId:guid}")]
     [RequirePermission(ProductionPermissions.SeasonEdit)]
+    [RequireHotelAccess]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(DemandCalendarErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> UpdateSeasonDateRange(Guid seasonDateRangeId, [FromBody] UpsertSeasonDateRangeRequest request, CancellationToken cancellationToken) =>
-        await DemandCalendarNoContent(() => _service.UpdateSeasonDateRangeAsync(seasonDateRangeId, request, CurrentUserId(), cancellationToken));
+    public async Task<IActionResult> UpdateSeasonDateRange(Guid hotelId, Guid seasonDateRangeId, [FromBody] UpsertSeasonDateRangeRequest request, CancellationToken cancellationToken) =>
+        await DemandCalendarNoContent(() => _service.UpdateSeasonDateRangeAsync(hotelId, seasonDateRangeId, request, CurrentUserId(), cancellationToken));
 
-    [HttpDelete("/api/v1/season-date-ranges/{seasonDateRangeId:guid}")]
+    [HttpDelete("/api/v1/hotels/{hotelId:guid}/season-date-ranges/{seasonDateRangeId:guid}")]
     [RequirePermission(ProductionPermissions.SeasonEdit)]
+    [RequireHotelAccess]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(DemandCalendarErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> DeleteSeasonDateRange(Guid seasonDateRangeId, CancellationToken cancellationToken) =>
-        await DemandCalendarNoContent(() => _service.DeleteSeasonDateRangeAsync(seasonDateRangeId, cancellationToken));
+    public async Task<IActionResult> DeleteSeasonDateRange(Guid hotelId, Guid seasonDateRangeId, CancellationToken cancellationToken) =>
+        await DemandCalendarNoContent(() => _service.DeleteSeasonDateRangeAsync(hotelId, seasonDateRangeId, cancellationToken));
 
-    [HttpGet("/api/v1/seasons/{seasonId:guid}/rate-rules")]
+    [HttpGet("/api/v1/hotels/{hotelId:guid}/seasons/{seasonId:guid}/rate-rules")]
     [RequirePermission(ProductionPermissions.SeasonRateRuleManage)]
+    [RequireHotelAccess]
     [EnableRateLimiting("SearchPolicy")]
     [ProducesResponseType(typeof(IReadOnlyList<SeasonRateRuleDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(DemandCalendarErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> ListSeasonRateRules(Guid seasonId, CancellationToken cancellationToken) =>
-        await DemandCalendarAction(() => _service.ListSeasonRateRulesAsync(seasonId, cancellationToken));
+    public async Task<IActionResult> ListSeasonRateRules(Guid hotelId, Guid seasonId, CancellationToken cancellationToken) =>
+        await DemandCalendarAction(() => _service.ListSeasonRateRulesAsync(hotelId, seasonId, cancellationToken));
 
-    [HttpPost("/api/v1/seasons/{seasonId:guid}/rate-rules")]
+    [HttpPost("/api/v1/hotels/{hotelId:guid}/seasons/{seasonId:guid}/rate-rules")]
     [RequirePermission(ProductionPermissions.SeasonRateRuleManage)]
+    [RequireHotelAccess]
     [ProducesResponseType(typeof(SeasonRateRuleDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(DemandCalendarErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> CreateSeasonRateRule(Guid seasonId, [FromBody] UpsertSeasonRateRuleRequest request, CancellationToken cancellationToken)
+    public async Task<IActionResult> CreateSeasonRateRule(Guid hotelId, Guid seasonId, [FromBody] UpsertSeasonRateRuleRequest request, CancellationToken cancellationToken)
     {
         try
         {
-            var created = await _service.CreateSeasonRateRuleAsync(seasonId, request, CurrentUserId(), cancellationToken);
-            return Created($"/api/v1/season-rate-rules/{created.SeasonRateRuleId}", created);
+            var created = await _service.CreateSeasonRateRuleAsync(hotelId, seasonId, request, CurrentUserId(), cancellationToken);
+            return Created($"/api/v1/hotels/{hotelId}/season-rate-rules/{created.SeasonRateRuleId}", created);
         }
         catch (DemandCalendarValidationException ex)
         {
@@ -325,55 +333,60 @@ public sealed class DemandCalendarController : ControllerBase
         }
     }
 
-    [HttpPut("/api/v1/season-rate-rules/{seasonRateRuleId:guid}")]
+    [HttpPut("/api/v1/hotels/{hotelId:guid}/season-rate-rules/{seasonRateRuleId:guid}")]
     [RequirePermission(ProductionPermissions.SeasonRateRuleManage)]
+    [RequireHotelAccess]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(DemandCalendarErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> UpdateSeasonRateRule(Guid seasonRateRuleId, [FromBody] UpsertSeasonRateRuleRequest request, CancellationToken cancellationToken) =>
-        await DemandCalendarNoContent(() => _service.UpdateSeasonRateRuleAsync(seasonRateRuleId, request, CurrentUserId(), cancellationToken));
+    public async Task<IActionResult> UpdateSeasonRateRule(Guid hotelId, Guid seasonRateRuleId, [FromBody] UpsertSeasonRateRuleRequest request, CancellationToken cancellationToken) =>
+        await DemandCalendarNoContent(() => _service.UpdateSeasonRateRuleAsync(hotelId, seasonRateRuleId, request, CurrentUserId(), cancellationToken));
 
-    [HttpDelete("/api/v1/season-rate-rules/{seasonRateRuleId:guid}")]
+    [HttpDelete("/api/v1/hotels/{hotelId:guid}/season-rate-rules/{seasonRateRuleId:guid}")]
     [RequirePermission(ProductionPermissions.SeasonRateRuleManage)]
+    [RequireHotelAccess]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(DemandCalendarErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> DeleteSeasonRateRule(Guid seasonRateRuleId, CancellationToken cancellationToken) =>
-        await DemandCalendarNoContent(() => _service.DeleteSeasonRateRuleAsync(seasonRateRuleId, cancellationToken));
+    public async Task<IActionResult> DeleteSeasonRateRule(Guid hotelId, Guid seasonRateRuleId, CancellationToken cancellationToken) =>
+        await DemandCalendarNoContent(() => _service.DeleteSeasonRateRuleAsync(hotelId, seasonRateRuleId, cancellationToken));
 
-    [HttpPost("/api/v1/season-rate-rules/{seasonRateRuleId:guid}/submit-approval")]
+    [HttpPost("/api/v1/hotels/{hotelId:guid}/season-rate-rules/{seasonRateRuleId:guid}/submit-approval")]
     [RequirePermission(ProductionPermissions.SeasonRateRuleManage)]
+    [RequireHotelAccess]
     [ProducesResponseType(typeof(SeasonRateRuleDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(DemandCalendarErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> SubmitSeasonRateRuleForApproval(Guid seasonRateRuleId, CancellationToken cancellationToken) =>
-        await DemandCalendarNullableAction(() => _service.SubmitSeasonRateRuleForApprovalAsync(seasonRateRuleId, CurrentUserId(), cancellationToken));
+    public async Task<IActionResult> SubmitSeasonRateRuleForApproval(Guid hotelId, Guid seasonRateRuleId, CancellationToken cancellationToken) =>
+        await DemandCalendarNullableAction(() => _service.SubmitSeasonRateRuleForApprovalAsync(hotelId, seasonRateRuleId, CurrentUserId(), cancellationToken));
 
-    [HttpPost("/api/v1/season-rate-rules/{seasonRateRuleId:guid}/approve")]
+    [HttpPost("/api/v1/hotels/{hotelId:guid}/season-rate-rules/{seasonRateRuleId:guid}/approve")]
     [RequirePermission(ProductionPermissions.RateRuleApprove)]
+    [RequireHotelAccess]
     [ProducesResponseType(typeof(SeasonRateRuleDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(DemandCalendarErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> ApproveSeasonRateRule(Guid seasonRateRuleId, CancellationToken cancellationToken) =>
-        await DemandCalendarNullableAction(() => _service.ApproveSeasonRateRuleAsync(seasonRateRuleId, CurrentUserId(), cancellationToken));
+    public async Task<IActionResult> ApproveSeasonRateRule(Guid hotelId, Guid seasonRateRuleId, CancellationToken cancellationToken) =>
+        await DemandCalendarNullableAction(() => _service.ApproveSeasonRateRuleAsync(hotelId, seasonRateRuleId, CurrentUserId(), cancellationToken));
 
-    [HttpPost("/api/v1/season-rate-rules/{seasonRateRuleId:guid}/apply")]
+    [HttpPost("/api/v1/hotels/{hotelId:guid}/season-rate-rules/{seasonRateRuleId:guid}/apply")]
     [RequirePermission(ProductionPermissions.RateRuleApply)]
+    [RequireHotelAccess]
     [ProducesResponseType(typeof(ApplySeasonRateRuleResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(DemandCalendarErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> ApplySeasonRateRule(Guid seasonRateRuleId, CancellationToken cancellationToken) =>
-        await DemandCalendarNullableAction(() => _service.ApplySeasonRateRuleAsync(seasonRateRuleId, CurrentUserId(), cancellationToken));
+    public async Task<IActionResult> ApplySeasonRateRule(Guid hotelId, Guid seasonRateRuleId, CancellationToken cancellationToken) =>
+        await DemandCalendarNullableAction(() => _service.ApplySeasonRateRuleAsync(hotelId, seasonRateRuleId, CurrentUserId(), cancellationToken));
 
     private Guid CurrentUserId()
     {

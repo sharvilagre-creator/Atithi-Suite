@@ -10,6 +10,20 @@ const loadReportsDashboardPage = () =>
     m => m.ReportsDashboardPageComponent
   );
 
+const DISTRIBUTION_ROUTE_PERMISSIONS = [
+  'ota.connection.view',
+  'ota.mapping.view',
+  'ota.sync.view',
+  'ota.import.view',
+  'ota.error.view',
+  'ota.ari.settings.manage',
+  'ota.ari.monitor.view',
+  'ota.ari.matrix.view',
+  'ota.ari.full-refresh.manage',
+];
+
+const RATE_INVENTORY_ROUTE_PERMISSIONS = ['admin.manage', 'holiday-calendar.view', 'season.view'];
+
 export const routes: Routes = [
   // Public pages — wrapped in PublicLayoutComponent (nav bar + footer)
   {
@@ -256,6 +270,7 @@ export const routes: Routes = [
       },
       {
         path: 'property/rate-inventory',
+        canActivate: [permissionGuard(RATE_INVENTORY_ROUTE_PERMISSIONS)],
         loadChildren: () =>
           import('./features/rate-inventory/rate-inventory.routes').then(
             m => m.RATE_INVENTORY_ROUTES
@@ -279,10 +294,18 @@ export const routes: Routes = [
       },
       {
         path: 'distribution',
-        canActivate: [permissionGuard(['ota.connection.view', 'ota.mapping.view', 'ota.sync.view', 'ota.import.view', 'ota.error.view'])],
+        canActivate: [permissionGuard(DISTRIBUTION_ROUTE_PERMISSIONS)],
         loadChildren: () =>
           import('./features/distribution/distribution.routes').then(
             m => m.DISTRIBUTION_ROUTES
+          ),
+      },
+      {
+        path: 'finance-accounting',
+        canActivate: [permissionGuard(['finance.coa.view', 'finance.posting.view', 'finance.journal.view', 'finance.receivable.view', 'finance.bank-recon.view', 'finance.tax.view'])],
+        loadChildren: () =>
+          import('./features/finance-accounting/finance-accounting.routes').then(
+            m => m.FINANCE_ACCOUNTING_ROUTES
           ),
       },
       {
@@ -491,7 +514,7 @@ export const routes: Routes = [
       },
       {
         path: 'property/rate-inventory',
-        canActivate: [permissionGuard('admin.manage')],
+        canActivate: [permissionGuard(RATE_INVENTORY_ROUTE_PERMISSIONS)],
         loadChildren: () =>
           import('./features/rate-inventory/rate-inventory.routes').then(
             m => m.RATE_INVENTORY_ROUTES
@@ -534,10 +557,18 @@ export const routes: Routes = [
       },
       {
         path: 'distribution',
-        canActivate: [permissionGuard(['ota.connection.view', 'ota.mapping.view', 'ota.sync.view', 'ota.import.view', 'ota.error.view'])],
+        canActivate: [permissionGuard(DISTRIBUTION_ROUTE_PERMISSIONS)],
         loadChildren: () =>
           import('./features/distribution/distribution.routes').then(
             m => m.DISTRIBUTION_ROUTES
+          ),
+      },
+      {
+        path: 'finance-accounting',
+        canActivate: [permissionGuard(['finance.coa.view', 'finance.posting.view', 'finance.journal.view', 'finance.receivable.view', 'finance.bank-recon.view', 'finance.tax.view'])],
+        loadChildren: () =>
+          import('./features/finance-accounting/finance-accounting.routes').then(
+            m => m.FINANCE_ACCOUNTING_ROUTES
           ),
       },
       {

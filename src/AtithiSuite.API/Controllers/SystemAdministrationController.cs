@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace AtithiSuite.API.Controllers;
 
 [ApiController]
-[Authorize(Roles = "Admin,Owner,Manager")]
+[Authorize]
 [RequirePermission(ProductionPermissions.AdminManage)]
 [Route("api/v1/system")]
 public sealed class SystemAdministrationController : ControllerBase

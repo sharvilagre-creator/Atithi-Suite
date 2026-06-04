@@ -10,7 +10,7 @@ namespace AtithiSuite.API.Controllers;
 
 [ApiController]
 [Route("api/v1")]
-[Authorize(Roles = "Admin,Manager,Staff")]
+[Authorize]
 public sealed class CheckInController : ControllerBase
 {
     private readonly ICheckInService _service;

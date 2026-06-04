@@ -11,7 +11,7 @@ namespace AtithiSuite.API.Controllers;
 
 [ApiController]
 [Route("api/v1")]
-[Authorize(Roles = "Admin,Manager,Staff,Housekeeping Staff,Housekeeping Supervisor,Maintenance Staff,Maintenance Supervisor")]
+[Authorize]
 public sealed class RoomStatusController : ControllerBase
 {
     private readonly IRoomStatusService _service;
@@ -24,7 +24,7 @@ public sealed class RoomStatusController : ControllerBase
     }
 
     [HttpGet("hotels/{hotelId:guid}/housekeeping/room-status-board")]
-    [RequirePermission(ProductionPermissions.HousekeepingTaskUpdate)]
+    [RequirePermission(HousekeepingPermissions.TaskView)]
     [RequireHotelAccess]
     [Authorize(Policy = HousekeepingPermissions.DashboardView)]
     [ProducesResponseType(typeof(RoomStatusBoardResponse), StatusCodes.Status200OK)]

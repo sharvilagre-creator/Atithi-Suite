@@ -5,6 +5,7 @@ public interface IHousekeepingRepository
     Task<HousekeepingDashboardResult> GetDashboardAsync(HousekeepingDashboardCommand command, CancellationToken cancellationToken = default);
     Task<HousekeepingTaskListResult> GetTasksAsync(HousekeepingTaskListCommand command, CancellationToken cancellationToken = default);
     Task<HousekeepingStaffWorkloadResult> GetStaffWorkloadAsync(HousekeepingStaffWorkloadCommand command, CancellationToken cancellationToken = default);
+    Task<HousekeepingTaskAccessRecord?> GetTaskAccessAsync(Guid taskId, CancellationToken cancellationToken = default);
     Task<HousekeepingTaskResult?> CreateTaskAsync(CreateHousekeepingTaskCommand command, CancellationToken cancellationToken = default);
     Task<HousekeepingTaskResult?> AssignTaskAsync(AssignHousekeepingTaskCommand command, CancellationToken cancellationToken = default);
     Task<HousekeepingTaskResult?> StartTaskAsync(HousekeepingTaskActionCommand command, CancellationToken cancellationToken = default);
@@ -79,12 +80,20 @@ public sealed class HousekeepingTaskListCommand
     public string? TaskStatus { get; set; }
     public string? Priority { get; set; }
     public Guid? AssignedTo { get; set; }
+    public Guid? RoomId { get; set; }
     public int? FloorId { get; set; }
     public Guid? RoomTypeId { get; set; }
     public string? Search { get; set; }
     public bool OverdueOnly { get; set; }
     public int PageNumber { get; set; } = 1;
     public int PageSize { get; set; } = 50;
+}
+
+public sealed class HousekeepingTaskAccessRecord
+{
+    public Guid TaskId { get; set; }
+    public Guid HotelId { get; set; }
+    public Guid? AssignedTo { get; set; }
 }
 
 public sealed class HousekeepingTaskListResult
@@ -158,6 +167,7 @@ public class HousekeepingTaskActionCommand
     public byte[]? TaskRowVersion { get; set; }
     public Guid ActorUserId { get; set; }
     public string? Remarks { get; set; }
+    public bool RequireAssignedToActor { get; set; }
 }
 
 public sealed class FailInspectionCommand : HousekeepingTaskActionCommand

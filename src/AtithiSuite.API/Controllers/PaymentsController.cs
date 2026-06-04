@@ -34,7 +34,7 @@ public class PaymentsController : ControllerBase
         Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
     [HttpPost("confirm")]
-    [Authorize(Roles = "Customer")]
+    [Authorize(Policy = "customer.self-service")]
     public async Task<IActionResult> Confirm([FromBody] ConfirmPaymentRequest request)
     {
         var booking = await _bookingRepo.GetByIdAsync(request.BookingId);
@@ -69,7 +69,7 @@ public class PaymentsController : ControllerBase
     }
 
     [HttpPost("fail")]
-    [Authorize(Roles = "Customer")]
+    [Authorize(Policy = "customer.self-service")]
     public async Task<IActionResult> Fail([FromBody] ConfirmPaymentRequest request)
     {
         var booking = await _bookingRepo.GetByIdAsync(request.BookingId);
@@ -97,7 +97,7 @@ public class PaymentsController : ControllerBase
     }
 
     [HttpGet("/api/v1/hotels/{hotelId:guid}/payments/bookings-due")]
-    [Authorize(Roles = "Admin,Manager,Staff")]
+    [Authorize]
     [RequirePermission(ProductionPermissions.PaymentCollect)]
     [RequireHotelAccess]
     [EnableRateLimiting("SearchPolicy")]
@@ -116,7 +116,7 @@ public class PaymentsController : ControllerBase
     }
 
     [HttpGet("/api/v1/hotels/{hotelId:guid}/payments")]
-    [Authorize(Roles = "Admin,Manager,Staff")]
+    [Authorize]
     [RequirePermission(ProductionPermissions.PaymentCollect)]
     [RequireHotelAccess]
     [EnableRateLimiting("SearchPolicy")]
@@ -135,7 +135,7 @@ public class PaymentsController : ControllerBase
     }
 
     [HttpGet("{paymentId:guid}/receipt")]
-    [Authorize(Roles = "Admin,Manager,Staff")]
+    [Authorize]
     [RequirePermission(ProductionPermissions.PaymentCollect)]
     [EnableRateLimiting("SearchPolicy")]
     [ProducesResponseType(typeof(PaymentReceiptResponse), StatusCodes.Status200OK)]
@@ -158,7 +158,7 @@ public class PaymentsController : ControllerBase
     }
 
     [HttpPost("{paymentId:guid}/send-receipt")]
-    [Authorize(Roles = "Admin,Manager,Staff")]
+    [Authorize]
     [RequirePermission(ProductionPermissions.PaymentCollect)]
     [EnableRateLimiting("BookingPolicy")]
     [ProducesResponseType(typeof(BookingPaymentApiResponse<object>), StatusCodes.Status202Accepted)]
@@ -176,7 +176,7 @@ public class PaymentsController : ControllerBase
     }
 
     [HttpGet("/api/v1/hotels/{hotelId:guid}/refunds/due")]
-    [Authorize(Roles = "Admin,Manager,Staff")]
+    [Authorize]
     [RequirePermission(ProductionPermissions.PaymentRefund)]
     [RequireHotelAccess]
     [EnableRateLimiting("SearchPolicy")]

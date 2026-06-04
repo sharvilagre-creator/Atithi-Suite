@@ -1,3 +1,4 @@
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.Services;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -7,7 +8,8 @@ namespace AtithiSuite.API.Controllers;
 
 [ApiController]
 [Route("api/admin")]
-[Authorize(Roles = "Admin")]
+[Authorize]
+[RequirePermission(ProductionPermissions.AdminManage)]
 public class AdminController : ControllerBase
 {
     private readonly IHotelService _hotelService;

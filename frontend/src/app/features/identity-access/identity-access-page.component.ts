@@ -3,6 +3,7 @@ import { Component, HostListener, OnInit, computed, inject, signal } from '@angu
 import { FormsModule } from '@angular/forms';
 import { forkJoin } from 'rxjs';
 import { finalize } from 'rxjs/operators';
+import { AuthService } from '../../core/auth/auth.service';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 import type {
   AuditLog,
@@ -180,7 +181,7 @@ interface IdentityTabGroupItem {
                     <span>{{ t('identity.field.userType', 'User Type') }}</span>
                     <select class="amenity-select" [ngModel]="userTypeFilter()" (ngModelChange)="setUserTypeFilter($event)">
                       <option value="">{{ t('identity.filter.allTypes', 'All Types') }}</option>
-                      @for (type of userTypes; track type) {
+                      @for (type of availableUserTypes(); track type) {
                         <option [value]="type">{{ userTypeLabel(type) }}</option>
                       }
                     </select>
@@ -229,7 +230,7 @@ interface IdentityTabGroupItem {
                       <label class="amenity-field">
                         <span>{{ t('identity.field.userTypeRequired', 'User Type *') }}</span>
                         <select class="amenity-select" [(ngModel)]="userDraft.userType">
-                          @for (type of userTypes; track type) {
+                          @for (type of availableUserTypes(); track type) {
                             <option [value]="type">{{ userTypeLabel(type) }}</option>
                           }
                         </select>
@@ -1344,6 +1345,7 @@ interface IdentityTabGroupItem {
 export class IdentityAccessPageComponent implements OnInit {
   private readonly identity = inject(IdentityAccessService);
   private readonly translations = inject(TranslationService);
+  private readonly auth = inject(AuthService);
 
   readonly tabs: IdentityTabGroupItem[] = [
     { id: 'users', labelKey: 'identity.tab.users', label: 'Users', defaultTab: 'users' },
@@ -1467,6 +1469,7 @@ export class IdentityAccessPageComponent implements OnInit {
   roleDraft: SecurityRoleSaveRequest = this.emptyRoleDraft();
 
   readonly allPermissionGroups = computed(() => this.groupPermissions(this.permissions()));
+  readonly availableUserTypes = computed(() => this.userTypes.filter(type => this.canManageUserType(type)));
   readonly visiblePermissions = computed(() => this.filterPermissions(this.permissions(), this.permissionSearch()));
   readonly sortedPermissions = computed(() => this.sortPermissions(this.visiblePermissions(), this.permissionSort()));
   readonly pagedPermissions = computed(() => this.pageItems(this.sortedPermissions(), this.permissionPageNumber(), this.permissionPageSize()));
@@ -1557,6 +1560,67 @@ export class IdentityAccessPageComponent implements OnInit {
 
   userTypeLabel(value?: string | null) {
     return this.t(`identity.userType.${enumKey(value)}`, readableValue(value));
+  }
+
+  private canManageUserType(userType: string) {
+    if (this.isSuperAdminActor()) return true;
+    return this.userTypeSecurityRank(userType) < this.actorSecurityRank();
+  }
+
+  private actorSecurityRank() {
+    const user = this.auth.currentUser();
+    if (!user) return Number.MAX_SAFE_INTEGER;
+
+    return Math.max(
+      this.userTypeSecurityRank(user.userType),
+      ...user.roleCodes.map(roleCode => this.roleCodeSecurityRank(roleCode)),
+      ...user.roles.map(role => this.roleNameSecurityRank(role))
+    );
+  }
+
+  private isSuperAdminActor() {
+    const user = this.auth.currentUser();
+    if (!user) return true;
+
+    return this.userTypeSecurityRank(user.userType) >= 1000 ||
+      user.roleCodes.some(roleCode => this.roleCodeSecurityRank(roleCode) >= 1000) ||
+      user.roles.some(role => this.roleNameSecurityRank(role) >= 1000);
+  }
+
+  private userTypeSecurityRank(userType?: string | null) {
+    switch (hierarchyToken(userType)) {
+      case 'SUPERADMIN': return 1000;
+      case 'OWNER': return 900;
+      case 'HOTELADMIN':
+      case 'APICLIENT': return 800;
+      case 'MANAGER': return 700;
+      case 'STAFF': return 300;
+      case 'CUSTOMER': return 0;
+      default: return 0;
+    }
+  }
+
+  private roleCodeSecurityRank(roleCode?: string | null) {
+    switch (hierarchyToken(roleCode)) {
+      case 'SUPERADMIN': return 1000;
+      case 'OWNER': return 900;
+      case 'HOTELADMIN': return 800;
+      case 'GENERALMANAGER': return 700;
+      case 'ACCOUNTANT': return 600;
+      case 'RESERVATIONSTAFF': return 550;
+      case 'FRONTDESK': return 500;
+      case 'HOUSEKEEPINGSUPERVISOR':
+      case 'MAINTENANCESUPERVISOR': return 450;
+      case 'HOUSEKEEPINGSTAFF':
+      case 'MAINTENANCESTAFF': return 350;
+      case 'STAFF': return 300;
+      case 'CUSTOMER': return 0;
+      default: return 0;
+    }
+  }
+
+  private roleNameSecurityRank(roleName?: string | null) {
+    return hierarchyToken(roleName) === 'ADMIN' ? 1000 : this.roleCodeSecurityRank(roleName);
   }
 
   statusLabel(value?: string | null) {
@@ -3462,6 +3526,10 @@ function dashKey(value: string | null | undefined) {
 
 function enumKey(value: string | null | undefined) {
   return dashKey(value).replace(/-([a-z0-9])/g, (_, char: string) => char.toUpperCase());
+}
+
+function hierarchyToken(value: string | null | undefined) {
+  return (value ?? '').replace(/[^a-zA-Z0-9]+/g, '').toUpperCase();
 }
 
 function readableValue(value: string | null | undefined) {

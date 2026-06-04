@@ -9,7 +9,7 @@ namespace AtithiSuite.API.Controllers;
 
 [ApiController]
 [Route("api/v1")]
-[Authorize(Roles = RoomSetupAuthorization.SetupRoles)]
+[Authorize]
 public sealed class CommunicationController : ControllerBase
 {
     private readonly ICommunicationService _service;

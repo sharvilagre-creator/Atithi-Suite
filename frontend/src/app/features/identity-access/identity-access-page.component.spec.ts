@@ -1,5 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
 import { of, throwError } from 'rxjs';
+import { AuthService } from '../../core/auth/auth.service';
 import { IdentityAccessService } from '../../core/services/identity-access.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { IdentityAccessPageComponent } from './identity-access-page.component';
@@ -9,6 +11,7 @@ describe('IdentityAccessPageComponent', () => {
   let service: Record<string, ReturnType<typeof vi.fn>>;
   let translations: Record<string, string>;
   let activeLanguage: 'en-IN' | 'mr-IN';
+  let authCurrentUser: ReturnType<typeof signal<any>>;
 
   beforeEach(async () => {
     translations = {};
@@ -41,10 +44,29 @@ describe('IdentityAccessPageComponent', () => {
       listActiveSessions: vi.fn(() => of({ items: [], totalCount: 0, pageNumber: 1, pageSize: 50 })),
       listAuditLogs: vi.fn(() => of({ items: [], totalCount: 0, pageNumber: 1, pageSize: 50 })),
     };
+    authCurrentUser = signal({
+      userId: 'admin-user',
+      name: 'Admin User',
+      role: 'Admin',
+      roles: ['Admin'],
+      roleCodes: ['SUPER_ADMIN'],
+      userType: 'SuperAdmin',
+      permissions: [],
+      hotels: [],
+      menus: [],
+      accessToken: 'token',
+    });
 
     await TestBed.configureTestingModule({
       imports: [IdentityAccessPageComponent],
       providers: [
+        {
+          provide: AuthService,
+          useValue: {
+            currentUser: authCurrentUser,
+            hasAnyPermission: vi.fn(() => true),
+          },
+        },
         { provide: IdentityAccessService, useValue: service },
         {
           provide: TranslationService,
@@ -73,6 +95,24 @@ describe('IdentityAccessPageComponent', () => {
     expect(service['listRoles']).toHaveBeenCalled();
     expect(service['listPermissions']).toHaveBeenCalled();
     expect(service['listMenus']).toHaveBeenCalled();
+  });
+
+  it('hides equal-or-higher user types for non-super-admin actors', () => {
+    authCurrentUser.set({
+      userId: 'hotel-admin-user',
+      name: 'Hotel Admin',
+      role: 'Admin',
+      roles: ['Hotel Admin'],
+      roleCodes: ['HOTEL_ADMIN'],
+      userType: 'HotelAdmin',
+      permissions: [],
+      hotels: [],
+      menus: [],
+      accessToken: 'token',
+    });
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.availableUserTypes()).toEqual(['Manager', 'Staff', 'Customer']);
   });
 
   it('renders identity access labels from Marathi translations', () => {
