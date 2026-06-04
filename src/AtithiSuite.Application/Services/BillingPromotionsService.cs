@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq.Expressions;
 using AtithiSuite.Application.DTOs.BillingPromotions;
 using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Entities;
@@ -9,7 +10,10 @@ namespace AtithiSuite.Application.Services;
 
 public interface IBillingPromotionsService
 {
-    Task<BillingPromotionsLookupsDto> GetLookupsAsync(CancellationToken cancellationToken = default);
+    Task<BillingPromotionsLookupsDto> GetLookupsAsync(
+        Guid? currentUserId = null,
+        bool canViewAll = true,
+        CancellationToken cancellationToken = default);
     Task<BillingPromotionsPagedResult<PaymentMethodMasterDto>> GetPaymentMethodsAsync(BillingPromotionsListQuery query, CancellationToken cancellationToken = default);
     Task<PaymentMethodMasterDto> CreatePaymentMethodAsync(UpsertPaymentMethodRequest request, CancellationToken cancellationToken = default);
     Task<bool> UpdatePaymentMethodAsync(int id, UpsertPaymentMethodRequest request, CancellationToken cancellationToken = default);
@@ -34,10 +38,14 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
         _translations = translations;
     }
 
-    public async Task<BillingPromotionsLookupsDto> GetLookupsAsync(CancellationToken cancellationToken = default)
+    public async Task<BillingPromotionsLookupsDto> GetLookupsAsync(
+        Guid? currentUserId = null,
+        bool canViewAll = true,
+        CancellationToken cancellationToken = default)
     {
-        var hotels = await _repo.Hotels
-                .Where(x => !x.IsDeleted)
+        var scopedHotels = ScopedHotels(currentUserId, canViewAll);
+        var scopedHotelIds = scopedHotels.Select(x => x.HotelId);
+        var hotels = await scopedHotels
                 .OrderBy(x => x.Name)
                 .Select(x => new BillingPromotionsLookupDto
                 {
@@ -48,7 +56,7 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
                 })
                 .ToListAsync(cancellationToken);
         var roomTypes = await _repo.RoomTypes
-                .Where(x => !x.IsDeleted)
+                .Where(x => !x.IsDeleted && scopedHotelIds.Contains(x.HotelId))
                 .OrderBy(x => x.Hotel.Name)
                 .ThenBy(x => x.RoomTypeName)
                 .Select(x => new BillingPromotionsLookupDto
@@ -61,7 +69,7 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
                 })
                 .ToListAsync(cancellationToken);
         var ratePlans = await _repo.RatePlans
-                .Where(x => !x.IsDeleted)
+                .Where(x => !x.IsDeleted && scopedHotelIds.Contains(x.HotelId))
                 .OrderBy(x => x.Hotel.Name)
                 .ThenBy(x => x.RatePlanName)
                 .Select(x => new BillingPromotionsLookupDto
@@ -87,6 +95,26 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
             Statuses = Statuses
         };
     }
+
+    private IQueryable<Hotel> ScopedHotels(Guid? currentUserId, bool canViewAll)
+    {
+        var hotels = _repo.Hotels.Where(x => !x.IsDeleted);
+        if (canViewAll)
+        {
+            return hotels;
+        }
+
+        return currentUserId is { } userId && userId != Guid.Empty
+            ? hotels.Where(AccessibleToUser(userId))
+            : hotels.Where(_ => false);
+    }
+
+    private static Expression<Func<Hotel, bool>> AccessibleToUser(Guid userId) => hotel =>
+        hotel.OwnerId == userId ||
+        hotel.StaffAssignments.Any(assignment =>
+            assignment.UserId == userId &&
+            assignment.CanAccessHotel &&
+            assignment.Status == "Active");
 
     public async Task<BillingPromotionsPagedResult<PaymentMethodMasterDto>> GetPaymentMethodsAsync(
         BillingPromotionsListQuery query,

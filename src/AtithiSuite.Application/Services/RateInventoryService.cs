@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq.Expressions;
 using AtithiSuite.Application.DTOs.RateInventory;
 using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Entities;
@@ -33,7 +34,10 @@ public interface IRateInventoryService
     Task<IReadOnlyList<RoomInventoryDto>> UpsertRoomInventoryRangeAsync(UpsertRoomInventoryRequest request, CancellationToken cancellationToken = default);
     Task<bool> UpdateRoomInventoryAsync(Guid id, UpsertRoomInventoryRequest request, CancellationToken cancellationToken = default);
     Task<bool> DeleteRoomInventoryAsync(Guid id, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<RateInventoryLookupDto>> GetHotelsAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<RateInventoryLookupDto>> GetHotelsAsync(
+        Guid? currentUserId = null,
+        bool canViewAll = true,
+        CancellationToken cancellationToken = default);
     Task<IReadOnlyList<RateInventoryLookupDto>> GetRoomTypesAsync(Guid? hotelId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<RateInventoryLookupDto>> GetRatePlanLookupsAsync(Guid? hotelId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<RateInventoryLookupDto>> GetMealPlanLookupsAsync(CancellationToken cancellationToken = default);
@@ -588,10 +592,23 @@ public sealed class RateInventoryService : IRateInventoryService
         return true;
     }
 
-    public async Task<IReadOnlyList<RateInventoryLookupDto>> GetHotelsAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<RateInventoryLookupDto>> GetHotelsAsync(
+        Guid? currentUserId = null,
+        bool canViewAll = true,
+        CancellationToken cancellationToken = default)
     {
-        var items = await _repo.Hotels
-            .Where(x => !x.IsDeleted)
+        var hotels = _repo.Hotels.Where(x => !x.IsDeleted);
+        if (!canViewAll)
+        {
+            if (currentUserId is not { } userId || userId == Guid.Empty)
+            {
+                return [];
+            }
+
+            hotels = hotels.Where(AccessibleToUser(userId));
+        }
+
+        var items = await hotels
             .OrderBy(x => x.DisplayOrder)
             .ThenBy(x => x.Name)
             .Select(x => new RateInventoryLookupDto
@@ -605,6 +622,13 @@ public sealed class RateInventoryService : IRateInventoryService
         await LocalizeLookupNamesAsync(items, "Hotels", "DisplayName", cancellationToken);
         return items;
     }
+
+    private static Expression<Func<Hotel, bool>> AccessibleToUser(Guid userId) => hotel =>
+        hotel.OwnerId == userId ||
+        hotel.StaffAssignments.Any(assignment =>
+            assignment.UserId == userId &&
+            assignment.CanAccessHotel &&
+            assignment.Status == "Active");
 
     public async Task<IReadOnlyList<RateInventoryLookupDto>> GetRoomTypesAsync(Guid? hotelId, CancellationToken cancellationToken = default)
     {

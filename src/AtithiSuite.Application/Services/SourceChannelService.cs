@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq.Expressions;
 using System.Net.Mail;
 using AtithiSuite.Application.DTOs.SourceChannels;
 using AtithiSuite.Application.Services.Localization;
@@ -11,7 +12,10 @@ namespace AtithiSuite.Application.Services;
 
 public interface ISourceChannelService
 {
-    Task<SourceChannelLookupsDto> GetLookupsAsync(CancellationToken cancellationToken = default);
+    Task<SourceChannelLookupsDto> GetLookupsAsync(
+        Guid? currentUserId = null,
+        bool canViewAll = true,
+        CancellationToken cancellationToken = default);
     Task<SourceChannelPagedResult<BookingSourceDto>> GetBookingSourcesAsync(SourceChannelListQuery query, CancellationToken cancellationToken = default);
     Task<BookingSourceDto> CreateBookingSourceAsync(UpsertBookingSourceRequest request, CancellationToken cancellationToken = default);
     Task<bool> UpdateBookingSourceAsync(int id, UpsertBookingSourceRequest request, CancellationToken cancellationToken = default);
@@ -44,10 +48,12 @@ public sealed class SourceChannelService : ISourceChannelService
         _logger = logger;
     }
 
-    public async Task<SourceChannelLookupsDto> GetLookupsAsync(CancellationToken cancellationToken = default)
+    public async Task<SourceChannelLookupsDto> GetLookupsAsync(
+        Guid? currentUserId = null,
+        bool canViewAll = true,
+        CancellationToken cancellationToken = default)
     {
-        var hotels = await _repo.Hotels
-            .Where(x => !x.IsDeleted)
+        var hotels = await ScopedHotels(currentUserId, canViewAll)
             .OrderBy(x => x.Name)
             .Select(x => new SourceChannelLookupDto
             {
@@ -69,6 +75,26 @@ public sealed class SourceChannelService : ISourceChannelService
             Hotels = hotels
         };
     }
+
+    private IQueryable<Hotel> ScopedHotels(Guid? currentUserId, bool canViewAll)
+    {
+        var hotels = _repo.Hotels.Where(x => !x.IsDeleted);
+        if (canViewAll)
+        {
+            return hotels;
+        }
+
+        return currentUserId is { } userId && userId != Guid.Empty
+            ? hotels.Where(AccessibleToUser(userId))
+            : hotels.Where(_ => false);
+    }
+
+    private static Expression<Func<Hotel, bool>> AccessibleToUser(Guid userId) => hotel =>
+        hotel.OwnerId == userId ||
+        hotel.StaffAssignments.Any(assignment =>
+            assignment.UserId == userId &&
+            assignment.CanAccessHotel &&
+            assignment.Status == "Active");
 
     public async Task<SourceChannelPagedResult<BookingSourceDto>> GetBookingSourcesAsync(SourceChannelListQuery query, CancellationToken cancellationToken = default)
     {

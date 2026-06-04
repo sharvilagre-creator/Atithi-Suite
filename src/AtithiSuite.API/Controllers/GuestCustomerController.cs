@@ -3,6 +3,7 @@ using AtithiSuite.Application.DTOs.GuestCustomer;
 using AtithiSuite.Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 
 namespace AtithiSuite.API.Controllers;
 
@@ -18,7 +19,7 @@ public sealed class GuestCustomerController : ControllerBase
 
     [HttpGet("lookups/hotels")]
     public async Task<IActionResult> GetHotels(CancellationToken cancellationToken) =>
-        Ok(await _service.GetHotelsAsync(cancellationToken));
+        Ok(await _service.GetHotelsAsync(CurrentUserId, CanManageAll, cancellationToken));
 
     [HttpGet("lookups/rate-plans")]
     public async Task<IActionResult> GetRatePlans([FromQuery] Guid? hotelId, CancellationToken cancellationToken) =>
@@ -184,4 +185,9 @@ public sealed class GuestCustomerController : ControllerBase
         Message = exception.Message,
         Errors = exception.Errors
     };
+
+    private Guid CurrentUserId =>
+        Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub"), out var id) ? id : Guid.Empty;
+
+    private bool CanManageAll => User.IsInRole("Admin");
 }

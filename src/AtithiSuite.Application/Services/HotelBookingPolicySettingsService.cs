@@ -2,6 +2,7 @@ using AtithiSuite.Application.DTOs.Hotel;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using System.Linq.Expressions;
 
 namespace AtithiSuite.Application.Services;
 
@@ -229,7 +230,11 @@ public sealed class HotelBookingPolicySettingsService : IHotelBookingPolicySetti
 
         if (!canViewAll)
         {
-            query = query.Where(x => x.Hotel.OwnerId == currentUserId);
+            query = query.Where(x => x.Hotel.OwnerId == currentUserId ||
+                x.Hotel.StaffAssignments.Any(assignment =>
+                    assignment.UserId == currentUserId &&
+                    assignment.CanAccessHotel &&
+                    assignment.Status == "Active"));
         }
 
         return query;
@@ -244,11 +249,18 @@ public sealed class HotelBookingPolicySettingsService : IHotelBookingPolicySetti
         var hotels = _repo.Hotels.Where(h => h.HotelId == hotelId && !h.IsDeleted);
         if (!canManageAll)
         {
-            hotels = hotels.Where(h => h.OwnerId == currentUserId);
+            hotels = hotels.Where(AccessibleToUser(currentUserId));
         }
 
         return await hotels.FirstOrDefaultAsync(cancellationToken);
     }
+
+    private static Expression<Func<Hotel, bool>> AccessibleToUser(Guid userId) =>
+        hotel => hotel.OwnerId == userId ||
+            hotel.StaffAssignments.Any(assignment =>
+                assignment.UserId == userId &&
+                assignment.CanAccessHotel &&
+                assignment.Status == "Active");
 
     private async Task EnsurePoliciesExistAsync(
         UpsertHotelBookingPolicySettingsRequest request,

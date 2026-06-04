@@ -121,6 +121,58 @@ public sealed class IdentityAccessSqlScriptTests
     }
 
     [Fact]
+    public void Migration_seeds_finance_permission_catalog_roles_and_navigation()
+    {
+        var sql = File.ReadAllText(IdentityAccessSqlPath());
+
+        string[] financePermissions =
+        [
+            "finance.coa.view",
+            "finance.coa.manage",
+            "finance.ledger-mapping.view",
+            "finance.ledger-mapping.manage",
+            "finance.period.view",
+            "finance.period.manage",
+            "finance.period.lock",
+            "finance.period.reopen",
+            "finance.posting.view",
+            "finance.posting.retry",
+            "finance.posting.manual",
+            "finance.journal.view",
+            "finance.journal.create",
+            "finance.journal.post",
+            "finance.journal.reverse",
+            "finance.receivable.view",
+            "finance.receivable.adjust",
+            "finance.cashier.open",
+            "finance.cashier.close",
+            "finance.cashier.approve",
+            "finance.bank-recon.view",
+            "finance.bank-recon.manage",
+            "finance.tax.view",
+            "finance.tax.export",
+            "finance.report.trial-balance",
+            "finance.report.general-ledger",
+            "finance.report.profit-loss",
+            "finance.report.balance-sheet",
+            "finance.report.receivables",
+            "finance.report.tax",
+            "finance.export"
+        ];
+
+        foreach (var permission in financePermissions)
+        {
+            Assert.Contains($"('{permission}'", sql, StringComparison.OrdinalIgnoreCase);
+        }
+
+        Assert.Contains("('ACCOUNTANT','finance.ledger-mapping.manage')", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("('GENERAL_MANAGER','finance.bank-recon.manage')", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("('FRONT_DESK','finance.cashier.open')", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("ADMIN_FINANCE_LEDGER_MAPPINGS", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("OWNER_FINANCE_GST_OUTPUT_REGISTER", sql, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Migration_does_not_assign_staff_navigation_to_customer_role()
     {
         var sql = File.ReadAllText(IdentityAccessSqlPath());

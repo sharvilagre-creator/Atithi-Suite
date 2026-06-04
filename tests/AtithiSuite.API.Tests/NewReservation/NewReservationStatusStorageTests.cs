@@ -15,6 +15,8 @@ public class NewReservationStatusStorageTests
         Assert.Contains("CheckInDate, CheckOutDate, BookingStatus", script);
         Assert.DoesNotContain("SET @Status", script);
         Assert.Contains("SET @BookingStatusOut = @BookingStatus", script);
+        Assert.DoesNotContain("OldStatus, NewStatus", script, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("FromStatus, ToStatus", script, StringComparison.OrdinalIgnoreCase);
     }
 
     private static Task<string> ReadCreateBookingScriptAsync()

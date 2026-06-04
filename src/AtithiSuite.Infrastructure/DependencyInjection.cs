@@ -118,6 +118,17 @@ public static class DependencyInjection
             options.Enabled = ReadBool(config["Finance:PostingWorker:Enabled"], true);
             options.BatchSize = ReadInt(config["Finance:PostingWorker:BatchSize"], 50);
         });
+        services.Configure<CashierShiftOptions>(options =>
+        {
+            options.TimeZoneId = config["Finance:CashierShift:TimeZoneId"] ?? "India Standard Time";
+            options.DefaultGraceMinutesAfterEnd = ReadInt(config["Finance:CashierShift:DefaultGraceMinutesAfterEnd"], 30);
+        });
+        services.Configure<CashierShiftOverdueJobOptions>(options =>
+        {
+            options.Enabled = ReadBool(config["Finance:CashierShiftOverdueJob:Enabled"], true);
+            options.BatchSize = ReadInt(config["Finance:CashierShiftOverdueJob:BatchSize"], 100);
+            options.Reason = config["Finance:CashierShiftOverdueJob:Reason"] ?? "Shift was not closed after planned end time.";
+        });
         services.AddHostedService<BackgroundJobSchedulerWorker>();
         services.AddScoped<INewReservationRepository, NewReservationRepository>();
         services.AddScoped<IWalkInBookingRepository, WalkInBookingRepository>();
@@ -191,6 +202,7 @@ public static class DependencyInjection
         services.AddScoped<GoMmtInvoiceUploadRetryJob>();
         services.AddScoped<GoMmtReconciliationJob>();
         services.AddScoped<AccountingPostingWorker>();
+        services.AddScoped<CashierShiftOverdueJob>();
         services.AddScoped<IOtaProviderFactory, OtaProviderFactory>();
         services.AddScoped<IBackgroundJobExecutionDispatcher, BackgroundJobExecutionDispatcher>();
         services.AddProductionReadinessBackgroundJobs();
