@@ -34,6 +34,12 @@ public sealed class PermissionAuthorizationHandler : AuthorizationHandler<Permis
             return;
         }
 
+        if (HasPermissionClaim(context.User, requirement.PermissionCode))
+        {
+            context.Succeed(requirement);
+            return;
+        }
+
         if (_repository is not null && TryGetUserId(context.User, out var userId))
         {
             if (await _repository.HasPermissionAsync(userId, requirement.PermissionCode))
@@ -42,11 +48,6 @@ public sealed class PermissionAuthorizationHandler : AuthorizationHandler<Permis
             }
 
             return;
-        }
-
-        if (HasPermissionClaim(context.User, requirement.PermissionCode))
-        {
-            context.Succeed(requirement);
         }
     }
 

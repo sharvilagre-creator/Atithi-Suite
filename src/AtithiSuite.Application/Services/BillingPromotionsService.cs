@@ -1,10 +1,8 @@
 using System.Globalization;
-using System.Linq.Expressions;
 using AtithiSuite.Application.DTOs.BillingPromotions;
 using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
-using Microsoft.EntityFrameworkCore;
 
 namespace AtithiSuite.Application.Services;
 
@@ -13,15 +11,37 @@ public interface IBillingPromotionsService
     Task<BillingPromotionsLookupsDto> GetLookupsAsync(
         Guid? currentUserId = null,
         bool canViewAll = true,
+        IReadOnlyCollection<Guid>? hotelAccessIds = null,
         CancellationToken cancellationToken = default);
     Task<BillingPromotionsPagedResult<PaymentMethodMasterDto>> GetPaymentMethodsAsync(BillingPromotionsListQuery query, CancellationToken cancellationToken = default);
     Task<PaymentMethodMasterDto> CreatePaymentMethodAsync(UpsertPaymentMethodRequest request, CancellationToken cancellationToken = default);
     Task<bool> UpdatePaymentMethodAsync(int id, UpsertPaymentMethodRequest request, CancellationToken cancellationToken = default);
     Task<bool> DeletePaymentMethodAsync(int id, CancellationToken cancellationToken = default);
-    Task<BillingPromotionsPagedResult<PromoCodeMasterDto>> GetPromoCodesAsync(BillingPromotionsListQuery query, CancellationToken cancellationToken = default);
-    Task<PromoCodeMasterDto> CreatePromoCodeAsync(UpsertPromoCodeRequest request, CancellationToken cancellationToken = default);
-    Task<bool> UpdatePromoCodeAsync(Guid id, UpsertPromoCodeRequest request, CancellationToken cancellationToken = default);
-    Task<bool> DeletePromoCodeAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<BillingPromotionsPagedResult<PromoCodeMasterDto>> GetPromoCodesAsync(
+        BillingPromotionsListQuery query,
+        Guid? currentUserId = null,
+        bool canViewAll = true,
+        IReadOnlyCollection<Guid>? hotelAccessIds = null,
+        CancellationToken cancellationToken = default);
+    Task<PromoCodeMasterDto> CreatePromoCodeAsync(
+        UpsertPromoCodeRequest request,
+        Guid? currentUserId = null,
+        bool canViewAll = true,
+        IReadOnlyCollection<Guid>? hotelAccessIds = null,
+        CancellationToken cancellationToken = default);
+    Task<bool> UpdatePromoCodeAsync(
+        Guid id,
+        UpsertPromoCodeRequest request,
+        Guid? currentUserId = null,
+        bool canViewAll = true,
+        IReadOnlyCollection<Guid>? hotelAccessIds = null,
+        CancellationToken cancellationToken = default);
+    Task<bool> DeletePromoCodeAsync(
+        Guid id,
+        Guid? currentUserId = null,
+        bool canViewAll = true,
+        IReadOnlyCollection<Guid>? hotelAccessIds = null,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed class BillingPromotionsService : IBillingPromotionsService
@@ -41,12 +61,11 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
     public async Task<BillingPromotionsLookupsDto> GetLookupsAsync(
         Guid? currentUserId = null,
         bool canViewAll = true,
+        IReadOnlyCollection<Guid>? hotelAccessIds = null,
         CancellationToken cancellationToken = default)
     {
-        var scopedHotels = ScopedHotels(currentUserId, canViewAll);
-        var scopedHotelIds = scopedHotels.Select(x => x.HotelId);
-        var hotels = await scopedHotels
-                .OrderBy(x => x.Name)
+        var accessScope = AccessScope(currentUserId, canViewAll, hotelAccessIds);
+        var hotels = (await _repo.ListHotelsAsync(accessScope, cancellationToken))
                 .Select(x => new BillingPromotionsLookupDto
                 {
                     Id = x.HotelId.ToString(),
@@ -54,33 +73,27 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
                     Name = x.Name,
                     Status = x.Status
                 })
-                .ToListAsync(cancellationToken);
-        var roomTypes = await _repo.RoomTypes
-                .Where(x => !x.IsDeleted && scopedHotelIds.Contains(x.HotelId))
-                .OrderBy(x => x.Hotel.Name)
-                .ThenBy(x => x.RoomTypeName)
-                .Select(x => new BillingPromotionsLookupDto
-                {
-                    Id = x.RoomTypeId.ToString(),
-                    Code = x.RoomTypeCode,
-                    Name = x.RoomTypeName,
-                    Status = x.Status,
-                    ParentId = x.HotelId.ToString()
-                })
-                .ToListAsync(cancellationToken);
-        var ratePlans = await _repo.RatePlans
-                .Where(x => !x.IsDeleted && scopedHotelIds.Contains(x.HotelId))
-                .OrderBy(x => x.Hotel.Name)
-                .ThenBy(x => x.RatePlanName)
+                .ToList();
+        var roomTypes = (await _repo.ListRoomTypesAsync(accessScope, cancellationToken))
                 .Select(x => new BillingPromotionsLookupDto
                 {
                     Id = x.Id.ToString(),
-                    Code = x.RatePlanCode,
-                    Name = x.RatePlanName,
+                    Code = x.Code,
+                    Name = x.Name,
                     Status = x.Status,
                     ParentId = x.HotelId.ToString()
                 })
-                .ToListAsync(cancellationToken);
+                .ToList();
+        var ratePlans = (await _repo.ListRatePlansAsync(accessScope, cancellationToken))
+                .Select(x => new BillingPromotionsLookupDto
+                {
+                    Id = x.Id.ToString(),
+                    Code = x.Code,
+                    Name = x.Name,
+                    Status = x.Status,
+                    ParentId = x.HotelId.ToString()
+                })
+                .ToList();
 
         await LocalizeLookupNamesAsync(hotels, "Hotels", "DisplayName", cancellationToken);
         await LocalizeLookupNamesAsync(roomTypes, "RoomTypes", "RoomTypeName", cancellationToken);
@@ -96,57 +109,34 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
         };
     }
 
-    private IQueryable<Hotel> ScopedHotels(Guid? currentUserId, bool canViewAll)
-    {
-        var hotels = _repo.Hotels.Where(x => !x.IsDeleted);
-        if (canViewAll)
-        {
-            return hotels;
-        }
-
-        return currentUserId is { } userId && userId != Guid.Empty
-            ? hotels.Where(AccessibleToUser(userId))
-            : hotels.Where(_ => false);
-    }
-
-    private static Expression<Func<Hotel, bool>> AccessibleToUser(Guid userId) => hotel =>
-        hotel.OwnerId == userId ||
-        hotel.StaffAssignments.Any(assignment =>
-            assignment.UserId == userId &&
-            assignment.CanAccessHotel &&
-            assignment.Status == "Active");
+    private static BillingPromotionsAccessScope AccessScope(
+        Guid? currentUserId,
+        bool canViewAll,
+        IReadOnlyCollection<Guid>? hotelAccessIds) =>
+        new(currentUserId, canViewAll, hotelAccessIds);
 
     public async Task<BillingPromotionsPagedResult<PaymentMethodMasterDto>> GetPaymentMethodsAsync(
         BillingPromotionsListQuery query,
         CancellationToken cancellationToken = default)
     {
-        var rows = _repo.PaymentMethods.Where(x => !x.IsDeleted);
-
-        if (!string.IsNullOrWhiteSpace(query.Search))
-        {
-            var search = query.Search.Trim().ToLower();
-            rows = rows.Where(x =>
-                x.PaymentMethodCode.ToLower().Contains(search) ||
-                x.PaymentMethodName.ToLower().Contains(search));
-        }
-
+        string? status = null;
         if (!string.IsNullOrWhiteSpace(query.Status))
         {
-            var status = NormalizeStatus(query.Status, allowExpired: false);
-            rows = rows.Where(x => x.Status == status);
+            status = NormalizeStatus(query.Status, allowExpired: false);
         }
 
-        rows = query.Sort?.Trim().ToLowerInvariant() switch
-        {
-            "code:desc" or "paymentmethodcode:desc" => rows.OrderByDescending(x => x.PaymentMethodCode),
-            "name:asc" or "paymentmethodname:asc" => rows.OrderBy(x => x.PaymentMethodName),
-            "name:desc" or "paymentmethodname:desc" => rows.OrderByDescending(x => x.PaymentMethodName),
-            _ => rows.OrderBy(x => x.DisplayOrder).ThenBy(x => x.PaymentMethodName)
-        };
-
-        var result = await ToPagedResultAsync(rows.Select(ToPaymentMethodDtoExpression()), query, cancellationToken);
-        await LocalizePaymentMethodsAsync(result.Items, cancellationToken);
-        return result;
+        var (page, size) = PageAndSize(query);
+        var result = await _repo.ListPaymentMethodsAsync(
+            new BillingPromotionsPaymentMethodListQuery(
+                TrimToNull(query.Search),
+                status,
+                TrimToNull(query.Sort),
+                page,
+                size),
+            cancellationToken);
+        var items = result.Items.Select(ToDto).ToList();
+        await LocalizePaymentMethodsAsync(items, cancellationToken);
+        return ToPagedResult(items, result.TotalCount, page, size);
     }
 
     public async Task<PaymentMethodMasterDto> CreatePaymentMethodAsync(UpsertPaymentMethodRequest request, CancellationToken cancellationToken = default)
@@ -155,7 +145,7 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
         ValidateRequired(request.PaymentMethodName, "Payment method name is required.");
 
         var code = NormalizeCode(request.PaymentMethodCode!);
-        if (await _repo.PaymentMethods.AnyAsync(x => !x.IsDeleted && x.PaymentMethodCode == code, cancellationToken))
+        if (await _repo.PaymentMethodCodeExistsAsync(code, cancellationToken: cancellationToken))
         {
             throw BillingPromotionsConflictException.For("paymentMethodCode", $"Payment method code '{code}' already exists.");
         }
@@ -171,21 +161,20 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
             CreatedOnUtc = DateTime.UtcNow
         };
 
-        _repo.AddPaymentMethod(row);
-        await _repo.SaveChangesAsync(cancellationToken);
+        row.Id = await _repo.CreatePaymentMethodAsync(row, cancellationToken);
         return ToDto(row);
     }
 
     public async Task<bool> UpdatePaymentMethodAsync(int id, UpsertPaymentMethodRequest request, CancellationToken cancellationToken = default)
     {
-        var row = await _repo.PaymentMethods.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
+        var row = await _repo.GetPaymentMethodAsync(id, cancellationToken);
         if (row is null) return false;
 
         ValidateRequired(request.PaymentMethodCode, "Payment method code is required.");
         ValidateRequired(request.PaymentMethodName, "Payment method name is required.");
 
         var code = NormalizeCode(request.PaymentMethodCode!);
-        if (await _repo.PaymentMethods.AnyAsync(x => x.Id != id && !x.IsDeleted && x.PaymentMethodCode == code, cancellationToken))
+        if (await _repo.PaymentMethodCodeExistsAsync(code, id, cancellationToken))
         {
             throw BillingPromotionsConflictException.For("paymentMethodCode", $"Payment method code '{code}' already exists.");
         }
@@ -196,87 +185,67 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
         row.IsOnline = request.IsOnline;
         row.DisplayOrder = Math.Max(0, request.DisplayOrder);
         row.Status = NormalizeStatus(request.Status, allowExpired: false);
-        await _repo.SaveChangesAsync(cancellationToken);
-        return true;
+        return await _repo.UpdatePaymentMethodAsync(row, cancellationToken);
     }
 
     public async Task<bool> DeletePaymentMethodAsync(int id, CancellationToken cancellationToken = default)
     {
-        var row = await _repo.PaymentMethods.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
+        var row = await _repo.GetPaymentMethodAsync(id, cancellationToken);
         if (row is null) return false;
 
-        row.IsDeleted = true;
-        row.Status = "Inactive";
-        await _repo.SaveChangesAsync(cancellationToken);
-        return true;
+        return await _repo.SoftDeletePaymentMethodAsync(id, cancellationToken);
     }
 
     public async Task<BillingPromotionsPagedResult<PromoCodeMasterDto>> GetPromoCodesAsync(
         BillingPromotionsListQuery query,
+        Guid? currentUserId = null,
+        bool canViewAll = true,
+        IReadOnlyCollection<Guid>? hotelAccessIds = null,
         CancellationToken cancellationToken = default)
     {
-        var rows = _repo.PromoCodes
-            .Include(x => x.Hotel)
-            .Include(x => x.RoomTypes)
-            .Include(x => x.RatePlans)
-            .Where(x => !x.IsDeleted);
-
-        if (query.HotelId is { } hotelId && hotelId != Guid.Empty)
+        Guid? hotelId = null;
+        if (query.HotelId is { } requestedHotelId && requestedHotelId != Guid.Empty)
         {
-            rows = rows.Where(x => x.HotelId == hotelId);
+            hotelId = requestedHotelId;
         }
 
-        if (!string.IsNullOrWhiteSpace(query.Search))
-        {
-            var search = query.Search.Trim().ToLower();
-            rows = rows.Where(x =>
-                x.Code.ToLower().Contains(search) ||
-                x.PromoName.ToLower().Contains(search) ||
-                (x.Description != null && x.Description.ToLower().Contains(search)) ||
-                x.Hotel.Name.ToLower().Contains(search));
-        }
-
+        string? discountType = null;
         if (!string.IsNullOrWhiteSpace(query.DiscountType))
         {
-            var discountType = NormalizeDiscountType(query.DiscountType);
-            rows = rows.Where(x => x.DiscountType == discountType);
+            discountType = NormalizeDiscountType(query.DiscountType);
         }
 
+        string? status = null;
         if (!string.IsNullOrWhiteSpace(query.Status))
         {
-            var status = NormalizeStatus(query.Status, allowExpired: true);
-            rows = rows.Where(x => x.Status == status);
+            status = NormalizeStatus(query.Status, allowExpired: true);
         }
 
-        rows = query.Sort?.Trim().ToLowerInvariant() switch
-        {
-            "code:desc" or "promocode:desc" => rows.OrderByDescending(x => x.Code),
-            "name:asc" or "promoname:asc" => rows.OrderBy(x => x.PromoName),
-            "name:desc" or "promoname:desc" => rows.OrderByDescending(x => x.PromoName),
-            "validto:desc" => rows.OrderByDescending(x => x.ValidTo),
-            _ => rows.OrderBy(x => x.Hotel.Name).ThenBy(x => x.ValidFrom).ThenBy(x => x.Code)
-        };
-
-        var page = Math.Max(1, query.Page);
-        var size = Math.Clamp(query.Size, 1, 100);
-        var total = await rows.CountAsync(cancellationToken);
-        var items = await rows.Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken);
-
-        var result = new BillingPromotionsPagedResult<PromoCodeMasterDto>
-        {
-            Items = items.Select(ToDto).ToList(),
-            TotalCount = total,
-            Page = page,
-            Size = size,
-            PageSize = size
-        };
-        await LocalizePromoCodesAsync(result.Items, cancellationToken);
-        return result;
+        var (page, size) = PageAndSize(query);
+        var result = await _repo.ListPromoCodesAsync(
+            new BillingPromotionsPromoCodeListQuery(
+                hotelId,
+                TrimToNull(query.Search),
+                discountType,
+                status,
+                TrimToNull(query.Sort),
+                page,
+                size,
+                AccessScope(currentUserId, canViewAll, hotelAccessIds)),
+            cancellationToken);
+        var items = result.Items.Select(ToDto).ToList();
+        await LocalizePromoCodesAsync(items, cancellationToken);
+        return ToPagedResult(items, result.TotalCount, page, size);
     }
 
-    public async Task<PromoCodeMasterDto> CreatePromoCodeAsync(UpsertPromoCodeRequest request, CancellationToken cancellationToken = default)
+    public async Task<PromoCodeMasterDto> CreatePromoCodeAsync(
+        UpsertPromoCodeRequest request,
+        Guid? currentUserId = null,
+        bool canViewAll = true,
+        IReadOnlyCollection<Guid>? hotelAccessIds = null,
+        CancellationToken cancellationToken = default)
     {
-        await ValidatePromoCodeRequestAsync(request, null, cancellationToken);
+        await ValidatePromoCodeRequestAsync(request, null, currentUserId, canViewAll, hotelAccessIds, cancellationToken);
 
         var row = new PromoCode
         {
@@ -298,20 +267,24 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
         };
 
         ApplyPromoAssignments(row, request);
-        _repo.AddPromoCode(row);
-        await _repo.SaveChangesAsync(cancellationToken);
+        await _repo.CreatePromoCodeAsync(row, cancellationToken);
 
-        row.Hotel = await _repo.Hotels.FirstAsync(x => x.HotelId == row.HotelId, cancellationToken);
-        return ToDto(row);
+        var saved = await _repo.GetPromoCodeAsync(row.Id, AccessScope(currentUserId, canViewAll, hotelAccessIds), cancellationToken)
+            ?? throw BillingPromotionsValidationException.For("promoCode", "Promo code could not be loaded after save.");
+        return ToDto(saved);
     }
 
-    public async Task<bool> UpdatePromoCodeAsync(Guid id, UpsertPromoCodeRequest request, CancellationToken cancellationToken = default)
+    public async Task<bool> UpdatePromoCodeAsync(
+        Guid id,
+        UpsertPromoCodeRequest request,
+        Guid? currentUserId = null,
+        bool canViewAll = true,
+        IReadOnlyCollection<Guid>? hotelAccessIds = null,
+        CancellationToken cancellationToken = default)
     {
-        var row = await _repo.PromoCodes
-            .Include(x => x.Hotel)
-            .Include(x => x.RoomTypes)
-            .Include(x => x.RatePlans)
-            .FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
+        var accessScope = AccessScope(currentUserId, canViewAll, hotelAccessIds);
+        var existing = await _repo.GetPromoCodeAsync(id, accessScope, cancellationToken);
+        var row = existing is null ? null : ToEntity(existing);
 
         if (row is null) return false;
 
@@ -320,7 +293,7 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
             throw BillingPromotionsValidationException.For("hotelId", "Hotel cannot be changed for an existing promo code.");
         }
 
-        await ValidatePromoCodeRequestAsync(request, id, cancellationToken);
+        await ValidatePromoCodeRequestAsync(request, id, currentUserId, canViewAll, hotelAccessIds, cancellationToken);
         row.HotelId = request.HotelId;
         row.Code = NormalizeCode(request.PromoCode!);
         row.PromoName = request.PromoName!.Trim();
@@ -336,26 +309,25 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
         row.Status = NormalizeStatus(request.Status, allowExpired: true);
         row.ModifiedOnUtc = DateTime.UtcNow;
 
-        _repo.RemovePromoCodeRoomTypes(row.RoomTypes);
-        _repo.RemovePromoCodeRatePlans(row.RatePlans);
         row.RoomTypes = new List<PromoCodeRoomType>();
         row.RatePlans = new List<PromoCodeRatePlan>();
         ApplyPromoAssignments(row, request);
 
-        await _repo.SaveChangesAsync(cancellationToken);
-        return true;
+        return await _repo.UpdatePromoCodeAsync(row, cancellationToken);
     }
 
-    public async Task<bool> DeletePromoCodeAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<bool> DeletePromoCodeAsync(
+        Guid id,
+        Guid? currentUserId = null,
+        bool canViewAll = true,
+        IReadOnlyCollection<Guid>? hotelAccessIds = null,
+        CancellationToken cancellationToken = default)
     {
-        var row = await _repo.PromoCodes.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
+        var accessScope = AccessScope(currentUserId, canViewAll, hotelAccessIds);
+        var row = await _repo.GetPromoCodeAsync(id, accessScope, cancellationToken);
         if (row is null) return false;
 
-        row.IsDeleted = true;
-        row.Status = "Inactive";
-        row.ModifiedOnUtc = DateTime.UtcNow;
-        await _repo.SaveChangesAsync(cancellationToken);
-        return true;
+        return await _repo.SoftDeletePromoCodeAsync(id, DateTime.UtcNow, accessScope, cancellationToken);
     }
 
     private async Task LocalizePaymentMethodsAsync(IEnumerable<PaymentMethodMasterDto> items, CancellationToken cancellationToken)
@@ -396,7 +368,13 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
     private static string CurrentLanguageCode() =>
         LocalizationService.NormalizeLanguageCode(CultureInfo.CurrentUICulture.Name);
 
-    private async Task ValidatePromoCodeRequestAsync(UpsertPromoCodeRequest request, Guid? id, CancellationToken cancellationToken)
+    private async Task ValidatePromoCodeRequestAsync(
+        UpsertPromoCodeRequest request,
+        Guid? id,
+        Guid? currentUserId,
+        bool canViewAll,
+        IReadOnlyCollection<Guid>? hotelAccessIds,
+        CancellationToken cancellationToken)
     {
         if (request.HotelId == Guid.Empty) throw BillingPromotionsValidationException.For("hotelId", "Hotel is required.");
         ValidateRequired(request.PromoCode, "Promo code is required.");
@@ -421,30 +399,35 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
         if (request.ValidTo == default) throw BillingPromotionsValidationException.For("validTo", "Valid to is required.");
         if (request.ValidTo < request.ValidFrom) throw BillingPromotionsValidationException.For("validTo", "Valid to must be greater than or equal to valid from.");
 
-        var hotelExists = await _repo.Hotels.AnyAsync(x => x.HotelId == request.HotelId && !x.IsDeleted, cancellationToken);
+        var accessScope = AccessScope(currentUserId, canViewAll, hotelAccessIds);
+        var hotelExists = await _repo.HotelExistsAsync(request.HotelId, accessScope, cancellationToken);
         if (!hotelExists) throw BillingPromotionsValidationException.For("hotelId", "Hotel is invalid.");
 
         var code = NormalizeCode(request.PromoCode!);
-        var duplicate = await _repo.PromoCodes.AnyAsync(x =>
-            x.Id != id &&
-            x.HotelId == request.HotelId &&
-            !x.IsDeleted &&
-            x.Code == code,
-            cancellationToken);
+        var duplicate = await _repo.PromoCodeExistsAsync(request.HotelId, code, id, cancellationToken);
         if (duplicate)
         {
             throw BillingPromotionsConflictException.For("promoCode", $"Promo code '{code}' already exists for this hotel.");
         }
 
-        await ValidateHotelScopedIdsAsync(request, cancellationToken);
+        await ValidateHotelScopedIdsAsync(request, currentUserId, canViewAll, hotelAccessIds, cancellationToken);
     }
 
-    private async Task ValidateHotelScopedIdsAsync(UpsertPromoCodeRequest request, CancellationToken cancellationToken)
+    private async Task ValidateHotelScopedIdsAsync(
+        UpsertPromoCodeRequest request,
+        Guid? currentUserId,
+        bool canViewAll,
+        IReadOnlyCollection<Guid>? hotelAccessIds,
+        CancellationToken cancellationToken)
     {
         var roomTypeIds = request.ApplicableRoomTypeIds.Distinct().ToArray();
         if (roomTypeIds.Length > 0)
         {
-            var validCount = await _repo.RoomTypes.CountAsync(x => x.HotelId == request.HotelId && roomTypeIds.Contains(x.RoomTypeId) && !x.IsDeleted, cancellationToken);
+            var validCount = await _repo.CountValidRoomTypesAsync(
+                request.HotelId,
+                roomTypeIds,
+                AccessScope(currentUserId, canViewAll, hotelAccessIds),
+                cancellationToken);
             if (validCount != roomTypeIds.Length)
             {
                 throw BillingPromotionsValidationException.For("applicableRoomTypeIds", "Applicable room types must belong to the selected hotel.");
@@ -454,7 +437,11 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
         var ratePlanIds = request.ApplicableRatePlanIds.Distinct().ToArray();
         if (ratePlanIds.Length > 0)
         {
-            var validCount = await _repo.RatePlans.CountAsync(x => x.HotelId == request.HotelId && ratePlanIds.Contains(x.Id) && !x.IsDeleted, cancellationToken);
+            var validCount = await _repo.CountValidRatePlansAsync(
+                request.HotelId,
+                ratePlanIds,
+                AccessScope(currentUserId, canViewAll, hotelAccessIds),
+                cancellationToken);
             if (validCount != ratePlanIds.Length)
             {
                 throw BillingPromotionsValidationException.For("applicableRatePlanIds", "Applicable rate plans must belong to the selected hotel.");
@@ -493,6 +480,28 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
         Id = row.Id,
         HotelId = row.HotelId,
         HotelName = row.Hotel?.Name ?? string.Empty,
+        PromoCode = row.Code ?? string.Empty,
+        PromoName = row.PromoName ?? string.Empty,
+        DiscountType = row.DiscountType ?? "Percentage",
+        DiscountValue = row.DiscountValue,
+        MinimumBookingAmount = row.MinimumBookingAmount,
+        MaximumDiscountAmount = row.MaximumDiscountAmount,
+        ValidFrom = row.ValidFrom,
+        ValidTo = row.ValidTo,
+        UsageLimit = row.UsageLimit,
+        PerCustomerLimit = row.PerCustomerLimit,
+        UsedCount = row.UsedCount,
+        ApplicableRoomTypeIds = row.RoomTypes.Select(x => x.RoomTypeId).ToArray(),
+        ApplicableRatePlanIds = row.RatePlans.Select(x => x.RatePlanId).ToArray(),
+        Status = row.Status ?? "Active",
+        Description = row.Description
+    };
+
+    private static PromoCodeMasterDto ToDto(PromoCodeRepositoryRow row) => new()
+    {
+        Id = row.Id,
+        HotelId = row.HotelId,
+        HotelName = row.HotelName,
         PromoCode = row.Code,
         PromoName = row.PromoName,
         DiscountType = row.DiscountType,
@@ -504,34 +513,54 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
         UsageLimit = row.UsageLimit,
         PerCustomerLimit = row.PerCustomerLimit,
         UsedCount = row.UsedCount,
-        ApplicableRoomTypeIds = row.RoomTypes.Select(x => x.RoomTypeId).ToArray(),
-        ApplicableRatePlanIds = row.RatePlans.Select(x => x.RatePlanId).ToArray(),
+        ApplicableRoomTypeIds = row.ApplicableRoomTypeIds,
+        ApplicableRatePlanIds = row.ApplicableRatePlanIds,
         Status = row.Status,
         Description = row.Description
     };
 
-    private static System.Linq.Expressions.Expression<Func<PaymentMethod, PaymentMethodMasterDto>> ToPaymentMethodDtoExpression() =>
-        x => new PaymentMethodMasterDto
-        {
-            Id = x.Id,
-            PaymentMethodCode = x.PaymentMethodCode,
-            PaymentMethodName = x.PaymentMethodName,
-            RequiresReferenceNumber = x.RequiresReferenceNumber,
-            IsOnline = x.IsOnline,
-            DisplayOrder = x.DisplayOrder,
-            Status = x.Status
-        };
+    private static PromoCode ToEntity(PromoCodeRepositoryRow row) => new()
+    {
+        Id = row.Id,
+        HotelId = row.HotelId,
+        Code = row.Code,
+        PromoName = row.PromoName,
+        Description = row.Description,
+        DiscountType = row.DiscountType,
+        DiscountValue = row.DiscountValue,
+        MinimumBookingAmount = row.MinimumBookingAmount,
+        MaximumDiscountAmount = row.MaximumDiscountAmount,
+        ValidFrom = row.ValidFrom,
+        ValidTo = row.ValidTo,
+        UsageLimit = row.UsageLimit,
+        PerCustomerLimit = row.PerCustomerLimit,
+        UsedCount = row.UsedCount,
+        IsPublic = row.IsPublic,
+        Status = row.Status,
+        CreatedBy = row.CreatedBy,
+        CreatedOnUtc = row.CreatedOnUtc,
+        ModifiedBy = row.ModifiedBy,
+        ModifiedOnUtc = row.ModifiedOnUtc,
+        IsDeleted = row.IsDeleted,
+        RowVersion = row.RowVersion,
+        RoomTypes = row.ApplicableRoomTypeIds
+            .Select(roomTypeId => new PromoCodeRoomType { PromoCodeId = row.Id, HotelId = row.HotelId, RoomTypeId = roomTypeId })
+            .ToList(),
+        RatePlans = row.ApplicableRatePlanIds
+            .Select(ratePlanId => new PromoCodeRatePlan { PromoCodeId = row.Id, HotelId = row.HotelId, RatePlanId = ratePlanId })
+            .ToList(),
+        Hotel = new Hotel { HotelId = row.HotelId, Name = row.HotelName }
+    };
 
-    private static async Task<BillingPromotionsPagedResult<T>> ToPagedResultAsync<T>(
-        IQueryable<T> rows,
-        BillingPromotionsListQuery query,
-        CancellationToken cancellationToken)
+    private static (int Page, int Size) PageAndSize(BillingPromotionsListQuery query)
     {
         var page = Math.Max(1, query.Page);
         var size = Math.Clamp(query.Size, 1, 100);
-        var total = await rows.CountAsync(cancellationToken);
-        var items = await rows.Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken);
-        return new BillingPromotionsPagedResult<T>
+        return (page, size);
+    }
+
+    private static BillingPromotionsPagedResult<T> ToPagedResult<T>(IReadOnlyList<T> items, int total, int page, int size) =>
+        new()
         {
             Items = items,
             TotalCount = total,
@@ -539,7 +568,6 @@ public sealed class BillingPromotionsService : IBillingPromotionsService
             Size = size,
             PageSize = size
         };
-    }
 
     private static string NormalizeCode(string value) => value.Trim().ToUpperInvariant();
 

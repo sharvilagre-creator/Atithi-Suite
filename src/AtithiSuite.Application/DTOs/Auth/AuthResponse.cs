@@ -4,6 +4,7 @@ public class AuthResponse
 {
     public string AccessToken { get; set; } = string.Empty;
     public string RefreshToken { get; set; } = string.Empty;
+    public DateTime? RefreshTokenExpiresOnUtc { get; set; }
     public UserDto User { get; set; } = null!;
     public bool MfaRequired { get; set; }
     public Guid? MfaChallengeId { get; set; }

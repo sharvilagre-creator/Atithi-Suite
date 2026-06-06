@@ -1,62 +1,127 @@
+using System.Data;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
-using AtithiSuite.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
+using AtithiSuite.Infrastructure.Persistence;
+using Dapper;
 
 namespace AtithiSuite.Infrastructure.Repositories;
 
 public class UserRepository : IUserRepository
 {
-    private readonly AppDbContext _context;
+    private readonly IDbConnectionFactory _db;
 
-    public UserRepository(AppDbContext context) => _context = context;
+    public UserRepository(IDbConnectionFactory db) => _db = db;
 
     public async Task<User?> GetByEmailAsync(string email)
-        => await _context.Users
-            .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
-            .FirstOrDefaultAsync(u => u.Email == email.ToLower());
+    {
+        using var connection = _db.CreateConnection();
+        var user = await connection.QuerySingleOrDefaultAsync<User>(new CommandDefinition(
+            "dbo.sp_Auth_Users_GetByEmail",
+            new { Email = email.ToLowerInvariant() },
+            commandType: CommandType.StoredProcedure));
+
+        if (user is null)
+        {
+            return null;
+        }
+
+        user.UserRoles = await LoadUserRolesAsync(connection, user);
+        return user;
+    }
 
     public async Task<User?> GetByIdAsync(Guid userId)
-        => await _context.Users
-            .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
-            .FirstOrDefaultAsync(u => u.UserId == userId);
+    {
+        using var connection = _db.CreateConnection();
+        var user = await connection.QuerySingleOrDefaultAsync<User>(new CommandDefinition(
+            "dbo.sp_Auth_Users_GetById",
+            new { UserId = userId },
+            commandType: CommandType.StoredProcedure));
+
+        if (user is null)
+        {
+            return null;
+        }
+
+        user.UserRoles = await LoadUserRolesAsync(connection, user);
+        return user;
+    }
 
     public async Task<Guid> CreateAsync(User user)
     {
-        user.Email = user.Email.ToLower();
+        user.Email = user.Email.ToLowerInvariant();
         user.CreatedAt = DateTime.UtcNow;
-        _context.Users.Add(user);
-        await _context.SaveChangesAsync();
-        return user.UserId;
+
+        using var connection = _db.CreateConnection();
+        return await connection.QuerySingleAsync<Guid>(new CommandDefinition(
+            "dbo.sp_Auth_Users_Save",
+            ToSaveParameters(user),
+            commandType: CommandType.StoredProcedure));
     }
 
     public async Task UpdateAsync(User user)
     {
-        _context.Users.Update(user);
-        await _context.SaveChangesAsync();
+        using var connection = _db.CreateConnection();
+        await connection.ExecuteAsync(new CommandDefinition(
+            "dbo.sp_Auth_Users_Save",
+            ToSaveParameters(user),
+            commandType: CommandType.StoredProcedure));
     }
 
     public async Task<IList<string>> GetRolesAsync(Guid userId)
-        => await _context.UserRoles
-            .Where(ur => ur.UserId == userId)
-            .Select(ur => ur.Role.RoleName)
-            .ToListAsync();
+    {
+        using var connection = _db.CreateConnection();
+        var roles = await connection.QueryAsync<Role>(new CommandDefinition(
+            "dbo.sp_Auth_Users_GetRoles",
+            new { UserId = userId },
+            commandType: CommandType.StoredProcedure));
+
+        return roles.Select(role => role.RoleName).ToList();
+    }
 
     public async Task AssignRoleAsync(Guid userId, int roleId)
     {
-        if (!await _context.UserRoles.AnyAsync(ur => ur.UserId == userId && ur.RoleId == roleId))
-        {
-            _context.UserRoles.Add(new UserRole { UserId = userId, RoleId = roleId });
-            await _context.SaveChangesAsync();
-        }
+        using var connection = _db.CreateConnection();
+        await connection.ExecuteAsync(new CommandDefinition(
+            "dbo.sp_Auth_UserRoles_Assign",
+            new { UserId = userId, RoleId = roleId },
+            commandType: CommandType.StoredProcedure));
     }
 
     public async Task<bool> DeactivateAsync(Guid userId)
     {
-        var user = await _context.Users.FindAsync(userId);
-        if (user is null) return false;
-        user.IsActive = false;
-        await _context.SaveChangesAsync();
-        return true;
+        using var connection = _db.CreateConnection();
+        var affected = await connection.QuerySingleAsync<int>(new CommandDefinition(
+            "dbo.sp_Auth_Users_Deactivate",
+            new { UserId = userId },
+            commandType: CommandType.StoredProcedure));
+
+        return affected > 0;
+    }
+
+    private static object ToSaveParameters(User user) => new
+    {
+        user.UserId,
+        user.FirstName,
+        user.LastName,
+        user.Email,
+        user.PasswordHash,
+        user.Phone,
+        user.IsActive
+    };
+
+    private static async Task<ICollection<UserRole>> LoadUserRolesAsync(IDbConnection connection, User user)
+    {
+        var roles = (await connection.QueryAsync<Role>(new CommandDefinition(
+            "dbo.sp_Auth_Users_GetRoles",
+            new { user.UserId },
+            commandType: CommandType.StoredProcedure))).ToList();
+
+        return roles.Select(role => new UserRole
+        {
+            UserId = user.UserId,
+            RoleId = role.RoleId,
+            User = user,
+            Role = role
+        }).ToList();
     }
 }

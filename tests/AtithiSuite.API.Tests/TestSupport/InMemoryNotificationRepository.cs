@@ -1,28 +1,26 @@
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
-using AtithiSuite.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
 
 namespace AtithiSuite.API.Tests.TestSupport;
 
 public sealed class InMemoryNotificationRepository : INotificationRepository
 {
-    private readonly AppDbContext _context;
+    private readonly TestDataStore _context;
 
-    public InMemoryNotificationRepository(AppDbContext context) => _context = context;
+    public InMemoryNotificationRepository(TestDataStore context) => _context = context;
 
     public Task<NotificationDashboardRecord> GetDashboardAsync(Guid? hotelId, CancellationToken cancellationToken = default) =>
         Task.FromResult(new NotificationDashboardRecord());
 
-    public async Task<NotificationTemplateListResult> GetTemplatesAsync(NotificationTemplateListCommand command, CancellationToken cancellationToken = default)
+    public Task<NotificationTemplateListResult> GetTemplatesAsync(NotificationTemplateListCommand command, CancellationToken cancellationToken = default)
     {
         var rows = _context.NotificationTemplates.Where(x => !x.IsDeleted);
         if (command.HotelId.HasValue) rows = rows.Where(x => x.HotelId == command.HotelId);
-        if (!string.IsNullOrWhiteSpace(command.TemplateCode)) rows = rows.Where(x => x.TemplateCode == command.TemplateCode);
-        if (!string.IsNullOrWhiteSpace(command.TemplateType)) rows = rows.Where(x => x.TemplateType == command.TemplateType);
-        if (!string.IsNullOrWhiteSpace(command.Channel)) rows = rows.Where(x => x.Channel == command.Channel);
-        if (!string.IsNullOrWhiteSpace(command.LanguageCode)) rows = rows.Where(x => x.LanguageCode == command.LanguageCode);
-        if (!string.IsNullOrWhiteSpace(command.Status)) rows = rows.Where(x => x.Status == command.Status);
+        if (!string.IsNullOrWhiteSpace(command.TemplateCode)) rows = rows.Where(x => Same(x.TemplateCode, command.TemplateCode));
+        if (!string.IsNullOrWhiteSpace(command.TemplateType)) rows = rows.Where(x => Same(x.TemplateType, command.TemplateType));
+        if (!string.IsNullOrWhiteSpace(command.Channel)) rows = rows.Where(x => Same(x.Channel, command.Channel));
+        if (!string.IsNullOrWhiteSpace(command.LanguageCode)) rows = rows.Where(x => Same(x.LanguageCode, command.LanguageCode));
+        if (!string.IsNullOrWhiteSpace(command.Status)) rows = rows.Where(x => Same(x.Status, command.Status));
         if (!string.IsNullOrWhiteSpace(command.Search))
         {
             var search = command.Search.Trim().ToLowerInvariant();
@@ -31,26 +29,26 @@ public sealed class InMemoryNotificationRepository : INotificationRepository
 
         var page = Math.Max(1, command.Page);
         var pageSize = Math.Clamp(command.PageSize <= 0 ? 20 : command.PageSize, 1, 100);
-        var total = await rows.CountAsync(cancellationToken);
-        var items = await rows
+        var total = rows.Count();
+        var items = rows
             .OrderBy(x => x.TemplateCode)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(x => ToRecord(x, total))
-            .ToListAsync(cancellationToken);
+            .ToList();
 
-        return new NotificationTemplateListResult { Items = items, TotalCount = total };
+        return Task.FromResult(new NotificationTemplateListResult { Items = items, TotalCount = total });
     }
 
-    public async Task<NotificationTemplateRecord?> GetTemplateAsync(Guid id, CancellationToken cancellationToken = default)
+    public Task<NotificationTemplateRecord?> GetTemplateAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var row = await _context.NotificationTemplates.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
-        return row is null ? null : ToRecord(row, 1);
+        var row = _context.NotificationTemplates.FirstOrDefault(x => x.Id == id && !x.IsDeleted);
+        return Task.FromResult(row is null ? null : ToRecord(row, 1));
     }
 
     public async Task<NotificationTemplateRecord?> SaveTemplateAsync(NotificationTemplateSaveCommand command, CancellationToken cancellationToken = default)
     {
-        var row = await _context.NotificationTemplates.FirstOrDefaultAsync(x => x.Id == command.Id && !x.IsDeleted, cancellationToken);
+        var row = _context.NotificationTemplates.FirstOrDefault(x => x.Id == command.Id && !x.IsDeleted);
         if (row is null)
         {
             row = new NotificationTemplate
@@ -72,19 +70,19 @@ public sealed class InMemoryNotificationRepository : INotificationRepository
         row.IsDefault = command.IsDefault;
         row.Status = command.Status;
         row.ModifiedOnUtc = row.CreatedOnUtc == default ? null : DateTime.UtcNow;
-        await _context.SaveChangesAsync(cancellationToken);
+        await _context.PersistAsync(cancellationToken);
 
         return ToRecord(row, 1);
     }
 
     public async Task<bool> DeleteTemplateAsync(Guid id, Guid? actorId, CancellationToken cancellationToken = default)
     {
-        var row = await _context.NotificationTemplates.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
+        var row = _context.NotificationTemplates.FirstOrDefault(x => x.Id == id && !x.IsDeleted);
         if (row is null) return false;
         row.IsDeleted = true;
         row.Status = "Inactive";
         row.IsDefault = false;
-        await _context.SaveChangesAsync(cancellationToken);
+        await _context.PersistAsync(cancellationToken);
         return true;
     }
 
@@ -177,4 +175,7 @@ public sealed class InMemoryNotificationRepository : INotificationRepository
         RowVersion = row.RowVersion,
         TotalCount = totalCount
     };
+
+    private static bool Same(string? left, string? right) =>
+        string.Equals(left?.Trim(), right?.Trim(), StringComparison.OrdinalIgnoreCase);
 }

@@ -52,7 +52,7 @@ public sealed class NotificationRepository : INotificationRepository
     public async Task<NotificationTemplateRecord?> GetTemplateAsync(Guid id, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<NotificationTemplateRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<NotificationTemplateRecord>(new CommandDefinition(
             "dbo.sp_NotificationTemplate_Get",
             new { Id = id },
             commandType: CommandType.StoredProcedure,
@@ -62,7 +62,7 @@ public sealed class NotificationRepository : INotificationRepository
     public async Task<NotificationTemplateRecord?> FindTemplateAsync(NotificationTemplateLookupCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<NotificationTemplateRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<NotificationTemplateRecord>(new CommandDefinition(
             "dbo.sp_NotificationTemplate_SelectLocalized",
             new
             {
@@ -79,7 +79,7 @@ public sealed class NotificationRepository : INotificationRepository
     public async Task<NotificationTemplateRecord?> SaveTemplateAsync(NotificationTemplateSaveCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<NotificationTemplateRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<NotificationTemplateRecord>(new CommandDefinition(
             "dbo.sp_NotificationTemplate_Save",
             new
             {
@@ -127,7 +127,7 @@ public sealed class NotificationRepository : INotificationRepository
     public async Task<NotificationQueueRecord?> EnqueueAsync(NotificationEnqueueCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<NotificationQueueRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<NotificationQueueRecord>(new CommandDefinition(
             "dbo.sp_NotificationQueue_Enqueue",
             command,
             commandType: CommandType.StoredProcedure,
@@ -153,7 +153,7 @@ public sealed class NotificationRepository : INotificationRepository
     public async Task<NotificationQueueRecord?> GetQueueItemAsync(Guid id, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<NotificationQueueRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<NotificationQueueRecord>(new CommandDefinition(
             "dbo.sp_NotificationQueue_Get",
             new { Id = id },
             commandType: CommandType.StoredProcedure,
@@ -205,7 +205,7 @@ public sealed class NotificationRepository : INotificationRepository
     public async Task<NotificationQueueRecord?> RetryAsync(Guid id, Guid? actorId, string? reason, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<NotificationQueueRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<NotificationQueueRecord>(new CommandDefinition(
             "dbo.sp_NotificationQueue_Retry",
             new { Id = id, ActorId = actorId, Reason = reason },
             commandType: CommandType.StoredProcedure,
@@ -215,7 +215,7 @@ public sealed class NotificationRepository : INotificationRepository
     public async Task<NotificationQueueRecord?> CancelAsync(Guid id, Guid? actorId, string? reason, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<NotificationQueueRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<NotificationQueueRecord>(new CommandDefinition(
             "dbo.sp_NotificationQueue_Cancel",
             new { Id = id, ActorId = actorId, Reason = reason },
             commandType: CommandType.StoredProcedure,
@@ -225,7 +225,7 @@ public sealed class NotificationRepository : INotificationRepository
     public async Task<NotificationQueueRecord?> MarkSkippedAsync(Guid id, Guid? actorId, string? reason, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<NotificationQueueRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<NotificationQueueRecord>(new CommandDefinition(
             "dbo.sp_NotificationQueue_MarkSkipped",
             new { Id = id, ActorId = actorId, Reason = reason },
             commandType: CommandType.StoredProcedure,
@@ -251,7 +251,7 @@ public sealed class NotificationRepository : INotificationRepository
     public async Task<NotificationLogRecord?> GetLogAsync(Guid id, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<NotificationLogRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<NotificationLogRecord>(new CommandDefinition(
             "dbo.sp_NotificationLogs_Get",
             new { Id = id },
             commandType: CommandType.StoredProcedure,
@@ -261,7 +261,7 @@ public sealed class NotificationRepository : INotificationRepository
     public async Task<NotificationLogRecord?> CreateLogAsync(NotificationCreateLogCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<NotificationLogRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<NotificationLogRecord>(new CommandDefinition(
             "dbo.sp_NotificationLogs_Create",
             new
             {
@@ -295,7 +295,7 @@ public sealed class NotificationRepository : INotificationRepository
     public async Task<NotificationQueueRecord?> ResendLogAsync(Guid logId, Guid? actorId, string? reason, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<NotificationQueueRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<NotificationQueueRecord>(new CommandDefinition(
             "dbo.sp_NotificationLogs_Resend",
             new { LogId = logId, ActorId = actorId, Reason = reason },
             commandType: CommandType.StoredProcedure,
@@ -316,7 +316,7 @@ public sealed class NotificationRepository : INotificationRepository
     public async Task<NotificationProviderSettingRecord?> SaveProviderSettingAsync(NotificationProviderSettingSaveCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<NotificationProviderSettingRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<NotificationProviderSettingRecord>(new CommandDefinition(
             "dbo.sp_NotificationProviderSettings_Save",
             command,
             commandType: CommandType.StoredProcedure,
@@ -342,7 +342,7 @@ public sealed class NotificationRepository : INotificationRepository
     public async Task<InAppNotificationRecord?> CreateInAppNotificationAsync(InAppNotificationCreateCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<InAppNotificationRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<InAppNotificationRecord>(new CommandDefinition(
             "dbo.sp_InAppNotifications_Create",
             command,
             commandType: CommandType.StoredProcedure,
@@ -352,7 +352,7 @@ public sealed class NotificationRepository : INotificationRepository
     public async Task<InAppNotificationRecord?> MarkInAppNotificationReadAsync(Guid id, Guid actorId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<InAppNotificationRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<InAppNotificationRecord>(new CommandDefinition(
             "dbo.sp_InAppNotifications_MarkRead",
             new { Id = id, ActorId = actorId },
             commandType: CommandType.StoredProcedure,
@@ -378,7 +378,7 @@ public sealed class NotificationRepository : INotificationRepository
     public async Task<NotificationReminderScheduleRecord?> SaveReminderScheduleAsync(NotificationReminderScheduleSaveCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<NotificationReminderScheduleRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<NotificationReminderScheduleRecord>(new CommandDefinition(
             "dbo.sp_NotificationReminderSchedules_Save",
             command,
             commandType: CommandType.StoredProcedure,
@@ -404,7 +404,7 @@ public sealed class NotificationRepository : INotificationRepository
     public async Task<ManagerSummaryScheduleRecord?> SaveManagerSummaryScheduleAsync(ManagerSummaryScheduleSaveCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<ManagerSummaryScheduleRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<ManagerSummaryScheduleRecord>(new CommandDefinition(
             "dbo.sp_ManagerSummarySchedules_Save",
             command,
             commandType: CommandType.StoredProcedure,
@@ -430,7 +430,7 @@ public sealed class NotificationRepository : INotificationRepository
     public async Task<NotificationRuleRecord?> SaveRuleAsync(NotificationRuleSaveCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<NotificationRuleRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<NotificationRuleRecord>(new CommandDefinition(
             "dbo.sp_NotificationRules_Save",
             command,
             commandType: CommandType.StoredProcedure,

@@ -37,7 +37,7 @@ public sealed class ReportsDashboardRepository : IReportsDashboardRepository
             HotelId = command.HotelId,
             FromDate = command.FromDate,
             ToDate = command.ToDate,
-            Summary = await multi.ReadFirstOrDefaultAsync<ManagementDashboardSummaryResult>() ?? new ManagementDashboardSummaryResult(),
+            Summary = await multi.ReadSingleOrDefaultAsync<ManagementDashboardSummaryResult>() ?? new ManagementDashboardSummaryResult(),
             RevenueTrend = (await multi.ReadAsync<RevenueTrendResult>()).ToList(),
             OccupancyTrend = (await multi.ReadAsync<OccupancyTrendResult>()).ToList(),
             BookingSourceBreakdown = (await multi.ReadAsync<BookingSourceBreakdownResult>()).ToList(),
@@ -66,7 +66,7 @@ public sealed class ReportsDashboardRepository : IReportsDashboardRepository
         {
             HotelId = command.HotelId,
             BusinessDate = command.BusinessDate,
-            Summary = await multi.ReadFirstOrDefaultAsync<FrontDeskDashboardSummaryResult>() ?? new FrontDeskDashboardSummaryResult(),
+            Summary = await multi.ReadSingleOrDefaultAsync<FrontDeskDashboardSummaryResult>() ?? new FrontDeskDashboardSummaryResult(),
             Arrivals = (await multi.ReadAsync<DashboardPanelItemResult>()).ToList(),
             Departures = (await multi.ReadAsync<DashboardPanelItemResult>()).ToList(),
             InHouseGuests = (await multi.ReadAsync<DashboardPanelItemResult>()).ToList(),
@@ -101,7 +101,7 @@ public sealed class ReportsDashboardRepository : IReportsDashboardRepository
             FromDate = command.FromDate,
             ToDate = command.ToDate,
             GroupBy = command.GroupBy,
-            Summary = await multi.ReadFirstOrDefaultAsync<RevenueDashboardSummaryResult>() ?? new RevenueDashboardSummaryResult(),
+            Summary = await multi.ReadSingleOrDefaultAsync<RevenueDashboardSummaryResult>() ?? new RevenueDashboardSummaryResult(),
             RevenueTrend = (await multi.ReadAsync<RevenueTrendResult>()).ToList(),
             PaymentMethodSplit = (await multi.ReadAsync<PaymentMethodSplitResult>()).ToList(),
             DemandWarnings = demandScope.Warnings
@@ -118,7 +118,7 @@ public sealed class ReportsDashboardRepository : IReportsDashboardRepository
     public async Task<ReportsHousekeepingDashboardSummaryResult> GetHousekeepingSummaryAsync(FrontDeskDashboardCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        var result = await connection.QueryFirstOrDefaultAsync<ReportsHousekeepingDashboardSummaryResult>(new CommandDefinition(
+        var result = await connection.QuerySingleOrDefaultAsync<ReportsHousekeepingDashboardSummaryResult>(new CommandDefinition(
             "dbo.sp_Dashboard_HousekeepingSummary",
             new { command.HotelId, command.BusinessDate },
             commandType: CommandType.StoredProcedure,
@@ -130,7 +130,7 @@ public sealed class ReportsDashboardRepository : IReportsDashboardRepository
     public async Task<MaintenanceDashboardSummaryResult> GetMaintenanceSummaryAsync(FrontDeskDashboardCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        var result = await connection.QueryFirstOrDefaultAsync<MaintenanceDashboardSummaryResult>(new CommandDefinition(
+        var result = await connection.QuerySingleOrDefaultAsync<MaintenanceDashboardSummaryResult>(new CommandDefinition(
             "dbo.sp_Dashboard_MaintenanceSummary",
             new { command.HotelId, command.BusinessDate },
             commandType: CommandType.StoredProcedure,
@@ -205,13 +205,13 @@ public sealed class ReportsDashboardRepository : IReportsDashboardRepository
                 commandType: CommandType.StoredProcedure,
                 cancellationToken: cancellationToken));
 
-            var header = await multi.ReadFirstOrDefaultAsync<ReportHeaderRow>();
+            var header = await multi.ReadSingleOrDefaultAsync<ReportHeaderRow>();
             if (header is null)
             {
                 return null;
             }
 
-            var summary = await multi.ReadFirstOrDefaultAsync<ReportSummaryResult>() ?? new ReportSummaryResult();
+            var summary = await multi.ReadSingleOrDefaultAsync<ReportSummaryResult>() ?? new ReportSummaryResult();
             var columns = (await multi.ReadAsync<ReportColumnResult>()).ToList();
             var dynamicRows = (await multi.ReadAsync()).ToList();
             var rows = dynamicRows.Select(ToDictionary).ToList();
@@ -245,7 +245,7 @@ public sealed class ReportsDashboardRepository : IReportsDashboardRepository
     public async Task<ReportExportResult?> CreateExportAsync(ReportExportCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<ReportExportResult>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<ReportExportResult>(new CommandDefinition(
             "dbo.sp_Report_CreateExportHistory",
             new
             {

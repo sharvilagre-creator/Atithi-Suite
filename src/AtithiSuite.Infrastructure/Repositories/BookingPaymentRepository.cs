@@ -20,7 +20,7 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
         var where = new StringBuilder("WHERE b.BookingId = @BookingId");
         if (schema.BookingColumns.Contains("IsDeleted")) where.Append(" AND ISNULL(b.IsDeleted, 0) = 0");
 
-        var row = await connection.QueryFirstOrDefaultAsync<PaymentSummarySqlRow>(new CommandDefinition(
+        var row = await connection.QuerySingleOrDefaultAsync<PaymentSummarySqlRow>(new CommandDefinition(
             BuildSummarySelect(schema, includeLock: false) + where + ";",
             new { BookingId = bookingId },
             cancellationToken: cancellationToken));
@@ -150,7 +150,7 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
         using var connection = _db.CreateConnection();
         var schema = await CreateSchemaAsync(connection, cancellationToken);
         var idFilter = PaymentIdWhereExpression(schema);
-        return await connection.QueryFirstOrDefaultAsync<PaymentReceiptRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<PaymentReceiptRecord>(new CommandDefinition(
             BuildPaymentHistorySelect(schema, includeBookingFields: true) + $" WHERE {idFilter};",
             new { PaymentId = paymentId },
             cancellationToken: cancellationToken));
@@ -391,7 +391,7 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
     }
 
     private static async Task<BookingForUpdateSqlRow?> GetBookingForUpdateAsync(IDbConnection connection, IDbTransaction transaction, Guid bookingId, PaymentSchema schema, CancellationToken cancellationToken) =>
-        await connection.QueryFirstOrDefaultAsync<BookingForUpdateSqlRow>(new CommandDefinition(
+        await connection.QuerySingleOrDefaultAsync<BookingForUpdateSqlRow>(new CommandDefinition(
             BuildSummarySelect(schema, includeLock: true) +
             "WHERE b.BookingId = @BookingId" +
             (schema.BookingColumns.Contains("IsDeleted") ? " AND ISNULL(b.IsDeleted, 0) = 0" : string.Empty) +
@@ -408,7 +408,7 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
             return $"{prefix}-{DateTime.UtcNow:yyyy}-{DateTime.UtcNow:MMddHHmmssfff}";
         }
 
-        var row = await connection.QueryFirstOrDefaultAsync<SequenceSqlRow>(new CommandDefinition(
+        var row = await connection.QuerySingleOrDefaultAsync<SequenceSqlRow>(new CommandDefinition(
             """
             SELECT TOP 1
                 Id,
@@ -617,7 +617,7 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
             : string.Empty;
         var receiptNumber = PaymentColumn(schema, "ReceiptNumber", "NULL");
 
-        return await connection.QueryFirstOrDefaultAsync<DuplicatePaymentSqlRow>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<DuplicatePaymentSqlRow>(new CommandDefinition(
             $"""
             SELECT TOP (1)
                 {PaymentIdExpression(schema)} AS PaymentId,

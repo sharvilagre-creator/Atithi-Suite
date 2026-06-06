@@ -15,7 +15,7 @@ public sealed class CustomerBookingRepository : ICustomerBookingRepository
     public async Task<CustomerIdentityScopeRecord> GetCustomerScopeAsync(Guid userId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        var user = await connection.QueryFirstOrDefaultAsync<UserScopeSqlRow>(new CommandDefinition(
+        var user = await connection.QuerySingleOrDefaultAsync<UserScopeSqlRow>(new CommandDefinition(
             """
             SELECT UserId, Email, Phone AS MobileNumber
             FROM dbo.Users
@@ -270,7 +270,7 @@ public sealed class CustomerBookingRepository : ICustomerBookingRepository
     public async Task<PublicHotelRecord?> GetPublicHotelAsync(Guid hotelId, string languageCode, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        var row = await connection.QueryFirstOrDefaultAsync<PublicHotelSqlRow>(new CommandDefinition(
+        var row = await connection.QuerySingleOrDefaultAsync<PublicHotelSqlRow>(new CommandDefinition(
             """
             SELECT
                 h.HotelId,
@@ -479,7 +479,7 @@ public sealed class CustomerBookingRepository : ICustomerBookingRepository
     public async Task<CustomerApiIdempotencyKeyRecord?> TryCreateApiIdempotencyKeyAsync(CustomerApiIdempotencyKeyCreateCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<CustomerApiIdempotencyKeyRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<CustomerApiIdempotencyKeyRecord>(new CommandDefinition(
             """
             IF OBJECT_ID(N'dbo.ApiIdempotencyKeys', N'U') IS NULL
             BEGIN
@@ -533,7 +533,7 @@ public sealed class CustomerBookingRepository : ICustomerBookingRepository
     public async Task<CustomerApiIdempotencyKeyRecord?> GetApiIdempotencyKeyAsync(string endpoint, string idempotencyKey, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<CustomerApiIdempotencyKeyRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<CustomerApiIdempotencyKeyRecord>(new CommandDefinition(
             """
             IF OBJECT_ID(N'dbo.ApiIdempotencyKeys', N'U') IS NULL
             BEGIN
@@ -572,7 +572,7 @@ public sealed class CustomerBookingRepository : ICustomerBookingRepository
     public async Task<CustomerApiIdempotencyKeyRecord?> CompleteApiIdempotencyKeyAsync(CustomerApiIdempotencyKeyCompleteCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<CustomerApiIdempotencyKeyRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<CustomerApiIdempotencyKeyRecord>(new CommandDefinition(
             """
             IF OBJECT_ID(N'dbo.ApiIdempotencyKeys', N'U') IS NULL
             BEGIN
@@ -646,7 +646,7 @@ public sealed class CustomerBookingRepository : ICustomerBookingRepository
         using var connection = _db.CreateConnection();
         var parameters = ScopeParameters(scope);
         parameters.Add("BookingId", bookingId);
-        var row = await connection.QueryFirstOrDefaultAsync<OwnedBookingSqlRow>(new CommandDefinition(
+        var row = await connection.QuerySingleOrDefaultAsync<OwnedBookingSqlRow>(new CommandDefinition(
             OwnedBookingSelect() + $" WHERE b.BookingId = @BookingId AND {OwnershipPredicate(scope)};",
             parameters,
             cancellationToken: cancellationToken));
@@ -658,7 +658,7 @@ public sealed class CustomerBookingRepository : ICustomerBookingRepository
         using var connection = _db.CreateConnection();
         var parameters = ScopeParameters(scope);
         parameters.Add("BookingNumber", bookingNumber);
-        var row = await connection.QueryFirstOrDefaultAsync<OwnedBookingSqlRow>(new CommandDefinition(
+        var row = await connection.QuerySingleOrDefaultAsync<OwnedBookingSqlRow>(new CommandDefinition(
             OwnedBookingSelect() + $" WHERE b.BookingNumber = @BookingNumber AND {OwnershipPredicate(scope)};",
             parameters,
             cancellationToken: cancellationToken));
@@ -769,7 +769,7 @@ public sealed class CustomerBookingRepository : ICustomerBookingRepository
         using var connection = _db.CreateConnection();
         var parameters = ScopeParameters(scope);
         parameters.Add("PaymentId", paymentId);
-        return await connection.QueryFirstOrDefaultAsync<CustomerOwnedPaymentRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<CustomerOwnedPaymentRecord>(new CommandDefinition(
             $"""
             SELECT
                 COALESCE(bp.Id, bp.BookingPaymentId) AS PaymentId,
@@ -822,7 +822,7 @@ public sealed class CustomerBookingRepository : ICustomerBookingRepository
             var normalizedIdempotencyKey = string.IsNullOrWhiteSpace(command.IdempotencyKey) ? null : command.IdempotencyKey.Trim();
             if (hasIdempotencyKey && normalizedIdempotencyKey is not null)
             {
-                var replay = await connection.QueryFirstOrDefaultAsync<CustomerPaymentSessionRecord>(new CommandDefinition(
+                var replay = await connection.QuerySingleOrDefaultAsync<CustomerPaymentSessionRecord>(new CommandDefinition(
                     """
                     SELECT TOP (1)
                         PaymentSessionId,
@@ -969,7 +969,7 @@ public sealed class CustomerBookingRepository : ICustomerBookingRepository
             return null;
         }
 
-        return await connection.QueryFirstOrDefaultAsync<CustomerPaymentSessionRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<CustomerPaymentSessionRecord>(new CommandDefinition(
             """
             SELECT TOP (1)
                 PaymentSessionId,
@@ -997,7 +997,7 @@ public sealed class CustomerBookingRepository : ICustomerBookingRepository
 
         try
         {
-            var session = await connection.QueryFirstOrDefaultAsync<CustomerPaymentSessionRecord>(new CommandDefinition(
+            var session = await connection.QuerySingleOrDefaultAsync<CustomerPaymentSessionRecord>(new CommandDefinition(
                 """
                 SELECT TOP (1)
                     PaymentSessionId,
@@ -1093,7 +1093,7 @@ public sealed class CustomerBookingRepository : ICustomerBookingRepository
 
         try
         {
-            var session = await connection.QueryFirstOrDefaultAsync<CustomerPaymentSessionRecord>(new CommandDefinition(
+            var session = await connection.QuerySingleOrDefaultAsync<CustomerPaymentSessionRecord>(new CommandDefinition(
                 """
                 SELECT TOP (1)
                     PaymentSessionId,
@@ -1236,7 +1236,7 @@ public sealed class CustomerBookingRepository : ICustomerBookingRepository
     public async Task<CustomerProfileRecord?> GetProfileAsync(CustomerIdentityScopeRecord scope, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<CustomerProfileRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<CustomerProfileRecord>(new CommandDefinition(
             """
             SELECT TOP (1)
                 c.CustomerId,
@@ -1335,7 +1335,7 @@ public sealed class CustomerBookingRepository : ICustomerBookingRepository
         }
 
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<CustomerNotificationPreferencesRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<CustomerNotificationPreferencesRecord>(new CommandDefinition(
             """
             IF OBJECT_ID(N'dbo.CustomerNotificationPreferences', N'U') IS NOT NULL
             BEGIN
@@ -1417,7 +1417,7 @@ public sealed class CustomerBookingRepository : ICustomerBookingRepository
         using var connection = _db.CreateConnection();
         var parameters = ScopeParameters(scope);
         parameters.Add("BookingId", bookingId);
-        return await connection.QueryFirstOrDefaultAsync<CustomerReviewRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<CustomerReviewRecord>(new CommandDefinition(
             $"""
             IF OBJECT_ID(N'dbo.CustomerReviews', N'U') IS NOT NULL
             BEGIN
@@ -1658,7 +1658,7 @@ public sealed class CustomerBookingRepository : ICustomerBookingRepository
             return null;
         }
 
-        return await connection.QueryFirstOrDefaultAsync<CustomerNotificationRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<CustomerNotificationRecord>(new CommandDefinition(
             """
             UPDATE dbo.InAppNotifications
             SET IsRead = 1,

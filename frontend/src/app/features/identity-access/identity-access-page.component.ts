@@ -29,6 +29,7 @@ type IdentityTab =
   | 'role-permissions'
   | 'menu-permissions'
   | 'hotel-access'
+  | 'staff-profiles'
   | 'customers'
   | 'login-activity'
   | 'sessions'
@@ -39,16 +40,17 @@ type RoleSortColumn = 'roleCode' | 'roleName' | 'status' | 'userCount' | 'permis
 type PermissionSortColumn = 'moduleName' | 'permissionCode' | 'permissionName' | 'status' | 'canAccess';
 type MenuSortColumn = 'menu' | 'route' | 'granted';
 type HotelSortColumn = 'hotelName' | 'access' | 'primary' | 'status';
-type CustomerSortColumn = 'account' | 'mobile' | 'emailVerified' | 'mobileVerified' | 'status' | 'lastLogin' | 'created';
+type StaffProfileSortColumn = 'hotelName' | 'employeeId' | 'department' | 'designation' | 'status';
+type CustomerSortColumn = 'account' | 'username' | 'mobile' | 'emailVerified' | 'mobileVerified' | 'status' | 'lastLogin' | 'created';
 type ActivitySortColumn = 'when' | 'user' | 'type' | 'identifier' | 'status' | 'ip' | 'device';
 type SessionSortColumn = 'user' | 'type' | 'status' | 'started' | 'lastActivity' | 'expires' | 'ip';
 type AuditSortColumn = 'when' | 'actor' | 'action' | 'entity' | 'hotel' | 'ip';
 type SortDirection = 'asc' | 'desc';
 type UserExportFormat = 'Excel' | 'Pdf' | 'Csv';
-type ExportSection = 'roles' | 'permissions' | 'role-permissions' | 'menu-permissions' | 'hotel-access' | 'customers' | 'login-activity' | 'sessions' | 'audit';
+type ExportSection = 'roles' | 'permissions' | 'role-permissions' | 'menu-permissions' | 'hotel-access' | 'staff-profiles' | 'customers' | 'login-activity' | 'sessions' | 'audit';
 type ExportCell = string | number | boolean | null | undefined;
 type UserConfirmAction = 'lock' | 'reset-password';
-type IdentityTabGroup = 'users' | 'roles-permissions' | 'hotel-access' | 'sessions' | 'audit';
+type IdentityTabGroup = 'users' | 'roles-permissions' | 'hotel-access' | 'staff-profiles' | 'sessions' | 'audit';
 
 interface TableSort<TColumn extends string> {
   column: TColumn;
@@ -100,7 +102,7 @@ interface IdentityTabGroupItem {
     <section class="mainTable-right identity-surface">
       <section class="legacy-client-title-row identity-title-row">
         <h3>{{ pageTitle() }}</h3>
-        <span>{{ t('identity.subtitle', 'Identity, roles, permissions, menus, hotel access, sessions, and audit controls.') }}</span>
+        <span>{{ t('identity.subtitle', 'Identity, roles, permissions, menus, hotel access, staff profiles, sessions, and audit controls.') }}</span>
       </section>
 
       <section class="identity-summary-grid">
@@ -230,7 +232,7 @@ interface IdentityTabGroupItem {
                       <label class="amenity-field">
                         <span>{{ t('identity.field.userTypeRequired', 'User Type *') }}</span>
                         <select class="amenity-select" [(ngModel)]="userDraft.userType">
-                          @for (type of availableUserTypes(); track type) {
+                          @for (type of userEditorTypeOptions(); track type) {
                             <option [value]="type">{{ userTypeLabel(type) }}</option>
                           }
                         </select>
@@ -264,14 +266,16 @@ interface IdentityTabGroupItem {
                         <span>{{ t('identity.field.mfaRequired', 'MFA Required') }}</span>
                       </label>
                     </section>
-                    <section class="identity-check-grid">
-                      @for (role of roles(); track role.roleId) {
-                        <label class="identity-check">
-                          <input type="checkbox" [checked]="isUserRoleSelected(role.roleId)" (change)="toggleUserRole(role.roleId, $any($event.target).checked)" />
-                          <span>{{ role.roleName }}</span>
-                        </label>
-                      }
-                    </section>
+                    @if (!editingCustomerUser()) {
+                      <section class="identity-check-grid">
+                        @for (role of roles(); track role.roleId) {
+                          <label class="identity-check">
+                            <input type="checkbox" [checked]="isUserRoleSelected(role.roleId)" (change)="toggleUserRole(role.roleId, $any($event.target).checked)" />
+                            <span>{{ role.roleName }}</span>
+                          </label>
+                        }
+                      </section>
+                    }
                     <section class="identity-editor-actions">
                       <button type="button" class="amenity-cancel-button" (click)="closeUserEditor()">{{ t('common.cancel', 'Cancel') }}</button>
                       <button type="button" class="amenity-primary-button" [disabled]="saving()" (click)="saveUser()">{{ t('identity.users.saveUser', 'Save User') }}</button>
@@ -378,7 +382,10 @@ interface IdentityTabGroupItem {
                                     @if (openUserActionMenuId() === user.userId) {
                                       <span class="identity-more-popover" role="menu" (click)="$event.stopPropagation()">
                                         <button type="button" class="identity-more-close" [attr.aria-label]="t('common.close', 'Close')" (click)="closeUserActionMenu()">X</button>
-                                        <button type="button" role="menuitem" (click)="openHotelAccess(user)">{{ t('identity.action.hotels', 'Hotels') }}</button>
+                                        @if (canManageStaffHotelScope(user)) {
+                                          <button type="button" role="menuitem" (click)="openHotelAccess(user)">{{ t('identity.action.hotels', 'Hotels') }}</button>
+                                          <button type="button" role="menuitem" (click)="openStaffProfile(user)">{{ t('identity.action.staffProfile', 'Staff Profile') }}</button>
+                                        }
                                         <button type="button" role="menuitem" (click)="resetPassword(user)">{{ t('identity.action.resetPassword', 'Reset Password') }}</button>
                                         @if (user.status === 'Locked') {
                                           <button type="button" role="menuitem" (click)="unlockUser(user)">{{ t('identity.action.unlock', 'Unlock') }}</button>
@@ -780,17 +787,23 @@ interface IdentityTabGroupItem {
                               <button type="button" class="amenity-row-action warn" (click)="toggleMenuRow(row.node.menuId, false)">{{ t('identity.action.clear', 'Clear') }}</button>
                             </td>
                           </tr>
+                        } @empty {
+                          <tr>
+                            <td colspan="10">
+                              <section class="identity-empty-state">{{ menuRows().length ? t('identity.menuPermissions.emptyFiltered', 'No menus match the current search.') : t('identity.menuPermissions.empty', 'No menu permissions are available for this role.') }}</section>
+                            </td>
+                          </tr>
                         }
                       </tbody>
                     </table>
                   </section>
                   <footer class="identity-list-footer">
-                    <span>{{ listSummary(filteredMenuRows().length, menuPageNumber(), menuPageSize(), t('identity.count.menus', 'menus')) }}</span>
+                    <span>{{ listSummary(filteredMenuRows().length, effectiveMenuPageNumber(), menuPageSize(), t('identity.count.menus', 'menus')) }}</span>
                     <section class="identity-list-pager">
                       <label><span>{{ t('identity.users.rowsPerPage', 'Rows') }}</span><select class="amenity-select" [ngModel]="menuPageSize()" (ngModelChange)="changeMenuPageSize($event)">@for (size of tablePageSizeOptions; track size) { <option [ngValue]="size">{{ size }}</option> }</select></label>
-                      <button type="button" class="amenity-secondary-button" [disabled]="isFirstPage(menuPageNumber())" (click)="goToMenuPage(menuPageNumber() - 1)">{{ t('common.previous', 'Previous') }}</button>
-                      <strong>{{ t('identity.users.pageOf', 'Page {page} of {total}', { page: menuPageNumber(), total: pageTotal(filteredMenuRows().length, menuPageSize()) }) }}</strong>
-                      <button type="button" class="amenity-secondary-button" [disabled]="isLastPage(filteredMenuRows().length, menuPageNumber(), menuPageSize())" (click)="goToMenuPage(menuPageNumber() + 1)">{{ t('common.next', 'Next') }}</button>
+                      <button type="button" class="amenity-secondary-button" [disabled]="isFirstPage(effectiveMenuPageNumber())" (click)="goToMenuPage(effectiveMenuPageNumber() - 1)">{{ t('common.previous', 'Previous') }}</button>
+                      <strong>{{ t('identity.users.pageOf', 'Page {page} of {total}', { page: effectiveMenuPageNumber(), total: pageTotal(filteredMenuRows().length, menuPageSize()) }) }}</strong>
+                      <button type="button" class="amenity-secondary-button" [disabled]="isLastPage(filteredMenuRows().length, effectiveMenuPageNumber(), menuPageSize())" (click)="goToMenuPage(effectiveMenuPageNumber() + 1)">{{ t('common.next', 'Next') }}</button>
                     </section>
                   </footer>
                 </section>
@@ -805,7 +818,7 @@ interface IdentityTabGroupItem {
                       <span>{{ t('identity.field.user', 'User') }}</span>
                       <select class="amenity-select" [ngModel]="hotelAccessUserId()" (ngModelChange)="selectHotelUser($event, false)">
                         <option value="">{{ t('identity.hotelAccess.selectUser', 'Select User') }}</option>
-                        @for (user of users(); track user.userId) {
+                        @for (user of hotelAccessUsers(); track user.userId) {
                           <option [value]="user.userId">{{ user.fullName }} - {{ userTypeLabel(user.userType) }}</option>
                         }
                       </select>
@@ -859,9 +872,6 @@ interface IdentityTabGroupItem {
                             <th [attr.aria-sort]="sortAria(hotelAccessSort(), 'hotelName')"><button type="button" class="amenity-sort-button identity-sort-button" [class.asc]="isSortedAsc(hotelAccessSort(), 'hotelName')" [class.desc]="isSortedDesc(hotelAccessSort(), 'hotelName')" (click)="setHotelAccessSort('hotelName')">{{ t('identity.column.hotel', 'Hotel') }}</button></th>
                             <th [attr.aria-sort]="sortAria(hotelAccessSort(), 'access')"><button type="button" class="amenity-sort-button identity-sort-button" [class.asc]="isSortedAsc(hotelAccessSort(), 'access')" [class.desc]="isSortedDesc(hotelAccessSort(), 'access')" (click)="setHotelAccessSort('access')">{{ t('identity.column.access', 'Access') }}</button></th>
                             <th [attr.aria-sort]="sortAria(hotelAccessSort(), 'primary')"><button type="button" class="amenity-sort-button identity-sort-button" [class.asc]="isSortedAsc(hotelAccessSort(), 'primary')" [class.desc]="isSortedDesc(hotelAccessSort(), 'primary')" (click)="setHotelAccessSort('primary')">{{ t('identity.column.primary', 'Primary') }}</button></th>
-                            <th>{{ t('identity.column.employeeId', 'Employee Id') }}</th>
-                            <th>{{ t('identity.column.department', 'Department') }}</th>
-                            <th>{{ t('identity.column.designation', 'Designation') }}</th>
                             <th [attr.aria-sort]="sortAria(hotelAccessSort(), 'status')"><button type="button" class="amenity-sort-button identity-sort-button" [class.asc]="isSortedAsc(hotelAccessSort(), 'status')" [class.desc]="isSortedDesc(hotelAccessSort(), 'status')" (click)="setHotelAccessSort('status')">{{ t('common.status', 'Status') }}</button></th>
                           </tr>
                         </thead>
@@ -884,14 +894,11 @@ interface IdentityTabGroupItem {
                                   <span>{{ hotel.canAccessHotel ? (hotel.isPrimaryHotel ? t('identity.value.primary', 'Primary') : t('identity.action.set', 'Set')) : t('identity.value.notApplicable', 'N/A') }}</span>
                                 </label>
                               </td>
-                              <td><input class="identity-cell-input" [ngModel]="hotel.employeeId" [placeholder]="t('identity.placeholder.employeeId', 'Employee ID')" (ngModelChange)="updateHotelField(hotel.hotelId, 'employeeId', $event)" /></td>
-                              <td>{{ hotel.departmentName || '-' }}</td>
-                              <td><input class="identity-cell-input" [ngModel]="hotel.designation" [placeholder]="t('identity.placeholder.designation', 'Designation')" (ngModelChange)="updateHotelField(hotel.hotelId, 'designation', $event)" /></td>
                               <td><span class="identity-status" [class.attention]="hotel.status !== 'Active'">{{ statusLabel(hotel.status) }}</span></td>
                             </tr>
                           } @empty {
                             <tr>
-                              <td colspan="7">
+                              <td colspan="4">
                                 <section class="identity-empty-state">{{ t('identity.hotelAccess.noHotels', 'No hotels are available for access mapping.') }}</section>
                               </td>
                             </tr>
@@ -911,6 +918,110 @@ interface IdentityTabGroupItem {
                   </section>
                 } @else {
                   <section class="identity-empty-state">{{ t('identity.hotelAccess.selectUserEmpty', 'Select a user to manage hotel access.') }}</section>
+                }
+              </section>
+            }
+
+            @case ('staff-profiles') {
+              <section class="identity-panel-stack identity-staff-profiles">
+                <header class="identity-role-permission-toolbar identity-hotel-toolbar">
+                  <section class="identity-toolbar-row identity-hotel-toolbar-row">
+                    <label class="amenity-toolbar-field">
+                      <span>{{ t('identity.field.user', 'User') }}</span>
+                      <select class="amenity-select" [ngModel]="hotelAccessUserId()" (ngModelChange)="selectStaffProfileUser($event, false)">
+                        <option value="">{{ t('identity.hotelAccess.selectUser', 'Select User') }}</option>
+                        @for (user of hotelAccessUsers(); track user.userId) {
+                          <option [value]="user.userId">{{ user.fullName }} - {{ userTypeLabel(user.userType) }}</option>
+                        }
+                      </select>
+                    </label>
+
+                    <section class="identity-user-context" [attr.aria-label]="t('identity.staffProfiles.selectedUserAria', 'Selected staff profile user')">
+                      @if (selectedHotelAccessUser(); as selectedUser) {
+                        <span>{{ t('identity.hotelAccess.selectedUser', 'Selected User') }}</span>
+                        <strong>{{ selectedUser.fullName }}</strong>
+                        <small>{{ userTypeLabel(selectedUser.userType) }} | {{ selectedUser.email || selectedUser.userName || '-' }}</small>
+                      } @else {
+                        <span>{{ t('identity.hotelAccess.selectedUser', 'Selected User') }}</span>
+                        <strong>{{ t('identity.hotelAccess.noUserSelected', 'No user selected') }}</strong>
+                        <small>{{ t('identity.staffProfiles.chooseUserHelp', 'Choose a staff/admin user to manage hotel-specific profile details.') }}</small>
+                      }
+                    </section>
+
+                    <section class="identity-catalog-totals identity-hotel-totals" [attr.aria-label]="t('identity.staffProfiles.totals', 'Staff profile totals')">
+                      <span><strong>{{ staffProfiles().length }}</strong> {{ t('identity.count.hotels', 'hotels') }}</span>
+                      <span><strong>{{ completedStaffProfileCount() }}</strong> {{ t('identity.count.profiles', 'profiles') }}</span>
+                      <span class="identity-primary-total"><strong>{{ primaryHotelName() || '-' }}</strong> {{ t('identity.count.primary', 'primary') }}</span>
+                    </section>
+
+                    <section class="identity-toolbar-actions identity-hotel-actions">
+                      <span class="identity-export-menu">
+                        <button type="button" class="amenity-secondary-button identity-export-trigger" [disabled]="exporting() || !canExportSection('staff-profiles')" aria-haspopup="menu" [attr.aria-expanded]="isExportMenuOpen('staff-profiles')" (click)="toggleExportMenu('staff-profiles', $event)">
+                          <span class="identity-export-icon" aria-hidden="true"></span>
+                          <span>{{ t('identity.users.export', 'Export') }}</span>
+                          <span class="identity-export-arrow" aria-hidden="true"></span>
+                        </button>
+                        @if (isExportMenuOpen('staff-profiles')) {
+                          <span class="identity-export-popover" role="menu" (click)="$event.stopPropagation()">
+                            <button type="button" role="menuitem" (click)="exportSection('staff-profiles', 'Excel')">{{ t('identity.users.exportExcel', 'Export to Excel') }}</button>
+                            <button type="button" role="menuitem" (click)="exportSection('staff-profiles', 'Pdf')">{{ t('identity.users.exportPdf', 'Export to Pdf') }}</button>
+                            <button type="button" role="menuitem" (click)="exportSection('staff-profiles', 'Csv')">{{ t('identity.users.exportCsv', 'Export to Csv') }}</button>
+                          </span>
+                        }
+                      </span>
+                      <button type="button" class="amenity-secondary-button" [disabled]="!hotelAccessUserId() || loading()" (click)="loadHotelAccess()">{{ t('common.reset', 'Reset') }}</button>
+                      <button type="button" class="amenity-primary-button" [disabled]="!hotelAccessUserId() || saving()" (click)="saveStaffProfiles()">{{ t('identity.staffProfiles.saveProfiles', 'Save Profiles') }}</button>
+                    </section>
+                  </section>
+                </header>
+
+                @if (hotelAccessUserId()) {
+                  <section class="amenity-table-wrap identity-staff-profile-wrap">
+                    <section class="amenity-table-scroll identity-table-scroll">
+                      <table class="amenity-grid identity-staff-profile-grid">
+                        <thead>
+                          <tr>
+                            <th [attr.aria-sort]="sortAria(staffProfileSort(), 'hotelName')"><button type="button" class="amenity-sort-button identity-sort-button" [class.asc]="isSortedAsc(staffProfileSort(), 'hotelName')" [class.desc]="isSortedDesc(staffProfileSort(), 'hotelName')" (click)="setStaffProfileSort('hotelName')">{{ t('identity.column.hotel', 'Hotel') }}</button></th>
+                            <th [attr.aria-sort]="sortAria(staffProfileSort(), 'employeeId')"><button type="button" class="amenity-sort-button identity-sort-button" [class.asc]="isSortedAsc(staffProfileSort(), 'employeeId')" [class.desc]="isSortedDesc(staffProfileSort(), 'employeeId')" (click)="setStaffProfileSort('employeeId')">{{ t('identity.column.employeeId', 'Employee Id') }}</button></th>
+                            <th [attr.aria-sort]="sortAria(staffProfileSort(), 'department')"><button type="button" class="amenity-sort-button identity-sort-button" [class.asc]="isSortedAsc(staffProfileSort(), 'department')" [class.desc]="isSortedDesc(staffProfileSort(), 'department')" (click)="setStaffProfileSort('department')">{{ t('identity.column.department', 'Department') }}</button></th>
+                            <th [attr.aria-sort]="sortAria(staffProfileSort(), 'designation')"><button type="button" class="amenity-sort-button identity-sort-button" [class.asc]="isSortedAsc(staffProfileSort(), 'designation')" [class.desc]="isSortedDesc(staffProfileSort(), 'designation')" (click)="setStaffProfileSort('designation')">{{ t('identity.column.designation', 'Designation') }}</button></th>
+                            <th [attr.aria-sort]="sortAria(staffProfileSort(), 'status')"><button type="button" class="amenity-sort-button identity-sort-button" [class.asc]="isSortedAsc(staffProfileSort(), 'status')" [class.desc]="isSortedDesc(staffProfileSort(), 'status')" (click)="setStaffProfileSort('status')">{{ t('common.status', 'Status') }}</button></th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (hotel of visibleStaffProfiles(); track hotel.hotelId) {
+                            <tr>
+                              <td>
+                                <strong>{{ hotel.hotelName }}</strong>
+                                <span>{{ hotel.isPrimaryHotel ? t('identity.value.primary', 'Primary') : t('identity.hotelAccess.accessGranted', 'Access granted') }}</span>
+                              </td>
+                              <td><input class="identity-cell-input" [ngModel]="hotel.employeeId" [placeholder]="t('identity.placeholder.employeeId', 'Employee ID')" (ngModelChange)="updateStaffProfileField(hotel.hotelId, 'employeeId', $event)" /></td>
+                              <td>{{ hotel.departmentName || t('identity.staffProfiles.departmentNotAssigned', 'Not assigned') }}</td>
+                              <td><input class="identity-cell-input" [ngModel]="hotel.designation" [placeholder]="t('identity.placeholder.designation', 'Designation')" (ngModelChange)="updateStaffProfileField(hotel.hotelId, 'designation', $event)" /></td>
+                              <td><span class="identity-status" [class.attention]="hotel.status !== 'Active'">{{ statusLabel(hotel.status) }}</span></td>
+                            </tr>
+                          } @empty {
+                            <tr>
+                              <td colspan="5">
+                                <section class="identity-empty-state">{{ t('identity.staffProfiles.noHotels', 'Grant hotel access before adding staff profile details.') }}</section>
+                              </td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </section>
+                    <footer class="identity-list-footer">
+                      <span>{{ listSummary(staffProfiles().length, staffProfilePageNumber(), staffProfilePageSize(), t('identity.count.profiles', 'profiles')) }}</span>
+                      <section class="identity-list-pager">
+                        <label><span>{{ t('identity.users.rowsPerPage', 'Rows') }}</span><select class="amenity-select" [ngModel]="staffProfilePageSize()" (ngModelChange)="changeStaffProfilePageSize($event)">@for (size of tablePageSizeOptions; track size) { <option [ngValue]="size">{{ size }}</option> }</select></label>
+                        <button type="button" class="amenity-secondary-button" [disabled]="isFirstPage(staffProfilePageNumber())" (click)="goToStaffProfilePage(staffProfilePageNumber() - 1)">{{ t('common.previous', 'Previous') }}</button>
+                        <strong>{{ t('identity.users.pageOf', 'Page {page} of {total}', { page: staffProfilePageNumber(), total: pageTotal(staffProfiles().length, staffProfilePageSize()) }) }}</strong>
+                        <button type="button" class="amenity-secondary-button" [disabled]="isLastPage(staffProfiles().length, staffProfilePageNumber(), staffProfilePageSize())" (click)="goToStaffProfilePage(staffProfilePageNumber() + 1)">{{ t('common.next', 'Next') }}</button>
+                      </section>
+                    </footer>
+                  </section>
+                } @else {
+                  <section class="identity-empty-state">{{ t('identity.staffProfiles.selectUserEmpty', 'Select a user to manage staff profile details.') }}</section>
                 }
               </section>
             }
@@ -963,30 +1074,58 @@ interface IdentityTabGroupItem {
                     <table class="amenity-grid identity-customer-grid">
                       <thead><tr>
                         <th [attr.aria-sort]="sortAria(customerSort(), 'account')"><button type="button" class="amenity-sort-button identity-sort-button" [class.asc]="isSortedAsc(customerSort(), 'account')" [class.desc]="isSortedDesc(customerSort(), 'account')" (click)="setCustomerSort('account')">{{ t('identity.column.account', 'Account') }}</button></th>
+                        <th [attr.aria-sort]="sortAria(customerSort(), 'username')"><button type="button" class="amenity-sort-button identity-sort-button" [class.asc]="isSortedAsc(customerSort(), 'username')" [class.desc]="isSortedDesc(customerSort(), 'username')" (click)="setCustomerSort('username')">{{ t('identity.column.username', 'Username') }}</button></th>
                         <th [attr.aria-sort]="sortAria(customerSort(), 'mobile')"><button type="button" class="amenity-sort-button identity-sort-button" [class.asc]="isSortedAsc(customerSort(), 'mobile')" [class.desc]="isSortedDesc(customerSort(), 'mobile')" (click)="setCustomerSort('mobile')">{{ t('identity.column.mobile', 'Mobile') }}</button></th>
                         <th [attr.aria-sort]="sortAria(customerSort(), 'emailVerified')"><button type="button" class="amenity-sort-button identity-sort-button" [class.asc]="isSortedAsc(customerSort(), 'emailVerified')" [class.desc]="isSortedDesc(customerSort(), 'emailVerified')" (click)="setCustomerSort('emailVerified')">{{ t('identity.column.emailVerified', 'Email Verified') }}</button></th>
                         <th [attr.aria-sort]="sortAria(customerSort(), 'mobileVerified')"><button type="button" class="amenity-sort-button identity-sort-button" [class.asc]="isSortedAsc(customerSort(), 'mobileVerified')" [class.desc]="isSortedDesc(customerSort(), 'mobileVerified')" (click)="setCustomerSort('mobileVerified')">{{ t('identity.column.mobileVerified', 'Mobile Verified') }}</button></th>
                         <th [attr.aria-sort]="sortAria(customerSort(), 'status')"><button type="button" class="amenity-sort-button identity-sort-button" [class.asc]="isSortedAsc(customerSort(), 'status')" [class.desc]="isSortedDesc(customerSort(), 'status')" (click)="setCustomerSort('status')">{{ t('common.status', 'Status') }}</button></th>
                         <th [attr.aria-sort]="sortAria(customerSort(), 'lastLogin')"><button type="button" class="amenity-sort-button identity-sort-button" [class.asc]="isSortedAsc(customerSort(), 'lastLogin')" [class.desc]="isSortedDesc(customerSort(), 'lastLogin')" (click)="setCustomerSort('lastLogin')">{{ t('identity.column.lastLogin', 'Last Login') }}</button></th>
                         <th [attr.aria-sort]="sortAria(customerSort(), 'created')"><button type="button" class="amenity-sort-button identity-sort-button" [class.asc]="isSortedAsc(customerSort(), 'created')" [class.desc]="isSortedDesc(customerSort(), 'created')" (click)="setCustomerSort('created')">{{ t('identity.column.created', 'Created') }}</button></th>
+                        <th>{{ t('common.actions', 'Actions') }}</th>
                       </tr></thead>
                       <tbody>
                         @for (customer of sortedCustomerAccounts(); track customer.customerAccountId) {
-                          <tr>
+                          <tr [class.identity-row-menu-open]="openUserActionMenuId() === customer.userId">
                             <td>
-                              <strong>{{ customer.email || t('identity.customers.emailNotProvided', 'Email not provided') }}</strong>
-                              <span>{{ customerAccountLinkLabel(customer) }}</span>
+                              <strong>{{ customerDisplayName(customer) }}</strong>
+                              <span>{{ customer.email || t('identity.customers.emailNotProvided', 'Email not provided') }}</span>
                             </td>
+                            <td>{{ customer.userName || '-' }}</td>
                             <td>{{ customer.mobileNumber || '-' }}</td>
                             <td><span class="identity-verify-badge" [class.verified]="customer.isEmailVerified">{{ verifyLabel(customer.isEmailVerified) }}</span></td>
                             <td><span class="identity-verify-badge" [class.verified]="customer.isMobileVerified">{{ verifyLabel(customer.isMobileVerified) }}</span></td>
-                            <td><span class="identity-status" [class.attention]="customer.status !== 'Active'">{{ statusLabel(customer.status) }}</span></td>
+                            <td><span class="identity-status" [class.attention]="customerEffectiveStatus(customer) !== 'Active'">{{ statusLabel(customerEffectiveStatus(customer)) }}</span></td>
                             <td>{{ formatDate(customer.lastLoginOnUtc) }}</td>
                             <td>{{ formatDate(customer.createdOnUtc) }}</td>
+                            <td class="identity-actions-cell">
+                              @if (customerSecurityUser(customer); as customerUser) {
+                                <section class="identity-actions" [attr.aria-label]="t('identity.users.userActions', 'User actions')">
+                                  <button type="button" class="amenity-row-action edit-icon-action" (click)="openCustomerEditor(customer)">{{ t('common.edit', 'Edit') }}</button>
+                                  <span class="identity-more-menu">
+                                    <button type="button" class="amenity-row-action more-icon-action identity-more-trigger" aria-haspopup="menu" [attr.aria-expanded]="openUserActionMenuId() === customerUser.userId" (click)="toggleUserActionMenu(customerUser.userId, $event)">
+                                      {{ t('common.more', 'More') }}
+                                    </button>
+                                    @if (openUserActionMenuId() === customerUser.userId) {
+                                      <span class="identity-more-popover" role="menu" (click)="$event.stopPropagation()">
+                                        <button type="button" class="identity-more-close" [attr.aria-label]="t('common.close', 'Close')" (click)="closeUserActionMenu()">X</button>
+                                        <button type="button" role="menuitem" (click)="resetPassword(customerUser)">{{ t('identity.action.resetPassword', 'Reset Password') }}</button>
+                                        @if (customerUser.status === 'Locked') {
+                                          <button type="button" role="menuitem" (click)="unlockUser(customerUser)">{{ t('identity.action.unlock', 'Unlock') }}</button>
+                                        } @else {
+                                          <button type="button" role="menuitem" class="warn" (click)="lockUser(customerUser)">{{ t('identity.action.lock', 'Lock') }}</button>
+                                        }
+                                      </span>
+                                    }
+                                  </span>
+                                </section>
+                              } @else {
+                                <span class="identity-muted">{{ t('identity.customers.noLinkedUser', 'No linked user') }}</span>
+                              }
+                            </td>
                           </tr>
                         } @empty {
                           <tr>
-                            <td colspan="7">
+                            <td colspan="9">
                               <section class="identity-empty-state">{{ t('identity.customers.empty', 'No customer accounts match the current filters.') }}</section>
                             </td>
                           </tr>
@@ -1351,6 +1490,7 @@ export class IdentityAccessPageComponent implements OnInit {
     { id: 'users', labelKey: 'identity.tab.users', label: 'Users', defaultTab: 'users' },
     { id: 'roles-permissions', labelKey: 'identity.tab.rolesPermissions', label: 'Roles & Permissions', defaultTab: 'roles' },
     { id: 'hotel-access', labelKey: 'identity.tab.hotelAccess', label: 'Hotel Access', defaultTab: 'hotel-access' },
+    { id: 'staff-profiles', labelKey: 'identity.tab.staffProfiles', label: 'Staff Profiles', defaultTab: 'staff-profiles' },
     { id: 'sessions', labelKey: 'identity.tab.sessions', label: 'Sessions', defaultTab: 'sessions' },
     { id: 'audit', labelKey: 'identity.tab.auditLogs', label: 'Audit Logs', defaultTab: 'audit' },
   ];
@@ -1370,7 +1510,7 @@ export class IdentityAccessPageComponent implements OnInit {
   ];
   readonly userTypes = ['SuperAdmin', 'Owner', 'HotelAdmin', 'Manager', 'Staff', 'Customer', 'ApiClient'];
   readonly userStatuses = ['Active', 'Inactive', 'Locked', 'Pending', 'Blocked'];
-  readonly customerStatuses = ['Active', 'Inactive', 'Blocked'];
+  readonly customerStatuses = ['Active', 'Inactive', 'Locked', 'Blocked'];
   readonly activityStatuses = ['Success', 'Failed', 'Locked', 'Blocked'];
   readonly sessionStatuses = ['Active', 'Expired', 'Revoked'];
   readonly menuFlags: MenuPermissionFlag[] = ['canView', 'canAdd', 'canEdit', 'canDelete', 'canApprove', 'canExport'];
@@ -1413,6 +1553,9 @@ export class IdentityAccessPageComponent implements OnInit {
   readonly hotelAccessPageNumber = signal(1);
   readonly hotelAccessPageSize = signal(25);
   readonly hotelAccessSort = signal<TableSort<HotelSortColumn>>({ column: 'hotelName', direction: 'asc' });
+  readonly staffProfilePageNumber = signal(1);
+  readonly staffProfilePageSize = signal(25);
+  readonly staffProfileSort = signal<TableSort<StaffProfileSortColumn>>({ column: 'hotelName', direction: 'asc' });
   readonly customerAccounts = signal<CustomerAccount[]>([]);
   readonly customerTotal = signal(0);
   readonly customerPageNumber = signal(1);
@@ -1463,6 +1606,7 @@ export class IdentityAccessPageComponent implements OnInit {
   readonly userConfirmError = signal('');
   readonly userEditorOpen = signal(false);
   readonly editingUserId = signal<string | null>(null);
+  readonly editingCustomerUser = signal(false);
   readonly editingRoleId = signal<number | null>(null);
 
   userDraft: SecurityUserSaveRequest = this.emptyUserDraft();
@@ -1494,14 +1638,20 @@ export class IdentityAccessPageComponent implements OnInit {
   readonly menuRows = computed(() => this.flattenMenus(this.roleMenus()));
   readonly filteredMenuRows = computed(() => this.filterMenuRows(this.menuRows(), this.menuPermissionSearch()));
   readonly sortedMenuRows = computed(() => this.sortMenuRows(this.filteredMenuRows(), this.menuSort()));
-  readonly visibleMenuRows = computed(() => this.pageItems(this.sortedMenuRows(), this.menuPageNumber(), this.menuPageSize()));
+  readonly effectiveMenuPageNumber = computed(() => this.clampPage(this.menuPageNumber(), this.filteredMenuRows().length, this.menuPageSize()));
+  readonly visibleMenuRows = computed(() => this.pageItems(this.sortedMenuRows(), this.effectiveMenuPageNumber(), this.menuPageSize()));
   readonly grantedMenuActionCount = computed(() => this.menuRows().reduce((total, row) => total + this.selectedMenuFlagCount(row.node), 0));
   readonly menuActionTotalCount = computed(() => this.menuRows().length * this.menuFlags.length);
-  readonly selectedHotelAccessUser = computed(() => this.users().find(user => user.userId === this.hotelAccessUserId()) ?? null);
+  readonly hotelAccessUsers = computed(() => this.usersEligibleForHotelAccess(this.users()));
+  readonly selectedHotelAccessUser = computed(() => this.hotelAccessUsers().find(user => user.userId === this.hotelAccessUserId()) ?? null);
   readonly sortedHotelAccess = computed(() => this.sortHotelAccess(this.hotelAccess(), this.hotelAccessSort()));
   readonly visibleHotelAccess = computed(() => this.pageItems(this.sortedHotelAccess(), this.hotelAccessPageNumber(), this.hotelAccessPageSize()));
+  readonly staffProfiles = computed(() => this.hotelAccess().filter(hotel => hotel.canAccessHotel));
+  readonly sortedStaffProfiles = computed(() => this.sortStaffProfiles(this.staffProfiles(), this.staffProfileSort()));
+  readonly visibleStaffProfiles = computed(() => this.pageItems(this.sortedStaffProfiles(), this.staffProfilePageNumber(), this.staffProfilePageSize()));
   readonly accessibleHotelCount = computed(() => this.hotelAccess().filter(hotel => hotel.canAccessHotel).length);
   readonly primaryHotelName = computed(() => this.hotelAccess().find(hotel => hotel.isPrimaryHotel)?.hotelName ?? '');
+  readonly completedStaffProfileCount = computed(() => this.staffProfiles().filter(hotel => !!hotel.employeeId || !!hotel.departmentName || !!hotel.designation).length);
   readonly sortedCustomerAccounts = computed(() => this.sortCustomerAccounts(this.customerAccounts(), this.customerSort()));
   readonly emailVerifiedCustomerCount = computed(() => this.customerAccounts().filter(customer => customer.isEmailVerified).length);
   readonly mobileVerifiedCustomerCount = computed(() => this.customerAccounts().filter(customer => customer.isMobileVerified).length);
@@ -1554,12 +1704,51 @@ export class IdentityAccessPageComponent implements OnInit {
     if (this.rolePermissionTabs.some(item => item.id === tab)) return 'roles-permissions';
     if (this.sessionTabs.some(item => item.id === tab)) return 'sessions';
     if (tab === 'hotel-access') return 'hotel-access';
+    if (tab === 'staff-profiles') return 'staff-profiles';
     if (tab === 'audit') return 'audit';
     return 'users';
   }
 
   userTypeLabel(value?: string | null) {
     return this.t(`identity.userType.${enumKey(value)}`, readableValue(value));
+  }
+
+  userEditorTypeOptions() {
+    if (this.editingCustomerUser()) {
+      return ['Customer'];
+    }
+
+    return this.availableUserTypes();
+  }
+
+  customerDisplayName(customer: CustomerAccount) {
+    return customer.fullName || customer.email || customer.mobileNumber || customer.customerAccountId;
+  }
+
+  customerEffectiveStatus(customer: CustomerAccount) {
+    return customer.userStatus || customer.status;
+  }
+
+  customerSecurityUser(customer: CustomerAccount): SecurityUser | null {
+    if (!customer.userId) return null;
+
+    return {
+      userId: customer.userId,
+      fullName: this.customerDisplayName(customer),
+      userName: customer.userName || customer.mobileNumber || customer.email || '',
+      email: customer.email || `${customer.userId}@customers.atithi.local`,
+      mobileNumber: customer.mobileNumber,
+      userType: customer.userType || 'Customer',
+      status: this.customerEffectiveStatus(customer),
+      lastLoginOnUtc: customer.lastLoginOnUtc,
+      isMfaEnabled: !!customer.isMfaEnabled,
+      accessFailedCount: customer.accessFailedCount ?? 0,
+      passwordChangedOnUtc: customer.passwordChangedOnUtc,
+      createdOnUtc: customer.createdOnUtc,
+      lastActivityOnUtc: customer.lastActivityOnUtc,
+      lockoutEndUtc: customer.lockoutEndUtc,
+      roles: customer.roles || 'Customer',
+    };
   }
 
   private canManageUserType(userType: string) {
@@ -1678,6 +1867,11 @@ export class IdentityAccessPageComponent implements OnInit {
   setHotelAccessSort(column: HotelSortColumn) {
     this.hotelAccessSort.update(sort => this.nextSort(sort, column));
     this.hotelAccessPageNumber.set(1);
+  }
+
+  setStaffProfileSort(column: StaffProfileSortColumn) {
+    this.staffProfileSort.update(sort => this.nextSort(sort, column));
+    this.staffProfilePageNumber.set(1);
   }
 
   setCustomerSort(column: CustomerSortColumn) {
@@ -1815,6 +2009,7 @@ export class IdentityAccessPageComponent implements OnInit {
     if (tab === 'permissions') this.loadPermissions();
     if (tab === 'role-permissions') this.loadRolePermissions();
     if (tab === 'menu-permissions') this.loadRoleMenus();
+    if (tab === 'hotel-access' || tab === 'staff-profiles') this.loadHotelAccess();
     if (tab === 'customers') this.loadCustomers();
     if (tab === 'login-activity') this.loadLoginActivity();
     if (tab === 'sessions') this.loadSessions();
@@ -1903,6 +2098,15 @@ export class IdentityAccessPageComponent implements OnInit {
 
   goToHotelAccessPage(pageNumber: number) {
     this.hotelAccessPageNumber.set(this.clampPage(pageNumber, this.hotelAccess().length, this.hotelAccessPageSize()));
+  }
+
+  changeStaffProfilePageSize(value: number | string) {
+    this.staffProfilePageSize.set(this.normalizedPageSize(value, this.staffProfilePageSize()));
+    this.staffProfilePageNumber.set(1);
+  }
+
+  goToStaffProfilePage(pageNumber: number) {
+    this.staffProfilePageNumber.set(this.clampPage(pageNumber, this.staffProfiles().length, this.staffProfilePageSize()));
   }
 
   changeCustomerPageSize(value: number | string) {
@@ -2123,8 +2327,9 @@ export class IdentityAccessPageComponent implements OnInit {
           this.userTotal.set(res.totalCount);
           this.userPageSize.set(responsePageSize);
           this.userPageNumber.set(Math.min(responsePageNumber, responseTotalPages));
-          if (!this.hotelAccessUserId() && res.items.length > 0) {
-            this.hotelAccessUserId.set(res.items[0].userId);
+          const hotelUsers = this.usersEligibleForHotelAccess(res.items);
+          if (!this.hotelAccessUserId() && hotelUsers.length > 0) {
+            this.hotelAccessUserId.set(hotelUsers[0].userId);
           }
         },
         error: err => this.showError(err, this.t('identity.error.loadUsers', 'Unable to load users.')),
@@ -2136,8 +2341,24 @@ export class IdentityAccessPageComponent implements OnInit {
       next: roles => {
         this.roles.set(roles);
         const firstRole = roles[0]?.roleId ?? null;
-        if (!this.rolePermissionRoleId()) this.rolePermissionRoleId.set(firstRole);
-        if (!this.menuPermissionRoleId()) this.menuPermissionRoleId.set(firstRole);
+        const rolePermissionRoleId = this.normalizeRoleId(this.rolePermissionRoleId()) ?? firstRole;
+        const menuPermissionRoleId = this.normalizeRoleId(this.menuPermissionRoleId()) ?? firstRole;
+
+        if (this.rolePermissionRoleId() !== rolePermissionRoleId) {
+          this.rolePermissionRoleId.set(rolePermissionRoleId);
+        }
+
+        if (this.menuPermissionRoleId() !== menuPermissionRoleId) {
+          this.menuPermissionRoleId.set(menuPermissionRoleId);
+        }
+
+        if (this.activeTab() === 'role-permissions' && rolePermissionRoleId) {
+          this.loadRolePermissions();
+        }
+
+        if (this.activeTab() === 'menu-permissions' && menuPermissionRoleId) {
+          this.loadRoleMenus();
+        }
       },
       error: err => this.showError(err, this.t('identity.error.loadRoles', 'Unable to load roles.')),
     });
@@ -2160,6 +2381,7 @@ export class IdentityAccessPageComponent implements OnInit {
   openUserEditor(user?: SecurityUser) {
     this.closeUserActionMenu();
     this.editingUserId.set(user?.userId ?? null);
+    this.editingCustomerUser.set(user?.userType === 'Customer');
     this.userDraft = user ? {
       fullName: user.fullName,
       userType: user.userType,
@@ -2169,7 +2391,7 @@ export class IdentityAccessPageComponent implements OnInit {
       password: null,
       isMfaEnabled: !!user.isMfaEnabled,
       status: user.status,
-      roleIds: this.roleIdsFromText(user.roles),
+      roleIds: this.roleIdsForUser(user),
     } : this.emptyUserDraft();
     this.userEditorOpen.set(true);
   }
@@ -2177,6 +2399,7 @@ export class IdentityAccessPageComponent implements OnInit {
   closeUserEditor() {
     this.userEditorOpen.set(false);
     this.editingUserId.set(null);
+    this.editingCustomerUser.set(false);
     this.userDraft = this.emptyUserDraft();
   }
 
@@ -2203,8 +2426,7 @@ export class IdentityAccessPageComponent implements OnInit {
       next: () => {
         this.toast.set(this.t('identity.toast.userSaved', 'User saved.'));
         this.closeUserEditor();
-        this.loadSummaryCards();
-        this.loadUsers();
+        this.reloadUserSurfacesAfterUserChange();
       },
       error: (err: unknown) => this.showError(err, this.t('identity.error.saveUser', 'Unable to save user.')),
     };
@@ -2265,8 +2487,7 @@ export class IdentityAccessPageComponent implements OnInit {
           next: () => {
             this.toast.set(this.t('identity.toast.passwordReset', 'Temporary password saved and sessions revoked.'));
             this.closeUserConfirmDialog(true);
-            this.loadSummaryCards();
-            this.loadUsers();
+            this.reloadUserSurfacesAfterUserChange();
           },
           error: err => this.userConfirmError.set(this.errorMessage(err, this.t('identity.error.resetPassword', 'Unable to reset password.'))),
         });
@@ -2286,16 +2507,32 @@ export class IdentityAccessPageComponent implements OnInit {
         next: () => {
           this.toast.set(this.t('identity.toast.userLocked', 'User locked.'));
           this.closeUserConfirmDialog(true);
-          this.loadSummaryCards();
-          this.loadUsers();
+          this.reloadUserSurfacesAfterUserChange();
         },
         error: err => this.userConfirmError.set(this.errorMessage(err, this.t('identity.error.lockUser', 'Unable to lock user.'))),
       });
   }
 
   openHotelAccess(user: SecurityUser) {
+    if (!this.canManageStaffHotelScope(user)) return;
     this.closeUserActionMenu();
     this.selectHotelUser(user.userId, true);
+  }
+
+  openStaffProfile(user: SecurityUser) {
+    if (!this.canManageStaffHotelScope(user)) return;
+    this.closeUserActionMenu();
+    this.selectStaffProfileUser(user.userId, true);
+  }
+
+  openCustomerEditor(customer: CustomerAccount) {
+    const user = this.customerSecurityUser(customer);
+    if (!user) {
+      this.error.set(this.t('identity.customers.noLinkedUser', 'No linked user'));
+      return;
+    }
+
+    this.openUserEditor(user);
   }
 
   lockUser(user: SecurityUser) {
@@ -2307,8 +2544,7 @@ export class IdentityAccessPageComponent implements OnInit {
     this.identity.unlockUser(user.userId).subscribe({
       next: () => {
         this.toast.set(this.t('identity.toast.userUnlocked', 'User unlocked.'));
-        this.loadSummaryCards();
-        this.loadUsers();
+        this.reloadUserSurfacesAfterUserChange();
       },
       error: err => this.showError(err, this.t('identity.error.unlockUser', 'Unable to unlock user.')),
     });
@@ -2364,13 +2600,13 @@ export class IdentityAccessPageComponent implements OnInit {
       .subscribe(onSaved);
   }
 
-  changeRolePermissionRole(roleId: number | null) {
-    this.rolePermissionRoleId.set(roleId);
+  changeRolePermissionRole(roleId: number | string | null) {
+    this.rolePermissionRoleId.set(this.normalizeRoleId(roleId));
     this.loadRolePermissions();
   }
 
   loadRolePermissions() {
-    const roleId = this.rolePermissionRoleId() ?? this.roles()[0]?.roleId;
+    const roleId = this.normalizeRoleId(this.rolePermissionRoleId()) ?? this.roles()[0]?.roleId;
     if (!roleId) return;
     this.rolePermissionRoleId.set(roleId);
     this.rolePermissionPageNumber.set(1);
@@ -2429,13 +2665,13 @@ export class IdentityAccessPageComponent implements OnInit {
       });
   }
 
-  changeMenuPermissionRole(roleId: number | null) {
-    this.menuPermissionRoleId.set(roleId);
+  changeMenuPermissionRole(roleId: number | string | null) {
+    this.menuPermissionRoleId.set(this.normalizeRoleId(roleId));
     this.loadRoleMenus();
   }
 
   loadRoleMenus() {
-    const roleId = this.menuPermissionRoleId() ?? this.roles()[0]?.roleId;
+    const roleId = this.normalizeRoleId(this.menuPermissionRoleId()) ?? this.roles()[0]?.roleId;
     if (!roleId) return;
     this.menuPermissionRoleId.set(roleId);
     this.menuPageNumber.set(1);
@@ -2526,6 +2762,13 @@ export class IdentityAccessPageComponent implements OnInit {
     this.loadHotelAccess();
   }
 
+  selectStaffProfileUser(userId: string, switchTab: boolean) {
+    this.hotelAccessUserId.set(userId);
+    this.staffProfilePageNumber.set(1);
+    if (switchTab) this.activeTab.set('staff-profiles');
+    this.loadHotelAccess();
+  }
+
   loadHotelAccess() {
     const userId = this.hotelAccessUserId();
     if (!userId) return;
@@ -2563,7 +2806,7 @@ export class IdentityAccessPageComponent implements OnInit {
     })));
   }
 
-  updateHotelField(hotelId: string, field: 'employeeId' | 'designation', value: string) {
+  updateStaffProfileField(hotelId: string, field: 'employeeId' | 'designation', value: string) {
     this.hotelAccess.update(items => items.map(item => item.hotelId === hotelId ? { ...item, [field]: value } : item));
   }
 
@@ -2588,7 +2831,29 @@ export class IdentityAccessPageComponent implements OnInit {
       });
   }
 
+  saveStaffProfiles() {
+    const userId = this.hotelAccessUserId();
+    if (!userId) return;
+    this.saving.set(true);
+    this.identity.setHotelAccess(userId, {
+      hotels: this.hotelAccess().map(hotel => ({
+        hotelId: hotel.hotelId,
+        employeeId: hotel.employeeId,
+        departmentId: hotel.departmentId,
+        designation: hotel.designation,
+        canAccessHotel: hotel.canAccessHotel,
+        isPrimaryHotel: hotel.isPrimaryHotel,
+      })),
+    })
+      .pipe(finalize(() => this.saving.set(false)))
+      .subscribe({
+        next: () => this.toast.set(this.t('identity.toast.staffProfilesSaved', 'Staff profiles saved.')),
+        error: err => this.showError(err, this.t('identity.error.saveStaffProfiles', 'Unable to save staff profiles.')),
+      });
+  }
+
   loadCustomers(pageNumber = this.customerPageNumber()) {
+    this.closeUserActionMenu();
     this.customerPageNumber.set(Math.max(1, pageNumber));
     this.loading.set(true);
     this.identity.listCustomerAccounts({ search: this.customerSearch(), status: this.customerStatus(), pageNumber: this.customerPageNumber(), pageSize: this.customerPageSize() })
@@ -2755,6 +3020,35 @@ export class IdentityAccessPageComponent implements OnInit {
       .map(role => role.roleId);
   }
 
+  private roleIdsForUser(user: SecurityUser) {
+    const roleIds = this.roleIdsFromText(user.roles);
+    if (roleIds.length > 0 || user.userType !== 'Customer') {
+      return roleIds;
+    }
+
+    return this.roles()
+      .filter(role => role.roleCode.toLowerCase() === 'customer' || role.roleName.toLowerCase() === 'customer')
+      .map(role => role.roleId);
+  }
+
+  canManageStaffHotelScope(user: SecurityUser) {
+    return (user.userType || '').toLowerCase() !== 'customer';
+  }
+
+  private usersEligibleForHotelAccess(users: SecurityUser[]) {
+    return users.filter(user => this.canManageStaffHotelScope(user));
+  }
+
+  private reloadUserSurfacesAfterUserChange() {
+    this.loadSummaryCards();
+    if (this.activeTab() === 'customers') {
+      this.loadCustomers();
+      return;
+    }
+
+    this.loadUsers();
+  }
+
   private groupPermissions(permissions: Permission[]): PermissionGroup[] {
     const groups = new Map<string, Permission[]>();
     const order = new Map<string, number>();
@@ -2881,15 +3175,26 @@ export class IdentityAccessPageComponent implements OnInit {
     });
   }
 
+  private sortStaffProfiles(hotels: HotelAccess[], sort: TableSort<StaffProfileSortColumn>) {
+    return this.sortBy(hotels, sort, {
+      hotelName: hotel => hotel.hotelName,
+      employeeId: hotel => hotel.employeeId || '',
+      department: hotel => hotel.departmentName || '',
+      designation: hotel => hotel.designation || '',
+      status: hotel => this.statusLabel(hotel.status),
+    });
+  }
+
   private sortCustomerAccounts(customers: CustomerAccount[], sort: TableSort<CustomerSortColumn>) {
     if (sort.column === 'lastLogin') return [...customers].sort((a, b) => this.compareDates(a.lastLoginOnUtc, b.lastLoginOnUtc, sort.direction));
     if (sort.column === 'created') return [...customers].sort((a, b) => this.compareDates(a.createdOnUtc, b.createdOnUtc, sort.direction));
     return this.sortBy(customers, sort, {
-      account: customer => customer.email || customer.customerAccountId,
+      account: customer => this.customerDisplayName(customer),
+      username: customer => customer.userName || '',
       mobile: customer => customer.mobileNumber || '',
       emailVerified: customer => customer.isEmailVerified,
       mobileVerified: customer => customer.isMobileVerified,
-      status: customer => this.statusLabel(customer.status),
+      status: customer => this.statusLabel(this.customerEffectiveStatus(customer)),
       lastLogin: customer => customer.lastLoginOnUtc || '',
       created: customer => customer.createdOnUtc,
     });
@@ -3080,6 +3385,8 @@ export class IdentityAccessPageComponent implements OnInit {
         return this.menuExportPayload(this.sortedMenuRows());
       case 'hotel-access':
         return this.hotelAccessExportPayload(this.sortedHotelAccess());
+      case 'staff-profiles':
+        return this.staffProfilesExportPayload(this.sortedStaffProfiles());
       default:
         return { title: '', fileBaseName: 'identity-export', headers: [], rows: [] };
     }
@@ -3167,6 +3474,23 @@ export class IdentityAccessPageComponent implements OnInit {
         this.t('identity.column.hotel', 'Hotel'),
         this.t('identity.column.access', 'Access'),
         this.t('identity.column.primary', 'Primary'),
+        this.t('common.status', 'Status'),
+      ],
+      rows: hotels.map(hotel => [
+        hotel.hotelName,
+        hotel.canAccessHotel ? this.t('identity.value.granted', 'Granted') : this.t('identity.value.blocked', 'Blocked'),
+        this.yesNo(hotel.isPrimaryHotel),
+        this.statusLabel(hotel.status),
+      ]),
+    };
+  }
+
+  private staffProfilesExportPayload(hotels: HotelAccess[]): ExportPayload {
+    return {
+      title: this.t('identity.staffProfiles.exportTitle', 'Staff Profiles Export'),
+      fileBaseName: 'identity-staff-profiles',
+      headers: [
+        this.t('identity.column.hotel', 'Hotel'),
         this.t('identity.column.employeeId', 'Employee Id'),
         this.t('identity.column.department', 'Department'),
         this.t('identity.column.designation', 'Designation'),
@@ -3174,8 +3498,6 @@ export class IdentityAccessPageComponent implements OnInit {
       ],
       rows: hotels.map(hotel => [
         hotel.hotelName,
-        hotel.canAccessHotel ? this.t('identity.value.granted', 'Granted') : this.t('identity.value.blocked', 'Blocked'),
-        this.yesNo(hotel.isPrimaryHotel),
         hotel.employeeId || '',
         hotel.departmentName || '',
         hotel.designation || '',
@@ -3190,6 +3512,7 @@ export class IdentityAccessPageComponent implements OnInit {
       fileBaseName: 'identity-customer-accounts',
       headers: [
         this.t('identity.column.account', 'Account'),
+        this.t('identity.column.username', 'Username'),
         this.t('identity.column.mobile', 'Mobile'),
         this.t('identity.column.emailVerified', 'Email Verified'),
         this.t('identity.column.mobileVerified', 'Mobile Verified'),
@@ -3198,11 +3521,12 @@ export class IdentityAccessPageComponent implements OnInit {
         this.t('identity.column.created', 'Created'),
       ],
       rows: customers.map(customer => [
-        customer.email || customer.customerAccountId,
+        this.customerDisplayName(customer),
+        customer.userName || '',
         customer.mobileNumber || '',
         this.verifyLabel(customer.isEmailVerified),
         this.verifyLabel(customer.isMobileVerified),
-        this.statusLabel(customer.status),
+        this.statusLabel(this.customerEffectiveStatus(customer)),
         this.formatDate(customer.lastLoginOnUtc),
         this.formatDate(customer.createdOnUtc),
       ]),
@@ -3432,6 +3756,15 @@ export class IdentityAccessPageComponent implements OnInit {
         children: this.mapMenus(mapped.children ?? [], mapper),
       };
     });
+  }
+
+  private normalizeRoleId(roleId: number | string | null | undefined) {
+    if (roleId === null || roleId === undefined || roleId === '') {
+      return null;
+    }
+
+    const parsed = typeof roleId === 'number' ? roleId : Number(roleId);
+    return Number.isFinite(parsed) ? parsed : null;
   }
 
   private showError(err: unknown, fallback: string) {

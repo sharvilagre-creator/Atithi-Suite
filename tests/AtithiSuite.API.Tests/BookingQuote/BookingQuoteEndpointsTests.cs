@@ -4,7 +4,6 @@ using System.Text.Json;
 using AtithiSuite.API.Auth;
 using AtithiSuite.API.Tests.TestSupport;
 using AtithiSuite.Core.Entities;
-using AtithiSuite.Infrastructure.Data;
 using Xunit;
 
 namespace AtithiSuite.API.Tests.BookingQuote;
@@ -67,7 +66,7 @@ public class BookingQuoteEndpointsTests : IClassFixture<AtithiSuiteApiFactory>
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
-    private static void SeedQuoteStay(AppDbContext context)
+    private static void SeedQuoteStay(TestDataStore context)
     {
         AvailabilitySearchTestData.SeedAvailableStay(context);
         var roomType = context.RoomTypes.Local.First(x => x.RoomTypeId == AvailabilitySearchTestData.RoomTypeId);

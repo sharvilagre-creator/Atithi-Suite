@@ -768,6 +768,12 @@ VALUES
 ('finance.export','Export finance data','Finance',231),
 ('guest.view','View guests','Guest',700),
 ('guest.edit','Edit guests','Guest',710),
+('guest-customer.view','View guest and customer setup','Guest & Customer',720),
+('guest-customer.manage','Manage guest and customer setup','Guest & Customer',730),
+('source-channels.view','View source and channel setup','Source & Channels',740),
+('source-channels.manage','Manage source and channel setup','Source & Channels',750),
+('billing-promotions.view','View billing and promotions setup','Billing & Promotions',760),
+('billing-promotions.manage','Manage billing and promotions setup','Billing & Promotions',770),
 ('folio.view','View folio','Billing',800),
 ('folio.post-charge','Post folio charge','Billing',810),
 ('folio.void-charge','Void folio charge','Billing',815),
@@ -1148,7 +1154,7 @@ INSERT INTO @MenuPermissionSeed (MenuCode, PermissionCode)
 VALUES
 ('SECURITY_USERS','user.view'),('SECURITY_ROLES','role.manage'),('SECURITY_PERMISSIONS','permission.manage'),('SECURITY_ROLE_PERMISSIONS','role.manage'),('SECURITY_MENU_PERMISSIONS','menu-access.manage'),('SECURITY_HOTEL_ACCESS','hotel-access.manage'),('SECURITY_CUSTOMER_ACCOUNTS','customer.account.view'),('SECURITY_LOGIN_ACTIVITY','session.manage'),('SECURITY_ACTIVE_SESSIONS','session.manage'),
 ('ADMIN_BACKGROUND_JOBS','admin.manage'),('ADMIN_AUDIT_LOGS','admin.manage'),('ADMIN_ERROR_LOGS','admin.manage'),('ADMIN_FAILED_NOTIFICATIONS','admin.manage'),('ADMIN_FAILED_PAYMENTS','admin.manage'),('ADMIN_INVENTORY_TOOLS','admin.manage'),('ADMIN_DATA_RECALCULATION_TOOLS','admin.manage'),('ADMIN_SYSTEM_HEALTH','admin.manage'),('ADMIN_READINESS_CHECKLISTS','admin.manage'),
-('ADMIN_HOTELS_PROPERTIES','hotel.view'),('ADMIN_HOTEL_SETTINGS','hotel.operations.edit'),('ADMIN_BOOKING_POLICY_SETTINGS','hotel.policy.edit'),('ADMIN_BUILDINGS_WINGS','hotel.structure.manage'),('ADMIN_FLOORS','admin.manage'),('ADMIN_ROOM_TYPES','admin.manage'),('ADMIN_BED_TYPES','admin.manage'),('ADMIN_ROOM_VIEW_TYPES','admin.manage'),('ADMIN_ROOMS','admin.manage'),('ADMIN_AMENITY_CATEGORIES','admin.manage'),('ADMIN_AMENITIES','admin.manage'),('ADMIN_HOTEL_AMENITIES','hotel.media.edit'),('ADMIN_ROOM_TYPE_AMENITIES','admin.manage'),('ADMIN_ROOM_AMENITIES','admin.manage'),('ADMIN_MEAL_PLANS','admin.manage'),('ADMIN_CANCELLATION_NO_SHOW_POLICIES','admin.manage'),('ADMIN_RATE_PLANS','admin.manage'),('ADMIN_TAX_PROFILES','hotel.billing.edit'),('ADMIN_ROOM_RATE_CALENDAR','admin.manage'),('ADMIN_ROOM_INVENTORY_CALENDAR','admin.manage'),('ADMIN_HOLIDAY_SEASON_CALENDAR','holiday-calendar.view'),('ADMIN_HOLIDAY_SEASON_CALENDAR','season.view'),('ADMIN_CUSTOMER_TYPES','admin.manage'),('ADMIN_GUEST_TYPES','admin.manage'),('ADMIN_GUEST_CATEGORIES','admin.manage'),('ADMIN_DOCUMENT_TYPES','admin.manage'),('ADMIN_CORPORATE_CUSTOMERS','admin.manage'),('ADMIN_BOOKING_SOURCES','admin.manage'),('ADMIN_TRAVEL_AGENTS_OTA','admin.manage'),('ADMIN_PAYMENT_METHODS','admin.manage'),('ADMIN_PROMO_CODES_DISCOUNTS','admin.manage'),
+('ADMIN_HOTELS_PROPERTIES','hotel.view'),('ADMIN_HOTEL_SETTINGS','hotel.operations.edit'),('ADMIN_BOOKING_POLICY_SETTINGS','hotel.policy.edit'),('ADMIN_BUILDINGS_WINGS','hotel.structure.manage'),('ADMIN_FLOORS','admin.manage'),('ADMIN_ROOM_TYPES','admin.manage'),('ADMIN_BED_TYPES','admin.manage'),('ADMIN_ROOM_VIEW_TYPES','admin.manage'),('ADMIN_ROOMS','admin.manage'),('ADMIN_AMENITY_CATEGORIES','admin.manage'),('ADMIN_AMENITIES','admin.manage'),('ADMIN_HOTEL_AMENITIES','hotel.media.edit'),('ADMIN_ROOM_TYPE_AMENITIES','admin.manage'),('ADMIN_ROOM_AMENITIES','admin.manage'),('ADMIN_MEAL_PLANS','admin.manage'),('ADMIN_CANCELLATION_NO_SHOW_POLICIES','admin.manage'),('ADMIN_RATE_PLANS','admin.manage'),('ADMIN_TAX_PROFILES','hotel.billing.edit'),('ADMIN_ROOM_RATE_CALENDAR','admin.manage'),('ADMIN_ROOM_INVENTORY_CALENDAR','admin.manage'),('ADMIN_HOLIDAY_SEASON_CALENDAR','holiday-calendar.view'),('ADMIN_HOLIDAY_SEASON_CALENDAR','season.view'),('ADMIN_CUSTOMER_TYPES','guest-customer.view'),('ADMIN_GUEST_TYPES','guest-customer.view'),('ADMIN_GUEST_CATEGORIES','guest-customer.view'),('ADMIN_DOCUMENT_TYPES','guest-customer.view'),('ADMIN_CORPORATE_CUSTOMERS','guest-customer.view'),('ADMIN_BOOKING_SOURCES','source-channels.view'),('ADMIN_TRAVEL_AGENTS_OTA','source-channels.view'),('ADMIN_PAYMENT_METHODS','billing-promotions.view'),('ADMIN_PROMO_CODES_DISCOUNTS','billing-promotions.view'),
 ('ADMIN_DASHBOARD_ANALYTICAL','booking.view'),('ADMIN_DASHBOARD_MANAGEMENT','report.occupancy.view'),('ADMIN_DASHBOARD_FRONT_DESK','booking.view'),('ADMIN_DASHBOARD_REVENUE','report.revenue.view'),('ADMIN_DASHBOARD_HOUSEKEEPING','housekeeping.task.update'),('ADMIN_DASHBOARD_MAINTENANCE','maintenance.request.update'),
 ('ADMIN_AVAILABILITY_SEARCH','booking.view'),('ADMIN_BOOKING_QUOTE_PRICE_CALCULATION','booking.create'),('ADMIN_NEW_RESERVATION','booking.create'),('ADMIN_WALK_IN_BOOKING','booking.create'),('ADMIN_BOOKING_PLANNER','booking.view'),('ADMIN_BOOKING_LIST','booking.view'),('ADMIN_CANCELLED_BOOKINGS','booking.view'),('ADMIN_NO_SHOW_BOOKINGS','booking.view'),('ADMIN_NO_SHOW_PENDING','booking.no-show'),('ADMIN_CHECK_IN','checkin.perform'),('ADMIN_ROOM_ASSIGNMENT','checkin.perform'),('ADMIN_ROOM_MOVE','checkin.perform'),('ADMIN_IN_HOUSE_GUESTS','booking.view'),('ADMIN_DEPARTURES_CHECKOUT','checkout.perform'),
 ('ADMIN_PAYMENT_COLLECTION','payment.collect'),('ADMIN_GUEST_FOLIO','folio.view'),('ADMIN_POST_EXTRA_CHARGES','folio.post-charge'),('ADMIN_CHARGE_TYPE_MASTER','admin.manage'),('ADMIN_FOLIO_STATEMENT','folio.view'),('ADMIN_INVOICES','invoice.view'),('ADMIN_FOLIO_ADJUSTMENTS','folio.view'),('ADMIN_PAYMENT_HISTORY','payment.view'),('ADMIN_REFUND_DUE','payment.refund'),('ADMIN_ONLINE_PAYMENT_SESSIONS','payment-gateway.session.view'),('ADMIN_PAYMENT_GATEWAY_EVENTS','payment-gateway.event.view'),('ADMIN_PAYMENT_GATEWAY_SETTINGS','payment-gateway.settings.view'),
@@ -1157,7 +1163,7 @@ VALUES
 ('ADMIN_BOOKING_REPORT','report.booking.view'),('ADMIN_ARRIVAL_REPORT','report.booking.view'),('ADMIN_DEPARTURE_REPORT','report.booking.view'),('ADMIN_CANCELLATION_REPORT','report.booking.view'),('ADMIN_NO_SHOW_REPORT','report.booking.view'),('ADMIN_DAILY_OCCUPANCY_REPORT','report.occupancy.view'),('ADMIN_INVOICE_REPORT','report.revenue.view'),('ADMIN_PAYMENT_COLLECTION_REPORT','report.payment.view'),('ADMIN_TAX_REPORT','report.tax.view'),('ADMIN_BALANCE_DUE_REPORT','report.payment.view'),('ADMIN_HOUSEKEEPING_TASK_REPORT','report.housekeeping.view'),('ADMIN_MAINTENANCE_REQUEST_REPORT','report.housekeeping.view'),
 ('ADMIN_COMMUNICATION_DASHBOARD','notification.manage'),('ADMIN_NOTIFICATION_TEMPLATES','notification.manage'),('ADMIN_NOTIFICATION_REMINDERS','notification.manage'),('ADMIN_IN_APP_NOTIFICATIONS','notification.manage'),('ADMIN_NOTIFICATION_QUEUE','notification.manage'),('ADMIN_NOTIFICATION_LOGS','notification.manage'),('ADMIN_MANUAL_SEND','notification.manage'),('ADMIN_PROVIDER_SETTINGS','notification.manage'),('ADMIN_NOTIFICATION_RULES','notification.manage'),
 ('ADMIN_THEME_MASTER','admin.manage'),
-('OWNER_HOTELS_PROPERTIES','hotel.view'),('OWNER_HOTEL_SETTINGS','hotel.operations.edit'),('OWNER_BOOKING_POLICY_SETTINGS','hotel.policy.edit'),('OWNER_BUILDINGS_WINGS','hotel.structure.manage'),('OWNER_FLOORS','admin.manage'),('OWNER_ROOM_TYPES','admin.manage'),('OWNER_BED_TYPES','admin.manage'),('OWNER_ROOM_VIEW_TYPES','admin.manage'),('OWNER_ROOMS','admin.manage'),('OWNER_AMENITY_CATEGORIES','admin.manage'),('OWNER_AMENITIES','admin.manage'),('OWNER_HOTEL_AMENITIES','hotel.media.edit'),('OWNER_ROOM_TYPE_AMENITIES','admin.manage'),('OWNER_ROOM_AMENITIES','admin.manage'),('OWNER_MEAL_PLANS','admin.manage'),('OWNER_CANCELLATION_NO_SHOW_POLICIES','admin.manage'),('OWNER_RATE_PLANS','admin.manage'),('OWNER_TAX_PROFILES','hotel.billing.edit'),('OWNER_ROOM_RATE_CALENDAR','admin.manage'),('OWNER_ROOM_INVENTORY_CALENDAR','admin.manage'),('OWNER_HOLIDAY_SEASON_CALENDAR','holiday-calendar.view'),('OWNER_HOLIDAY_SEASON_CALENDAR','season.view'),('OWNER_CUSTOMER_TYPES','admin.manage'),('OWNER_GUEST_TYPES','admin.manage'),('OWNER_GUEST_CATEGORIES','admin.manage'),('OWNER_DOCUMENT_TYPES','admin.manage'),('OWNER_CORPORATE_CUSTOMERS','admin.manage'),('OWNER_BOOKING_SOURCES','admin.manage'),('OWNER_TRAVEL_AGENTS_OTA','admin.manage'),('OWNER_PAYMENT_METHODS','admin.manage'),('OWNER_PROMO_CODES_DISCOUNTS','admin.manage'),
+('OWNER_HOTELS_PROPERTIES','hotel.view'),('OWNER_HOTEL_SETTINGS','hotel.operations.edit'),('OWNER_BOOKING_POLICY_SETTINGS','hotel.policy.edit'),('OWNER_BUILDINGS_WINGS','hotel.structure.manage'),('OWNER_FLOORS','admin.manage'),('OWNER_ROOM_TYPES','admin.manage'),('OWNER_BED_TYPES','admin.manage'),('OWNER_ROOM_VIEW_TYPES','admin.manage'),('OWNER_ROOMS','admin.manage'),('OWNER_AMENITY_CATEGORIES','admin.manage'),('OWNER_AMENITIES','admin.manage'),('OWNER_HOTEL_AMENITIES','hotel.media.edit'),('OWNER_ROOM_TYPE_AMENITIES','admin.manage'),('OWNER_ROOM_AMENITIES','admin.manage'),('OWNER_MEAL_PLANS','admin.manage'),('OWNER_CANCELLATION_NO_SHOW_POLICIES','admin.manage'),('OWNER_RATE_PLANS','admin.manage'),('OWNER_TAX_PROFILES','hotel.billing.edit'),('OWNER_ROOM_RATE_CALENDAR','admin.manage'),('OWNER_ROOM_INVENTORY_CALENDAR','admin.manage'),('OWNER_HOLIDAY_SEASON_CALENDAR','holiday-calendar.view'),('OWNER_HOLIDAY_SEASON_CALENDAR','season.view'),('OWNER_CUSTOMER_TYPES','guest-customer.view'),('OWNER_GUEST_TYPES','guest-customer.view'),('OWNER_GUEST_CATEGORIES','guest-customer.view'),('OWNER_DOCUMENT_TYPES','guest-customer.view'),('OWNER_CORPORATE_CUSTOMERS','guest-customer.view'),('OWNER_BOOKING_SOURCES','source-channels.view'),('OWNER_TRAVEL_AGENTS_OTA','source-channels.view'),('OWNER_PAYMENT_METHODS','billing-promotions.view'),('OWNER_PROMO_CODES_DISCOUNTS','billing-promotions.view'),
 ('OWNER_FINANCE_ACCOUNT_GROUPS','finance.coa.view'),('OWNER_FINANCE_CHART_OF_ACCOUNTS','finance.coa.view'),('OWNER_FINANCE_LEDGER_MAPPINGS','finance.ledger-mapping.view'),('OWNER_FINANCE_FISCAL_PERIODS','finance.period.view'),('OWNER_FINANCE_POSTING_RULES','finance.posting.view'),('OWNER_FINANCE_POSTING_QUEUE','finance.posting.view'),('OWNER_FINANCE_JOURNALS','finance.journal.view'),('OWNER_FINANCE_RECEIVABLES','finance.receivable.view'),('OWNER_FINANCE_CASH_BANK','finance.bank-recon.view'),('OWNER_FINANCE_CASHIER_CLOSING','finance.cashier.open'),('OWNER_FINANCE_BANK_ACCOUNTS','finance.bank-recon.view'),('OWNER_FINANCE_BANK_RECONCILIATION','finance.bank-recon.view'),('OWNER_FINANCE_REPORTS','finance.report.trial-balance'),('OWNER_FINANCE_GST_OUTPUT_REGISTER','finance.tax.view'),
 ('OWNER_COMMUNICATION_DASHBOARD','notification.manage'),('OWNER_NOTIFICATION_TEMPLATES','notification.manage'),('OWNER_NOTIFICATION_REMINDERS','notification.manage'),('OWNER_IN_APP_NOTIFICATIONS','notification.manage'),('OWNER_NOTIFICATION_QUEUE','notification.manage'),('OWNER_NOTIFICATION_LOGS','notification.manage'),('OWNER_MANUAL_SEND','notification.manage'),('OWNER_PROVIDER_SETTINGS','notification.manage'),('OWNER_NOTIFICATION_RULES','notification.manage'),('OWNER_THEME_MASTER','admin.manage');
 
@@ -1677,6 +1683,7 @@ GO
 CREATE OR ALTER PROCEDURE dbo.sp_IdentityAccess_User_List
     @Search NVARCHAR(100) = NULL,
     @UserType NVARCHAR(30) = NULL,
+    @ExcludeUserType NVARCHAR(30) = NULL,
     @Status NVARCHAR(20) = NULL,
     @PageNumber INT = 1,
     @PageSize INT = 25,
@@ -1793,6 +1800,7 @@ BEGIN
               )
            )
            AND (@UserType IS NULL OR u.UserType = @UserType)
+           AND (@ExcludeUserType IS NULL OR COALESCE(u.UserType, '') <> @ExcludeUserType)
            AND (@Status IS NULL OR u.Status = @Status)
            AND (
                @ActorUserId IS NULL
@@ -1977,7 +1985,22 @@ CREATE OR ALTER PROCEDURE dbo.sp_IdentityAccess_Menu_List
 AS
 BEGIN
     SET NOCOUNT ON;
-    SELECT MenuId, ParentMenuId, MenuCode, MenuName, RoutePath, Icon, ModuleName, DisplayOrder, IsVisible, Status
+    SELECT MenuId,
+           ParentMenuId,
+           MenuCode,
+           MenuName,
+           RoutePath,
+           Icon,
+           ModuleName,
+           DisplayOrder,
+           IsVisible,
+           Status,
+           CAST(0 AS BIT) AS CanView,
+           CAST(0 AS BIT) AS CanAdd,
+           CAST(0 AS BIT) AS CanEdit,
+           CAST(0 AS BIT) AS CanDelete,
+           CAST(0 AS BIT) AS CanApprove,
+           CAST(0 AS BIT) AS CanExport
     FROM dbo.Menus
     ORDER BY COALESCE(ParentMenuId, MenuId), DisplayOrder, MenuName;
 END
@@ -2295,11 +2318,51 @@ CREATE OR ALTER PROCEDURE dbo.sp_IdentityAccess_CustomerAccounts_List
 AS
 BEGIN
     SET NOCOUNT ON;
-    SELECT ca.CustomerAccountId, ca.UserId, ca.CustomerId, ca.GuestId, ca.MobileNumber, ca.Email, ca.IsMobileVerified, ca.IsEmailVerified, ca.Status, ca.LastLoginOnUtc, ca.CreatedOnUtc,
+    SET @PageNumber = CASE WHEN @PageNumber < 1 THEN 1 ELSE @PageNumber END;
+    SET @PageSize = CASE WHEN @PageSize < 1 THEN 25 WHEN @PageSize > 5000 THEN 5000 ELSE @PageSize END;
+
+    SELECT ca.CustomerAccountId, ca.UserId, ca.CustomerId, ca.GuestId,
+           u.FullName, u.UserName, COALESCE(u.UserType, 'Customer') AS UserType,
+           ca.MobileNumber, ca.Email, ca.IsMobileVerified, ca.IsEmailVerified,
+           u.Status AS UserStatus, ca.Status,
+           COALESCE(u.LastLoginOnUtc, ca.LastLoginOnUtc) AS LastLoginOnUtc,
+           COALESCE(u.IsMfaEnabled, 0) AS IsMfaEnabled,
+           COALESCE(u.AccessFailedCount, 0) AS AccessFailedCount,
+           u.PasswordChangedOnUtc,
+           latestSession.LastActivityOnUtc,
+           u.LockoutEndUtc,
+           roles.Roles,
+           ca.CreatedOnUtc,
            COUNT(*) OVER () AS TotalCount
     FROM dbo.CustomerAccounts ca
-    WHERE (@Search IS NULL OR ca.MobileNumber LIKE '%' + @Search + '%' OR ca.Email LIKE '%' + @Search + '%')
-      AND (@Status IS NULL OR ca.Status = @Status)
+    LEFT JOIN dbo.Users u ON u.UserId = ca.UserId AND COALESCE(u.IsDeleted, 0) = 0
+    OUTER APPLY (
+        SELECT STRING_AGG(r.RoleName, ', ') WITHIN GROUP (ORDER BY r.RoleName) AS Roles
+        FROM dbo.UserRoles ur
+        INNER JOIN dbo.Roles r ON r.RoleId = ur.RoleId
+        WHERE ur.UserId = u.UserId
+          AND COALESCE(ur.Status, 'Active') = 'Active'
+          AND COALESCE(r.Status, 'Active') = 'Active'
+          AND COALESCE(r.IsDeleted, 0) = 0
+    ) roles
+    OUTER APPLY (
+        SELECT MAX(COALESCE(s.LastActivityOnUtc, s.StartedOnUtc)) AS LastActivityOnUtc
+        FROM dbo.UserSessions s
+        WHERE s.UserId = ca.UserId
+           OR s.CustomerAccountId = ca.CustomerAccountId
+    ) latestSession
+    WHERE (
+        @Search IS NULL
+        OR ca.MobileNumber LIKE '%' + @Search + '%'
+        OR ca.Email LIKE '%' + @Search + '%'
+        OR u.FullName LIKE '%' + @Search + '%'
+        OR u.UserName LIKE '%' + @Search + '%'
+    )
+      AND (
+        @Status IS NULL
+        OR ca.Status = @Status
+        OR u.Status = @Status
+      )
     ORDER BY ca.CreatedOnUtc DESC
     OFFSET (@PageNumber - 1) * @PageSize ROWS FETCH NEXT @PageSize ROWS ONLY;
 END

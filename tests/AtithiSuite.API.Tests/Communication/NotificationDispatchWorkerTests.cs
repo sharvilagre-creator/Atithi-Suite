@@ -906,17 +906,18 @@ public sealed class NotificationDispatchWorkerTests
 
     private sealed class CapturingCommunicationRepository : ICommunicationRepository
     {
+        private readonly IReadOnlyList<Hotel> _hotels;
+
         public CapturingCommunicationRepository(IReadOnlyList<Hotel> hotels)
         {
-            Hotels = hotels.AsQueryable();
-            NotificationTemplates = Array.Empty<NotificationTemplate>().AsQueryable();
+            _hotels = hotels;
         }
 
-        public IQueryable<NotificationTemplate> NotificationTemplates { get; }
-        public IQueryable<Hotel> Hotels { get; }
+        public Task<IReadOnlyList<Hotel>> ListHotelsAsync(Guid? currentUserId, bool canViewAll, CancellationToken cancellationToken = default) =>
+            Task.FromResult(_hotels);
 
-        public void AddNotificationTemplate(NotificationTemplate template) => throw new NotSupportedException();
-        public Task SaveChangesAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<bool> HotelExistsAsync(Guid hotelId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(_hotels.Any(hotel => hotel.HotelId == hotelId && !hotel.IsDeleted));
     }
 
     private sealed class CapturingHousekeepingRepository : IHousekeepingRepository

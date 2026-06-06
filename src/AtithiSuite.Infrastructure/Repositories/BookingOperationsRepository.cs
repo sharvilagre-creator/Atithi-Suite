@@ -123,7 +123,7 @@ OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
 
         using var grid = await connection.QueryMultipleAsync(new CommandDefinition(sql, parameters, cancellationToken: cancellationToken));
         var total = await grid.ReadFirstAsync<int>();
-        var summary = await grid.ReadFirstOrDefaultAsync<BookingOperationsSummaryRecord>() ?? new BookingOperationsSummaryRecord();
+        var summary = await grid.ReadSingleOrDefaultAsync<BookingOperationsSummaryRecord>() ?? new BookingOperationsSummaryRecord();
         var items = (await grid.ReadAsync<BookingOperationsListRecord>()).ToList();
 
         return new BookingOperationsListResult
@@ -330,14 +330,14 @@ ORDER BY bsh.ChangedOnUtc DESC;
 """;
 
         using var grid = await connection.QueryMultipleAsync(new CommandDefinition(sql, parameters, cancellationToken: cancellationToken));
-        var header = await grid.ReadFirstOrDefaultAsync<BookingOperationsHeaderRecord>();
+        var header = await grid.ReadSingleOrDefaultAsync<BookingOperationsHeaderRecord>();
         if (header is null) return null;
 
         return new BookingOperationsDetailRecord
         {
             Booking = header,
-            Customer = await grid.ReadFirstOrDefaultAsync<BookingOperationsCustomerRecord>(),
-            PrimaryGuest = await grid.ReadFirstOrDefaultAsync<BookingOperationsPrimaryGuestRecord>(),
+            Customer = await grid.ReadSingleOrDefaultAsync<BookingOperationsCustomerRecord>(),
+            PrimaryGuest = await grid.ReadSingleOrDefaultAsync<BookingOperationsPrimaryGuestRecord>(),
             Guests = (await grid.ReadAsync<BookingOperationsGuestRecord>()).ToList(),
             RoomLines = (await grid.ReadAsync<BookingOperationsRoomLineRecord>()).ToList(),
             DailyRates = (await grid.ReadAsync<BookingOperationsDailyRateRecord>()).ToList(),
@@ -409,7 +409,7 @@ OUTER APPLY (
 WHERE b.BookingId = @BookingId AND b.IsDeleted = 0;
 """;
 
-        return await connection.QueryFirstOrDefaultAsync<BookingOperationsModificationQuoteRecord>(
+        return await connection.QuerySingleOrDefaultAsync<BookingOperationsModificationQuoteRecord>(
             new CommandDefinition(sql, new { BookingId = bookingId }, cancellationToken: cancellationToken));
     }
 

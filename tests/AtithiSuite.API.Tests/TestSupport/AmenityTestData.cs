@@ -1,5 +1,4 @@
 using AtithiSuite.Core.Entities;
-using AtithiSuite.Infrastructure.Data;
 
 namespace AtithiSuite.API.Tests.TestSupport;
 
@@ -24,7 +23,7 @@ public static class AmenityTestData
     public const int InactiveAmenityId = 4;
     public const int DeletedAmenityId = 5;
 
-    public static void SeedBase(AppDbContext context)
+    public static void SeedBase(TestDataStore context)
     {
         var now = DateTime.UtcNow;
 

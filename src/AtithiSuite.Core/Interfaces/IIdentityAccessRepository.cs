@@ -230,6 +230,7 @@ public class SecurityListCommand
 public sealed class SecurityUserListCommand : SecurityListCommand
 {
     public string? UserType { get; set; }
+    public string? ExcludeUserType { get; set; }
     public Guid? ActorUserId { get; set; }
 }
 
@@ -371,12 +372,22 @@ public sealed class CustomerAccountRecord
     public Guid? UserId { get; set; }
     public Guid? CustomerId { get; set; }
     public Guid? GuestId { get; set; }
+    public string? FullName { get; set; }
+    public string? UserName { get; set; }
+    public string? UserType { get; set; }
     public string? MobileNumber { get; set; }
     public string? Email { get; set; }
     public bool IsMobileVerified { get; set; }
     public bool IsEmailVerified { get; set; }
+    public string? UserStatus { get; set; }
     public string Status { get; set; } = "Active";
     public DateTime? LastLoginOnUtc { get; set; }
+    public bool IsMfaEnabled { get; set; }
+    public int AccessFailedCount { get; set; }
+    public DateTime? PasswordChangedOnUtc { get; set; }
+    public DateTime? LastActivityOnUtc { get; set; }
+    public DateTime? LockoutEndUtc { get; set; }
+    public string? Roles { get; set; }
     public DateTime CreatedOnUtc { get; set; }
     public int TotalCount { get; set; }
 }

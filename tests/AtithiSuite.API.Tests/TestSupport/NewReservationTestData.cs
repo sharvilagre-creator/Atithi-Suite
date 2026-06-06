@@ -1,5 +1,4 @@
 using AtithiSuite.Core.Entities;
-using AtithiSuite.Infrastructure.Data;
 
 namespace AtithiSuite.API.Tests.TestSupport;
 
@@ -45,7 +44,7 @@ public static class NewReservationSeedNotes
     public const string BookingSequenceType = "Booking";
     public const string OtaSourceReferenceNumber = "BCOM-882712";
 
-    public static void SeedMasters(AppDbContext context)
+    public static void SeedMasters(TestDataStore context)
     {
         var now = DateTime.UtcNow;
 
@@ -84,7 +83,7 @@ public static class NewReservationSeedNotes
         }
     }
 
-    private static void AddIfMissing<TEntity>(Microsoft.EntityFrameworkCore.DbSet<TEntity> set, Func<TEntity, bool> predicate, TEntity entity)
+    private static void AddIfMissing<TEntity>(TestDataSet<TEntity> set, Func<TEntity, bool> predicate, TEntity entity)
         where TEntity : class
     {
         if (!set.Local.Any(predicate) && !set.AsEnumerable().Any(predicate))

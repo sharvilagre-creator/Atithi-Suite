@@ -145,6 +145,47 @@ IF OBJECT_ID(N'dbo.RoomInventories', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 
     CREATE INDEX IX_RoomInventories_Report_Date ON dbo.RoomInventories (HotelId, InventoryDate, RoomTypeId, Status);
 GO
 
+CREATE OR ALTER PROCEDURE dbo.sp_Dashboard_OwnerHotels
+    @OwnerId UNIQUEIDENTIFIER,
+    @Since DATETIME2(7)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        h.HotelId,
+        h.HotelName AS [Name],
+        COUNT(DISTINCT b.BookingId) AS TotalBookings,
+        ISNULL(SUM(CASE WHEN b.BookingStatus = N'Confirmed' THEN b.TotalAmount END), 0) AS TotalRevenue,
+        ISNULL(AVG(CAST(CASE WHEN ra.IsBooked = 0 THEN 1.0 ELSE 0.0 END AS FLOAT)), 0) AS OccupancyLast30Days
+    FROM dbo.Hotels h
+    LEFT JOIN dbo.Bookings b
+        ON b.HotelId = h.HotelId
+    LEFT JOIN dbo.RoomTypes rt
+        ON rt.HotelId = h.HotelId
+    LEFT JOIN dbo.Rooms r
+        ON r.RoomTypeId = rt.RoomTypeId
+    LEFT JOIN dbo.RoomAvailability ra
+        ON ra.RoomId = r.RoomId
+       AND ra.[Date] >= @Since
+    WHERE h.OwnerId = @OwnerId
+    GROUP BY h.HotelId, h.HotelName;
+END;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Dashboard_AdminStats
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        (SELECT COUNT(*) FROM dbo.Users WHERE IsActive = 1) AS TotalUsers,
+        (SELECT COUNT(*) FROM dbo.Hotels WHERE IsActive = 1) AS TotalActiveHotels,
+        (SELECT COUNT(*) FROM dbo.Bookings) AS TotalBookings,
+        (SELECT ISNULL(SUM(TotalAmount), 0) FROM dbo.Bookings WHERE BookingStatus = N'Confirmed') AS TotalRevenue;
+END;
+GO
+
 CREATE OR ALTER PROCEDURE dbo.sp_Report_AggregateDailyHotelStatistics
     @BusinessDate DATE = NULL
 AS

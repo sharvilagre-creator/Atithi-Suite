@@ -38,7 +38,7 @@ public class AuthController : ControllerBase
         var result = await _auth.LoginAsync(request);
         if (result is null) return Unauthorized(new { error = "Invalid credentials." });
 
-        SetRefreshCookie(result.RefreshToken);
+        SetRefreshCookie(result.RefreshToken, result.RefreshTokenExpiresOnUtc);
         return Ok(new { result.AccessToken, result.User });
     }
 
@@ -51,7 +51,7 @@ public class AuthController : ControllerBase
         var result = await _auth.RefreshAsync(token, context);
         if (result is null) return Unauthorized(new { error = "Invalid or expired refresh token." });
 
-        SetRefreshCookie(result.RefreshToken);
+        SetRefreshCookie(result.RefreshToken, result.RefreshTokenExpiresOnUtc);
         return Ok(new { result.AccessToken, result.User });
     }
 
@@ -99,14 +99,16 @@ public class AuthController : ControllerBase
             : BadRequest(new { error = "Invalid current password or password policy violation." });
     }
 
-    private void SetRefreshCookie(string token)
+    private void SetRefreshCookie(string token, DateTime? expiresOnUtc)
     {
         var opts = new CookieOptions
         {
             HttpOnly  = true,
             Secure    = !_environment.IsDevelopment(),
             SameSite  = SameSiteMode.Strict,
-            Expires   = DateTimeOffset.UtcNow.AddDays(7)
+            Expires   = expiresOnUtc is null
+                ? DateTimeOffset.UtcNow.AddDays(1)
+                : new DateTimeOffset(DateTime.SpecifyKind(expiresOnUtc.Value, DateTimeKind.Utc))
         };
         Response.Cookies.Append(CookieName, token, opts);
     }

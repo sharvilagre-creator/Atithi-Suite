@@ -389,6 +389,16 @@ IF OBJECT_ID(N'dbo.NotificationTemplates', N'U') IS NOT NULL
 GO
 
 IF OBJECT_ID(N'dbo.NotificationTemplates', N'U') IS NOT NULL
+   AND EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_NotificationTemplates_Global_Code_NotDeleted' AND object_id = OBJECT_ID(N'dbo.NotificationTemplates'))
+    DROP INDEX UX_NotificationTemplates_Global_Code_NotDeleted ON dbo.NotificationTemplates;
+GO
+
+IF OBJECT_ID(N'dbo.NotificationTemplates', N'U') IS NOT NULL
+   AND EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_NotificationTemplates_Hotel_Code_NotDeleted' AND object_id = OBJECT_ID(N'dbo.NotificationTemplates'))
+    DROP INDEX UX_NotificationTemplates_Hotel_Code_NotDeleted ON dbo.NotificationTemplates;
+GO
+
+IF OBJECT_ID(N'dbo.NotificationTemplates', N'U') IS NOT NULL
    AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_NotificationTemplates_Global_Code_Channel_Language' AND object_id = OBJECT_ID(N'dbo.NotificationTemplates'))
    AND NOT EXISTS
    (

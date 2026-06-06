@@ -141,6 +141,12 @@ public static class ProductionPermissions
     public const string HotelCreate = "hotel.create";
     public const string HotelLifecycleManage = "hotel.lifecycle.manage";
     public const string HotelDelete = "hotel.delete";
+    public const string GuestCustomerView = "guest-customer.view";
+    public const string GuestCustomerManage = "guest-customer.manage";
+    public const string SourceChannelsView = "source-channels.view";
+    public const string SourceChannelsManage = "source-channels.manage";
+    public const string BillingPromotionsView = "billing-promotions.view";
+    public const string BillingPromotionsManage = "billing-promotions.manage";
     public const string AdminManage = "admin.manage";
 }
 

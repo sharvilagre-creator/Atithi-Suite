@@ -4,53 +4,81 @@ namespace AtithiSuite.Core.Interfaces;
 
 public interface IRoomSetupRepository
 {
-    IQueryable<BedType> BedTypes { get; }
-    IQueryable<RoomViewType> RoomViewTypes { get; }
-    IQueryable<Building> Buildings { get; }
-    IQueryable<Floor> Floors { get; }
-    IQueryable<Hotel> Hotels { get; }
-    IQueryable<RoomType> RoomTypes { get; }
-    IQueryable<Room> Rooms { get; }
-    IQueryable<RoomStatusHistory> RoomStatusHistories { get; }
-    IQueryable<RoomMediaAsset> RoomMediaAssets { get; }
-    IQueryable<Amenity> Amenities { get; }
-    IQueryable<RoomAmenity> RoomAmenities { get; }
-    IQueryable<BookingRoom> BookingRooms { get; }
     Task<BedTypeListResult> ListBedTypesAsync(BedTypeListCommand command, CancellationToken cancellationToken = default);
+    Task<BedType?> GetBedTypeAsync(long id, CancellationToken cancellationToken = default);
+    Task<BedType?> GetBedTypeByCodeAsync(string bedTypeCode, CancellationToken cancellationToken = default);
+    Task<bool> BedTypeCodeExistsAsync(string bedTypeCode, long? excludeId = null, CancellationToken cancellationToken = default);
     Task<BedTypeDataRow> CreateBedTypeAsync(BedTypeWriteCommand command, CancellationToken cancellationToken = default);
     Task<bool> UpdateBedTypeAsync(BedTypeWriteCommand command, CancellationToken cancellationToken = default);
     Task<bool> SoftDeleteBedTypeAsync(long id, CancellationToken cancellationToken = default);
     Task<RoomViewTypeListResult> ListRoomViewTypesAsync(RoomViewTypeListCommand command, CancellationToken cancellationToken = default);
+    Task<RoomViewType?> GetRoomViewTypeAsync(long id, CancellationToken cancellationToken = default);
+    Task<RoomViewType?> GetRoomViewTypeByCodeAsync(string viewTypeCode, CancellationToken cancellationToken = default);
+    Task<bool> RoomViewTypeCodeExistsAsync(string viewTypeCode, long? excludeId = null, CancellationToken cancellationToken = default);
     Task<RoomViewTypeDataRow> CreateRoomViewTypeAsync(RoomViewTypeWriteCommand command, CancellationToken cancellationToken = default);
     Task<bool> UpdateRoomViewTypeAsync(RoomViewTypeWriteCommand command, CancellationToken cancellationToken = default);
     Task<bool> SoftDeleteRoomViewTypeAsync(long id, CancellationToken cancellationToken = default);
     Task<BuildingListResult> ListBuildingsAsync(BuildingListCommand command, CancellationToken cancellationToken = default);
+    Task<Building?> GetBuildingAsync(Guid hotelId, long id, CancellationToken cancellationToken = default);
+    Task<Building?> GetBuildingByCodeAsync(Guid hotelId, string buildingCode, CancellationToken cancellationToken = default);
+    Task<bool> BuildingExistsAsync(Guid hotelId, long id, CancellationToken cancellationToken = default);
+    Task<bool> BuildingCodeExistsAsync(Guid hotelId, string buildingCode, long? excludeId = null, CancellationToken cancellationToken = default);
     Task<BuildingDataRow> CreateBuildingAsync(BuildingWriteCommand command, CancellationToken cancellationToken = default);
     Task<bool> UpdateBuildingAsync(BuildingWriteCommand command, CancellationToken cancellationToken = default);
     Task<bool> SoftDeleteBuildingAsync(long id, Guid hotelId, Guid? actorUserId = null, CancellationToken cancellationToken = default);
     Task<FloorListResult> ListFloorsAsync(FloorListCommand command, CancellationToken cancellationToken = default);
+    Task<Floor?> GetFloorAsync(Guid hotelId, long id, long? buildingId = null, CancellationToken cancellationToken = default);
+    Task<Floor?> GetFloorByCodeAsync(Guid hotelId, long buildingId, string floorCode, CancellationToken cancellationToken = default);
+    Task<bool> FloorExistsAsync(Guid hotelId, long id, long? buildingId = null, CancellationToken cancellationToken = default);
+    Task<bool> FloorCodeExistsAsync(Guid hotelId, string floorCode, long? excludeId = null, CancellationToken cancellationToken = default);
     Task<FloorDataRow> CreateFloorAsync(FloorWriteCommand command, CancellationToken cancellationToken = default);
     Task<bool> UpdateFloorAsync(FloorWriteCommand command, CancellationToken cancellationToken = default);
     Task<bool> SoftDeleteFloorAsync(long id, Guid hotelId, Guid? actorUserId = null, CancellationToken cancellationToken = default);
     Task<RoomTypeMasterListResult> ListRoomTypesAsync(RoomTypeMasterListCommand command, CancellationToken cancellationToken = default);
+    Task<RoomType?> GetRoomTypeAsync(Guid hotelId, Guid roomTypeId, CancellationToken cancellationToken = default);
+    Task<RoomType?> GetRoomTypeByCodeAsync(Guid hotelId, string roomTypeCode, CancellationToken cancellationToken = default);
+    Task<bool> RoomTypeExistsAsync(Guid hotelId, Guid roomTypeId, CancellationToken cancellationToken = default);
+    Task<bool> RoomTypeCodeExistsAsync(Guid hotelId, string roomTypeCode, Guid? excludeRoomTypeId = null, CancellationToken cancellationToken = default);
+    Task<RoomType> CreateRoomTypeAsync(RoomType roomType, CancellationToken cancellationToken = default);
+    Task<bool> UpdateRoomTypeAsync(RoomType roomType, CancellationToken cancellationToken = default);
+    Task<bool> SoftDeleteRoomTypeAsync(Guid hotelId, Guid roomTypeId, CancellationToken cancellationToken = default);
     Task<RoomMasterListResult> ListRoomsAsync(RoomMasterListCommand command, CancellationToken cancellationToken = default);
+    Task<Room?> GetRoomAsync(Guid roomId, bool includeLookups = false, CancellationToken cancellationToken = default);
+    Task<Room?> GetRoomAsync(Guid hotelId, Guid roomId, bool includeLookups = false, CancellationToken cancellationToken = default);
+    Task<bool> RoomExistsAsync(Guid roomId, CancellationToken cancellationToken = default);
+    Task<bool> RoomExistsForAccessAsync(Guid roomId, Guid? currentUserId, bool canViewAll, IReadOnlyCollection<Guid>? hotelAccessIds, CancellationToken cancellationToken = default);
+    Task<bool> RoomNumberExistsAsync(Guid hotelId, string roomNumber, Guid? excludeRoomId = null, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<RoomNumberMatchRow>> ListExistingRoomNumbersAsync(Guid hotelId, IReadOnlyCollection<string> roomNumbers, CancellationToken cancellationToken = default);
+    Task<Room> CreateRoomAsync(Room room, CancellationToken cancellationToken = default);
+    Task<bool> UpdateRoomAsync(Room room, CancellationToken cancellationToken = default);
+    Task<bool> SoftDeleteRoomAsync(Guid hotelId, Guid roomId, Guid? actorUserId = null, CancellationToken cancellationToken = default);
     Task<BulkRoomCreateResult> BulkCreateRoomsAsync(BulkRoomCreateCommand command, CancellationToken cancellationToken = default);
     Task AddRoomImportBatchAsync(RoomImportBatch batch, CancellationToken cancellationToken = default);
     Task<RoomImportBatch?> GetRoomImportBatchAsync(Guid batchId, CancellationToken cancellationToken = default);
+    Task UpdateRoomImportBatchCompletionAsync(RoomImportBatch batch, CancellationToken cancellationToken = default);
     Task<RoomStatusUpdateResult> UpdateRoomStatusesAsync(RoomStatusUpdateCommand command, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<RoomStatusInventoryRow>> ListRoomStatusInventorySnapshotsAsync(Guid hotelId, IReadOnlyCollection<Guid> roomIds, CancellationToken cancellationToken = default);
+    Task<bool> UpdateRoomStatusAsync(Room room, RoomStatusHistory history, CancellationToken cancellationToken = default);
+    Task<RoomStatusHistoryListResult> ListRoomStatusHistoryAsync(Guid roomId, int page, int pageSize, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Room>> ListRoomsForReportsAsync(RoomReportQueryCommand command, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<RoomStatusHistory>> ListRoomStatusHistoryForReportsAsync(RoomReportQueryCommand command, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<BookingRoom>> ListRoomAssignmentsForReportsAsync(RoomReportQueryCommand command, CancellationToken cancellationToken = default);
+    Task<Hotel?> GetHotelAsync(Guid hotelId, CancellationToken cancellationToken = default);
+    Task<Hotel?> GetActiveHotelByCodeAsync(string hotelCode, CancellationToken cancellationToken = default);
+    Task<bool> HasFutureRoomAssignmentAsync(Guid roomId, DateOnly fromDate, CancellationToken cancellationToken = default);
+    Task<bool> HasRoomAssignmentHistoryAsync(Guid roomId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<RoomMediaAsset>> ListRoomPhotosAsync(Guid roomId, CancellationToken cancellationToken = default);
+    Task<RoomMediaAsset?> GetRoomPhotoAsync(Guid roomId, Guid photoId, CancellationToken cancellationToken = default);
+    Task<int> CountRoomPhotosAsync(Guid roomId, CancellationToken cancellationToken = default);
+    Task<RoomMediaAsset> CreateRoomPhotoAsync(RoomMediaAsset photo, CancellationToken cancellationToken = default);
+    Task<bool> UpdateRoomPhotoAsync(RoomMediaAsset photo, CancellationToken cancellationToken = default);
+    Task<bool> SoftDeleteRoomPhotoAsync(Guid roomId, Guid photoId, Guid? actorUserId, CancellationToken cancellationToken = default);
+    Task ClearPrimaryRoomPhotosAsync(Guid roomId, Guid exceptPhotoId, CancellationToken cancellationToken = default);
+    Task<RoomAmenityListResult> ListRoomAmenitiesAsync(RoomAmenityListCommand command, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Amenity>> ListActiveRoomAssignableAmenitiesAsync(IReadOnlyCollection<int> amenityIds, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Amenity>> ListAmenitiesByIdsAsync(IReadOnlyCollection<int> amenityIds, CancellationToken cancellationToken = default);
+    Task ReplaceRoomAmenitiesAsync(Guid roomId, IReadOnlyList<RoomAmenity> assignments, Guid? actorUserId, CancellationToken cancellationToken = default);
     Task AdjustFutureRoomInventoryAsync(Guid hotelId, Guid roomTypeId, int totalRoomsDelta, DateOnly fromDate, CancellationToken cancellationToken = default);
-    void AddRoomStatusHistory(RoomStatusHistory history);
-    void AddBedType(BedType bedType);
-    void AddRoomViewType(RoomViewType roomViewType);
-    void AddFloor(Floor floor);
-    void AddRoomType(RoomType roomType);
-    void AddRoom(Room room);
-    Task SaveChangesAsync(CancellationToken cancellationToken = default);
-    void AddRoomMediaAsset(RoomMediaAsset asset);
-    void AddRoomAmenity(RoomAmenity amenity);
 }
 
 public sealed class BedTypeListCommand
@@ -408,4 +436,34 @@ public sealed class RoomReportQueryCommand
     public string? OperationalStatus { get; set; }
     public string? Search { get; set; }
     public string? Sort { get; set; }
+}
+
+public sealed record RoomNumberMatchRow(Guid RoomId, string RoomNumber);
+
+public sealed record RoomStatusInventoryRow(
+    Guid RoomId,
+    Guid RoomTypeId,
+    string OperationalStatus,
+    string MaintenanceStatus,
+    bool IsAvailableForBooking);
+
+public sealed class RoomStatusHistoryListResult
+{
+    public IReadOnlyList<RoomStatusHistory> Items { get; set; } = [];
+    public int TotalCount { get; set; }
+}
+
+public sealed class RoomAmenityListCommand
+{
+    public Guid RoomId { get; set; }
+    public string? Search { get; set; }
+    public string? Sort { get; set; }
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 100;
+}
+
+public sealed class RoomAmenityListResult
+{
+    public IReadOnlyList<RoomAmenity> Items { get; set; } = [];
+    public int TotalCount { get; set; }
 }

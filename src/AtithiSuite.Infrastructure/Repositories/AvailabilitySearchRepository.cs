@@ -1,14 +1,16 @@
+using System.Data;
+using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
-using AtithiSuite.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
+using AtithiSuite.Infrastructure.Persistence;
+using Dapper;
 
 namespace AtithiSuite.Infrastructure.Repositories;
 
 public sealed class AvailabilitySearchRepository : IAvailabilitySearchRepository
 {
-    private readonly AppDbContext _context;
+    private readonly IDbConnectionFactory _db;
 
-    public AvailabilitySearchRepository(AppDbContext context) => _context = context;
+    public AvailabilitySearchRepository(IDbConnectionFactory db) => _db = db;
 
     public async Task<AvailabilitySearchData> GetSearchDataAsync(
         Guid hotelId,
@@ -19,77 +21,78 @@ public sealed class AvailabilitySearchRepository : IAvailabilitySearchRepository
         string? promoCode,
         CancellationToken cancellationToken = default)
     {
-        var hotel = await _context.Hotels
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.HotelId == hotelId, cancellationToken);
+        using var connection = _db.CreateConnection();
+        using var grid = await connection.QueryMultipleAsync(new CommandDefinition(
+            "dbo.sp_Availability_Search_DataGet",
+            new
+            {
+                HotelId = hotelId,
+                CheckInDate = checkInDate.ToDateTime(TimeOnly.MinValue),
+                CheckoutDate = checkoutDate.ToDateTime(TimeOnly.MinValue),
+                RoomTypeId = roomTypeId,
+                RatePlanId = ratePlanId,
+                PromoCode = NormalizePromoCode(promoCode)
+            },
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken));
 
-        var operationalSettings = await _context.HotelOperationalSettings
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.HotelId == hotelId, cancellationToken);
+        var hotel = await grid.ReadSingleOrDefaultAsync<Hotel>();
+        var operationalSettings = await grid.ReadSingleOrDefaultAsync<HotelOperationalSettings>();
+        var bookingPolicySettings = await grid.ReadSingleOrDefaultAsync<HotelBookingPolicySettings>();
+        var roomTypes = (await grid.ReadAsync<RoomType>()).ToList();
+        var ratePlans = (await grid.ReadAsync<RatePlan>()).ToList();
+        var inventories = (await grid.ReadAsync<RoomInventory>()).ToList();
+        var rateCalendars = (await grid.ReadAsync<RoomRateCalendar>()).ToList();
+        var taxProfiles = (await grid.ReadAsync<TaxProfile>()).ToList();
+        var promo = await grid.ReadSingleOrDefaultAsync<PromoCode>();
+        var promoRoomTypes = (await grid.ReadAsync<PromoCodeRoomType>()).ToList();
+        var promoRatePlans = (await grid.ReadAsync<PromoCodeRatePlan>()).ToList();
+        var cancellationPolicies = (await grid.ReadAsync<CancellationPolicy>()).ToList();
 
-        var bookingPolicySettings = await _context.HotelBookingPolicySettings
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.HotelId == hotelId, cancellationToken);
-
-        var roomTypesQuery = _context.RoomTypes
-            .AsNoTracking()
-            .Where(x => x.HotelId == hotelId);
-        if (roomTypeId.HasValue)
-        {
-            roomTypesQuery = roomTypesQuery.Where(x => x.RoomTypeId == roomTypeId.Value);
-        }
-
-        var ratePlansQuery = _context.RatePlans
-            .AsNoTracking()
-            .Include(x => x.CancellationPolicy)
-            .Where(x => x.HotelId == hotelId);
-        if (ratePlanId.HasValue)
-        {
-            ratePlansQuery = ratePlansQuery.Where(x => x.Id == ratePlanId.Value);
-        }
-
-        var inventoriesQuery = _context.RoomInventories
-            .AsNoTracking()
-            .Where(x => x.HotelId == hotelId && x.InventoryDate >= checkInDate && x.InventoryDate < checkoutDate);
-        if (roomTypeId.HasValue)
-        {
-            inventoriesQuery = inventoriesQuery.Where(x => x.RoomTypeId == roomTypeId.Value);
-        }
-
-        var rateCalendarQuery = _context.RoomRateCalendars
-            .AsNoTracking()
-            .Where(x => x.HotelId == hotelId && x.RateDate >= checkInDate && x.RateDate < checkoutDate);
-        if (roomTypeId.HasValue)
-        {
-            rateCalendarQuery = rateCalendarQuery.Where(x => x.RoomTypeId == roomTypeId.Value);
-        }
-        if (ratePlanId.HasValue)
-        {
-            rateCalendarQuery = rateCalendarQuery.Where(x => x.RatePlanId == ratePlanId.Value);
-        }
-
-        var normalizedPromo = NormalizePromoCode(promoCode);
-        var promo = string.IsNullOrWhiteSpace(normalizedPromo)
-            ? null
-            : await _context.PromoCodes
-                .AsNoTracking()
-                .Include(x => x.RoomTypes)
-                .Include(x => x.RatePlans)
-                .FirstOrDefaultAsync(x => x.HotelId == hotelId && x.Code.ToUpper() == normalizedPromo, cancellationToken);
+        AttachRatePlanPolicies(ratePlans, cancellationPolicies);
+        AttachPromoMappings(promo, promoRoomTypes, promoRatePlans);
 
         return new AvailabilitySearchData
         {
             Hotel = hotel,
             OperationalSettings = operationalSettings,
             BookingPolicySettings = bookingPolicySettings,
-            RoomTypes = await roomTypesQuery.ToListAsync(cancellationToken),
-            RatePlans = await ratePlansQuery.ToListAsync(cancellationToken),
-            Inventories = await inventoriesQuery.ToListAsync(cancellationToken),
-            RateCalendars = await rateCalendarQuery.ToListAsync(cancellationToken),
-            TaxProfiles = await _context.TaxProfiles.AsNoTracking().ToListAsync(cancellationToken),
+            RoomTypes = roomTypes,
+            RatePlans = ratePlans,
+            Inventories = inventories,
+            RateCalendars = rateCalendars,
+            TaxProfiles = taxProfiles,
             PromoCode = promo,
-            CancellationPolicies = await _context.CancellationPolicies.AsNoTracking().ToListAsync(cancellationToken),
+            CancellationPolicies = cancellationPolicies,
         };
+    }
+
+    private static void AttachRatePlanPolicies(IReadOnlyCollection<RatePlan> ratePlans, IReadOnlyCollection<CancellationPolicy> cancellationPolicies)
+    {
+        var policiesById = cancellationPolicies.ToDictionary(policy => policy.Id);
+        foreach (var ratePlan in ratePlans)
+        {
+            if (ratePlan.CancellationPolicyId.HasValue && policiesById.TryGetValue(ratePlan.CancellationPolicyId.Value, out var cancellationPolicy))
+            {
+                ratePlan.CancellationPolicy = cancellationPolicy;
+            }
+
+            if (ratePlan.NoShowPolicyId.HasValue && policiesById.TryGetValue(ratePlan.NoShowPolicyId.Value, out var noShowPolicy))
+            {
+                ratePlan.NoShowPolicy = noShowPolicy;
+            }
+        }
+    }
+
+    private static void AttachPromoMappings(PromoCode? promo, List<PromoCodeRoomType> roomTypes, List<PromoCodeRatePlan> ratePlans)
+    {
+        if (promo is null)
+        {
+            return;
+        }
+
+        promo.RoomTypes = roomTypes;
+        promo.RatePlans = ratePlans;
     }
 
     private static string? NormalizePromoCode(string? promoCode) =>

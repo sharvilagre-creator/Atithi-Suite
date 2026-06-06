@@ -1,8 +1,6 @@
 using AtithiSuite.Application.DTOs.Hotel;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
-using Microsoft.EntityFrameworkCore;
-using System.Linq.Expressions;
 
 namespace AtithiSuite.Application.Services;
 
@@ -54,36 +52,20 @@ public sealed class HotelBookingPolicySettingsService : IHotelBookingPolicySetti
     {
         var page = Math.Max(query.Page, 1);
         var size = Math.Clamp(query.Size, 1, 100);
-        var settings = ScopedSettings(currentUserId, canViewAll).AsNoTracking();
-
-        if (query.HotelId.HasValue)
-        {
-            settings = settings.Where(x => x.HotelId == query.HotelId.Value);
-        }
-
-        if (!string.IsNullOrWhiteSpace(query.Status))
-        {
-            var status = query.Status.Trim();
-            settings = settings.Where(x => x.Status == status);
-        }
-
-        if (!string.IsNullOrWhiteSpace(query.Search))
-        {
-            var search = query.Search.Trim();
-            settings = settings.Where(x => x.Hotel.HotelCode.Contains(search) || x.Hotel.Name.Contains(search));
-        }
-
-        var total = await settings.CountAsync(cancellationToken);
-        var rows = await ApplySort(settings, query.Sort)
-            .Skip((page - 1) * size)
-            .Take(size)
-            .ToListAsync(cancellationToken);
-        var policyNames = await LoadPolicyNamesAsync(rows, cancellationToken);
+        var result = await _repo.ListBookingPolicySettingsAsync(new PropertySetupSettingsListQuery(
+            query.HotelId,
+            TrimToNull(query.Search),
+            TrimToNull(query.Status),
+            query.Sort,
+            page,
+            size,
+            AccessScope(currentUserId, canViewAll)), cancellationToken);
+        var policyNames = await LoadPolicyNamesAsync(result.Items, cancellationToken);
 
         return new HotelPropertyPagedResult<HotelBookingPolicySettingsDto>
         {
-            Items = rows.Select(row => ToDto(row, policyNames)).ToList(),
-            TotalCount = total,
+            Items = result.Items.Select(row => ToDto(row, policyNames)).ToList(),
+            TotalCount = result.TotalCount,
             Page = page,
             Size = size,
             PageSize = size
@@ -96,9 +78,7 @@ public sealed class HotelBookingPolicySettingsService : IHotelBookingPolicySetti
         bool canViewAll,
         CancellationToken cancellationToken = default)
     {
-        var setting = await ScopedSettings(currentUserId, canViewAll)
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        var setting = await _repo.GetBookingPolicySettingsAsync(id, AccessScope(currentUserId, canViewAll), cancellationToken);
 
         if (setting is null) return null;
 
@@ -112,13 +92,12 @@ public sealed class HotelBookingPolicySettingsService : IHotelBookingPolicySetti
         bool canManageAll,
         CancellationToken cancellationToken = default)
     {
-        var hotel = await FindManageableHotelAsync(request.HotelId, currentUserId, canManageAll, cancellationToken);
+        var hotel = await _repo.GetManageableHotelAsync(request.HotelId, AccessScope(currentUserId, canManageAll), cancellationToken);
         if (hotel is null) return null;
 
         await EnsurePoliciesExistAsync(request, cancellationToken);
 
-        var alreadyExists = await _repo.HotelBookingPolicySettings
-            .AnyAsync(x => x.HotelId == request.HotelId, cancellationToken);
+        var alreadyExists = await _repo.BookingPolicySettingsExistsForHotelAsync(request.HotelId, cancellationToken: cancellationToken);
         if (alreadyExists)
         {
             throw new HotelPropertyConflictException("hotelId", "The selected hotel already has booking policy settings.");
@@ -148,8 +127,7 @@ public sealed class HotelBookingPolicySettingsService : IHotelBookingPolicySetti
             CreatedOnUtc = now
         };
 
-        await _repo.AddBookingPolicySettingsAsync(setting, cancellationToken);
-        await _repo.SaveChangesAsync(cancellationToken);
+        await _repo.CreateBookingPolicySettingsAsync(setting, cancellationToken);
 
         var policyNames = await LoadPolicyNamesAsync([setting], cancellationToken);
         return ToDto(setting, policyNames);
@@ -162,19 +140,17 @@ public sealed class HotelBookingPolicySettingsService : IHotelBookingPolicySetti
         bool canManageAll,
         CancellationToken cancellationToken = default)
     {
-        var setting = await ScopedSettings(currentUserId, canManageAll)
-            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        var setting = await _repo.GetBookingPolicySettingsAsync(id, AccessScope(currentUserId, canManageAll), cancellationToken);
         if (setting is null) return null;
 
-        var targetHotel = await FindManageableHotelAsync(request.HotelId, currentUserId, canManageAll, cancellationToken);
+        var targetHotel = await _repo.GetManageableHotelAsync(request.HotelId, AccessScope(currentUserId, canManageAll), cancellationToken);
         if (targetHotel is null) return null;
 
         await EnsurePoliciesExistAsync(request, cancellationToken);
 
         if (request.HotelId != setting.HotelId)
         {
-            var alreadyExists = await _repo.HotelBookingPolicySettings
-                .AnyAsync(x => x.HotelId == request.HotelId && x.Id != id, cancellationToken);
+            var alreadyExists = await _repo.BookingPolicySettingsExistsForHotelAsync(request.HotelId, id, cancellationToken);
             if (alreadyExists)
             {
                 throw new HotelPropertyConflictException("hotelId", "The selected hotel already has booking policy settings.");
@@ -200,7 +176,7 @@ public sealed class HotelBookingPolicySettingsService : IHotelBookingPolicySetti
         setting.ModifiedBy = currentUserId;
         setting.ModifiedOnUtc = DateTime.UtcNow;
 
-        await _repo.SaveChangesAsync(cancellationToken);
+        await _repo.UpdateBookingPolicySettingsAsync(setting, cancellationToken);
         var policyNames = await LoadPolicyNamesAsync([setting], cancellationToken);
         return ToDto(setting, policyNames);
     }
@@ -211,56 +187,14 @@ public sealed class HotelBookingPolicySettingsService : IHotelBookingPolicySetti
         bool canManageAll,
         CancellationToken cancellationToken = default)
     {
-        var setting = await ScopedSettings(currentUserId, canManageAll)
-            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        var setting = await _repo.GetBookingPolicySettingsAsync(id, AccessScope(currentUserId, canManageAll), cancellationToken);
         if (setting is null) return false;
 
         setting.Status = "Inactive";
         setting.ModifiedBy = currentUserId;
         setting.ModifiedOnUtc = DateTime.UtcNow;
-        await _repo.SaveChangesAsync(cancellationToken);
-        return true;
+        return await _repo.SetBookingPolicySettingsStatusAsync(id, "Inactive", currentUserId, AccessScope(currentUserId, canManageAll), cancellationToken);
     }
-
-    private IQueryable<HotelBookingPolicySettings> ScopedSettings(Guid currentUserId, bool canViewAll)
-    {
-        var query = _repo.HotelBookingPolicySettings
-            .Include(x => x.Hotel)
-            .Where(x => !x.Hotel.IsDeleted);
-
-        if (!canViewAll)
-        {
-            query = query.Where(x => x.Hotel.OwnerId == currentUserId ||
-                x.Hotel.StaffAssignments.Any(assignment =>
-                    assignment.UserId == currentUserId &&
-                    assignment.CanAccessHotel &&
-                    assignment.Status == "Active"));
-        }
-
-        return query;
-    }
-
-    private async Task<Hotel?> FindManageableHotelAsync(
-        Guid hotelId,
-        Guid currentUserId,
-        bool canManageAll,
-        CancellationToken cancellationToken)
-    {
-        var hotels = _repo.Hotels.Where(h => h.HotelId == hotelId && !h.IsDeleted);
-        if (!canManageAll)
-        {
-            hotels = hotels.Where(AccessibleToUser(currentUserId));
-        }
-
-        return await hotels.FirstOrDefaultAsync(cancellationToken);
-    }
-
-    private static Expression<Func<Hotel, bool>> AccessibleToUser(Guid userId) =>
-        hotel => hotel.OwnerId == userId ||
-            hotel.StaffAssignments.Any(assignment =>
-                assignment.UserId == userId &&
-                assignment.CanAccessHotel &&
-                assignment.Status == "Active");
 
     private async Task EnsurePoliciesExistAsync(
         UpsertHotelBookingPolicySettingsRequest request,
@@ -272,18 +206,13 @@ public sealed class HotelBookingPolicySettingsService : IHotelBookingPolicySetti
             .ToArray();
         if (requestedIds.Length == 0) return;
 
-        var existingIds = await _repo.CancellationPolicies
-            .Where(x => requestedIds.Contains(x.Id) && x.Status == "Active")
-            .Select(x => x.Id)
-            .ToListAsync(cancellationToken);
-        var missing = requestedIds.Except(existingIds).ToArray();
-        if (missing.Length > 0)
+        if (!await _repo.ActiveCancellationPoliciesExistAsync(requestedIds, cancellationToken))
         {
             throw new HotelPropertyConflictException("policyId", "Selected cancellation or no-show policy is not active.");
         }
     }
 
-    private async Task<Dictionary<int, string>> LoadPolicyNamesAsync(
+    private async Task<IReadOnlyDictionary<int, string>> LoadPolicyNamesAsync(
         IEnumerable<HotelBookingPolicySettings> settings,
         CancellationToken cancellationToken)
     {
@@ -294,45 +223,11 @@ public sealed class HotelBookingPolicySettingsService : IHotelBookingPolicySetti
             .ToArray();
         if (ids.Length == 0) return new Dictionary<int, string>();
 
-        return await _repo.CancellationPolicies
-            .Where(x => ids.Contains(x.Id))
-            .ToDictionaryAsync(x => x.Id, x => x.PolicyName, cancellationToken);
+        return await _repo.GetCancellationPolicyNamesAsync(ids, cancellationToken);
     }
 
-    private static IQueryable<HotelBookingPolicySettings> ApplySort(IQueryable<HotelBookingPolicySettings> query, string? sort)
-    {
-        var parts = (sort ?? "hotelName:asc").Split(':', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var key = parts.ElementAtOrDefault(0)?.ToLowerInvariant() ?? "hotelname";
-        var descending = string.Equals(parts.ElementAtOrDefault(1), "desc", StringComparison.OrdinalIgnoreCase);
-
-        return key switch
-        {
-            "idproofrequired" => descending
-                ? query.OrderByDescending(x => x.IdProofRequired).ThenBy(x => x.Hotel.Name)
-                : query.OrderBy(x => x.IdProofRequired).ThenBy(x => x.Hotel.Name),
-            "idproofrequiredat" => descending
-                ? query.OrderByDescending(x => x.IdProofRequiredAt).ThenBy(x => x.Hotel.Name)
-                : query.OrderBy(x => x.IdProofRequiredAt).ThenBy(x => x.Hotel.Name),
-            "minimumguestage" => descending
-                ? query.OrderByDescending(x => x.MinimumGuestAge).ThenBy(x => x.Hotel.Name)
-                : query.OrderBy(x => x.MinimumGuestAge).ThenBy(x => x.Hotel.Name),
-            "childrenallowed" => descending
-                ? query.OrderByDescending(x => x.ChildrenAllowed).ThenBy(x => x.Hotel.Name)
-                : query.OrderBy(x => x.ChildrenAllowed).ThenBy(x => x.Hotel.Name),
-            "petsallowed" => descending
-                ? query.OrderByDescending(x => x.PetsAllowed).ThenBy(x => x.Hotel.Name)
-                : query.OrderBy(x => x.PetsAllowed).ThenBy(x => x.Hotel.Name),
-            "smokingallowed" => descending
-                ? query.OrderByDescending(x => x.SmokingAllowed).ThenBy(x => x.Hotel.Name)
-                : query.OrderBy(x => x.SmokingAllowed).ThenBy(x => x.Hotel.Name),
-            "status" => descending
-                ? query.OrderByDescending(x => x.Status).ThenBy(x => x.Hotel.Name)
-                : query.OrderBy(x => x.Status).ThenBy(x => x.Hotel.Name),
-            _ => descending
-                ? query.OrderByDescending(x => x.Hotel.Name).ThenBy(x => x.Hotel.HotelCode)
-                : query.OrderBy(x => x.Hotel.Name).ThenBy(x => x.Hotel.HotelCode)
-        };
-    }
+    private static PropertySetupAccessScope AccessScope(Guid currentUserId, bool canViewAll) => new(currentUserId, canViewAll);
+    private static string? TrimToNull(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static HotelBookingPolicySettingsDto ToDto(
         HotelBookingPolicySettings setting,

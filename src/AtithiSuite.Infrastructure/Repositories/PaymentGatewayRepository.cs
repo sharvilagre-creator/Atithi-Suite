@@ -30,7 +30,7 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
     public async Task<PaymentGatewayProviderRecord?> GetProviderAsync(string providerCode, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<PaymentGatewayProviderRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<PaymentGatewayProviderRecord>(new CommandDefinition(
             """
             SELECT Id, ProviderCode, ProviderName, SupportsRefund, SupportsWebhook, SupportsPartialPayment, DisplayOrder, Status
             FROM dbo.PaymentGatewayProviders
@@ -59,7 +59,7 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
               AND (@ProviderCode IS NULL OR p.ProviderCode = @ProviderCode)
             ORDER BY CASE WHEN s.IsDefault = 1 THEN 0 ELSE 1 END, p.DisplayOrder, s.CreatedOnUtc DESC;
             """;
-        return await connection.QueryFirstOrDefaultAsync<PaymentGatewaySettingRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<PaymentGatewaySettingRecord>(new CommandDefinition(
             sql,
             new { HotelId = hotelId, ProviderCode = string.IsNullOrWhiteSpace(providerCode) ? null : providerCode.Trim().ToUpperInvariant() },
             cancellationToken: cancellationToken));
@@ -92,19 +92,23 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
                     cancellationToken: cancellationToken));
             }
 
-            var exists = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
-                "SELECT COUNT(1) FROM dbo.PaymentGatewaySettings WHERE Id = @Id;",
+            var existingHotelId = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition(
+                "SELECT HotelId FROM dbo.PaymentGatewaySettings WHERE Id = @Id;",
                 new { Id = id },
                 transaction,
-                cancellationToken: cancellationToken)) > 0;
+                cancellationToken: cancellationToken));
 
-            if (exists)
+            if (existingHotelId.HasValue && existingHotelId.Value != command.HotelId)
+            {
+                throw new InvalidOperationException("Payment gateway setting does not belong to this hotel.");
+            }
+
+            if (existingHotelId.HasValue)
             {
                 await connection.ExecuteAsync(new CommandDefinition(
                     """
                     UPDATE dbo.PaymentGatewaySettings
-                    SET HotelId = @HotelId,
-                        ProviderId = @ProviderId,
+                    SET ProviderId = @ProviderId,
                         Environment = @Environment,
                         MerchantId = @MerchantId,
                         ApiKeyReference = @ApiKeyReference,
@@ -118,7 +122,7 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
                         Status = @Status,
                         ModifiedBy = @ActorId,
                         ModifiedOnUtc = SYSUTCDATETIME()
-                    WHERE Id = @Id;
+                    WHERE Id = @Id AND HotelId = @HotelId;
                     """,
                     new
                     {
@@ -279,7 +283,7 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
     public async Task<PaymentSessionRecord?> GetPaymentSessionAsync(Guid paymentSessionId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<PaymentSessionRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<PaymentSessionRecord>(new CommandDefinition(
             PaymentSessionSelect() + " WHERE ps.PaymentSessionId = @PaymentSessionId;",
             new { PaymentSessionId = paymentSessionId },
             cancellationToken: cancellationToken));
@@ -288,7 +292,7 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
     public async Task<PaymentSessionRecord?> GetLatestPaymentSessionForBookingAsync(Guid bookingId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<PaymentSessionRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<PaymentSessionRecord>(new CommandDefinition(
             PaymentSessionSelect() + " WHERE ps.BookingId = @BookingId ORDER BY ps.CreatedOnUtc DESC;",
             new { BookingId = bookingId },
             cancellationToken: cancellationToken));
@@ -297,7 +301,7 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
     public async Task<PaymentSessionRecord?> GetPaymentSessionByGatewayOrderAsync(int providerId, string gatewayOrderId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<PaymentSessionRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<PaymentSessionRecord>(new CommandDefinition(
             PaymentSessionSelect() + " WHERE ps.ProviderId = @ProviderId AND ps.GatewayOrderId = @GatewayOrderId ORDER BY ps.CreatedOnUtc DESC;",
             new { ProviderId = providerId, GatewayOrderId = gatewayOrderId },
             cancellationToken: cancellationToken));
@@ -306,7 +310,7 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
     public async Task<PaymentSessionRecord?> GetPaymentSessionByGatewayPaymentAsync(int providerId, string gatewayPaymentId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<PaymentSessionRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<PaymentSessionRecord>(new CommandDefinition(
             PaymentSessionSelect() + " WHERE ps.ProviderId = @ProviderId AND ps.GatewayPaymentId = @GatewayPaymentId ORDER BY ps.CreatedOnUtc DESC;",
             new { ProviderId = providerId, GatewayPaymentId = gatewayPaymentId },
             cancellationToken: cancellationToken));
@@ -339,7 +343,7 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
         using var connection = _db.CreateConnection();
         if (!string.IsNullOrWhiteSpace(command.EventId))
         {
-            var existing = await connection.QueryFirstOrDefaultAsync<PaymentGatewayEventRecord>(new CommandDefinition(
+            var existing = await connection.QuerySingleOrDefaultAsync<PaymentGatewayEventRecord>(new CommandDefinition(
                 GatewayEventSelect() + " WHERE e.ProviderId = @ProviderId AND e.EventId = @EventId;",
                 new { command.ProviderId, command.EventId },
                 cancellationToken: cancellationToken));
@@ -408,7 +412,7 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
     public async Task<PaymentGatewayEventRecord?> GetGatewayEventAsync(Guid eventId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<PaymentGatewayEventRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<PaymentGatewayEventRecord>(new CommandDefinition(
             GatewayEventSelect() + " WHERE e.PaymentGatewayEventId = @EventId;",
             new { EventId = eventId },
             cancellationToken: cancellationToken));
@@ -436,7 +440,7 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
 
         try
         {
-            var session = await connection.QueryFirstOrDefaultAsync<PaymentSuccessSqlRow>(new CommandDefinition(
+            var session = await connection.QuerySingleOrDefaultAsync<PaymentSuccessSqlRow>(new CommandDefinition(
                 """
                 SELECT
                     ps.PaymentSessionId, ps.BookingId, ps.HotelId, ps.Amount, ps.AmountInSubUnits, ps.CurrencyCode, ps.PaymentPurpose,
@@ -471,7 +475,7 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
                 throw new InvalidOperationException("Gateway amount or currency does not match payment session.");
             }
 
-            var duplicate = await connection.QueryFirstOrDefaultAsync<DuplicatePaymentSqlRow>(new CommandDefinition(
+            var duplicate = await connection.QuerySingleOrDefaultAsync<DuplicatePaymentSqlRow>(new CommandDefinition(
                 """
                 SELECT TOP 1 COALESCE(Id, BookingPaymentId) AS PaymentId, ReceiptNumber
                 FROM dbo.BookingPayments WITH (UPDLOCK, HOLDLOCK)
@@ -765,7 +769,7 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
     public async Task<GatewayRefundCandidateRecord?> GetRefundCandidateAsync(Guid bookingId, Guid? paymentSessionId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<GatewayRefundCandidateRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<GatewayRefundCandidateRecord>(new CommandDefinition(
             """
             SELECT TOP 1
                 b.BookingId,
@@ -822,7 +826,7 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
 
         try
         {
-            var refund = await connection.QueryFirstOrDefaultAsync<GatewayRefundSqlRow>(new CommandDefinition(
+            var refund = await connection.QuerySingleOrDefaultAsync<GatewayRefundSqlRow>(new CommandDefinition(
                 """
                 SELECT
                     r.PaymentGatewayRefundId, r.HotelId, r.BookingId, ISNULL(b.BookingNumber, '') AS BookingNumber,
@@ -868,7 +872,7 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
                 var gatewayRefundId = string.IsNullOrWhiteSpace(command.GatewayRefundId)
                     ? refund.PaymentGatewayRefundId.ToString()
                     : command.GatewayRefundId.Trim();
-                var duplicate = await connection.QueryFirstOrDefaultAsync<DuplicatePaymentSqlRow>(new CommandDefinition(
+                var duplicate = await connection.QuerySingleOrDefaultAsync<DuplicatePaymentSqlRow>(new CommandDefinition(
                     """
                     SELECT TOP 1 COALESCE(Id, BookingPaymentId) AS PaymentId, ReceiptNumber
                     FROM dbo.BookingPayments WITH (UPDLOCK, HOLDLOCK)
@@ -967,7 +971,7 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
     public async Task<PaymentGatewayRefundRecord?> GetGatewayRefundAsync(Guid paymentGatewayRefundId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<PaymentGatewayRefundRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<PaymentGatewayRefundRecord>(new CommandDefinition(
             GatewayRefundSelect() + " WHERE r.PaymentGatewayRefundId = @PaymentGatewayRefundId;",
             new { PaymentGatewayRefundId = paymentGatewayRefundId },
             cancellationToken: cancellationToken));
@@ -976,7 +980,7 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
     public async Task<PaymentGatewayRefundRecord?> GetGatewayRefundByGatewayRefundIdAsync(int providerId, string gatewayRefundId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<PaymentGatewayRefundRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<PaymentGatewayRefundRecord>(new CommandDefinition(
             GatewayRefundSelect() + " WHERE r.ProviderId = @ProviderId AND r.GatewayRefundId = @GatewayRefundId;",
             new { ProviderId = providerId, GatewayRefundId = gatewayRefundId },
             cancellationToken: cancellationToken));
@@ -985,7 +989,7 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
     private async Task<PaymentGatewaySettingRecord?> GetSettingByIdAsync(Guid id, CancellationToken cancellationToken)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<PaymentGatewaySettingRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<PaymentGatewaySettingRecord>(new CommandDefinition(
             SettingsSelect() + " WHERE s.Id = @Id;",
             new { Id = id },
             cancellationToken: cancellationToken));
@@ -1089,7 +1093,7 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
 
     private static async Task<string> GenerateReceiptNumberAsync(IDbConnection connection, IDbTransaction transaction, Guid hotelId, CancellationToken cancellationToken)
     {
-        var row = await connection.QueryFirstOrDefaultAsync<SequenceSqlRow>(new CommandDefinition(
+        var row = await connection.QuerySingleOrDefaultAsync<SequenceSqlRow>(new CommandDefinition(
             """
             SELECT TOP 1 Id,
                    ISNULL(Prefix, 'RCT') AS Prefix,

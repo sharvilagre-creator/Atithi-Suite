@@ -3,7 +3,6 @@ using System.Text.RegularExpressions;
 using AtithiSuite.Application.DTOs.ThemeMaster;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -285,29 +284,20 @@ public sealed partial class ThemeMasterService : IThemeMasterService
 
     public async Task<ThemePagedResult<ThemeListItemDto>> GetThemesAsync(ThemeListQuery query, CancellationToken cancellationToken = default)
     {
-        var rows = _repo.Themes.Where(x => !x.IsDeleted);
-
-        if (!string.IsNullOrWhiteSpace(query.Search))
-        {
-            var search = query.Search.Trim().ToLowerInvariant();
-            rows = rows.Where(x => x.ThemeName.ToLower().Contains(search) || x.Id.ToString().Contains(search));
-        }
-
+        string? status = null;
         if (!string.IsNullOrWhiteSpace(query.Status))
         {
-            var status = NormalizeChoice(query.Status, Statuses, "status");
-            rows = rows.Where(x => x.Status == status);
+            status = NormalizeChoice(query.Status, Statuses, "status");
         }
 
-        rows = ApplySort(rows, query.Sort);
         var currentThemeId = await GetCurrentThemeIdAsync(cancellationToken);
         var page = Math.Max(1, query.Page);
         var requestedSize = query.PageSize ?? query.Size;
         var size = Math.Clamp(requestedSize <= 0 ? 20 : requestedSize, 1, 100);
-        var total = await rows.CountAsync(cancellationToken);
-        var items = await rows
-            .Skip((page - 1) * size)
-            .Take(size)
+        var result = await _repo.ListThemesAsync(
+            new ThemeListRepositoryQuery(query.Search, status, query.Sort, page, size),
+            cancellationToken);
+        var items = result.Items
             .Select(x => new ThemeListItemDto
             {
                 Id = x.Id,
@@ -316,12 +306,12 @@ public sealed partial class ThemeMasterService : IThemeMasterService
                 IsCurrent = currentThemeId.HasValue && x.Id == currentThemeId.Value,
                 ModifiedOnUtc = x.ModifiedOnUtc
             })
-            .ToListAsync(cancellationToken);
+            .ToList();
 
         return new ThemePagedResult<ThemeListItemDto>
         {
             Items = items,
-            TotalCount = total,
+            TotalCount = result.TotalCount,
             Page = page,
             Size = size,
             PageSize = size
@@ -330,10 +320,7 @@ public sealed partial class ThemeMasterService : IThemeMasterService
 
     public async Task<ThemeDetailDto?> GetThemeAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var theme = await _repo.Themes
-            .Include(x => x.Settings)
-            .Include(x => x.Assets)
-            .FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
+        var theme = await _repo.GetThemeAsync(id, cancellationToken: cancellationToken);
         if (theme is null) return null;
         return await ToDetailDtoAsync(theme, cancellationToken);
     }
@@ -361,18 +348,14 @@ public sealed partial class ThemeMasterService : IThemeMasterService
             theme.Settings.Add(setting);
         }
 
-        _repo.AddTheme(theme);
-        await _repo.SaveChangesAsync(cancellationToken);
+        await _repo.CreateThemeAsync(theme, theme.Settings, cancellationToken);
         _logger.LogInformation("Theme {ThemeName} created", theme.ThemeName);
         return await ToDetailDtoAsync(theme, cancellationToken);
     }
 
     public async Task<bool> UpdateThemeAsync(Guid id, UpsertThemeRequest request, CancellationToken cancellationToken = default)
     {
-        var theme = await _repo.Themes
-            .Include(x => x.Settings)
-            .Include(x => x.Assets)
-            .FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
+        var theme = await _repo.GetThemeAsync(id, cancellationToken: cancellationToken);
         if (theme is null) return false;
 
         ValidateThemeRequest(request);
@@ -394,32 +377,38 @@ public sealed partial class ThemeMasterService : IThemeMasterService
         theme.Status = status;
         theme.ModifiedOnUtc = DateTime.UtcNow;
 
-        ApplySettings(theme, request.Settings);
-        await _repo.SaveChangesAsync(cancellationToken);
+        var settings = BuildSettings(theme.Id, request.Settings).ToList();
+        if (!await _repo.UpdateThemeAsync(theme, settings, cancellationToken))
+        {
+            return false;
+        }
+
+        theme.Settings = settings;
         _logger.LogInformation("Theme {ThemeName} updated", theme.ThemeName);
         return true;
     }
 
     public async Task<bool> DeleteThemeAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var theme = await _repo.Themes.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
+        var theme = await _repo.GetThemeAsync(id, cancellationToken: cancellationToken);
         if (theme is null) return false;
         if (await IsCurrentThemeAsync(id, cancellationToken))
         {
             throw ThemeMasterConflictException.For("theme", "Current theme cannot be deleted. Select another active theme first.");
         }
 
-        theme.IsDeleted = true;
-        theme.Status = "Inactive";
-        theme.ModifiedOnUtc = DateTime.UtcNow;
-        await _repo.SaveChangesAsync(cancellationToken);
+        if (!await _repo.SoftDeleteThemeAsync(id, DateTime.UtcNow, cancellationToken))
+        {
+            return false;
+        }
+
         _logger.LogInformation("Theme {ThemeName} soft deleted", theme.ThemeName);
         return true;
     }
 
     public async Task<bool> ChangeThemeStatusAsync(Guid id, ThemeStatusRequest request, CancellationToken cancellationToken = default)
     {
-        var theme = await _repo.Themes.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
+        var theme = await _repo.GetThemeAsync(id, cancellationToken: cancellationToken);
         if (theme is null) return false;
         var status = NormalizeChoice(request.Status, Statuses, "status");
         if (status == "Inactive" && await IsCurrentThemeAsync(id, cancellationToken))
@@ -427,41 +416,31 @@ public sealed partial class ThemeMasterService : IThemeMasterService
             throw ThemeMasterConflictException.For("status", "Current theme cannot be deactivated. Select another active theme first.");
         }
 
-        theme.Status = status;
-        theme.ModifiedOnUtc = DateTime.UtcNow;
-        await _repo.SaveChangesAsync(cancellationToken);
+        if (!await _repo.ChangeThemeStatusAsync(id, status, DateTime.UtcNow, cancellationToken))
+        {
+            return false;
+        }
+
         _logger.LogInformation("Theme {ThemeName} status changed to {Status}", theme.ThemeName, status);
         return true;
     }
 
     public async Task<bool> SelectCurrentThemeAsync(Guid id, Guid? selectedBy = null, CancellationToken cancellationToken = default)
     {
-        var theme = await _repo.Themes.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
+        var theme = await _repo.GetThemeAsync(id, cancellationToken: cancellationToken);
         if (theme is null) return false;
         if (theme.Status != "Active")
         {
             throw ThemeMasterConflictException.For("theme", "Inactive themes cannot be selected as current.");
         }
 
-        var selection = await _repo.CurrentThemeSelections.FirstOrDefaultAsync(x => x.Id == CurrentThemeSelectionId, cancellationToken);
-        if (selection is null)
+        await _repo.UpsertCurrentThemeSelectionAsync(new CurrentThemeSelection
         {
-            _repo.AddCurrentThemeSelection(new CurrentThemeSelection
-            {
-                Id = CurrentThemeSelectionId,
-                ThemeId = id,
-                SelectedBy = selectedBy,
-                SelectedOnUtc = DateTime.UtcNow
-            });
-        }
-        else
-        {
-            selection.ThemeId = id;
-            selection.SelectedBy = selectedBy;
-            selection.SelectedOnUtc = DateTime.UtcNow;
-        }
-
-        await _repo.SaveChangesAsync(cancellationToken);
+            Id = CurrentThemeSelectionId,
+            ThemeId = id,
+            SelectedBy = selectedBy,
+            SelectedOnUtc = DateTime.UtcNow
+        }, cancellationToken);
         _logger.LogInformation("Theme {ThemeName} selected as current", theme.ThemeName);
         return true;
     }
@@ -473,10 +452,7 @@ public sealed partial class ThemeMasterService : IThemeMasterService
             var currentThemeId = await GetCurrentThemeIdAsync(cancellationToken);
             if (!currentThemeId.HasValue) return BuildDefaultCurrentTheme();
 
-            var theme = await _repo.Themes
-                .Include(x => x.Settings)
-                .Include(x => x.Assets)
-                .FirstOrDefaultAsync(x => x.Id == currentThemeId.Value && !x.IsDeleted && x.Status == "Active", cancellationToken);
+            var theme = await _repo.GetThemeAsync(currentThemeId.Value, activeOnly: true, cancellationToken);
             return theme is null ? BuildDefaultCurrentTheme() : BuildCurrentTheme(theme);
         }
         catch (OperationCanceledException ex)
@@ -488,17 +464,13 @@ public sealed partial class ThemeMasterService : IThemeMasterService
 
     public async Task<CurrentThemeDto?> GetThemePreviewAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var theme = await _repo.Themes
-            .Include(x => x.Settings)
-            .Include(x => x.Assets)
-            .FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
+        var theme = await _repo.GetThemeAsync(id, cancellationToken: cancellationToken);
         return theme is null ? null : BuildCurrentTheme(theme);
     }
 
     public async Task<ThemeAssetUploadResultDto> UploadAssetAsync(Guid id, string assetKey, Stream stream, string fileName, string contentType, long sizeBytes, CancellationToken cancellationToken = default)
     {
-        var theme = await _repo.Themes.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
-        if (theme is null)
+        if (!await _repo.ThemeExistsAsync(id, cancellationToken))
         {
             throw ThemeMasterValidationException.For("theme", "Theme is required.");
         }
@@ -529,8 +501,7 @@ public sealed partial class ThemeMasterService : IThemeMasterService
             SizeBytes = sizeBytes,
             CreatedOnUtc = DateTime.UtcNow
         };
-        _repo.AddThemeVisualAsset(asset);
-        await _repo.SaveChangesAsync(cancellationToken);
+        await _repo.AddThemeVisualAssetAsync(asset, cancellationToken);
         _logger.LogInformation("Theme asset {AssetKey} uploaded for theme {ThemeId}", assetKey, id);
 
         return new ThemeAssetUploadResultDto
@@ -622,28 +593,6 @@ public sealed partial class ThemeMasterService : IThemeMasterService
                 DisplayOrder = definition.Number,
                 GroupName = definition.Group
             };
-        }
-    }
-
-    private static void ApplySettings(Theme theme, IReadOnlyList<ThemeSettingValueDto>? requestedSettings)
-    {
-        var existing = theme.Settings
-            .GroupBy(x => x.SettingKey, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(x => x.Key, x => x.OrderByDescending(setting => setting.Id).First(), StringComparer.OrdinalIgnoreCase);
-
-        foreach (var next in BuildSettings(theme.Id, requestedSettings))
-        {
-            if (existing.TryGetValue(next.SettingKey, out var current))
-            {
-                current.SettingType = next.SettingType;
-                current.SettingValue = next.SettingValue;
-                current.DisplayOrder = next.DisplayOrder;
-                current.GroupName = next.GroupName;
-            }
-            else
-            {
-                theme.Settings.Add(next);
-            }
         }
     }
 
@@ -746,20 +695,13 @@ public sealed partial class ThemeMasterService : IThemeMasterService
     }
 
     private async Task<bool> DuplicateThemeNameExistsAsync(Guid? currentId, string normalizedName, CancellationToken cancellationToken) =>
-        await _repo.Themes.AnyAsync(x =>
-            !x.IsDeleted &&
-            x.NormalizedThemeName == normalizedName &&
-            (!currentId.HasValue || x.Id != currentId.Value),
-            cancellationToken);
+        await _repo.DuplicateThemeNameExistsAsync(currentId, normalizedName, cancellationToken);
 
     private async Task<Guid?> GetCurrentThemeIdAsync(CancellationToken cancellationToken) =>
-        await _repo.CurrentThemeSelections
-            .Where(x => x.Id == CurrentThemeSelectionId)
-            .Select(x => (Guid?)x.ThemeId)
-            .FirstOrDefaultAsync(cancellationToken);
+        await _repo.GetCurrentThemeIdAsync(cancellationToken);
 
     private async Task<bool> IsCurrentThemeAsync(Guid id, CancellationToken cancellationToken) =>
-        await _repo.CurrentThemeSelections.AnyAsync(x => x.Id == CurrentThemeSelectionId && x.ThemeId == id, cancellationToken);
+        await _repo.IsCurrentThemeAsync(id, cancellationToken);
 
     private CurrentThemeDto BuildCurrentTheme(Theme theme)
     {
@@ -1063,16 +1005,6 @@ public sealed partial class ThemeMasterService : IThemeMasterService
         }
         return result;
     }
-
-    private static IQueryable<Theme> ApplySort(IQueryable<Theme> rows, string? sort) =>
-        (sort?.Trim().ToLowerInvariant()) switch
-        {
-            "id" => rows.OrderBy(x => x.Id),
-            "name" or "themename" => rows.OrderBy(x => x.ThemeName),
-            "status" => rows.OrderBy(x => x.Status).ThenBy(x => x.ThemeName),
-            "modified" or "modifiedonutc" => rows.OrderByDescending(x => x.ModifiedOnUtc ?? x.CreatedOnUtc),
-            _ => rows.OrderBy(x => x.ThemeName)
-        };
 
     private string GetAssetRootPath()
     {

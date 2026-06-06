@@ -4,7 +4,6 @@ using AtithiSuite.Application.DTOs.Booking;
 using AtithiSuite.Application.Services;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
-using AtithiSuite.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -20,13 +19,11 @@ public class PaymentsController : ControllerBase
     private static readonly TimeSpan PendingPaymentWindow = TimeSpan.FromMinutes(30);
 
     private readonly IBookingRepository _bookingRepo;
-    private readonly AppDbContext _context;
     private readonly IBookingPaymentService _bookingPaymentService;
 
-    public PaymentsController(IBookingRepository bookingRepo, AppDbContext context, IBookingPaymentService bookingPaymentService)
+    public PaymentsController(IBookingRepository bookingRepo, IBookingPaymentService bookingPaymentService)
     {
         _bookingRepo = bookingRepo;
-        _context     = context;
         _bookingPaymentService = bookingPaymentService;
     }
 
@@ -61,9 +58,7 @@ public class PaymentsController : ControllerBase
             Status        = "Success",
             PaidAt        = DateTime.UtcNow
         };
-        _context.Payments.Add(payment);
-        await _bookingRepo.UpdateStatusAsync(request.BookingId, "Confirmed");
-        await _context.SaveChangesAsync();
+        await _bookingRepo.RecordPaymentAndUpdateStatusAsync(payment, "Confirmed");
 
         return Ok(new { message = "Payment confirmed, booking is now Confirmed." });
     }
@@ -90,8 +85,7 @@ public class PaymentsController : ControllerBase
             PaidAt        = DateTime.UtcNow
         };
 
-        _context.Payments.Add(payment);
-        await _bookingRepo.UpdateStatusAndReleaseInventoryAsync(request.BookingId, "Cancelled");
+        await _bookingRepo.RecordPaymentCancelAndReleaseInventoryAsync(payment, "Cancelled");
 
         return Ok(new { message = "Payment failed, booking was cancelled and inventory released." });
     }

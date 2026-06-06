@@ -26,7 +26,7 @@ public sealed class LocalizationRepository : ILocalizationRepository
     public async Task<LanguagePreferenceRecord?> GetUserLanguagePreferenceAsync(Guid userId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<LanguagePreferenceRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<LanguagePreferenceRecord>(new CommandDefinition(
             "dbo.sp_Localization_UserLanguagePreference_Get",
             new { UserId = userId },
             commandType: CommandType.StoredProcedure,
@@ -36,7 +36,7 @@ public sealed class LocalizationRepository : ILocalizationRepository
     public async Task<LanguagePreferenceRecord?> SaveUserLanguagePreferenceAsync(Guid userId, string languageCode, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<LanguagePreferenceRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<LanguagePreferenceRecord>(new CommandDefinition(
             "dbo.sp_Localization_UserLanguagePreference_Save",
             new { UserId = userId, LanguageCode = languageCode },
             commandType: CommandType.StoredProcedure,
@@ -46,7 +46,7 @@ public sealed class LocalizationRepository : ILocalizationRepository
     public async Task<CustomerLanguagePreferenceRecord?> GetCustomerLanguagePreferenceAsync(Guid customerAccountId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<CustomerLanguagePreferenceRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<CustomerLanguagePreferenceRecord>(new CommandDefinition(
             "dbo.sp_Localization_CustomerLanguagePreference_Get",
             new { CustomerAccountId = customerAccountId },
             commandType: CommandType.StoredProcedure,
@@ -56,7 +56,7 @@ public sealed class LocalizationRepository : ILocalizationRepository
     public async Task<CustomerLanguagePreferenceRecord?> SaveCustomerLanguagePreferenceAsync(Guid customerAccountId, string languageCode, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<CustomerLanguagePreferenceRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<CustomerLanguagePreferenceRecord>(new CommandDefinition(
             "dbo.sp_Localization_CustomerLanguagePreference_Save",
             new { CustomerAccountId = customerAccountId, LanguageCode = languageCode },
             commandType: CommandType.StoredProcedure,
@@ -108,7 +108,7 @@ public sealed class LocalizationRepository : ILocalizationRepository
     public async Task<EntityTranslationRecord?> GetEntityTranslationAsync(EntityTranslationKey key, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<EntityTranslationRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<EntityTranslationRecord>(new CommandDefinition(
             "dbo.sp_Localization_EntityTranslation_Get",
             new
             {
@@ -124,7 +124,7 @@ public sealed class LocalizationRepository : ILocalizationRepository
     public async Task<EntityTranslationRecord?> SaveEntityTranslationAsync(EntityTranslationSaveCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<EntityTranslationRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<EntityTranslationRecord>(new CommandDefinition(
             "dbo.sp_Localization_EntityTranslation_Save",
             new
             {
@@ -170,7 +170,7 @@ public sealed class LocalizationRepository : ILocalizationRepository
     public async Task<RoomTypeTranslationRecord?> GetRoomTypeTranslationAsync(Guid roomTypeId, string languageCode, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<RoomTypeTranslationRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<RoomTypeTranslationRecord>(new CommandDefinition(
             "dbo.sp_Localization_RoomTypeTranslation_Get",
             new { RoomTypeId = roomTypeId, LanguageCode = languageCode },
             commandType: CommandType.StoredProcedure,
@@ -180,7 +180,7 @@ public sealed class LocalizationRepository : ILocalizationRepository
     public async Task<RoomTypeTranslationRecord?> SaveRoomTypeTranslationAsync(RoomTypeTranslationSaveCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<RoomTypeTranslationRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<RoomTypeTranslationRecord>(new CommandDefinition(
             "dbo.sp_Localization_RoomTypeTranslation_Save",
             new
             {
@@ -199,7 +199,7 @@ public sealed class LocalizationRepository : ILocalizationRepository
     public async Task<AmenityTranslationRecord?> GetAmenityTranslationAsync(int amenityId, string languageCode, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<AmenityTranslationRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<AmenityTranslationRecord>(new CommandDefinition(
             "dbo.sp_Localization_AmenityTranslation_Get",
             new { AmenityId = amenityId, LanguageCode = languageCode },
             commandType: CommandType.StoredProcedure,
@@ -209,7 +209,7 @@ public sealed class LocalizationRepository : ILocalizationRepository
     public async Task<AmenityTranslationRecord?> SaveAmenityTranslationAsync(AmenityTranslationSaveCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<AmenityTranslationRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<AmenityTranslationRecord>(new CommandDefinition(
             "dbo.sp_Localization_AmenityTranslation_Save",
             new { command.AmenityId, command.LanguageCode, command.AmenityName, command.Description },
             commandType: CommandType.StoredProcedure,
@@ -219,7 +219,7 @@ public sealed class LocalizationRepository : ILocalizationRepository
     public async Task<MealPlanTranslationRecord?> GetMealPlanTranslationAsync(int mealPlanId, string languageCode, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<MealPlanTranslationRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<MealPlanTranslationRecord>(new CommandDefinition(
             "dbo.sp_Localization_MealPlanTranslation_Get",
             new { MealPlanId = mealPlanId, LanguageCode = languageCode },
             commandType: CommandType.StoredProcedure,
@@ -229,7 +229,7 @@ public sealed class LocalizationRepository : ILocalizationRepository
     public async Task<MealPlanTranslationRecord?> SaveMealPlanTranslationAsync(MealPlanTranslationSaveCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<MealPlanTranslationRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<MealPlanTranslationRecord>(new CommandDefinition(
             "dbo.sp_Localization_MealPlanTranslation_Save",
             new { command.MealPlanId, command.LanguageCode, command.MealPlanName, command.Description },
             commandType: CommandType.StoredProcedure,
@@ -239,7 +239,7 @@ public sealed class LocalizationRepository : ILocalizationRepository
     public async Task<RatePlanTranslationRecord?> GetRatePlanTranslationAsync(Guid ratePlanId, string languageCode, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<RatePlanTranslationRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<RatePlanTranslationRecord>(new CommandDefinition(
             "dbo.sp_Localization_RatePlanTranslation_Get",
             new { RatePlanId = ratePlanId, LanguageCode = languageCode },
             commandType: CommandType.StoredProcedure,
@@ -249,7 +249,7 @@ public sealed class LocalizationRepository : ILocalizationRepository
     public async Task<RatePlanTranslationRecord?> SaveRatePlanTranslationAsync(RatePlanTranslationSaveCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<RatePlanTranslationRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<RatePlanTranslationRecord>(new CommandDefinition(
             "dbo.sp_Localization_RatePlanTranslation_Save",
             new { command.RatePlanId, command.LanguageCode, command.RatePlanName, command.Description, command.TermsText },
             commandType: CommandType.StoredProcedure,
@@ -259,7 +259,7 @@ public sealed class LocalizationRepository : ILocalizationRepository
     public async Task<CancellationPolicyTranslationRecord?> GetCancellationPolicyTranslationAsync(int policyId, string languageCode, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<CancellationPolicyTranslationRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<CancellationPolicyTranslationRecord>(new CommandDefinition(
             "dbo.sp_Localization_CancellationPolicyTranslation_Get",
             new { PolicyId = policyId, LanguageCode = languageCode },
             commandType: CommandType.StoredProcedure,
@@ -269,7 +269,7 @@ public sealed class LocalizationRepository : ILocalizationRepository
     public async Task<CancellationPolicyTranslationRecord?> SaveCancellationPolicyTranslationAsync(CancellationPolicyTranslationSaveCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<CancellationPolicyTranslationRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<CancellationPolicyTranslationRecord>(new CommandDefinition(
             "dbo.sp_Localization_CancellationPolicyTranslation_Save",
             new { command.PolicyId, command.LanguageCode, command.PolicyName, command.Description, command.TermsText },
             commandType: CommandType.StoredProcedure,
@@ -279,7 +279,7 @@ public sealed class LocalizationRepository : ILocalizationRepository
     public async Task<ChargeTypeTranslationRecord?> GetChargeTypeTranslationAsync(int chargeTypeId, string languageCode, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<ChargeTypeTranslationRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<ChargeTypeTranslationRecord>(new CommandDefinition(
             "dbo.sp_Localization_ChargeTypeTranslation_Get",
             new { ChargeTypeId = chargeTypeId, LanguageCode = languageCode },
             commandType: CommandType.StoredProcedure,
@@ -289,7 +289,7 @@ public sealed class LocalizationRepository : ILocalizationRepository
     public async Task<ChargeTypeTranslationRecord?> SaveChargeTypeTranslationAsync(ChargeTypeTranslationSaveCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<ChargeTypeTranslationRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<ChargeTypeTranslationRecord>(new CommandDefinition(
             "dbo.sp_Localization_ChargeTypeTranslation_Save",
             new { command.ChargeTypeId, command.LanguageCode, command.ChargeTypeName, command.Description },
             commandType: CommandType.StoredProcedure,
@@ -299,7 +299,7 @@ public sealed class LocalizationRepository : ILocalizationRepository
     public async Task<HotelContentTranslationRecord?> GetHotelContentTranslationAsync(Guid hotelId, string languageCode, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<HotelContentTranslationRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<HotelContentTranslationRecord>(new CommandDefinition(
             "dbo.sp_Localization_HotelContentTranslation_Get",
             new { HotelId = hotelId, LanguageCode = languageCode },
             commandType: CommandType.StoredProcedure,
@@ -309,7 +309,7 @@ public sealed class LocalizationRepository : ILocalizationRepository
     public async Task<HotelContentTranslationRecord?> SaveHotelContentTranslationAsync(HotelContentTranslationSaveCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<HotelContentTranslationRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<HotelContentTranslationRecord>(new CommandDefinition(
             "dbo.sp_Localization_HotelContentTranslation_Save",
             new
             {

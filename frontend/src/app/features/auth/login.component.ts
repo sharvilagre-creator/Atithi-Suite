@@ -74,6 +74,12 @@ export class LoginComponent {
   otp = '';
   private otpRequestId = '';
 
+  constructor() {
+    if (this.route.snapshot.queryParamMap.get('sessionExpired') === '1') {
+      this.message.set('Your session expired. Please sign in again.');
+    }
+  }
+
   submit() {
     this.error.set('');
 

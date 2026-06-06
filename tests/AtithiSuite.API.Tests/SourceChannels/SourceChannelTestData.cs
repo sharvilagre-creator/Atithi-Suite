@@ -1,5 +1,4 @@
 using AtithiSuite.Core.Entities;
-using AtithiSuite.Infrastructure.Data;
 using AtithiSuite.API.Tests.TestSupport;
 
 namespace AtithiSuite.API.Tests.SourceChannels;
@@ -8,7 +7,7 @@ public static class SourceChannelTestData
 {
     public static readonly Guid TravelAgentId = Guid.Parse("12121212-1212-1212-1212-121212121212");
 
-    public static void SeedSourceChannels(AppDbContext context)
+    public static void SeedSourceChannels(TestDataStore context)
     {
         var now = DateTime.UtcNow;
         if (!context.BookingSources.Any(x => x.BookingSourceCode == "WEBSITE"))

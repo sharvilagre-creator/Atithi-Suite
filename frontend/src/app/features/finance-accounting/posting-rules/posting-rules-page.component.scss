@@ -1,0 +1,209 @@
+@use '../finance-accounting.shared';
+
+.posting-rules-page {
+  gap: 14px;
+}
+
+.posting-page-heading {
+  border-left: 4px solid #0f6b78;
+}
+
+.posting-title {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.posting-eyebrow {
+  color: #687887;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.posting-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+}
+
+.posting-summary article {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  border: 1px solid #d9e1e8;
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(19, 32, 45, 0.04);
+}
+
+.posting-summary span {
+  color: #687887;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.posting-summary strong {
+  overflow: hidden;
+  color: #0d3b45;
+  font-size: 16px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.posting-filter-bar {
+  grid-template-columns: minmax(240px, 1.35fr) minmax(220px, 1fr) auto;
+}
+
+.posting-rule-builder {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+  align-items: stretch;
+  padding: 0;
+  overflow: hidden;
+}
+
+.posting-builder-heading {
+  grid-column: 1 / -1;
+  padding: 16px;
+  border-bottom: 1px solid #e1e8ee;
+  background: #fbfcfd;
+}
+
+.posting-rule-key {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 24px;
+  margin-top: 6px;
+  border: 1px solid #cfdbe4;
+  border-radius: 6px;
+  padding: 0 8px;
+  overflow: hidden;
+  color: #425260;
+  background: #fff;
+  font-family: Consolas, 'Liberation Mono', monospace;
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.posting-builder-grid {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(340px, 0.85fr);
+}
+
+.posting-builder-section {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 16px;
+}
+
+.ledger-impact-section {
+  border-left: 1px solid #e1e8ee;
+  background: #fbfcfd;
+}
+
+.posting-builder-section h3 {
+  margin: 0;
+  color: #0d3b45;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.posting-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.rule-name-field {
+  grid-column: 1 / -1;
+}
+
+.posting-ledger-grid {
+  display: grid;
+  gap: 12px;
+}
+
+.posting-builder-actions {
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  padding: 14px 16px;
+  border-top: 1px solid #e1e8ee;
+  background: #fff;
+}
+
+.posting-rules-table .finance-section-heading {
+  padding-bottom: 14px;
+  border-bottom: 1px solid #e1e8ee;
+}
+
+.posting-rules-table .finance-table {
+  min-width: 760px;
+}
+
+.posting-rules-table tbody tr.is-selected {
+  background: #eef8fa;
+  box-shadow: inset 3px 0 0 #0f6b78;
+}
+
+.posting-code,
+.posting-source {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 24px;
+  border-radius: 6px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.posting-code {
+  overflow: hidden;
+  color: #0d3b45;
+  background: #eef4f6;
+  font-family: Consolas, 'Liberation Mono', monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.posting-source {
+  color: #425260;
+  background: #eef2f5;
+}
+
+.posting-empty {
+  min-height: 92px;
+}
+
+@media (max-width: 960px) {
+  .posting-filter-bar,
+  .posting-builder-grid,
+  .posting-field-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ledger-impact-section {
+    border-top: 1px solid #e1e8ee;
+    border-left: 0;
+  }
+
+  .posting-builder-actions {
+    justify-content: stretch;
+  }
+
+  .posting-builder-actions .finance-button,
+  .posting-page-heading .finance-button {
+    flex: 1 1 140px;
+  }
+}

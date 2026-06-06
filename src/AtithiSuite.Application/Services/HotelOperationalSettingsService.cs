@@ -1,8 +1,6 @@
 using AtithiSuite.Application.DTOs.Hotel;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
-using Microsoft.EntityFrameworkCore;
-using System.Linq.Expressions;
 
 namespace AtithiSuite.Application.Services;
 
@@ -59,35 +57,19 @@ public sealed class HotelOperationalSettingsService : IHotelOperationalSettingsS
     {
         var page = Math.Max(query.Page, 1);
         var size = Math.Clamp(query.Size, 1, 100);
-        var settings = ScopedSettings(currentUserId, canViewAll).AsNoTracking();
-
-        if (query.HotelId.HasValue)
-        {
-            settings = settings.Where(x => x.HotelId == query.HotelId.Value);
-        }
-
-        if (!string.IsNullOrWhiteSpace(query.Status))
-        {
-            var status = query.Status.Trim();
-            settings = settings.Where(x => x.Status == status);
-        }
-
-        if (!string.IsNullOrWhiteSpace(query.Search))
-        {
-            var search = query.Search.Trim();
-            settings = settings.Where(x => x.Hotel.HotelCode.Contains(search) || x.Hotel.Name.Contains(search));
-        }
-
-        var total = await settings.CountAsync(cancellationToken);
-        var settingsPage = await ApplySort(settings, query.Sort)
-            .Skip((page - 1) * size)
-            .Take(size)
-            .ToListAsync(cancellationToken);
+        var result = await _repo.ListOperationalSettingsAsync(new PropertySetupSettingsListQuery(
+            query.HotelId,
+            TrimToNull(query.Search),
+            TrimToNull(query.Status),
+            query.Sort,
+            page,
+            size,
+            AccessScope(currentUserId, canViewAll)), cancellationToken);
 
         return new HotelPropertyPagedResult<HotelOperationalSettingsDto>
         {
-            Items = settingsPage.Select(ToDto).ToList(),
-            TotalCount = total,
+            Items = result.Items.Select(ToDto).ToList(),
+            TotalCount = result.TotalCount,
             Page = page,
             Size = size,
             PageSize = size
@@ -100,9 +82,7 @@ public sealed class HotelOperationalSettingsService : IHotelOperationalSettingsS
         bool canViewAll,
         CancellationToken cancellationToken = default)
     {
-        var setting = await ScopedSettings(currentUserId, canViewAll)
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        var setting = await _repo.GetOperationalSettingsAsync(id, AccessScope(currentUserId, canViewAll), cancellationToken);
 
         return setting is null ? null : ToDto(setting);
     }
@@ -113,11 +93,10 @@ public sealed class HotelOperationalSettingsService : IHotelOperationalSettingsS
         bool canManageAll,
         CancellationToken cancellationToken = default)
     {
-        var hotel = await FindManageableHotelAsync(request.HotelId, currentUserId, canManageAll, cancellationToken);
+        var hotel = await _repo.GetManageableHotelAsync(request.HotelId, AccessScope(currentUserId, canManageAll), cancellationToken);
         if (hotel is null) return null;
 
-        var alreadyExists = await _repo.HotelOperationalSettings
-            .AnyAsync(x => x.HotelId == request.HotelId, cancellationToken);
+        var alreadyExists = await _repo.OperationalSettingsExistsForHotelAsync(request.HotelId, cancellationToken: cancellationToken);
         if (alreadyExists)
         {
             throw new HotelPropertyConflictException("hotelId", "The selected hotel already has operational settings.");
@@ -146,8 +125,7 @@ public sealed class HotelOperationalSettingsService : IHotelOperationalSettingsS
             Hotel = hotel
         };
 
-        await _repo.AddOperationalSettingsAsync(setting, cancellationToken);
-        await _repo.SaveChangesAsync(cancellationToken);
+        await _repo.CreateOperationalSettingsAsync(setting, cancellationToken);
         await AuditLogWriter.WriteAsync(_auditLogService, "HotelOperationalSettings", AuditLogWriter.Create, currentUserId, setting.HotelId, setting.Id, newValue: ToDto(setting), cancellationToken: cancellationToken);
 
         return ToDto(setting);
@@ -160,18 +138,16 @@ public sealed class HotelOperationalSettingsService : IHotelOperationalSettingsS
         bool canManageAll,
         CancellationToken cancellationToken = default)
     {
-        var setting = await ScopedSettings(currentUserId, canManageAll)
-            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        var setting = await _repo.GetOperationalSettingsAsync(id, AccessScope(currentUserId, canManageAll), cancellationToken);
         if (setting is null) return null;
 
-        var targetHotel = await FindManageableHotelAsync(request.HotelId, currentUserId, canManageAll, cancellationToken);
+        var targetHotel = await _repo.GetManageableHotelAsync(request.HotelId, AccessScope(currentUserId, canManageAll), cancellationToken);
         if (targetHotel is null) return null;
         var before = ToDto(setting);
 
         if (request.HotelId != setting.HotelId)
         {
-            var alreadyExists = await _repo.HotelOperationalSettings
-                .AnyAsync(x => x.HotelId == request.HotelId && x.Id != id, cancellationToken);
+            var alreadyExists = await _repo.OperationalSettingsExistsForHotelAsync(request.HotelId, id, cancellationToken);
             if (alreadyExists)
             {
                 throw new HotelPropertyConflictException("hotelId", "The selected hotel already has operational settings.");
@@ -196,7 +172,7 @@ public sealed class HotelOperationalSettingsService : IHotelOperationalSettingsS
         setting.ModifiedBy = currentUserId;
         setting.ModifiedOnUtc = DateTime.UtcNow;
 
-        await _repo.SaveChangesAsync(cancellationToken);
+        await _repo.UpdateOperationalSettingsAsync(setting, cancellationToken);
         await AuditLogWriter.WriteAsync(_auditLogService, "HotelOperationalSettings", AuditLogWriter.Update, currentUserId, setting.HotelId, setting.Id, before, ToDto(setting), cancellationToken);
         return ToDto(setting);
     }
@@ -207,87 +183,20 @@ public sealed class HotelOperationalSettingsService : IHotelOperationalSettingsS
         bool canManageAll,
         CancellationToken cancellationToken = default)
     {
-        var setting = await ScopedSettings(currentUserId, canManageAll)
-            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        var setting = await _repo.GetOperationalSettingsAsync(id, AccessScope(currentUserId, canManageAll), cancellationToken);
         if (setting is null) return false;
         var before = ToDto(setting);
 
         setting.Status = "Inactive";
         setting.ModifiedBy = currentUserId;
         setting.ModifiedOnUtc = DateTime.UtcNow;
-        await _repo.SaveChangesAsync(cancellationToken);
+        await _repo.SetOperationalSettingsStatusAsync(id, "Inactive", currentUserId, AccessScope(currentUserId, canManageAll), cancellationToken);
         await AuditLogWriter.WriteAsync(_auditLogService, "HotelOperationalSettings", AuditLogWriter.StatusChange, currentUserId, setting.HotelId, setting.Id, before, ToDto(setting), cancellationToken);
         return true;
     }
 
-    private IQueryable<HotelOperationalSettings> ScopedSettings(Guid currentUserId, bool canViewAll)
-    {
-        var query = _repo.HotelOperationalSettings
-            .Include(x => x.Hotel)
-            .Where(x => !x.Hotel.IsDeleted);
-
-        if (!canViewAll)
-        {
-            query = query.Where(x => x.Hotel.OwnerId == currentUserId ||
-                x.Hotel.StaffAssignments.Any(assignment =>
-                    assignment.UserId == currentUserId &&
-                    assignment.CanAccessHotel &&
-                    assignment.Status == "Active"));
-        }
-
-        return query;
-    }
-
-    private async Task<Hotel?> FindManageableHotelAsync(
-        Guid hotelId,
-        Guid currentUserId,
-        bool canManageAll,
-        CancellationToken cancellationToken)
-    {
-        var hotels = _repo.Hotels.Where(h => h.HotelId == hotelId && !h.IsDeleted);
-        if (!canManageAll)
-        {
-            hotels = hotels.Where(AccessibleToUser(currentUserId));
-        }
-
-        return await hotels.FirstOrDefaultAsync(cancellationToken);
-    }
-
-    private static Expression<Func<Hotel, bool>> AccessibleToUser(Guid userId) =>
-        hotel => hotel.OwnerId == userId ||
-            hotel.StaffAssignments.Any(assignment =>
-                assignment.UserId == userId &&
-                assignment.CanAccessHotel &&
-                assignment.Status == "Active");
-
-    private static IQueryable<HotelOperationalSettings> ApplySort(IQueryable<HotelOperationalSettings> query, string? sort)
-    {
-        var parts = (sort ?? "hotelName:asc").Split(':', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var key = parts.ElementAtOrDefault(0)?.ToLowerInvariant() ?? "hotelname";
-        var descending = string.Equals(parts.ElementAtOrDefault(1), "desc", StringComparison.OrdinalIgnoreCase);
-
-        return key switch
-        {
-            "defaultcheckintime" or "checkintime" => descending
-                ? query.OrderByDescending(x => x.DefaultCheckInTime).ThenBy(x => x.Hotel.Name)
-                : query.OrderBy(x => x.DefaultCheckInTime).ThenBy(x => x.Hotel.Name),
-            "defaultcheckouttime" or "checkouttime" => descending
-                ? query.OrderByDescending(x => x.DefaultCheckoutTime).ThenBy(x => x.Hotel.Name)
-                : query.OrderBy(x => x.DefaultCheckoutTime).ThenBy(x => x.Hotel.Name),
-            "minimumbookingnights" or "minimumnights" => descending
-                ? query.OrderByDescending(x => x.MinimumBookingNights).ThenBy(x => x.Hotel.Name)
-                : query.OrderBy(x => x.MinimumBookingNights).ThenBy(x => x.Hotel.Name),
-            "maximumbookingnights" or "maximumnights" => descending
-                ? query.OrderByDescending(x => x.MaximumBookingNights).ThenBy(x => x.Hotel.Name)
-                : query.OrderBy(x => x.MaximumBookingNights).ThenBy(x => x.Hotel.Name),
-            "status" => descending
-                ? query.OrderByDescending(x => x.Status).ThenBy(x => x.Hotel.Name)
-                : query.OrderBy(x => x.Status).ThenBy(x => x.Hotel.Name),
-            _ => descending
-                ? query.OrderByDescending(x => x.Hotel.Name).ThenBy(x => x.Hotel.HotelCode)
-                : query.OrderBy(x => x.Hotel.Name).ThenBy(x => x.Hotel.HotelCode)
-        };
-    }
+    private static PropertySetupAccessScope AccessScope(Guid currentUserId, bool canViewAll) => new(currentUserId, canViewAll);
+    private static string? TrimToNull(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static HotelOperationalSettingsDto ToDto(HotelOperationalSettings setting) => new()
     {

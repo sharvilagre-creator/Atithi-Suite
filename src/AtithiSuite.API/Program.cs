@@ -47,7 +47,7 @@ try
         .WriteTo.Console()
         .WriteTo.Seq(ctx.Configuration["Seq:ServerUrl"] ?? "http://localhost:5341"));
 
-    // ── Infrastructure (EF Core, Dapper, repositories, JWT) ───────────────────
+    // ── Infrastructure (Dapper, repositories, JWT) ───────────────────
     builder.Services.AddInfrastructure(builder.Configuration);
 
     // ── Application services ──────────────────────────────────────────────────
@@ -64,6 +64,7 @@ try
     builder.Services.AddScoped<ICommunicationService, CommunicationService>();
     builder.Services.AddScoped<IThemeMasterService, ThemeMasterService>();
     builder.Services.AddScoped<IRateInventoryService, RateInventoryService>();
+    builder.Services.AddScoped<IAmenityLookupService, AmenityLookupService>();
     builder.Services.AddScoped<IAvailabilitySearchService, AvailabilitySearchService>();
     builder.Services.AddScoped<IBookingQuoteService, BookingQuoteService>();
     builder.Services.AddScoped<IBookingPlannerService, BookingPlannerService>();

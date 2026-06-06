@@ -17,6 +17,7 @@ export interface SecurityListQuery {
 
 export interface SecurityUserListQuery extends SecurityListQuery {
   userType?: string;
+  excludeUserType?: string;
 }
 
 export interface SecurityUser {
@@ -144,12 +145,22 @@ export interface CustomerAccount {
   userId?: string | null;
   customerId?: string | null;
   guestId?: string | null;
+  fullName?: string | null;
+  userName?: string | null;
+  userType?: string | null;
   mobileNumber?: string | null;
   email?: string | null;
   isMobileVerified: boolean;
   isEmailVerified: boolean;
+  userStatus?: string | null;
   status: string;
   lastLoginOnUtc?: string | null;
+  isMfaEnabled?: boolean;
+  accessFailedCount?: number;
+  passwordChangedOnUtc?: string | null;
+  lastActivityOnUtc?: string | null;
+  lockoutEndUtc?: string | null;
+  roles?: string | null;
   createdOnUtc: string;
 }
 

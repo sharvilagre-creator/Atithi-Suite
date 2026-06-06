@@ -1,8 +1,0 @@
--- Availability Search can be implemented through EF Core for the first release.
--- Keep this script as the optimized Dapper/stored-query target if production data volume requires it.
---
--- Query semantics:
--- - stayed nights are check-in inclusive and checkout exclusive
--- - missing inventory or rate rows exclude an option
--- - inventory and rate stop-sell rows exclude an option
--- - available rooms must satisfy the requested room count for every stayed night

@@ -9,6 +9,7 @@ public sealed class NotificationRepositoryStoredProcedureTests
         "dbo.sp_NotificationDashboard_Get",
         "dbo.sp_NotificationTemplate_List",
         "dbo.sp_NotificationTemplate_Get",
+        "dbo.sp_NotificationTemplate_SelectLocalized",
         "dbo.sp_NotificationTemplate_Save",
         "dbo.sp_NotificationTemplate_Delete",
         "dbo.sp_NotificationTemplateVariables_List",

@@ -1,8 +1,6 @@
 using AtithiSuite.Application.DTOs.Hotel;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
-using Microsoft.EntityFrameworkCore;
-using System.Linq.Expressions;
 
 namespace AtithiSuite.Application.Services;
 
@@ -102,68 +100,25 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
     {
         var page = Math.Max(query.Page, 1);
         var size = Math.Clamp(query.Size, 1, 100);
-        var hotels = _repo.Hotels.AsNoTracking()
-            .Include(h => h.Addresses)
-            .Include(h => h.Contacts)
-            .Where(h => !h.IsDeleted);
-
-        if (!canViewAll)
-        {
-            hotels = hotels.Where(AccessibleToUser(currentUserId));
-        }
-
-        if (query.OwnerId.HasValue && canViewAll)
-        {
-            hotels = hotels.Where(h => h.OwnerId == query.OwnerId.Value);
-        }
-
-        if (query.PropertyTypeId.HasValue)
-        {
-            hotels = hotels.Where(h => h.PropertyTypeId == query.PropertyTypeId.Value);
-        }
-
-        if (!string.IsNullOrWhiteSpace(query.City))
-        {
-            var city = query.City.Trim();
-            hotels = hotels.Where(h => h.Addresses.Any(a => !a.IsDeleted && a.City == city));
-        }
-
-        if (!string.IsNullOrWhiteSpace(query.Status))
-        {
-            var status = query.Status.Trim();
-            hotels = hotels.Where(h => h.Status == status);
-        }
-
-        if (query.IsDefaultHotel.HasValue)
-        {
-            hotels = hotels.Where(h => h.IsDefaultHotel == query.IsDefaultHotel.Value);
-        }
-
-        if (query.StarRating.HasValue)
-        {
-            hotels = hotels.Where(h => h.StarRating == query.StarRating.Value);
-        }
-
-        if (!string.IsNullOrWhiteSpace(query.Search))
-        {
-            var search = query.Search.Trim();
-            hotels = hotels.Where(h => h.HotelCode.Contains(search) || h.Name.Contains(search));
-        }
-
-        var propertyTypes = await _repo.PropertyTypes.AsNoTracking()
-            .ToDictionaryAsync(x => x.Id, x => x.PropertyTypeName, cancellationToken);
-        var total = await hotels.CountAsync(cancellationToken);
-        var rows = await hotels
-            .OrderBy(h => h.DisplayOrder)
-            .ThenBy(h => h.Name)
-            .Skip((page - 1) * size)
-            .Take(size)
-            .ToListAsync(cancellationToken);
+        var result = await _repo.ListHotelsAsync(new PropertySetupHotelListQuery(
+            TrimToNull(query.Search),
+            canViewAll ? query.OwnerId : null,
+            query.PropertyTypeId,
+            TrimToNull(query.City),
+            TrimToNull(query.Status),
+            query.IsDefaultHotel,
+            query.StarRating,
+            query.Sort,
+            page,
+            size,
+            AccessScope(currentUserId, canViewAll)), cancellationToken);
+        var propertyTypes = (await _repo.ListPropertyTypesAsync(cancellationToken))
+            .ToDictionary(x => x.Id, x => x.PropertyTypeName);
 
         return new HotelPropertyPagedResult<HotelPropertyListItemDto>
         {
-            Items = rows.Select(h => ToListItem(h, propertyTypes)).ToList(),
-            TotalCount = total,
+            Items = result.Items.Select(h => ToListItem(h, propertyTypes)).ToList(),
+            TotalCount = result.TotalCount,
             Page = page,
             Size = size,
             PageSize = size
@@ -184,10 +139,7 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
         var hotelId = Guid.NewGuid();
         var now = DateTime.UtcNow;
         var status = request.SaveMode == HotelSaveMode.Draft ? "Draft" : "Active";
-        var timeZoneId = await _repo.TimeZones.AsNoTracking()
-            .Where(x => x.TimeZoneCode == request.Hotel.TimeZoneCode)
-            .Select(x => (int?)x.Id)
-            .FirstOrDefaultAsync(cancellationToken);
+        var timeZoneId = await _repo.GetTimeZoneIdByCodeAsync(request.Hotel.TimeZoneCode, cancellationToken);
 
         var hotel = new Hotel
         {
@@ -232,12 +184,11 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
             }).ToList()
         };
 
-        await _repo.AddHotelAsync(hotel, cancellationToken);
+        await _repo.SaveHotelGraphAsync(hotel, cancellationToken);
         if (hotel.IsDefaultHotel)
         {
             await ClearOtherDefaultsAsync(hotel, currentUserId, canManageAll: false, cancellationToken);
         }
-        await _repo.SaveChangesAsync(cancellationToken);
 
         return new CreateHotelWizardResponse
         {
@@ -254,16 +205,7 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
         bool canViewAll,
         CancellationToken cancellationToken = default)
     {
-        var hotelQuery = QueryHotelForm()
-            .AsNoTracking()
-            .Where(h => h.HotelId == hotelId);
-
-        if (!canViewAll)
-        {
-            hotelQuery = hotelQuery.Where(AccessibleToUser(currentUserId));
-        }
-
-        var hotel = await hotelQuery.FirstOrDefaultAsync(cancellationToken);
+        var hotel = await _repo.GetHotelGraphAsync(hotelId, AccessScope(currentUserId, canViewAll), cancellationToken);
 
         return hotel is null ? null : await ToWizardRequestAsync(hotel, cancellationToken);
     }
@@ -280,15 +222,7 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
             return null;
         }
 
-        var hotelQuery = QueryHotelForm()
-            .Where(h => h.HotelId == hotelId);
-
-        if (!access.CanManageAll)
-        {
-            hotelQuery = hotelQuery.Where(AccessibleToUser(currentUserId));
-        }
-
-        var hotel = await hotelQuery.FirstOrDefaultAsync(cancellationToken);
+        var hotel = await _repo.GetHotelGraphAsync(hotelId, AccessScope(currentUserId, access.CanManageAll), cancellationToken);
         if (hotel is null) return null;
 
         var now = DateTime.UtcNow;
@@ -303,10 +237,7 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
                 throw new HotelPropertyConflictException("hotelCode", $"Hotel code '{hotelCode}' already exists.");
             }
 
-            timeZoneId = await _repo.TimeZones.AsNoTracking()
-                .Where(x => x.TimeZoneCode == request.Hotel.TimeZoneCode)
-                .Select(x => (int?)x.Id)
-                .FirstOrDefaultAsync(cancellationToken);
+            timeZoneId = await _repo.GetTimeZoneIdByCodeAsync(request.Hotel.TimeZoneCode, cancellationToken);
         }
 
         if (access.CanEditStandard)
@@ -368,12 +299,11 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
             }
         }
 
+        await _repo.SaveHotelGraphAsync(hotel, cancellationToken);
         if (access.CanManageLifecycle && hotel.IsDefaultHotel)
         {
             await ClearOtherDefaultsAsync(hotel, currentUserId, access.CanManageAll, cancellationToken);
         }
-
-        await _repo.SaveChangesAsync(cancellationToken);
 
         return new CreateHotelWizardResponse
         {
@@ -392,110 +322,69 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
 
     public async Task<bool> SetDefaultAsync(Guid hotelId, Guid currentUserId, bool canManageAll, CancellationToken cancellationToken = default)
     {
-        var hotel = await FindManageableHotelAsync(hotelId, currentUserId, canManageAll, cancellationToken);
-        if (hotel is null) return false;
-        await ClearOtherDefaultsAsync(hotel, currentUserId, canManageAll, cancellationToken);
-        hotel.IsDefaultHotel = true;
-        hotel.ModifiedBy = currentUserId;
-        hotel.ModifiedOnUtc = DateTime.UtcNow;
-        await _repo.SaveChangesAsync(cancellationToken);
-        return true;
+        return await _repo.SetHotelDefaultAsync(hotelId, currentUserId, AccessScope(currentUserId, canManageAll), cancellationToken);
     }
 
     public async Task<bool> SoftDeleteAsync(Guid hotelId, Guid currentUserId, bool canManageAll, CancellationToken cancellationToken = default)
     {
-        var hotel = await FindManageableHotelAsync(hotelId, currentUserId, canManageAll, cancellationToken);
-        if (hotel is null) return false;
-        hotel.Status = "Inactive";
-        hotel.IsActive = false;
-        hotel.IsDeleted = true;
-        hotel.DeletedBy = currentUserId;
-        hotel.DeletedOnUtc = DateTime.UtcNow;
-        await _repo.SaveChangesAsync(cancellationToken);
-        return true;
+        return await _repo.SetHotelStatusAsync(hotelId, "Inactive", isActive: false, isDeleted: true, currentUserId, AccessScope(currentUserId, canManageAll), cancellationToken);
     }
 
     public async Task<IReadOnlyList<HotelPropertyLookupDto>> GetPropertyTypesAsync(CancellationToken cancellationToken = default) =>
-        await _repo.PropertyTypes.AsNoTracking()
+        (await _repo.ListPropertyTypesAsync(cancellationToken))
             .Where(x => x.Status == "Active")
             .OrderBy(x => x.PropertyTypeName)
             .Select(x => new HotelPropertyLookupDto { Id = x.Id.ToString(), Code = x.PropertyTypeCode, Name = x.PropertyTypeName, Status = x.Status })
-            .ToListAsync(cancellationToken);
+            .ToList();
 
     public async Task<IReadOnlyList<HotelPropertyLookupDto>> GetCurrenciesAsync(CancellationToken cancellationToken = default) =>
-        await _repo.Currencies.AsNoTracking()
+        (await _repo.ListCurrenciesAsync(cancellationToken))
             .Where(x => x.Status == "Active")
             .OrderBy(x => x.CurrencyName)
             .Select(x => new HotelPropertyLookupDto { Id = x.CurrencyCode, Code = x.CurrencyCode, Name = x.CurrencyName, Status = x.Status })
-            .ToListAsync(cancellationToken);
+            .ToList();
 
     public async Task<IReadOnlyList<HotelPropertyLookupDto>> GetTimeZonesAsync(CancellationToken cancellationToken = default) =>
-        await _repo.TimeZones.AsNoTracking()
+        (await _repo.ListTimeZonesAsync(cancellationToken))
             .Where(x => x.Status == "Active")
             .OrderBy(x => x.DisplayName)
             .Select(x => new HotelPropertyLookupDto { Id = x.Id.ToString(), Code = x.TimeZoneCode, Name = x.DisplayName, Status = x.Status })
-            .ToListAsync(cancellationToken);
+            .ToList();
 
     public async Task<IReadOnlyList<HotelPropertyLookupDto>> GetPaymentMethodsAsync(CancellationToken cancellationToken = default) =>
-        await _repo.PaymentMethods.AsNoTracking()
+        (await _repo.ListPaymentMethodsAsync(cancellationToken))
             .Where(x => x.Status == "Active")
             .OrderBy(x => x.PaymentMethodName)
             .Select(x => new HotelPropertyLookupDto { Id = x.Id.ToString(), Code = x.PaymentMethodCode, Name = x.PaymentMethodName, Status = x.Status })
-            .ToListAsync(cancellationToken);
+            .ToList();
 
     public async Task<IReadOnlyList<HotelPropertyLookupDto>> GetTaxProfilesAsync(CancellationToken cancellationToken = default) =>
-        await _repo.TaxProfiles.AsNoTracking()
+        (await _repo.ListTaxProfilesAsync(cancellationToken))
             .Where(x => x.Status == "Active")
             .OrderBy(x => x.TaxProfileName)
             .Select(x => new HotelPropertyLookupDto { Id = x.Id.ToString(), Code = x.TaxProfileCode, Name = $"{x.TaxProfileName} ({x.TaxPercentage:0.##}%)", Status = x.Status })
-            .ToListAsync(cancellationToken);
+            .ToList();
 
     public async Task<IReadOnlyList<HotelPropertyLookupDto>> GetCancellationPoliciesAsync(CancellationToken cancellationToken = default) =>
-        await _repo.CancellationPolicies.AsNoTracking()
+        (await _repo.ListCancellationPoliciesAsync(cancellationToken))
             .Where(x => x.Status == "Active")
             .OrderBy(x => x.PolicyName)
             .Select(x => new HotelPropertyLookupDto { Id = x.Id.ToString(), Code = x.PolicyCode, Name = x.PolicyName, Status = x.Status })
-            .ToListAsync(cancellationToken);
+            .ToList();
 
     private async Task<bool> SetStatusAsync(Guid hotelId, Guid currentUserId, bool canManageAll, string status, bool isActive, bool isDeleted, CancellationToken cancellationToken)
     {
-        var hotel = await FindManageableHotelAsync(hotelId, currentUserId, canManageAll, cancellationToken);
-        if (hotel is null) return false;
-        hotel.Status = status;
-        hotel.IsActive = isActive;
-        hotel.IsDeleted = isDeleted;
-        hotel.ModifiedBy = currentUserId;
-        hotel.ModifiedOnUtc = DateTime.UtcNow;
-        await _repo.SaveChangesAsync(cancellationToken);
-        return true;
+        return await _repo.SetHotelStatusAsync(hotelId, status, isActive, isDeleted, currentUserId, AccessScope(currentUserId, canManageAll), cancellationToken);
     }
 
     private async Task<Hotel?> FindManageableHotelAsync(Guid hotelId, Guid currentUserId, bool canManageAll, CancellationToken cancellationToken)
     {
-        var query = _repo.Hotels.Where(h => h.HotelId == hotelId);
-        if (!canManageAll)
-        {
-            query = query.Where(AccessibleToUser(currentUserId));
-        }
-
-        return await query.FirstOrDefaultAsync(cancellationToken);
+        return await _repo.GetManageableHotelAsync(hotelId, AccessScope(currentUserId, canManageAll), cancellationToken);
     }
 
     private async Task ClearOtherDefaultsAsync(Hotel hotel, Guid currentUserId, bool canManageAll, CancellationToken cancellationToken)
     {
-        var query = _repo.Hotels.Where(h => h.HotelId != hotel.HotelId && h.IsDefaultHotel && !h.IsDeleted);
-        if (!canManageAll)
-        {
-            query = query.Where(h => h.OwnerId == hotel.OwnerId);
-        }
-
-        var defaults = await query.ToListAsync(cancellationToken);
-        foreach (var existing in defaults)
-        {
-            existing.IsDefaultHotel = false;
-            existing.ModifiedBy = currentUserId;
-            existing.ModifiedOnUtc = DateTime.UtcNow;
-        }
+        await _repo.ClearOtherDefaultHotelsAsync(hotel.HotelId, currentUserId, AccessScope(currentUserId, canManageAll), cancellationToken);
     }
 
     private static HotelPropertyListItemDto ToListItem(Hotel h, IReadOnlyDictionary<int, string> propertyTypes)
@@ -521,34 +410,11 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
     private static string NormalizeHotelCode(string? hotelCode) =>
         string.IsNullOrWhiteSpace(hotelCode) ? $"HTL{DateTime.UtcNow:yyyyMMddHHmmss}" : hotelCode.Trim().ToUpperInvariant();
 
-    private IQueryable<Hotel> QueryHotelForm() =>
-        _repo.Hotels
-            .Include(h => h.Addresses)
-            .Include(h => h.Contacts)
-            .Include(h => h.OperationalSettings)
-            .Include(h => h.BookingPolicySettings)
-            .Include(h => h.BillingSettings)
-            .Include(h => h.TaxRegistrations)
-            .Include(h => h.NumberSequences)
-            .Include(h => h.HotelAmenities)
-            .Include(h => h.Buildings)
-            .Where(h => !h.IsDeleted);
-
-    private static Expression<Func<Hotel, bool>> AccessibleToUser(Guid userId) =>
-        hotel => hotel.OwnerId == userId ||
-            hotel.StaffAssignments.Any(assignment =>
-                assignment.UserId == userId &&
-                assignment.CanAccessHotel &&
-                assignment.Status == "Active");
+    private static PropertySetupAccessScope AccessScope(Guid currentUserId, bool canViewAll) => new(currentUserId, canViewAll);
 
     private async Task<CreateHotelWizardRequest> ToWizardRequestAsync(Hotel hotel, CancellationToken cancellationToken)
     {
-        var timeZoneCode = hotel.TimeZoneId.HasValue
-            ? await _repo.TimeZones.AsNoTracking()
-                .Where(x => x.Id == hotel.TimeZoneId.Value)
-                .Select(x => x.TimeZoneCode)
-                .FirstOrDefaultAsync(cancellationToken)
-            : null;
+        var timeZoneCode = await _repo.GetTimeZoneCodeByIdAsync(hotel.TimeZoneId, cancellationToken);
         var address = hotel.PrimaryAddress;
         var contacts = ExtractContacts(hotel.Contacts.Where(c => !c.IsDeleted));
         var operational = hotel.OperationalSettings;

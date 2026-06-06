@@ -1,6 +1,5 @@
 using AtithiSuite.API.Tests.TestSupport;
 using AtithiSuite.Core.Entities;
-using AtithiSuite.Infrastructure.Data;
 
 namespace AtithiSuite.API.Tests.Hotels;
 
@@ -10,7 +9,7 @@ public static class HotelBookingPolicySettingsTestData
     public const int CancellationPolicyId = 101;
     public const int NoShowPolicyId = 102;
 
-    public static void SeedPolicies(AppDbContext context)
+    public static void SeedPolicies(TestDataStore context)
     {
         context.CancellationPolicies.AddRange(
             new CancellationPolicy
@@ -39,7 +38,7 @@ public static class HotelBookingPolicySettingsTestData
             });
     }
 
-    public static void SeedSetting(AppDbContext context)
+    public static void SeedSetting(TestDataStore context)
     {
         SeedPolicies(context);
         context.HotelBookingPolicySettings.Add(new HotelBookingPolicySettings

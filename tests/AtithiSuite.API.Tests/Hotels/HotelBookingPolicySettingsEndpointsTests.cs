@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using AtithiSuite.API.Tests.TestSupport;
 using AtithiSuite.Core.Entities;
-using AtithiSuite.Infrastructure.Data;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -261,7 +260,7 @@ public class HotelBookingPolicySettingsEndpointsTests : IClassFixture<AtithiSuit
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var context = scope.ServiceProvider.GetRequiredService<TestDataStore>();
         var row = await context.HotelBookingPolicySettings.FindAsync(HotelBookingPolicySettingsTestData.SettingId);
         Assert.NotNull(row);
         Assert.Equal("Inactive", row!.Status);

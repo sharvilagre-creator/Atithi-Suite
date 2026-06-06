@@ -64,12 +64,12 @@ export const refreshInterceptor: HttpInterceptorFn = (req, next) => {
         }),
         catchError(refreshErr => {
           isRefreshing$.next(false);
-          auth.currentUser.set(null);
+          auth.clearSession();
           const loginRoute = router.url.startsWith('/admin') || router.url.startsWith('/owner')
             ? '/auth/admin-login'
             : '/auth/login';
           router.navigate([loginRoute], {
-            queryParams: { returnUrl: router.url },
+            queryParams: { returnUrl: router.url, sessionExpired: '1' },
           });
           return throwError(() => refreshErr);
         })

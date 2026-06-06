@@ -1,8 +1,6 @@
 using AtithiSuite.API.Tests.TestSupport;
 using AtithiSuite.Application.DTOs.Communication;
 using AtithiSuite.Application.Services;
-using AtithiSuite.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace AtithiSuite.API.Tests.Communication;
@@ -51,11 +49,8 @@ public sealed class NotificationServiceTests
         Assert.DoesNotContain("password", string.Join('|', result.ApiKeyReference, result.SecretReference), StringComparison.OrdinalIgnoreCase);
     }
 
-    private static AppDbContext CreateContext()
+    private static TestDataStore CreateContext()
     {
-        var options = new DbContextOptionsBuilder<AppDbContext>()
-            .UseInMemoryDatabase($"notification-service-{Guid.NewGuid():N}")
-            .Options;
-        return new AppDbContext(options);
+        return new TestDataStore();
     }
 }

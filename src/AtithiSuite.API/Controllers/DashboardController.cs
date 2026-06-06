@@ -1,3 +1,4 @@
+using System.Data;
 using System.Security.Claims;
 using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.Booking;
@@ -26,10 +27,11 @@ public class DashboardController : ControllerBase
     [RequirePermission(ProductionPermissions.ReportView)]
     public async Task<IActionResult> OwnerDashboard()
     {
-        var sql = SqlLoader.Load("Bookings.GetOwnerDashboard");
         using var conn = _db.CreateConnection();
-        var stats = await conn.QueryAsync<HotelStatsDto>(sql,
-            new { OwnerId = CurrentUserId, Since = DateTime.UtcNow.AddDays(-30) });
+        var stats = await conn.QueryAsync<HotelStatsDto>(new CommandDefinition(
+            "dbo.sp_Dashboard_OwnerHotels",
+            new { OwnerId = CurrentUserId, Since = DateTime.UtcNow.AddDays(-30) },
+            commandType: CommandType.StoredProcedure));
         return Ok(stats);
     }
 
@@ -38,9 +40,10 @@ public class DashboardController : ControllerBase
     [RequirePermission(ProductionPermissions.AdminManage)]
     public async Task<IActionResult> AdminStats()
     {
-        var sql = SqlLoader.Load("Bookings.GetAdminStats");
         using var conn = _db.CreateConnection();
-        var stats = await conn.QueryFirstOrDefaultAsync<AdminStatsDto>(sql)
+        var stats = await conn.QuerySingleOrDefaultAsync<AdminStatsDto>(new CommandDefinition(
+            "dbo.sp_Dashboard_AdminStats",
+            commandType: CommandType.StoredProcedure))
             ?? new AdminStatsDto();
         return Ok(stats);
     }

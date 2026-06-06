@@ -1,6 +1,5 @@
-using AtithiSuite.Infrastructure.Data;
+using AtithiSuite.Application.Services;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace AtithiSuite.API.Controllers;
 
@@ -8,20 +7,14 @@ namespace AtithiSuite.API.Controllers;
 [Route("api/amenities")]
 public class AmenitiesController : ControllerBase
 {
-    private readonly AppDbContext _context;
+    private readonly IAmenityLookupService _amenityLookupService;
 
-    public AmenitiesController(AppDbContext context) => _context = context;
+    public AmenitiesController(IAmenityLookupService amenityLookupService) =>
+        _amenityLookupService = amenityLookupService;
 
     [HttpGet]
-    public async Task<IActionResult> GetAll()
+    public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
     {
-        var amenities = await _context.Amenities
-            .Where(a => !a.IsDeleted && a.Status == "Active")
-            .OrderBy(a => a.DisplayOrder)
-            .ThenBy(a => a.Name)
-            .Select(a => new { a.AmenityId, a.Name })
-            .ToListAsync();
-
-        return Ok(amenities);
+        return Ok(await _amenityLookupService.ListActiveAmenitiesAsync(cancellationToken));
     }
 }

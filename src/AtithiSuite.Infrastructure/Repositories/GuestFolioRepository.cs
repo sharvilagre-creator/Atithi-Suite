@@ -57,7 +57,7 @@ public sealed class GuestFolioRepository : IGuestFolioRepository
     public async Task<ChargeTypeRecord?> CreateChargeTypeAsync(UpsertChargeTypeCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<ChargeTypeRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<ChargeTypeRecord>(new CommandDefinition(
             """
             INSERT INTO dbo.ChargeTypes
                 (ChargeTypeCode, ChargeTypeName, ChargeCategory, DefaultTaxProfileId, DefaultRate,
@@ -80,7 +80,7 @@ public sealed class GuestFolioRepository : IGuestFolioRepository
         using var connection = _db.CreateConnection();
         var parameters = new DynamicParameters(command);
         parameters.Add("ChargeTypeId", chargeTypeId);
-        return await connection.QueryFirstOrDefaultAsync<ChargeTypeRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<ChargeTypeRecord>(new CommandDefinition(
             """
             UPDATE dbo.ChargeTypes
             SET ChargeTypeCode = @ChargeTypeCode,
@@ -203,7 +203,7 @@ public sealed class GuestFolioRepository : IGuestFolioRepository
         using var transaction = connection.BeginTransaction(IsolationLevel.Serializable);
         try
         {
-            var folio = await connection.QueryFirstOrDefaultAsync<FolioForUpdateSqlRow>(new CommandDefinition(
+            var folio = await connection.QuerySingleOrDefaultAsync<FolioForUpdateSqlRow>(new CommandDefinition(
                 """
                 SELECT gf.FolioId, gf.BookingId, gf.HotelId, gf.FolioStatus, gf.CurrencyCode, gf.RowVersion,
                        b.BookingStatus
@@ -233,7 +233,7 @@ public sealed class GuestFolioRepository : IGuestFolioRepository
                 return new PostFolioChargeResult { Conflict = true, Message = "Charges can be posted only to open checked-in folios." };
             }
 
-            var chargeType = await connection.QueryFirstOrDefaultAsync<ChargeTypeRecord>(new CommandDefinition(
+            var chargeType = await connection.QuerySingleOrDefaultAsync<ChargeTypeRecord>(new CommandDefinition(
                 "SELECT TOP 1 * FROM dbo.ChargeTypes WHERE Id = @ChargeTypeId AND Status = 'Active';",
                 new { command.ChargeTypeId },
                 transaction,
@@ -321,7 +321,7 @@ public sealed class GuestFolioRepository : IGuestFolioRepository
         using var transaction = connection.BeginTransaction(IsolationLevel.Serializable);
         try
         {
-            var charge = await connection.QueryFirstOrDefaultAsync<ChargeForVoidSqlRow>(new CommandDefinition(
+            var charge = await connection.QuerySingleOrDefaultAsync<ChargeForVoidSqlRow>(new CommandDefinition(
                 """
                 SELECT fc.Id AS ChargeId, fc.FolioId, fc.ChargeStatus, fc.RowVersion,
                        gf.FolioStatus
@@ -385,7 +385,7 @@ public sealed class GuestFolioRepository : IGuestFolioRepository
             cancellationToken: cancellationToken));
         if (existing.HasValue) return existing;
 
-        var booking = await connection.QueryFirstOrDefaultAsync<BookingForFolioSqlRow>(new CommandDefinition(
+        var booking = await connection.QuerySingleOrDefaultAsync<BookingForFolioSqlRow>(new CommandDefinition(
             """
             SELECT b.BookingId, b.HotelId, b.PrimaryGuestId, b.BookingNumber, b.BookingStatus,
                    b.CurrencyCode,
@@ -460,7 +460,7 @@ public sealed class GuestFolioRepository : IGuestFolioRepository
 
     private static async Task<GuestFolioDetailRecord?> LoadDetailAsync(IDbConnection connection, IDbTransaction transaction, Guid bookingId, CancellationToken cancellationToken)
     {
-        var header = await connection.QueryFirstOrDefaultAsync<GuestFolioHeaderSqlRow>(new CommandDefinition(
+        var header = await connection.QuerySingleOrDefaultAsync<GuestFolioHeaderSqlRow>(new CommandDefinition(
             $"""
             SELECT TOP 1
                 b.BookingId,
@@ -647,7 +647,7 @@ public sealed class GuestFolioRepository : IGuestFolioRepository
             return $"FOL-{DateTime.UtcNow:yyyy}-{DateTime.UtcNow:MMddHHmmssfff}";
         }
 
-        var row = await connection.QueryFirstOrDefaultAsync<SequenceSqlRow>(new CommandDefinition(
+        var row = await connection.QuerySingleOrDefaultAsync<SequenceSqlRow>(new CommandDefinition(
             """
             SELECT TOP 1 Id, ISNULL(Prefix, 'FOL') AS Prefix, ISNULL(CurrentNumber, 0) + 1 AS NextNumber, ISNULL(NumberLength, 6) AS NumberLength
             FROM dbo.HotelNumberSequences WITH (UPDLOCK, HOLDLOCK)

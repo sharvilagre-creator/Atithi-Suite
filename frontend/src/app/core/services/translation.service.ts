@@ -13,6 +13,7 @@ export class TranslationService {
   private readonly translations = signal<TranslationMap>({});
   private readonly fallbackTranslations = signal<TranslationMap>({});
   private readonly missingKeys = new Set<string>();
+  private missingKeyUpdateScheduled = false;
   readonly missingTranslationKeys = signal<string[]>([]);
   readonly activeLanguage = computed(() => this.languageService.currentLanguageSignal());
 
@@ -43,13 +44,25 @@ export class TranslationService {
   private trackMissingKey(key: string) {
     if (!this.missingKeys.has(key)) {
       this.missingKeys.add(key);
-      this.missingTranslationKeys.set([...this.missingKeys].sort());
+      this.scheduleMissingKeyUpdate();
       if (isDevMode()) {
         console.warn(`Missing translation key: ${key}`);
       }
     }
 
     return humanizeMissingKey(key);
+  }
+
+  private scheduleMissingKeyUpdate() {
+    if (this.missingKeyUpdateScheduled) {
+      return;
+    }
+
+    this.missingKeyUpdateScheduled = true;
+    queueMicrotask(() => {
+      this.missingKeyUpdateScheduled = false;
+      this.missingTranslationKeys.set([...this.missingKeys].sort());
+    });
   }
 
   private interpolate(value: string, params?: Record<string, string | number>) {

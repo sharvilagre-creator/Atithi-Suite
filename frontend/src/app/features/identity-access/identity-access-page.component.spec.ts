@@ -25,7 +25,7 @@ describe('IdentityAccessPageComponent', () => {
     };
 
     service = {
-      listUsers: vi.fn((query: { pageNumber?: number; pageSize?: number } = {}) => of({
+      listUsers: vi.fn((query: { pageNumber?: number; pageSize?: number; excludeUserType?: string } = {}) => of({
         items: [{ userId: 'user-1', fullName: 'Admin User', email: 'admin@example.com', userType: 'SuperAdmin', status: 'Active' }],
         totalCount: 1,
         pageNumber: query.pageNumber ?? 1,
@@ -37,6 +37,7 @@ describe('IdentityAccessPageComponent', () => {
       getRolePermissions: vi.fn(() => of([])),
       getRoleMenus: vi.fn(() => of([])),
       getHotelAccess: vi.fn(() => of([])),
+      setHotelAccess: vi.fn(() => of(undefined)),
       createUser: vi.fn(() => of({ userId: 'user-new' })),
       updateUser: vi.fn(() => of(undefined)),
       listCustomerAccounts: vi.fn(() => of({ items: [], totalCount: 0, pageNumber: 1, pageSize: 50 })),
@@ -170,6 +171,117 @@ describe('IdentityAccessPageComponent', () => {
     expect(service['listActiveSessions']).toHaveBeenCalled();
   });
 
+  it('keeps customer accounts tab user actions available', () => {
+    const component = fixture.componentInstance;
+
+    service['listCustomerAccounts'].mockReturnValueOnce(of({
+      items: [
+        {
+          customerAccountId: 'customer-account-1',
+          userId: 'customer-user-1',
+          fullName: 'Customer One',
+          userName: 'customer.one',
+          userType: 'Customer',
+          mobileNumber: '9999999999',
+          email: 'customer@example.com',
+          isMobileVerified: true,
+          isEmailVerified: true,
+          userStatus: 'Active',
+          status: 'Active',
+          lastLoginOnUtc: '2026-05-22T09:00:00Z',
+          createdOnUtc: '2026-05-01T09:00:00Z',
+          roles: 'Customer',
+        },
+      ],
+      totalCount: 1,
+      pageNumber: 1,
+      pageSize: 25,
+    }));
+
+    service['listUsers'].mockClear();
+    component.setActiveTab('customers');
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('Customer One');
+    expect(text).toContain('customer.one');
+    expect(text).toContain('Edit');
+    expect(text).toContain('More');
+    expect(service['listUsers']).not.toHaveBeenCalled();
+
+    component.roles.set([
+      { roleId: 9, roleCode: 'CUSTOMER', roleName: 'Customer', isSystemRole: true, status: 'Active', securityRank: 0, userCount: 1, permissionCount: 1 },
+    ]);
+    component.openCustomerEditor(component.customerAccounts()[0]);
+
+    expect(component.userEditorOpen()).toBe(true);
+    expect(component.editingCustomerUser()).toBe(true);
+    expect(component.userDraft.userType).toBe('Customer');
+    expect(component.userDraft.roleIds).toEqual([9]);
+  });
+
+  it('loads menu permissions when roles arrive after opening the menu permissions tab', () => {
+    const component = fixture.componentInstance;
+
+    component.roles.set([]);
+    component.menuPermissionRoleId.set(null);
+    service['getRoleMenus'].mockClear();
+
+    component.setActiveTab('menu-permissions');
+    expect(service['getRoleMenus']).not.toHaveBeenCalled();
+
+    component.loadRoles();
+
+    expect(component.menuPermissionRoleId()).toBe(1);
+    expect(service['getRoleMenus']).toHaveBeenCalledWith(1);
+  });
+
+  it('renders menu permission rows even when the stored page number is out of range', () => {
+    const component = fixture.componentInstance;
+
+    component.roleMenus.set([
+      {
+        menuId: 'menu-root',
+        menuCode: 'USER_SECURITY',
+        menuName: 'User & Security',
+        displayOrder: 1,
+        canView: true,
+        canAdd: false,
+        canEdit: false,
+        canDelete: false,
+        canApprove: false,
+        canExport: false,
+        children: [
+          {
+            menuId: 'menu-child',
+            parentMenuId: 'menu-root',
+            menuCode: 'SECURITY_MENU_PERMISSIONS',
+            menuName: 'Menu Permissions',
+            routePath: '/admin/identity-access',
+            displayOrder: 1,
+            canView: true,
+            canAdd: true,
+            canEdit: true,
+            canDelete: false,
+            canApprove: false,
+            canExport: true,
+            children: [],
+          },
+        ],
+      },
+    ]);
+    component.menuPageNumber.set(99);
+    component.activeTab.set('menu-permissions');
+
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent as string;
+    expect(component.effectiveMenuPageNumber()).toBe(1);
+    expect(component.visibleMenuRows().map(row => row.node.menuCode)).toEqual(['SECURITY_MENU_PERMISSIONS', 'USER_SECURITY']);
+    expect(text).toContain('Menu Permissions');
+    expect(text).toContain('SECURITY_MENU_PERMISSIONS');
+  });
+
   it('applies user filters and paging to the user list request', () => {
     const component = fixture.componentInstance;
 
@@ -185,6 +297,9 @@ describe('IdentityAccessPageComponent', () => {
       status: 'Active',
       pageNumber: 1,
       pageSize: 50,
+    }));
+    expect(service['listUsers']).toHaveBeenLastCalledWith(expect.not.objectContaining({
+      excludeUserType: 'Customer',
     }));
 
     service['listUsers'].mockClear();
@@ -217,6 +332,30 @@ describe('IdentityAccessPageComponent', () => {
       pageNumber: 1,
       pageSize: 25,
     }));
+  });
+
+  it('shows customer users in the users tab response', () => {
+    const component = fixture.componentInstance;
+
+    service['listUsers'].mockReturnValueOnce(of({
+      items: [
+        { userId: 'staff-1', fullName: 'Staff User', email: 'staff@example.com', userType: 'Staff', status: 'Active' },
+        { userId: 'customer-1', fullName: 'Customer User', email: 'customer@example.com', userType: 'Customer', status: 'Active' },
+      ],
+      totalCount: 2,
+      pageNumber: 1,
+      pageSize: 50,
+    }));
+
+    component.loadUsers(1);
+    fixture.detectChanges();
+
+    expect(component.users().map(user => user.userId)).toEqual(['staff-1', 'customer-1']);
+    expect(component.userTotal()).toBe(2);
+
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('Staff User');
+    expect(text).toContain('Customer User');
   });
 
   it('shows a friendly duplicate email message when user creation returns a database key error', () => {
@@ -264,5 +403,103 @@ describe('IdentityAccessPageComponent', () => {
     text = fixture.nativeElement.textContent as string;
     expect(text).toContain('Front Desk');
     expect(text).not.toContain('SUPER_ADMIN');
+  });
+
+  it('keeps the hotel access tab focused on access and primary controls', () => {
+    const component = fixture.componentInstance;
+
+    component.hotelAccessUserId.set('user-1');
+    component.hotelAccess.set([
+      {
+        hotelId: 'hotel-1',
+        hotelName: 'Sunshine Grand Hotel',
+        employeeId: 'EMP-001',
+        departmentId: 'department-1',
+        departmentName: 'Operations',
+        designation: 'Hotel Admin',
+        canAccessHotel: true,
+        isPrimaryHotel: true,
+        status: 'Active',
+      },
+    ]);
+    component.activeTab.set('hotel-access');
+
+    fixture.detectChanges();
+
+    const table = fixture.nativeElement.querySelector('.identity-hotel-grid') as HTMLElement;
+    const text = table.textContent ?? '';
+
+    expect(text).toContain('Hotel');
+    expect(text).toContain('Access');
+    expect(text).toContain('Primary');
+    expect(text).not.toContain('Employee Id');
+    expect(text).not.toContain('Department');
+    expect(text).not.toContain('Designation');
+  });
+
+  it('moves staff metadata to staff profiles and saves it without changing hotel access flags', () => {
+    const component = fixture.componentInstance;
+
+    component.hotelAccessUserId.set('user-1');
+    component.hotelAccess.set([
+      {
+        hotelId: 'hotel-1',
+        hotelName: 'Sunshine Grand Hotel',
+        departmentId: 'department-1',
+        departmentName: 'Operations',
+        canAccessHotel: true,
+        isPrimaryHotel: true,
+        status: 'Active',
+      },
+      {
+        hotelId: 'hotel-2',
+        hotelName: 'Blocked Hotel',
+        employeeId: 'OLD-002',
+        departmentId: 'department-2',
+        departmentName: 'Finance',
+        designation: 'Accountant',
+        canAccessHotel: false,
+        isPrimaryHotel: false,
+        status: 'Inactive',
+      },
+    ]);
+    component.activeTab.set('staff-profiles');
+
+    fixture.detectChanges();
+
+    const table = fixture.nativeElement.querySelector('.identity-staff-profile-grid') as HTMLElement;
+    const text = table.textContent ?? '';
+
+    expect(text).toContain('Employee Id');
+    expect(text).toContain('Department');
+    expect(text).toContain('Designation');
+    expect(text).toContain('Sunshine Grand Hotel');
+    expect(text).toContain('Operations');
+    expect(text).not.toContain('Blocked Hotel');
+
+    component.updateStaffProfileField('hotel-1', 'employeeId', 'EMP-001');
+    component.updateStaffProfileField('hotel-1', 'designation', 'Hotel Admin');
+    component.saveStaffProfiles();
+
+    expect(service['setHotelAccess']).toHaveBeenCalledWith('user-1', {
+      hotels: [
+        {
+          hotelId: 'hotel-1',
+          employeeId: 'EMP-001',
+          departmentId: 'department-1',
+          designation: 'Hotel Admin',
+          canAccessHotel: true,
+          isPrimaryHotel: true,
+        },
+        {
+          hotelId: 'hotel-2',
+          employeeId: 'OLD-002',
+          departmentId: 'department-2',
+          designation: 'Accountant',
+          canAccessHotel: false,
+          isPrimaryHotel: false,
+        },
+      ],
+    });
   });
 });

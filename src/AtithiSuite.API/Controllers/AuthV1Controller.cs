@@ -31,7 +31,7 @@ public sealed class AuthV1Controller : ControllerBase
         if (result is null) return Unauthorized(new { error = "Invalid credentials or account is locked." });
         if (!result.MfaRequired && !string.IsNullOrWhiteSpace(result.RefreshToken))
         {
-            SetRefreshCookie(result.RefreshToken);
+            SetRefreshCookie(result.RefreshToken, result.RefreshTokenExpiresOnUtc);
         }
 
         return Ok(new
@@ -52,7 +52,7 @@ public sealed class AuthV1Controller : ControllerBase
         ApplyMetadata(context);
         var result = await _auth.RefreshAsync(Request.Cookies[CookieName], context, cancellationToken);
         if (result is null) return Unauthorized(new { error = "Invalid or expired refresh token." });
-        SetRefreshCookie(result.RefreshToken);
+        SetRefreshCookie(result.RefreshToken, result.RefreshTokenExpiresOnUtc);
         return Ok(new { result.AccessToken, result.User });
     }
 
@@ -107,18 +107,20 @@ public sealed class AuthV1Controller : ControllerBase
         var result = await _auth.VerifyMfaAsync(request, cancellationToken);
         if (result is null) return Unauthorized(new { error = "Invalid or expired verification code." });
 
-        SetRefreshCookie(result.RefreshToken);
+        SetRefreshCookie(result.RefreshToken, result.RefreshTokenExpiresOnUtc);
         return Ok(new { result.AccessToken, result.User, result.MfaRequired });
     }
 
-    private void SetRefreshCookie(string token)
+    private void SetRefreshCookie(string token, DateTime? expiresOnUtc)
     {
         Response.Cookies.Append(CookieName, token, new CookieOptions
         {
             HttpOnly = true,
             Secure = !_environment.IsDevelopment(),
             SameSite = SameSiteMode.Strict,
-            Expires = DateTimeOffset.UtcNow.AddDays(7)
+            Expires = expiresOnUtc is null
+                ? DateTimeOffset.UtcNow.AddDays(1)
+                : new DateTimeOffset(DateTime.SpecifyKind(expiresOnUtc.Value, DateTimeKind.Utc))
         });
     }
 

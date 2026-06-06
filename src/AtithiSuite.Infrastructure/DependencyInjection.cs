@@ -2,14 +2,12 @@ using AtithiSuite.Application.Services;
 using AtithiSuite.Core.Interfaces;
 using AtithiSuite.Infrastructure.Auth;
 using AtithiSuite.Infrastructure.BackgroundJobs;
-using AtithiSuite.Infrastructure.Data;
 using AtithiSuite.Infrastructure.Distribution;
 using AtithiSuite.Infrastructure.Notifications;
 using AtithiSuite.Infrastructure.Persistence;
 using AtithiSuite.Infrastructure.Payments;
 using AtithiSuite.Infrastructure.Repositories;
 using Microsoft.Data.SqlClient;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Polly;
@@ -25,11 +23,7 @@ public static class DependencyInjection
     {
         DapperTypeHandlers.Register();
 
-        // EF Core – standard CRUD
-        services.AddDbContext<AppDbContext>(opt =>
-            opt.UseSqlServer(config.GetConnectionString("Default")));
-
-        // Dapper – complex queries & stored procedures
+        // Dapper and SQL Server stored procedures are the persistence path.
         services.AddSingleton<IDbConnectionFactory, SqlConnectionFactory>();
 
         // Polly retry for transient SQL errors (Dapper path)
@@ -56,6 +50,8 @@ public static class DependencyInjection
         services.AddScoped<ICommunicationRepository, CommunicationRepository>();
         services.AddScoped<IThemeMasterRepository, ThemeMasterRepository>();
         services.AddScoped<IRateInventoryRepository, RateInventoryRepository>();
+        services.AddScoped<IAmenityMasterRepository, AmenityMasterRepository>();
+        services.AddScoped<IAmenityLookupRepository, AmenityLookupRepository>();
         services.AddScoped<IAvailabilitySearchRepository, AvailabilitySearchRepository>();
         services.AddScoped<IBookingQuoteRepository, BookingQuoteRepository>();
         services.AddScoped<IBookingPlannerRepository, BookingPlannerRepository>();
@@ -72,6 +68,7 @@ public static class DependencyInjection
         services.AddScoped<IReportsDashboardRepository, ReportsDashboardRepository>();
         services.AddScoped<INotificationRepository, NotificationRepository>();
         services.AddScoped<ILocalizationRepository, LocalizationRepository>();
+        services.AddScoped<IOtaBookingImportLookupRepository, OtaBookingImportLookupRepository>();
         services.AddScoped<INotificationProvider, EmailNotificationSender>();
         services.Configure<NotificationWorkerOptions>(options =>
         {

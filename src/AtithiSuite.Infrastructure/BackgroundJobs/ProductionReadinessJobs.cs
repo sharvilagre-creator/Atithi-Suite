@@ -994,7 +994,7 @@ public sealed class HousekeepingOverdueTaskJob : IProductionReadinessBackgroundJ
 
     public async Task ExecuteAsync(CancellationToken cancellationToken = default)
     {
-        var hotelIds = LoadActiveHotelIds();
+        var hotelIds = await LoadActiveHotelIdsAsync(cancellationToken);
         var overdueCount = 0;
 
         foreach (var hotelId in hotelIds)
@@ -1026,9 +1026,9 @@ public sealed class HousekeepingOverdueTaskJob : IProductionReadinessBackgroundJ
         _logger.LogInformation("Housekeeping overdue task job found {OverdueCount} overdue task(s) across {HotelCount} hotel(s)", overdueCount, hotelIds.Count);
     }
 
-    private IReadOnlyList<Guid> LoadActiveHotelIds() =>
-        _communication.Hotels
-            .Where(hotel => !hotel.IsDeleted && hotel.IsActive && hotel.Status == "Active")
+    private async Task<IReadOnlyList<Guid>> LoadActiveHotelIdsAsync(CancellationToken cancellationToken) =>
+        (await _communication.ListHotelsAsync(null, canViewAll: true, cancellationToken))
+            .Where(hotel => hotel.IsActive && hotel.Status == "Active")
             .Select(hotel => hotel.HotelId)
             .ToList();
 }
@@ -1067,7 +1067,7 @@ public sealed class MaintenanceOverdueRequestJob : IProductionReadinessBackgroun
     public async Task ExecuteAsync(CancellationToken cancellationToken = default)
     {
         var nowUtc = DateTime.UtcNow;
-        var hotelIds = LoadActiveHotelIds();
+        var hotelIds = await LoadActiveHotelIdsAsync(cancellationToken);
         var overdueCount = 0;
 
         foreach (var hotelId in hotelIds)
@@ -1098,9 +1098,9 @@ public sealed class MaintenanceOverdueRequestJob : IProductionReadinessBackgroun
         _logger.LogInformation("Maintenance overdue request job found {OverdueCount} overdue request(s) across {HotelCount} hotel(s)", overdueCount, hotelIds.Count);
     }
 
-    private IReadOnlyList<Guid> LoadActiveHotelIds() =>
-        _communication.Hotels
-            .Where(hotel => !hotel.IsDeleted && hotel.IsActive && hotel.Status == "Active")
+    private async Task<IReadOnlyList<Guid>> LoadActiveHotelIdsAsync(CancellationToken cancellationToken) =>
+        (await _communication.ListHotelsAsync(null, canViewAll: true, cancellationToken))
+            .Where(hotel => hotel.IsActive && hotel.Status == "Active")
             .Select(hotel => hotel.HotelId)
             .ToList();
 }
