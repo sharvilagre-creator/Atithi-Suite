@@ -148,6 +148,7 @@ public static class DependencyInjection
         services.AddScoped<IAccountingPostingRepository, AccountingPostingRepository>();
         services.AddScoped<IFinanceReportRepository, FinanceReportRepository>();
         services.AddScoped<IOtaRepository, OtaRepository>();
+        services.AddScoped<IOtaSettlementRepository, OtaSettlementRepository>();
         services.AddHttpClient<RazorpayPaymentGatewayService>(client =>
         {
             client.BaseAddress = new Uri(config["Payments:Razorpay:BaseUrl"] ?? "https://api.razorpay.com/");

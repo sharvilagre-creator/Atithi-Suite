@@ -148,6 +148,9 @@ export interface CustomerAccount {
   fullName?: string | null;
   userName?: string | null;
   userType?: string | null;
+  userEmail?: string | null;
+  userMobileNumber?: string | null;
+  hasLinkedUser?: boolean;
   mobileNumber?: string | null;
   email?: string | null;
   isMobileVerified: boolean;

@@ -139,6 +139,12 @@ try
     builder.Services.AddScoped<IOtaNeedsReviewService, OtaNeedsReviewService>();
     builder.Services.AddScoped<IOtaErrorCenterService, OtaErrorCenterService>();
     builder.Services.AddScoped<IOtaReconciliationService, OtaReconciliationService>();
+    builder.Services.AddScoped<IOtaGoLiveReadinessService, OtaGoLiveReadinessService>();
+    builder.Services.AddScoped<IOtaCertificationScenarioService, OtaCertificationScenarioService>();
+    builder.Services.AddScoped<IOtaConnectionHealthService, OtaConnectionHealthService>();
+    builder.Services.AddScoped<IOtaOperationalAlertService, OtaOperationalAlertService>();
+    builder.Services.AddScoped<IOtaSupportActionService, OtaSupportActionService>();
+    builder.Services.AddScoped<IOtaSettlementFinanceService, OtaSettlementFinanceService>();
 
     builder.Services.AddLocalization(options => options.ResourcesPath = "Resources");
     builder.Services.Configure<RequestLocalizationOptions>(options =>
@@ -321,6 +327,46 @@ try
         AddPermissionPolicy(NotificationPermissions.RemindersManage, ProductionPermissions.NotificationManage);
         AddPermissionPolicy(NotificationPermissions.ManualSend, ProductionPermissions.NotificationManage);
         AddPermissionPolicy(NotificationPermissions.ProviderSettingsManage, ProductionPermissions.NotificationManage);
+        foreach (var permission in new[]
+        {
+            ProductionPermissions.OtaGoLiveView,
+            ProductionPermissions.OtaGoLiveValidate,
+            ProductionPermissions.OtaGoLiveApprove,
+            ProductionPermissions.OtaGoLiveMarkLive,
+            ProductionPermissions.OtaGoLiveSuspend,
+            ProductionPermissions.OtaTestScenarioView,
+            ProductionPermissions.OtaTestScenarioRun,
+            ProductionPermissions.OtaHealthView,
+            ProductionPermissions.OtaMonitoringView,
+            ProductionPermissions.OtaAlertView,
+            ProductionPermissions.OtaAlertAcknowledge,
+            ProductionPermissions.OtaAlertResolve,
+            ProductionPermissions.OtaSupportTestConnection,
+            ProductionPermissions.OtaSupportRetrySync,
+            ProductionPermissions.OtaSupportFullRefresh,
+            ProductionPermissions.OtaSupportReconciliation,
+            ProductionPermissions.OtaSupportRefreshToken,
+            ProductionPermissions.OtaSupportRawPayloadView,
+            ProductionPermissions.OtaSettlementDashboardView,
+            ProductionPermissions.OtaSettlementBatchView,
+            ProductionPermissions.OtaSettlementBatchCreate,
+            ProductionPermissions.OtaSettlementBatchEdit,
+            ProductionPermissions.OtaSettlementImport,
+            ProductionPermissions.OtaSettlementAutoMatch,
+            ProductionPermissions.OtaSettlementManualMatch,
+            ProductionPermissions.OtaSettlementAcceptDifference,
+            ProductionPermissions.OtaSettlementCreateDispute,
+            ProductionPermissions.OtaSettlementResolveDispute,
+            ProductionPermissions.OtaSettlementBankMatch,
+            ProductionPermissions.OtaSettlementPostAccounting,
+            ProductionPermissions.OtaSettlementClose,
+            ProductionPermissions.OtaSettlementReportView,
+            ProductionPermissions.OtaSettlementRawPayloadView
+        })
+        {
+            AddExactPermissionPolicy(permission);
+        }
+
         options.AddPolicy("customer.self-service", policy =>
         {
             policy.RequireAuthenticatedUser();

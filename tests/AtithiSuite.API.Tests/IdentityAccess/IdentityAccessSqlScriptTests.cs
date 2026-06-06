@@ -121,6 +121,42 @@ public sealed class IdentityAccessSqlScriptTests
     }
 
     [Fact]
+    public void Migration_seeds_ota_settlement_navigation_under_distribution_with_permissions()
+    {
+        var sql = File.ReadAllText(IdentityAccessSqlPath());
+
+        string[] menuCodes =
+        [
+            "ADMIN_DISTRIBUTION",
+            "ADMIN_OTA_SETTLEMENT",
+            "ADMIN_OTA_SETTLEMENT_DASHBOARD",
+            "ADMIN_OTA_SETTLEMENT_IMPORT",
+            "ADMIN_OTA_SETTLEMENT_WORKBENCH",
+            "ADMIN_OTA_SETTLEMENT_BANK_MATCHING",
+            "ADMIN_OTA_SETTLEMENT_EXCEPTIONS",
+            "ADMIN_OTA_SETTLEMENT_REPORTS"
+        ];
+
+        foreach (var menuCode in menuCodes)
+        {
+            Assert.Contains(menuCode, sql, StringComparison.OrdinalIgnoreCase);
+        }
+
+        Assert.Contains("Settlement Dashboard", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Settlement Import", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Settlement Workbench", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Bank Matching", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Settlement Exceptions", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Settlement Reports", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("('ADMIN_OTA_SETTLEMENT_DASHBOARD','ota-settlement.dashboard.view')", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("('ADMIN_OTA_SETTLEMENT_IMPORT','ota-settlement.import')", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("('ADMIN_OTA_SETTLEMENT_WORKBENCH','ota-settlement.batch.view')", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("('ADMIN_OTA_SETTLEMENT_BANK_MATCHING','ota-settlement.bank-match')", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("('ADMIN_OTA_SETTLEMENT_EXCEPTIONS','ota-settlement.batch.view')", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("('ADMIN_OTA_SETTLEMENT_REPORTS','ota-settlement.report.view')", sql, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Migration_seeds_finance_permission_catalog_roles_and_navigation()
     {
         var sql = File.ReadAllText(IdentityAccessSqlPath());

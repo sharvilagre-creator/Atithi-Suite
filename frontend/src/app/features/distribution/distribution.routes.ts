@@ -58,6 +58,75 @@ export const DISTRIBUTION_ROUTES: Routes = [
     loadComponent: () => import('./ota-error-center-page.component').then(m => m.OtaErrorCenterPageComponent),
   },
   {
+    path: 'ota-go-live-readiness',
+    canActivate: [permissionGuard('ota.go-live.view')],
+    loadComponent: () =>
+      import('./ota-go-live-readiness-page.component').then(m => m.OtaGoLiveReadinessPageComponent),
+  },
+  {
+    path: 'ota-certification-checklist',
+    canActivate: [permissionGuard('ota.go-live.view')],
+    loadComponent: () =>
+      import('./ota-certification-checklist-page.component').then(m => m.OtaCertificationChecklistPageComponent),
+  },
+  {
+    path: 'ota-test-scenarios',
+    canActivate: [permissionGuard('ota.test-scenario.view')],
+    loadComponent: () =>
+      import('./ota-test-scenarios-page.component').then(m => m.OtaTestScenariosPageComponent),
+  },
+  {
+    path: 'ota-connection-health',
+    canActivate: [permissionGuard('ota.health.view')],
+    loadComponent: () =>
+      import('./ota-connection-health-page.component').then(m => m.OtaConnectionHealthPageComponent),
+  },
+  {
+    path: 'ota-monitoring-dashboard',
+    canActivate: [permissionGuard('ota.monitoring.view')],
+    loadComponent: () =>
+      import('./ota-monitoring-dashboard-page.component').then(m => m.OtaMonitoringDashboardPageComponent),
+  },
+  {
+    path: 'ota-settlement-dashboard',
+    canActivate: [permissionGuard('ota-settlement.dashboard.view')],
+    loadComponent: () =>
+      import('./ota-settlement-dashboard-page.component').then(m => m.OtaSettlementDashboardPageComponent),
+  },
+  {
+    path: 'ota-settlement-import',
+    canActivate: [permissionGuard('ota-settlement.import')],
+    loadComponent: () => import('./ota-settlement-import-page.component').then(m => m.OtaSettlementImportPageComponent),
+  },
+  {
+    path: 'ota-settlement-workbench',
+    canActivate: [permissionGuard('ota-settlement.batch.view')],
+    loadComponent: () =>
+      import('./ota-settlement-workbench-page.component').then(m => m.OtaSettlementWorkbenchPageComponent),
+  },
+  {
+    path: 'ota-settlement-batches/:batchId',
+    canActivate: [permissionGuard('ota-settlement.batch.view')],
+    loadComponent: () => import('./ota-settlement-detail-page.component').then(m => m.OtaSettlementDetailPageComponent),
+  },
+  {
+    path: 'ota-settlement-lines/:lineId',
+    canActivate: [permissionGuard('ota-settlement.batch.view')],
+    loadComponent: () => import('./ota-settlement-detail-page.component').then(m => m.OtaSettlementDetailPageComponent),
+  },
+  {
+    path: 'ota-settlement-bank-match',
+    canActivate: [permissionGuard('ota-settlement.bank-match')],
+    loadComponent: () =>
+      import('./ota-settlement-bank-match-page.component').then(m => m.OtaSettlementBankMatchPageComponent),
+  },
+  {
+    path: 'ota-settlement-disputes',
+    canActivate: [permissionGuard('ota-settlement.batch.view')],
+    loadComponent: () =>
+      import('./ota-settlement-disputes-page.component').then(m => m.OtaSettlementDisputesPageComponent),
+  },
+  {
     path: 'agoda-health',
     canActivate: [permissionGuard('ota.agoda.health.view')],
     loadComponent: () => import('./ota-dashboard-page.component').then(m => m.OtaDashboardPageComponent),

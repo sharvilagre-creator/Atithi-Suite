@@ -182,6 +182,9 @@ describe('IdentityAccessPageComponent', () => {
           fullName: 'Customer One',
           userName: 'customer.one',
           userType: 'Customer',
+          userEmail: 'linked.customer@example.com',
+          userMobileNumber: '8888888888',
+          hasLinkedUser: true,
           mobileNumber: '9999999999',
           email: 'customer@example.com',
           isMobileVerified: true,
@@ -213,11 +216,50 @@ describe('IdentityAccessPageComponent', () => {
       { roleId: 9, roleCode: 'CUSTOMER', roleName: 'Customer', isSystemRole: true, status: 'Active', securityRank: 0, userCount: 1, permissionCount: 1 },
     ]);
     component.openCustomerEditor(component.customerAccounts()[0]);
+    fixture.detectChanges();
 
     expect(component.userEditorOpen()).toBe(true);
     expect(component.editingCustomerUser()).toBe(true);
     expect(component.userDraft.userType).toBe('Customer');
+    expect(component.userDraft.email).toBe('linked.customer@example.com');
+    expect(component.userDraft.mobileNumber).toBe('8888888888');
     expect(component.userDraft.roleIds).toEqual([9]);
+    expect((fixture.nativeElement.textContent as string)).toContain('Edit Customer User');
+  });
+
+  it('hides customer account actions when the linked user is missing', () => {
+    const component = fixture.componentInstance;
+
+    service['listCustomerAccounts'].mockReturnValueOnce(of({
+      items: [
+        {
+          customerAccountId: 'customer-account-1',
+          userId: null,
+          fullName: 'Deleted Customer User',
+          userName: null,
+          userType: 'Customer',
+          hasLinkedUser: false,
+          mobileNumber: '9999999999',
+          email: null,
+          isMobileVerified: true,
+          isEmailVerified: false,
+          userStatus: null,
+          status: 'Active',
+          createdOnUtc: '2026-05-01T09:00:00Z',
+        },
+      ],
+      totalCount: 1,
+      pageNumber: 1,
+      pageSize: 25,
+    }));
+
+    component.setActiveTab('customers');
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('Deleted Customer User');
+    expect(text).toContain('No linked user');
+    expect(component.customerSecurityUser(component.customerAccounts()[0])).toBeNull();
   });
 
   it('loads menu permissions when roles arrive after opening the menu permissions tab', () => {
@@ -356,6 +398,67 @@ describe('IdentityAccessPageComponent', () => {
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain('Staff User');
     expect(text).toContain('Customer User');
+  });
+
+  it('opens the customer editor from a customer row in the users tab', () => {
+    const component = fixture.componentInstance;
+
+    component.roles.set([
+      { roleId: 9, roleCode: 'CUSTOMER', roleName: 'Customer', isSystemRole: true, status: 'Active', securityRank: 0, userCount: 1, permissionCount: 1 },
+    ]);
+    component.activeTab.set('users');
+    component.openUserEditor({
+      userId: 'customer-1',
+      fullName: 'Customer User',
+      userName: 'customer.user',
+      email: 'customer@example.com',
+      userType: 'Customer',
+      status: 'Active',
+      roles: 'Customer',
+    });
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent as string;
+    expect(component.userEditorOpen()).toBe(true);
+    expect(component.editingCustomerUser()).toBe(true);
+    expect(component.userDraft.roleIds).toEqual([9]);
+    expect(component.userDraft.email).toBe('customer@example.com');
+    expect(text).toContain('Edit Customer User');
+  });
+
+  it('keeps hotel access user options independent from the current users page', () => {
+    const component = fixture.componentInstance;
+
+    component.users.set([
+      { userId: 'customer-1', fullName: 'Customer User', email: 'customer@example.com', userType: 'Customer', status: 'Active' },
+    ]);
+    component.hotelAccessUserOptions.set([
+      { userId: 'staff-1', fullName: 'Staff User', email: 'staff@example.com', userType: 'Staff', status: 'Active' },
+    ]);
+
+    expect(component.sortedUsers().map(user => user.fullName)).toEqual(['Customer User']);
+    expect(component.hotelAccessUsers().map(user => user.fullName)).toEqual(['Staff User']);
+  });
+
+  it('loads hotel access after late staff user option selection', () => {
+    const component = fixture.componentInstance;
+
+    service['getHotelAccess'].mockClear();
+    service['listUsers'].mockReturnValueOnce(of({
+      items: [
+        { userId: 'staff-1', fullName: 'Staff User', email: 'staff@example.com', userType: 'Staff', status: 'Active' },
+      ],
+      totalCount: 1,
+      pageNumber: 1,
+      pageSize: 5000,
+    }));
+
+    component.hotelAccessUserId.set('');
+    component.activeTab.set('hotel-access');
+    component.loadHotelAccessUserOptions();
+
+    expect(component.hotelAccessUserId()).toBe('staff-1');
+    expect(service['getHotelAccess']).toHaveBeenCalledWith('staff-1');
   });
 
   it('shows a friendly duplicate email message when user creation returns a database key error', () => {
