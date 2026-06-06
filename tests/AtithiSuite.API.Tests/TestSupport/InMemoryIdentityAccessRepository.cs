@@ -447,6 +447,9 @@ public sealed class InMemoryIdentityAccessRepository : IIdentityAccessRepository
                     FullName = user is null ? null : FullName(user),
                     UserName = user?.Email,
                     UserType = user is null ? null : "Customer",
+                    UserEmail = user?.Email,
+                    UserMobileNumber = user?.Phone,
+                    HasLinkedUser = user is not null,
                     MobileNumber = row.MobileNumber,
                     Email = row.Email,
                     IsMobileVerified = row.IsMobileVerified,
@@ -459,7 +462,7 @@ public sealed class InMemoryIdentityAccessRepository : IIdentityAccessRepository
                 };
             })
             .Where(row => MatchesSearch(command.Search, row.Email, row.MobileNumber, row.FullName, row.UserName))
-            .Where(row => string.IsNullOrWhiteSpace(command.Status) || Same(row.Status, command.Status) || Same(row.UserStatus, command.Status))
+            .Where(row => string.IsNullOrWhiteSpace(command.Status) || Same(row.UserStatus ?? row.Status, command.Status))
             .ToList(), command.PageNumber, command.PageSize));
 
     public Task<IdentityPagedResult<LoginActivityRecord>> ListLoginActivityAsync(LoginActivityListCommand command, CancellationToken cancellationToken = default) =>

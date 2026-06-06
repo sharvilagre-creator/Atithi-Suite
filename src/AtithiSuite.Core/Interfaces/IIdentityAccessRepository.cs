@@ -375,6 +375,9 @@ public sealed class CustomerAccountRecord
     public string? FullName { get; set; }
     public string? UserName { get; set; }
     public string? UserType { get; set; }
+    public string? UserEmail { get; set; }
+    public string? UserMobileNumber { get; set; }
+    public bool HasLinkedUser { get; set; }
     public string? MobileNumber { get; set; }
     public string? Email { get; set; }
     public bool IsMobileVerified { get; set; }

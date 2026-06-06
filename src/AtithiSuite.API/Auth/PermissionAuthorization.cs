@@ -195,6 +195,7 @@ public static class OtaPermissionRules
         permissionCode.Equals(ProductionPermissions.OtaRawPayloadView, StringComparison.OrdinalIgnoreCase) ||
         permissionCode.Equals(ProductionPermissions.OtaAriRawPayloadView, StringComparison.OrdinalIgnoreCase) ||
         permissionCode.Equals(ProductionPermissions.OtaModificationRawPayloadView, StringComparison.OrdinalIgnoreCase) ||
+        permissionCode.Equals(ProductionPermissions.OtaSettlementRawPayloadView, StringComparison.OrdinalIgnoreCase) ||
         permissionCode.Equals(ProductionPermissions.ExpediaRawPayloadView, StringComparison.OrdinalIgnoreCase) ||
         permissionCode.Equals(ProductionPermissions.GoMmtRawPayloadView, StringComparison.OrdinalIgnoreCase);
 }

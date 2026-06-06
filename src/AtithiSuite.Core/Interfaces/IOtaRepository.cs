@@ -88,6 +88,30 @@ public interface IOtaRepository
     Task UpsertAriSyncStateAsync(UpsertOtaAriSyncStateCommand command, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<OtaAriMatrixRowRecord>> ListAriMatrixRowsAsync(OtaAriMatrixQuery query, CancellationToken cancellationToken = default);
     Task<Guid> RecordErrorAsync(RecordOtaErrorCommand command, CancellationToken cancellationToken = default);
+    Task<PagedResult<OtaGoLiveChecklistRecord>> ListGoLiveChecklistsAsync(OtaGoLiveChecklistQuery query, CancellationToken cancellationToken = default);
+    Task<OtaGoLiveChecklistRecord?> GetGoLiveChecklistAsync(Guid checklistId, CancellationToken cancellationToken = default);
+    Task<OtaGoLiveChecklistRecord?> GetGoLiveChecklistByConnectionAsync(Guid connectionId, CancellationToken cancellationToken = default);
+    Task<OtaGoLiveChecklistRecord?> CreateGoLiveChecklistAsync(CreateOtaGoLiveChecklistCommand command, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<OtaGoLiveChecklistItemRecord>> ListGoLiveChecklistItemsAsync(Guid checklistId, CancellationToken cancellationToken = default);
+    Task<OtaGoLiveChecklistItemRecord> UpsertGoLiveChecklistItemAsync(UpsertOtaGoLiveChecklistItemCommand command, CancellationToken cancellationToken = default);
+    Task<OtaGoLiveChecklistRecord?> UpdateGoLiveChecklistStatusAsync(UpdateOtaGoLiveChecklistStatusCommand command, CancellationToken cancellationToken = default);
+    Task<OtaGoLiveHistoryRecord> AddGoLiveHistoryAsync(AddOtaGoLiveHistoryCommand command, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<OtaGoLiveHistoryRecord>> ListGoLiveHistoryAsync(Guid checklistId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<OtaTestScenarioRecord>> ListTestScenariosAsync(OtaTestScenarioQuery query, CancellationToken cancellationToken = default);
+    Task<OtaTestScenarioRecord?> GetTestScenarioAsync(Guid scenarioId, CancellationToken cancellationToken = default);
+    Task<OtaTestScenarioRunRecord> CreateTestScenarioRunAsync(CreateOtaTestScenarioRunCommand command, CancellationToken cancellationToken = default);
+    Task<OtaTestScenarioRunRecord?> UpdateTestScenarioRunAsync(UpdateOtaTestScenarioRunCommand command, CancellationToken cancellationToken = default);
+    Task<PagedResult<OtaTestScenarioRunRecord>> ListTestScenarioRunsAsync(OtaTestScenarioRunQuery query, CancellationToken cancellationToken = default);
+    Task<PagedResult<OtaConnectionHealthSnapshotRecord>> ListConnectionHealthSnapshotsAsync(OtaConnectionHealthQuery query, CancellationToken cancellationToken = default);
+    Task<OtaConnectionHealthSnapshotRecord?> GetLatestConnectionHealthSnapshotAsync(Guid connectionId, CancellationToken cancellationToken = default);
+    Task<OtaConnectionHealthSnapshotRecord> CreateConnectionHealthSnapshotAsync(CreateOtaConnectionHealthSnapshotCommand command, CancellationToken cancellationToken = default);
+    Task<OtaMonitoringDashboardRecord> GetMonitoringDashboardAsync(Guid? hotelId, CancellationToken cancellationToken = default);
+    Task<PagedResult<OtaOperationalAlertRecord>> ListOperationalAlertsAsync(OtaOperationalAlertQuery query, CancellationToken cancellationToken = default);
+    Task<bool> HasActiveOperationalAlertRecipientAsync(Guid hotelId, Guid connectionId, CancellationToken cancellationToken = default);
+    Task<OtaOperationalAlertRecord> UpsertOperationalAlertAsync(UpsertOtaOperationalAlertCommand command, CancellationToken cancellationToken = default);
+    Task<OtaOperationalAlertRecord?> UpdateOperationalAlertStatusAsync(UpdateOtaOperationalAlertStatusCommand command, CancellationToken cancellationToken = default);
+    Task<OtaSupportActionRecord> RecordSupportActionAsync(RecordOtaSupportActionCommand command, CancellationToken cancellationToken = default);
+    Task<OtaSupportActionRecord?> UpdateSupportActionAsync(UpdateOtaSupportActionCommand command, CancellationToken cancellationToken = default);
 }
 
 public sealed class OtaChannelRecord
@@ -1675,4 +1699,360 @@ public sealed class OtaAriMatrixRowRecord
     public string? LastSyncStatus { get; set; }
     public DateTime? LastSyncTimeUtc { get; set; }
     public bool HasMismatch { get; set; }
+}
+
+public sealed class OtaGoLiveChecklistQuery : PagedQuery
+{
+    public Guid? HotelId { get; set; }
+    public Guid? OtaConnectionId { get; set; }
+    public int? OtaChannelId { get; set; }
+    public string? ChannelCode { get; set; }
+    public string? Environment { get; set; }
+    public string? ChecklistStatus { get; set; }
+    public string? Search { get; set; }
+}
+
+public sealed class OtaGoLiveChecklistRecord
+{
+    public Guid ChecklistId { get; set; }
+    public Guid OtaConnectionId { get; set; }
+    public Guid HotelId { get; set; }
+    public int OtaChannelId { get; set; }
+    public string ChannelCode { get; set; } = string.Empty;
+    public string ChannelName { get; set; } = string.Empty;
+    public string ConnectionName { get; set; } = string.Empty;
+    public string ExternalHotelCode { get; set; } = string.Empty;
+    public string Environment { get; set; } = "Sandbox";
+    public string ChecklistStatus { get; set; } = "Draft";
+    public int ReadinessScore { get; set; }
+    public int TotalItems { get; set; }
+    public int PassedItems { get; set; }
+    public int FailedItems { get; set; }
+    public int BlockedItems { get; set; }
+    public int RequiredItems { get; set; }
+    public int RequiredPassedItems { get; set; }
+    public DateTime? LastValidatedOnUtc { get; set; }
+    public Guid? ApprovedBy { get; set; }
+    public DateTime? ApprovedOnUtc { get; set; }
+    public DateTime? LiveOnUtc { get; set; }
+    public DateTime? SuspendedOnUtc { get; set; }
+    public DateTime? DisabledOnUtc { get; set; }
+    public string? Notes { get; set; }
+    public DateTime CreatedOnUtc { get; set; }
+    public DateTime? ModifiedOnUtc { get; set; }
+    public int TotalCount { get; set; }
+}
+
+public sealed class CreateOtaGoLiveChecklistCommand
+{
+    public Guid OtaConnectionId { get; set; }
+    public string? Notes { get; set; }
+    public Guid ActorId { get; set; }
+}
+
+public sealed class OtaGoLiveChecklistItemRecord
+{
+    public Guid ChecklistItemId { get; set; }
+    public Guid ChecklistId { get; set; }
+    public string ItemCode { get; set; } = string.Empty;
+    public string Category { get; set; } = "Configuration";
+    public string Requirement { get; set; } = string.Empty;
+    public bool IsRequired { get; set; } = true;
+    public string ItemStatus { get; set; } = "Pending";
+    public string? Evidence { get; set; }
+    public DateTime? LastCheckedOnUtc { get; set; }
+    public string? FailureReason { get; set; }
+    public int SortOrder { get; set; }
+}
+
+public sealed class UpsertOtaGoLiveChecklistItemCommand
+{
+    public Guid ChecklistId { get; set; }
+    public string ItemCode { get; set; } = string.Empty;
+    public string Category { get; set; } = "Configuration";
+    public string Requirement { get; set; } = string.Empty;
+    public bool IsRequired { get; set; } = true;
+    public string ItemStatus { get; set; } = "Pending";
+    public string? Evidence { get; set; }
+    public string? FailureReason { get; set; }
+    public int SortOrder { get; set; } = 100;
+}
+
+public sealed class UpdateOtaGoLiveChecklistStatusCommand
+{
+    public Guid ChecklistId { get; set; }
+    public string ChecklistStatus { get; set; } = "Draft";
+    public int? ReadinessScore { get; set; }
+    public Guid? ApprovedBy { get; set; }
+    public DateTime? ApprovedOnUtc { get; set; }
+    public DateTime? LiveOnUtc { get; set; }
+    public DateTime? SuspendedOnUtc { get; set; }
+    public DateTime? DisabledOnUtc { get; set; }
+    public string? Notes { get; set; }
+    public Guid ActorId { get; set; }
+}
+
+public sealed class OtaGoLiveHistoryRecord
+{
+    public Guid OtaGoLiveHistoryId { get; set; }
+    public Guid ChecklistId { get; set; }
+    public Guid OtaConnectionId { get; set; }
+    public string Action { get; set; } = string.Empty;
+    public string? FromStatus { get; set; }
+    public string? ToStatus { get; set; }
+    public string? Note { get; set; }
+    public Guid ActorId { get; set; }
+    public DateTime CreatedOnUtc { get; set; }
+}
+
+public sealed class AddOtaGoLiveHistoryCommand
+{
+    public Guid ChecklistId { get; set; }
+    public Guid OtaConnectionId { get; set; }
+    public string Action { get; set; } = string.Empty;
+    public string? FromStatus { get; set; }
+    public string? ToStatus { get; set; }
+    public string? Note { get; set; }
+    public Guid ActorId { get; set; }
+}
+
+public sealed class OtaTestScenarioQuery
+{
+    public string? ChannelCode { get; set; }
+    public string? Category { get; set; }
+    public bool ActiveOnly { get; set; } = true;
+}
+
+public sealed class OtaTestScenarioRecord
+{
+    public Guid OtaTestScenarioId { get; set; }
+    public string ScenarioCode { get; set; } = string.Empty;
+    public string ScenarioName { get; set; } = string.Empty;
+    public string? ChannelCode { get; set; }
+    public string Category { get; set; } = "Certification";
+    public bool IsRequired { get; set; } = true;
+    public string ExpectedResult { get; set; } = string.Empty;
+    public int SortOrder { get; set; }
+    public string Status { get; set; } = "Active";
+}
+
+public sealed class OtaTestScenarioRunQuery : PagedQuery
+{
+    public Guid? HotelId { get; set; }
+    public Guid? OtaConnectionId { get; set; }
+    public Guid? OtaTestScenarioId { get; set; }
+    public string? RunStatus { get; set; }
+}
+
+public sealed class OtaTestScenarioRunRecord
+{
+    public Guid OtaTestScenarioRunId { get; set; }
+    public Guid OtaTestScenarioId { get; set; }
+    public string ScenarioCode { get; set; } = string.Empty;
+    public string ScenarioName { get; set; } = string.Empty;
+    public Guid OtaConnectionId { get; set; }
+    public Guid HotelId { get; set; }
+    public string RunStatus { get; set; } = "Queued";
+    public DateTime StartedOnUtc { get; set; }
+    public DateTime? CompletedOnUtc { get; set; }
+    public int? DurationMs { get; set; }
+    public string? RequestPayload { get; set; }
+    public string? ResponsePayload { get; set; }
+    public string? ErrorMessage { get; set; }
+    public string? ProviderCorrelationId { get; set; }
+    public Guid ExecutedBy { get; set; }
+    public int TotalCount { get; set; }
+}
+
+public sealed class CreateOtaTestScenarioRunCommand
+{
+    public Guid OtaTestScenarioId { get; set; }
+    public Guid OtaConnectionId { get; set; }
+    public Guid HotelId { get; set; }
+    public string RunStatus { get; set; } = "Running";
+    public string? RequestPayload { get; set; }
+    public Guid ExecutedBy { get; set; }
+}
+
+public sealed class UpdateOtaTestScenarioRunCommand
+{
+    public Guid OtaTestScenarioRunId { get; set; }
+    public string RunStatus { get; set; } = "Passed";
+    public string? ResponsePayload { get; set; }
+    public string? ErrorMessage { get; set; }
+    public string? ProviderCorrelationId { get; set; }
+}
+
+public sealed class OtaConnectionHealthQuery : PagedQuery
+{
+    public Guid? HotelId { get; set; }
+    public Guid? OtaConnectionId { get; set; }
+    public int? OtaChannelId { get; set; }
+    public string? ChannelCode { get; set; }
+    public string? HealthStatus { get; set; }
+    public string? Search { get; set; }
+}
+
+public sealed class OtaConnectionHealthSnapshotRecord
+{
+    public Guid OtaConnectionHealthSnapshotId { get; set; }
+    public Guid OtaConnectionId { get; set; }
+    public Guid HotelId { get; set; }
+    public int OtaChannelId { get; set; }
+    public string ChannelCode { get; set; } = string.Empty;
+    public string ChannelName { get; set; } = string.Empty;
+    public string ConnectionName { get; set; } = string.Empty;
+    public string HealthStatus { get; set; } = "Unknown";
+    public string CredentialStatus { get; set; } = "Unknown";
+    public string MappingStatus { get; set; } = "Unknown";
+    public string AriStatus { get; set; } = "Unknown";
+    public string BookingImportStatus { get; set; } = "Unknown";
+    public int AlertCount { get; set; }
+    public int FailedSyncCount { get; set; }
+    public int PendingSyncCount { get; set; }
+    public int NeedsReviewCount { get; set; }
+    public DateTime? LastSuccessfulSyncOnUtc { get; set; }
+    public DateTime? LastSuccessfulImportOnUtc { get; set; }
+    public DateTime? LastFailureOnUtc { get; set; }
+    public string? LatestErrorCode { get; set; }
+    public string? LatestErrorMessage { get; set; }
+    public DateTime CapturedOnUtc { get; set; }
+    public int TotalCount { get; set; }
+}
+
+public sealed class CreateOtaConnectionHealthSnapshotCommand
+{
+    public Guid OtaConnectionId { get; set; }
+    public Guid HotelId { get; set; }
+    public int OtaChannelId { get; set; }
+    public string HealthStatus { get; set; } = "Unknown";
+    public string CredentialStatus { get; set; } = "Unknown";
+    public string MappingStatus { get; set; } = "Unknown";
+    public string AriStatus { get; set; } = "Unknown";
+    public string BookingImportStatus { get; set; } = "Unknown";
+    public int AlertCount { get; set; }
+    public int FailedSyncCount { get; set; }
+    public int PendingSyncCount { get; set; }
+    public int NeedsReviewCount { get; set; }
+    public DateTime? LastSuccessfulSyncOnUtc { get; set; }
+    public DateTime? LastSuccessfulImportOnUtc { get; set; }
+    public DateTime? LastFailureOnUtc { get; set; }
+    public string? LatestErrorCode { get; set; }
+    public string? LatestErrorMessage { get; set; }
+}
+
+public sealed class OtaMonitoringDashboardRecord
+{
+    public int TotalConnections { get; set; }
+    public int HealthyConnections { get; set; }
+    public int DegradedConnections { get; set; }
+    public int DownConnections { get; set; }
+    public int OpenAlerts { get; set; }
+    public int CriticalAlerts { get; set; }
+    public int FailedSyncCount { get; set; }
+    public int PendingSyncCount { get; set; }
+    public DateTime? LastCapturedOnUtc { get; set; }
+}
+
+public sealed class OtaOperationalAlertQuery : PagedQuery
+{
+    public Guid? HotelId { get; set; }
+    public Guid? OtaConnectionId { get; set; }
+    public int? OtaChannelId { get; set; }
+    public string? ChannelCode { get; set; }
+    public string? AlertStatus { get; set; }
+    public string? Severity { get; set; }
+    public string? AlertType { get; set; }
+    public string? Search { get; set; }
+}
+
+public sealed class OtaOperationalAlertRecord
+{
+    public Guid OtaOperationalAlertId { get; set; }
+    public Guid? OtaConnectionId { get; set; }
+    public Guid? HotelId { get; set; }
+    public int? OtaChannelId { get; set; }
+    public string? ChannelCode { get; set; }
+    public string AlertType { get; set; } = "Operational";
+    public string Severity { get; set; } = "Warning";
+    public string AlertStatus { get; set; } = "Open";
+    public string Title { get; set; } = string.Empty;
+    public string Message { get; set; } = string.Empty;
+    public string? RelatedEntityType { get; set; }
+    public Guid? RelatedEntityId { get; set; }
+    public DateTime CreatedOnUtc { get; set; }
+    public Guid? AcknowledgedBy { get; set; }
+    public DateTime? AcknowledgedOnUtc { get; set; }
+    public Guid? ResolvedBy { get; set; }
+    public DateTime? ResolvedOnUtc { get; set; }
+    public string? ResolutionNote { get; set; }
+    public int TotalCount { get; set; }
+}
+
+public sealed class OtaOperationalAlertRecipientRecord
+{
+    public Guid OtaOperationalAlertRecipientId { get; set; }
+    public Guid HotelId { get; set; }
+    public Guid? OtaConnectionId { get; set; }
+    public string RecipientType { get; set; } = "User";
+    public Guid? UserId { get; set; }
+    public string? RecipientAddress { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateTime CreatedOnUtc { get; set; }
+}
+
+public sealed class UpsertOtaOperationalAlertCommand
+{
+    public Guid? OtaOperationalAlertId { get; set; }
+    public Guid? OtaConnectionId { get; set; }
+    public Guid? HotelId { get; set; }
+    public int? OtaChannelId { get; set; }
+    public string AlertType { get; set; } = "Operational";
+    public string Severity { get; set; } = "Warning";
+    public string AlertStatus { get; set; } = "Open";
+    public string Title { get; set; } = string.Empty;
+    public string Message { get; set; } = string.Empty;
+    public string? RelatedEntityType { get; set; }
+    public Guid? RelatedEntityId { get; set; }
+}
+
+public sealed class UpdateOtaOperationalAlertStatusCommand
+{
+    public Guid OtaOperationalAlertId { get; set; }
+    public string AlertStatus { get; set; } = "Acknowledged";
+    public Guid ActorId { get; set; }
+    public string? ResolutionNote { get; set; }
+}
+
+public sealed class OtaSupportActionRecord
+{
+    public Guid OtaSupportActionId { get; set; }
+    public Guid OtaConnectionId { get; set; }
+    public Guid HotelId { get; set; }
+    public string ActionType { get; set; } = string.Empty;
+    public string ActionStatus { get; set; } = "Queued";
+    public string? RequestJson { get; set; }
+    public string? ResultJson { get; set; }
+    public string? ErrorMessage { get; set; }
+    public Guid CreatedBy { get; set; }
+    public DateTime CreatedOnUtc { get; set; }
+    public DateTime? CompletedOnUtc { get; set; }
+}
+
+public sealed class RecordOtaSupportActionCommand
+{
+    public Guid OtaConnectionId { get; set; }
+    public Guid HotelId { get; set; }
+    public string ActionType { get; set; } = string.Empty;
+    public string ActionStatus { get; set; } = "Queued";
+    public string? RequestJson { get; set; }
+    public Guid ActorId { get; set; }
+}
+
+public sealed class UpdateOtaSupportActionCommand
+{
+    public Guid OtaSupportActionId { get; set; }
+    public string ActionStatus { get; set; } = "Completed";
+    public string? ResultJson { get; set; }
+    public string? ErrorMessage { get; set; }
 }

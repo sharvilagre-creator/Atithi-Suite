@@ -171,6 +171,71 @@ interface IdentityTabGroupItem {
             </nav>
           }
 
+          @if (userEditorOpen() && (activeTab() === 'users' || activeTab() === 'customers')) {
+            <section class="identity-editor">
+              <header>
+                <h4>{{ editingCustomerUser() ? t('identity.customers.editUser', 'Edit Customer User') : (editingUserId() ? t('identity.users.editUser', 'Edit User') : t('identity.users.addUser', 'Add User')) }}</h4>
+                <button type="button" class="amenity-row-action" (click)="closeUserEditor()">{{ t('common.close', 'Close') }}</button>
+              </header>
+              <section class="identity-form-grid">
+                <label class="amenity-field">
+                  <span>{{ t('identity.field.fullNameRequired', 'Full Name *') }}</span>
+                  <input class="amenity-input" [(ngModel)]="userDraft.fullName" />
+                </label>
+                <label class="amenity-field">
+                  <span>{{ t('identity.field.userTypeRequired', 'User Type *') }}</span>
+                  <select class="amenity-select" [(ngModel)]="userDraft.userType">
+                    @for (type of userEditorTypeOptions(); track type) {
+                      <option [value]="type">{{ userTypeLabel(type) }}</option>
+                    }
+                  </select>
+                </label>
+                <label class="amenity-field">
+                  <span>{{ t('identity.field.usernameRequired', 'Username *') }}</span>
+                  <input class="amenity-input" [(ngModel)]="userDraft.userName" />
+                </label>
+                <label class="amenity-field">
+                  <span>{{ t('identity.field.emailRequired', 'Email *') }}</span>
+                  <input class="amenity-input" type="email" [(ngModel)]="userDraft.email" />
+                </label>
+                <label class="amenity-field">
+                  <span>{{ t('identity.field.mobileNumber', 'Mobile Number') }}</span>
+                  <input class="amenity-input" type="tel" [(ngModel)]="userDraft.mobileNumber" />
+                </label>
+                <label class="amenity-field">
+                  <span>{{ t('identity.field.password', 'Password') }}</span>
+                  <input class="amenity-input" type="password" [(ngModel)]="userDraft.password" />
+                </label>
+                <label class="amenity-field">
+                  <span>{{ t('identity.field.statusRequired', 'Status *') }}</span>
+                  <select class="amenity-select" [(ngModel)]="userDraft.status">
+                    @for (status of userStatuses; track status) {
+                      <option [value]="status">{{ statusLabel(status) }}</option>
+                    }
+                  </select>
+                </label>
+                <label class="identity-check">
+                  <input type="checkbox" [(ngModel)]="userDraft.isMfaEnabled" />
+                  <span>{{ t('identity.field.mfaRequired', 'MFA Required') }}</span>
+                </label>
+              </section>
+              @if (!editingCustomerUser()) {
+                <section class="identity-check-grid">
+                  @for (role of roles(); track role.roleId) {
+                    <label class="identity-check">
+                      <input type="checkbox" [checked]="isUserRoleSelected(role.roleId)" (change)="toggleUserRole(role.roleId, $any($event.target).checked)" />
+                      <span>{{ role.roleName }}</span>
+                    </label>
+                  }
+                </section>
+              }
+              <section class="identity-editor-actions">
+                <button type="button" class="amenity-cancel-button" (click)="closeUserEditor()">{{ t('common.cancel', 'Cancel') }}</button>
+                <button type="button" class="amenity-primary-button" [disabled]="saving()" (click)="saveUser()">{{ t('identity.users.saveUser', 'Save User') }}</button>
+              </section>
+            </section>
+          }
+
           @switch (activeTab()) {
             @case ('users') {
               <section class="identity-panel-stack">
@@ -217,71 +282,6 @@ interface IdentityTabGroupItem {
                     <button *appHasPermission="'user.manage'" type="button" class="amenity-primary-button" (click)="openUserEditor()">{{ t('identity.users.addUser', 'Add User') }}</button>
                   </section>
                 </header>
-
-                @if (userEditorOpen()) {
-                  <section class="identity-editor">
-                    <header>
-                      <h4>{{ editingUserId() ? t('identity.users.editUser', 'Edit User') : t('identity.users.addUser', 'Add User') }}</h4>
-                      <button type="button" class="amenity-row-action" (click)="closeUserEditor()">{{ t('common.close', 'Close') }}</button>
-                    </header>
-                    <section class="identity-form-grid">
-                      <label class="amenity-field">
-                        <span>{{ t('identity.field.fullNameRequired', 'Full Name *') }}</span>
-                        <input class="amenity-input" [(ngModel)]="userDraft.fullName" />
-                      </label>
-                      <label class="amenity-field">
-                        <span>{{ t('identity.field.userTypeRequired', 'User Type *') }}</span>
-                        <select class="amenity-select" [(ngModel)]="userDraft.userType">
-                          @for (type of userEditorTypeOptions(); track type) {
-                            <option [value]="type">{{ userTypeLabel(type) }}</option>
-                          }
-                        </select>
-                      </label>
-                      <label class="amenity-field">
-                        <span>{{ t('identity.field.usernameRequired', 'Username *') }}</span>
-                        <input class="amenity-input" [(ngModel)]="userDraft.userName" />
-                      </label>
-                      <label class="amenity-field">
-                        <span>{{ t('identity.field.emailRequired', 'Email *') }}</span>
-                        <input class="amenity-input" type="email" [(ngModel)]="userDraft.email" />
-                      </label>
-                      <label class="amenity-field">
-                        <span>{{ t('identity.field.mobileNumber', 'Mobile Number') }}</span>
-                        <input class="amenity-input" type="tel" [(ngModel)]="userDraft.mobileNumber" />
-                      </label>
-                      <label class="amenity-field">
-                        <span>{{ t('identity.field.password', 'Password') }}</span>
-                        <input class="amenity-input" type="password" [(ngModel)]="userDraft.password" />
-                      </label>
-                      <label class="amenity-field">
-                        <span>{{ t('identity.field.statusRequired', 'Status *') }}</span>
-                        <select class="amenity-select" [(ngModel)]="userDraft.status">
-                          @for (status of userStatuses; track status) {
-                            <option [value]="status">{{ statusLabel(status) }}</option>
-                          }
-                        </select>
-                      </label>
-                      <label class="identity-check">
-                        <input type="checkbox" [(ngModel)]="userDraft.isMfaEnabled" />
-                        <span>{{ t('identity.field.mfaRequired', 'MFA Required') }}</span>
-                      </label>
-                    </section>
-                    @if (!editingCustomerUser()) {
-                      <section class="identity-check-grid">
-                        @for (role of roles(); track role.roleId) {
-                          <label class="identity-check">
-                            <input type="checkbox" [checked]="isUserRoleSelected(role.roleId)" (change)="toggleUserRole(role.roleId, $any($event.target).checked)" />
-                            <span>{{ role.roleName }}</span>
-                          </label>
-                        }
-                      </section>
-                    }
-                    <section class="identity-editor-actions">
-                      <button type="button" class="amenity-cancel-button" (click)="closeUserEditor()">{{ t('common.cancel', 'Cancel') }}</button>
-                      <button type="button" class="amenity-primary-button" [disabled]="saving()" (click)="saveUser()">{{ t('identity.users.saveUser', 'Save User') }}</button>
-                    </section>
-                  </section>
-                }
 
                 @if (loading()) {
                   <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="t('identity.users.loadingUsers', 'Loading users')"></span></section>
@@ -1524,6 +1524,7 @@ export class IdentityAccessPageComponent implements OnInit {
   readonly toast = signal('');
 
   readonly users = signal<SecurityUser[]>([]);
+  readonly hotelAccessUserOptions = signal<SecurityUser[]>([]);
   readonly userTotal = signal(0);
   readonly activeUsersTotal = signal(0);
   readonly lockedUsersTotal = signal(0);
@@ -1642,7 +1643,7 @@ export class IdentityAccessPageComponent implements OnInit {
   readonly visibleMenuRows = computed(() => this.pageItems(this.sortedMenuRows(), this.effectiveMenuPageNumber(), this.menuPageSize()));
   readonly grantedMenuActionCount = computed(() => this.menuRows().reduce((total, row) => total + this.selectedMenuFlagCount(row.node), 0));
   readonly menuActionTotalCount = computed(() => this.menuRows().length * this.menuFlags.length);
-  readonly hotelAccessUsers = computed(() => this.usersEligibleForHotelAccess(this.users()));
+  readonly hotelAccessUsers = computed(() => this.sortUsers(this.hotelAccessUserOptions(), { column: 'fullName', direction: 'asc' }));
   readonly selectedHotelAccessUser = computed(() => this.hotelAccessUsers().find(user => user.userId === this.hotelAccessUserId()) ?? null);
   readonly sortedHotelAccess = computed(() => this.sortHotelAccess(this.hotelAccess(), this.hotelAccessSort()));
   readonly visibleHotelAccess = computed(() => this.pageItems(this.sortedHotelAccess(), this.hotelAccessPageNumber(), this.hotelAccessPageSize()));
@@ -1667,6 +1668,7 @@ export class IdentityAccessPageComponent implements OnInit {
 
   ngOnInit() {
     this.loadUsers();
+    this.loadHotelAccessUserOptions();
     this.loadSummaryCards();
     this.loadRoles();
     this.loadPermissions();
@@ -1730,14 +1732,14 @@ export class IdentityAccessPageComponent implements OnInit {
   }
 
   customerSecurityUser(customer: CustomerAccount): SecurityUser | null {
-    if (!customer.userId) return null;
+    if (!customer.userId || customer.hasLinkedUser === false) return null;
 
     return {
       userId: customer.userId,
       fullName: this.customerDisplayName(customer),
-      userName: customer.userName || customer.mobileNumber || customer.email || '',
-      email: customer.email || `${customer.userId}@customers.atithi.local`,
-      mobileNumber: customer.mobileNumber,
+      userName: customer.userName || customer.userMobileNumber || customer.userEmail || '',
+      email: customer.userEmail || '',
+      mobileNumber: customer.userMobileNumber || customer.mobileNumber,
       userType: customer.userType || 'Customer',
       status: this.customerEffectiveStatus(customer),
       lastLoginOnUtc: customer.lastLoginOnUtc,
@@ -2327,13 +2329,39 @@ export class IdentityAccessPageComponent implements OnInit {
           this.userTotal.set(res.totalCount);
           this.userPageSize.set(responsePageSize);
           this.userPageNumber.set(Math.min(responsePageNumber, responseTotalPages));
-          const hotelUsers = this.usersEligibleForHotelAccess(res.items);
-          if (!this.hotelAccessUserId() && hotelUsers.length > 0) {
-            this.hotelAccessUserId.set(hotelUsers[0].userId);
-          }
         },
         error: err => this.showError(err, this.t('identity.error.loadUsers', 'Unable to load users.')),
       });
+  }
+
+  loadHotelAccessUserOptions() {
+    this.identity.listUsers({
+      excludeUserType: 'Customer',
+      pageNumber: 1,
+      pageSize: 5000,
+    }).subscribe({
+      next: res => {
+        const users = this.usersEligibleForHotelAccess(res.items);
+        this.hotelAccessUserOptions.set(users);
+        let selectionChanged = false;
+        const selectedUserId = this.hotelAccessUserId();
+        if (selectedUserId && !users.some(user => user.userId === selectedUserId)) {
+          this.hotelAccessUserId.set('');
+          this.hotelAccess.set([]);
+          selectionChanged = true;
+        }
+
+        if (!this.hotelAccessUserId() && users.length > 0) {
+          this.hotelAccessUserId.set(users[0].userId);
+          selectionChanged = true;
+        }
+
+        if (selectionChanged && this.hotelAccessUserId() && (this.activeTab() === 'hotel-access' || this.activeTab() === 'staff-profiles')) {
+          this.loadHotelAccess();
+        }
+      },
+      error: err => this.showError(err, this.t('identity.error.loadUsers', 'Unable to load users.')),
+    });
   }
 
   loadRoles() {
@@ -3041,6 +3069,7 @@ export class IdentityAccessPageComponent implements OnInit {
 
   private reloadUserSurfacesAfterUserChange() {
     this.loadSummaryCards();
+    this.loadHotelAccessUserOptions();
     if (this.activeTab() === 'customers') {
       this.loadCustomers();
       return;

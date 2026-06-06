@@ -115,6 +115,8 @@ internal sealed class FakeOtaRepository : IOtaRepository
     };
 
     public bool MappingComplete { get; set; } = true;
+    public DateTime? MappingLastVerifiedOnUtc { get; set; }
+    public bool HasActiveAlertRecipients { get; set; } = true;
     public List<OtaHotelConnectionRecord> Connections { get; } = [];
     public List<OtaSyncQueueRecord> Queue { get; } = [];
     public List<OtaReservationImportRecord> Imports { get; } = [];
@@ -130,6 +132,26 @@ internal sealed class FakeOtaRepository : IOtaRepository
     public List<OtaReconciliationRunRecord> ReconciliationRuns { get; } = [];
     public List<OtaAriValidationErrorRecord> AriValidationErrors { get; } = [];
     public List<OtaAriMatrixRowRecord> AriMatrixRows { get; } = [];
+    public List<OtaGoLiveChecklistRecord> GoLiveChecklists { get; } = [];
+    public List<OtaGoLiveChecklistItemRecord> GoLiveChecklistItems { get; } = [];
+    public List<OtaGoLiveHistoryRecord> GoLiveHistory { get; } = [];
+    public List<OtaTestScenarioRecord> TestScenarios { get; } =
+    [
+        new() { OtaTestScenarioId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1"), ScenarioCode = "CONFIG_CONNECTION_TEST", ScenarioName = "Provider connection test", Category = "Configuration", IsRequired = true, ExpectedResult = "Provider connection succeeds.", SortOrder = 10, Status = "Active" },
+        new() { OtaTestScenarioId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2"), ScenarioCode = "CREDENTIAL_REFERENCE", ScenarioName = "Credential reference check", Category = "Configuration", IsRequired = true, ExpectedResult = "Credential reference is configured.", SortOrder = 15, Status = "Active" },
+        new() { OtaTestScenarioId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa3"), ScenarioCode = "ROOM_MAPPING", ScenarioName = "Room mapping check", Category = "Mapping", IsRequired = true, ExpectedResult = "Room mapping exists.", SortOrder = 20, Status = "Active" },
+        new() { OtaTestScenarioId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa4"), ScenarioCode = "RATE_MAPPING", ScenarioName = "Rate mapping check", Category = "Mapping", IsRequired = true, ExpectedResult = "Rate mapping exists.", SortOrder = 25, Status = "Active" },
+        new() { OtaTestScenarioId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa5"), ScenarioCode = "ARI_AVAILABILITY_PUSH", ScenarioName = "Availability push", Category = "ARI", IsRequired = true, ExpectedResult = "Availability sync succeeds.", SortOrder = 30, Status = "Active" },
+        new() { OtaTestScenarioId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa6"), ScenarioCode = "BOOKING_IMPORT", ScenarioName = "Reservation import", Category = "Reservation", IsRequired = true, ExpectedResult = "Booking import succeeds.", SortOrder = 50, Status = "Active" },
+        new() { OtaTestScenarioId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa7"), ScenarioCode = "CANCELLATION_IMPORT", ScenarioName = "Cancellation import", Category = "Reservation", IsRequired = true, ExpectedResult = "Cancellation import succeeds.", SortOrder = 60, Status = "Active" },
+        new() { OtaTestScenarioId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa8"), ScenarioCode = "RECONCILIATION_RUN", ScenarioName = "Reconciliation run", Category = "Reconciliation", IsRequired = true, ExpectedResult = "No mismatches remain.", SortOrder = 70, Status = "Active" },
+        new() { OtaTestScenarioId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa9"), ScenarioCode = "MONITORING_HEALTH_CAPTURE", ScenarioName = "Monitoring health capture", Category = "Monitoring", IsRequired = true, ExpectedResult = "Health is not blocked.", SortOrder = 75, Status = "Active" },
+        new() { OtaTestScenarioId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa10"), ScenarioCode = "PAYMENT_STATUS_IMPORT", ScenarioName = "Go-MMT payment status import", ChannelCode = "GO_MMT", Category = "Payment", IsRequired = false, ExpectedResult = "Payment status import succeeds.", SortOrder = 90, Status = "Active" }
+    ];
+    public List<OtaTestScenarioRunRecord> TestScenarioRuns { get; } = [];
+    public List<OtaConnectionHealthSnapshotRecord> ConnectionHealthSnapshots { get; } = [];
+    public List<OtaOperationalAlertRecord> OperationalAlerts { get; } = [];
+    public List<OtaSupportActionRecord> SupportActions { get; } = [];
     public List<ApplyOtaModificationToBookingCommand> AppliedModificationCommands { get; } = [];
     public List<OtaBookingBrandRecord> BookingBrands { get; } =
     [
@@ -668,13 +690,13 @@ internal sealed class FakeOtaRepository : IOtaRepository
     public Task<IReadOnlyList<OtaRoomTypeMappingRecord>> ListRoomTypeMappingsAsync(Guid connectionId, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<OtaRoomTypeMappingRecord>>(
             MappingComplete
-                ? [new() { OtaConnectionId = connectionId, HotelId = Connection.HotelId, ExternalRoomTypeCode = "DLX", RoomTypeId = Guid.Parse("33333333-3333-3333-3333-333333333333"), IsActive = true }]
+                ? [new() { OtaConnectionId = connectionId, HotelId = Connection.HotelId, ExternalRoomTypeCode = "DLX", RoomTypeId = Guid.Parse("33333333-3333-3333-3333-333333333333"), IsActive = true, LastVerifiedOnUtc = MappingLastVerifiedOnUtc }]
                 : []);
 
     public Task<IReadOnlyList<OtaRatePlanMappingRecord>> ListRatePlanMappingsAsync(Guid connectionId, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<OtaRatePlanMappingRecord>>(
             MappingComplete
-                ? [new() { OtaConnectionId = connectionId, HotelId = Connection.HotelId, ExternalRoomTypeCode = "DLX", ExternalRatePlanCode = "BAR", ExternalPackageCode = "DLX-BAR-BF", ExternalPackageName = "Deluxe BAR Breakfast", ExternalMealPlanCode = "BF", ExternalInclusionCode = "BREAKFAST", RatePlanId = Guid.Parse("44444444-4444-4444-4444-444444444444"), PricingMode = Connection.RateSyncMode, IsActive = true }]
+                ? [new() { OtaConnectionId = connectionId, HotelId = Connection.HotelId, ExternalRoomTypeCode = "DLX", ExternalRatePlanCode = "BAR", ExternalPackageCode = "DLX-BAR-BF", ExternalPackageName = "Deluxe BAR Breakfast", ExternalMealPlanCode = "BF", ExternalInclusionCode = "BREAKFAST", RatePlanId = Guid.Parse("44444444-4444-4444-4444-444444444444"), PricingMode = Connection.RateSyncMode, IsActive = true, LastVerifiedOnUtc = MappingLastVerifiedOnUtc }]
                 : []);
 
     public Task<IReadOnlyList<OtaRoomTypeMappingRecord>> UpsertRoomTypeMappingsAsync(UpsertOtaRoomTypeMappingsCommand command, CancellationToken cancellationToken = default) =>
@@ -821,8 +843,15 @@ internal sealed class FakeOtaRepository : IOtaRepository
         return Task.FromResult(item);
     }
 
-    public Task<PagedResult<OtaSyncQueueRecord>> ListSyncQueueAsync(OtaSyncQueueQuery query, CancellationToken cancellationToken = default) =>
-        Task.FromResult(Page(Queue, query.PageNumber, query.PageSize));
+    public Task<PagedResult<OtaSyncQueueRecord>> ListSyncQueueAsync(OtaSyncQueueQuery query, CancellationToken cancellationToken = default)
+    {
+        var rows = Queue.AsEnumerable();
+        if (query.HotelId.HasValue) rows = rows.Where(item => item.HotelId == query.HotelId);
+        if (query.OtaConnectionId.HasValue) rows = rows.Where(item => item.OtaConnectionId == query.OtaConnectionId);
+        if (!string.IsNullOrWhiteSpace(query.QueueStatus)) rows = rows.Where(item => item.QueueStatus == query.QueueStatus);
+        if (!string.IsNullOrWhiteSpace(query.SyncType)) rows = rows.Where(item => item.SyncType.Equals(query.SyncType, StringComparison.OrdinalIgnoreCase));
+        return Task.FromResult(Page(rows.ToList(), query.PageNumber, query.PageSize));
+    }
 
     public Task<OtaSyncQueueRecord?> GetSyncQueueItemAsync(Guid queueId, CancellationToken cancellationToken = default) =>
         Task.FromResult(Queue.FirstOrDefault(item => item.OtaSyncQueueId == queueId));
@@ -840,7 +869,7 @@ internal sealed class FakeOtaRepository : IOtaRepository
     public Task<OtaSyncQueueRecord?> CancelSyncQueueItemAsync(Guid queueId, Guid actorId, CancellationToken cancellationToken = default)
     {
         var item = Queue.FirstOrDefault(x => x.OtaSyncQueueId == queueId);
-        if (item is not null && item.QueueStatus == "Pending")
+        if (item is not null && item.QueueStatus is "Pending" or "Processing")
         {
             item.QueueStatus = "Cancelled";
             item.CompletedOnUtc = DateTime.UtcNow;
@@ -1254,8 +1283,14 @@ internal sealed class FakeOtaRepository : IOtaRepository
         return Task.FromResult(item);
     }
 
-    public Task<PagedResult<OtaNeedsReviewRecord>> ListNeedsReviewAsync(OtaNeedsReviewQuery query, CancellationToken cancellationToken = default) =>
-        Task.FromResult(Page(NeedsReview, query.PageNumber, query.PageSize));
+    public Task<PagedResult<OtaNeedsReviewRecord>> ListNeedsReviewAsync(OtaNeedsReviewQuery query, CancellationToken cancellationToken = default)
+    {
+        var rows = NeedsReview.AsEnumerable();
+        if (query.HotelId.HasValue) rows = rows.Where(item => item.HotelId == query.HotelId);
+        if (query.OtaConnectionId.HasValue) rows = rows.Where(item => item.OtaConnectionId == query.OtaConnectionId);
+        if (!string.IsNullOrWhiteSpace(query.ReviewStatus)) rows = rows.Where(item => item.ReviewStatus == query.ReviewStatus);
+        return Task.FromResult(Page(rows.ToList(), query.PageNumber, query.PageSize));
+    }
 
     public Task<OtaNeedsReviewRecord?> ResolveNeedsReviewAsync(ResolveOtaNeedsReviewCommand command, CancellationToken cancellationToken = default)
     {
@@ -1279,6 +1314,7 @@ internal sealed class FakeOtaRepository : IOtaRepository
         if (!string.IsNullOrWhiteSpace(query.ErrorSource)) rows = rows.Where(item => item.ErrorSource.Equals(query.ErrorSource, StringComparison.OrdinalIgnoreCase));
         if (!string.IsNullOrWhiteSpace(query.ChannelCode)) rows = rows.Where(item => item.ChannelCode?.Equals(query.ChannelCode, StringComparison.OrdinalIgnoreCase) == true);
         if (!string.IsNullOrWhiteSpace(query.Severity)) rows = rows.Where(item => item.Severity.Equals(query.Severity, StringComparison.OrdinalIgnoreCase));
+        if (query.IsResolved.HasValue) rows = rows.Where(item => item.IsResolved == query.IsResolved.Value);
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             rows = rows.Where(item =>
@@ -1383,8 +1419,14 @@ internal sealed class FakeOtaRepository : IOtaRepository
         return Task.FromResult(run);
     }
 
-    public Task<PagedResult<OtaReconciliationRunRecord>> ListReconciliationRunsAsync(OtaReconciliationQuery query, CancellationToken cancellationToken = default) =>
-        Task.FromResult(Page(ReconciliationRuns, query.PageNumber, query.PageSize));
+    public Task<PagedResult<OtaReconciliationRunRecord>> ListReconciliationRunsAsync(OtaReconciliationQuery query, CancellationToken cancellationToken = default)
+    {
+        var rows = ReconciliationRuns.AsEnumerable();
+        if (query.HotelId.HasValue) rows = rows.Where(item => item.HotelId == query.HotelId);
+        if (query.OtaConnectionId.HasValue) rows = rows.Where(item => item.OtaConnectionId == query.OtaConnectionId);
+        if (!string.IsNullOrWhiteSpace(query.RunStatus)) rows = rows.Where(item => item.RunStatus == query.RunStatus);
+        return Task.FromResult(Page(rows.ToList(), query.PageNumber, query.PageSize));
+    }
 
     public Task<Guid> RecordAriValidationErrorAsync(RecordOtaAriValidationErrorCommand command, CancellationToken cancellationToken = default)
     {
@@ -1497,6 +1539,344 @@ internal sealed class FakeOtaRepository : IOtaRepository
             CreatedOnUtc = DateTime.UtcNow
         });
         return Task.FromResult(id);
+    }
+
+    public Task<PagedResult<OtaGoLiveChecklistRecord>> ListGoLiveChecklistsAsync(OtaGoLiveChecklistQuery query, CancellationToken cancellationToken = default)
+    {
+        var rows = GoLiveChecklists.AsEnumerable();
+        if (query.HotelId.HasValue) rows = rows.Where(item => item.HotelId == query.HotelId);
+        if (query.OtaConnectionId.HasValue) rows = rows.Where(item => item.OtaConnectionId == query.OtaConnectionId);
+        if (query.OtaChannelId.HasValue) rows = rows.Where(item => item.OtaChannelId == query.OtaChannelId);
+        if (!string.IsNullOrWhiteSpace(query.ChecklistStatus)) rows = rows.Where(item => item.ChecklistStatus == query.ChecklistStatus);
+        return Task.FromResult(Page(rows.Select(WithChecklistCounts).ToList(), query.PageNumber, query.PageSize));
+    }
+
+    public Task<OtaGoLiveChecklistRecord?> GetGoLiveChecklistAsync(Guid checklistId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(GoLiveChecklists.Where(item => item.ChecklistId == checklistId).Select(WithChecklistCounts).FirstOrDefault());
+
+    public Task<OtaGoLiveChecklistRecord?> GetGoLiveChecklistByConnectionAsync(Guid connectionId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(GoLiveChecklists.Where(item => item.OtaConnectionId == connectionId).Select(WithChecklistCounts).FirstOrDefault());
+
+    public Task<OtaGoLiveChecklistRecord?> CreateGoLiveChecklistAsync(CreateOtaGoLiveChecklistCommand command, CancellationToken cancellationToken = default)
+    {
+        var existing = GoLiveChecklists.FirstOrDefault(item => item.OtaConnectionId == command.OtaConnectionId);
+        if (existing is not null)
+        {
+            return Task.FromResult<OtaGoLiveChecklistRecord?>(WithChecklistCounts(existing));
+        }
+
+        var connection = ConnectionRows().FirstOrDefault(item => item.OtaConnectionId == command.OtaConnectionId);
+        if (connection is null)
+        {
+            return Task.FromResult<OtaGoLiveChecklistRecord?>(null);
+        }
+
+        var checklist = new OtaGoLiveChecklistRecord
+        {
+            ChecklistId = Guid.NewGuid(),
+            OtaConnectionId = connection.OtaConnectionId,
+            HotelId = connection.HotelId,
+            OtaChannelId = connection.OtaChannelId,
+            ChannelCode = connection.ChannelCode,
+            ChannelName = connection.ChannelName,
+            ConnectionName = connection.ConnectionName,
+            ExternalHotelCode = connection.ExternalHotelCode,
+            Environment = connection.Environment,
+            ChecklistStatus = "Draft",
+            Notes = command.Notes,
+            CreatedOnUtc = DateTime.UtcNow
+        };
+        GoLiveChecklists.Add(checklist);
+        return Task.FromResult<OtaGoLiveChecklistRecord?>(checklist);
+    }
+
+    public Task<IReadOnlyList<OtaGoLiveChecklistItemRecord>> ListGoLiveChecklistItemsAsync(Guid checklistId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<OtaGoLiveChecklistItemRecord>>(GoLiveChecklistItems.Where(item => item.ChecklistId == checklistId).OrderBy(item => item.SortOrder).ToList());
+
+    public Task<OtaGoLiveChecklistItemRecord> UpsertGoLiveChecklistItemAsync(UpsertOtaGoLiveChecklistItemCommand command, CancellationToken cancellationToken = default)
+    {
+        var item = GoLiveChecklistItems.FirstOrDefault(row => row.ChecklistId == command.ChecklistId && row.ItemCode == command.ItemCode);
+        if (item is null)
+        {
+            item = new OtaGoLiveChecklistItemRecord
+            {
+                ChecklistItemId = Guid.NewGuid(),
+                ChecklistId = command.ChecklistId,
+                ItemCode = command.ItemCode
+            };
+            GoLiveChecklistItems.Add(item);
+        }
+
+        item.Category = command.Category;
+        item.Requirement = command.Requirement;
+        item.IsRequired = command.IsRequired;
+        item.ItemStatus = command.ItemStatus;
+        item.Evidence = command.Evidence;
+        item.FailureReason = command.FailureReason;
+        item.SortOrder = command.SortOrder;
+        item.LastCheckedOnUtc = DateTime.UtcNow;
+        return Task.FromResult(item);
+    }
+
+    public Task<OtaGoLiveChecklistRecord?> UpdateGoLiveChecklistStatusAsync(UpdateOtaGoLiveChecklistStatusCommand command, CancellationToken cancellationToken = default)
+    {
+        var checklist = GoLiveChecklists.FirstOrDefault(item => item.ChecklistId == command.ChecklistId);
+        if (checklist is null)
+        {
+            return Task.FromResult<OtaGoLiveChecklistRecord?>(null);
+        }
+
+        checklist.ChecklistStatus = command.ChecklistStatus;
+        checklist.ReadinessScore = command.ReadinessScore ?? checklist.ReadinessScore;
+        checklist.LastValidatedOnUtc = command.ReadinessScore.HasValue ? DateTime.UtcNow : checklist.LastValidatedOnUtc;
+        checklist.ApprovedBy = command.ApprovedBy ?? checklist.ApprovedBy;
+        checklist.ApprovedOnUtc = command.ApprovedOnUtc ?? checklist.ApprovedOnUtc;
+        checklist.LiveOnUtc = command.LiveOnUtc ?? checklist.LiveOnUtc;
+        checklist.SuspendedOnUtc = command.SuspendedOnUtc ?? checklist.SuspendedOnUtc;
+        checklist.DisabledOnUtc = command.DisabledOnUtc ?? checklist.DisabledOnUtc;
+        checklist.Notes = command.Notes ?? checklist.Notes;
+        checklist.ModifiedOnUtc = DateTime.UtcNow;
+        return Task.FromResult<OtaGoLiveChecklistRecord?>(WithChecklistCounts(checklist));
+    }
+
+    public Task<OtaGoLiveHistoryRecord> AddGoLiveHistoryAsync(AddOtaGoLiveHistoryCommand command, CancellationToken cancellationToken = default)
+    {
+        var record = new OtaGoLiveHistoryRecord
+        {
+            OtaGoLiveHistoryId = Guid.NewGuid(),
+            ChecklistId = command.ChecklistId,
+            OtaConnectionId = command.OtaConnectionId,
+            Action = command.Action,
+            FromStatus = command.FromStatus,
+            ToStatus = command.ToStatus,
+            Note = command.Note,
+            ActorId = command.ActorId,
+            CreatedOnUtc = DateTime.UtcNow
+        };
+        GoLiveHistory.Add(record);
+        return Task.FromResult(record);
+    }
+
+    public Task<IReadOnlyList<OtaGoLiveHistoryRecord>> ListGoLiveHistoryAsync(Guid checklistId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<OtaGoLiveHistoryRecord>>(GoLiveHistory.Where(item => item.ChecklistId == checklistId).OrderByDescending(item => item.CreatedOnUtc).ToList());
+
+    public Task<IReadOnlyList<OtaTestScenarioRecord>> ListTestScenariosAsync(OtaTestScenarioQuery query, CancellationToken cancellationToken = default)
+    {
+        var rows = TestScenarios.AsEnumerable();
+        if (query.ActiveOnly) rows = rows.Where(item => item.Status == "Active");
+        if (!string.IsNullOrWhiteSpace(query.ChannelCode)) rows = rows.Where(item => item.ChannelCode is null || item.ChannelCode.Equals(query.ChannelCode, StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrWhiteSpace(query.Category)) rows = rows.Where(item => item.Category.Equals(query.Category, StringComparison.OrdinalIgnoreCase));
+        return Task.FromResult<IReadOnlyList<OtaTestScenarioRecord>>(rows.OrderBy(item => item.SortOrder).ToList());
+    }
+
+    public Task<OtaTestScenarioRecord?> GetTestScenarioAsync(Guid scenarioId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(TestScenarios.FirstOrDefault(item => item.OtaTestScenarioId == scenarioId));
+
+    public Task<OtaTestScenarioRunRecord> CreateTestScenarioRunAsync(CreateOtaTestScenarioRunCommand command, CancellationToken cancellationToken = default)
+    {
+        var scenario = TestScenarios.First(item => item.OtaTestScenarioId == command.OtaTestScenarioId);
+        var run = new OtaTestScenarioRunRecord
+        {
+            OtaTestScenarioRunId = Guid.NewGuid(),
+            OtaTestScenarioId = command.OtaTestScenarioId,
+            ScenarioCode = scenario.ScenarioCode,
+            ScenarioName = scenario.ScenarioName,
+            OtaConnectionId = command.OtaConnectionId,
+            HotelId = command.HotelId,
+            RunStatus = command.RunStatus,
+            StartedOnUtc = DateTime.UtcNow,
+            RequestPayload = command.RequestPayload,
+            ExecutedBy = command.ExecutedBy
+        };
+        TestScenarioRuns.Add(run);
+        return Task.FromResult(run);
+    }
+
+    public Task<OtaTestScenarioRunRecord?> UpdateTestScenarioRunAsync(UpdateOtaTestScenarioRunCommand command, CancellationToken cancellationToken = default)
+    {
+        var run = TestScenarioRuns.FirstOrDefault(item => item.OtaTestScenarioRunId == command.OtaTestScenarioRunId);
+        if (run is not null)
+        {
+            run.RunStatus = command.RunStatus;
+            run.CompletedOnUtc = DateTime.UtcNow;
+            run.DurationMs = 1;
+            run.ResponsePayload = command.ResponsePayload;
+            run.ErrorMessage = command.ErrorMessage;
+            run.ProviderCorrelationId = command.ProviderCorrelationId;
+        }
+        return Task.FromResult(run);
+    }
+
+    public Task<PagedResult<OtaTestScenarioRunRecord>> ListTestScenarioRunsAsync(OtaTestScenarioRunQuery query, CancellationToken cancellationToken = default)
+    {
+        var rows = TestScenarioRuns.AsEnumerable();
+        if (query.HotelId.HasValue) rows = rows.Where(item => item.HotelId == query.HotelId);
+        if (query.OtaConnectionId.HasValue) rows = rows.Where(item => item.OtaConnectionId == query.OtaConnectionId);
+        if (query.OtaTestScenarioId.HasValue) rows = rows.Where(item => item.OtaTestScenarioId == query.OtaTestScenarioId);
+        if (!string.IsNullOrWhiteSpace(query.RunStatus)) rows = rows.Where(item => item.RunStatus == query.RunStatus);
+        return Task.FromResult(Page(rows.OrderByDescending(item => item.StartedOnUtc).ToList(), query.PageNumber, query.PageSize));
+    }
+
+    public Task<PagedResult<OtaConnectionHealthSnapshotRecord>> ListConnectionHealthSnapshotsAsync(OtaConnectionHealthQuery query, CancellationToken cancellationToken = default)
+    {
+        var rows = ConnectionHealthSnapshots.AsEnumerable();
+        if (query.HotelId.HasValue) rows = rows.Where(item => item.HotelId == query.HotelId);
+        if (query.OtaConnectionId.HasValue) rows = rows.Where(item => item.OtaConnectionId == query.OtaConnectionId);
+        if (!string.IsNullOrWhiteSpace(query.HealthStatus)) rows = rows.Where(item => item.HealthStatus == query.HealthStatus);
+        return Task.FromResult(Page(rows.OrderByDescending(item => item.CapturedOnUtc).ToList(), query.PageNumber, query.PageSize));
+    }
+
+    public Task<OtaConnectionHealthSnapshotRecord?> GetLatestConnectionHealthSnapshotAsync(Guid connectionId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectionHealthSnapshots.Where(item => item.OtaConnectionId == connectionId).OrderByDescending(item => item.CapturedOnUtc).FirstOrDefault());
+
+    public Task<OtaConnectionHealthSnapshotRecord> CreateConnectionHealthSnapshotAsync(CreateOtaConnectionHealthSnapshotCommand command, CancellationToken cancellationToken = default)
+    {
+        var connection = ConnectionRows().First(row => row.OtaConnectionId == command.OtaConnectionId);
+        var record = new OtaConnectionHealthSnapshotRecord
+        {
+            OtaConnectionHealthSnapshotId = Guid.NewGuid(),
+            OtaConnectionId = command.OtaConnectionId,
+            HotelId = command.HotelId,
+            OtaChannelId = command.OtaChannelId,
+            ChannelCode = connection.ChannelCode,
+            ChannelName = connection.ChannelName,
+            ConnectionName = connection.ConnectionName,
+            HealthStatus = command.HealthStatus,
+            CredentialStatus = command.CredentialStatus,
+            MappingStatus = command.MappingStatus,
+            AriStatus = command.AriStatus,
+            BookingImportStatus = command.BookingImportStatus,
+            AlertCount = command.AlertCount,
+            FailedSyncCount = command.FailedSyncCount,
+            PendingSyncCount = command.PendingSyncCount,
+            NeedsReviewCount = command.NeedsReviewCount,
+            LastSuccessfulSyncOnUtc = command.LastSuccessfulSyncOnUtc,
+            LastSuccessfulImportOnUtc = command.LastSuccessfulImportOnUtc,
+            LastFailureOnUtc = command.LastFailureOnUtc,
+            LatestErrorCode = command.LatestErrorCode,
+            LatestErrorMessage = command.LatestErrorMessage,
+            CapturedOnUtc = DateTime.UtcNow
+        };
+        ConnectionHealthSnapshots.Add(record);
+        return Task.FromResult(record);
+    }
+
+    public Task<OtaMonitoringDashboardRecord> GetMonitoringDashboardAsync(Guid? hotelId, CancellationToken cancellationToken = default)
+    {
+        var rows = ConnectionHealthSnapshots.Where(item => !hotelId.HasValue || item.HotelId == hotelId).ToList();
+        return Task.FromResult(new OtaMonitoringDashboardRecord
+        {
+            TotalConnections = rows.Select(item => item.OtaConnectionId).Distinct().Count(),
+            HealthyConnections = rows.Count(item => item.HealthStatus == "Healthy"),
+            DegradedConnections = rows.Count(item => item.HealthStatus is "Degraded" or "Warning"),
+            DownConnections = rows.Count(item => item.HealthStatus is "Down" or "Error" or "Suspended" or "Disabled" or "NotConfigured"),
+            OpenAlerts = OperationalAlerts.Count(item => (!hotelId.HasValue || item.HotelId == hotelId) && item.AlertStatus is "Open" or "Acknowledged" or "Escalated"),
+            CriticalAlerts = OperationalAlerts.Count(item => (!hotelId.HasValue || item.HotelId == hotelId) && item.AlertStatus is "Open" or "Acknowledged" or "Escalated" && item.Severity == "Critical"),
+            FailedSyncCount = rows.Sum(item => item.FailedSyncCount),
+            PendingSyncCount = rows.Sum(item => item.PendingSyncCount),
+            LastCapturedOnUtc = rows.OrderByDescending(item => item.CapturedOnUtc).FirstOrDefault()?.CapturedOnUtc
+        });
+    }
+
+    public Task<PagedResult<OtaOperationalAlertRecord>> ListOperationalAlertsAsync(OtaOperationalAlertQuery query, CancellationToken cancellationToken = default)
+    {
+        var rows = OperationalAlerts.AsEnumerable();
+        if (query.HotelId.HasValue) rows = rows.Where(item => item.HotelId == query.HotelId);
+        if (query.OtaConnectionId.HasValue) rows = rows.Where(item => item.OtaConnectionId == query.OtaConnectionId);
+        if (!string.IsNullOrWhiteSpace(query.AlertStatus)) rows = rows.Where(item => item.AlertStatus == query.AlertStatus);
+        if (!string.IsNullOrWhiteSpace(query.Severity)) rows = rows.Where(item => item.Severity == query.Severity);
+        if (!string.IsNullOrWhiteSpace(query.AlertType)) rows = rows.Where(item => item.AlertType == query.AlertType);
+        return Task.FromResult(Page(rows.OrderByDescending(item => item.CreatedOnUtc).ToList(), query.PageNumber, query.PageSize));
+    }
+
+    public Task<bool> HasActiveOperationalAlertRecipientAsync(Guid hotelId, Guid connectionId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(HasActiveAlertRecipients && hotelId == Connection.HotelId && connectionId == Connection.OtaConnectionId);
+
+    public Task<OtaOperationalAlertRecord> UpsertOperationalAlertAsync(UpsertOtaOperationalAlertCommand command, CancellationToken cancellationToken = default)
+    {
+        var record = command.OtaOperationalAlertId.HasValue
+            ? OperationalAlerts.FirstOrDefault(item => item.OtaOperationalAlertId == command.OtaOperationalAlertId.Value)
+            : null;
+        if (record is null)
+        {
+            record = new OtaOperationalAlertRecord { OtaOperationalAlertId = command.OtaOperationalAlertId ?? Guid.NewGuid(), CreatedOnUtc = DateTime.UtcNow };
+            OperationalAlerts.Add(record);
+        }
+        record.OtaConnectionId = command.OtaConnectionId;
+        record.HotelId = command.HotelId;
+        record.OtaChannelId = command.OtaChannelId;
+        record.AlertType = command.AlertType;
+        record.Severity = command.Severity;
+        record.AlertStatus = command.AlertStatus;
+        record.Title = command.Title;
+        record.Message = command.Message;
+        record.RelatedEntityType = command.RelatedEntityType;
+        record.RelatedEntityId = command.RelatedEntityId;
+        record.ChannelCode = command.OtaChannelId switch { 1 => "BOOKING_COM", 2 => "AGODA", 3 => "EXPEDIA", 4 => "GO_MMT", _ => null };
+        return Task.FromResult(record);
+    }
+
+    public Task<OtaOperationalAlertRecord?> UpdateOperationalAlertStatusAsync(UpdateOtaOperationalAlertStatusCommand command, CancellationToken cancellationToken = default)
+    {
+        var record = OperationalAlerts.FirstOrDefault(item => item.OtaOperationalAlertId == command.OtaOperationalAlertId);
+        if (record is not null)
+        {
+            record.AlertStatus = command.AlertStatus;
+            if (command.AlertStatus is "Acknowledged" or "Escalated")
+            {
+                record.AcknowledgedBy = command.ActorId;
+                record.AcknowledgedOnUtc = DateTime.UtcNow;
+            }
+            if (command.AlertStatus is "Resolved" or "Dismissed")
+            {
+                record.ResolvedBy = command.ActorId;
+                record.ResolvedOnUtc = DateTime.UtcNow;
+            }
+            record.ResolutionNote = command.ResolutionNote ?? record.ResolutionNote;
+        }
+        return Task.FromResult(record);
+    }
+
+    public Task<OtaSupportActionRecord> RecordSupportActionAsync(RecordOtaSupportActionCommand command, CancellationToken cancellationToken = default)
+    {
+        var record = new OtaSupportActionRecord
+        {
+            OtaSupportActionId = Guid.NewGuid(),
+            OtaConnectionId = command.OtaConnectionId,
+            HotelId = command.HotelId,
+            ActionType = command.ActionType,
+            ActionStatus = command.ActionStatus,
+            RequestJson = command.RequestJson,
+            CreatedBy = command.ActorId,
+            CreatedOnUtc = DateTime.UtcNow
+        };
+        SupportActions.Add(record);
+        return Task.FromResult(record);
+    }
+
+    public Task<OtaSupportActionRecord?> UpdateSupportActionAsync(UpdateOtaSupportActionCommand command, CancellationToken cancellationToken = default)
+    {
+        var record = SupportActions.FirstOrDefault(item => item.OtaSupportActionId == command.OtaSupportActionId);
+        if (record is not null)
+        {
+            record.ActionStatus = command.ActionStatus;
+            record.ResultJson = command.ResultJson;
+            record.ErrorMessage = command.ErrorMessage;
+            record.CompletedOnUtc = DateTime.UtcNow;
+        }
+        return Task.FromResult(record);
+    }
+
+    private OtaGoLiveChecklistRecord WithChecklistCounts(OtaGoLiveChecklistRecord checklist)
+    {
+        var items = GoLiveChecklistItems.Where(item => item.ChecklistId == checklist.ChecklistId).ToList();
+        checklist.TotalItems = items.Count;
+        checklist.PassedItems = items.Count(item => item.ItemStatus == "Passed");
+        checklist.FailedItems = items.Count(item => item.ItemStatus == "Failed");
+        checklist.BlockedItems = items.Count(item => item.ItemStatus == "Blocked");
+        checklist.RequiredItems = items.Count(item => item.IsRequired);
+        checklist.RequiredPassedItems = items.Count(item => item.IsRequired && item.ItemStatus == "Passed");
+        return checklist;
     }
 
     private IReadOnlyList<OtaHotelConnectionRecord> ConnectionRows() =>

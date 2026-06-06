@@ -1589,7 +1589,7 @@ public sealed class OtaRepository : IOtaRepository
                 LockedBy = NULL,
                 LockExpiresOnUtc = NULL
             WHERE OtaSyncQueueId = @QueueId
-              AND QueueStatus = 'Pending';
+              AND QueueStatus IN ('Pending','Processing');
             """,
             new { QueueId = queueId, ActorId = actorId },
             cancellationToken: cancellationToken));
@@ -3011,7 +3011,540 @@ public sealed class OtaRepository : IOtaRepository
         return id;
     }
 
+    public async Task<PagedResult<OtaGoLiveChecklistRecord>> ListGoLiveChecklistsAsync(OtaGoLiveChecklistQuery query, CancellationToken cancellationToken = default)
+    {
+        using var connection = CreateConnection();
+        var parameters = new DynamicParameters();
+        var where = BuildGoLiveChecklistWhere(query, parameters);
+        var page = NormalizePage(query.PageNumber);
+        var pageSize = NormalizePageSize(query.PageSize);
+        parameters.Add("Offset", (page - 1) * pageSize);
+        parameters.Add("PageSize", pageSize);
+
+        var rows = (await connection.QueryAsync<OtaGoLiveChecklistRecord>(new CommandDefinition(
+            GoLiveChecklistSelect() + $" {where} ORDER BY g.ModifiedOnUtc DESC, g.CreatedOnUtc DESC OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;",
+            parameters,
+            cancellationToken: cancellationToken))).ToList();
+
+        return new PagedResult<OtaGoLiveChecklistRecord> { Items = rows, TotalCount = rows.FirstOrDefault()?.TotalCount ?? 0, PageNumber = page, PageSize = pageSize };
+    }
+
+    public async Task<OtaGoLiveChecklistRecord?> GetGoLiveChecklistAsync(Guid checklistId, CancellationToken cancellationToken = default)
+    {
+        using var connection = CreateConnection();
+        return await connection.QuerySingleOrDefaultAsync<OtaGoLiveChecklistRecord>(new CommandDefinition(
+            GoLiveChecklistSelect() + " WHERE g.ChecklistId = @ChecklistId;",
+            new { ChecklistId = checklistId },
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<OtaGoLiveChecklistRecord?> GetGoLiveChecklistByConnectionAsync(Guid connectionId, CancellationToken cancellationToken = default)
+    {
+        using var connection = CreateConnection();
+        return await connection.QuerySingleOrDefaultAsync<OtaGoLiveChecklistRecord>(new CommandDefinition(
+            GoLiveChecklistSelect() + " WHERE g.OtaConnectionId = @ConnectionId;",
+            new { ConnectionId = connectionId },
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<OtaGoLiveChecklistRecord?> CreateGoLiveChecklistAsync(CreateOtaGoLiveChecklistCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = CreateConnection();
+        var existing = await connection.QuerySingleOrDefaultAsync<Guid?>(new CommandDefinition(
+            "SELECT ChecklistId FROM dbo.OtaGoLiveChecklists WHERE OtaConnectionId = @OtaConnectionId;",
+            new { command.OtaConnectionId },
+            cancellationToken: cancellationToken));
+
+        if (existing.HasValue)
+        {
+            return await GetGoLiveChecklistAsync(existing.Value, cancellationToken);
+        }
+
+        var id = Guid.NewGuid();
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            INSERT INTO dbo.OtaGoLiveChecklists
+                (ChecklistId, OtaConnectionId, HotelId, OtaChannelId, Notes, CreatedBy)
+            SELECT @ChecklistId, c.OtaConnectionId, c.HotelId, c.OtaChannelId, @Notes, @ActorId
+            FROM dbo.OtaHotelConnections c
+            WHERE c.OtaConnectionId = @OtaConnectionId;
+            """,
+            new { ChecklistId = id, command.OtaConnectionId, command.Notes, command.ActorId },
+            cancellationToken: cancellationToken));
+
+        return await GetGoLiveChecklistAsync(id, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<OtaGoLiveChecklistItemRecord>> ListGoLiveChecklistItemsAsync(Guid checklistId, CancellationToken cancellationToken = default)
+    {
+        using var connection = CreateConnection();
+        var rows = await connection.QueryAsync<OtaGoLiveChecklistItemRecord>(new CommandDefinition(
+            """
+            SELECT ChecklistItemId, ChecklistId, ItemCode, Category, Requirement, IsRequired,
+                   ItemStatus, Evidence, LastCheckedOnUtc, FailureReason, SortOrder
+            FROM dbo.OtaGoLiveChecklistItems
+            WHERE ChecklistId = @ChecklistId
+            ORDER BY SortOrder, Category, ItemCode;
+            """,
+            new { ChecklistId = checklistId },
+            cancellationToken: cancellationToken));
+        return rows.ToList();
+    }
+
+    public async Task<OtaGoLiveChecklistItemRecord> UpsertGoLiveChecklistItemAsync(UpsertOtaGoLiveChecklistItemCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = CreateConnection();
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            MERGE dbo.OtaGoLiveChecklistItems AS target
+            USING (SELECT @ChecklistId AS ChecklistId, @ItemCode AS ItemCode) AS source
+               ON target.ChecklistId = source.ChecklistId AND target.ItemCode = source.ItemCode
+            WHEN MATCHED THEN
+                UPDATE SET Category = @Category,
+                           Requirement = @Requirement,
+                           IsRequired = @IsRequired,
+                           ItemStatus = @ItemStatus,
+                           Evidence = @Evidence,
+                           LastCheckedOnUtc = SYSUTCDATETIME(),
+                           FailureReason = @FailureReason,
+                           SortOrder = @SortOrder,
+                           ModifiedOnUtc = SYSUTCDATETIME()
+            WHEN NOT MATCHED THEN
+                INSERT (ChecklistId, ItemCode, Category, Requirement, IsRequired, ItemStatus,
+                        Evidence, LastCheckedOnUtc, FailureReason, SortOrder)
+                VALUES (@ChecklistId, @ItemCode, @Category, @Requirement, @IsRequired, @ItemStatus,
+                        @Evidence, SYSUTCDATETIME(), @FailureReason, @SortOrder);
+            """,
+            command,
+            cancellationToken: cancellationToken));
+
+        return await connection.QuerySingleAsync<OtaGoLiveChecklistItemRecord>(new CommandDefinition(
+            """
+            SELECT ChecklistItemId, ChecklistId, ItemCode, Category, Requirement, IsRequired,
+                   ItemStatus, Evidence, LastCheckedOnUtc, FailureReason, SortOrder
+            FROM dbo.OtaGoLiveChecklistItems
+            WHERE ChecklistId = @ChecklistId AND ItemCode = @ItemCode;
+            """,
+            new { command.ChecklistId, command.ItemCode },
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<OtaGoLiveChecklistRecord?> UpdateGoLiveChecklistStatusAsync(UpdateOtaGoLiveChecklistStatusCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = CreateConnection();
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            UPDATE dbo.OtaGoLiveChecklists
+            SET ChecklistStatus = @ChecklistStatus,
+                ReadinessScore = COALESCE(@ReadinessScore, ReadinessScore),
+                LastValidatedOnUtc = CASE WHEN @ReadinessScore IS NULL THEN LastValidatedOnUtc ELSE SYSUTCDATETIME() END,
+                ApprovedBy = COALESCE(@ApprovedBy, ApprovedBy),
+                ApprovedOnUtc = COALESCE(@ApprovedOnUtc, ApprovedOnUtc),
+                LiveOnUtc = COALESCE(@LiveOnUtc, LiveOnUtc),
+                SuspendedOnUtc = COALESCE(@SuspendedOnUtc, SuspendedOnUtc),
+                DisabledOnUtc = COALESCE(@DisabledOnUtc, DisabledOnUtc),
+                Notes = COALESCE(@Notes, Notes),
+                ModifiedBy = @ActorId,
+                ModifiedOnUtc = SYSUTCDATETIME()
+            WHERE ChecklistId = @ChecklistId;
+            """,
+            command,
+            cancellationToken: cancellationToken));
+
+        return await GetGoLiveChecklistAsync(command.ChecklistId, cancellationToken);
+    }
+
+    public async Task<OtaGoLiveHistoryRecord> AddGoLiveHistoryAsync(AddOtaGoLiveHistoryCommand command, CancellationToken cancellationToken = default)
+    {
+        var id = Guid.NewGuid();
+        using var connection = CreateConnection();
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            INSERT INTO dbo.OtaGoLiveHistory
+                (OtaGoLiveHistoryId, ChecklistId, OtaConnectionId, Action, FromStatus, ToStatus, Note, ActorId)
+            VALUES
+                (@OtaGoLiveHistoryId, @ChecklistId, @OtaConnectionId, @Action, @FromStatus, @ToStatus, @Note, @ActorId);
+            """,
+            new { OtaGoLiveHistoryId = id, command.ChecklistId, command.OtaConnectionId, command.Action, command.FromStatus, command.ToStatus, command.Note, command.ActorId },
+            cancellationToken: cancellationToken));
+
+        return await connection.QuerySingleAsync<OtaGoLiveHistoryRecord>(new CommandDefinition(
+            """
+            SELECT OtaGoLiveHistoryId, ChecklistId, OtaConnectionId, Action, FromStatus,
+                   ToStatus, Note, ActorId, CreatedOnUtc
+            FROM dbo.OtaGoLiveHistory
+            WHERE OtaGoLiveHistoryId = @Id;
+            """,
+            new { Id = id },
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<IReadOnlyList<OtaGoLiveHistoryRecord>> ListGoLiveHistoryAsync(Guid checklistId, CancellationToken cancellationToken = default)
+    {
+        using var connection = CreateConnection();
+        var rows = await connection.QueryAsync<OtaGoLiveHistoryRecord>(new CommandDefinition(
+            """
+            SELECT OtaGoLiveHistoryId, ChecklistId, OtaConnectionId, Action, FromStatus,
+                   ToStatus, Note, ActorId, CreatedOnUtc
+            FROM dbo.OtaGoLiveHistory
+            WHERE ChecklistId = @ChecklistId
+            ORDER BY CreatedOnUtc DESC;
+            """,
+            new { ChecklistId = checklistId },
+            cancellationToken: cancellationToken));
+        return rows.ToList();
+    }
+
+    public async Task<IReadOnlyList<OtaTestScenarioRecord>> ListTestScenariosAsync(OtaTestScenarioQuery query, CancellationToken cancellationToken = default)
+    {
+        using var connection = CreateConnection();
+        var parameters = new DynamicParameters();
+        var where = new StringBuilder("WHERE 1 = 1");
+        if (query.ActiveOnly) where.Append(" AND Status = 'Active'");
+        if (!string.IsNullOrWhiteSpace(query.ChannelCode)) { where.Append(" AND (ChannelCode IS NULL OR ChannelCode = @ChannelCode)"); parameters.Add("ChannelCode", query.ChannelCode.Trim().ToUpperInvariant()); }
+        if (!string.IsNullOrWhiteSpace(query.Category)) { where.Append(" AND Category = @Category"); parameters.Add("Category", query.Category.Trim()); }
+
+        var rows = await connection.QueryAsync<OtaTestScenarioRecord>(new CommandDefinition(
+            $"""
+            SELECT OtaTestScenarioId, ScenarioCode, ScenarioName, ChannelCode, Category,
+                   IsRequired, ExpectedResult, SortOrder, Status
+            FROM dbo.OtaTestScenarios
+            {where}
+            ORDER BY SortOrder, ScenarioName;
+            """,
+            parameters,
+            cancellationToken: cancellationToken));
+        return rows.ToList();
+    }
+
+    public async Task<OtaTestScenarioRecord?> GetTestScenarioAsync(Guid scenarioId, CancellationToken cancellationToken = default)
+    {
+        using var connection = CreateConnection();
+        return await connection.QuerySingleOrDefaultAsync<OtaTestScenarioRecord>(new CommandDefinition(
+            """
+            SELECT OtaTestScenarioId, ScenarioCode, ScenarioName, ChannelCode, Category,
+                   IsRequired, ExpectedResult, SortOrder, Status
+            FROM dbo.OtaTestScenarios
+            WHERE OtaTestScenarioId = @ScenarioId;
+            """,
+            new { ScenarioId = scenarioId },
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<OtaTestScenarioRunRecord> CreateTestScenarioRunAsync(CreateOtaTestScenarioRunCommand command, CancellationToken cancellationToken = default)
+    {
+        var id = Guid.NewGuid();
+        using var connection = CreateConnection();
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            INSERT INTO dbo.OtaTestScenarioRuns
+                (OtaTestScenarioRunId, OtaTestScenarioId, OtaConnectionId, HotelId, RunStatus, RequestPayload, ExecutedBy)
+            VALUES
+                (@OtaTestScenarioRunId, @OtaTestScenarioId, @OtaConnectionId, @HotelId, @RunStatus, @RequestPayload, @ExecutedBy);
+            """,
+            new { OtaTestScenarioRunId = id, command.OtaTestScenarioId, command.OtaConnectionId, command.HotelId, command.RunStatus, command.RequestPayload, command.ExecutedBy },
+            cancellationToken: cancellationToken));
+
+        return await GetTestScenarioRunAsync(connection, id, cancellationToken) ?? new OtaTestScenarioRunRecord { OtaTestScenarioRunId = id };
+    }
+
+    public async Task<OtaTestScenarioRunRecord?> UpdateTestScenarioRunAsync(UpdateOtaTestScenarioRunCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = CreateConnection();
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            UPDATE dbo.OtaTestScenarioRuns
+            SET RunStatus = @RunStatus,
+                CompletedOnUtc = SYSUTCDATETIME(),
+                DurationMs = DATEDIFF(MILLISECOND, StartedOnUtc, SYSUTCDATETIME()),
+                ResponsePayload = @ResponsePayload,
+                ErrorMessage = @ErrorMessage,
+                ProviderCorrelationId = @ProviderCorrelationId
+            WHERE OtaTestScenarioRunId = @OtaTestScenarioRunId;
+            """,
+            command,
+            cancellationToken: cancellationToken));
+
+        return await GetTestScenarioRunAsync(connection, command.OtaTestScenarioRunId, cancellationToken);
+    }
+
+    public async Task<PagedResult<OtaTestScenarioRunRecord>> ListTestScenarioRunsAsync(OtaTestScenarioRunQuery query, CancellationToken cancellationToken = default)
+    {
+        using var connection = CreateConnection();
+        var parameters = new DynamicParameters();
+        var where = BuildTestScenarioRunWhere(query, parameters);
+        var page = NormalizePage(query.PageNumber);
+        var pageSize = NormalizePageSize(query.PageSize);
+        parameters.Add("Offset", (page - 1) * pageSize);
+        parameters.Add("PageSize", pageSize);
+
+        var rows = (await connection.QueryAsync<OtaTestScenarioRunRecord>(new CommandDefinition(
+            TestScenarioRunSelect() + $" {where} ORDER BY r.StartedOnUtc DESC OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;",
+            parameters,
+            cancellationToken: cancellationToken))).ToList();
+
+        return new PagedResult<OtaTestScenarioRunRecord> { Items = rows, TotalCount = rows.FirstOrDefault()?.TotalCount ?? 0, PageNumber = page, PageSize = pageSize };
+    }
+
+    public async Task<PagedResult<OtaConnectionHealthSnapshotRecord>> ListConnectionHealthSnapshotsAsync(OtaConnectionHealthQuery query, CancellationToken cancellationToken = default)
+    {
+        using var connection = CreateConnection();
+        var parameters = new DynamicParameters();
+        var where = BuildConnectionHealthWhere(query, parameters);
+        var page = NormalizePage(query.PageNumber);
+        var pageSize = NormalizePageSize(query.PageSize);
+        parameters.Add("Offset", (page - 1) * pageSize);
+        parameters.Add("PageSize", pageSize);
+
+        var rows = (await connection.QueryAsync<OtaConnectionHealthSnapshotRecord>(new CommandDefinition(
+            ConnectionHealthSelect() + $" {where} ORDER BY h.CapturedOnUtc DESC OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;",
+            parameters,
+            cancellationToken: cancellationToken))).ToList();
+
+        return new PagedResult<OtaConnectionHealthSnapshotRecord> { Items = rows, TotalCount = rows.FirstOrDefault()?.TotalCount ?? 0, PageNumber = page, PageSize = pageSize };
+    }
+
+    public async Task<OtaConnectionHealthSnapshotRecord?> GetLatestConnectionHealthSnapshotAsync(Guid connectionId, CancellationToken cancellationToken = default)
+    {
+        using var connection = CreateConnection();
+        return await connection.QuerySingleOrDefaultAsync<OtaConnectionHealthSnapshotRecord>(new CommandDefinition(
+            ConnectionHealthSelect() + " WHERE h.OtaConnectionHealthSnapshotId = (SELECT TOP (1) hs.OtaConnectionHealthSnapshotId FROM dbo.OtaConnectionHealthSnapshots hs WHERE hs.OtaConnectionId = @ConnectionId ORDER BY hs.CapturedOnUtc DESC);",
+            new { ConnectionId = connectionId },
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<OtaConnectionHealthSnapshotRecord> CreateConnectionHealthSnapshotAsync(CreateOtaConnectionHealthSnapshotCommand command, CancellationToken cancellationToken = default)
+    {
+        var id = Guid.NewGuid();
+        using var connection = CreateConnection();
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            INSERT INTO dbo.OtaConnectionHealthSnapshots
+                (OtaConnectionHealthSnapshotId, OtaConnectionId, HotelId, OtaChannelId,
+                 HealthStatus, CredentialStatus, MappingStatus, AriStatus, BookingImportStatus,
+                 AlertCount, FailedSyncCount, PendingSyncCount, NeedsReviewCount,
+                 LastSuccessfulSyncOnUtc, LastSuccessfulImportOnUtc, LastFailureOnUtc,
+                 LatestErrorCode, LatestErrorMessage)
+            VALUES
+                (@OtaConnectionHealthSnapshotId, @OtaConnectionId, @HotelId, @OtaChannelId,
+                 @HealthStatus, @CredentialStatus, @MappingStatus, @AriStatus, @BookingImportStatus,
+                 @AlertCount, @FailedSyncCount, @PendingSyncCount, @NeedsReviewCount,
+                 @LastSuccessfulSyncOnUtc, @LastSuccessfulImportOnUtc, @LastFailureOnUtc,
+                 @LatestErrorCode, @LatestErrorMessage);
+            """,
+            new
+            {
+                OtaConnectionHealthSnapshotId = id,
+                command.OtaConnectionId,
+                command.HotelId,
+                command.OtaChannelId,
+                command.HealthStatus,
+                command.CredentialStatus,
+                command.MappingStatus,
+                command.AriStatus,
+                command.BookingImportStatus,
+                command.AlertCount,
+                command.FailedSyncCount,
+                command.PendingSyncCount,
+                command.NeedsReviewCount,
+                command.LastSuccessfulSyncOnUtc,
+                command.LastSuccessfulImportOnUtc,
+                command.LastFailureOnUtc,
+                command.LatestErrorCode,
+                command.LatestErrorMessage
+            },
+            cancellationToken: cancellationToken));
+
+        return await connection.QuerySingleAsync<OtaConnectionHealthSnapshotRecord>(new CommandDefinition(
+            ConnectionHealthSelect() + " WHERE h.OtaConnectionHealthSnapshotId = @Id;",
+            new { Id = id },
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<OtaMonitoringDashboardRecord> GetMonitoringDashboardAsync(Guid? hotelId, CancellationToken cancellationToken = default)
+    {
+        using var connection = CreateConnection();
+        return await connection.QuerySingleAsync<OtaMonitoringDashboardRecord>(new CommandDefinition(
+            """
+            WITH latest AS
+            (
+                SELECT h.*, ROW_NUMBER() OVER (PARTITION BY h.OtaConnectionId ORDER BY h.CapturedOnUtc DESC) AS rn
+                FROM dbo.OtaConnectionHealthSnapshots h
+                WHERE (@HotelId IS NULL OR h.HotelId = @HotelId)
+            )
+            SELECT COUNT(1) AS TotalConnections,
+                   COALESCE(SUM(CASE WHEN HealthStatus = 'Healthy' THEN 1 ELSE 0 END), 0) AS HealthyConnections,
+                   COALESCE(SUM(CASE WHEN HealthStatus IN ('Degraded','Warning') THEN 1 ELSE 0 END), 0) AS DegradedConnections,
+                   COALESCE(SUM(CASE WHEN HealthStatus IN ('Down','Error','Suspended','Disabled','NotConfigured') THEN 1 ELSE 0 END), 0) AS DownConnections,
+                   (SELECT COUNT(1) FROM dbo.OtaOperationalAlerts a WHERE (@HotelId IS NULL OR a.HotelId = @HotelId) AND a.AlertStatus IN ('Open','Acknowledged','Escalated')) AS OpenAlerts,
+                   (SELECT COUNT(1) FROM dbo.OtaOperationalAlerts a WHERE (@HotelId IS NULL OR a.HotelId = @HotelId) AND a.AlertStatus IN ('Open','Acknowledged','Escalated') AND a.Severity = 'Critical') AS CriticalAlerts,
+                   COALESCE(SUM(FailedSyncCount), 0) AS FailedSyncCount,
+                   COALESCE(SUM(PendingSyncCount), 0) AS PendingSyncCount,
+                   MAX(CapturedOnUtc) AS LastCapturedOnUtc
+            FROM latest
+            WHERE rn = 1;
+            """,
+            new { HotelId = hotelId },
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<PagedResult<OtaOperationalAlertRecord>> ListOperationalAlertsAsync(OtaOperationalAlertQuery query, CancellationToken cancellationToken = default)
+    {
+        using var connection = CreateConnection();
+        var parameters = new DynamicParameters();
+        var where = BuildOperationalAlertWhere(query, parameters);
+        var page = NormalizePage(query.PageNumber);
+        var pageSize = NormalizePageSize(query.PageSize);
+        parameters.Add("Offset", (page - 1) * pageSize);
+        parameters.Add("PageSize", pageSize);
+
+        var rows = (await connection.QueryAsync<OtaOperationalAlertRecord>(new CommandDefinition(
+            OperationalAlertSelect() + $" {where} ORDER BY a.CreatedOnUtc DESC OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;",
+            parameters,
+            cancellationToken: cancellationToken))).ToList();
+
+        return new PagedResult<OtaOperationalAlertRecord> { Items = rows, TotalCount = rows.FirstOrDefault()?.TotalCount ?? 0, PageNumber = page, PageSize = pageSize };
+    }
+
+    public async Task<bool> HasActiveOperationalAlertRecipientAsync(Guid hotelId, Guid connectionId, CancellationToken cancellationToken = default)
+    {
+        using var connection = CreateConnection();
+        return await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            """
+            SELECT COUNT(1)
+            FROM dbo.OtaOperationalAlertRecipients r
+            WHERE r.HotelId = @HotelId
+              AND (r.OtaConnectionId IS NULL OR r.OtaConnectionId = @ConnectionId)
+              AND r.IsActive = 1;
+            """,
+            new { HotelId = hotelId, ConnectionId = connectionId },
+            cancellationToken: cancellationToken)) > 0;
+    }
+
+    public async Task<OtaOperationalAlertRecord> UpsertOperationalAlertAsync(UpsertOtaOperationalAlertCommand command, CancellationToken cancellationToken = default)
+    {
+        var id = command.OtaOperationalAlertId.GetValueOrDefault(Guid.NewGuid());
+        using var connection = CreateConnection();
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            MERGE dbo.OtaOperationalAlerts AS target
+            USING (SELECT @OtaOperationalAlertId AS OtaOperationalAlertId) AS source
+               ON target.OtaOperationalAlertId = source.OtaOperationalAlertId
+            WHEN MATCHED THEN
+                UPDATE SET OtaConnectionId = @OtaConnectionId,
+                           HotelId = @HotelId,
+                           OtaChannelId = @OtaChannelId,
+                           AlertType = @AlertType,
+                           Severity = @Severity,
+                           AlertStatus = @AlertStatus,
+                           Title = @Title,
+                           Message = @Message,
+                           RelatedEntityType = @RelatedEntityType,
+                           RelatedEntityId = @RelatedEntityId
+            WHEN NOT MATCHED THEN
+                INSERT (OtaOperationalAlertId, OtaConnectionId, HotelId, OtaChannelId, AlertType,
+                        Severity, AlertStatus, Title, Message, RelatedEntityType, RelatedEntityId)
+                VALUES (@OtaOperationalAlertId, @OtaConnectionId, @HotelId, @OtaChannelId, @AlertType,
+                        @Severity, @AlertStatus, @Title, @Message, @RelatedEntityType, @RelatedEntityId);
+            """,
+            new
+            {
+                OtaOperationalAlertId = id,
+                command.OtaConnectionId,
+                command.HotelId,
+                command.OtaChannelId,
+                command.AlertType,
+                command.Severity,
+                command.AlertStatus,
+                command.Title,
+                command.Message,
+                command.RelatedEntityType,
+                command.RelatedEntityId
+            },
+            cancellationToken: cancellationToken));
+
+        return await connection.QuerySingleAsync<OtaOperationalAlertRecord>(new CommandDefinition(
+            OperationalAlertSelect() + " WHERE a.OtaOperationalAlertId = @Id;",
+            new { Id = id },
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<OtaOperationalAlertRecord?> UpdateOperationalAlertStatusAsync(UpdateOtaOperationalAlertStatusCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = CreateConnection();
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            UPDATE dbo.OtaOperationalAlerts
+            SET AlertStatus = @AlertStatus,
+                AcknowledgedBy = CASE WHEN @AlertStatus IN ('Acknowledged','Escalated') THEN @ActorId ELSE AcknowledgedBy END,
+                AcknowledgedOnUtc = CASE WHEN @AlertStatus IN ('Acknowledged','Escalated') THEN SYSUTCDATETIME() ELSE AcknowledgedOnUtc END,
+                ResolvedBy = CASE WHEN @AlertStatus IN ('Resolved','Dismissed') THEN @ActorId ELSE ResolvedBy END,
+                ResolvedOnUtc = CASE WHEN @AlertStatus IN ('Resolved','Dismissed') THEN SYSUTCDATETIME() ELSE ResolvedOnUtc END,
+                ResolutionNote = COALESCE(@ResolutionNote, ResolutionNote)
+            WHERE OtaOperationalAlertId = @OtaOperationalAlertId;
+            """,
+            command,
+            cancellationToken: cancellationToken));
+
+        return await connection.QuerySingleOrDefaultAsync<OtaOperationalAlertRecord>(new CommandDefinition(
+            OperationalAlertSelect() + " WHERE a.OtaOperationalAlertId = @Id;",
+            new { Id = command.OtaOperationalAlertId },
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<OtaSupportActionRecord> RecordSupportActionAsync(RecordOtaSupportActionCommand command, CancellationToken cancellationToken = default)
+    {
+        var id = Guid.NewGuid();
+        using var connection = CreateConnection();
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            INSERT INTO dbo.OtaSupportActionAudit
+                (OtaSupportActionId, OtaConnectionId, HotelId, ActionType, ActionStatus, RequestJson, CreatedBy)
+            VALUES
+                (@OtaSupportActionId, @OtaConnectionId, @HotelId, @ActionType, @ActionStatus, @RequestJson, @ActorId);
+            """,
+            new { OtaSupportActionId = id, command.OtaConnectionId, command.HotelId, command.ActionType, command.ActionStatus, command.RequestJson, command.ActorId },
+            cancellationToken: cancellationToken));
+
+        return await GetSupportActionAsync(connection, id, cancellationToken) ?? new OtaSupportActionRecord { OtaSupportActionId = id };
+    }
+
+    public async Task<OtaSupportActionRecord?> UpdateSupportActionAsync(UpdateOtaSupportActionCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = CreateConnection();
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            UPDATE dbo.OtaSupportActionAudit
+            SET ActionStatus = @ActionStatus,
+                ResultJson = @ResultJson,
+                ErrorMessage = @ErrorMessage,
+                CompletedOnUtc = SYSUTCDATETIME()
+            WHERE OtaSupportActionId = @OtaSupportActionId;
+            """,
+            command,
+            cancellationToken: cancellationToken));
+
+        return await GetSupportActionAsync(connection, command.OtaSupportActionId, cancellationToken);
+    }
+
     private IDbConnection CreateConnection() => _db.CreateConnection();
+
+    private static async Task<OtaTestScenarioRunRecord?> GetTestScenarioRunAsync(IDbConnection connection, Guid scenarioRunId, CancellationToken cancellationToken) =>
+        await connection.QuerySingleOrDefaultAsync<OtaTestScenarioRunRecord>(new CommandDefinition(
+            TestScenarioRunSelect() + " WHERE r.OtaTestScenarioRunId = @ScenarioRunId;",
+            new { ScenarioRunId = scenarioRunId },
+            cancellationToken: cancellationToken));
+
+    private static async Task<OtaSupportActionRecord?> GetSupportActionAsync(IDbConnection connection, Guid supportActionId, CancellationToken cancellationToken) =>
+        await connection.QuerySingleOrDefaultAsync<OtaSupportActionRecord>(new CommandDefinition(
+            """
+            SELECT OtaSupportActionId, OtaConnectionId, HotelId, ActionType, ActionStatus,
+                   RequestJson, ResultJson, ErrorMessage, CreatedBy, CreatedOnUtc, CompletedOnUtc
+            FROM dbo.OtaSupportActionAudit
+            WHERE OtaSupportActionId = @SupportActionId;
+            """,
+            new { SupportActionId = supportActionId },
+            cancellationToken: cancellationToken));
 
     private static async Task<OtaHotelConnectionRecord?> GetConnectionAsync(IDbConnection connection, IDbTransaction? transaction, Guid connectionId, CancellationToken cancellationToken) =>
         await connection.QuerySingleOrDefaultAsync<OtaHotelConnectionRecord>(new CommandDefinition(
@@ -3317,6 +3850,120 @@ public sealed class OtaRepository : IOtaRepository
                v.ResolutionStatus, v.ResolvedBy, v.ResolvedOnUtc, v.ResolutionRemarks, v.CreatedOnUtc
         FROM dbo.OtaAriValidationErrors v
         """;
+
+    private static string GoLiveChecklistSelect() =>
+        """
+        SELECT g.ChecklistId, g.OtaConnectionId, g.HotelId, g.OtaChannelId,
+               ch.ChannelCode, ch.ChannelName, c.ConnectionName, c.ExternalHotelCode, c.Environment,
+               g.ChecklistStatus, g.ReadinessScore,
+               COALESCE(items.TotalItems, 0) AS TotalItems,
+               COALESCE(items.PassedItems, 0) AS PassedItems,
+               COALESCE(items.FailedItems, 0) AS FailedItems,
+               COALESCE(items.BlockedItems, 0) AS BlockedItems,
+               COALESCE(items.RequiredItems, 0) AS RequiredItems,
+               COALESCE(items.RequiredPassedItems, 0) AS RequiredPassedItems,
+               g.LastValidatedOnUtc, g.ApprovedBy, g.ApprovedOnUtc, g.LiveOnUtc,
+               g.SuspendedOnUtc, g.DisabledOnUtc, g.Notes, g.CreatedOnUtc, g.ModifiedOnUtc,
+               COUNT(1) OVER() AS TotalCount
+        FROM dbo.OtaGoLiveChecklists g
+        INNER JOIN dbo.OtaHotelConnections c ON c.OtaConnectionId = g.OtaConnectionId
+        INNER JOIN dbo.OtaChannels ch ON ch.OtaChannelId = g.OtaChannelId
+        OUTER APPLY
+        (
+            SELECT COUNT(1) AS TotalItems,
+                   SUM(CASE WHEN i.ItemStatus = 'Passed' THEN 1 ELSE 0 END) AS PassedItems,
+                   SUM(CASE WHEN i.ItemStatus = 'Failed' THEN 1 ELSE 0 END) AS FailedItems,
+                   SUM(CASE WHEN i.ItemStatus = 'Blocked' THEN 1 ELSE 0 END) AS BlockedItems,
+                   SUM(CASE WHEN i.IsRequired = 1 THEN 1 ELSE 0 END) AS RequiredItems,
+                   SUM(CASE WHEN i.IsRequired = 1 AND i.ItemStatus = 'Passed' THEN 1 ELSE 0 END) AS RequiredPassedItems
+            FROM dbo.OtaGoLiveChecklistItems i
+            WHERE i.ChecklistId = g.ChecklistId
+        ) items
+        """;
+
+    private static string TestScenarioRunSelect() =>
+        """
+        SELECT r.OtaTestScenarioRunId, r.OtaTestScenarioId, s.ScenarioCode, s.ScenarioName,
+               r.OtaConnectionId, r.HotelId, r.RunStatus, r.StartedOnUtc, r.CompletedOnUtc,
+               r.DurationMs, r.RequestPayload, r.ResponsePayload, r.ErrorMessage,
+               r.ProviderCorrelationId, r.ExecutedBy, COUNT(1) OVER() AS TotalCount
+        FROM dbo.OtaTestScenarioRuns r
+        INNER JOIN dbo.OtaTestScenarios s ON s.OtaTestScenarioId = r.OtaTestScenarioId
+        """;
+
+    private static string ConnectionHealthSelect() =>
+        """
+        SELECT h.OtaConnectionHealthSnapshotId, h.OtaConnectionId, h.HotelId, h.OtaChannelId,
+               ch.ChannelCode, ch.ChannelName, c.ConnectionName, h.HealthStatus,
+               h.CredentialStatus, h.MappingStatus, h.AriStatus, h.BookingImportStatus,
+               h.AlertCount, h.FailedSyncCount, h.PendingSyncCount, h.NeedsReviewCount,
+               h.LastSuccessfulSyncOnUtc, h.LastSuccessfulImportOnUtc, h.LastFailureOnUtc,
+               h.LatestErrorCode, h.LatestErrorMessage, h.CapturedOnUtc,
+               COUNT(1) OVER() AS TotalCount
+        FROM dbo.OtaConnectionHealthSnapshots h
+        INNER JOIN dbo.OtaHotelConnections c ON c.OtaConnectionId = h.OtaConnectionId
+        INNER JOIN dbo.OtaChannels ch ON ch.OtaChannelId = h.OtaChannelId
+        """;
+
+    private static string OperationalAlertSelect() =>
+        """
+        SELECT a.OtaOperationalAlertId, a.OtaConnectionId, a.HotelId, a.OtaChannelId,
+               ch.ChannelCode, a.AlertType, a.Severity, a.AlertStatus, a.Title, a.Message,
+               a.RelatedEntityType, a.RelatedEntityId, a.CreatedOnUtc, a.AcknowledgedBy,
+               a.AcknowledgedOnUtc, a.ResolvedBy, a.ResolvedOnUtc, a.ResolutionNote,
+               COUNT(1) OVER() AS TotalCount
+        FROM dbo.OtaOperationalAlerts a
+        LEFT JOIN dbo.OtaChannels ch ON ch.OtaChannelId = a.OtaChannelId
+        """;
+
+    private static string BuildGoLiveChecklistWhere(OtaGoLiveChecklistQuery query, DynamicParameters parameters)
+    {
+        var where = new StringBuilder("WHERE 1 = 1");
+        if (query.HotelId.HasValue) { where.Append(" AND g.HotelId = @HotelId"); parameters.Add("HotelId", query.HotelId.Value); }
+        if (query.OtaConnectionId.HasValue) { where.Append(" AND g.OtaConnectionId = @OtaConnectionId"); parameters.Add("OtaConnectionId", query.OtaConnectionId.Value); }
+        if (query.OtaChannelId.HasValue) { where.Append(" AND g.OtaChannelId = @OtaChannelId"); parameters.Add("OtaChannelId", query.OtaChannelId.Value); }
+        if (!string.IsNullOrWhiteSpace(query.ChannelCode)) { where.Append(" AND ch.ChannelCode = @ChannelCode"); parameters.Add("ChannelCode", query.ChannelCode.Trim().ToUpperInvariant()); }
+        if (!string.IsNullOrWhiteSpace(query.Environment)) { where.Append(" AND c.Environment = @Environment"); parameters.Add("Environment", query.Environment.Trim()); }
+        if (!string.IsNullOrWhiteSpace(query.ChecklistStatus)) { where.Append(" AND g.ChecklistStatus = @ChecklistStatus"); parameters.Add("ChecklistStatus", query.ChecklistStatus.Trim()); }
+        if (!string.IsNullOrWhiteSpace(query.Search)) { where.Append(" AND (c.ConnectionName LIKE @Search OR c.ExternalHotelCode LIKE @Search OR ch.ChannelName LIKE @Search)"); parameters.Add("Search", $"%{query.Search.Trim()}%"); }
+        return where.ToString();
+    }
+
+    private static string BuildTestScenarioRunWhere(OtaTestScenarioRunQuery query, DynamicParameters parameters)
+    {
+        var where = new StringBuilder("WHERE 1 = 1");
+        if (query.HotelId.HasValue) { where.Append(" AND r.HotelId = @HotelId"); parameters.Add("HotelId", query.HotelId.Value); }
+        if (query.OtaConnectionId.HasValue) { where.Append(" AND r.OtaConnectionId = @OtaConnectionId"); parameters.Add("OtaConnectionId", query.OtaConnectionId.Value); }
+        if (query.OtaTestScenarioId.HasValue) { where.Append(" AND r.OtaTestScenarioId = @ScenarioId"); parameters.Add("ScenarioId", query.OtaTestScenarioId.Value); }
+        if (!string.IsNullOrWhiteSpace(query.RunStatus)) { where.Append(" AND r.RunStatus = @RunStatus"); parameters.Add("RunStatus", query.RunStatus.Trim()); }
+        return where.ToString();
+    }
+
+    private static string BuildConnectionHealthWhere(OtaConnectionHealthQuery query, DynamicParameters parameters)
+    {
+        var where = new StringBuilder("WHERE h.OtaConnectionHealthSnapshotId IN (SELECT TOP (1) hs.OtaConnectionHealthSnapshotId FROM dbo.OtaConnectionHealthSnapshots hs WHERE hs.OtaConnectionId = h.OtaConnectionId ORDER BY hs.CapturedOnUtc DESC)");
+        if (query.HotelId.HasValue) { where.Append(" AND h.HotelId = @HotelId"); parameters.Add("HotelId", query.HotelId.Value); }
+        if (query.OtaConnectionId.HasValue) { where.Append(" AND h.OtaConnectionId = @OtaConnectionId"); parameters.Add("OtaConnectionId", query.OtaConnectionId.Value); }
+        if (query.OtaChannelId.HasValue) { where.Append(" AND h.OtaChannelId = @OtaChannelId"); parameters.Add("OtaChannelId", query.OtaChannelId.Value); }
+        if (!string.IsNullOrWhiteSpace(query.ChannelCode)) { where.Append(" AND ch.ChannelCode = @ChannelCode"); parameters.Add("ChannelCode", query.ChannelCode.Trim().ToUpperInvariant()); }
+        if (!string.IsNullOrWhiteSpace(query.HealthStatus)) { where.Append(" AND h.HealthStatus = @HealthStatus"); parameters.Add("HealthStatus", query.HealthStatus.Trim()); }
+        if (!string.IsNullOrWhiteSpace(query.Search)) { where.Append(" AND (c.ConnectionName LIKE @Search OR ch.ChannelName LIKE @Search)"); parameters.Add("Search", $"%{query.Search.Trim()}%"); }
+        return where.ToString();
+    }
+
+    private static string BuildOperationalAlertWhere(OtaOperationalAlertQuery query, DynamicParameters parameters)
+    {
+        var where = new StringBuilder("WHERE 1 = 1");
+        if (query.HotelId.HasValue) { where.Append(" AND a.HotelId = @HotelId"); parameters.Add("HotelId", query.HotelId.Value); }
+        if (query.OtaConnectionId.HasValue) { where.Append(" AND a.OtaConnectionId = @OtaConnectionId"); parameters.Add("OtaConnectionId", query.OtaConnectionId.Value); }
+        if (query.OtaChannelId.HasValue) { where.Append(" AND a.OtaChannelId = @OtaChannelId"); parameters.Add("OtaChannelId", query.OtaChannelId.Value); }
+        if (!string.IsNullOrWhiteSpace(query.ChannelCode)) { where.Append(" AND ch.ChannelCode = @ChannelCode"); parameters.Add("ChannelCode", query.ChannelCode.Trim().ToUpperInvariant()); }
+        if (!string.IsNullOrWhiteSpace(query.AlertStatus)) { where.Append(" AND a.AlertStatus = @AlertStatus"); parameters.Add("AlertStatus", query.AlertStatus.Trim()); }
+        if (!string.IsNullOrWhiteSpace(query.Severity)) { where.Append(" AND a.Severity = @Severity"); parameters.Add("Severity", query.Severity.Trim()); }
+        if (!string.IsNullOrWhiteSpace(query.AlertType)) { where.Append(" AND a.AlertType = @AlertType"); parameters.Add("AlertType", query.AlertType.Trim()); }
+        if (!string.IsNullOrWhiteSpace(query.Search)) { where.Append(" AND (a.Title LIKE @Search OR a.Message LIKE @Search OR a.AlertType LIKE @Search)"); parameters.Add("Search", $"%{query.Search.Trim()}%"); }
+        return where.ToString();
+    }
 
     private static string BuildConnectionWhere(OtaConnectionQuery query, DynamicParameters parameters)
     {

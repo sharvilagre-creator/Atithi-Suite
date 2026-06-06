@@ -1024,6 +1024,14 @@ VALUES
 ('ADMIN_FINANCE_BANK_RECONCILIATION', 'ADMIN_FINANCE_ACCOUNTING', 'Bank Reconciliation', '/admin/finance-accounting/bank-reconciliation', 'submenu-finance-bank-reconciliation', 'AdminNavigation', 12),
 ('ADMIN_FINANCE_REPORTS', 'ADMIN_FINANCE_ACCOUNTING', 'Finance Reports', '/admin/finance-accounting/reports', 'submenu-finance-reports', 'AdminNavigation', 13),
 ('ADMIN_FINANCE_GST_OUTPUT_REGISTER', 'ADMIN_FINANCE_ACCOUNTING', 'GST Output Register', '/admin/finance-accounting/gst-output-register', 'submenu-finance-gst-output-register', 'AdminNavigation', 14),
+('ADMIN_DISTRIBUTION', NULL, 'Distribution', NULL, 'distribution', 'AdminNavigation', 10),
+('ADMIN_OTA_SETTLEMENT', 'ADMIN_DISTRIBUTION', 'OTA Settlement', NULL, 'submenu-ota-settlement', 'AdminNavigation', 30),
+('ADMIN_OTA_SETTLEMENT_DASHBOARD', 'ADMIN_OTA_SETTLEMENT', 'Settlement Dashboard', '/admin/distribution/ota-settlement-dashboard', 'submenu-ota-settlement-dashboard', 'AdminNavigation', 10),
+('ADMIN_OTA_SETTLEMENT_IMPORT', 'ADMIN_OTA_SETTLEMENT', 'Settlement Import', '/admin/distribution/ota-settlement-import', 'submenu-ota-settlement-import', 'AdminNavigation', 20),
+('ADMIN_OTA_SETTLEMENT_WORKBENCH', 'ADMIN_OTA_SETTLEMENT', 'Settlement Workbench', '/admin/distribution/ota-settlement-workbench', 'submenu-ota-settlement-workbench', 'AdminNavigation', 30),
+('ADMIN_OTA_SETTLEMENT_BANK_MATCHING', 'ADMIN_OTA_SETTLEMENT', 'Bank Matching', '/admin/distribution/ota-settlement-bank-match', 'submenu-ota-settlement-bank-matching', 'AdminNavigation', 40),
+('ADMIN_OTA_SETTLEMENT_EXCEPTIONS', 'ADMIN_OTA_SETTLEMENT', 'Settlement Exceptions', '/admin/distribution/ota-settlement-disputes', 'submenu-ota-settlement-exceptions', 'AdminNavigation', 50),
+('ADMIN_OTA_SETTLEMENT_REPORTS', 'ADMIN_OTA_SETTLEMENT', 'Settlement Reports', '/admin/distribution/ota-settlement-dashboard', 'submenu-ota-settlement-reports', 'AdminNavigation', 60),
 ('ADMIN_REPORTS', NULL, 'Reports', NULL, 'reports', 'AdminNavigation', 9),
 ('ADMIN_BOOKING_REPORT', 'ADMIN_REPORTS', 'Booking Report', '/admin/reports/booking-report', 'submenu-reports-reservation-report', 'AdminNavigation', 1),
 ('ADMIN_ARRIVAL_REPORT', 'ADMIN_REPORTS', 'Arrival Report', '/admin/reports/arrival-report', 'submenu-reports-arrival-report', 'AdminNavigation', 2),
@@ -1160,6 +1168,7 @@ VALUES
 ('ADMIN_PAYMENT_COLLECTION','payment.collect'),('ADMIN_GUEST_FOLIO','folio.view'),('ADMIN_POST_EXTRA_CHARGES','folio.post-charge'),('ADMIN_CHARGE_TYPE_MASTER','admin.manage'),('ADMIN_FOLIO_STATEMENT','folio.view'),('ADMIN_INVOICES','invoice.view'),('ADMIN_FOLIO_ADJUSTMENTS','folio.view'),('ADMIN_PAYMENT_HISTORY','payment.view'),('ADMIN_REFUND_DUE','payment.refund'),('ADMIN_ONLINE_PAYMENT_SESSIONS','payment-gateway.session.view'),('ADMIN_PAYMENT_GATEWAY_EVENTS','payment-gateway.event.view'),('ADMIN_PAYMENT_GATEWAY_SETTINGS','payment-gateway.settings.view'),
 ('ADMIN_HOUSEKEEPING_DASHBOARD','housekeeping.task.assign'),('ADMIN_ROOM_CLEANING_TASKS','housekeeping.task.update'),('ADMIN_ROOM_STATUS_BOARD','housekeeping.task.assign'),('ADMIN_MAINTENANCE_REQUESTS','maintenance.request.update'),('ADMIN_OUT_OF_SERVICE','maintenance.request.update'),('ADMIN_ROOM_STATUS_HISTORY','housekeeping.task.inspect'),
 ('ADMIN_FINANCE_ACCOUNT_GROUPS','finance.coa.view'),('ADMIN_FINANCE_CHART_OF_ACCOUNTS','finance.coa.view'),('ADMIN_FINANCE_LEDGER_MAPPINGS','finance.ledger-mapping.view'),('ADMIN_FINANCE_FISCAL_PERIODS','finance.period.view'),('ADMIN_FINANCE_POSTING_RULES','finance.posting.view'),('ADMIN_FINANCE_POSTING_QUEUE','finance.posting.view'),('ADMIN_FINANCE_JOURNALS','finance.journal.view'),('ADMIN_FINANCE_RECEIVABLES','finance.receivable.view'),('ADMIN_FINANCE_CASH_BANK','finance.bank-recon.view'),('ADMIN_FINANCE_CASHIER_CLOSING','finance.cashier.open'),('ADMIN_FINANCE_BANK_ACCOUNTS','finance.bank-recon.view'),('ADMIN_FINANCE_BANK_RECONCILIATION','finance.bank-recon.view'),('ADMIN_FINANCE_REPORTS','finance.report.trial-balance'),('ADMIN_FINANCE_GST_OUTPUT_REGISTER','finance.tax.view'),
+('ADMIN_OTA_SETTLEMENT_DASHBOARD','ota-settlement.dashboard.view'),('ADMIN_OTA_SETTLEMENT_IMPORT','ota-settlement.import'),('ADMIN_OTA_SETTLEMENT_WORKBENCH','ota-settlement.batch.view'),('ADMIN_OTA_SETTLEMENT_BANK_MATCHING','ota-settlement.bank-match'),('ADMIN_OTA_SETTLEMENT_EXCEPTIONS','ota-settlement.batch.view'),('ADMIN_OTA_SETTLEMENT_REPORTS','ota-settlement.report.view'),
 ('ADMIN_BOOKING_REPORT','report.booking.view'),('ADMIN_ARRIVAL_REPORT','report.booking.view'),('ADMIN_DEPARTURE_REPORT','report.booking.view'),('ADMIN_CANCELLATION_REPORT','report.booking.view'),('ADMIN_NO_SHOW_REPORT','report.booking.view'),('ADMIN_DAILY_OCCUPANCY_REPORT','report.occupancy.view'),('ADMIN_INVOICE_REPORT','report.revenue.view'),('ADMIN_PAYMENT_COLLECTION_REPORT','report.payment.view'),('ADMIN_TAX_REPORT','report.tax.view'),('ADMIN_BALANCE_DUE_REPORT','report.payment.view'),('ADMIN_HOUSEKEEPING_TASK_REPORT','report.housekeeping.view'),('ADMIN_MAINTENANCE_REQUEST_REPORT','report.housekeeping.view'),
 ('ADMIN_COMMUNICATION_DASHBOARD','notification.manage'),('ADMIN_NOTIFICATION_TEMPLATES','notification.manage'),('ADMIN_NOTIFICATION_REMINDERS','notification.manage'),('ADMIN_IN_APP_NOTIFICATIONS','notification.manage'),('ADMIN_NOTIFICATION_QUEUE','notification.manage'),('ADMIN_NOTIFICATION_LOGS','notification.manage'),('ADMIN_MANUAL_SEND','notification.manage'),('ADMIN_PROVIDER_SETTINGS','notification.manage'),('ADMIN_NOTIFICATION_RULES','notification.manage'),
 ('ADMIN_THEME_MASTER','admin.manage'),
@@ -2321,8 +2330,10 @@ BEGIN
     SET @PageNumber = CASE WHEN @PageNumber < 1 THEN 1 ELSE @PageNumber END;
     SET @PageSize = CASE WHEN @PageSize < 1 THEN 25 WHEN @PageSize > 5000 THEN 5000 ELSE @PageSize END;
 
-    SELECT ca.CustomerAccountId, ca.UserId, ca.CustomerId, ca.GuestId,
+    SELECT ca.CustomerAccountId, u.UserId, ca.CustomerId, ca.GuestId,
            u.FullName, u.UserName, COALESCE(u.UserType, 'Customer') AS UserType,
+           u.Email AS UserEmail, u.MobileNumber AS UserMobileNumber,
+           CAST(CASE WHEN u.UserId IS NULL THEN 0 ELSE 1 END AS BIT) AS HasLinkedUser,
            ca.MobileNumber, ca.Email, ca.IsMobileVerified, ca.IsEmailVerified,
            u.Status AS UserStatus, ca.Status,
            COALESCE(u.LastLoginOnUtc, ca.LastLoginOnUtc) AS LastLoginOnUtc,
@@ -2358,11 +2369,7 @@ BEGIN
         OR u.FullName LIKE '%' + @Search + '%'
         OR u.UserName LIKE '%' + @Search + '%'
     )
-      AND (
-        @Status IS NULL
-        OR ca.Status = @Status
-        OR u.Status = @Status
-      )
+      AND (@Status IS NULL OR COALESCE(u.Status, ca.Status) = @Status)
     ORDER BY ca.CreatedOnUtc DESC
     OFFSET (@PageNumber - 1) * @PageSize ROWS FETCH NEXT @PageSize ROWS ONLY;
 END

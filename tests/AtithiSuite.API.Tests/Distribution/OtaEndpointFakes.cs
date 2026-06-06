@@ -651,3 +651,268 @@ internal sealed class FakeOtaReconciliationService : IOtaReconciliationService
         CreatedOnUtc = DateTime.UtcNow
     };
 }
+
+internal sealed class FakeOtaGoLiveReadinessService : IOtaGoLiveReadinessService
+{
+    public Guid ChecklistId { get; } = Guid.Parse("77777777-7777-7777-7777-777777777777");
+    public Guid ConnectionId { get; } = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    public bool ReturnMissingDetail { get; set; }
+    public bool ReturnConflict { get; set; }
+
+    public Task<OtaPagedResult<OtaGoLiveChecklistDto>> ListChecklistsAsync(OtaListQueryDto query, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new OtaPagedResult<OtaGoLiveChecklistDto> { Items = [Checklist()], TotalCount = 1, Page = 1, PageSize = 25 });
+
+    public Task<OtaGoLiveChecklistDetailDto?> GetChecklistAsync(Guid checklistId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<OtaGoLiveChecklistDetailDto?>(ReturnMissingDetail ? null : Detail(checklistId));
+
+    public Task<OtaApiResponse<OtaGoLiveChecklistDetailDto>> CreateChecklistAsync(CreateOtaGoLiveChecklistRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new OtaApiResponse<OtaGoLiveChecklistDetailDto> { Success = true, Message = "Created", Data = Detail(ChecklistId) });
+
+    public Task<OtaApiResponse<OtaReadinessValidationResultDto>> RunValidationAsync(Guid checklistId, OtaReadinessActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ReturnConflict
+            ? new OtaApiResponse<OtaReadinessValidationResultDto> { Success = false, Message = "OTA readiness validation found blockers. (OTA_GO_LIVE_BLOCKED)" }
+            : new OtaApiResponse<OtaReadinessValidationResultDto>
+            {
+                Success = true,
+                Message = "Ready",
+                Data = new OtaReadinessValidationResultDto
+                {
+                    ChecklistId = checklistId,
+                    OtaConnectionId = ConnectionId,
+                    ChecklistStatus = "ReadyForApproval",
+                    ReadinessStatus = "Ready",
+                    ReadinessScore = 100,
+                    CanGoLive = true,
+                    Checks = [new() { ItemCode = "CONNECTION_ACTIVE", Status = "Passed", Evidence = "Active" }]
+                }
+            });
+
+    public Task<OtaApiResponse<OtaGoLiveChecklistDetailDto>> ApproveAsync(Guid checklistId, OtaReadinessActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
+        Transition(checklistId, "Approved");
+
+    public Task<OtaApiResponse<OtaGoLiveChecklistDetailDto>> MarkLiveAsync(Guid checklistId, OtaReadinessActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
+        ReturnConflict
+            ? Task.FromResult(new OtaApiResponse<OtaGoLiveChecklistDetailDto> { Success = false, Message = "Approve the OTA go-live checklist before marking it live. (OTA_GO_LIVE_NOT_APPROVED)" })
+            : Transition(checklistId, "Live");
+
+    public Task<OtaApiResponse<OtaGoLiveChecklistDetailDto>> SuspendAsync(Guid checklistId, OtaReadinessActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
+        Transition(checklistId, "Suspended");
+
+    public Task<OtaApiResponse<OtaGoLiveChecklistDetailDto>> DisableAsync(Guid checklistId, OtaReadinessActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
+        Transition(checklistId, "Disabled");
+
+    private Task<OtaApiResponse<OtaGoLiveChecklistDetailDto>> Transition(Guid checklistId, string status) =>
+        Task.FromResult(new OtaApiResponse<OtaGoLiveChecklistDetailDto> { Success = true, Message = status, Data = Detail(checklistId, status) });
+
+    private OtaGoLiveChecklistDto Checklist(string status = "ReadyForApproval") => new()
+    {
+        ChecklistId = ChecklistId,
+        OtaConnectionId = ConnectionId,
+        HotelId = Guid.Parse("22222222-2222-2222-2222-222222222222"),
+        OtaChannelId = 1,
+        ChannelCode = "BOOKING_COM",
+        ChannelName = "Booking.com",
+        ConnectionName = "Booking.com Sandbox",
+        ExternalHotelCode = "H100",
+        Environment = "Sandbox",
+        ChecklistStatus = status,
+        ReadinessStatus = status == "ValidationFailed" ? "NotReady" : "Ready",
+        ReadinessScore = 100,
+        TotalItems = 2,
+        PassedItems = 2,
+        RequiredItems = 2,
+        RequiredPassedItems = 2,
+        CreatedOnUtc = DateTime.UtcNow
+    };
+
+    private OtaGoLiveChecklistDetailDto Detail(Guid checklistId, string status = "ReadyForApproval")
+    {
+        var row = Checklist(status);
+        row.ChecklistId = checklistId;
+        return new OtaGoLiveChecklistDetailDto
+        {
+            ChecklistId = row.ChecklistId,
+            OtaConnectionId = row.OtaConnectionId,
+            HotelId = row.HotelId,
+            OtaChannelId = row.OtaChannelId,
+            ChannelCode = row.ChannelCode,
+            ChannelName = row.ChannelName,
+            ConnectionName = row.ConnectionName,
+            ExternalHotelCode = row.ExternalHotelCode,
+            Environment = row.Environment,
+            ChecklistStatus = row.ChecklistStatus,
+            ReadinessStatus = row.ReadinessStatus,
+            ReadinessScore = row.ReadinessScore,
+            TotalItems = row.TotalItems,
+            PassedItems = row.PassedItems,
+            RequiredItems = row.RequiredItems,
+            RequiredPassedItems = row.RequiredPassedItems,
+            CreatedOnUtc = row.CreatedOnUtc,
+            Items = [new() { ChecklistId = checklistId, ItemCode = "CONNECTION_ACTIVE", Requirement = "Connection active", ItemStatus = "Passed", Evidence = "Active" }],
+            History = [new() { ChecklistId = checklistId, OtaConnectionId = row.OtaConnectionId, Action = "RunValidation", ToStatus = row.ChecklistStatus, ActorId = Guid.Empty, CreatedOnUtc = DateTime.UtcNow }]
+        };
+    }
+}
+
+internal sealed class FakeOtaCertificationScenarioService : IOtaCertificationScenarioService
+{
+    public Guid ScenarioId { get; } = Guid.Parse("88888888-8888-8888-8888-888888888888");
+    public bool ReturnConflict { get; set; }
+
+    public Task<IReadOnlyList<OtaTestScenarioDto>> ListScenariosAsync(string? channelCode, string? category, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<OtaTestScenarioDto>>([new() { OtaTestScenarioId = ScenarioId, ScenarioCode = "CONFIG_CONNECTION_TEST", ScenarioName = "Connection test", Category = "Configuration", IsRequired = true, ExpectedResult = "Pass", Status = "Active" }]);
+
+    public Task<OtaPagedResult<OtaTestScenarioRunDto>> ListRunsAsync(OtaListQueryDto query, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new OtaPagedResult<OtaTestScenarioRunDto> { Items = [Run()], TotalCount = 1, Page = 1, PageSize = 25 });
+
+    public Task<OtaApiResponse<OtaTestScenarioRunDto>> RunScenarioAsync(Guid scenarioId, RunOtaTestScenarioRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ReturnConflict
+            ? new OtaApiResponse<OtaTestScenarioRunDto> { Success = false, Message = "Connection prerequisites are not complete. (OTA_TEST_SCENARIO_FAILED)" }
+            : new OtaApiResponse<OtaTestScenarioRunDto> { Success = true, Message = "Passed", Data = Run(scenarioId, request.OtaConnectionId) });
+
+    private OtaTestScenarioRunDto Run(Guid? scenarioId = null, Guid? connectionId = null) => new()
+    {
+        OtaTestScenarioRunId = Guid.NewGuid(),
+        OtaTestScenarioId = scenarioId ?? ScenarioId,
+        ScenarioCode = "CONFIG_CONNECTION_TEST",
+        ScenarioName = "Connection test",
+        OtaConnectionId = connectionId ?? Guid.Parse("11111111-1111-1111-1111-111111111111"),
+        HotelId = Guid.Parse("22222222-2222-2222-2222-222222222222"),
+        RunStatus = "Passed",
+        StartedOnUtc = DateTime.UtcNow,
+        ExecutedBy = Guid.Empty
+    };
+}
+
+internal sealed class FakeOtaConnectionHealthService : IOtaConnectionHealthService
+{
+    public Guid ConnectionId { get; } = Guid.Parse("11111111-1111-1111-1111-111111111111");
+
+    public Task<OtaPagedResult<OtaConnectionHealthSnapshotDto>> ListHealthAsync(OtaListQueryDto query, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new OtaPagedResult<OtaConnectionHealthSnapshotDto> { Items = [Snapshot(ConnectionId)], TotalCount = 1, Page = 1, PageSize = 25 });
+
+    public Task<OtaConnectionHealthSnapshotDto?> GetLatestAsync(Guid connectionId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<OtaConnectionHealthSnapshotDto?>(Snapshot(connectionId));
+
+    public Task<OtaMonitoringDashboardDto> GetDashboardAsync(Guid? hotelId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new OtaMonitoringDashboardDto { TotalConnections = 1, HealthyConnections = 1, OpenAlerts = 1 });
+
+    public Task<OtaConnectionHealthSnapshotDto?> CaptureAsync(Guid connectionId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<OtaConnectionHealthSnapshotDto?>(Snapshot(connectionId));
+
+    private static OtaConnectionHealthSnapshotDto Snapshot(Guid connectionId) => new()
+    {
+        OtaConnectionHealthSnapshotId = Guid.NewGuid(),
+        OtaConnectionId = connectionId,
+        HotelId = Guid.Parse("22222222-2222-2222-2222-222222222222"),
+        OtaChannelId = 1,
+        ChannelCode = "BOOKING_COM",
+        ChannelName = "Booking.com",
+        ConnectionName = "Booking.com Sandbox",
+        HealthStatus = "Healthy",
+        CredentialStatus = "Configured",
+        MappingStatus = "Complete",
+        AriStatus = "Enabled",
+        BookingImportStatus = "Enabled",
+        CapturedOnUtc = DateTime.UtcNow
+    };
+}
+
+internal sealed class FakeOtaOperationalAlertService : IOtaOperationalAlertService
+{
+    public Guid AlertId { get; } = Guid.Parse("99999999-9999-9999-9999-999999999999");
+    public bool ReturnMissing { get; set; }
+
+    public Task<OtaPagedResult<OtaOperationalAlertDto>> ListAlertsAsync(OtaListQueryDto query, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new OtaPagedResult<OtaOperationalAlertDto> { Items = [Alert(AlertId, "Open")], TotalCount = 1, Page = 1, PageSize = 25 });
+
+    public Task<OtaApiResponse<OtaOperationalAlertDto>> AcknowledgeAsync(Guid alertId, OtaReadinessActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
+        Transition(alertId, "Acknowledged");
+
+    public Task<OtaApiResponse<OtaOperationalAlertDto>> ResolveAsync(Guid alertId, OtaReadinessActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
+        Transition(alertId, "Resolved");
+
+    public Task<OtaApiResponse<OtaOperationalAlertDto>> IgnoreAsync(Guid alertId, OtaReadinessActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
+        Transition(alertId, "Dismissed");
+
+    public Task<OtaApiResponse<OtaOperationalAlertDto>> EscalateAsync(Guid alertId, OtaReadinessActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
+        Transition(alertId, "Escalated");
+
+    private Task<OtaApiResponse<OtaOperationalAlertDto>> Transition(Guid alertId, string status) =>
+        Task.FromResult(ReturnMissing
+            ? new OtaApiResponse<OtaOperationalAlertDto> { Success = false, Message = "OTA operational alert was not found. (OTA_ALERT_NOT_FOUND)" }
+            : new OtaApiResponse<OtaOperationalAlertDto> { Success = true, Message = status, Data = Alert(alertId, status) });
+
+    private static OtaOperationalAlertDto Alert(Guid alertId, string status) => new()
+    {
+        OtaOperationalAlertId = alertId,
+        OtaConnectionId = Guid.Parse("11111111-1111-1111-1111-111111111111"),
+        HotelId = Guid.Parse("22222222-2222-2222-2222-222222222222"),
+        OtaChannelId = 1,
+        ChannelCode = "BOOKING_COM",
+        AlertType = "Sync",
+        Severity = "Critical",
+        AlertStatus = status,
+        Title = "Failed sync",
+        Message = "Sync failed",
+        CreatedOnUtc = DateTime.UtcNow
+    };
+}
+
+internal sealed class FakeOtaSupportActionService : IOtaSupportActionService
+{
+    public bool ReturnConflict { get; set; }
+
+    public Task<OtaApiResponse<OtaSupportActionResultDto>> TestConnectionAsync(Guid connectionId, OtaSupportActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
+        Action(connectionId, "TestConnection");
+
+    public Task<OtaApiResponse<OtaSupportActionResultDto>> QueueFullAriRefreshAsync(Guid connectionId, OtaSupportActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
+        Action(connectionId, "FullAriRefresh");
+
+    public Task<OtaApiResponse<OtaSupportActionResultDto>> RetryFailedSyncsAsync(Guid connectionId, OtaSupportActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
+        Action(connectionId, "RetryFailedSyncs");
+
+    public Task<OtaApiResponse<OtaSupportActionResultDto>> RunReconciliationAsync(Guid connectionId, OtaSupportActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
+        Action(connectionId, "RunReconciliation");
+
+    public Task<OtaApiResponse<OtaSupportActionResultDto>> RefreshTokenAsync(Guid connectionId, OtaSupportActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
+        Action(connectionId, "RefreshToken");
+
+    public Task<OtaApiResponse<OtaSupportActionResultDto>> RetryBookingImportAsync(Guid connectionId, OtaSupportActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
+        Action(connectionId, "RetryBookingImport");
+
+    public Task<OtaApiResponse<OtaSupportActionResultDto>> RetryCancellationImportAsync(Guid connectionId, OtaSupportActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
+        Action(connectionId, "RetryCancellationImport");
+
+    public Task<OtaApiResponse<OtaSupportActionResultDto>> RetryModificationAsync(Guid connectionId, OtaSupportActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
+        Action(connectionId, "RetryModification");
+
+    public Task<OtaApiResponse<OtaSupportActionResultDto>> LinkBookingAsync(Guid connectionId, OtaSupportActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
+        Action(connectionId, "LinkBooking");
+
+    public Task<OtaApiResponse<OtaSupportActionResultDto>> MarkIssueResolvedAsync(Guid connectionId, OtaSupportActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
+        Action(connectionId, "MarkIssueResolved");
+
+    public Task<OtaApiResponse<OtaSupportActionResultDto>> IgnoreIssueAsync(Guid connectionId, OtaSupportActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
+        Action(connectionId, "IgnoreIssue");
+
+    private Task<OtaApiResponse<OtaSupportActionResultDto>> Action(Guid connectionId, string actionType) =>
+        Task.FromResult(ReturnConflict
+            ? new OtaApiResponse<OtaSupportActionResultDto> { Success = false, Message = "Support action failed. (OTA_SUPPORT_ACTION_FAILED)" }
+            : new OtaApiResponse<OtaSupportActionResultDto>
+            {
+                Success = true,
+                Message = $"{actionType} completed.",
+                Data = new OtaSupportActionResultDto
+                {
+                    OtaSupportActionId = Guid.NewGuid(),
+                    OtaConnectionId = connectionId,
+                    HotelId = Guid.Parse("22222222-2222-2222-2222-222222222222"),
+                    ActionType = actionType,
+                    ActionStatus = "Completed",
+                    ResultJson = """{"token":"***MASKED***"}""",
+                    CreatedOnUtc = DateTime.UtcNow,
+                    CompletedOnUtc = DateTime.UtcNow
+                }
+            });
+}
