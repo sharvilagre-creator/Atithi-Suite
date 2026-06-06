@@ -10,5 +10,7 @@ public interface IBookingRepository
     Task<Guid> CreateAsync(Booking booking, Guid roomTypeId);
     Task UpdateStatusAsync(Guid bookingId, string status);
     Task UpdateStatusAndReleaseInventoryAsync(Guid bookingId, string status);
+    Task RecordPaymentAndUpdateStatusAsync(Payment payment, string bookingStatus);
+    Task RecordPaymentCancelAndReleaseInventoryAsync(Payment payment, string bookingStatus);
     Task<int> ExpirePendingBookingsAsync(DateTime olderThanUtc);
 }

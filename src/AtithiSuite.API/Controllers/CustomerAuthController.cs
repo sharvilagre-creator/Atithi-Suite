@@ -47,7 +47,7 @@ public sealed class CustomerAuthController : ControllerBase
         var result = await _auth.VerifyOtpAsync(request, context, cancellationToken);
         if (result is null) return Unauthorized(new { error = "Invalid or expired OTP." });
 
-        SetRefreshCookie(result.RefreshToken);
+        SetRefreshCookie(result.RefreshToken, result.RefreshTokenExpiresOnUtc);
         return Ok(new { result.AccessToken, result.User });
     }
 
@@ -59,7 +59,7 @@ public sealed class CustomerAuthController : ControllerBase
         var result = await _auth.RefreshAsync(Request.Cookies[CookieName], context, cancellationToken);
         if (result is null) return Unauthorized(new { error = "Invalid or expired refresh token." });
 
-        SetRefreshCookie(result.RefreshToken);
+        SetRefreshCookie(result.RefreshToken, result.RefreshTokenExpiresOnUtc);
         return Ok(new { result.AccessToken, result.User });
     }
 
@@ -83,14 +83,16 @@ public sealed class CustomerAuthController : ControllerBase
         return me is null ? Unauthorized() : Ok(new { user = me });
     }
 
-    private void SetRefreshCookie(string token)
+    private void SetRefreshCookie(string token, DateTime? expiresOnUtc)
     {
         Response.Cookies.Append(CookieName, token, new CookieOptions
         {
             HttpOnly = true,
             Secure = !_environment.IsDevelopment(),
             SameSite = SameSiteMode.Strict,
-            Expires = DateTimeOffset.UtcNow.AddDays(7)
+            Expires = expiresOnUtc is null
+                ? DateTimeOffset.UtcNow.AddDays(30)
+                : new DateTimeOffset(DateTime.SpecifyKind(expiresOnUtc.Value, DateTimeKind.Utc))
         });
     }
 

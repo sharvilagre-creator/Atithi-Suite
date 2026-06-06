@@ -215,7 +215,7 @@ public sealed class CheckoutRepository : ICheckoutRepository
 
         try
         {
-            var booking = await connection.QueryFirstOrDefaultAsync<BookingForCheckoutSqlRow>(new CommandDefinition(
+            var booking = await connection.QuerySingleOrDefaultAsync<BookingForCheckoutSqlRow>(new CommandDefinition(
                 """
                 SELECT
                     b.BookingId,
@@ -255,7 +255,7 @@ public sealed class CheckoutRepository : ICheckoutRepository
             }
 
             await EnsureOpenFolioAsync(connection, transaction, command.BookingId, command.ActorId, cancellationToken);
-            var folio = await connection.QueryFirstOrDefaultAsync<FolioForCheckoutSqlRow>(new CommandDefinition(
+            var folio = await connection.QuerySingleOrDefaultAsync<FolioForCheckoutSqlRow>(new CommandDefinition(
                 """
                 SELECT TOP 1
                     FolioId,
@@ -481,7 +481,7 @@ public sealed class CheckoutRepository : ICheckoutRepository
             new { InvoiceId = invoiceId },
             cancellationToken: cancellationToken));
 
-        var header = await multi.ReadFirstOrDefaultAsync<InvoiceDetailSqlRow>();
+        var header = await multi.ReadSingleOrDefaultAsync<InvoiceDetailSqlRow>();
         if (header is null) return null;
 
         var lines = (await multi.ReadAsync<InvoiceLineResult>()).ToList();
@@ -578,7 +578,7 @@ public sealed class CheckoutRepository : ICheckoutRepository
     }
 
     private static async Task<ReadinessSqlRow?> LoadReadinessRowAsync(IDbConnection connection, IDbTransaction transaction, Guid bookingId, CancellationToken cancellationToken) =>
-        await connection.QueryFirstOrDefaultAsync<ReadinessSqlRow>(new CommandDefinition(
+        await connection.QuerySingleOrDefaultAsync<ReadinessSqlRow>(new CommandDefinition(
             $"""
             SELECT
                 b.BookingId,
@@ -657,7 +657,7 @@ public sealed class CheckoutRepository : ICheckoutRepository
             return existing;
         }
 
-        var booking = await connection.QueryFirstOrDefaultAsync<BookingForFolioSqlRow>(new CommandDefinition(
+        var booking = await connection.QuerySingleOrDefaultAsync<BookingForFolioSqlRow>(new CommandDefinition(
             """
             SELECT
                 b.BookingId,
@@ -974,7 +974,7 @@ public sealed class CheckoutRepository : ICheckoutRepository
             return $"INV-{DateTime.UtcNow:yyyy}-{DateTime.UtcNow:MMddHHmmssfff}";
         }
 
-        var row = await connection.QueryFirstOrDefaultAsync<SequenceSqlRow>(new CommandDefinition(
+        var row = await connection.QuerySingleOrDefaultAsync<SequenceSqlRow>(new CommandDefinition(
             """
             SELECT TOP 1
                 Id,
@@ -1017,7 +1017,7 @@ public sealed class CheckoutRepository : ICheckoutRepository
             return $"FOL-{DateTime.UtcNow:yyyy}-{DateTime.UtcNow:MMddHHmmssfff}";
         }
 
-        var row = await connection.QueryFirstOrDefaultAsync<SequenceSqlRow>(new CommandDefinition(
+        var row = await connection.QuerySingleOrDefaultAsync<SequenceSqlRow>(new CommandDefinition(
             """
             SELECT TOP 1
                 Id,

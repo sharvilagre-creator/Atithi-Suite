@@ -1,5 +1,4 @@
 using AtithiSuite.Core.Entities;
-using AtithiSuite.Infrastructure.Data;
 
 namespace AtithiSuite.API.Tests.TestSupport;
 
@@ -17,7 +16,7 @@ public static class AvailabilitySearchTestData
     public static readonly DateOnly CheckIn = new(2026, 6, 1);
     public static readonly DateOnly Checkout = new(2026, 6, 4);
 
-    public static void SeedAvailableStay(AppDbContext context)
+    public static void SeedAvailableStay(TestDataStore context)
     {
         var now = DateTime.UtcNow;
         var hotel = context.Hotels.Local.FirstOrDefault(x => x.HotelId == HotelId)
@@ -106,7 +105,7 @@ public static class AvailabilitySearchTestData
         AddStayRates(context, RoomTypeId, RatePlanId, baseRate: 3000);
     }
 
-    public static void SeedWithPromo(AppDbContext context)
+    public static void SeedWithPromo(TestDataStore context)
     {
         SeedAvailableStay(context);
         context.PromoCodes.Add(new PromoCode
@@ -126,7 +125,7 @@ public static class AvailabilitySearchTestData
         });
     }
 
-    public static void AddStayInventory(AppDbContext context, Guid roomTypeId, int totalRooms, int bookedRooms, int blockedRooms, bool stopSell = false)
+    public static void AddStayInventory(TestDataStore context, Guid roomTypeId, int totalRooms, int bookedRooms, int blockedRooms, bool stopSell = false)
     {
         foreach (var date in StayedDates())
         {
@@ -146,7 +145,7 @@ public static class AvailabilitySearchTestData
         }
     }
 
-    public static void AddStayRates(AppDbContext context, Guid roomTypeId, Guid ratePlanId, decimal baseRate, bool stopSell = false)
+    public static void AddStayRates(TestDataStore context, Guid roomTypeId, Guid ratePlanId, decimal baseRate, bool stopSell = false)
     {
         foreach (var date in StayedDates())
         {

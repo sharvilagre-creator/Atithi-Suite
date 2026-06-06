@@ -51,6 +51,7 @@ public sealed class IdentityAccessService : IIdentityAccessService
         {
             Search = Normalize(query.Search),
             UserType = Normalize(query.UserType),
+            ExcludeUserType = Normalize(query.ExcludeUserType),
             Status = Normalize(query.Status),
             PageNumber = query.PageNumber,
             PageSize = query.PageSize,
@@ -341,12 +342,22 @@ public sealed class IdentityAccessService : IIdentityAccessService
             UserId = x.UserId,
             CustomerId = x.CustomerId,
             GuestId = x.GuestId,
+            FullName = x.FullName,
+            UserName = x.UserName,
+            UserType = x.UserType,
             MobileNumber = x.MobileNumber,
             Email = x.Email,
             IsMobileVerified = x.IsMobileVerified,
             IsEmailVerified = x.IsEmailVerified,
+            UserStatus = x.UserStatus,
             Status = x.Status,
             LastLoginOnUtc = x.LastLoginOnUtc,
+            IsMfaEnabled = x.IsMfaEnabled,
+            AccessFailedCount = x.AccessFailedCount,
+            PasswordChangedOnUtc = x.PasswordChangedOnUtc,
+            LastActivityOnUtc = x.LastActivityOnUtc,
+            LockoutEndUtc = x.LockoutEndUtc,
+            Roles = x.Roles,
             CreatedOnUtc = x.CreatedOnUtc
         });
     }
@@ -845,9 +856,12 @@ public sealed class CustomerAuthService : ICustomerAuthService
         var account = await _repository.GetOrCreateCustomerAccountAsync(otp.MobileNumber, otp.Email, cancellationToken);
         if (account.UserId is null) return null;
 
+        var identityContext = await _repository.GetContextAsync(account.UserId.Value, cancellationToken);
+        if (identityContext is null) return null;
+
         var rawRefresh = _jwtService.GenerateRefreshToken();
         var tokenHash = SecurityTokenHasher.Hash(rawRefresh);
-        var expires = DateTime.UtcNow.AddDays(ReadInt("Jwt:RefreshTokenDays", 7));
+        var expires = RefreshTokenLifetimePolicy.ResolveExpiresOnUtc(identityContext, _configuration, "CustomerWeb");
         await _repository.CreateRefreshTokenAsync(new RefreshTokenCreateCommand
         {
             UserId = account.UserId,
@@ -883,7 +897,7 @@ public sealed class CustomerAuthService : ICustomerAuthService
             DeviceId = context.DeviceId
         }, cancellationToken);
 
-        return await BuildCustomerAuthResponseAsync(account.UserId.Value, account.CustomerAccountId, rawRefresh, cancellationToken);
+        return await BuildCustomerAuthResponseAsync(account.UserId.Value, account.CustomerAccountId, rawRefresh, cancellationToken, identityContext, expires);
     }
 
     public async Task<AuthResponse?> RefreshAsync(string? refreshToken, LoginRequest context, CancellationToken cancellationToken = default)
@@ -895,8 +909,13 @@ public sealed class CustomerAuthService : ICustomerAuthService
             ?? await _repository.GetRefreshTokenAsync(refreshToken, cancellationToken);
         if (stored is null || !stored.IsActive || stored.UserId is null || stored.CustomerAccountId is null) return null;
 
+        var identityContext = await _repository.GetContextAsync(stored.UserId.Value, cancellationToken);
+        if (identityContext is null) return null;
+        if (RefreshTokenLifetimePolicy.IsIdleExpired(stored, identityContext, _configuration, "CustomerWeb")) return null;
+
         var newRawRefresh = _jwtService.GenerateRefreshToken();
         var newHash = SecurityTokenHasher.Hash(newRawRefresh);
+        var expires = RefreshTokenLifetimePolicy.ResolveExpiresOnUtc(identityContext, _configuration, "CustomerWeb");
         await _repository.RevokeRefreshTokenAsync(stored.TokenHash, newHash, cancellationToken);
         await _repository.CreateRefreshTokenAsync(new RefreshTokenCreateCommand
         {
@@ -907,10 +926,10 @@ public sealed class CustomerAuthService : ICustomerAuthService
             DeviceName = context.DeviceName,
             IpAddress = context.IpAddress(),
             UserAgent = context.UserAgent(),
-            ExpiresOnUtc = DateTime.UtcNow.AddDays(ReadInt("Jwt:RefreshTokenDays", 7))
+            ExpiresOnUtc = expires
         }, cancellationToken);
 
-        return await BuildCustomerAuthResponseAsync(stored.UserId.Value, stored.CustomerAccountId.Value, newRawRefresh, cancellationToken);
+        return await BuildCustomerAuthResponseAsync(stored.UserId.Value, stored.CustomerAccountId.Value, newRawRefresh, cancellationToken, identityContext, expires);
     }
 
     public async Task RevokeTokenAsync(string? refreshToken, CancellationToken cancellationToken = default)
@@ -929,9 +948,15 @@ public sealed class CustomerAuthService : ICustomerAuthService
         return context is null ? null : AuthService.MapUser(context);
     }
 
-    private async Task<AuthResponse?> BuildCustomerAuthResponseAsync(Guid userId, Guid customerAccountId, string refreshToken, CancellationToken cancellationToken)
+    private async Task<AuthResponse?> BuildCustomerAuthResponseAsync(
+        Guid userId,
+        Guid customerAccountId,
+        string refreshToken,
+        CancellationToken cancellationToken,
+        IdentityContextRecord? existingContext = null,
+        DateTime? refreshTokenExpiresOnUtc = null)
     {
-        var context = await _repository.GetContextAsync(userId, cancellationToken);
+        var context = existingContext ?? await _repository.GetContextAsync(userId, cancellationToken);
         if (context is null) return null;
 
         var user = new User
@@ -950,6 +975,7 @@ public sealed class CustomerAuthService : ICustomerAuthService
         {
             AccessToken = _jwtService.GenerateJwtToken(user, roles, permissions, "Customer", customerAccountId),
             RefreshToken = refreshToken,
+            RefreshTokenExpiresOnUtc = refreshTokenExpiresOnUtc,
             User = AuthService.MapUser(context)
         };
     }

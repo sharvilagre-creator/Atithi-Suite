@@ -51,7 +51,7 @@ public sealed class BackgroundJobRepository : IBackgroundJobRepository
     public async Task<BackgroundJobRunRecord?> CreateRunAsync(BackgroundJobRunRecord run, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<BackgroundJobRunRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<BackgroundJobRunRecord>(new CommandDefinition(
             "dbo.sp_System_BackgroundJobRun_Create",
             new
             {
@@ -71,7 +71,7 @@ public sealed class BackgroundJobRepository : IBackgroundJobRepository
     public async Task<BackgroundJobRunRecord?> EnqueueScheduledRunAsync(BackgroundJobScheduleRunCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<BackgroundJobRunRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<BackgroundJobRunRecord>(new CommandDefinition(
             "dbo.sp_System_BackgroundJobRun_EnqueueScheduled",
             new
             {
@@ -89,7 +89,7 @@ public sealed class BackgroundJobRepository : IBackgroundJobRepository
     public async Task<BackgroundJobRunRecord?> ClaimNextQueuedRunAsync(BackgroundJobClaimCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<BackgroundJobRunRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<BackgroundJobRunRecord>(new CommandDefinition(
             "dbo.sp_System_BackgroundJobRun_ClaimNext",
             new { command.WorkerId, command.UtcNow, command.LeaseSeconds },
             commandType: CommandType.StoredProcedure,
@@ -99,7 +99,7 @@ public sealed class BackgroundJobRepository : IBackgroundJobRepository
     public async Task<BackgroundJobRunRecord?> HeartbeatRunAsync(BackgroundJobHeartbeatCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<BackgroundJobRunRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<BackgroundJobRunRecord>(new CommandDefinition(
             "dbo.sp_System_BackgroundJobRun_Heartbeat",
             new { command.RunId, command.WorkerId, command.UtcNow, command.LeaseSeconds },
             commandType: CommandType.StoredProcedure,
@@ -119,7 +119,7 @@ public sealed class BackgroundJobRepository : IBackgroundJobRepository
     public async Task<BackgroundJobRunRecord?> CompleteRunAsync(Guid runId, string status, string? errorMessage, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<BackgroundJobRunRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<BackgroundJobRunRecord>(new CommandDefinition(
             "dbo.sp_System_BackgroundJobRun_Complete",
             new { Id = runId, Status = status, ErrorMessage = errorMessage },
             commandType: CommandType.StoredProcedure,

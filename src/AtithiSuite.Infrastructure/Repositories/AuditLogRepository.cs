@@ -66,7 +66,7 @@ public sealed class AuditLogRepository : IAuditLogRepository
     public async Task<ProductionAuditLogRecord?> GetAsync(Guid id, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<ProductionAuditLogRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<ProductionAuditLogRecord>(new CommandDefinition(
             "dbo.sp_System_Audit_Get",
             new { Id = id },
             commandType: CommandType.StoredProcedure,

@@ -1,21 +1,39 @@
+using System.Data;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
-using AtithiSuite.Infrastructure.Data;
+using AtithiSuite.Infrastructure.Persistence;
+using Dapper;
 
 namespace AtithiSuite.Infrastructure.Repositories;
 
 public sealed class CommunicationRepository : ICommunicationRepository
 {
-    private readonly AppDbContext _context;
+    private readonly IDbConnectionFactory _db;
 
-    public CommunicationRepository(AppDbContext context) => _context = context;
+    public CommunicationRepository(IDbConnectionFactory db) => _db = db;
 
-    public IQueryable<NotificationTemplate> NotificationTemplates => _context.NotificationTemplates;
-    public IQueryable<Hotel> Hotels => _context.Hotels;
+    public async Task<IReadOnlyList<Hotel>> ListHotelsAsync(
+        Guid? currentUserId,
+        bool canViewAll,
+        CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        var rows = await connection.QueryAsync<Hotel>(new CommandDefinition(
+            "dbo.sp_Communication_Hotels_List",
+            new { CurrentUserId = currentUserId, CanViewAll = canViewAll },
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken));
 
-    public void AddNotificationTemplate(NotificationTemplate template) =>
-        _context.NotificationTemplates.Add(template);
+        return rows.ToList();
+    }
 
-    public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
-        _context.SaveChangesAsync(cancellationToken);
+    public async Task<bool> HotelExistsAsync(Guid hotelId, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        return await connection.QuerySingleAsync<bool>(new CommandDefinition(
+            "dbo.sp_Communication_Hotels_Exists",
+            new { HotelId = hotelId },
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken));
+    }
 }

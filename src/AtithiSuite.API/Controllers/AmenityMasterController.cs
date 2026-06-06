@@ -2,9 +2,8 @@ using System.Security.Claims;
 using AtithiSuite.Application.DTOs.Localization;
 using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Entities;
-using AtithiSuite.Infrastructure.Data;
+using AtithiSuite.Core.Interfaces;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace AtithiSuite.API.Controllers;
 
@@ -17,12 +16,12 @@ public class AmenityMasterController : ControllerBase
     private static readonly string[] RoomTypeAmenityLevels = ["RoomType", "Both"];
     private static readonly string[] RoomAmenityLevels = ["RoomType", "Both"];
 
-    private readonly AppDbContext _context;
+    private readonly IAmenityMasterRepository _repo;
     private readonly ILocalizationService _localizationService;
 
-    public AmenityMasterController(AppDbContext context, ILocalizationService localizationService)
+    public AmenityMasterController(IAmenityMasterRepository repo, ILocalizationService localizationService)
     {
-        _context = context;
+        _repo = repo;
         _localizationService = localizationService;
     }
 
@@ -30,40 +29,18 @@ public class AmenityMasterController : ControllerBase
     {
         get
         {
-            var rawUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var rawUserId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
             return Guid.TryParse(rawUserId, out var userId) ? userId : null;
         }
     }
 
+    private bool CanManageAll => User.IsInRole("Admin");
+
     [HttpGet("amenity-categories")]
     public async Task<IActionResult> GetAmenityCategories([FromQuery] ListQueryRequest query)
     {
-        var categoriesQuery = _context.AmenityCategories
-            .Where(x => !x.IsDeleted);
-
-        if (!string.IsNullOrWhiteSpace(query.Search))
-        {
-            var search = query.Search.Trim().ToLower();
-            categoriesQuery = categoriesQuery.Where(x =>
-                x.CategoryCode.ToLower().Contains(search) ||
-                x.CategoryName.ToLower().Contains(search) ||
-                (x.Description != null && x.Description.ToLower().Contains(search)) ||
-                x.Status.ToLower().Contains(search));
-        }
-
-        categoriesQuery = ApplyCategorySort(categoriesQuery, query.Sort);
-
-        var dtoQuery = categoriesQuery.Select(x => new AmenityCategoryDto
-        {
-            Id = x.Id,
-            CategoryCode = x.CategoryCode,
-            CategoryName = x.CategoryName,
-            Description = x.Description,
-            DisplayOrder = x.DisplayOrder,
-            Status = x.Status
-        });
-
-        return Ok(await ToListOrPagedAsync(dtoQuery, query));
+        var categories = (await _repo.ListCategoriesAsync(query.Search, query.Sort)).Select(ToDto).ToList();
+        return Ok(ToListOrPaged(categories, query));
     }
 
     [HttpPost("amenity-categories")]
@@ -73,7 +50,7 @@ public class AmenityMasterController : ControllerBase
         if (validation is not null) return BadRequest(validation);
 
         var categoryCode = NormalizeCode(request.CategoryCode);
-        var exists = await _context.AmenityCategories.AnyAsync(x => x.CategoryCode == categoryCode);
+        var exists = await _repo.CategoryCodeExistsAsync(categoryCode);
         if (exists) return Conflict(new { message = $"Amenity category code '{categoryCode}' already exists." });
 
         var now = DateTime.UtcNow;
@@ -89,8 +66,7 @@ public class AmenityMasterController : ControllerBase
             IsDeleted = false
         };
 
-        _context.AmenityCategories.Add(category);
-        await _context.SaveChangesAsync();
+        category.Id = await _repo.CreateCategoryAsync(category);
 
         return CreatedAtAction(nameof(GetAmenityCategories), new { id = category.Id }, ToDto(category));
     }
@@ -98,15 +74,14 @@ public class AmenityMasterController : ControllerBase
     [HttpPut("amenity-categories/{id:int}")]
     public async Task<IActionResult> UpdateAmenityCategory(int id, [FromBody] UpdateAmenityCategoryRequest request)
     {
-        var category = await _context.AmenityCategories.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted);
+        var category = await _repo.GetCategoryAsync(id);
         if (category is null) return NotFound();
 
         var validation = ValidateAmenityCategoryRequest(request);
         if (validation is not null) return BadRequest(validation);
 
         var categoryCode = NormalizeCode(request.CategoryCode);
-        var duplicate = await _context.AmenityCategories
-            .AnyAsync(x => x.Id != id && x.CategoryCode == categoryCode);
+        var duplicate = await _repo.CategoryCodeExistsAsync(categoryCode, id);
         if (duplicate) return Conflict(new { message = $"Amenity category code '{categoryCode}' already exists." });
 
         category.CategoryCode = categoryCode;
@@ -117,7 +92,7 @@ public class AmenityMasterController : ControllerBase
         category.ModifiedBy = CurrentUserId;
         category.ModifiedOnUtc = DateTime.UtcNow;
 
-        await _context.SaveChangesAsync();
+        await _repo.UpdateCategoryAsync(category);
         return NoContent();
     }
 
@@ -128,58 +103,13 @@ public class AmenityMasterController : ControllerBase
         [FromQuery] string? status,
         [FromQuery] ListQueryRequest listQuery)
     {
-        var amenitiesQuery = _context.Amenities
-            .Include(x => x.AmenityCategory)
-            .Where(x => !x.IsDeleted);
-
-        if (categoryId.HasValue)
-        {
-            amenitiesQuery = amenitiesQuery.Where(x => x.AmenityCategoryId == categoryId.Value);
-        }
-
-        if (!string.IsNullOrWhiteSpace(level))
-        {
-            var normalizedLevel = NormalizeAmenityLevel(level);
-            amenitiesQuery = amenitiesQuery.Where(x => x.AmenityLevel == normalizedLevel || x.AmenityLevel == "Both");
-        }
-
-        if (!string.IsNullOrWhiteSpace(status))
-        {
-            var normalizedStatus = NormalizeStatus(status);
-            amenitiesQuery = amenitiesQuery.Where(x => x.Status == normalizedStatus);
-        }
-
-        if (!string.IsNullOrWhiteSpace(listQuery.Search))
-        {
-            var search = listQuery.Search.Trim().ToLower();
-            amenitiesQuery = amenitiesQuery.Where(x =>
-                x.AmenityCode.ToLower().Contains(search) ||
-                x.Name.ToLower().Contains(search) ||
-                x.AmenityLevel.ToLower().Contains(search) ||
-                x.Status.ToLower().Contains(search) ||
-                (x.Description != null && x.Description.ToLower().Contains(search)) ||
-                (x.AmenityCategory != null && x.AmenityCategory.CategoryName.ToLower().Contains(search)));
-        }
-
-        amenitiesQuery = ApplyAmenitySort(amenitiesQuery, listQuery.Sort);
-
-        var dtoQuery = amenitiesQuery.Select(x => new AmenityDto
-        {
-            AmenityId = x.AmenityId,
-            AmenityCode = x.AmenityCode,
-            Name = x.Name,
-            AmenityCategoryId = x.AmenityCategoryId,
-            AmenityCategoryName = x.AmenityCategory == null ? null : x.AmenityCategory.CategoryName,
-            AmenityLevel = x.AmenityLevel,
-            Icon = x.Icon,
-            Description = x.Description,
-            IsChargeable = x.IsChargeable,
-            DefaultChargeAmount = x.DefaultChargeAmount,
-            DisplayOrder = x.DisplayOrder,
-            Status = x.Status
-        });
-
-        return Ok(await ToListOrPagedAsync(dtoQuery, listQuery));
+        var rows = await _repo.ListAmenitiesAsync(new AmenityMasterAmenityListQuery(
+            categoryId,
+            string.IsNullOrWhiteSpace(level) ? null : NormalizeAmenityLevel(level),
+            string.IsNullOrWhiteSpace(status) ? null : NormalizeStatus(status),
+            listQuery.Search,
+            listQuery.Sort));
+        return Ok(ToListOrPaged(rows.Select(ToDto).ToList(), listQuery));
     }
 
     [HttpPost("amenities")]
@@ -189,7 +119,7 @@ public class AmenityMasterController : ControllerBase
         if (validation is not null) return BadRequest(validation);
 
         var amenityCode = NormalizeCode(request.AmenityCode);
-        var exists = await _context.Amenities.AnyAsync(x => x.AmenityCode == amenityCode);
+        var exists = await _repo.AmenityCodeExistsAsync(amenityCode);
         if (exists) return Conflict(new { message = $"Amenity code '{amenityCode}' already exists." });
 
         var now = DateTime.UtcNow;
@@ -210,18 +140,17 @@ public class AmenityMasterController : ControllerBase
             IsDeleted = false
         };
 
-        _context.Amenities.Add(amenity);
-        await _context.SaveChangesAsync();
-
-        await _context.Entry(amenity).Reference(x => x.AmenityCategory).LoadAsync();
-        return CreatedAtAction(nameof(GetAmenities), new { id = amenity.AmenityId }, ToDto(amenity));
+        amenity.AmenityId = await _repo.CreateAmenityAsync(amenity);
+        var created = await _repo.GetAmenityAsync(amenity.AmenityId);
+        return CreatedAtAction(nameof(GetAmenities), new { id = amenity.AmenityId }, ToDto(created ?? ToRow(amenity)));
     }
 
     [HttpPut("amenities/{id:int}")]
     public async Task<IActionResult> UpdateAmenity(int id, [FromBody] UpdateAmenityRequest request)
     {
-        var amenity = await _context.Amenities.FirstOrDefaultAsync(x => x.AmenityId == id && !x.IsDeleted);
-        if (amenity is null) return NotFound();
+        var existing = await _repo.GetAmenityAsync(id);
+        if (existing is null) return NotFound();
+        var amenity = ToEntity(existing);
 
         var validation = await ValidateAmenityUpdateRequestAsync(id, request);
         if (validation is not null) return BadRequest(validation);
@@ -257,27 +186,17 @@ public class AmenityMasterController : ControllerBase
         amenity.ModifiedBy = CurrentUserId;
         amenity.ModifiedOnUtc = DateTime.UtcNow;
 
-        await _context.SaveChangesAsync();
+        await _repo.UpdateAmenityAsync(amenity);
         return NoContent();
     }
 
     [HttpDelete("amenities/{id:int}")]
     public async Task<IActionResult> DeleteAmenity(int id)
     {
-        var amenity = await _context.Amenities.FirstOrDefaultAsync(x => x.AmenityId == id && !x.IsDeleted);
+        var amenity = await _repo.GetAmenityAsync(id);
         if (amenity is null) return NotFound();
 
-        var now = DateTime.UtcNow;
-        var currentUserId = CurrentUserId;
-
-        amenity.IsDeleted = true;
-        amenity.Status = "Inactive";
-        amenity.ModifiedBy = currentUserId;
-        amenity.ModifiedOnUtc = now;
-
-        await SoftDeleteAmenityAssignmentsAsync(id, now, currentUserId);
-        await _context.SaveChangesAsync();
-
+        await _repo.SoftDeleteAmenityAndAssignmentsAsync(id, DateTime.UtcNow, CurrentUserId);
         return NoContent();
     }
 
@@ -300,252 +219,85 @@ public class AmenityMasterController : ControllerBase
     [HttpGet("hotels/{hotelId:guid}/amenities")]
     public async Task<IActionResult> GetHotelAmenities(Guid hotelId, [FromQuery] ListQueryRequest query)
     {
-        var hotelExists = await _context.Hotels.AnyAsync(x => x.HotelId == hotelId && !x.IsDeleted);
+        var hotelExists = await _repo.HotelExistsAsync(hotelId, AccessScope());
         if (!hotelExists) return NotFound();
 
-        var amenitiesQuery = _context.HotelAmenities
-            .Include(x => x.Amenity)
-            .ThenInclude(x => x.AmenityCategory)
-            .Where(x => x.HotelId == hotelId && !x.IsDeleted && !x.Amenity.IsDeleted);
-
-        amenitiesQuery = FilterAssignedAmenities(amenitiesQuery, query.Search);
-        amenitiesQuery = ApplyHotelAssignedAmenitySort(amenitiesQuery, query.Sort);
-
-        var dtoQuery = amenitiesQuery.Select(x => new AssignedAmenityDto
-        {
-            Id = x.Id,
-            AmenityId = x.AmenityId,
-            AmenityCode = x.Amenity.AmenityCode,
-            Name = x.Amenity.Name,
-            AmenityCategoryId = x.Amenity.AmenityCategoryId,
-            AmenityCategoryName = x.Amenity.AmenityCategory == null ? null : x.Amenity.AmenityCategory.CategoryName,
-            AmenityLevel = x.Amenity.AmenityLevel,
-            Icon = x.Amenity.Icon,
-            IsAvailable = x.IsAvailable,
-            IsFree = x.IsFree,
-            ChargeAmount = x.ChargeAmount,
-            Description = x.Description,
-            DisplayOrder = x.DisplayOrder,
-            Status = x.Status
-        });
-
-        return Ok(await ToListOrPagedAsync(dtoQuery, query));
+        var rows = await _repo.ListHotelAmenitiesAsync(hotelId, query.Search, query.Sort);
+        return Ok(ToListOrPaged(rows.Select(ToDto).ToList(), query));
     }
 
     [HttpPut("hotels/{hotelId:guid}/amenities")]
     public async Task<IActionResult> UpdateHotelAmenities(Guid hotelId, [FromBody] UpdateAmenityAssignmentsRequest request)
     {
-        var hotelExists = await _context.Hotels.AnyAsync(x => x.HotelId == hotelId && !x.IsDeleted);
+        var hotelExists = await _repo.HotelExistsAsync(hotelId, AccessScope());
         if (!hotelExists) return NotFound();
 
         var validation = await ValidateAssignmentsAsync(request, HotelAmenityLevels);
         if (validation is not null) return BadRequest(validation);
 
-        var assignments = NormalizeAssignments(request);
-        var amenityMap = await GetAmenityMapAsync(assignments.Select(x => x.AmenityId));
+        var assignments = await BuildAssignmentRowsAsync(request);
         var now = DateTime.UtcNow;
-        var currentUserId = CurrentUserId;
-
-        var existing = await _context.HotelAmenities
-            .Where(x => x.HotelId == hotelId && !x.IsDeleted)
-            .ToListAsync();
-
-        foreach (var item in existing)
-        {
-            item.IsDeleted = true;
-            item.Status = "Inactive";
-            item.ModifiedBy = currentUserId;
-            item.ModifiedOnUtc = now;
-        }
-
-        _context.HotelAmenities.AddRange(assignments.Select((item, index) => new HotelAmenity
-        {
-            Id = Guid.NewGuid(),
-            HotelId = hotelId,
-            AmenityId = item.AmenityId,
-            IsAvailable = item.IsAvailable,
-            IsFree = item.IsFree,
-            ChargeAmount = item.IsFree ? null : item.ChargeAmount ?? amenityMap[item.AmenityId].DefaultChargeAmount,
-            Description = TrimToNull(item.Description),
-            DisplayOrder = item.DisplayOrder > 0 ? item.DisplayOrder : index + 1,
-            Status = NormalizeStatus(item.Status),
-            CreatedBy = currentUserId,
-            CreatedOnUtc = now,
-            IsDeleted = false
-        }));
-
-        await _context.SaveChangesAsync();
+        await _repo.ReplaceHotelAmenitiesAsync(hotelId, assignments, now, CurrentUserId);
         return NoContent();
     }
 
     [HttpGet("room-types/{roomTypeId:guid}/amenities")]
     public async Task<IActionResult> GetRoomTypeAmenities(Guid roomTypeId, [FromQuery] ListQueryRequest query)
     {
-        var roomTypeExists = await _context.RoomTypes.AnyAsync(x => x.RoomTypeId == roomTypeId);
+        var roomTypeExists = await _repo.RoomTypeExistsAsync(roomTypeId, AccessScope());
         if (!roomTypeExists) return NotFound();
 
-        var amenitiesQuery = _context.RoomTypeAmenities
-            .Include(x => x.Amenity)
-            .ThenInclude(x => x.AmenityCategory)
-            .Where(x => x.RoomTypeId == roomTypeId && !x.IsDeleted && !x.Amenity.IsDeleted);
-
-        amenitiesQuery = FilterAssignedAmenities(amenitiesQuery, query.Search);
-        amenitiesQuery = ApplyRoomTypeAssignedAmenitySort(amenitiesQuery, query.Sort);
-
-        var dtoQuery = amenitiesQuery.Select(x => new AssignedAmenityDto
-        {
-            Id = x.Id,
-            AmenityId = x.AmenityId,
-            AmenityCode = x.Amenity.AmenityCode,
-            Name = x.Amenity.Name,
-            AmenityCategoryId = x.Amenity.AmenityCategoryId,
-            AmenityCategoryName = x.Amenity.AmenityCategory == null ? null : x.Amenity.AmenityCategory.CategoryName,
-            AmenityLevel = x.Amenity.AmenityLevel,
-            Icon = x.Amenity.Icon,
-            IsAvailable = x.IsAvailable,
-            IsFree = x.IsFree,
-            ChargeAmount = x.ChargeAmount,
-            Description = x.Description,
-            DisplayOrder = x.DisplayOrder,
-            Status = x.Status
-        });
-
-        return Ok(await ToListOrPagedAsync(dtoQuery, query));
+        var rows = await _repo.ListRoomTypeAmenitiesAsync(roomTypeId, query.Search, query.Sort);
+        return Ok(ToListOrPaged(rows.Select(ToDto).ToList(), query));
     }
 
     [HttpPut("room-types/{roomTypeId:guid}/amenities")]
     public async Task<IActionResult> UpdateRoomTypeAmenities(Guid roomTypeId, [FromBody] UpdateAmenityAssignmentsRequest request)
     {
-        var roomTypeExists = await _context.RoomTypes.AnyAsync(x => x.RoomTypeId == roomTypeId);
+        var roomTypeExists = await _repo.RoomTypeExistsAsync(roomTypeId, AccessScope());
         if (!roomTypeExists) return NotFound();
 
         var validation = await ValidateAssignmentsAsync(request, RoomTypeAmenityLevels);
         if (validation is not null) return BadRequest(validation);
 
-        var assignments = NormalizeAssignments(request);
-        var amenityMap = await GetAmenityMapAsync(assignments.Select(x => x.AmenityId));
+        var assignments = await BuildAssignmentRowsAsync(request);
         var now = DateTime.UtcNow;
-        var currentUserId = CurrentUserId;
-
-        var existing = await _context.RoomTypeAmenities
-            .Where(x => x.RoomTypeId == roomTypeId && !x.IsDeleted)
-            .ToListAsync();
-
-        foreach (var item in existing)
-        {
-            item.IsDeleted = true;
-            item.Status = "Inactive";
-            item.ModifiedBy = currentUserId;
-            item.ModifiedOnUtc = now;
-        }
-
-        _context.RoomTypeAmenities.AddRange(assignments.Select((item, index) => new RoomTypeAmenity
-        {
-            Id = Guid.NewGuid(),
-            RoomTypeId = roomTypeId,
-            AmenityId = item.AmenityId,
-            IsAvailable = item.IsAvailable,
-            IsFree = item.IsFree,
-            ChargeAmount = item.IsFree ? null : item.ChargeAmount ?? amenityMap[item.AmenityId].DefaultChargeAmount,
-            Description = TrimToNull(item.Description),
-            DisplayOrder = item.DisplayOrder > 0 ? item.DisplayOrder : index + 1,
-            Status = NormalizeStatus(item.Status),
-            CreatedBy = currentUserId,
-            CreatedOnUtc = now,
-            IsDeleted = false
-        }));
-
-        await _context.SaveChangesAsync();
+        await _repo.ReplaceRoomTypeAmenitiesAsync(roomTypeId, assignments, now, CurrentUserId);
         return NoContent();
     }
 
     [HttpGet("amenity-targets/hotels")]
     public async Task<IActionResult> GetHotelTargets([FromQuery] string? search)
     {
-        var query = _context.Hotels.Where(x => !x.IsDeleted && x.IsActive);
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var normalized = search.Trim().ToLower();
-            query = query.Where(x => x.Name.ToLower().Contains(normalized) || x.HotelCode.ToLower().Contains(normalized));
-        }
-
-        var targets = await query
-            .OrderBy(x => x.DisplayOrder)
-            .ThenBy(x => x.Name)
-            .Select(x => new TargetSelectorDto
-            {
-                Id = x.HotelId,
-                Label = x.Name,
-                Status = x.Status,
-                ParentLabel = x.HotelCode
-            })
-            .ToListAsync();
-
-        return Ok(targets);
+        var targets = await _repo.ListHotelTargetsAsync(search, AccessScope());
+        return Ok(targets.Select(ToDto).ToList());
     }
 
     [HttpGet("amenity-targets/room-types")]
     public async Task<IActionResult> GetRoomTypeTargets([FromQuery] Guid? hotelId, [FromQuery] string? search)
     {
-        var query = _context.RoomTypes.Include(x => x.Hotel).Where(x => x.IsActive);
-        if (hotelId.HasValue) query = query.Where(x => x.HotelId == hotelId.Value);
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var normalized = search.Trim().ToLower();
-            query = query.Where(x =>
-                x.Name.ToLower().Contains(normalized) ||
-                x.Hotel.Name.ToLower().Contains(normalized));
-        }
-
-        var targets = await query
-            .OrderBy(x => x.Hotel.Name)
-            .ThenBy(x => x.Name)
-            .Select(x => new TargetSelectorDto
-            {
-                Id = x.RoomTypeId,
-                Label = x.Name,
-                Status = x.IsActive ? "Active" : "Inactive",
-                ParentLabel = x.Hotel.Name
-            })
-            .ToListAsync();
-
-        return Ok(targets);
+        var targets = await _repo.ListRoomTypeTargetsAsync(hotelId, search, AccessScope());
+        return Ok(targets.Select(ToDto).ToList());
     }
 
     [HttpGet("amenity-targets/rooms")]
     public async Task<IActionResult> GetRoomTargets([FromQuery] Guid? hotelId, [FromQuery] Guid? roomTypeId, [FromQuery] string? search)
     {
-        var query = _context.Rooms
-            .Include(x => x.RoomType)
-            .ThenInclude(x => x.Hotel)
-            .Where(x => x.IsActive);
-
-        if (hotelId.HasValue) query = query.Where(x => x.RoomType.HotelId == hotelId.Value);
-        if (roomTypeId.HasValue) query = query.Where(x => x.RoomTypeId == roomTypeId.Value);
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var normalized = search.Trim().ToLower();
-            query = query.Where(x =>
-                x.RoomNumber.ToLower().Contains(normalized) ||
-                x.RoomType.Name.ToLower().Contains(normalized) ||
-                x.RoomType.Hotel.Name.ToLower().Contains(normalized));
-        }
-
-        var targets = await query
-            .OrderBy(x => x.RoomType.Hotel.Name)
-            .ThenBy(x => x.RoomType.Name)
-            .ThenBy(x => x.RoomNumber)
-            .Select(x => new TargetSelectorDto
-            {
-                Id = x.RoomId,
-                Label = x.RoomNumber,
-                Status = x.IsActive ? "Active" : "Inactive",
-                ParentLabel = x.RoomType.Hotel.Name + " / " + x.RoomType.Name
-            })
-            .ToListAsync();
-
-        return Ok(targets);
+        var targets = await _repo.ListRoomTargetsAsync(hotelId, roomTypeId, search, AccessScope());
+        return Ok(targets.Select(ToDto).ToList());
     }
+
+    private AmenityMasterAccessScope AccessScope() =>
+        new(CurrentUserId, CanManageAll, CurrentHotelAccessClaimIds());
+
+    private Guid[] CurrentHotelAccessClaimIds() =>
+        User.Claims
+            .Where(claim => claim.Type is "hotel_id" or "hotel_access" or "hotel")
+            .SelectMany(claim => claim.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Select(value => Guid.TryParse(value, out var hotelId) ? hotelId : Guid.Empty)
+            .Where(hotelId => hotelId != Guid.Empty)
+            .Distinct()
+            .ToArray();
 
     private static object? ValidateAmenityCategoryRequest(CreateAmenityCategoryRequest request)
     {
@@ -565,8 +317,7 @@ public class AmenityMasterController : ControllerBase
 
         if (request.AmenityCategoryId.HasValue)
         {
-            var categoryExists = await _context.AmenityCategories
-                .AnyAsync(x => x.Id == request.AmenityCategoryId && !x.IsDeleted && x.Status == "Active");
+            var categoryExists = await _repo.ActiveCategoryExistsAsync(request.AmenityCategoryId.Value);
             if (!categoryExists) return new { message = "AmenityCategoryId does not reference an active category." };
         }
 
@@ -584,14 +335,13 @@ public class AmenityMasterController : ControllerBase
         if (!string.IsNullOrWhiteSpace(request.AmenityCode))
         {
             var code = NormalizeCode(request.AmenityCode);
-            var duplicate = await _context.Amenities.AnyAsync(x => x.AmenityCode == code && x.AmenityId != amenityId);
+            var duplicate = await _repo.AmenityCodeExistsAsync(code, amenityId);
             if (duplicate) return new { message = $"Amenity code '{code}' already exists." };
         }
 
         if (request.AmenityCategoryId.HasValue)
         {
-            var categoryExists = await _context.AmenityCategories
-                .AnyAsync(x => x.Id == request.AmenityCategoryId && !x.IsDeleted && x.Status == "Active");
+            var categoryExists = await _repo.ActiveCategoryExistsAsync(request.AmenityCategoryId.Value);
             if (!categoryExists) return new { message = "AmenityCategoryId does not reference an active category." };
         }
 
@@ -617,10 +367,7 @@ public class AmenityMasterController : ControllerBase
         }
 
         var requestedIds = assignments.Select(x => x.AmenityId).ToArray();
-        var amenities = await _context.Amenities
-            .Where(x => requestedIds.Contains(x.AmenityId) && !x.IsDeleted && x.Status == "Active")
-            .Select(x => new { x.AmenityId, x.AmenityLevel, x.DefaultChargeAmount })
-            .ToListAsync();
+        var amenities = await _repo.ListActiveAmenitiesForAssignmentAsync(requestedIds);
 
         var missingIds = requestedIds.Except(amenities.Select(x => x.AmenityId)).ToArray();
         if (missingIds.Length > 0)
@@ -654,26 +401,25 @@ public class AmenityMasterController : ControllerBase
         return null;
     }
 
-    private async Task<object> ToListOrPagedAsync<T>(IQueryable<T> query, ListQueryRequest request)
+    private object ToListOrPaged<T>(IReadOnlyList<T> items, ListQueryRequest request)
     {
         if (!UsesListQueryParams())
         {
-            return await query.ToListAsync();
+            return items;
         }
 
         var page = request.Page < 1 ? 1 : request.Page;
         var requestedSize = request.PageSize ?? request.Size;
         var size = requestedSize < 1 ? 20 : Math.Min(requestedSize, 100);
-        var totalCount = await query.CountAsync();
-        var items = await query
+        var pagedItems = items
             .Skip((page - 1) * size)
             .Take(size)
-            .ToListAsync();
+            .ToList();
 
         return new PagedResultDto<T>
         {
-            Items = items,
-            TotalCount = totalCount,
+            Items = pagedItems,
+            TotalCount = items.Count,
             Page = page,
             Size = size,
             PageSize = size
@@ -689,210 +435,22 @@ public class AmenityMasterController : ControllerBase
             Request.Query.ContainsKey("search");
     }
 
-    private static IQueryable<AmenityCategory> ApplyCategorySort(IQueryable<AmenityCategory> query, string? sort)
+    private async Task<IReadOnlyList<AmenityMasterAssignmentWriteRow>> BuildAssignmentRowsAsync(UpdateAmenityAssignmentsRequest request)
     {
-        var (field, descending) = ParseSort(sort, "displayOrder");
-        return field switch
+        var assignments = NormalizeAssignments(request);
+        var amenities = await _repo.ListActiveAmenitiesForAssignmentAsync(assignments.Select(x => x.AmenityId).ToArray());
+        var amenityMap = amenities.ToDictionary(x => x.AmenityId);
+
+        return assignments.Select((item, index) => new AmenityMasterAssignmentWriteRow
         {
-            "categorycode" or "code" => descending
-                ? query.OrderByDescending(x => x.CategoryCode).ThenBy(x => x.CategoryName)
-                : query.OrderBy(x => x.CategoryCode).ThenBy(x => x.CategoryName),
-            "categoryname" or "name" => descending
-                ? query.OrderByDescending(x => x.CategoryName).ThenBy(x => x.DisplayOrder)
-                : query.OrderBy(x => x.CategoryName).ThenBy(x => x.DisplayOrder),
-            "status" => descending
-                ? query.OrderByDescending(x => x.Status).ThenBy(x => x.DisplayOrder)
-                : query.OrderBy(x => x.Status).ThenBy(x => x.DisplayOrder),
-            _ => descending
-                ? query.OrderByDescending(x => x.DisplayOrder).ThenBy(x => x.CategoryName)
-                : query.OrderBy(x => x.DisplayOrder).ThenBy(x => x.CategoryName)
-        };
-    }
-
-    private static IQueryable<Amenity> ApplyAmenitySort(IQueryable<Amenity> query, string? sort)
-    {
-        var (field, descending) = ParseSort(sort, "displayOrder");
-        return field switch
-        {
-            "amenitycode" or "code" => descending
-                ? query.OrderByDescending(x => x.AmenityCode).ThenBy(x => x.Name)
-                : query.OrderBy(x => x.AmenityCode).ThenBy(x => x.Name),
-            "name" => descending
-                ? query.OrderByDescending(x => x.Name).ThenBy(x => x.DisplayOrder)
-                : query.OrderBy(x => x.Name).ThenBy(x => x.DisplayOrder),
-            "category" or "categoryname" or "amenitycategoryname" => descending
-                ? query.OrderByDescending(x => x.AmenityCategory == null ? "" : x.AmenityCategory.CategoryName).ThenBy(x => x.Name)
-                : query.OrderBy(x => x.AmenityCategory == null ? "" : x.AmenityCategory.CategoryName).ThenBy(x => x.Name),
-            "level" or "amenitylevel" => descending
-                ? query.OrderByDescending(x => x.AmenityLevel).ThenBy(x => x.Name)
-                : query.OrderBy(x => x.AmenityLevel).ThenBy(x => x.Name),
-            "status" => descending
-                ? query.OrderByDescending(x => x.Status).ThenBy(x => x.DisplayOrder)
-                : query.OrderBy(x => x.Status).ThenBy(x => x.DisplayOrder),
-            _ => descending
-                ? query.OrderByDescending(x => x.DisplayOrder).ThenBy(x => x.Name)
-                : query.OrderBy(x => x.DisplayOrder).ThenBy(x => x.Name)
-        };
-    }
-
-    private static IQueryable<HotelAmenity> FilterAssignedAmenities(IQueryable<HotelAmenity> query, string? search)
-    {
-        if (string.IsNullOrWhiteSpace(search)) return query;
-
-        var normalized = search.Trim().ToLower();
-        return query.Where(x =>
-            x.Amenity.AmenityCode.ToLower().Contains(normalized) ||
-            x.Amenity.Name.ToLower().Contains(normalized) ||
-            x.Status.ToLower().Contains(normalized) ||
-            (x.Description != null && x.Description.ToLower().Contains(normalized)) ||
-            (x.Amenity.AmenityCategory != null && x.Amenity.AmenityCategory.CategoryName.ToLower().Contains(normalized)));
-    }
-
-    private static IQueryable<RoomTypeAmenity> FilterAssignedAmenities(IQueryable<RoomTypeAmenity> query, string? search)
-    {
-        if (string.IsNullOrWhiteSpace(search)) return query;
-
-        var normalized = search.Trim().ToLower();
-        return query.Where(x =>
-            x.Amenity.AmenityCode.ToLower().Contains(normalized) ||
-            x.Amenity.Name.ToLower().Contains(normalized) ||
-            x.Status.ToLower().Contains(normalized) ||
-            (x.Description != null && x.Description.ToLower().Contains(normalized)) ||
-            (x.Amenity.AmenityCategory != null && x.Amenity.AmenityCategory.CategoryName.ToLower().Contains(normalized)));
-    }
-
-    private static IQueryable<RoomAmenity> FilterAssignedAmenities(IQueryable<RoomAmenity> query, string? search)
-    {
-        if (string.IsNullOrWhiteSpace(search)) return query;
-
-        var normalized = search.Trim().ToLower();
-        return query.Where(x =>
-            x.Amenity.AmenityCode.ToLower().Contains(normalized) ||
-            x.Amenity.Name.ToLower().Contains(normalized) ||
-            x.Status.ToLower().Contains(normalized) ||
-            (x.Description != null && x.Description.ToLower().Contains(normalized)) ||
-            (x.Amenity.AmenityCategory != null && x.Amenity.AmenityCategory.CategoryName.ToLower().Contains(normalized)));
-    }
-
-    private static IQueryable<HotelAmenity> ApplyHotelAssignedAmenitySort(IQueryable<HotelAmenity> query, string? sort)
-    {
-        var (field, descending) = ParseSort(sort, "displayOrder");
-        return field switch
-        {
-            "code" or "amenitycode" => descending
-                ? query.OrderByDescending(x => x.Amenity.AmenityCode).ThenBy(x => x.DisplayOrder)
-                : query.OrderBy(x => x.Amenity.AmenityCode).ThenBy(x => x.DisplayOrder),
-            "name" => descending
-                ? query.OrderByDescending(x => x.Amenity.Name).ThenBy(x => x.DisplayOrder)
-                : query.OrderBy(x => x.Amenity.Name).ThenBy(x => x.DisplayOrder),
-            "status" => descending
-                ? query.OrderByDescending(x => x.Status).ThenBy(x => x.DisplayOrder)
-                : query.OrderBy(x => x.Status).ThenBy(x => x.DisplayOrder),
-            "chargeamount" => descending
-                ? query.OrderByDescending(x => x.ChargeAmount).ThenBy(x => x.DisplayOrder)
-                : query.OrderBy(x => x.ChargeAmount).ThenBy(x => x.DisplayOrder),
-            _ => descending
-                ? query.OrderByDescending(x => x.DisplayOrder).ThenBy(x => x.Amenity.Name)
-                : query.OrderBy(x => x.DisplayOrder).ThenBy(x => x.Amenity.Name)
-        };
-    }
-
-    private static IQueryable<RoomTypeAmenity> ApplyRoomTypeAssignedAmenitySort(IQueryable<RoomTypeAmenity> query, string? sort)
-    {
-        var (field, descending) = ParseSort(sort, "displayOrder");
-        return field switch
-        {
-            "code" or "amenitycode" => descending
-                ? query.OrderByDescending(x => x.Amenity.AmenityCode).ThenBy(x => x.DisplayOrder)
-                : query.OrderBy(x => x.Amenity.AmenityCode).ThenBy(x => x.DisplayOrder),
-            "name" => descending
-                ? query.OrderByDescending(x => x.Amenity.Name).ThenBy(x => x.DisplayOrder)
-                : query.OrderBy(x => x.Amenity.Name).ThenBy(x => x.DisplayOrder),
-            "status" => descending
-                ? query.OrderByDescending(x => x.Status).ThenBy(x => x.DisplayOrder)
-                : query.OrderBy(x => x.Status).ThenBy(x => x.DisplayOrder),
-            "chargeamount" => descending
-                ? query.OrderByDescending(x => x.ChargeAmount).ThenBy(x => x.DisplayOrder)
-                : query.OrderBy(x => x.ChargeAmount).ThenBy(x => x.DisplayOrder),
-            _ => descending
-                ? query.OrderByDescending(x => x.DisplayOrder).ThenBy(x => x.Amenity.Name)
-                : query.OrderBy(x => x.DisplayOrder).ThenBy(x => x.Amenity.Name)
-        };
-    }
-
-    private static IQueryable<RoomAmenity> ApplyRoomAssignedAmenitySort(IQueryable<RoomAmenity> query, string? sort)
-    {
-        var (field, descending) = ParseSort(sort, "name");
-        return field switch
-        {
-            "code" or "amenitycode" => descending
-                ? query.OrderByDescending(x => x.Amenity.AmenityCode).ThenBy(x => x.Amenity.Name)
-                : query.OrderBy(x => x.Amenity.AmenityCode).ThenBy(x => x.Amenity.Name),
-            "status" => descending
-                ? query.OrderByDescending(x => x.Status).ThenBy(x => x.Amenity.Name)
-                : query.OrderBy(x => x.Status).ThenBy(x => x.Amenity.Name),
-            "chargeamount" => descending
-                ? query.OrderByDescending(x => x.ChargeAmount).ThenBy(x => x.Amenity.Name)
-                : query.OrderBy(x => x.ChargeAmount).ThenBy(x => x.Amenity.Name),
-            _ => descending
-                ? query.OrderByDescending(x => x.Amenity.Name).ThenBy(x => x.Amenity.AmenityCode)
-                : query.OrderBy(x => x.Amenity.Name).ThenBy(x => x.Amenity.AmenityCode)
-        };
-    }
-
-    private static (string Field, bool Descending) ParseSort(string? sort, string defaultField)
-    {
-        if (string.IsNullOrWhiteSpace(sort)) return (defaultField.ToLowerInvariant(), false);
-
-        var parts = sort.Split(':', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        var field = parts.Length > 0 ? parts[0].Replace("_", "", StringComparison.Ordinal).ToLowerInvariant() : defaultField;
-        var descending = parts.Length > 1 && parts[1].Equals("desc", StringComparison.OrdinalIgnoreCase);
-        return (field, descending);
-    }
-
-    private async Task<Dictionary<int, Amenity>> GetAmenityMapAsync(IEnumerable<int> amenityIds)
-    {
-        var ids = amenityIds.ToArray();
-        return await _context.Amenities
-            .Where(x => ids.Contains(x.AmenityId))
-            .ToDictionaryAsync(x => x.AmenityId);
-    }
-
-    private async Task SoftDeleteAmenityAssignmentsAsync(int amenityId, DateTime now, Guid? currentUserId)
-    {
-        var hotelAmenities = await _context.HotelAmenities
-            .Where(x => x.AmenityId == amenityId && !x.IsDeleted)
-            .ToListAsync();
-        var roomTypeAmenities = await _context.RoomTypeAmenities
-            .Where(x => x.AmenityId == amenityId && !x.IsDeleted)
-            .ToListAsync();
-        var roomAmenities = await _context.RoomAmenities
-            .Where(x => x.AmenityId == amenityId && !x.IsDeleted)
-            .ToListAsync();
-
-        foreach (var item in hotelAmenities)
-        {
-            item.IsDeleted = true;
-            item.Status = "Inactive";
-            item.ModifiedBy = currentUserId;
-            item.ModifiedOnUtc = now;
-        }
-
-        foreach (var item in roomTypeAmenities)
-        {
-            item.IsDeleted = true;
-            item.Status = "Inactive";
-            item.ModifiedBy = currentUserId;
-            item.ModifiedOnUtc = now;
-        }
-
-        foreach (var item in roomAmenities)
-        {
-            item.IsDeleted = true;
-            item.Status = "Inactive";
-            item.ModifiedBy = currentUserId;
-            item.ModifiedOnUtc = now;
-        }
+            AmenityId = item.AmenityId,
+            IsAvailable = item.IsAvailable,
+            IsFree = item.IsFree,
+            ChargeAmount = item.IsFree ? null : item.ChargeAmount ?? amenityMap[item.AmenityId].DefaultChargeAmount,
+            Description = TrimToNull(item.Description),
+            DisplayOrder = item.DisplayOrder > 0 ? item.DisplayOrder : index + 1,
+            Status = NormalizeStatus(item.Status)
+        }).ToList();
     }
 
     private static List<AssignedAmenityRequest> NormalizeAssignments(UpdateAmenityAssignmentsRequest request)
@@ -935,6 +493,88 @@ public class AmenityMasterController : ControllerBase
         DefaultChargeAmount = amenity.DefaultChargeAmount,
         DisplayOrder = amenity.DisplayOrder,
         Status = amenity.Status
+    };
+
+    private static AmenityDto ToDto(AmenityMasterAmenityRow amenity) => new()
+    {
+        AmenityId = amenity.AmenityId,
+        AmenityCode = amenity.AmenityCode,
+        Name = amenity.Name,
+        AmenityCategoryId = amenity.AmenityCategoryId,
+        AmenityCategoryName = amenity.AmenityCategoryName,
+        AmenityLevel = amenity.AmenityLevel,
+        Icon = amenity.Icon,
+        Description = amenity.Description,
+        IsChargeable = amenity.IsChargeable,
+        DefaultChargeAmount = amenity.DefaultChargeAmount,
+        DisplayOrder = amenity.DisplayOrder,
+        Status = amenity.Status
+    };
+
+    private static AssignedAmenityDto ToDto(AmenityMasterAssignedAmenityRow amenity) => new()
+    {
+        Id = amenity.Id,
+        AmenityId = amenity.AmenityId,
+        AmenityCode = amenity.AmenityCode,
+        Name = amenity.Name,
+        AmenityCategoryId = amenity.AmenityCategoryId,
+        AmenityCategoryName = amenity.AmenityCategoryName,
+        AmenityLevel = amenity.AmenityLevel,
+        Icon = amenity.Icon,
+        IsAvailable = amenity.IsAvailable,
+        IsFree = amenity.IsFree,
+        ChargeAmount = amenity.ChargeAmount,
+        Description = amenity.Description,
+        DisplayOrder = amenity.DisplayOrder,
+        Status = amenity.Status
+    };
+
+    private static TargetSelectorDto ToDto(AmenityMasterTargetRow target) => new()
+    {
+        Id = target.Id,
+        Label = target.Label,
+        Status = target.Status,
+        ParentLabel = target.ParentLabel
+    };
+
+    private static Amenity ToEntity(AmenityMasterAmenityRow row) => new()
+    {
+        AmenityId = row.AmenityId,
+        AmenityCode = row.AmenityCode,
+        Name = row.Name,
+        AmenityCategoryId = row.AmenityCategoryId,
+        AmenityLevel = row.AmenityLevel,
+        Icon = row.Icon,
+        Description = row.Description,
+        IsChargeable = row.IsChargeable,
+        DefaultChargeAmount = row.DefaultChargeAmount,
+        DisplayOrder = row.DisplayOrder,
+        Status = row.Status,
+        CreatedBy = row.CreatedBy,
+        CreatedOnUtc = row.CreatedOnUtc,
+        ModifiedBy = row.ModifiedBy,
+        ModifiedOnUtc = row.ModifiedOnUtc,
+        IsDeleted = row.IsDeleted
+    };
+
+    private static AmenityMasterAmenityRow ToRow(Amenity row) => new()
+    {
+        AmenityId = row.AmenityId,
+        AmenityCode = row.AmenityCode,
+        Name = row.Name,
+        AmenityCategoryId = row.AmenityCategoryId,
+        AmenityLevel = row.AmenityLevel,
+        Icon = row.Icon,
+        Description = row.Description,
+        IsChargeable = row.IsChargeable,
+        DefaultChargeAmount = row.DefaultChargeAmount,
+        DisplayOrder = row.DisplayOrder,
+        Status = row.Status,
+        CreatedBy = row.CreatedBy,
+        CreatedOnUtc = row.CreatedOnUtc,
+        ModifiedBy = row.ModifiedBy,
+        ModifiedOnUtc = row.ModifiedOnUtc,
+        IsDeleted = row.IsDeleted
     };
 
     private static string NormalizeCode(string value) => value.Trim().ToUpperInvariant();

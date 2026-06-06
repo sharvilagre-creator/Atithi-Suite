@@ -59,7 +59,7 @@ public sealed class BookingPlannerApiTests
         Assert.Contains("ReadAsync<BookingPlannerBookingRecord>", source);
         Assert.Contains("ReadAsync<BookingPlannerBlockRecord>", source);
         Assert.Contains("ReadAsync<BookingPlannerDailySummaryRecord>", source);
-        Assert.Contains("ReadFirstOrDefaultAsync<BookingPlannerSummaryRecord>", source);
+        Assert.Contains("ReadSingleOrDefaultAsync<BookingPlannerSummaryRecord>", source);
     }
 
     private static string? RouteFor(string methodName) =>

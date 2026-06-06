@@ -1,6 +1,5 @@
 using AtithiSuite.API.Tests.TestSupport;
 using AtithiSuite.Core.Entities;
-using AtithiSuite.Infrastructure.Data;
 
 namespace AtithiSuite.API.Tests.Hotels;
 
@@ -8,7 +7,7 @@ public static class HotelOperationalSettingsTestData
 {
     public static readonly Guid SettingId = Guid.Parse("44444444-4444-4444-4444-444444444444");
 
-    public static void SeedSetting(AppDbContext context)
+    public static void SeedSetting(TestDataStore context)
     {
         context.HotelOperationalSettings.Add(new HotelOperationalSettings
         {

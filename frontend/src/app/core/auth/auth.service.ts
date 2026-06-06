@@ -1,7 +1,8 @@
 import { Injectable, inject, signal, computed } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { map, tap } from 'rxjs/operators';
+import { Observable, Subscription } from 'rxjs';
+import { finalize, map, shareReplay, tap } from 'rxjs/operators';
 import { unwrapCustomerEnvelope } from '../services/customer-booking-api.service';
 import type {
   AuthState,
@@ -23,6 +24,13 @@ import type {
 export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
+  private readonly proactiveRefreshSkewMs = 5 * 60 * 1000;
+  private readonly activeRefreshWindowMs = 10 * 60 * 1000;
+  private refreshTimer: ReturnType<typeof setTimeout> | null = null;
+  private refreshRequest$: Observable<RefreshTokenResponse> | null = null;
+  private proactiveRefreshSubscription: Subscription | null = null;
+  private activityListenersRegistered = false;
+  private lastActivityAt = Date.now();
 
   readonly currentUser = signal<AuthState | null>(null);
   readonly isAuthenticated = computed(() => this.currentUser() !== null);
@@ -33,13 +41,13 @@ export class AuthService {
 
   login(body: LoginRequest) {
     return this.http.post<AuthResponse>('/api/v1/auth/staff/login', body, { withCredentials: true }).pipe(
-      tap(res => this.currentUser.set(res.mfaRequired ? null : this.toAuthState(res)))
+      tap(res => this.setAuthState(res.mfaRequired ? null : this.toAuthState(res)))
     );
   }
 
   verifyStaffMfa(body: StaffMfaVerifyRequest) {
     return this.http.post<AuthResponse>('/api/v1/auth/staff/mfa/verify', body, { withCredentials: true }).pipe(
-      tap(res => this.currentUser.set(this.toAuthState(res)))
+      tap(res => this.setAuthState(this.toAuthState(res)))
     );
   }
 
@@ -52,11 +60,17 @@ export class AuthService {
   }
 
   refresh() {
+    if (this.refreshRequest$) return this.refreshRequest$;
+
     const endpoint = this.isCustomer() ? '/api/v1/customer/auth/refresh' : '/api/v1/auth/staff/refresh';
-    return this.http.post<RefreshTokenResponse>(endpoint, {}, { withCredentials: true }).pipe(
+    this.refreshRequest$ = this.http.post<RefreshTokenResponse>(endpoint, {}, { withCredentials: true }).pipe(
       map(unwrapCustomerEnvelope),
-      tap(res => this.currentUser.update(u => this.mergeAuthState(u, res)))
+      tap(res => this.setAuthState(this.mergeAuthState(this.currentUser(), res))),
+      finalize(() => this.refreshRequest$ = null),
+      shareReplay({ bufferSize: 1, refCount: false })
     );
+
+    return this.refreshRequest$;
   }
 
   logout() {
@@ -66,10 +80,14 @@ export class AuthService {
 
     return this.http.post<void>(endpoint, {}, { withCredentials: true }).pipe(
       tap(() => {
-        this.currentUser.set(null);
+        this.setAuthState(null);
         this.router.navigate([loginRoute]);
       })
     );
+  }
+
+  clearSession() {
+    this.setAuthState(null);
   }
 
   loadMe() {
@@ -90,7 +108,7 @@ export class AuthService {
   verifyCustomerOtp(body: CustomerOtpVerifyRequest) {
     return this.http.post<AuthResponse>('/api/v1/customer/auth/verify-otp', body, { withCredentials: true }).pipe(
       map(unwrapCustomerEnvelope),
-      tap(res => this.currentUser.set(this.toAuthState(res)))
+      tap(res => this.setAuthState(this.toAuthState(res)))
     );
   }
 
@@ -208,6 +226,7 @@ export class AuthService {
       menus,
       selectedHotelId: primaryHotel?.hotelId,
       accessToken: res.accessToken,
+      accessTokenExpiresAt: this.readAccessTokenExpiresAt(res.accessToken),
     };
   }
 
@@ -216,7 +235,9 @@ export class AuthService {
       return this.toAuthState({ accessToken: res.accessToken, user: res.user });
     }
 
-    return current ? { ...current, accessToken: res.accessToken } : null;
+    return current
+      ? { ...current, accessToken: res.accessToken, accessTokenExpiresAt: this.readAccessTokenExpiresAt(res.accessToken) }
+      : null;
   }
 
   private mergeMeUser(res: MeResponse): AuthUser {
@@ -239,5 +260,105 @@ export class AuthService {
     if (roleCodes.some(code => code !== 'CUSTOMER')) return 'Admin';
 
     return roles[0] ?? 'Customer';
+  }
+
+  private setAuthState(state: AuthState | null) {
+    this.currentUser.set(state);
+    if (!state) {
+      this.clearRefreshTimer();
+      return;
+    }
+
+    this.registerActivityListeners();
+    this.scheduleActiveRefresh(state);
+  }
+
+  private scheduleActiveRefresh(state: AuthState) {
+    this.clearRefreshTimer();
+    if (!this.isBrowser() || !state.accessTokenExpiresAt) return;
+
+    const delayMs = state.accessTokenExpiresAt - Date.now() - this.proactiveRefreshSkewMs;
+    this.refreshTimer = setTimeout(() => this.refreshIfRecentlyActive(), Math.max(delayMs, 0));
+  }
+
+  private refreshIfRecentlyActive() {
+    const user = this.currentUser();
+    if (!user?.accessTokenExpiresAt) return;
+
+    if (Date.now() - this.lastActivityAt <= this.activeRefreshWindowMs) {
+      this.startProactiveRefresh();
+      return;
+    }
+
+    this.clearRefreshTimer();
+  }
+
+  private registerActivityListeners() {
+    if (!this.isBrowser() || this.activityListenersRegistered) return;
+
+    this.activityListenersRegistered = true;
+    const options: AddEventListenerOptions = { passive: true, capture: true };
+    ['click', 'keydown', 'mousemove', 'scroll', 'touchstart', 'focus'].forEach(eventName =>
+      window.addEventListener(eventName, this.recordActivity, options)
+    );
+  }
+
+  private readonly recordActivity = () => {
+    this.lastActivityAt = Date.now();
+    const user = this.currentUser();
+    if (!user?.accessTokenExpiresAt) return;
+
+    const remainingMs = user.accessTokenExpiresAt - Date.now();
+    if (remainingMs > 0 && remainingMs <= this.proactiveRefreshSkewMs) {
+      this.startProactiveRefresh();
+    }
+  };
+
+  private startProactiveRefresh() {
+    if (this.proactiveRefreshSubscription || !this.currentUser()) return;
+
+    this.proactiveRefreshSubscription = this.refresh().subscribe({
+      error: () => {
+        this.proactiveRefreshSubscription = null;
+        this.setAuthState(null);
+        const loginRoute = this.router.url.startsWith('/admin') || this.router.url.startsWith('/owner')
+          ? '/auth/admin-login'
+          : '/auth/login';
+        this.router.navigate([loginRoute], {
+          queryParams: { returnUrl: this.router.url, sessionExpired: '1' },
+        });
+      },
+      complete: () => this.proactiveRefreshSubscription = null,
+    });
+  }
+
+  private clearRefreshTimer() {
+    if (this.refreshTimer) {
+      clearTimeout(this.refreshTimer);
+      this.refreshTimer = null;
+    }
+  }
+
+  private readAccessTokenExpiresAt(token: string) {
+    if (!this.isBrowser()) return null;
+    const payload = this.readJwtPayload(token);
+    return typeof payload?.['exp'] === 'number' ? payload['exp'] * 1000 : null;
+  }
+
+  private readJwtPayload(token: string): Record<string, unknown> | null {
+    const parts = token.split('.');
+    if (parts.length < 2) return null;
+
+    try {
+      const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+      return JSON.parse(atob(padded)) as Record<string, unknown>;
+    } catch {
+      return null;
+    }
+  }
+
+  private isBrowser() {
+    return typeof window !== 'undefined' && typeof atob !== 'undefined';
   }
 }

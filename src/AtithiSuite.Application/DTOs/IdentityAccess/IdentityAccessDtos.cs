@@ -14,6 +14,7 @@ public sealed class SecurityUserListQuery
 {
     public string? Search { get; set; }
     public string? UserType { get; set; }
+    public string? ExcludeUserType { get; set; }
     public string? Status { get; set; }
     public int PageNumber { get; set; } = 1;
     public int PageSize { get; set; } = 25;
@@ -236,12 +237,22 @@ public sealed class CustomerAccountDto
     public Guid? UserId { get; set; }
     public Guid? CustomerId { get; set; }
     public Guid? GuestId { get; set; }
+    public string? FullName { get; set; }
+    public string? UserName { get; set; }
+    public string? UserType { get; set; }
     public string? MobileNumber { get; set; }
     public string? Email { get; set; }
     public bool IsMobileVerified { get; set; }
     public bool IsEmailVerified { get; set; }
+    public string? UserStatus { get; set; }
     public string Status { get; set; } = "Active";
     public DateTime? LastLoginOnUtc { get; set; }
+    public bool IsMfaEnabled { get; set; }
+    public int AccessFailedCount { get; set; }
+    public DateTime? PasswordChangedOnUtc { get; set; }
+    public DateTime? LastActivityOnUtc { get; set; }
+    public DateTime? LockoutEndUtc { get; set; }
+    public string? Roles { get; set; }
     public DateTime CreatedOnUtc { get; set; }
 }
 

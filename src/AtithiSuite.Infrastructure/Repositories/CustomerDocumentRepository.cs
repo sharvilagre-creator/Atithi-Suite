@@ -16,7 +16,7 @@ public sealed class CustomerDocumentRepository : ICustomerDocumentRepository
         using var connection = _db.CreateConnection();
         var parameters = ScopeParameters(scope);
         parameters.Add("BookingId", bookingId);
-        return await connection.QueryFirstOrDefaultAsync<CustomerDocumentBookingRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<CustomerDocumentBookingRecord>(new CommandDefinition(
             $"""
             SELECT TOP (1)
                 b.BookingId,
@@ -41,7 +41,7 @@ public sealed class CustomerDocumentRepository : ICustomerDocumentRepository
         using var connection = _db.CreateConnection();
         var parameters = ScopeParameters(scope);
         parameters.Add("BookingId", bookingId);
-        return await connection.QueryFirstOrDefaultAsync<CustomerVoucherRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<CustomerVoucherRecord>(new CommandDefinition(
             $"""
             SELECT
                 b.BookingId,
@@ -126,7 +126,7 @@ public sealed class CustomerDocumentRepository : ICustomerDocumentRepository
         using var connection = _db.CreateConnection();
         var parameters = ScopeParameters(scope);
         parameters.Add("BookingId", bookingId);
-        return await connection.QueryFirstOrDefaultAsync<CustomerInvoiceRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<CustomerInvoiceRecord>(new CommandDefinition(
             $"""
             SELECT TOP (1)
                 i.InvoiceId,
@@ -156,7 +156,7 @@ public sealed class CustomerDocumentRepository : ICustomerDocumentRepository
         using var connection = _db.CreateConnection();
         var parameters = ScopeParameters(scope);
         parameters.Add("InvoiceId", invoiceId);
-        return await connection.QueryFirstOrDefaultAsync<CustomerInvoiceRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<CustomerInvoiceRecord>(new CommandDefinition(
             $"""
             SELECT
                 i.InvoiceId,
@@ -215,7 +215,7 @@ public sealed class CustomerDocumentRepository : ICustomerDocumentRepository
         using var connection = _db.CreateConnection();
         var parameters = ScopeParameters(scope);
         parameters.Add("PaymentId", paymentId);
-        return await connection.QueryFirstOrDefaultAsync<CustomerReceiptRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<CustomerReceiptRecord>(new CommandDefinition(
             $"""
             SELECT
                 COALESCE(bp.Id, bp.BookingPaymentId) AS PaymentId,

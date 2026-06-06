@@ -1,5 +1,4 @@
 using AtithiSuite.Core.Entities;
-using AtithiSuite.Infrastructure.Data;
 
 namespace AtithiSuite.API.Tests.TestSupport;
 
@@ -9,7 +8,7 @@ public static class ThemeMasterTestData
     public static readonly Guid AlternateThemeId = Guid.Parse("62626262-6262-6262-6262-626262626262");
     public static readonly Guid InactiveThemeId = Guid.Parse("73737373-7373-7373-7373-737373737373");
 
-    public static void SeedThemeMaster(AppDbContext context)
+    public static void SeedThemeMaster(TestDataStore context)
     {
         var now = DateTime.UtcNow;
         if (!context.Themes.Any(x => x.Id == ActiveThemeId))

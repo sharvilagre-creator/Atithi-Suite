@@ -1,42 +1,73 @@
+using System.Data;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
-using AtithiSuite.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
+using AtithiSuite.Infrastructure.Persistence;
+using Dapper;
 
 namespace AtithiSuite.Infrastructure.Repositories;
 
 public class RefreshTokenRepository : IRefreshTokenRepository
 {
-    private readonly AppDbContext _context;
+    private readonly IDbConnectionFactory _db;
 
-    public RefreshTokenRepository(AppDbContext context) => _context = context;
+    public RefreshTokenRepository(IDbConnectionFactory db) => _db = db;
 
     public async Task<RefreshToken?> GetByTokenAsync(string token)
-        => await _context.RefreshTokens
-            .Include(rt => rt.User)
-            .FirstOrDefaultAsync(rt => rt.Token == token);
+    {
+        using var connection = _db.CreateConnection();
+        using var grid = await connection.QueryMultipleAsync(new CommandDefinition(
+            "dbo.sp_Auth_RefreshTokens_GetByToken",
+            new { Token = token },
+            commandType: CommandType.StoredProcedure));
+
+        var refreshToken = await grid.ReadSingleOrDefaultAsync<RefreshToken>();
+        if (refreshToken is null)
+        {
+            return null;
+        }
+
+        var user = await grid.ReadSingleOrDefaultAsync<User>();
+        if (user is not null)
+        {
+            refreshToken.User = user;
+        }
+
+        return refreshToken;
+    }
 
     public async Task CreateAsync(RefreshToken token)
     {
-        _context.RefreshTokens.Add(token);
-        await _context.SaveChangesAsync();
+        using var connection = _db.CreateConnection();
+        await connection.ExecuteAsync(new CommandDefinition(
+            "dbo.sp_Auth_RefreshTokens_Create",
+            new
+            {
+                token.RefreshTokenId,
+                token.UserId,
+                token.Token,
+                token.ExpiresAt,
+                token.CreatedAt,
+                token.RevokedAt,
+                token.ReplacedBy
+            },
+            commandType: CommandType.StoredProcedure));
     }
 
     public async Task RevokeAsync(string token, string? replacedBy = null)
     {
-        var rt = await _context.RefreshTokens.FirstOrDefaultAsync(x => x.Token == token);
-        if (rt is null) return;
-        rt.RevokedAt  = DateTime.UtcNow;
-        rt.ReplacedBy = replacedBy;
-        await _context.SaveChangesAsync();
+        using var connection = _db.CreateConnection();
+        await connection.ExecuteAsync(new CommandDefinition(
+            "dbo.sp_Auth_RefreshTokens_Revoke",
+            new { Token = token, ReplacedBy = replacedBy },
+            commandType: CommandType.StoredProcedure));
     }
 
     public async Task RevokeAllForUserAsync(Guid userId)
     {
-        var tokens = await _context.RefreshTokens
-            .Where(rt => rt.UserId == userId && rt.RevokedAt == null)
-            .ToListAsync();
-        foreach (var t in tokens) t.RevokedAt = DateTime.UtcNow;
-        await _context.SaveChangesAsync();
+        using var connection = _db.CreateConnection();
+        await connection.ExecuteAsync(new CommandDefinition(
+            "dbo.sp_Auth_RefreshTokens_RevokeAllForUser",
+            new { UserId = userId },
+            commandType: CommandType.StoredProcedure));
     }
 }

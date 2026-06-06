@@ -165,8 +165,13 @@ public sealed class AuthService : IAuthService
         if (user is null || !CanAttemptPasswordLogin(user) || !CanUseStaffPortal(user)) return null;
 
         var requestContext = context ?? new LoginRequest();
+        var identityContext = await _identityRepository.GetContextAsync(user.UserId, cancellationToken);
+        if (identityContext is null) return null;
+        if (RefreshTokenLifetimePolicy.IsIdleExpired(stored, identityContext, _config, "AdminWeb")) return null;
+
         var newRawRefresh = _jwtService.GenerateRefreshToken();
         var newHash = SecurityTokenHasher.Hash(newRawRefresh);
+        var refreshExpires = RefreshTokenLifetimePolicy.ResolveExpiresOnUtc(identityContext, _config, "AdminWeb");
         await _identityRepository.RevokeRefreshTokenAsync(stored.TokenHash, newHash, cancellationToken);
         await _identityRepository.CreateRefreshTokenAsync(new RefreshTokenCreateCommand
         {
@@ -176,7 +181,7 @@ public sealed class AuthService : IAuthService
             DeviceName = requestContext.DeviceName,
             IpAddress = requestContext.IpAddress(),
             UserAgent = requestContext.UserAgent(),
-            ExpiresOnUtc = DateTime.UtcNow.AddDays(ReadInt("Jwt:RefreshTokenDays", 7))
+            ExpiresOnUtc = refreshExpires
         }, cancellationToken);
 
         await _identityRepository.RecordLoginActivityAsync(new LoginActivityCreateCommand
@@ -190,7 +195,7 @@ public sealed class AuthService : IAuthService
             DeviceId = requestContext.DeviceId
         }, cancellationToken);
 
-        return await BuildAuthResponseAsync(user.UserId, newRawRefresh, null, cancellationToken);
+        return await BuildAuthResponseAsync(user.UserId, newRawRefresh, null, cancellationToken, identityContext, refreshExpires);
     }
 
     public async Task RevokeTokenAsync(string? refreshToken, CancellationToken cancellationToken = default)
@@ -315,7 +320,9 @@ public sealed class AuthService : IAuthService
     {
         var rawRefresh = _jwtService.GenerateRefreshToken();
         var tokenHash = SecurityTokenHasher.Hash(rawRefresh);
-        var refreshExpires = DateTime.UtcNow.AddDays(ReadInt("Jwt:RefreshTokenDays", 7));
+        var identityContext = await _identityRepository.GetContextAsync(userId, cancellationToken);
+        if (identityContext is null) return null;
+        var refreshExpires = RefreshTokenLifetimePolicy.ResolveExpiresOnUtc(identityContext, _config, sessionType);
 
         await _identityRepository.CreateRefreshTokenAsync(new RefreshTokenCreateCommand
         {
@@ -340,12 +347,18 @@ public sealed class AuthService : IAuthService
             ExpiresOnUtc = refreshExpires
         }, cancellationToken);
 
-        return await BuildAuthResponseAsync(userId, rawRefresh, customerAccountId, cancellationToken);
+        return await BuildAuthResponseAsync(userId, rawRefresh, customerAccountId, cancellationToken, identityContext, refreshExpires);
     }
 
-    private async Task<AuthResponse?> BuildAuthResponseAsync(Guid userId, string refreshToken, Guid? customerAccountId, CancellationToken cancellationToken)
+    private async Task<AuthResponse?> BuildAuthResponseAsync(
+        Guid userId,
+        string refreshToken,
+        Guid? customerAccountId,
+        CancellationToken cancellationToken,
+        IdentityContextRecord? existingContext = null,
+        DateTime? refreshTokenExpiresOnUtc = null)
     {
-        var context = await _identityRepository.GetContextAsync(userId, cancellationToken);
+        var context = existingContext ?? await _identityRepository.GetContextAsync(userId, cancellationToken);
         if (context is null) return null;
 
         var user = ToEntity(context.User);
@@ -357,6 +370,7 @@ public sealed class AuthService : IAuthService
         {
             AccessToken = accessToken,
             RefreshToken = refreshToken,
+            RefreshTokenExpiresOnUtc = refreshTokenExpiresOnUtc,
             User = MapUser(context),
             MfaRequired = false
         };

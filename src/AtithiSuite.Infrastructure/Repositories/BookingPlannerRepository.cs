@@ -41,7 +41,7 @@ public sealed class BookingPlannerRepository : IBookingPlannerRepository
             RoomBlocks = (await multi.ReadAsync<BookingPlannerBlockRecord>()).ToList(),
             MaintenanceBlocks = (await multi.ReadAsync<BookingPlannerBlockRecord>()).ToList(),
             DailySummaries = (await multi.ReadAsync<BookingPlannerDailySummaryRecord>()).ToList(),
-            Summary = await multi.ReadFirstOrDefaultAsync<BookingPlannerSummaryRecord>() ?? new BookingPlannerSummaryRecord()
+            Summary = await multi.ReadSingleOrDefaultAsync<BookingPlannerSummaryRecord>() ?? new BookingPlannerSummaryRecord()
         };
     }
 
@@ -71,7 +71,7 @@ public sealed class BookingPlannerRepository : IBookingPlannerRepository
         await multi.ReadAsync<BookingPlannerBlockRecord>();
         await multi.ReadAsync<BookingPlannerBlockRecord>();
         await multi.ReadAsync<BookingPlannerDailySummaryRecord>();
-        var summary = await multi.ReadFirstOrDefaultAsync<BookingPlannerSummaryRecord>() ?? new BookingPlannerSummaryRecord();
+        var summary = await multi.ReadSingleOrDefaultAsync<BookingPlannerSummaryRecord>() ?? new BookingPlannerSummaryRecord();
 
         return new BookingPlannerDaySummaryResult
         {
@@ -111,7 +111,7 @@ public sealed class BookingPlannerRepository : IBookingPlannerRepository
         await multi.ReadAsync<BookingPlannerBlockRecord>();
         await multi.ReadAsync<BookingPlannerBlockRecord>();
         var dailySummaries = (await multi.ReadAsync<BookingPlannerDailySummaryRecord>()).ToList();
-        var summary = await multi.ReadFirstOrDefaultAsync<BookingPlannerSummaryRecord>() ?? new BookingPlannerSummaryRecord();
+        var summary = await multi.ReadSingleOrDefaultAsync<BookingPlannerSummaryRecord>() ?? new BookingPlannerSummaryRecord();
 
         return new BookingPlannerMonthSummaryResult
         {
@@ -128,7 +128,7 @@ public sealed class BookingPlannerRepository : IBookingPlannerRepository
             command,
             commandType: CommandType.StoredProcedure,
             cancellationToken: cancellationToken));
-        var preview = await multi.ReadFirstOrDefaultAsync<BookingPlannerMovePreviewRecord>() ?? new BookingPlannerMovePreviewRecord { CanMove = false };
+        var preview = await multi.ReadSingleOrDefaultAsync<BookingPlannerMovePreviewRecord>() ?? new BookingPlannerMovePreviewRecord { CanMove = false };
         preview.Warnings = (await multi.ReadAsync<string>()).ToList();
         preview.Errors = (await multi.ReadAsync<string>()).ToList();
         return preview;
@@ -159,7 +159,7 @@ public sealed class BookingPlannerRepository : IBookingPlannerRepository
             command,
             commandType: CommandType.StoredProcedure,
             cancellationToken: cancellationToken));
-        var preview = await multi.ReadFirstOrDefaultAsync<BookingPlannerResizePreviewRecord>() ?? new BookingPlannerResizePreviewRecord { CanResize = false };
+        var preview = await multi.ReadSingleOrDefaultAsync<BookingPlannerResizePreviewRecord>() ?? new BookingPlannerResizePreviewRecord { CanResize = false };
         preview.Warnings = (await multi.ReadAsync<string>()).ToList();
         preview.Errors = (await multi.ReadAsync<string>()).ToList();
         return preview;
@@ -190,7 +190,7 @@ public sealed class BookingPlannerRepository : IBookingPlannerRepository
             new { BookingId = bookingId, HotelId = hotelId, ActorId = actorId },
             commandType: CommandType.StoredProcedure,
             cancellationToken: cancellationToken));
-        var record = await multi.ReadFirstOrDefaultAsync<BookingPlannerQuickViewRecord>();
+        var record = await multi.ReadSingleOrDefaultAsync<BookingPlannerQuickViewRecord>();
         if (record is null)
         {
             return null;
@@ -219,7 +219,7 @@ public sealed class BookingPlannerRepository : IBookingPlannerRepository
             command,
             commandType: CommandType.StoredProcedure,
             cancellationToken: cancellationToken));
-        var preview = await multi.ReadFirstOrDefaultAsync<BookingPlannerSplitPreviewRecord>() ?? new BookingPlannerSplitPreviewRecord { CanSplit = false };
+        var preview = await multi.ReadSingleOrDefaultAsync<BookingPlannerSplitPreviewRecord>() ?? new BookingPlannerSplitPreviewRecord { CanSplit = false };
         preview.Segments = (await multi.ReadAsync<BookingPlannerSegmentRecord>()).ToList();
         preview.Warnings = (await multi.ReadAsync<string>()).ToList();
         preview.Errors = (await multi.ReadAsync<string>()).ToList();
@@ -236,7 +236,7 @@ public sealed class BookingPlannerRepository : IBookingPlannerRepository
                 command,
                 commandType: CommandType.StoredProcedure,
                 cancellationToken: cancellationToken));
-            var result = await multi.ReadFirstOrDefaultAsync<BookingPlannerSplitApplyRecord>() ?? new BookingPlannerSplitApplyRecord();
+            var result = await multi.ReadSingleOrDefaultAsync<BookingPlannerSplitApplyRecord>() ?? new BookingPlannerSplitApplyRecord();
             result.Segments = (await multi.ReadAsync<BookingPlannerSegmentRecord>()).ToList();
             return result;
         }
@@ -263,7 +263,7 @@ public sealed class BookingPlannerRepository : IBookingPlannerRepository
             },
             commandType: CommandType.StoredProcedure,
             cancellationToken: cancellationToken));
-        var preview = await multi.ReadFirstOrDefaultAsync<BookingPlannerMergePreviewRecord>() ?? new BookingPlannerMergePreviewRecord { CanMerge = false };
+        var preview = await multi.ReadSingleOrDefaultAsync<BookingPlannerMergePreviewRecord>() ?? new BookingPlannerMergePreviewRecord { CanMerge = false };
         preview.Warnings = (await multi.ReadAsync<string>()).ToList();
         preview.Errors = (await multi.ReadAsync<string>()).ToList();
         return preview;
@@ -289,8 +289,8 @@ public sealed class BookingPlannerRepository : IBookingPlannerRepository
                 },
                 commandType: CommandType.StoredProcedure,
                 cancellationToken: cancellationToken));
-            var result = await multi.ReadFirstOrDefaultAsync<BookingPlannerMergeApplyRecord>() ?? new BookingPlannerMergeApplyRecord();
-            result.Segment = await multi.ReadFirstOrDefaultAsync<BookingPlannerSegmentRecord>() ?? new BookingPlannerSegmentRecord();
+            var result = await multi.ReadSingleOrDefaultAsync<BookingPlannerMergeApplyRecord>() ?? new BookingPlannerMergeApplyRecord();
+            result.Segment = await multi.ReadSingleOrDefaultAsync<BookingPlannerSegmentRecord>() ?? new BookingPlannerSegmentRecord();
             return result;
         }
         catch (SqlException ex) when (IsPlannerConflict(ex))

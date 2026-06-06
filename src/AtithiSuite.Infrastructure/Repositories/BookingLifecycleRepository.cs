@@ -19,7 +19,7 @@ public sealed class BookingLifecycleRepository : IBookingLifecycleRepository
     public async Task<BookingLifecycleQuoteRecord?> GetQuoteBaseAsync(Guid bookingId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        var row = await connection.QueryFirstOrDefaultAsync<BookingLifecycleQuoteSqlRow>(new CommandDefinition(
+        var row = await connection.QuerySingleOrDefaultAsync<BookingLifecycleQuoteSqlRow>(new CommandDefinition(
             """
             SELECT
                 b.BookingId,
@@ -354,7 +354,7 @@ public sealed class BookingLifecycleRepository : IBookingLifecycleRepository
     }
 
     private static async Task<BookingForUpdateSqlRow?> GetBookingForUpdateAsync(IDbConnection connection, IDbTransaction transaction, Guid bookingId, CancellationToken cancellationToken) =>
-        await connection.QueryFirstOrDefaultAsync<BookingForUpdateSqlRow>(new CommandDefinition(
+        await connection.QuerySingleOrDefaultAsync<BookingForUpdateSqlRow>(new CommandDefinition(
             """
             SELECT
                 BookingId,

@@ -177,6 +177,12 @@ export class AdminLoginComponent {
     code: ['', [Validators.required, Validators.pattern(/^\d{6}$/)]],
   });
 
+  constructor() {
+    if (this.route.snapshot.queryParamMap.get('sessionExpired') === '1') {
+      this.error.set('Your session expired. Please sign in again.');
+    }
+  }
+
   togglePasswordVisibility() {
     this.passwordVisible.update(visible => !visible);
   }

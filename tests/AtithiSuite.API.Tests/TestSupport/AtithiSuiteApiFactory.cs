@@ -1,15 +1,13 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using AtithiSuite.API.Auth;
+using AtithiSuite.Application.DTOs.Booking;
 using AtithiSuite.Application.DTOs.SystemAdministration;
 using AtithiSuite.Application.Services;
-using AtithiSuite.Infrastructure.Data;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -21,6 +19,7 @@ namespace AtithiSuite.API.Tests.TestSupport;
 public sealed class AtithiSuiteApiFactory : WebApplicationFactory<Program>
 {
     private readonly string _databaseName = $"AtithiSuiteTests_{Guid.NewGuid()}";
+    private readonly TestDataStore _dataStore = new();
     private const string JwtKey = "AtithiSuiteTests-Local-Jwt-Key-For-Integration-Tests";
     private const string JwtIssuer = "AtithiSuite.Tests";
     private const string JwtAudience = "AtithiSuite.Tests";
@@ -46,15 +45,38 @@ public sealed class AtithiSuiteApiFactory : WebApplicationFactory<Program>
 
         builder.ConfigureServices(services =>
         {
-            services.RemoveAll<DbContextOptions<AppDbContext>>();
-            services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
+            services.RemoveAll<TestDataStore>();
             services.RemoveAll<IAuditLogService>();
             services.RemoveAll<INotificationRepository>();
+            services.RemoveAll<ICommunicationRepository>();
             services.RemoveAll<ILocalizationRepository>();
-            services.AddDbContext<AppDbContext>(options => options.UseInMemoryDatabase(_databaseName));
+            services.RemoveAll<IIdentityAccessRepository>();
+            services.RemoveAll<IHotelPropertyManagementRepository>();
+            services.RemoveAll<IThemeMasterRepository>();
+            services.RemoveAll<IAvailabilitySearchRepository>();
+            services.RemoveAll<IBookingQuoteRepository>();
+            services.RemoveAll<IAmenityMasterRepository>();
+            services.RemoveAll<IRoomSetupRepository>();
+            services.RemoveAll<ISourceChannelRepository>();
+            services.RemoveAll<IRateInventoryRepository>();
+            services.RemoveAll<IGuestCustomerRepository>();
+            services.RemoveAll<IBillingPromotionsRepository>();
+            services.AddSingleton(_dataStore);
             services.AddSingleton<IAuditLogService, NoopAuditLogService>();
             services.AddScoped<INotificationRepository, InMemoryNotificationRepository>();
+            services.AddScoped<ICommunicationRepository, InMemoryCommunicationRepository>();
             services.AddSingleton<ILocalizationRepository, InMemoryLocalizationRepository>();
+            services.AddScoped<IIdentityAccessRepository, InMemoryIdentityAccessRepository>();
+            services.AddScoped<IHotelPropertyManagementRepository, InMemoryHotelPropertyManagementRepository>();
+            services.AddScoped<IThemeMasterRepository, InMemoryThemeMasterRepository>();
+            services.AddScoped<IAvailabilitySearchRepository, InMemoryAvailabilitySearchRepository>();
+            services.AddScoped<IBookingQuoteRepository, InMemoryBookingQuoteRepository>();
+            services.AddScoped<IAmenityMasterRepository, InMemoryAmenityMasterRepository>();
+            services.AddScoped<IRoomSetupRepository, InMemoryRoomSetupRepository>();
+            services.AddScoped<ISourceChannelRepository, InMemorySourceChannelRepository>();
+            services.AddScoped<IRateInventoryRepository, InMemoryRateInventoryRepository>();
+            services.AddScoped<IGuestCustomerRepository, InMemoryGuestCustomerRepository>();
+            services.AddScoped<IBillingPromotionsRepository, InMemoryBillingPromotionsRepository>();
             services.AddAuthentication(options =>
                 {
                     options.DefaultAuthenticateScheme = TestAuthHandler.SchemeName;
@@ -64,19 +86,15 @@ public sealed class AtithiSuiteApiFactory : WebApplicationFactory<Program>
         });
     }
 
-    public async Task ResetDatabaseAsync(Action<AppDbContext>? seed = null)
+    public async Task ResetDatabaseAsync(Action<TestDataStore>? seed = null)
     {
-        using var scope = Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        _dataStore.Reset();
 
-        await context.Database.EnsureDeletedAsync();
-        await context.Database.EnsureCreatedAsync();
+        AmenityTestData.SeedBase(_dataStore);
+        CustomerApiTestData.SeedCustomerUser(_dataStore);
+        seed?.Invoke(_dataStore);
 
-        AmenityTestData.SeedBase(context);
-        CustomerApiTestData.SeedCustomerUser(context);
-        seed?.Invoke(context);
-
-        await context.SaveChangesAsync();
+        await _dataStore.PersistAsync();
     }
 
     public HttpClient CreateAuthorizedClient(params string[] roles)
@@ -151,9 +169,14 @@ public sealed class TestAuthHandler : AuthenticationHandler<AuthenticationScheme
                 .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Select(permission => new Claim("permission", permission)));
         }
-        else if (roles.Any(role => string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase)))
+
+        if (roles.Any(IsFullPermissionRole))
         {
-            claims.Add(new Claim("permission", ProductionPermissions.AdminManage));
+            claims.AddRange(AllElevatedPermissions().Select(permission => new Claim("permission", permission)));
+        }
+        else
+        {
+            claims.AddRange(RoleDefaultPermissions(roles).Select(permission => new Claim("permission", permission)));
         }
 
         if (Request.Headers.TryGetValue(HotelAccessHeader, out var rawHotelAccess))
@@ -167,5 +190,61 @@ public sealed class TestAuthHandler : AuthenticationHandler<AuthenticationScheme
         var principal = new ClaimsPrincipal(identity);
         var ticket = new AuthenticationTicket(principal, SchemeName);
         return Task.FromResult(AuthenticateResult.Success(ticket));
+    }
+
+    private static bool IsFullPermissionRole(string role) =>
+        role.Equals("Admin", StringComparison.OrdinalIgnoreCase) ||
+        role.Equals("Owner", StringComparison.OrdinalIgnoreCase) ||
+        role.Equals("Manager", StringComparison.OrdinalIgnoreCase) ||
+        role.Equals("Hotel Admin", StringComparison.OrdinalIgnoreCase);
+
+    private static IEnumerable<string> AllProductionPermissions() =>
+        typeof(ProductionPermissions)
+            .GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+            .Where(field => field.IsLiteral && field.FieldType == typeof(string))
+            .Select(field => (string)field.GetRawConstantValue()!)
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+    private static IEnumerable<string> AllElevatedPermissions() =>
+        AllProductionPermissions()
+            .Concat([
+                CheckoutPermissions.View,
+                CheckoutPermissions.DeparturesView,
+                CheckoutPermissions.Perform,
+                CheckoutPermissions.WithBalance,
+                InvoicePermissions.View,
+                InvoicePermissions.Generate,
+                InvoicePermissions.Print,
+                InvoicePermissions.Download,
+                InvoicePermissions.Send,
+                InvoicePermissions.Cancel,
+                InvoicePermissions.Void
+            ])
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+    private static IEnumerable<string> RoleDefaultPermissions(IEnumerable<string> roles)
+    {
+        var roleSet = roles.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (roleSet.Contains("Customer"))
+        {
+            return [ProductionPermissions.CustomerApiAccess];
+        }
+
+        var permissions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (roleSet.Overlaps(["Staff", "Front Desk", "Reservation Staff", "Accounts", "Accountant"]))
+        {
+            permissions.Add(ProductionPermissions.BookingView);
+            permissions.Add(CheckoutPermissions.View);
+            permissions.Add(CheckoutPermissions.DeparturesView);
+            permissions.Add(InvoicePermissions.View);
+        }
+
+        if (roleSet.Overlaps(["Accounts", "Accountant"]))
+        {
+            permissions.Add(ProductionPermissions.CheckoutPerform);
+            permissions.Add(InvoicePermissions.Generate);
+        }
+
+        return permissions;
     }
 }

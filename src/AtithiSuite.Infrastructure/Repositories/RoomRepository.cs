@@ -1,89 +1,189 @@
+using System.Data;
+using System.Globalization;
+using System.Text.Json;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
-using AtithiSuite.Infrastructure.Data;
 using AtithiSuite.Infrastructure.Persistence;
 using Dapper;
-using Microsoft.EntityFrameworkCore;
 using Polly;
 
 namespace AtithiSuite.Infrastructure.Repositories;
 
 public class RoomRepository : IRoomRepository
 {
-    private readonly AppDbContext _context;
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
     private readonly IDbConnectionFactory _db;
     private readonly IAsyncPolicy _retry;
 
-    public RoomRepository(AppDbContext context, IDbConnectionFactory db, IAsyncPolicy retry)
+    public RoomRepository(IDbConnectionFactory db, IAsyncPolicy retry)
     {
-        _context = context;
-        _db      = db;
-        _retry   = retry;
+        _db = db;
+        _retry = retry;
     }
 
-    public async Task<RoomType?> GetRoomTypeByIdAsync(Guid roomTypeId)
-        => await _context.RoomTypes
-            .Include(rt => rt.Rooms)
-            .FirstOrDefaultAsync(rt => rt.RoomTypeId == roomTypeId);
-
-    public async Task<List<RoomType>> GetRoomTypesByHotelAsync(Guid hotelId)
-        => await _context.RoomTypes
-            .Include(rt => rt.Rooms)
-            .Where(rt => rt.HotelId == hotelId && rt.IsActive)
-            .ToListAsync();
-
-    public async Task<Guid> CreateRoomTypeAsync(RoomType roomType)
-    {
-        _context.RoomTypes.Add(roomType);
-        await _context.SaveChangesAsync();
-        return roomType.RoomTypeId;
-    }
-
-    public async Task<Room?> GetRoomByIdAsync(Guid roomId)
-        => await _context.Rooms.FindAsync(roomId);
-
-    public async Task<Guid> CreateRoomAsync(Room room)
-    {
-        _context.Rooms.Add(room);
-        await _context.SaveChangesAsync();
-        return room.RoomId;
-    }
-
-    public async Task GenerateAvailabilityAsync(Guid roomId, int days = 365)
-    {
-        var sql = SqlLoader.Load("Rooms.GenerateAvailability");
-        var rows = Enumerable.Range(0, days)
-            .Select(i => new
-            {
-                RoomId   = roomId,
-                Date     = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(i)),
-                IsBooked = false
-            });
-
-        await _retry.ExecuteAsync(async () =>
+    public Task<RoomType?> GetRoomTypeByIdAsync(Guid roomTypeId) =>
+        _retry.ExecuteAsync(async () =>
         {
-            using var conn = _db.CreateConnection();
-            await conn.ExecuteAsync(sql, rows);
+            using var connection = _db.CreateConnection();
+            using var grid = await connection.QueryMultipleAsync(new CommandDefinition(
+                "dbo.sp_RoomSetup_RoomTypes_Get",
+                new { RoomTypeId = roomTypeId },
+                commandType: CommandType.StoredProcedure));
+
+            var roomType = await grid.ReadSingleOrDefaultAsync<RoomType>();
+            if (roomType is null)
+            {
+                return null;
+            }
+
+            roomType.Rooms = (await grid.ReadAsync<Room>()).ToList();
+            return roomType;
         });
-    }
 
-    public async Task BlockDatesAsync(Guid roomId, IEnumerable<DateOnly> dates)
-    {
-        var rows = await _context.RoomAvailability
-            .Where(ra => ra.RoomId == roomId && dates.Contains(ra.Date))
-            .ToListAsync();
+    public Task<List<RoomType>> GetRoomTypesByHotelAsync(Guid hotelId) =>
+        _retry.ExecuteAsync(async () =>
+        {
+            using var connection = _db.CreateConnection();
+            using var grid = await connection.QueryMultipleAsync(new CommandDefinition(
+                "dbo.sp_RoomSetup_RoomTypes_ListByHotel",
+                new { HotelId = hotelId },
+                commandType: CommandType.StoredProcedure));
 
-        foreach (var row in rows) row.IsBooked = true;
-        await _context.SaveChangesAsync();
-    }
+            var roomTypes = (await grid.ReadAsync<RoomType>()).ToList();
+            var rooms = (await grid.ReadAsync<Room>()).ToList();
+            var roomsByType = rooms
+                .GroupBy(room => room.RoomTypeId)
+                .ToDictionary(group => group.Key, group => (ICollection<Room>)group.ToList());
 
-    public async Task UnblockDatesAsync(Guid roomId, IEnumerable<DateOnly> dates)
-    {
-        var rows = await _context.RoomAvailability
-            .Where(ra => ra.RoomId == roomId && dates.Contains(ra.Date))
-            .ToListAsync();
+            foreach (var roomType in roomTypes)
+            {
+                roomType.Rooms = roomsByType.TryGetValue(roomType.RoomTypeId, out var roomTypeRooms)
+                    ? roomTypeRooms
+                    : new List<Room>();
+            }
 
-        foreach (var row in rows) row.IsBooked = false;
-        await _context.SaveChangesAsync();
-    }
+            return roomTypes;
+        });
+
+    public Task<Guid> CreateRoomTypeAsync(RoomType roomType) =>
+        _retry.ExecuteAsync(async () =>
+        {
+            using var connection = _db.CreateConnection();
+            return await connection.QuerySingleAsync<Guid>(new CommandDefinition(
+                "dbo.sp_RoomSetup_RoomTypes_CreateLegacy",
+                new
+                {
+                    roomType.RoomTypeId,
+                    roomType.HotelId,
+                    roomType.Name,
+                    roomType.MaxAdults,
+                    roomType.MaxChildren,
+                    roomType.BasePrice,
+                    roomType.IsActive,
+                    roomType.RoomTypeCode,
+                    roomType.RoomTypeName,
+                    roomType.Description,
+                    roomType.BaseOccupancy,
+                    roomType.MaxOccupancy,
+                    roomType.BaseRate,
+                    roomType.DisplayOrder,
+                    roomType.Status,
+                    roomType.CreatedBy
+                },
+                commandType: CommandType.StoredProcedure));
+        });
+
+    public Task<Room?> GetRoomByIdAsync(Guid roomId) =>
+        _retry.ExecuteAsync(async () =>
+        {
+            using var connection = _db.CreateConnection();
+            return await connection.QuerySingleOrDefaultAsync<Room>(new CommandDefinition(
+                "dbo.sp_RoomSetup_Rooms_Get",
+                new { RoomId = roomId },
+                commandType: CommandType.StoredProcedure));
+        });
+
+    public Task<Guid> CreateRoomAsync(Room room) =>
+        _retry.ExecuteAsync(async () =>
+        {
+            using var connection = _db.CreateConnection();
+            return await connection.QuerySingleAsync<Guid>(new CommandDefinition(
+                "dbo.sp_RoomSetup_Rooms_CreateLegacy",
+                new
+                {
+                    room.RoomId,
+                    room.RoomTypeId,
+                    room.RoomNumber,
+                    room.Floor,
+                    room.IsActive,
+                    room.HotelId,
+                    room.BuildingId,
+                    room.FloorId,
+                    room.RoomName,
+                    room.RoomDisplayName,
+                    room.RoomDescription,
+                    room.BedTypeId,
+                    room.RoomViewTypeId,
+                    room.PhoneExtension,
+                    room.KeyCardNumber,
+                    room.DoorLockReference,
+                    room.AreaSqFt,
+                    room.AreaSqMtr,
+                    room.SmokingAllowed,
+                    room.ExtraBedAllowed,
+                    room.MaxExtraBeds,
+                    room.OccupancyStatus,
+                    room.HousekeepingStatus,
+                    room.MaintenanceStatus,
+                    room.OperationalStatus,
+                    room.IsAvailableForBooking,
+                    room.IsFeatured,
+                    room.DisplayOrder,
+                    room.Remarks,
+                    room.CreatedBy
+                },
+                commandType: CommandType.StoredProcedure));
+        });
+
+    public Task GenerateAvailabilityAsync(Guid roomId, int days = 365) =>
+        _retry.ExecuteAsync(async () =>
+        {
+            using var connection = _db.CreateConnection();
+            await connection.ExecuteAsync(new CommandDefinition(
+                "dbo.sp_RoomSetup_RoomAvailability_Generate",
+                new { RoomId = roomId, StartDate = DateTime.UtcNow.Date, Days = days },
+                commandType: CommandType.StoredProcedure));
+        });
+
+    public Task BlockDatesAsync(Guid roomId, IEnumerable<DateOnly> dates) =>
+        SetAvailabilityAsync(roomId, dates, isBooked: true);
+
+    public Task UnblockDatesAsync(Guid roomId, IEnumerable<DateOnly> dates) =>
+        SetAvailabilityAsync(roomId, dates, isBooked: false);
+
+    private Task SetAvailabilityAsync(Guid roomId, IEnumerable<DateOnly> dates, bool isBooked) =>
+        _retry.ExecuteAsync(async () =>
+        {
+            var normalizedDates = dates
+                .Distinct()
+                .Select(date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
+                .ToArray();
+
+            if (normalizedDates.Length == 0)
+            {
+                return;
+            }
+
+            using var connection = _db.CreateConnection();
+            await connection.ExecuteAsync(new CommandDefinition(
+                "dbo.sp_RoomSetup_RoomAvailability_SetBooked",
+                new
+                {
+                    RoomId = roomId,
+                    DatesJson = JsonSerializer.Serialize(normalizedDates, JsonOptions),
+                    IsBooked = isBooked
+                },
+                commandType: CommandType.StoredProcedure));
+        });
 }

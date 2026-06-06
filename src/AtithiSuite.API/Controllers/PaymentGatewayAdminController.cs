@@ -11,7 +11,7 @@ namespace AtithiSuite.API.Controllers;
 
 [ApiController]
 [Route("api/v1/admin")]
-[Authorize]
+[Authorize(Roles = "Admin,Owner,Manager,Accounts,Accountant")]
 public sealed class PaymentGatewayAdminController : ControllerBase
 {
     private readonly IPaymentGatewayApplicationService _service;

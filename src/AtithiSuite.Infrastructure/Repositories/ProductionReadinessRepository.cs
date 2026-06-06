@@ -68,7 +68,7 @@ public sealed class ProductionReadinessRepository : IProductionReadinessReposito
     public async Task<ApiErrorLogRecord?> GetApiErrorLogAsync(Guid id, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<ApiErrorLogRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<ApiErrorLogRecord>(new CommandDefinition(
             "dbo.sp_System_ApiError_Get",
             new { Id = id },
             commandType: CommandType.StoredProcedure,
@@ -121,7 +121,7 @@ public sealed class ProductionReadinessRepository : IProductionReadinessReposito
     public async Task<IdempotencyRecord?> TryCreateIdempotencyRecordAsync(IdempotencyRecord record, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<IdempotencyRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<IdempotencyRecord>(new CommandDefinition(
             "dbo.sp_System_Idempotency_TryCreate",
             new
             {
@@ -138,7 +138,7 @@ public sealed class ProductionReadinessRepository : IProductionReadinessReposito
     public async Task<IdempotencyRecord?> GetIdempotencyRecordAsync(string scope, string idempotencyKey, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<IdempotencyRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<IdempotencyRecord>(new CommandDefinition(
             "dbo.sp_System_Idempotency_Get",
             new { Scope = scope, IdempotencyKey = idempotencyKey },
             commandType: CommandType.StoredProcedure,
@@ -148,7 +148,7 @@ public sealed class ProductionReadinessRepository : IProductionReadinessReposito
     public async Task<IdempotencyRecord?> CompleteIdempotencyRecordAsync(string scope, string idempotencyKey, string? responseJson, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<IdempotencyRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<IdempotencyRecord>(new CommandDefinition(
             "dbo.sp_System_Idempotency_Complete",
             new { Scope = scope, IdempotencyKey = idempotencyKey, ResponseJson = responseJson },
             commandType: CommandType.StoredProcedure,
@@ -158,7 +158,7 @@ public sealed class ProductionReadinessRepository : IProductionReadinessReposito
     public async Task<IdempotencyRecord?> FailIdempotencyRecordAsync(string scope, string idempotencyKey, string? responseJson, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<IdempotencyRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<IdempotencyRecord>(new CommandDefinition(
             "dbo.sp_System_Idempotency_Fail",
             new { Scope = scope, IdempotencyKey = idempotencyKey, ResponseJson = responseJson },
             commandType: CommandType.StoredProcedure,
@@ -203,7 +203,7 @@ public sealed class ProductionReadinessRepository : IProductionReadinessReposito
     public async Task<FileAssetRecord?> GetFileAssetAsync(Guid id, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<FileAssetRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<FileAssetRecord>(new CommandDefinition(
             "dbo.sp_System_FileAsset_Get",
             new { Id = id },
             commandType: CommandType.StoredProcedure,
@@ -240,7 +240,7 @@ public sealed class ProductionReadinessRepository : IProductionReadinessReposito
     public async Task<ReadinessChecklistRunRecord?> CreateReadinessChecklistRunAsync(ReadinessChecklistCreateCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<ReadinessChecklistRunRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<ReadinessChecklistRunRecord>(new CommandDefinition(
             "dbo.sp_System_ReadinessChecklistRun_Create",
             new
             {
@@ -255,7 +255,7 @@ public sealed class ProductionReadinessRepository : IProductionReadinessReposito
     public async Task<ReadinessChecklistItemRecord?> UpdateReadinessChecklistItemAsync(ReadinessChecklistItemUpdateCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<ReadinessChecklistItemRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<ReadinessChecklistItemRecord>(new CommandDefinition(
             "dbo.sp_System_ReadinessChecklistItem_Update",
             new
             {
@@ -273,7 +273,7 @@ public sealed class ProductionReadinessRepository : IProductionReadinessReposito
     public async Task<ReadinessChecklistRunRecord?> ApproveReadinessChecklistRunAsync(ReadinessChecklistApprovalCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<ReadinessChecklistRunRecord>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<ReadinessChecklistRunRecord>(new CommandDefinition(
             "dbo.sp_System_ReadinessChecklistRun_Approve",
             new
             {

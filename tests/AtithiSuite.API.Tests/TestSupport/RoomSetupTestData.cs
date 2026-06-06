@@ -1,5 +1,4 @@
 using AtithiSuite.Core.Entities;
-using AtithiSuite.Infrastructure.Data;
 
 namespace AtithiSuite.API.Tests.TestSupport;
 
@@ -20,7 +19,7 @@ public static class RoomSetupTestData
     public const long FirstFloorId = 40;
     public const long OtherFloorId = 41;
 
-    public static void SeedRoomSetup(AppDbContext context)
+    public static void SeedRoomSetup(TestDataStore context)
     {
         var now = DateTime.UtcNow;
         if (!context.BedTypes.Any(x => x.Id == KingBedTypeId))
@@ -212,7 +211,7 @@ public static class RoomSetupTestData
         }
     }
 
-    public static void SeedRoomSetupWithBookingHistory(AppDbContext context)
+    public static void SeedRoomSetupWithBookingHistory(TestDataStore context)
     {
         SeedRoomSetup(context);
         var now = DateTime.UtcNow;
@@ -245,7 +244,7 @@ public static class RoomSetupTestData
         }
     }
 
-    private static void EnsureRoomType(AppDbContext context, Guid roomTypeId, Guid hotelId, string code, string name, DateTime now)
+    private static void EnsureRoomType(TestDataStore context, Guid roomTypeId, Guid hotelId, string code, string name, DateTime now)
     {
         var roomType = context.RoomTypes.Local.FirstOrDefault(x => x.RoomTypeId == roomTypeId)
             ?? context.RoomTypes.FirstOrDefault(x => x.RoomTypeId == roomTypeId);

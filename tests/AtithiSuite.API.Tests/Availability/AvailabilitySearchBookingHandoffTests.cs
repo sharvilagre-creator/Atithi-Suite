@@ -88,6 +88,8 @@ public class AvailabilitySearchBookingHandoffTests
         public Task<Booking?> GetByIdAsync(Guid bookingId) => Task.FromResult<Booking?>(null);
         public Task<List<Booking>> GetByCustomerAsync(Guid customerId) => Task.FromResult(new List<Booking>());
         public Task<List<Booking>> GetByHotelAsync(Guid hotelId) => Task.FromResult(new List<Booking>());
+        public Task RecordPaymentAndUpdateStatusAsync(Payment payment, string bookingStatus) => Task.CompletedTask;
+        public Task RecordPaymentCancelAndReleaseInventoryAsync(Payment payment, string bookingStatus) => Task.CompletedTask;
         public Task UpdateStatusAsync(Guid bookingId, string status) => Task.CompletedTask;
         public Task UpdateStatusAndReleaseInventoryAsync(Guid bookingId, string status) => Task.CompletedTask;
     }

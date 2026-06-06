@@ -1,3 +1,7 @@
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
 /* Customer Website / Mobile API additive support.
    Safe to run repeatedly against an existing Atithi Suite database. */
 

@@ -1,0 +1,38 @@
+@use '../finance-accounting.shared';
+
+.finance-list-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px 10px;
+  align-items: center;
+}
+
+.finance-list-item > span:first-of-type {
+  color: #52616d;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.finance-list-item .finance-actions {
+  grid-column: 1 / -1;
+}
+
+.finance-inline-input {
+  min-height: 32px;
+  width: 160px;
+  border: 1px solid #bccbd7;
+  border-radius: 6px;
+  padding: 6px 8px;
+  color: #17202a;
+  font: inherit;
+}
+
+@media (max-width: 860px) {
+  .finance-list-item {
+    grid-template-columns: 1fr;
+  }
+
+  .finance-inline-input {
+    width: 100%;
+  }
+}

@@ -1,11 +1,9 @@
 using System.Globalization;
-using System.Linq.Expressions;
 using System.Net.Mail;
 using AtithiSuite.Application.DTOs.SourceChannels;
 using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace AtithiSuite.Application.Services;
@@ -15,15 +13,41 @@ public interface ISourceChannelService
     Task<SourceChannelLookupsDto> GetLookupsAsync(
         Guid? currentUserId = null,
         bool canViewAll = true,
+        IReadOnlyCollection<Guid>? hotelAccessIds = null,
         CancellationToken cancellationToken = default);
     Task<SourceChannelPagedResult<BookingSourceDto>> GetBookingSourcesAsync(SourceChannelListQuery query, CancellationToken cancellationToken = default);
     Task<BookingSourceDto> CreateBookingSourceAsync(UpsertBookingSourceRequest request, CancellationToken cancellationToken = default);
     Task<bool> UpdateBookingSourceAsync(int id, UpsertBookingSourceRequest request, CancellationToken cancellationToken = default);
     Task<bool> DeleteBookingSourceAsync(int id, CancellationToken cancellationToken = default);
-    Task<SourceChannelPagedResult<TravelAgentDto>> GetTravelAgentsAsync(Guid hotelId, SourceChannelListQuery query, CancellationToken cancellationToken = default);
-    Task<TravelAgentDto> CreateTravelAgentAsync(Guid hotelId, UpsertTravelAgentRequest request, CancellationToken cancellationToken = default);
-    Task<bool> UpdateTravelAgentAsync(Guid hotelId, Guid id, UpsertTravelAgentRequest request, CancellationToken cancellationToken = default);
-    Task<bool> DeleteTravelAgentAsync(Guid hotelId, Guid id, CancellationToken cancellationToken = default);
+    Task<SourceChannelPagedResult<TravelAgentDto>> GetTravelAgentsAsync(
+        Guid hotelId,
+        SourceChannelListQuery query,
+        Guid? currentUserId = null,
+        bool canViewAll = true,
+        IReadOnlyCollection<Guid>? hotelAccessIds = null,
+        CancellationToken cancellationToken = default);
+    Task<TravelAgentDto> CreateTravelAgentAsync(
+        Guid hotelId,
+        UpsertTravelAgentRequest request,
+        Guid? currentUserId = null,
+        bool canViewAll = true,
+        IReadOnlyCollection<Guid>? hotelAccessIds = null,
+        CancellationToken cancellationToken = default);
+    Task<bool> UpdateTravelAgentAsync(
+        Guid hotelId,
+        Guid id,
+        UpsertTravelAgentRequest request,
+        Guid? currentUserId = null,
+        bool canViewAll = true,
+        IReadOnlyCollection<Guid>? hotelAccessIds = null,
+        CancellationToken cancellationToken = default);
+    Task<bool> DeleteTravelAgentAsync(
+        Guid hotelId,
+        Guid id,
+        Guid? currentUserId = null,
+        bool canViewAll = true,
+        IReadOnlyCollection<Guid>? hotelAccessIds = null,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed class SourceChannelService : ISourceChannelService
@@ -51,10 +75,12 @@ public sealed class SourceChannelService : ISourceChannelService
     public async Task<SourceChannelLookupsDto> GetLookupsAsync(
         Guid? currentUserId = null,
         bool canViewAll = true,
+        IReadOnlyCollection<Guid>? hotelAccessIds = null,
         CancellationToken cancellationToken = default)
     {
-        var hotels = await ScopedHotels(currentUserId, canViewAll)
-            .OrderBy(x => x.Name)
+        var hotels = (await _repo.ListHotelsAsync(
+                AccessScope(currentUserId, canViewAll, hotelAccessIds),
+                cancellationToken))
             .Select(x => new SourceChannelLookupDto
             {
                 Id = x.HotelId.ToString(),
@@ -62,7 +88,7 @@ public sealed class SourceChannelService : ISourceChannelService
                 Name = x.Name,
                 Status = x.Status
             })
-            .ToListAsync(cancellationToken);
+            .ToList();
 
         await LocalizeLookupNamesAsync(hotels, "Hotels", "DisplayName", cancellationToken);
 
@@ -76,73 +102,46 @@ public sealed class SourceChannelService : ISourceChannelService
         };
     }
 
-    private IQueryable<Hotel> ScopedHotels(Guid? currentUserId, bool canViewAll)
-    {
-        var hotels = _repo.Hotels.Where(x => !x.IsDeleted);
-        if (canViewAll)
-        {
-            return hotels;
-        }
-
-        return currentUserId is { } userId && userId != Guid.Empty
-            ? hotels.Where(AccessibleToUser(userId))
-            : hotels.Where(_ => false);
-    }
-
-    private static Expression<Func<Hotel, bool>> AccessibleToUser(Guid userId) => hotel =>
-        hotel.OwnerId == userId ||
-        hotel.StaffAssignments.Any(assignment =>
-            assignment.UserId == userId &&
-            assignment.CanAccessHotel &&
-            assignment.Status == "Active");
+    private static SourceChannelAccessScope AccessScope(
+        Guid? currentUserId,
+        bool canViewAll,
+        IReadOnlyCollection<Guid>? hotelAccessIds) =>
+        new(currentUserId, canViewAll, hotelAccessIds);
 
     public async Task<SourceChannelPagedResult<BookingSourceDto>> GetBookingSourcesAsync(SourceChannelListQuery query, CancellationToken cancellationToken = default)
     {
-        var rows = _repo.BookingSources.Where(x => !x.IsDeleted);
-
-        if (!string.IsNullOrWhiteSpace(query.Search))
-        {
-            var search = query.Search.Trim().ToLower();
-            rows = rows.Where(x =>
-                x.BookingSourceCode.ToLower().Contains(search) ||
-                x.BookingSourceName.ToLower().Contains(search));
-        }
-
+        string? sourceType = null;
         if (!string.IsNullOrWhiteSpace(query.SourceType))
         {
-            var sourceType = NormalizeChoice(query.SourceType, SourceTypes, "sourceType");
-            rows = rows.Where(x => x.SourceType == sourceType);
+            sourceType = NormalizeChoice(query.SourceType, SourceTypes, "sourceType");
         }
 
+        string? status = null;
         if (!string.IsNullOrWhiteSpace(query.Status))
         {
-            var status = NormalizeChoice(query.Status, Statuses, "status");
-            rows = rows.Where(x => x.Status == status);
+            status = NormalizeChoice(query.Status, Statuses, "status");
         }
 
-        rows = ApplyBookingSourceSort(rows, query.Sort);
-        var result = await ToPagedResultAsync(rows.Select(x => new BookingSourceDto
-        {
-            Id = x.Id,
-            BookingSourceCode = x.BookingSourceCode,
-            BookingSourceName = x.BookingSourceName,
-            SourceType = x.SourceType,
-            CommissionApplicable = x.CommissionApplicable,
-            DefaultCommissionType = x.DefaultCommissionType,
-            DefaultCommissionValue = x.DefaultCommissionValue,
-            ExternalSourceCode = x.ExternalSourceCode,
-            DisplayOrder = x.DisplayOrder,
-            Status = x.Status
-        }), query, cancellationToken);
-        await LocalizeBookingSourcesAsync(result.Items, cancellationToken);
-        return result;
+        var (page, size) = PageAndSize(query);
+        var result = await _repo.ListBookingSourcesAsync(
+            new SourceChannelBookingSourceListQuery(
+                TrimToNull(query.Search),
+                sourceType,
+                status,
+                TrimToNull(query.Sort),
+                page,
+                size),
+            cancellationToken);
+        var items = result.Items.Select(ToDto).ToList();
+        await LocalizeBookingSourcesAsync(items, cancellationToken);
+        return ToPagedResult(items, result.TotalCount, page, size);
     }
 
     public async Task<BookingSourceDto> CreateBookingSourceAsync(UpsertBookingSourceRequest request, CancellationToken cancellationToken = default)
     {
         ValidateBookingSource(request);
         var code = NormalizeCode(request.BookingSourceCode);
-        if (await _repo.BookingSources.AnyAsync(x => !x.IsDeleted && x.BookingSourceCode == code, cancellationToken))
+        if (await _repo.BookingSourceCodeExistsAsync(code, cancellationToken: cancellationToken))
         {
             throw SourceChannelConflictException.For("bookingSourceCode", $"Booking source code '{code}' already exists.");
         }
@@ -153,98 +152,98 @@ public sealed class SourceChannelService : ISourceChannelService
         };
         Apply(row, request);
 
-        _repo.AddBookingSource(row);
-        await _repo.SaveChangesAsync(cancellationToken);
+        row.Id = await _repo.CreateBookingSourceAsync(row, cancellationToken);
         _logger.LogInformation("Booking source {BookingSourceCode} created", row.BookingSourceCode);
         return ToDto(row);
     }
 
     public async Task<bool> UpdateBookingSourceAsync(int id, UpsertBookingSourceRequest request, CancellationToken cancellationToken = default)
     {
-        var row = await _repo.BookingSources.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
+        var row = await _repo.GetBookingSourceAsync(id, cancellationToken);
         if (row is null) return false;
 
         ValidateBookingSource(request);
         var code = NormalizeCode(request.BookingSourceCode);
-        if (await _repo.BookingSources.AnyAsync(x => x.Id != id && !x.IsDeleted && x.BookingSourceCode == code, cancellationToken))
+        if (await _repo.BookingSourceCodeExistsAsync(code, id, cancellationToken))
         {
             throw SourceChannelConflictException.For("bookingSourceCode", $"Booking source code '{code}' already exists.");
         }
 
         Apply(row, request);
         row.ModifiedOnUtc = DateTime.UtcNow;
-        await _repo.SaveChangesAsync(cancellationToken);
+        if (!await _repo.UpdateBookingSourceAsync(row, cancellationToken))
+        {
+            return false;
+        }
+
         _logger.LogInformation("Booking source {BookingSourceCode} updated", row.BookingSourceCode);
         return true;
     }
 
     public async Task<bool> DeleteBookingSourceAsync(int id, CancellationToken cancellationToken = default)
     {
-        var row = await _repo.BookingSources.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
+        var row = await _repo.GetBookingSourceAsync(id, cancellationToken);
         if (row is null) return false;
 
-        row.IsDeleted = true;
-        row.Status = "Inactive";
-        row.ModifiedOnUtc = DateTime.UtcNow;
-        await _repo.SaveChangesAsync(cancellationToken);
+        if (!await _repo.SoftDeleteBookingSourceAsync(id, DateTime.UtcNow, cancellationToken))
+        {
+            return false;
+        }
+
         _logger.LogInformation("Booking source {BookingSourceCode} soft deleted", row.BookingSourceCode);
         return true;
     }
 
-    public async Task<SourceChannelPagedResult<TravelAgentDto>> GetTravelAgentsAsync(Guid hotelId, SourceChannelListQuery query, CancellationToken cancellationToken = default)
+    public async Task<SourceChannelPagedResult<TravelAgentDto>> GetTravelAgentsAsync(
+        Guid hotelId,
+        SourceChannelListQuery query,
+        Guid? currentUserId = null,
+        bool canViewAll = true,
+        IReadOnlyCollection<Guid>? hotelAccessIds = null,
+        CancellationToken cancellationToken = default)
     {
         ValidateHotelId(hotelId);
-        var rows = _repo.TravelAgents.Where(x => !x.IsDeleted && x.HotelId == hotelId);
-
-        if (!string.IsNullOrWhiteSpace(query.Search))
-        {
-            var search = query.Search.Trim().ToLower();
-            rows = rows.Where(x =>
-                x.AgentCode.ToLower().Contains(search) ||
-                x.AgentName.ToLower().Contains(search));
-        }
-
+        string? agentType = null;
         if (!string.IsNullOrWhiteSpace(query.AgentType))
         {
-            var agentType = NormalizeChoice(query.AgentType, AgentTypes, "agentType");
-            rows = rows.Where(x => x.AgentType == agentType);
+            agentType = NormalizeChoice(query.AgentType, AgentTypes, "agentType");
         }
 
+        string? status = null;
         if (!string.IsNullOrWhiteSpace(query.Status))
         {
-            var status = NormalizeChoice(query.Status, AgentStatuses, "status");
-            rows = rows.Where(x => x.Status == status);
+            status = NormalizeChoice(query.Status, AgentStatuses, "status");
         }
 
-        rows = ApplyTravelAgentSort(rows, query.Sort);
-        var result = await ToPagedResultAsync(rows.Select(x => new TravelAgentDto
-        {
-            Id = x.Id,
-            HotelId = x.HotelId,
-            HotelName = x.Hotel.Name,
-            AgentCode = x.AgentCode,
-            AgentName = x.AgentName,
-            AgentType = x.AgentType,
-            ContactPersonName = x.ContactPersonName,
-            ContactEmail = x.Email,
-            ContactPhone = x.Phone,
-            CommissionType = x.CommissionType,
-            CommissionValue = x.CommissionValue,
-            PaymentTermsDays = x.PaymentTermsDays,
-            ExternalAgentCode = x.ExternalAgentCode,
-            Status = x.Status,
-            Remarks = x.Remarks
-        }), query, cancellationToken);
-        await LocalizeTravelAgentsAsync(result.Items, cancellationToken);
-        return result;
+        var (page, size) = PageAndSize(query);
+        var result = await _repo.ListTravelAgentsAsync(
+            new SourceChannelTravelAgentListQuery(
+                hotelId,
+                TrimToNull(query.Search),
+                agentType,
+                status,
+                TrimToNull(query.Sort),
+                page,
+                size,
+                AccessScope(currentUserId, canViewAll, hotelAccessIds)),
+            cancellationToken);
+        var items = result.Items.Select(ToDto).ToList();
+        await LocalizeTravelAgentsAsync(items, cancellationToken);
+        return ToPagedResult(items, result.TotalCount, page, size);
     }
 
-    public async Task<TravelAgentDto> CreateTravelAgentAsync(Guid hotelId, UpsertTravelAgentRequest request, CancellationToken cancellationToken = default)
+    public async Task<TravelAgentDto> CreateTravelAgentAsync(
+        Guid hotelId,
+        UpsertTravelAgentRequest request,
+        Guid? currentUserId = null,
+        bool canViewAll = true,
+        IReadOnlyCollection<Guid>? hotelAccessIds = null,
+        CancellationToken cancellationToken = default)
     {
-        await ValidateHotelExistsAsync(hotelId, cancellationToken);
+        await ValidateHotelExistsAsync(hotelId, currentUserId, canViewAll, hotelAccessIds, cancellationToken);
         ValidateTravelAgent(request);
         var code = NormalizeCode(request.AgentCode);
-        if (await _repo.TravelAgents.AnyAsync(x => x.HotelId == hotelId && !x.IsDeleted && x.AgentCode == code, cancellationToken))
+        if (await _repo.TravelAgentCodeExistsAsync(hotelId, code, cancellationToken: cancellationToken))
         {
             throw SourceChannelConflictException.For("agentCode", $"Agent code '{code}' already exists for this hotel.");
         }
@@ -257,42 +256,66 @@ public sealed class SourceChannelService : ISourceChannelService
         };
         Apply(row, request);
 
-        _repo.AddTravelAgent(row);
-        await _repo.SaveChangesAsync(cancellationToken);
+        await _repo.CreateTravelAgentAsync(row, cancellationToken);
         _logger.LogInformation("Travel agent {AgentCode} created for hotel {HotelId}", row.AgentCode, hotelId);
-        return await GetTravelAgentDtoAsync(hotelId, row.Id, cancellationToken);
+        return await GetTravelAgentDtoAsync(
+            hotelId,
+            row.Id,
+            AccessScope(currentUserId, canViewAll, hotelAccessIds),
+            cancellationToken);
     }
 
-    public async Task<bool> UpdateTravelAgentAsync(Guid hotelId, Guid id, UpsertTravelAgentRequest request, CancellationToken cancellationToken = default)
+    public async Task<bool> UpdateTravelAgentAsync(
+        Guid hotelId,
+        Guid id,
+        UpsertTravelAgentRequest request,
+        Guid? currentUserId = null,
+        bool canViewAll = true,
+        IReadOnlyCollection<Guid>? hotelAccessIds = null,
+        CancellationToken cancellationToken = default)
     {
         ValidateHotelId(hotelId);
-        var row = await _repo.TravelAgents.FirstOrDefaultAsync(x => x.Id == id && x.HotelId == hotelId && !x.IsDeleted, cancellationToken);
+        var accessScope = AccessScope(currentUserId, canViewAll, hotelAccessIds);
+        var existing = await _repo.GetTravelAgentAsync(hotelId, id, accessScope, cancellationToken);
+        var row = existing is null ? null : ToEntity(existing);
         if (row is null) return false;
 
         ValidateTravelAgent(request);
         var code = NormalizeCode(request.AgentCode);
-        if (await _repo.TravelAgents.AnyAsync(x => x.Id != id && x.HotelId == hotelId && !x.IsDeleted && x.AgentCode == code, cancellationToken))
+        if (await _repo.TravelAgentCodeExistsAsync(hotelId, code, id, cancellationToken))
         {
             throw SourceChannelConflictException.For("agentCode", $"Agent code '{code}' already exists for this hotel.");
         }
 
         Apply(row, request);
         row.ModifiedOnUtc = DateTime.UtcNow;
-        await _repo.SaveChangesAsync(cancellationToken);
+        if (!await _repo.UpdateTravelAgentAsync(row, cancellationToken))
+        {
+            return false;
+        }
+
         _logger.LogInformation("Travel agent {AgentCode} updated for hotel {HotelId}", row.AgentCode, hotelId);
         return true;
     }
 
-    public async Task<bool> DeleteTravelAgentAsync(Guid hotelId, Guid id, CancellationToken cancellationToken = default)
+    public async Task<bool> DeleteTravelAgentAsync(
+        Guid hotelId,
+        Guid id,
+        Guid? currentUserId = null,
+        bool canViewAll = true,
+        IReadOnlyCollection<Guid>? hotelAccessIds = null,
+        CancellationToken cancellationToken = default)
     {
         ValidateHotelId(hotelId);
-        var row = await _repo.TravelAgents.FirstOrDefaultAsync(x => x.Id == id && x.HotelId == hotelId && !x.IsDeleted, cancellationToken);
+        var accessScope = AccessScope(currentUserId, canViewAll, hotelAccessIds);
+        var row = await _repo.GetTravelAgentAsync(hotelId, id, accessScope, cancellationToken);
         if (row is null) return false;
 
-        row.IsDeleted = true;
-        row.Status = "Inactive";
-        row.ModifiedOnUtc = DateTime.UtcNow;
-        await _repo.SaveChangesAsync(cancellationToken);
+        if (!await _repo.SoftDeleteTravelAgentAsync(hotelId, id, DateTime.UtcNow, accessScope, cancellationToken))
+        {
+            return false;
+        }
+
         _logger.LogInformation("Travel agent {AgentCode} soft deleted for hotel {HotelId}", row.AgentCode, hotelId);
         return true;
     }
@@ -333,33 +356,28 @@ public sealed class SourceChannelService : ISourceChannelService
     private static string CurrentLanguageCode() =>
         LocalizationService.NormalizeLanguageCode(CultureInfo.CurrentUICulture.Name);
 
-    private async Task<TravelAgentDto> GetTravelAgentDtoAsync(Guid hotelId, Guid id, CancellationToken cancellationToken) =>
-        await _repo.TravelAgents
-            .Where(x => x.Id == id && x.HotelId == hotelId)
-            .Select(x => new TravelAgentDto
-            {
-                Id = x.Id,
-                HotelId = x.HotelId,
-                HotelName = x.Hotel.Name,
-                AgentCode = x.AgentCode,
-                AgentName = x.AgentName,
-                AgentType = x.AgentType,
-                ContactPersonName = x.ContactPersonName,
-                ContactEmail = x.Email,
-                ContactPhone = x.Phone,
-                CommissionType = x.CommissionType,
-                CommissionValue = x.CommissionValue,
-                PaymentTermsDays = x.PaymentTermsDays,
-                ExternalAgentCode = x.ExternalAgentCode,
-                Status = x.Status,
-                Remarks = x.Remarks
-            })
-            .SingleAsync(cancellationToken);
+    private async Task<TravelAgentDto> GetTravelAgentDtoAsync(
+        Guid hotelId,
+        Guid id,
+        SourceChannelAccessScope accessScope,
+        CancellationToken cancellationToken)
+    {
+        var row = await _repo.GetTravelAgentAsync(hotelId, id, accessScope, cancellationToken)
+            ?? throw SourceChannelValidationException.For("travelAgent", "Travel agent is required.");
+        var dto = ToDto(row);
+        await LocalizeTravelAgentsAsync([dto], cancellationToken);
+        return dto;
+    }
 
-    private async Task ValidateHotelExistsAsync(Guid hotelId, CancellationToken cancellationToken)
+    private async Task ValidateHotelExistsAsync(
+        Guid hotelId,
+        Guid? currentUserId,
+        bool canViewAll,
+        IReadOnlyCollection<Guid>? hotelAccessIds,
+        CancellationToken cancellationToken)
     {
         ValidateHotelId(hotelId);
-        if (!await _repo.Hotels.AnyAsync(x => x.HotelId == hotelId && !x.IsDeleted, cancellationToken))
+        if (!await _repo.HotelExistsAsync(hotelId, AccessScope(currentUserId, canViewAll, hotelAccessIds), cancellationToken))
         {
             throw SourceChannelValidationException.For("hotelId", "Hotel is required.");
         }
@@ -471,34 +489,61 @@ public sealed class SourceChannelService : ISourceChannelService
         Status = row.Status
     };
 
-    private static IQueryable<BookingSource> ApplyBookingSourceSort(IQueryable<BookingSource> rows, string? sort) =>
-        (sort?.Trim().ToLowerInvariant()) switch
-        {
-            "code" or "bookingsourcecode" => rows.OrderBy(x => x.BookingSourceCode),
-            "name" or "bookingsourcename" => rows.OrderBy(x => x.BookingSourceName),
-            "sourcetype" => rows.OrderBy(x => x.SourceType).ThenBy(x => x.DisplayOrder),
-            "status" => rows.OrderBy(x => x.Status).ThenBy(x => x.DisplayOrder),
-            _ => rows.OrderBy(x => x.DisplayOrder).ThenBy(x => x.BookingSourceCode)
-        };
+    private static TravelAgentDto ToDto(TravelAgentRepositoryRow row) => new()
+    {
+        Id = row.Id,
+        HotelId = row.HotelId,
+        HotelName = row.HotelName,
+        AgentCode = row.AgentCode,
+        AgentName = row.AgentName,
+        AgentType = row.AgentType,
+        ContactPersonName = row.ContactPersonName,
+        ContactEmail = row.Email,
+        ContactPhone = row.Phone,
+        CommissionType = row.CommissionType,
+        CommissionValue = row.CommissionValue,
+        PaymentTermsDays = row.PaymentTermsDays,
+        ExternalAgentCode = row.ExternalAgentCode,
+        Status = row.Status,
+        Remarks = row.Remarks
+    };
 
-    private static IQueryable<TravelAgent> ApplyTravelAgentSort(IQueryable<TravelAgent> rows, string? sort) =>
-        (sort?.Trim().ToLowerInvariant()) switch
-        {
-            "code" or "agentcode" => rows.OrderBy(x => x.AgentCode),
-            "name" or "agentname" => rows.OrderBy(x => x.AgentName),
-            "agenttype" => rows.OrderBy(x => x.AgentType).ThenBy(x => x.AgentCode),
-            "status" => rows.OrderBy(x => x.Status).ThenBy(x => x.AgentCode),
-            _ => rows.OrderBy(x => x.AgentCode)
-        };
+    private static TravelAgent ToEntity(TravelAgentRepositoryRow row) => new()
+    {
+        Id = row.Id,
+        HotelId = row.HotelId,
+        AgentCode = row.AgentCode,
+        AgentName = row.AgentName,
+        AgentType = row.AgentType,
+        ContactPersonName = row.ContactPersonName,
+        Email = row.Email,
+        Phone = row.Phone,
+        BillingAddress = row.BillingAddress,
+        TaxRegistrationNumber = row.TaxRegistrationNumber,
+        CommissionType = row.CommissionType,
+        CommissionValue = row.CommissionValue,
+        PaymentTermsDays = row.PaymentTermsDays,
+        ExternalAgentCode = row.ExternalAgentCode,
+        Status = row.Status,
+        CreatedBy = row.CreatedBy,
+        CreatedOnUtc = row.CreatedOnUtc,
+        ModifiedBy = row.ModifiedBy,
+        ModifiedOnUtc = row.ModifiedOnUtc,
+        IsDeleted = row.IsDeleted,
+        Remarks = row.Remarks,
+        RowVersion = row.RowVersion
+    };
 
-    private static async Task<SourceChannelPagedResult<T>> ToPagedResultAsync<T>(IQueryable<T> query, SourceChannelListQuery listQuery, CancellationToken cancellationToken)
+    private static (int Page, int Size) PageAndSize(SourceChannelListQuery listQuery)
     {
         var page = Math.Max(1, listQuery.Page);
         var requestedSize = listQuery.PageSize ?? listQuery.Size;
         var size = Math.Clamp(requestedSize <= 0 ? 20 : requestedSize, 1, 100);
-        var total = await query.CountAsync(cancellationToken);
-        var items = await query.Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken);
-        return new SourceChannelPagedResult<T>
+        return (page, size);
+    }
+
+    private static SourceChannelPagedResult<T> ToPagedResult<T>(IReadOnlyList<T> items, int total, int page, int size) =>
+        new()
         {
             Items = items,
             TotalCount = total,
@@ -506,7 +551,6 @@ public sealed class SourceChannelService : ISourceChannelService
             Size = size,
             PageSize = size
         };
-    }
 
     private static string NormalizeCode(string? value) => value?.Trim().ToUpperInvariant() ?? string.Empty;
     private static string? TrimToNull(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

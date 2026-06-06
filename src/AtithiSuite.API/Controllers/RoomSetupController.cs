@@ -419,7 +419,13 @@ public class RoomSetupController : ControllerBase
     [HttpGet("rooms/{roomId:guid}/amenities")]
     public async Task<IActionResult> GetRoomAmenities(Guid roomId, [FromQuery] RoomSetupListQuery query, CancellationToken cancellationToken)
     {
-        var result = await _roomSetupService.GetRoomAmenitiesAsync(roomId, query, cancellationToken);
+        var result = await _roomSetupService.GetRoomAmenitiesAsync(
+            roomId,
+            query,
+            CurrentUserId(),
+            CanManageAll,
+            CurrentHotelAccessClaimIds(),
+            cancellationToken);
         return result is null ? NotFound() : Ok(result);
     }
 
@@ -428,7 +434,13 @@ public class RoomSetupController : ControllerBase
     {
         try
         {
-            var result = await _roomSetupService.UpdateRoomAmenitiesAsync(roomId, request, CurrentUserId(), cancellationToken);
+            var result = await _roomSetupService.UpdateRoomAmenitiesAsync(
+                roomId,
+                request,
+                CurrentUserId(),
+                CanManageAll,
+                CurrentHotelAccessClaimIds(),
+                cancellationToken);
             return result == true ? NoContent() : NotFound();
         }
         catch (RoomSetupValidationException ex)
@@ -767,6 +779,17 @@ public class RoomSetupController : ControllerBase
 
     private bool CanUseDirtyOverride() =>
         User.IsInRole(RoomSetupAuthorization.Admin) || User.IsInRole(RoomSetupAuthorization.Manager);
+
+    private bool CanManageAll => User.IsInRole(RoomSetupAuthorization.Admin);
+
+    private Guid[] CurrentHotelAccessClaimIds() =>
+        User.Claims
+            .Where(claim => claim.Type is "hotel_id" or "hotel_access" or "hotel")
+            .SelectMany(claim => claim.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Select(value => Guid.TryParse(value, out var hotelId) ? hotelId : Guid.Empty)
+            .Where(hotelId => hotelId != Guid.Empty)
+            .Distinct()
+            .ToArray();
 
     private string RoomPhotoRootPath()
     {

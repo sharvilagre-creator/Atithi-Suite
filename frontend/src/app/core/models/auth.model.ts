@@ -14,6 +14,7 @@ export interface AuthState {
   menus: UserMenu[];
   selectedHotelId?: string;
   accessToken: string;
+  accessTokenExpiresAt?: number | null;
 }
 
 export interface LoginRequest {
@@ -52,6 +53,7 @@ export interface RegisterRequest {
 
 export interface AuthResponse {
   accessToken: string;
+  refreshTokenExpiresOnUtc?: string | null;
   mfaRequired?: boolean;
   mfaChallengeId?: string | null;
   mfaExpiresOnUtc?: string | null;
@@ -61,6 +63,7 @@ export interface AuthResponse {
 
 export interface RefreshTokenResponse {
   accessToken: string;
+  refreshTokenExpiresOnUtc?: string | null;
   user?: AuthUser;
 }
 

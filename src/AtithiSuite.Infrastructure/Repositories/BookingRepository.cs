@@ -1,71 +1,80 @@
+using System.Data;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
-using AtithiSuite.Infrastructure.Data;
 using AtithiSuite.Infrastructure.Persistence;
 using Dapper;
 using Microsoft.Data.SqlClient;
-using Microsoft.EntityFrameworkCore;
 using Polly;
 
 namespace AtithiSuite.Infrastructure.Repositories;
 
 public class BookingRepository : IBookingRepository
 {
-    private readonly AppDbContext _context;
     private readonly IDbConnectionFactory _db;
     private readonly IAsyncPolicy _retry;
 
-    public BookingRepository(AppDbContext context, IDbConnectionFactory db, IAsyncPolicy retry)
+    public BookingRepository(IDbConnectionFactory db, IAsyncPolicy retry)
     {
-        _context = context;
-        _db      = db;
-        _retry   = retry;
+        _db = db;
+        _retry = retry;
     }
 
-    public async Task<Booking?> GetByIdAsync(Guid bookingId)
-        => await _context.Bookings
-            .Include(b => b.Hotel).ThenInclude(h => h.Addresses)
-            .Include(b => b.User)
-            .Include(b => b.BookingRooms).ThenInclude(br => br.Room).ThenInclude(r => r.RoomType)
-            .Include(b => b.Payment)
-            .Include(b => b.Review)
-            .FirstOrDefaultAsync(b => b.BookingId == bookingId);
+    public Task<Booking?> GetByIdAsync(Guid bookingId) =>
+        _retry.ExecuteAsync(async () =>
+        {
+            using var connection = _db.CreateConnection();
+            using var grid = await connection.QueryMultipleAsync(new CommandDefinition(
+                "dbo.sp_Booking_Bookings_Get",
+                new { BookingId = bookingId },
+                commandType: CommandType.StoredProcedure));
 
-    public async Task<List<Booking>> GetByCustomerAsync(Guid customerId)
-        => await _context.Bookings
-            .Include(b => b.Hotel).ThenInclude(h => h.Addresses)
-            .Include(b => b.BookingRooms).ThenInclude(br => br.Room).ThenInclude(r => r.RoomType)
-            .Include(b => b.Payment)
-            .Where(b => b.UserId == customerId)
-            .OrderByDescending(b => b.CreatedAt)
-            .ToListAsync();
+            return (await ReadBookingGraphAsync(grid)).SingleOrDefault();
+        });
 
-    public async Task<List<Booking>> GetByHotelAsync(Guid hotelId)
-        => await _context.Bookings
-            .Include(b => b.User)
-            .Include(b => b.BookingRooms).ThenInclude(br => br.Room).ThenInclude(r => r.RoomType)
-            .Where(b => b.HotelId == hotelId)
-            .OrderByDescending(b => b.CreatedAt)
-            .ToListAsync();
+    public Task<List<Booking>> GetByCustomerAsync(Guid customerId) =>
+        _retry.ExecuteAsync(async () =>
+        {
+            using var connection = _db.CreateConnection();
+            using var grid = await connection.QueryMultipleAsync(new CommandDefinition(
+                "dbo.sp_Booking_Bookings_ListByCustomer",
+                new { CustomerId = customerId },
+                commandType: CommandType.StoredProcedure));
+
+            return await ReadBookingGraphAsync(grid);
+        });
+
+    public Task<List<Booking>> GetByHotelAsync(Guid hotelId) =>
+        _retry.ExecuteAsync(async () =>
+        {
+            using var connection = _db.CreateConnection();
+            using var grid = await connection.QueryMultipleAsync(new CommandDefinition(
+                "dbo.sp_Booking_Bookings_ListByHotel",
+                new { HotelId = hotelId },
+                commandType: CommandType.StoredProcedure));
+
+            return await ReadBookingGraphAsync(grid);
+        });
 
     public async Task<Guid> CreateAsync(Booking booking, Guid roomTypeId)
     {
-        // Use the stored procedure for overbooking-safe creation
-        using var conn = _db.CreateConnection();
+        using var connection = _db.CreateConnection();
         try
         {
-            await conn.ExecuteAsync("sp_CreateBooking", new
-            {
-                BookingId   = booking.BookingId,
-                HotelId     = booking.HotelId,
-                RoomTypeId  = roomTypeId,
-                UserId      = booking.UserId,
-                CheckIn     = booking.CheckInDate,
-                CheckOut    = booking.CheckOutDate,
-                BaseAmount  = booking.BaseAmount,
-                GstAmount   = booking.GstAmount,
-                TotalAmount = booking.TotalAmount
-            }, commandType: System.Data.CommandType.StoredProcedure);
+            await connection.ExecuteAsync(new CommandDefinition(
+                "dbo.sp_CreateBooking",
+                new
+                {
+                    BookingId = booking.BookingId,
+                    HotelId = booking.HotelId,
+                    RoomTypeId = roomTypeId,
+                    UserId = booking.UserId,
+                    CheckIn = booking.CheckInDate,
+                    CheckOut = booking.CheckOutDate,
+                    BaseAmount = booking.BaseAmount,
+                    GstAmount = booking.GstAmount,
+                    TotalAmount = booking.TotalAmount
+                },
+                commandType: CommandType.StoredProcedure));
         }
         catch (SqlException ex) when (ex.Number is >= 51000 and <= 51099)
         {
@@ -75,67 +84,134 @@ public class BookingRepository : IBookingRepository
         return booking.BookingId;
     }
 
-    public async Task UpdateStatusAsync(Guid bookingId, string status)
+    public Task UpdateStatusAsync(Guid bookingId, string status) =>
+        _retry.ExecuteAsync(async () =>
+        {
+            using var connection = _db.CreateConnection();
+            await connection.ExecuteAsync(new CommandDefinition(
+                "dbo.sp_Booking_Bookings_UpdateStatus",
+                new { BookingId = bookingId, Status = status },
+                commandType: CommandType.StoredProcedure));
+        });
+
+    public Task UpdateStatusAndReleaseInventoryAsync(Guid bookingId, string status) =>
+        _retry.ExecuteAsync(async () =>
+        {
+            using var connection = _db.CreateConnection();
+            await connection.ExecuteAsync(new CommandDefinition(
+                "dbo.sp_Booking_Bookings_UpdateStatusReleaseInventory",
+                new { BookingId = bookingId, Status = status },
+                commandType: CommandType.StoredProcedure));
+        });
+
+    public Task RecordPaymentAndUpdateStatusAsync(Payment payment, string bookingStatus) =>
+        _retry.ExecuteAsync(async () =>
+        {
+            using var connection = _db.CreateConnection();
+            await connection.ExecuteAsync(new CommandDefinition(
+                "dbo.sp_Payments_BookingPayments_RecordAndUpdateStatus",
+                ToPaymentWorkflowParameters(payment, bookingStatus),
+                commandType: CommandType.StoredProcedure));
+        });
+
+    public Task RecordPaymentCancelAndReleaseInventoryAsync(Payment payment, string bookingStatus) =>
+        _retry.ExecuteAsync(async () =>
+        {
+            using var connection = _db.CreateConnection();
+            await connection.ExecuteAsync(new CommandDefinition(
+                "dbo.sp_Payments_BookingPayments_RecordCancelAndReleaseInventory",
+                ToPaymentWorkflowParameters(payment, bookingStatus),
+                commandType: CommandType.StoredProcedure));
+        });
+
+    public Task<int> ExpirePendingBookingsAsync(DateTime olderThanUtc) =>
+        _retry.ExecuteAsync(async () =>
+        {
+            using var connection = _db.CreateConnection();
+            return await connection.QuerySingleAsync<int>(new CommandDefinition(
+                "dbo.sp_Booking_Bookings_ExpirePending",
+                new { OlderThanUtc = olderThanUtc },
+                commandType: CommandType.StoredProcedure));
+        });
+
+    private static object ToPaymentWorkflowParameters(Payment payment, string bookingStatus) => new
     {
-        var booking = await _context.Bookings.FindAsync(bookingId);
-        if (booking is null) return;
-        booking.BookingStatus = status;
-        await _context.SaveChangesAsync();
-    }
+        payment.PaymentId,
+        payment.BookingId,
+        payment.Provider,
+        payment.TransactionId,
+        payment.Amount,
+        payment.Status,
+        payment.PaidAt,
+        BookingStatus = bookingStatus
+    };
 
-    public async Task UpdateStatusAndReleaseInventoryAsync(Guid bookingId, string status)
+    private static async Task<List<Booking>> ReadBookingGraphAsync(SqlMapper.GridReader grid)
     {
-        await using var tx = await _context.Database.BeginTransactionAsync();
+        var bookings = (await grid.ReadAsync<Booking>()).ToList();
+        var hotels = (await grid.ReadAsync<Hotel>()).ToDictionary(hotel => hotel.HotelId);
+        var addresses = (await grid.ReadAsync<HotelAddress>()).GroupBy(address => address.HotelId).ToDictionary(group => group.Key, group => (ICollection<HotelAddress>)group.ToList());
+        var users = (await grid.ReadAsync<User>()).ToDictionary(user => user.UserId);
+        var bookingRooms = (await grid.ReadAsync<BookingRoom>()).GroupBy(room => room.BookingId).ToDictionary(group => group.Key, group => (ICollection<BookingRoom>)group.ToList());
+        var rooms = (await grid.ReadAsync<Room>()).ToDictionary(room => room.RoomId);
+        var roomTypes = (await grid.ReadAsync<RoomType>()).ToDictionary(roomType => roomType.RoomTypeId);
+        var payments = (await grid.ReadAsync<Payment>()).ToDictionary(payment => payment.BookingId);
+        var reviews = (await grid.ReadAsync<Review>()).ToDictionary(review => review.BookingId);
 
-        var booking = await _context.Bookings
-            .Include(b => b.BookingRooms)
-            .FirstOrDefaultAsync(b => b.BookingId == bookingId);
+        foreach (var hotel in hotels.Values)
+        {
+            hotel.Addresses = addresses.TryGetValue(hotel.HotelId, out var hotelAddresses)
+                ? hotelAddresses
+                : new List<HotelAddress>();
+        }
 
-        if (booking is null) return;
-
-        booking.BookingStatus = status;
-
-        var roomIds = booking.BookingRooms.Select(br => br.RoomId).ToList();
-        var rows = await _context.RoomAvailability
-            .Where(ra =>
-                roomIds.Contains(ra.RoomId) &&
-                ra.Date >= booking.CheckInDate &&
-                ra.Date < booking.CheckOutDate)
-            .ToListAsync();
-
-        foreach (var row in rows) row.IsBooked = false;
-
-        await _context.SaveChangesAsync();
-        await tx.CommitAsync();
-    }
-
-    public async Task<int> ExpirePendingBookingsAsync(DateTime olderThanUtc)
-    {
-        await using var tx = await _context.Database.BeginTransactionAsync();
-
-        var bookings = await _context.Bookings
-            .Include(b => b.BookingRooms)
-            .Where(b => b.BookingStatus == "PendingPayment" && b.CreatedAt < olderThanUtc)
-            .ToListAsync();
+        foreach (var room in rooms.Values)
+        {
+            if (roomTypes.TryGetValue(room.RoomTypeId, out var roomType))
+            {
+                room.RoomType = roomType;
+            }
+        }
 
         foreach (var booking in bookings)
         {
-            booking.BookingStatus = "Cancelled";
+            if (hotels.TryGetValue(booking.HotelId, out var hotel))
+            {
+                booking.Hotel = hotel;
+            }
 
-            var roomIds = booking.BookingRooms.Select(br => br.RoomId).ToList();
-            var rows = await _context.RoomAvailability
-                .Where(ra =>
-                    roomIds.Contains(ra.RoomId) &&
-                    ra.Date >= booking.CheckInDate &&
-                    ra.Date < booking.CheckOutDate)
-                .ToListAsync();
+            if (users.TryGetValue(booking.UserId, out var user))
+            {
+                booking.User = user;
+            }
 
-            foreach (var row in rows) row.IsBooked = false;
+            if (bookingRooms.TryGetValue(booking.BookingId, out var roomsForBooking))
+            {
+                foreach (var bookingRoom in roomsForBooking)
+                {
+                    bookingRoom.Booking = booking;
+                    if (rooms.TryGetValue(bookingRoom.RoomId, out var room))
+                    {
+                        bookingRoom.Room = room;
+                    }
+                }
+
+                booking.BookingRooms = roomsForBooking;
+            }
+
+            if (payments.TryGetValue(booking.BookingId, out var payment))
+            {
+                payment.Booking = booking;
+                booking.Payment = payment;
+            }
+
+            if (reviews.TryGetValue(booking.BookingId, out var review))
+            {
+                review.Booking = booking;
+                booking.Review = review;
+            }
         }
 
-        await _context.SaveChangesAsync();
-        await tx.CommitAsync();
-
-        return bookings.Count;
+        return bookings;
     }
 }

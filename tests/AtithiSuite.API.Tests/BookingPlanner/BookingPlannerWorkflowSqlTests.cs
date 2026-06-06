@@ -1,4 +1,4 @@
-using AtithiSuite.Infrastructure.Persistence;
+using AtithiSuite.Infrastructure.Repositories;
 using Xunit;
 
 namespace AtithiSuite.API.Tests.BookingPlanner;
@@ -120,7 +120,7 @@ public sealed class BookingPlannerWorkflowSqlTests
     [Fact]
     public void InfrastructureProject_EmbedsPlannerDeploymentSqlResources()
     {
-        var resources = typeof(SqlLoader).Assembly.GetManifestResourceNames().ToHashSet(StringComparer.Ordinal);
+        var resources = typeof(BookingPlannerRepository).Assembly.GetManifestResourceNames().ToHashSet(StringComparer.Ordinal);
 
         Assert.Contains("AtithiSuite.Infrastructure.Persistence.Sql.BookingPlanner.advanced-booking-planner-mutations.sql", resources);
         Assert.Contains("AtithiSuite.Infrastructure.Persistence.Sql.BookingPlanner.booking-planner-stored-procedures.sql", resources);

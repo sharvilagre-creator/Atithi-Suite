@@ -66,12 +66,17 @@ public class ValidationFilter : IActionFilter
             {
                 Content = json,
                 ContentType = "application/json",
-                StatusCode = StatusCodes.Status422UnprocessableEntity
+                StatusCode = ValidationStatusCode(context.HttpContext)
             };
         }
     }
 
     public void OnActionExecuted(ActionExecutedContext context) { }
+
+    private static int ValidationStatusCode(HttpContext context) =>
+        context.Request.Path.StartsWithSegments("/api/v1/property", StringComparison.OrdinalIgnoreCase)
+            ? StatusCodes.Status400BadRequest
+            : StatusCodes.Status422UnprocessableEntity;
 
     private ApiErrorDetail ToErrorDetail(string fieldName, string? message, CultureInfo culture)
     {

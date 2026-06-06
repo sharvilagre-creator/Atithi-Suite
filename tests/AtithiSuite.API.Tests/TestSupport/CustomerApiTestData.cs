@@ -1,5 +1,4 @@
 using AtithiSuite.Core.Entities;
-using AtithiSuite.Infrastructure.Data;
 
 namespace AtithiSuite.API.Tests.TestSupport;
 
@@ -33,19 +32,19 @@ public static class CustomerApiTestData
     public const string BookingNumber = "WEB-000123";
     public const string CustomerPermission = "customer.api.access";
 
-    public static void SeedCustomerUser(AppDbContext context)
+    public static void SeedCustomerUser(TestDataStore context)
     {
         SeedCustomerIdentities(context);
     }
 
-    public static void SeedCustomerIdentities(AppDbContext context)
+    public static void SeedCustomerIdentities(TestDataStore context)
     {
         var now = DateTime.UtcNow;
         EnsureUser(context, CustomerUserId, "Asha", "Patel", "asha@example.test", "+919876543210", now);
         EnsureUser(context, NonOwnerCustomerUserId, "Neel", "Shah", "neel@example.test", "+919812345678", now);
     }
 
-    public static void SeedPublicHotelRoomRateData(AppDbContext context)
+    public static void SeedPublicHotelRoomRateData(TestDataStore context)
     {
         SeedCustomerIdentities(context);
 
@@ -312,7 +311,7 @@ public static class CustomerApiTestData
         return client;
     }
 
-    private static void EnsureUser(AppDbContext context, Guid userId, string firstName, string lastName, string email, string phone, DateTime now)
+    private static void EnsureUser(TestDataStore context, Guid userId, string firstName, string lastName, string email, string phone, DateTime now)
     {
         if (context.Users.Local.Any(x => x.UserId == userId) || context.Users.Any(x => x.UserId == userId))
         {
@@ -332,7 +331,7 @@ public static class CustomerApiTestData
         });
     }
 
-    private static void AddOnce<TEntity>(AppDbContext context, Microsoft.EntityFrameworkCore.DbSet<TEntity> set, Func<TEntity, bool> exists, TEntity entity)
+    private static void AddOnce<TEntity>(TestDataStore context, TestDataSet<TEntity> set, Func<TEntity, bool> exists, TEntity entity)
         where TEntity : class
     {
         if (set.Local.Any(exists) || set.Any(exists))
