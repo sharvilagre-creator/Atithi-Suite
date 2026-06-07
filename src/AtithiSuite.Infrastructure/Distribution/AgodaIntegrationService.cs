@@ -311,6 +311,11 @@ public sealed class AgodaIntegrationService : IAgodaIntegrationService
             importIds.Add(import.OtaReservationImportId);
         }
 
+        if (result.Success)
+        {
+            await _repository.RecordAgodaBookingPullCheckpointAsync(connectionId, request.ToUtc, actorId, cancellationToken);
+        }
+
         return new OtaApiResponse<AgodaBookingPullResponse>
         {
             Success = result.Success,

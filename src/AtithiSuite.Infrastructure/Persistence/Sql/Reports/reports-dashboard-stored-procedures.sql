@@ -61,6 +61,9 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ReportExportHistories_Hotel_Report' AND object_id = OBJECT_ID(N'dbo.ReportExportHistories'))
     CREATE INDEX IX_ReportExportHistories_Hotel_Report ON dbo.ReportExportHistories (HotelId, ReportDefinitionId, RequestedOnUtc);
 GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ReportExportHistories_Cleanup' AND object_id = OBJECT_ID(N'dbo.ReportExportHistories'))
+    CREATE INDEX IX_ReportExportHistories_Cleanup ON dbo.ReportExportHistories (ExportStatus, RequestedOnUtc);
+GO
 
 IF OBJECT_ID(N'dbo.DailyHotelStatistics', N'U') IS NULL
 BEGIN
@@ -187,14 +190,31 @@ END;
 GO
 
 CREATE OR ALTER PROCEDURE dbo.sp_Report_AggregateDailyHotelStatistics
-    @BusinessDate DATE = NULL
+    @BusinessDate DATE = NULL,
+    @BusinessStartUtc DATETIME2(7) = NULL,
+    @BusinessEndUtc DATETIME2(7) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
 
     SET @BusinessDate = ISNULL(@BusinessDate, DATEADD(DAY, -1, CONVERT(date, SYSUTCDATETIME())));
+    SET @BusinessStartUtc = ISNULL(@BusinessStartUtc, CONVERT(datetime2(7), @BusinessDate));
+    SET @BusinessEndUtc = ISNULL(@BusinessEndUtc, DATEADD(DAY, 1, @BusinessStartUtc));
+
+    IF @BusinessEndUtc <= @BusinessStartUtc
+    BEGIN
+        SET @BusinessEndUtc = DATEADD(DAY, 1, @BusinessStartUtc);
+    END
 
     DECLARE @Changed TABLE (ActionName NVARCHAR(10) NOT NULL);
+    DECLARE @ProcessedCount INT =
+    (
+        SELECT COUNT(1)
+        FROM dbo.Hotels
+        WHERE ISNULL(IsDeleted, 0) = 0
+          AND ISNULL(IsActive, 1) = 1
+          AND Status = 'Active'
+    );
 
     ;WITH ActiveHotels AS
     (
@@ -222,16 +242,16 @@ BEGIN
                SUM(CASE WHEN b.CheckInDate = @BusinessDate AND b.BookingStatus NOT IN ('Cancelled','NoShow') THEN 1 ELSE 0 END) AS Arrivals,
                SUM(CASE WHEN b.CheckoutDate = @BusinessDate AND b.BookingStatus IN ('CheckedOut','CheckedIn') THEN 1 ELSE 0 END) AS Departures,
                SUM(CASE WHEN b.BookingStatus = 'CheckedIn' AND b.CheckInDate <= @BusinessDate AND b.CheckoutDate >= @BusinessDate THEN 1 ELSE 0 END) AS InHouseGuests,
-               SUM(CASE WHEN CAST(b.CreatedOnUtc AS date) = @BusinessDate THEN 1 ELSE 0 END) AS NewBookings,
-               SUM(CASE WHEN b.BookingStatus = 'Cancelled' AND CAST(ISNULL(b.ModifiedOnUtc, b.CreatedOnUtc) AS date) = @BusinessDate THEN 1 ELSE 0 END) AS CancelledBookings,
-               SUM(CASE WHEN b.BookingStatus = 'NoShow' AND CAST(ISNULL(b.ModifiedOnUtc, b.CreatedOnUtc) AS date) = @BusinessDate THEN 1 ELSE 0 END) AS NoShowBookings,
+               SUM(CASE WHEN b.CreatedOnUtc >= @BusinessStartUtc AND b.CreatedOnUtc < @BusinessEndUtc THEN 1 ELSE 0 END) AS NewBookings,
+               SUM(CASE WHEN b.BookingStatus = 'Cancelled' AND ISNULL(b.ModifiedOnUtc, b.CreatedOnUtc) >= @BusinessStartUtc AND ISNULL(b.ModifiedOnUtc, b.CreatedOnUtc) < @BusinessEndUtc THEN 1 ELSE 0 END) AS CancelledBookings,
+               SUM(CASE WHEN b.BookingStatus = 'NoShow' AND ISNULL(b.ModifiedOnUtc, b.CreatedOnUtc) >= @BusinessStartUtc AND ISNULL(b.ModifiedOnUtc, b.CreatedOnUtc) < @BusinessEndUtc THEN 1 ELSE 0 END) AS NoShowBookings,
                SUM(CASE WHEN b.BookingStatus NOT IN ('Cancelled','NoShow') THEN b.BalanceAmount ELSE 0 END) AS BalanceAmount
         FROM ActiveHotels h
         LEFT JOIN dbo.Bookings b
                ON b.HotelId = h.HotelId
               AND ISNULL(b.IsDeleted, 0) = 0
-              AND (b.CheckInDate <= @BusinessDate OR CAST(b.CreatedOnUtc AS date) <= @BusinessDate)
-              AND (b.CheckoutDate >= @BusinessDate OR CAST(ISNULL(b.ModifiedOnUtc, b.CreatedOnUtc) AS date) = @BusinessDate)
+              AND (b.CheckInDate <= @BusinessDate OR b.CreatedOnUtc < @BusinessEndUtc)
+              AND (b.CheckoutDate >= @BusinessDate OR (ISNULL(b.ModifiedOnUtc, b.CreatedOnUtc) >= @BusinessStartUtc AND ISNULL(b.ModifiedOnUtc, b.CreatedOnUtc) < @BusinessEndUtc))
         GROUP BY h.HotelId
     ),
     InvoiceLineStats AS
@@ -243,7 +263,8 @@ BEGIN
         FROM dbo.Invoices i
         LEFT JOIN dbo.InvoiceLines il ON il.InvoiceId = i.InvoiceId
         WHERE i.InvoiceStatus NOT IN ('Cancelled','Voided')
-          AND CAST(i.InvoiceDateUtc AS date) = @BusinessDate
+          AND i.InvoiceDateUtc >= @BusinessStartUtc
+          AND i.InvoiceDateUtc < @BusinessEndUtc
         GROUP BY i.HotelId
     ),
     InvoiceHeaderStats AS
@@ -252,7 +273,8 @@ BEGIN
                SUM(GrandTotalAmount) AS TotalRevenue
         FROM dbo.Invoices
         WHERE InvoiceStatus NOT IN ('Cancelled','Voided')
-          AND CAST(InvoiceDateUtc AS date) = @BusinessDate
+          AND InvoiceDateUtc >= @BusinessStartUtc
+          AND InvoiceDateUtc < @BusinessEndUtc
         GROUP BY HotelId
     ),
     PaymentStats AS
@@ -260,7 +282,8 @@ BEGIN
         SELECT HotelId,
                SUM(CASE WHEN PaymentDirection = 'In' AND PaymentStatus = 'Success' THEN PaymentAmount ELSE 0 END) AS PaidAmount
         FROM dbo.BookingPayments
-        WHERE CAST(ISNULL(PaidOnUtc, CreatedOnUtc) AS date) = @BusinessDate
+        WHERE ISNULL(PaidOnUtc, CreatedOnUtc) >= @BusinessStartUtc
+          AND ISNULL(PaidOnUtc, CreatedOnUtc) < @BusinessEndUtc
         GROUP BY HotelId
     ),
     SourceRows AS
@@ -301,7 +324,18 @@ BEGIN
     USING SourceRows AS source
        ON target.HotelId = source.HotelId
       AND target.BusinessDate = source.BusinessDate
-    WHEN MATCHED THEN
+    WHEN MATCHED AND EXISTS
+    (
+        SELECT source.TotalRooms, source.AvailableRooms, source.BookedRooms, source.OccupiedRooms, source.BlockedRooms, source.Arrivals,
+               source.Departures, source.InHouseGuests, source.NewBookings, source.CancelledBookings, source.NoShowBookings, source.RoomRevenue,
+               source.ExtraRevenue, source.TaxAmount, source.TotalRevenue, source.PaidAmount, source.BalanceAmount, source.OccupancyPercentage,
+               source.AverageDailyRate, source.RevPar
+        EXCEPT
+        SELECT target.TotalRooms, target.AvailableRooms, target.BookedRooms, target.OccupiedRooms, target.BlockedRooms, target.Arrivals,
+               target.Departures, target.InHouseGuests, target.NewBookings, target.CancelledBookings, target.NoShowBookings, target.RoomRevenue,
+               target.ExtraRevenue, target.TaxAmount, target.TotalRevenue, target.PaidAmount, target.BalanceAmount, target.OccupancyPercentage,
+               target.AverageDailyRate, target.RevPar
+    ) THEN
         UPDATE SET TotalRooms = source.TotalRooms,
                    AvailableRooms = source.AvailableRooms,
                    BookedRooms = source.BookedRooms,
@@ -328,9 +362,16 @@ BEGIN
         VALUES (source.HotelId, source.BusinessDate, source.TotalRooms, source.AvailableRooms, source.BookedRooms, source.OccupiedRooms, source.BlockedRooms, source.Arrivals, source.Departures, source.InHouseGuests, source.NewBookings, source.CancelledBookings, source.NoShowBookings, source.RoomRevenue, source.ExtraRevenue, source.TaxAmount, source.TotalRevenue, source.PaidAmount, source.BalanceAmount, source.OccupancyPercentage, source.AverageDailyRate, source.RevPar)
     OUTPUT $action INTO @Changed;
 
+    DECLARE @InsertedCount INT = (SELECT COUNT(1) FROM @Changed WHERE ActionName = 'INSERT');
+    DECLARE @UpdatedCount INT = (SELECT COUNT(1) FROM @Changed WHERE ActionName = 'UPDATE');
+    DECLARE @ChangedCount INT = @InsertedCount + @UpdatedCount;
+
     SELECT @BusinessDate AS BusinessDate,
-           COUNT(1) AS AggregatedCount
-    FROM @Changed;
+           @ProcessedCount AS AggregatedCount,
+           @ProcessedCount AS ProcessedCount,
+           @ChangedCount AS ChangedCount,
+           @InsertedCount AS InsertedCount,
+           @UpdatedCount AS UpdatedCount;
 END
 GO
 

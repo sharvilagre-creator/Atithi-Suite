@@ -142,9 +142,16 @@ public sealed class ReportsDashboardRepository : IReportsDashboardRepository
     public async Task<ReportAggregationRunResult> AggregateDailyHotelStatisticsAsync(ReportAggregationCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
+        var businessStartUtc = command.BusinessStartUtc == default
+            ? DateTime.SpecifyKind(command.BusinessDate.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc)
+            : command.BusinessStartUtc;
+        var businessEndUtc = command.BusinessEndUtc == default
+            ? businessStartUtc.AddDays(1)
+            : command.BusinessEndUtc;
+
         return await connection.QueryFirstAsync<ReportAggregationRunResult>(new CommandDefinition(
             "dbo.sp_Report_AggregateDailyHotelStatistics",
-            new { command.BusinessDate },
+            new { command.BusinessDate, BusinessStartUtc = businessStartUtc, BusinessEndUtc = businessEndUtc },
             commandType: CommandType.StoredProcedure,
             cancellationToken: cancellationToken));
     }

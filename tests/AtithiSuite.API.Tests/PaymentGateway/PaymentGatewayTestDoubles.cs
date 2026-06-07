@@ -49,6 +49,8 @@ internal sealed class RecordingPaymentGatewayRepository : IPaymentGatewayReposit
     public PaymentGatewayRefundRecord? GatewayRefund { get; set; }
     public int ExpireResult { get; set; }
     public Exception? ExpireException { get; set; }
+    public DateTime? LastExpireUtcNow { get; private set; }
+    public Guid? LastExpireActorId { get; private set; }
     public PaymentSessionListQuery? LastSessionQuery { get; private set; }
     public PaymentGatewayEventListQuery? LastEventQuery { get; private set; }
     public SavePaymentGatewaySettingCommand? SavedSetting { get; private set; }
@@ -276,10 +278,14 @@ internal sealed class RecordingPaymentGatewayRepository : IPaymentGatewayReposit
         return Task.CompletedTask;
     }
 
-    public Task<int> ExpirePaymentHoldsAsync(DateTime utcNow, Guid actorId, CancellationToken cancellationToken = default) =>
-        ExpireException is not null
+    public Task<int> ExpirePaymentHoldsAsync(DateTime utcNow, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        LastExpireUtcNow = utcNow;
+        LastExpireActorId = actorId;
+        return ExpireException is not null
             ? Task.FromException<int>(ExpireException)
             : Task.FromResult(ExpireResult);
+    }
 
     public Task<GatewayRefundCandidateRecord?> GetRefundCandidateAsync(Guid bookingId, Guid? paymentSessionId, CancellationToken cancellationToken = default) =>
         Task.FromResult<GatewayRefundCandidateRecord?>(RefundCandidate?.BookingId == bookingId ? RefundCandidate : null);

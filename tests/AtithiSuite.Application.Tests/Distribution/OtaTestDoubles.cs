@@ -161,19 +161,30 @@ internal sealed class FakeOtaRepository : IOtaRepository
     public List<GoMmtSettlementRecord> GoMmtSettlements { get; } = [];
     public List<GoMmtInvoiceUploadRecord> GoMmtInvoiceUploads { get; } = [];
     public AgodaConnectionSettingsRecord? AgodaSettings { get; set; }
+    public Dictionary<Guid, AgodaConnectionSettingsRecord> AgodaSettingsByConnectionId { get; } = [];
     public ExpediaConnectionSettingsRecord? ExpediaSettings { get; set; }
+    public Dictionary<Guid, ExpediaConnectionSettingsRecord> ExpediaSettingsByConnectionId { get; } = [];
     public GoMmtConnectionSettingsRecord? GoMmtSettings { get; set; }
     public Dictionary<Guid, GoMmtConnectionSettingsRecord> GoMmtSettingsByConnectionId { get; } = [];
     public OtaProviderTokenCacheRecord? ProviderTokenCache { get; set; }
+    public Exception? ListChannelsException { get; set; }
+    public Exception? RecordErrorException { get; set; }
     public InvalidOperationException? ApplyModificationException { get; set; }
 
-    public Task<IReadOnlyList<OtaChannelRecord>> ListChannelsAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyList<OtaChannelRecord>>([
+    public Task<IReadOnlyList<OtaChannelRecord>> ListChannelsAsync(CancellationToken cancellationToken = default)
+    {
+        if (ListChannelsException is not null)
+        {
+            throw ListChannelsException;
+        }
+
+        return Task.FromResult<IReadOnlyList<OtaChannelRecord>>([
             new() { OtaChannelId = 1, ChannelCode = "BOOKING_COM", ChannelName = "Booking.com", SupportsAriSync = true, SupportsReservationImport = true, SupportsWebhook = true, Status = "Active" },
             new() { OtaChannelId = 2, ChannelCode = "AGODA", ChannelName = "Agoda", SupportsAriSync = true, SupportsReservationImport = true, SupportsWebhook = true, CertificationStatus = "Sandbox", Status = "Active" },
             new() { OtaChannelId = 3, ChannelCode = "EXPEDIA", ChannelName = "Expedia", SupportsAriSync = true, SupportsReservationImport = true, SupportsWebhook = true, CertificationStatus = "Sandbox", Status = "Active" },
             new() { OtaChannelId = 4, ChannelCode = "GO_MMT", ChannelName = "MakeMyTrip / Goibibo", SupportsAriSync = true, SupportsReservationImport = true, SupportsWebhook = true, CertificationStatus = "Pilot", Status = "Active" }
         ]);
+    }
 
     public Task<PagedResult<OtaHotelConnectionRecord>> ListConnectionsAsync(OtaConnectionQuery query, CancellationToken cancellationToken = default)
     {
@@ -255,13 +266,26 @@ internal sealed class FakeOtaRepository : IOtaRepository
 
     public Task<AgodaConnectionSettingsRecord?> GetAgodaSettingsAsync(Guid connectionId, CancellationToken cancellationToken = default)
     {
-        if (connectionId != Connection.OtaConnectionId || !Connection.ChannelCode.Equals("AGODA", StringComparison.OrdinalIgnoreCase))
+        if (AgodaSettingsByConnectionId.TryGetValue(connectionId, out var configured))
+        {
+            return Task.FromResult<AgodaConnectionSettingsRecord?>(configured);
+        }
+
+        var connection = ConnectionRows().FirstOrDefault(item => item.OtaConnectionId == connectionId);
+        if (connection is null || !connection.ChannelCode.Equals("AGODA", StringComparison.OrdinalIgnoreCase))
         {
             return Task.FromResult<AgodaConnectionSettingsRecord?>(null);
         }
 
-        AgodaSettings ??= MapAgodaSettings(Connection);
-        return Task.FromResult<AgodaConnectionSettingsRecord?>(AgodaSettings);
+        if (connectionId == Connection.OtaConnectionId)
+        {
+            AgodaSettings ??= MapAgodaSettings(Connection);
+            return Task.FromResult<AgodaConnectionSettingsRecord?>(AgodaSettings);
+        }
+
+        var settings = MapAgodaSettings(connection);
+        AgodaSettingsByConnectionId[connectionId] = settings;
+        return Task.FromResult<AgodaConnectionSettingsRecord?>(settings);
     }
 
     public Task<AgodaConnectionSettingsRecord?> SaveAgodaSettingsAsync(SaveAgodaConnectionSettingsCommand command, CancellationToken cancellationToken = default)
@@ -353,13 +377,26 @@ internal sealed class FakeOtaRepository : IOtaRepository
 
     public Task<ExpediaConnectionSettingsRecord?> GetExpediaSettingsAsync(Guid connectionId, CancellationToken cancellationToken = default)
     {
-        if (connectionId != Connection.OtaConnectionId || !Connection.ChannelCode.Equals("EXPEDIA", StringComparison.OrdinalIgnoreCase))
+        if (ExpediaSettingsByConnectionId.TryGetValue(connectionId, out var configured))
+        {
+            return Task.FromResult<ExpediaConnectionSettingsRecord?>(configured);
+        }
+
+        var connection = ConnectionRows().FirstOrDefault(item => item.OtaConnectionId == connectionId);
+        if (connection is null || !connection.ChannelCode.Equals("EXPEDIA", StringComparison.OrdinalIgnoreCase))
         {
             return Task.FromResult<ExpediaConnectionSettingsRecord?>(null);
         }
 
-        ExpediaSettings ??= MapExpediaSettings(Connection);
-        return Task.FromResult<ExpediaConnectionSettingsRecord?>(ExpediaSettings);
+        if (connectionId == Connection.OtaConnectionId)
+        {
+            ExpediaSettings ??= MapExpediaSettings(Connection);
+            return Task.FromResult<ExpediaConnectionSettingsRecord?>(ExpediaSettings);
+        }
+
+        var settings = MapExpediaSettings(connection);
+        ExpediaSettingsByConnectionId[connectionId] = settings;
+        return Task.FromResult<ExpediaConnectionSettingsRecord?>(settings);
     }
 
     public Task<ExpediaConnectionSettingsRecord?> SaveExpediaSettingsAsync(SaveExpediaConnectionSettingsCommand command, CancellationToken cancellationToken = default)
@@ -522,6 +559,34 @@ internal sealed class FakeOtaRepository : IOtaRepository
             IsActive = item.IsActive
         });
         return rooms.Concat(rates).ToList();
+    }
+
+    public Task RecordAgodaBookingPullCheckpointAsync(Guid connectionId, DateTime pulledOnUtc, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        var connection = ConnectionRows().FirstOrDefault(item => item.OtaConnectionId == connectionId);
+        if (connection is not null) connection.LastSuccessfulImportOnUtc = pulledOnUtc;
+        if (connectionId == Connection.OtaConnectionId)
+        {
+            AgodaSettings ??= MapAgodaSettings(Connection);
+            AgodaSettings.LastSuccessfulImportOnUtc = pulledOnUtc;
+        }
+        return Task.CompletedTask;
+    }
+
+    public Task RecordExpediaReservationPullCheckpointAsync(Guid connectionId, DateTime pulledOnUtc, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        var connection = ConnectionRows().FirstOrDefault(item => item.OtaConnectionId == connectionId);
+        if (connection is not null) connection.LastSuccessfulImportOnUtc = pulledOnUtc;
+        if (connectionId == Connection.OtaConnectionId)
+        {
+            ExpediaSettings ??= MapExpediaSettings(Connection);
+            ExpediaSettings.LastSuccessfulImportOnUtc = pulledOnUtc;
+        }
+        if (ExpediaSettingsByConnectionId.TryGetValue(connectionId, out var settings))
+        {
+            settings.LastSuccessfulImportOnUtc = pulledOnUtc;
+        }
+        return Task.CompletedTask;
     }
 
     public Task RecordGoMmtBookingPullCheckpointAsync(Guid connectionId, DateTime pulledOnUtc, Guid actorId, CancellationToken cancellationToken = default)
@@ -1312,6 +1377,7 @@ internal sealed class FakeOtaRepository : IOtaRepository
         if (query.HotelId.HasValue) rows = rows.Where(item => item.HotelId == query.HotelId);
         if (query.OtaConnectionId.HasValue) rows = rows.Where(item => item.OtaConnectionId == query.OtaConnectionId);
         if (!string.IsNullOrWhiteSpace(query.ErrorSource)) rows = rows.Where(item => item.ErrorSource.Equals(query.ErrorSource, StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrWhiteSpace(query.ErrorCode)) rows = rows.Where(item => item.ErrorCode?.Equals(query.ErrorCode, StringComparison.OrdinalIgnoreCase) == true);
         if (!string.IsNullOrWhiteSpace(query.ChannelCode)) rows = rows.Where(item => item.ChannelCode?.Equals(query.ChannelCode, StringComparison.OrdinalIgnoreCase) == true);
         if (!string.IsNullOrWhiteSpace(query.Severity)) rows = rows.Where(item => item.Severity.Equals(query.Severity, StringComparison.OrdinalIgnoreCase));
         if (query.IsResolved.HasValue) rows = rows.Where(item => item.IsResolved == query.IsResolved.Value);
@@ -1514,6 +1580,11 @@ internal sealed class FakeOtaRepository : IOtaRepository
 
     public Task<Guid> RecordErrorAsync(RecordOtaErrorCommand command, CancellationToken cancellationToken = default)
     {
+        if (RecordErrorException is not null)
+        {
+            throw RecordErrorException;
+        }
+
         var id = Guid.NewGuid();
         var channelCode = command.OtaChannelId switch
         {

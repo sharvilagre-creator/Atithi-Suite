@@ -316,6 +316,9 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_ApiErrorLogs_Status_Date' AND object_id = OBJECT_ID('dbo.ApiErrorLogs'))
     CREATE INDEX IX_ApiErrorLogs_Status_Date ON dbo.ApiErrorLogs (StatusCode, CreatedOnUtc DESC);
 GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_ApiErrorLogs_Cleanup' AND object_id = OBJECT_ID('dbo.ApiErrorLogs'))
+    CREATE INDEX IX_ApiErrorLogs_Cleanup ON dbo.ApiErrorLogs (CreatedOnUtc);
+GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_ApiErrorLogs_TraceId' AND object_id = OBJECT_ID('dbo.ApiErrorLogs'))
     CREATE INDEX IX_ApiErrorLogs_TraceId ON dbo.ApiErrorLogs (TraceId);
 GO
@@ -336,6 +339,12 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_HealthCheckSnapshots_C
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_FileAssets_RelatedEntity' AND object_id = OBJECT_ID('dbo.FileAssets'))
     CREATE INDEX IX_FileAssets_RelatedEntity ON dbo.FileAssets (RelatedEntityName, RelatedEntityId, Visibility, Status);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_IdempotencyRecords_Cleanup' AND object_id = OBJECT_ID('dbo.IdempotencyRecords'))
+    CREATE INDEX IX_IdempotencyRecords_Cleanup ON dbo.IdempotencyRecords (Status, CompletedOnUtc, CreatedOnUtc);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_SupportOperationLogs_Cleanup' AND object_id = OBJECT_ID('dbo.SupportOperationLogs'))
+    CREATE INDEX IX_SupportOperationLogs_Cleanup ON dbo.SupportOperationLogs (Status, CreatedOnUtc);
 GO
 
 IF OBJECT_ID('dbo.BookingPayments', 'U') IS NOT NULL
@@ -556,6 +565,23 @@ IF OBJECT_ID('dbo.NotificationQueue', 'U') IS NOT NULL
    AND COL_LENGTH('dbo.NotificationQueue', 'ScheduledOnUtc') IS NOT NULL
    AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_NotificationQueue_Status_ScheduledOnUtc' AND object_id = OBJECT_ID('dbo.NotificationQueue'))
     CREATE INDEX IX_NotificationQueue_Status_ScheduledOnUtc ON dbo.NotificationQueue (QueueStatus, ScheduledOnUtc);
+GO
+IF OBJECT_ID('dbo.NotificationQueue', 'U') IS NOT NULL
+   AND COL_LENGTH('dbo.NotificationQueue', 'QueueStatus') IS NOT NULL
+   AND COL_LENGTH('dbo.NotificationQueue', 'CreatedOnUtc') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_NotificationQueue_Cleanup' AND object_id = OBJECT_ID('dbo.NotificationQueue'))
+    CREATE INDEX IX_NotificationQueue_Cleanup ON dbo.NotificationQueue (QueueStatus, CreatedOnUtc) INCLUDE (Id);
+GO
+IF OBJECT_ID('dbo.NotificationLogs', 'U') IS NOT NULL
+   AND COL_LENGTH('dbo.NotificationLogs', 'CreatedOnUtc') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_NotificationLogs_Cleanup' AND object_id = OBJECT_ID('dbo.NotificationLogs'))
+    CREATE INDEX IX_NotificationLogs_Cleanup ON dbo.NotificationLogs (CreatedOnUtc);
+GO
+IF OBJECT_ID('dbo.ReportExportHistories', 'U') IS NOT NULL
+   AND COL_LENGTH('dbo.ReportExportHistories', 'ExportStatus') IS NOT NULL
+   AND COL_LENGTH('dbo.ReportExportHistories', 'RequestedOnUtc') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_ReportExportHistories_Cleanup' AND object_id = OBJECT_ID('dbo.ReportExportHistories'))
+    CREATE INDEX IX_ReportExportHistories_Cleanup ON dbo.ReportExportHistories (ExportStatus, RequestedOnUtc);
 GO
 
 MERGE dbo.FileAssetPolicies AS target
@@ -1691,7 +1717,8 @@ CREATE OR ALTER PROCEDURE dbo.sp_System_DatabaseCleanup_Run
     @NotificationQueueRetentionDays INT = 30,
     @IdempotencyRetentionDays INT = 7,
     @SupportOperationRetentionDays INT = 180,
-    @ReportExportRetentionDays INT = 30
+    @ReportExportRetentionDays INT = 30,
+    @BatchSize INT = 1000
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -1705,6 +1732,7 @@ BEGIN
     SET @IdempotencyRetentionDays = CASE WHEN @IdempotencyRetentionDays < 1 THEN 1 ELSE @IdempotencyRetentionDays END;
     SET @SupportOperationRetentionDays = CASE WHEN @SupportOperationRetentionDays < 30 THEN 30 ELSE @SupportOperationRetentionDays END;
     SET @ReportExportRetentionDays = CASE WHEN @ReportExportRetentionDays < 7 THEN 7 ELSE @ReportExportRetentionDays END;
+    SET @BatchSize = CASE WHEN @BatchSize < 1 THEN 1 WHEN @BatchSize > 10000 THEN 10000 ELSE @BatchSize END;
 
     DECLARE @ApiErrorLogsDeleted INT = 0;
     DECLARE @BackgroundJobRunsDeleted INT = 0;
@@ -1713,66 +1741,115 @@ BEGIN
     DECLARE @IdempotencyRecordsDeleted INT = 0;
     DECLARE @SupportOperationLogsDeleted INT = 0;
     DECLARE @ReportExportHistoriesDeleted INT = 0;
+    DECLARE @RowsDeleted INT = 1;
 
     IF OBJECT_ID(N'dbo.ApiErrorLogs', N'U') IS NOT NULL
     BEGIN
-        DELETE FROM dbo.ApiErrorLogs
-        WHERE CreatedOnUtc < DATEADD(DAY, -@ApiErrorRetentionDays, @NowUtc);
-        SET @ApiErrorLogsDeleted = @@ROWCOUNT;
+        SET @RowsDeleted = 1;
+        WHILE @RowsDeleted > 0
+        BEGIN
+            DELETE TOP (@BatchSize)
+            FROM dbo.ApiErrorLogs
+            WHERE CreatedOnUtc < DATEADD(DAY, -@ApiErrorRetentionDays, @NowUtc);
+
+            SET @RowsDeleted = @@ROWCOUNT;
+            SET @ApiErrorLogsDeleted = @ApiErrorLogsDeleted + @RowsDeleted;
+        END
     END
 
     IF OBJECT_ID(N'dbo.BackgroundJobRuns', N'U') IS NOT NULL
     BEGIN
-        DELETE FROM dbo.BackgroundJobRuns
-        WHERE StartedOnUtc < DATEADD(DAY, -@BackgroundJobRunRetentionDays, @NowUtc)
-          AND Status IN ('Succeeded','Failed','Cancelled','Disabled','Skipped');
-        SET @BackgroundJobRunsDeleted = @@ROWCOUNT;
+        SET @RowsDeleted = 1;
+        WHILE @RowsDeleted > 0
+        BEGIN
+            DELETE TOP (@BatchSize)
+            FROM dbo.BackgroundJobRuns
+            WHERE StartedOnUtc < DATEADD(DAY, -@BackgroundJobRunRetentionDays, @NowUtc)
+              AND Status IN ('Succeeded','Failed','Cancelled','Disabled','Skipped');
+
+            SET @RowsDeleted = @@ROWCOUNT;
+            SET @BackgroundJobRunsDeleted = @BackgroundJobRunsDeleted + @RowsDeleted;
+        END
     END
 
     IF OBJECT_ID(N'dbo.NotificationLogs', N'U') IS NOT NULL
     BEGIN
-        DELETE FROM dbo.NotificationLogs
-        WHERE CreatedOnUtc < DATEADD(DAY, -@NotificationLogRetentionDays, @NowUtc);
-        SET @NotificationLogsDeleted = @@ROWCOUNT;
+        SET @RowsDeleted = 1;
+        WHILE @RowsDeleted > 0
+        BEGIN
+            DELETE TOP (@BatchSize)
+            FROM dbo.NotificationLogs
+            WHERE CreatedOnUtc < DATEADD(DAY, -@NotificationLogRetentionDays, @NowUtc);
+
+            SET @RowsDeleted = @@ROWCOUNT;
+            SET @NotificationLogsDeleted = @NotificationLogsDeleted + @RowsDeleted;
+        END
     END
 
     IF OBJECT_ID(N'dbo.NotificationQueue', N'U') IS NOT NULL
     BEGIN
-        DELETE q
-        FROM dbo.NotificationQueue q
-        WHERE q.CreatedOnUtc < DATEADD(DAY, -@NotificationQueueRetentionDays, @NowUtc)
-          AND q.QueueStatus IN ('Sent','Failed','Cancelled','Skipped')
-          AND NOT EXISTS
-          (
-              SELECT 1
-              FROM dbo.NotificationLogs l
-              WHERE l.QueueId = q.Id
-          );
-        SET @NotificationQueueDeleted = @@ROWCOUNT;
+        SET @RowsDeleted = 1;
+        WHILE @RowsDeleted > 0
+        BEGIN
+            DELETE TOP (@BatchSize) q
+            FROM dbo.NotificationQueue q
+            WHERE q.CreatedOnUtc < DATEADD(DAY, -@NotificationQueueRetentionDays, @NowUtc)
+              AND q.QueueStatus IN ('Sent','Failed','Cancelled','Skipped')
+              AND NOT EXISTS
+              (
+                  SELECT 1
+                  FROM dbo.NotificationLogs l
+                  WHERE l.QueueId = q.Id
+              );
+
+            SET @RowsDeleted = @@ROWCOUNT;
+            SET @NotificationQueueDeleted = @NotificationQueueDeleted + @RowsDeleted;
+        END
     END
 
     IF OBJECT_ID(N'dbo.IdempotencyRecords', N'U') IS NOT NULL
     BEGIN
-        DELETE FROM dbo.IdempotencyRecords
-        WHERE Status IN ('Succeeded','Failed','Expired')
-          AND ISNULL(CompletedOnUtc, CreatedOnUtc) < DATEADD(DAY, -@IdempotencyRetentionDays, @NowUtc);
-        SET @IdempotencyRecordsDeleted = @@ROWCOUNT;
+        SET @RowsDeleted = 1;
+        WHILE @RowsDeleted > 0
+        BEGIN
+            DELETE TOP (@BatchSize)
+            FROM dbo.IdempotencyRecords
+            WHERE Status IN ('Succeeded','Failed','Expired')
+              AND ISNULL(CompletedOnUtc, CreatedOnUtc) < DATEADD(DAY, -@IdempotencyRetentionDays, @NowUtc);
+
+            SET @RowsDeleted = @@ROWCOUNT;
+            SET @IdempotencyRecordsDeleted = @IdempotencyRecordsDeleted + @RowsDeleted;
+        END
     END
 
     IF OBJECT_ID(N'dbo.SupportOperationLogs', N'U') IS NOT NULL
     BEGIN
-        DELETE FROM dbo.SupportOperationLogs
-        WHERE CreatedOnUtc < DATEADD(DAY, -@SupportOperationRetentionDays, @NowUtc)
-          AND Status IN ('Succeeded','Failed');
-        SET @SupportOperationLogsDeleted = @@ROWCOUNT;
+        SET @RowsDeleted = 1;
+        WHILE @RowsDeleted > 0
+        BEGIN
+            DELETE TOP (@BatchSize)
+            FROM dbo.SupportOperationLogs
+            WHERE CreatedOnUtc < DATEADD(DAY, -@SupportOperationRetentionDays, @NowUtc)
+              AND Status IN ('Succeeded','Failed');
+
+            SET @RowsDeleted = @@ROWCOUNT;
+            SET @SupportOperationLogsDeleted = @SupportOperationLogsDeleted + @RowsDeleted;
+        END
     END
 
     IF OBJECT_ID(N'dbo.ReportExportHistories', N'U') IS NOT NULL
     BEGIN
-        DELETE FROM dbo.ReportExportHistories
-        WHERE RequestedOnUtc < DATEADD(DAY, -@ReportExportRetentionDays, @NowUtc)
-          AND ExportStatus IN ('Completed','Failed');
-        SET @ReportExportHistoriesDeleted = @@ROWCOUNT;
+        SET @RowsDeleted = 1;
+        WHILE @RowsDeleted > 0
+        BEGIN
+            DELETE TOP (@BatchSize)
+            FROM dbo.ReportExportHistories
+            WHERE RequestedOnUtc < DATEADD(DAY, -@ReportExportRetentionDays, @NowUtc)
+              AND ExportStatus IN ('Completed','Failed');
+
+            SET @RowsDeleted = @@ROWCOUNT;
+            SET @ReportExportHistoriesDeleted = @ReportExportHistoriesDeleted + @RowsDeleted;
+        END
     END
 
     SELECT @ApiErrorLogsDeleted AS ApiErrorLogsDeleted,

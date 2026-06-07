@@ -9,7 +9,6 @@ namespace AtithiSuite.Infrastructure.Notifications;
 
 public sealed class NotificationWorkerOptions
 {
-    public bool DispatchEnabled { get; set; }
     public int BatchSize { get; set; } = 25;
     public int PollIntervalSeconds { get; set; } = 60;
     public int ProcessingTimeoutMinutes { get; set; } = 10;
@@ -36,10 +35,7 @@ public sealed class NotificationDispatchWorker : BackgroundService
         while (!stoppingToken.IsCancellationRequested)
         {
             var options = _options.CurrentValue;
-            if (options.DispatchEnabled)
-            {
-                await DispatchOnceAsync(options, stoppingToken);
-            }
+            await DispatchOnceAsync(options, stoppingToken);
 
             var delaySeconds = Math.Clamp(options.PollIntervalSeconds, 10, 3600);
             await Task.Delay(TimeSpan.FromSeconds(delaySeconds), stoppingToken);
@@ -52,6 +48,7 @@ public sealed class NotificationDispatchWorker : BackgroundService
         var repository = scope.ServiceProvider.GetRequiredService<INotificationRepository>();
         var backgroundJobs = scope.ServiceProvider.GetService<IBackgroundJobRepository>();
         var providers = scope.ServiceProvider.GetServices<INotificationProvider>().ToList();
+        var timeProvider = scope.ServiceProvider.GetService<TimeProvider>() ?? TimeProvider.System;
         if (backgroundJobs is not null)
         {
             await backgroundJobs.UpdateHeartbeatAsync("NotificationDispatchJob", "Healthy", "Notification dispatch worker started a poll.", cancellationToken);
@@ -66,74 +63,13 @@ public sealed class NotificationDispatchWorker : BackgroundService
 
         try
         {
-            var dueRows = await repository.ClaimDueQueueAsync(new NotificationClaimDueCommand
-            {
-                BatchSize = Math.Clamp(options.BatchSize, 1, 100),
-                ProcessingTimeoutMinutes = Math.Clamp(options.ProcessingTimeoutMinutes, 1, 120),
-                NowUtc = DateTime.UtcNow
-            }, cancellationToken);
-
-            foreach (var row in dueRows)
-            {
-                var provider = providers.FirstOrDefault(item => item.Channel.Equals(row.Channel, StringComparison.OrdinalIgnoreCase));
-                if (provider is null)
-                {
-                    await repository.MarkFailedAsync(new NotificationMarkFailedCommand
-                    {
-                        QueueId = row.Id,
-                        ProviderName = "Unsupported",
-                        ErrorMessage = $"No provider is registered for channel {row.Channel}.",
-                        RetryDelayMinutes = 60
-                    }, cancellationToken);
-                    continue;
-                }
-
-                try
-                {
-                    var result = await provider.SendAsync(new NotificationProviderMessage
-                    {
-                        QueueId = row.Id,
-                        HotelId = row.HotelId,
-                        Channel = row.Channel,
-                        RecipientAddress = row.RecipientAddress,
-                        RecipientName = row.RecipientName,
-                        Subject = row.Subject,
-                        Body = row.Body
-                    }, cancellationToken);
-
-                    if (result.Success)
-                    {
-                        await repository.MarkSentAsync(new NotificationMarkSentCommand
-                        {
-                            QueueId = row.Id,
-                            ProviderName = result.ProviderName,
-                            ProviderMessageId = result.ProviderMessageId,
-                            SentOnUtc = DateTime.UtcNow
-                        }, cancellationToken);
-                    }
-                    else
-                    {
-                        await repository.MarkFailedAsync(new NotificationMarkFailedCommand
-                        {
-                            QueueId = row.Id,
-                            ProviderName = result.ProviderName,
-                            ErrorMessage = result.ErrorMessage ?? "Provider rejected the notification.",
-                            RetryDelayMinutes = RetryDelayMinutes(row.AttemptCount)
-                        }, cancellationToken);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Notification queue item {QueueId} failed during dispatch", row.Id);
-                    await repository.MarkFailedAsync(new NotificationMarkFailedCommand
-                    {
-                        QueueId = row.Id,
-                        ProviderName = provider.ProviderName,
-                        ErrorMessage = ex.Message,
-                        RetryDelayMinutes = RetryDelayMinutes(row.AttemptCount)
-                    }, cancellationToken);
-                }
-            }
+            await NotificationDispatchProcessor.DispatchDueAsync(
+                repository,
+                providers,
+                options,
+                timeProvider,
+                _logger,
+                cancellationToken);
 
             if (run is not null && backgroundJobs is not null)
             {
@@ -152,12 +88,4 @@ public sealed class NotificationDispatchWorker : BackgroundService
             throw;
         }
     }
-
-    private static int RetryDelayMinutes(int attemptCount) =>
-        attemptCount switch
-        {
-            <= 0 => 5,
-            1 => 15,
-            _ => 60
-        };
 }

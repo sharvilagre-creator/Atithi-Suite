@@ -36,7 +36,7 @@ public sealed class CheckoutRepository : ICheckoutRepository
         where.Add("b.BookingStatus = @BookingStatus");
         parameters.Add("BookingStatus", bookingStatus);
 
-        if (bookingStatus.Equals("CheckedIn", StringComparison.OrdinalIgnoreCase))
+        if (bookingStatus.Equals("CheckedIn", StringComparison.OrdinalIgnoreCase) && command.IncludeOverdueDepartures)
         {
             where.Add("b.CheckoutDate <= @DepartureDate");
         }
@@ -105,6 +105,9 @@ public sealed class CheckoutRepository : ICheckoutRepository
                     ISNULL(b.BookingNumber, '') AS BookingNumber,
                     LTRIM(RTRIM(CONCAT(ISNULL(g.FirstName, ''), ' ', ISNULL(g.LastName, '')))) AS GuestName,
                     COALESCE(g.MobileNumber, g.Phone) AS MobileNumber,
+                    g.Email AS GuestEmail,
+                    c.Email AS CustomerEmail,
+                    gf.BillingEmail AS BillingEmail,
                     ISNULL(rooms.RoomNumbers, '') AS RoomNumber,
                     ISNULL(rooms.RoomTypeNames, '') AS RoomTypeName,
                     ISNULL(rooms.BedTypeNames, '') AS BedTypeName,
@@ -118,12 +121,22 @@ public sealed class CheckoutRepository : ICheckoutRepository
                     ISNULL(gf.FolioStatus, 'Missing') AS FolioStatus,
                     b.BookingStatus,
                     ISNULL(gf.CurrencyCode, b.CurrencyCode) AS CurrencyCode,
+                    CONVERT(varchar(5), ops.DefaultCheckoutTime, 108) AS DefaultCheckoutTimeLocal,
                     b.RowVersion AS BookingRowVersion,
                     gf.RowVersion AS FolioRowVersion,
                     COUNT(1) OVER() AS TotalCount
                 FROM dbo.Bookings b
                 LEFT JOIN dbo.Guests g ON g.GuestId = b.PrimaryGuestId
+                LEFT JOIN dbo.Customers c ON c.CustomerId = b.CustomerId
                 OUTER APPLY ({RoomsApplySql()}) rooms
+                OUTER APPLY
+                (
+                    SELECT TOP (1) DefaultCheckoutTime
+                    FROM dbo.HotelOperationalSettings
+                    WHERE HotelId = b.HotelId
+                      AND ISNULL(Status, 'Active') = 'Active'
+                    ORDER BY CreatedOnUtc DESC
+                ) ops
                 OUTER APPLY
                 (
                     SELECT TOP 1 *
@@ -1427,6 +1440,9 @@ public sealed class CheckoutRepository : ICheckoutRepository
         BookingNumber = row.BookingNumber,
         GuestName = string.IsNullOrWhiteSpace(row.GuestName) ? "Guest" : row.GuestName,
         MobileNumber = row.MobileNumber,
+        GuestEmail = row.GuestEmail,
+        CustomerEmail = row.CustomerEmail,
+        BillingEmail = row.BillingEmail,
         RoomNumber = row.RoomNumber,
         RoomTypeName = row.RoomTypeName,
         BedTypeName = row.BedTypeName,
@@ -1440,6 +1456,7 @@ public sealed class CheckoutRepository : ICheckoutRepository
         FolioStatus = row.FolioStatus,
         BookingStatus = row.BookingStatus,
         CurrencyCode = row.CurrencyCode,
+        DefaultCheckoutTimeLocal = row.DefaultCheckoutTimeLocal,
         BookingRowVersion = row.BookingRowVersion,
         FolioRowVersion = row.FolioRowVersion ?? []
     };
@@ -1553,6 +1570,9 @@ public sealed class CheckoutRepository : ICheckoutRepository
         public string BookingNumber { get; set; } = string.Empty;
         public string GuestName { get; set; } = string.Empty;
         public string? MobileNumber { get; set; }
+        public string? GuestEmail { get; set; }
+        public string? CustomerEmail { get; set; }
+        public string? BillingEmail { get; set; }
         public string RoomNumber { get; set; } = string.Empty;
         public string RoomTypeName { get; set; } = string.Empty;
         public string BedTypeName { get; set; } = string.Empty;
@@ -1566,6 +1586,7 @@ public sealed class CheckoutRepository : ICheckoutRepository
         public string FolioStatus { get; set; } = string.Empty;
         public string BookingStatus { get; set; } = string.Empty;
         public string CurrencyCode { get; set; } = "INR";
+        public string? DefaultCheckoutTimeLocal { get; set; }
         public byte[] BookingRowVersion { get; set; } = [];
         public byte[]? FolioRowVersion { get; set; }
         public int TotalCount { get; set; }

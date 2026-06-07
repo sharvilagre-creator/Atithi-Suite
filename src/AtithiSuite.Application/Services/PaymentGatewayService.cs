@@ -50,17 +50,20 @@ public sealed class PaymentGatewayApplicationService : IPaymentGatewayApplicatio
     private readonly IPaymentGatewayFactory _factory;
     private readonly INotificationEventPublisher _notifications;
     private readonly ILogger<PaymentGatewayApplicationService> _logger;
+    private readonly ICustomerPaymentHoldExpiryRepository? _customerHoldExpiry;
 
     public PaymentGatewayApplicationService(
         IPaymentGatewayRepository repository,
         IPaymentGatewayFactory factory,
         INotificationEventPublisher notifications,
-        ILogger<PaymentGatewayApplicationService> logger)
+        ILogger<PaymentGatewayApplicationService> logger,
+        ICustomerPaymentHoldExpiryRepository? customerHoldExpiry = null)
     {
         _repository = repository;
         _factory = factory;
         _notifications = notifications;
         _logger = logger;
+        _customerHoldExpiry = customerHoldExpiry;
     }
 
     public long ToSubUnits(decimal amount, string currencyCode)
@@ -289,6 +292,12 @@ public sealed class PaymentGatewayApplicationService : IPaymentGatewayApplicatio
 
         if (extracted.IsPaid)
         {
+            if (IsExpiredPaymentHold(session))
+            {
+                await _repository.MarkGatewayEventAsync(eventRecord.PaymentGatewayEventId, "Failed", "Payment arrived after the booking hold expired.", cancellationToken);
+                return new PaymentGatewayWebhookResult { Accepted = true, Message = "Webhook stored as failed because payment arrived after the booking hold expired." };
+            }
+
             if (extracted.AmountInSubUnits.HasValue && extracted.AmountInSubUnits.Value != session.AmountInSubUnits)
             {
                 await _repository.MarkPaymentFailedAsync(new MarkGatewayPaymentFailedCommand
@@ -303,18 +312,27 @@ public sealed class PaymentGatewayApplicationService : IPaymentGatewayApplicatio
                 return new PaymentGatewayWebhookResult { Accepted = true, Message = "Webhook stored as failed because amount mismatch was detected." };
             }
 
-            var result = await _repository.ProcessSuccessfulPaymentAsync(new ProcessGatewayPaymentSuccessCommand
+            PaymentSuccessProcessingResult result;
+            try
             {
-                PaymentSessionId = session.PaymentSessionId,
-                PaymentGatewayEventId = eventRecord.PaymentGatewayEventId,
-                GatewayPaymentId = extracted.GatewayPaymentId ?? string.Empty,
-                Amount = session.Amount,
-                AmountInSubUnits = session.AmountInSubUnits,
-                CurrencyCode = session.CurrencyCode,
-                PaymentMethod = extracted.PaymentMethod,
-                ActorId = Guid.Empty,
-                PaidOnUtc = DateTime.UtcNow
-            }, cancellationToken);
+                result = await _repository.ProcessSuccessfulPaymentAsync(new ProcessGatewayPaymentSuccessCommand
+                {
+                    PaymentSessionId = session.PaymentSessionId,
+                    PaymentGatewayEventId = eventRecord.PaymentGatewayEventId,
+                    GatewayPaymentId = extracted.GatewayPaymentId ?? string.Empty,
+                    Amount = session.Amount,
+                    AmountInSubUnits = session.AmountInSubUnits,
+                    CurrencyCode = session.CurrencyCode,
+                    PaymentMethod = extracted.PaymentMethod,
+                    ActorId = Guid.Empty,
+                    PaidOnUtc = DateTime.UtcNow
+                }, cancellationToken);
+            }
+            catch (InvalidOperationException ex) when (IsExpiredPaymentException(ex))
+            {
+                await _repository.MarkGatewayEventAsync(eventRecord.PaymentGatewayEventId, "Failed", ex.Message, cancellationToken);
+                return new PaymentGatewayWebhookResult { Accepted = true, Message = "Webhook stored as failed because payment arrived after the booking hold expired." };
+            }
 
             await QueuePaymentNotificationsAsync(result, cancellationToken);
             return new PaymentGatewayWebhookResult { Accepted = true, Message = result.Replayed ? "Payment already processed." : "Payment processed successfully." };
@@ -448,16 +466,29 @@ public sealed class PaymentGatewayApplicationService : IPaymentGatewayApplicatio
         var providerStatus = await _factory.GetService(session.ProviderCode).GetPaymentStatusAsync(session.GatewayPaymentId, cancellationToken);
         if (providerStatus.IsPaid && session.PaymentSessionStatus != "Paid")
         {
-            await _repository.ProcessSuccessfulPaymentAsync(new ProcessGatewayPaymentSuccessCommand
+            if (IsExpiredPaymentHold(session))
             {
-                PaymentSessionId = session.PaymentSessionId,
-                GatewayPaymentId = session.GatewayPaymentId,
-                Amount = session.Amount,
-                AmountInSubUnits = session.AmountInSubUnits,
-                CurrencyCode = session.CurrencyCode,
-                ActorId = actorId,
-                PaidOnUtc = DateTime.UtcNow
-            }, cancellationToken);
+                return new PaymentReconcileResponse { PaymentSessionId = paymentSessionId, Status = session.PaymentSessionStatus, Message = "Gateway payment was captured after the booking hold expired; manual refund or review is required." };
+            }
+
+            try
+            {
+                await _repository.ProcessSuccessfulPaymentAsync(new ProcessGatewayPaymentSuccessCommand
+                {
+                    PaymentSessionId = session.PaymentSessionId,
+                    GatewayPaymentId = session.GatewayPaymentId,
+                    Amount = session.Amount,
+                    AmountInSubUnits = session.AmountInSubUnits,
+                    CurrencyCode = session.CurrencyCode,
+                    ActorId = actorId,
+                    PaidOnUtc = DateTime.UtcNow
+                }, cancellationToken);
+            }
+            catch (InvalidOperationException ex) when (IsExpiredPaymentException(ex))
+            {
+                return new PaymentReconcileResponse { PaymentSessionId = paymentSessionId, Status = session.PaymentSessionStatus, Message = "Gateway payment was captured after the booking hold expired; manual refund or review is required." };
+            }
+
             return new PaymentReconcileResponse { PaymentSessionId = paymentSessionId, Status = "Paid", Message = "Payment session reconciled as paid." };
         }
 
@@ -561,8 +592,15 @@ public sealed class PaymentGatewayApplicationService : IPaymentGatewayApplicatio
         }
     }
 
-    public Task<int> ExpireHoldsAsync(DateTime utcNow, Guid actorId, CancellationToken cancellationToken = default) =>
-        _repository.ExpirePaymentHoldsAsync(utcNow, actorId, cancellationToken);
+    public async Task<int> ExpireHoldsAsync(DateTime utcNow, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        var gatewayExpired = await _repository.ExpirePaymentHoldsAsync(utcNow, actorId, cancellationToken);
+        var customerExpired = _customerHoldExpiry is null
+            ? 0
+            : await _customerHoldExpiry.ExpireCustomerPaymentHoldsAsync(utcNow, actorId, cancellationToken);
+
+        return gatewayExpired + customerExpired;
+    }
 
     private async Task QueuePaymentNotificationsAsync(PaymentSuccessProcessingResult result, CancellationToken cancellationToken)
     {
@@ -740,6 +778,12 @@ public sealed class PaymentGatewayApplicationService : IPaymentGatewayApplicatio
             : status.Equals("Failed", StringComparison.OrdinalIgnoreCase)
                 ? "Failed"
                 : "Processing";
+    private static bool IsExpiredPaymentHold(PaymentSessionRecord session) =>
+        session.PaymentSessionStatus.Equals("Expired", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsExpiredPaymentException(Exception ex) =>
+        ex.Message.Contains("booking hold expired", StringComparison.OrdinalIgnoreCase);
+
     private static int Page(int value) => value < 1 ? 1 : value;
     private static int PageSize(int value) => value is < 1 or > 200 ? 25 : value;
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

@@ -13,17 +13,20 @@ public sealed class AgodaBookingPollJob : IProductionReadinessBackgroundJob
     private readonly IBackgroundJobRepository _backgroundJobs;
     private readonly IOtaRepository _otaRepository;
     private readonly IAgodaIntegrationService _agodaIntegration;
+    private readonly TimeProvider _timeProvider;
     private readonly ILogger<AgodaBookingPollJob> _logger;
 
     public AgodaBookingPollJob(
         IBackgroundJobRepository backgroundJobs,
         IOtaRepository otaRepository,
         IAgodaIntegrationService agodaIntegration,
-        ILogger<AgodaBookingPollJob> logger)
+        ILogger<AgodaBookingPollJob> logger,
+        TimeProvider? timeProvider = null)
     {
         _backgroundJobs = backgroundJobs;
         _otaRepository = otaRepository;
         _agodaIntegration = agodaIntegration;
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _logger = logger;
     }
 
@@ -31,8 +34,28 @@ public sealed class AgodaBookingPollJob : IProductionReadinessBackgroundJob
 
     public async Task ExecuteAsync(CancellationToken cancellationToken = default)
     {
+        try
+        {
+            await ExecuteCoreAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            await _backgroundJobs.UpdateHeartbeatAsync(JobName, "Unhealthy", ex.Message, cancellationToken);
+            _logger.LogError(ex, "Agoda booking poll job failed");
+            throw;
+        }
+    }
+
+    private async Task ExecuteCoreAsync(CancellationToken cancellationToken)
+    {
         var stopwatch = Stopwatch.StartNew();
+        var toUtc = _timeProvider.GetUtcNow().UtcDateTime;
         var connections = await LoadAgodaConnectionsAsync(cancellationToken);
+        var eligibleConnections = connections.Where(item => item.IsReservationImportEnabled).ToList();
         var polled = 0;
         var fetched = 0;
         var duplicates = 0;
@@ -40,13 +63,13 @@ public sealed class AgodaBookingPollJob : IProductionReadinessBackgroundJob
         var errors = 0;
         var failedConnections = 0;
 
-        foreach (var connection in connections.Where(item => item.IsReservationImportEnabled))
+        foreach (var connection in eligibleConnections)
         {
-            var toUtc = DateTime.UtcNow;
             var fromUtc = PollWindowStart(connection, toUtc);
 
             try
             {
+                polled++;
                 var response = await _agodaIntegration.PullBookingsAsync(
                     connection.OtaConnectionId,
                     new AgodaBookingPullRequest
@@ -59,13 +82,12 @@ public sealed class AgodaBookingPollJob : IProductionReadinessBackgroundJob
                     Guid.Empty,
                     cancellationToken);
 
-                polled++;
                 var data = response.Data;
                 if (!response.Success || data is null)
                 {
                     failedConnections++;
                     errors++;
-                    await RecordPollErrorAsync(connection, response.Message, cancellationToken);
+                    await TryRecordPollErrorAsync(connection, response.Message, cancellationToken);
                     continue;
                 }
 
@@ -82,14 +104,15 @@ public sealed class AgodaBookingPollJob : IProductionReadinessBackgroundJob
             {
                 failedConnections++;
                 errors++;
-                await RecordPollErrorAsync(connection, ex.Message, cancellationToken);
+                await TryRecordPollErrorAsync(connection, ex.Message, cancellationToken);
                 _logger.LogError(ex, "Agoda booking poll failed for connection {ConnectionId}", connection.OtaConnectionId);
             }
         }
 
         stopwatch.Stop();
         var status = failedConnections == 0 && errors == 0 ? "Healthy" : "Degraded";
-        var message = $"Polled {polled}/{connections.Count} Agoda connection(s) in {stopwatch.ElapsedMilliseconds} ms; fetched {fetched}, duplicates {duplicates}, NeedsReview {needsReview}, errors {errors}.";
+        var skippedDisabled = connections.Count - eligibleConnections.Count;
+        var message = $"Polled {polled}/{eligibleConnections.Count} eligible Agoda connection(s) in {stopwatch.ElapsedMilliseconds} ms; skipped {skippedDisabled} disabled, fetched {fetched}, duplicates {duplicates}, NeedsReview {needsReview}, errors {errors}.";
         await _backgroundJobs.UpdateHeartbeatAsync(JobName, status, message, cancellationToken);
         _logger.LogInformation("{JobName}: {Message}", JobName, message);
     }
@@ -103,15 +126,29 @@ public sealed class AgodaBookingPollJob : IProductionReadinessBackgroundJob
             return Array.Empty<OtaHotelConnectionRecord>();
         }
 
-        var result = await _otaRepository.ListConnectionsAsync(new OtaConnectionQuery
-        {
-            OtaChannelId = agoda.OtaChannelId,
-            Status = "Active",
-            PageNumber = 1,
-            PageSize = PageSize
-        }, cancellationToken);
+        var rows = new List<OtaHotelConnectionRecord>();
+        var pageNumber = 1;
 
-        return result.Items;
+        while (true)
+        {
+            var result = await _otaRepository.ListConnectionsAsync(new OtaConnectionQuery
+            {
+                OtaChannelId = agoda.OtaChannelId,
+                Status = "Active",
+                PageNumber = pageNumber,
+                PageSize = PageSize
+            }, cancellationToken);
+
+            rows.AddRange(result.Items);
+            if (result.Items.Count == 0 || pageNumber * PageSize >= result.TotalCount)
+            {
+                break;
+            }
+
+            pageNumber++;
+        }
+
+        return rows;
     }
 
     private static DateTime PollWindowStart(OtaHotelConnectionRecord connection, DateTime toUtc)
@@ -138,5 +175,21 @@ public sealed class AgodaBookingPollJob : IProductionReadinessBackgroundJob
             ErrorCode = "AGODA_BOOKING_POLL_FAILED",
             ErrorMessage = string.IsNullOrWhiteSpace(message) ? "Agoda booking poll failed." : message
         }, cancellationToken);
+    }
+
+    private async Task TryRecordPollErrorAsync(OtaHotelConnectionRecord connection, string? message, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await RecordPollErrorAsync(connection, message, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Agoda booking poll error recording failed for connection {ConnectionId}", connection.OtaConnectionId);
+        }
     }
 }

@@ -343,6 +343,11 @@ public sealed class ExpediaIntegrationService : IExpediaIntegrationService
             result.ProviderCorrelationId,
             (int)Math.Max(0, (DateTime.UtcNow - started).TotalMilliseconds));
 
+        if (result.Success)
+        {
+            await _repository.RecordExpediaReservationPullCheckpointAsync(connectionId, request.ToUtc, actorId, cancellationToken);
+        }
+
         return new OtaApiResponse<ExpediaReservationPullResponse>
         {
             Success = result.Success,

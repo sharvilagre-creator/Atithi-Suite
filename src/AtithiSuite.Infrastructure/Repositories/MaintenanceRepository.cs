@@ -35,6 +35,7 @@ public sealed class MaintenanceRepository : IMaintenanceRepository
         if (command.AssignedTo.HasValue) where.Add("m.AssignedTo = @AssignedTo");
         if (command.ReportedFrom.HasValue) where.Add("CAST(m.ReportedOnUtc AS date) >= @ReportedFrom");
         if (command.ReportedTo.HasValue) where.Add("CAST(m.ReportedOnUtc AS date) <= @ReportedTo");
+        if (command.ExpectedCompletionBeforeUtc.HasValue) where.Add("m.ExpectedCompletionOnUtc IS NOT NULL AND m.ExpectedCompletionOnUtc < @ExpectedCompletionBeforeUtc");
 
         parameters.Add("Offset", (command.PageNumber - 1) * command.PageSize);
         parameters.Add("PageSize", command.PageSize);

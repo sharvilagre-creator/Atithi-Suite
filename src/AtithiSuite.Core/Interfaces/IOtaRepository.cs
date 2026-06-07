@@ -16,6 +16,8 @@ public interface IOtaRepository
     Task<GoMmtConnectionSettingsRecord?> GetGoMmtSettingsAsync(Guid connectionId, CancellationToken cancellationToken = default);
     Task<GoMmtConnectionSettingsRecord?> SaveGoMmtSettingsAsync(SaveGoMmtConnectionSettingsCommand command, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<GoMmtProductCandidateRecord>> ListGoMmtProductCandidatesAsync(Guid connectionId, CancellationToken cancellationToken = default);
+    Task RecordAgodaBookingPullCheckpointAsync(Guid connectionId, DateTime pulledOnUtc, Guid actorId, CancellationToken cancellationToken = default);
+    Task RecordExpediaReservationPullCheckpointAsync(Guid connectionId, DateTime pulledOnUtc, Guid actorId, CancellationToken cancellationToken = default);
     Task RecordGoMmtBookingPullCheckpointAsync(Guid connectionId, DateTime pulledOnUtc, Guid actorId, CancellationToken cancellationToken = default);
     Task RecordGoMmtPaymentPullCheckpointAsync(Guid connectionId, DateTime pulledOnUtc, Guid actorId, CancellationToken cancellationToken = default);
     Task<OtaProviderTokenCacheRecord?> GetProviderTokenCacheAsync(Guid connectionId, CancellationToken cancellationToken = default);
@@ -1484,6 +1486,7 @@ public sealed class OtaErrorQuery : PagedQuery
     public Guid? HotelId { get; set; }
     public Guid? OtaConnectionId { get; set; }
     public string? ErrorSource { get; set; }
+    public string? ErrorCode { get; set; }
     public string? ChannelCode { get; set; }
     public string? Search { get; set; }
     public string? Severity { get; set; }

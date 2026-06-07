@@ -654,6 +654,36 @@ public sealed class OtaRepository : IOtaRepository
         return rows.ToList();
     }
 
+    public async Task RecordAgodaBookingPullCheckpointAsync(Guid connectionId, DateTime pulledOnUtc, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        using var connection = CreateConnection();
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            UPDATE dbo.OtaHotelConnections
+            SET LastSuccessfulImportOnUtc = @PulledOnUtc,
+                ModifiedBy = @ActorId,
+                ModifiedOnUtc = SYSUTCDATETIME()
+            WHERE OtaConnectionId = @ConnectionId;
+            """,
+            new { ConnectionId = connectionId, PulledOnUtc = pulledOnUtc, ActorId = actorId },
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task RecordExpediaReservationPullCheckpointAsync(Guid connectionId, DateTime pulledOnUtc, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        using var connection = CreateConnection();
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            UPDATE dbo.OtaHotelConnections
+            SET LastSuccessfulImportOnUtc = @PulledOnUtc,
+                ModifiedBy = @ActorId,
+                ModifiedOnUtc = SYSUTCDATETIME()
+            WHERE OtaConnectionId = @ConnectionId;
+            """,
+            new { ConnectionId = connectionId, PulledOnUtc = pulledOnUtc, ActorId = actorId },
+            cancellationToken: cancellationToken));
+    }
+
     public async Task RecordGoMmtBookingPullCheckpointAsync(Guid connectionId, DateTime pulledOnUtc, Guid actorId, CancellationToken cancellationToken = default)
     {
         using var connection = CreateConnection();
@@ -4086,6 +4116,7 @@ public sealed class OtaRepository : IOtaRepository
         if (query.HotelId.HasValue) { where.Append(" AND e.HotelId = @HotelId"); parameters.Add("HotelId", query.HotelId.Value); }
         if (query.OtaConnectionId.HasValue) { where.Append(" AND e.OtaConnectionId = @OtaConnectionId"); parameters.Add("OtaConnectionId", query.OtaConnectionId.Value); }
         if (!string.IsNullOrWhiteSpace(query.ErrorSource)) { where.Append(" AND e.ErrorSource = @ErrorSource"); parameters.Add("ErrorSource", query.ErrorSource.Trim()); }
+        if (!string.IsNullOrWhiteSpace(query.ErrorCode)) { where.Append(" AND e.ErrorCode = @ErrorCode"); parameters.Add("ErrorCode", query.ErrorCode.Trim()); }
         if (!string.IsNullOrWhiteSpace(query.ChannelCode))
         {
             where.Append(" AND e.OtaChannelId IN (SELECT ch.OtaChannelId FROM dbo.OtaChannels ch WHERE ch.ChannelCode = @ChannelCode)");

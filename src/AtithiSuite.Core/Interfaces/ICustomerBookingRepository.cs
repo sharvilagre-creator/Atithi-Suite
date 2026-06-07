@@ -1,5 +1,10 @@
 namespace AtithiSuite.Core.Interfaces;
 
+public interface ICustomerPaymentHoldExpiryRepository
+{
+    Task<int> ExpireCustomerPaymentHoldsAsync(DateTime utcNow, Guid actorUserId, CancellationToken cancellationToken = default);
+}
+
 public interface ICustomerBookingRepository
 {
     Task<CustomerIdentityScopeRecord> GetCustomerScopeAsync(Guid userId, CancellationToken cancellationToken = default);

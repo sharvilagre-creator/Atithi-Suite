@@ -7,7 +7,15 @@ public interface IRoomBlockRepository
     Task<RoomMaintenanceBlockResult?> CreateBlockAsync(CreateRoomBlockCommand command, CancellationToken cancellationToken = default);
     Task<RoomMaintenanceBlockResult?> ReleaseBlockAsync(RoomBlockActionCommand command, CancellationToken cancellationToken = default);
     Task<RoomMaintenanceBlockResult?> CancelBlockAsync(RoomBlockActionCommand command, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<RoomBlockExpiryHotelContext>> ListActiveBlockExpiryHotelsAsync(string defaultTimeZoneId, CancellationToken cancellationToken = default);
     Task<int> ExpireDueBlocksAsync(DateOnly businessDate, Guid actorUserId, CancellationToken cancellationToken = default);
+    Task<int> ExpireDueBlocksAsync(Guid hotelId, DateOnly businessDate, Guid actorUserId, CancellationToken cancellationToken = default);
+}
+
+public sealed class RoomBlockExpiryHotelContext
+{
+    public Guid HotelId { get; set; }
+    public string TimeZoneId { get; set; } = "India Standard Time";
 }
 
 public sealed class RoomBlockAccessRecord

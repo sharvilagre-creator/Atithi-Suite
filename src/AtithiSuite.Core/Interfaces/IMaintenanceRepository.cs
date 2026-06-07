@@ -30,6 +30,7 @@ public sealed class MaintenanceRequestListCommand
     public Guid? AssignedTo { get; set; }
     public DateOnly? ReportedFrom { get; set; }
     public DateOnly? ReportedTo { get; set; }
+    public DateTime? ExpectedCompletionBeforeUtc { get; set; }
     public int PageNumber { get; set; } = 1;
     public int PageSize { get; set; } = 50;
 }

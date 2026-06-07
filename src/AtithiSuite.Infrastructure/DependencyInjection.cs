@@ -72,16 +72,40 @@ public static class DependencyInjection
         services.AddScoped<INotificationProvider, EmailNotificationSender>();
         services.Configure<NotificationWorkerOptions>(options =>
         {
-            options.DispatchEnabled = ReadBool(config["Notifications:DispatchEnabled"], false);
             options.BatchSize = ReadInt(config["Notifications:BatchSize"], 25);
             options.PollIntervalSeconds = ReadInt(config["Notifications:PollIntervalSeconds"], 60);
             options.ProcessingTimeoutMinutes = ReadInt(config["Notifications:ProcessingTimeoutMinutes"], 10);
         });
+        services.Configure<OperationalReminderOptions>(options =>
+        {
+            options.OperationalTimeZoneId = config["OperationalReminders:OperationalTimeZoneId"]
+                ?? config["CheckInReminders:TimeZoneId"]
+                ?? "India Standard Time";
+            options.DefaultCheckInTimeLocal = config["OperationalReminders:DefaultCheckInTimeLocal"]
+                ?? config["CheckInReminders:DefaultCheckInTimeLocal"]
+                ?? "02:00 PM";
+            options.DefaultCheckoutTimeLocal = config["OperationalReminders:DefaultCheckoutTimeLocal"] ?? "11:00 AM";
+            options.ReminderDueWindowMinutes = ReadInt(
+                config["OperationalReminders:ReminderDueWindowMinutes"] ?? config["CheckInReminders:DueWindowMinutes"],
+                15);
+        });
+        services.AddSingleton<TimeProvider>(TimeProvider.System);
         services.Configure<RoomBlockExpiryJobOptions>(options =>
         {
-            options.Enabled = ReadBool(config["RoomBlocks:ExpiryEnabled"], true);
-            options.PollIntervalMinutes = ReadInt(config["RoomBlocks:ExpiryIntervalMinutes"], 60);
-            options.TimeZoneId = config["RoomBlocks:ExpiryTimeZoneId"] ?? "India Standard Time";
+            options.TimeZoneId = config["BackgroundJobs:RoomBlockExpiryJob:TimeZoneId"]
+                ?? config["RoomBlocks:ExpiryTimeZoneId"]
+                ?? config["OperationalReminders:OperationalTimeZoneId"]
+                ?? "India Standard Time";
+        });
+        services.Configure<ReportAggregationJobOptions>(options =>
+        {
+            options.TimeZoneId = config["ReportAggregation:TimeZoneId"]
+                ?? config["BackgroundJobs:ReportAggregationJob:TimeZoneId"]
+                ?? config["OperationalReminders:OperationalTimeZoneId"]
+                ?? "India Standard Time";
+            options.BackfillDays = ReadInt(
+                config["ReportAggregation:BackfillDays"] ?? config["BackgroundJobs:ReportAggregationJob:BackfillDays"],
+                3);
         });
         services.Configure<BackgroundJobSchedulerOptions>(options =>
         {
@@ -110,9 +134,19 @@ public static class DependencyInjection
                 };
             }
         });
+        services.Configure<DatabaseCleanupJobOptions>(options =>
+        {
+            options.ApiErrorRetentionDays = ReadInt(config["DatabaseCleanup:ApiErrorRetentionDays"], 90);
+            options.BackgroundJobRunRetentionDays = ReadInt(config["DatabaseCleanup:BackgroundJobRunRetentionDays"], 30);
+            options.NotificationLogRetentionDays = ReadInt(config["DatabaseCleanup:NotificationLogRetentionDays"], 180);
+            options.NotificationQueueRetentionDays = ReadInt(config["DatabaseCleanup:NotificationQueueRetentionDays"], 30);
+            options.IdempotencyRetentionDays = ReadInt(config["DatabaseCleanup:IdempotencyRetentionDays"], 7);
+            options.SupportOperationRetentionDays = ReadInt(config["DatabaseCleanup:SupportOperationRetentionDays"], 180);
+            options.ReportExportRetentionDays = ReadInt(config["DatabaseCleanup:ReportExportRetentionDays"], 30);
+            options.BatchSize = ReadInt(config["DatabaseCleanup:BatchSize"], 1000);
+        });
         services.Configure<AccountingPostingWorkerOptions>(options =>
         {
-            options.Enabled = ReadBool(config["Finance:PostingWorker:Enabled"], true);
             options.BatchSize = ReadInt(config["Finance:PostingWorker:BatchSize"], 50);
         });
         services.Configure<CashierShiftOptions>(options =>
@@ -122,7 +156,6 @@ public static class DependencyInjection
         });
         services.Configure<CashierShiftOverdueJobOptions>(options =>
         {
-            options.Enabled = ReadBool(config["Finance:CashierShiftOverdueJob:Enabled"], true);
             options.BatchSize = ReadInt(config["Finance:CashierShiftOverdueJob:BatchSize"], 100);
             options.Reason = config["Finance:CashierShiftOverdueJob:Reason"] ?? "Shift was not closed after planned end time.";
         });
@@ -139,6 +172,8 @@ public static class DependencyInjection
         services.AddScoped<IIdentityAccessRepository, IdentityAccessRepository>();
         services.AddScoped<IReviewRepository, ReviewRepository>();
         services.AddScoped<ICustomerBookingRepository, CustomerBookingRepository>();
+        services.AddScoped<ICustomerPaymentHoldExpiryRepository>(sp =>
+            (ICustomerPaymentHoldExpiryRepository)sp.GetRequiredService<ICustomerBookingRepository>());
         services.AddScoped<ICustomerDocumentRepository, CustomerDocumentRepository>();
         services.AddScoped<IProductionReadinessRepository, ProductionReadinessRepository>();
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();

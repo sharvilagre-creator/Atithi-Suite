@@ -118,6 +118,7 @@ public sealed class BookingPaymentDueRecord
     public Guid BookingId { get; set; }
     public string BookingNumber { get; set; } = string.Empty;
     public string GuestName { get; set; } = string.Empty;
+    public string? EmailAddress { get; set; }
     public string? MobileNumber { get; set; }
     public DateOnly CheckInDate { get; set; }
     public DateOnly CheckoutDate { get; set; }

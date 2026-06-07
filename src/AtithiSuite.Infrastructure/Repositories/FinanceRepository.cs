@@ -599,6 +599,20 @@ public sealed class FinanceRepository : IFinanceRepository
         return rows.ToList();
     }
 
+    public async Task<string?> GetHotelTimeZoneCodeAsync(Guid hotelId, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        return await connection.QuerySingleOrDefaultAsync<string?>(new CommandDefinition(
+            """
+            SELECT TOP (1) tz.TimeZoneCode
+            FROM dbo.Hotels h
+            LEFT JOIN dbo.TimeZones tz ON tz.Id = h.TimeZoneId
+            WHERE h.HotelId = @HotelId;
+            """,
+            new { HotelId = hotelId },
+            cancellationToken: cancellationToken));
+    }
+
     public async Task<CashierShiftSessionRecord?> GetOpenCashierShiftAsync(Guid hotelId, Guid userId, Guid? outletId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();

@@ -19,7 +19,12 @@ internal sealed class FinanceRepositoryStub : IFinanceRepository
     public List<CashBankLedgerEntryRecord> CashBankLedger { get; } = [];
     public List<TaxLedgerEntryRecord> TaxLedger { get; } = [];
     public List<CashierShiftSessionRecord> CashierShifts { get; } = [];
+    public Dictionary<Guid, string?> HotelTimeZoneCodes { get; } = [];
     public List<BankReconciliationLineRecord> BankReconciliationLines { get; } = [];
+    public int? LastOverdueBatchSize { get; private set; }
+    public DateTime? LastOverdueUtcNow { get; private set; }
+    public string? LastOverdueReason { get; private set; }
+    public Exception? FlagOverdueException { get; set; }
 
     public Task<IReadOnlyList<AccountGroupRecord>> ListAccountGroupsAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<AccountGroupRecord>>(AccountGroups.OrderBy(item => item.DisplayOrder).ToList());
@@ -184,6 +189,9 @@ internal sealed class FinanceRepositoryStub : IFinanceRepository
     public Task<CashierShiftSessionRecord?> GetCashierShiftAsync(Guid cashierShiftSessionId, CancellationToken cancellationToken = default) =>
         Task.FromResult(CashierShifts.FirstOrDefault(item => item.CashierShiftSessionId == cashierShiftSessionId));
 
+    public Task<string?> GetHotelTimeZoneCodeAsync(Guid hotelId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(HotelTimeZoneCodes.TryGetValue(hotelId, out var timeZoneCode) ? timeZoneCode : null);
+
     public Task<CashierShiftSessionRecord?> GetOpenCashierShiftAsync(Guid hotelId, Guid userId, Guid? outletId, CancellationToken cancellationToken = default) =>
         Task.FromResult(CashierShifts.FirstOrDefault(item =>
             item.HotelId == hotelId &&
@@ -222,6 +230,14 @@ internal sealed class FinanceRepositoryStub : IFinanceRepository
 
     public Task<int> FlagOverdueCashierShiftsAsync(int batchSize, DateTime utcNow, string reason, CancellationToken cancellationToken = default)
     {
+        LastOverdueBatchSize = batchSize;
+        LastOverdueUtcNow = utcNow;
+        LastOverdueReason = reason;
+        if (FlagOverdueException is not null)
+        {
+            throw FlagOverdueException;
+        }
+
         var rows = CashierShifts
             .Where(item => item.ShiftStatus == "Open")
             .Where(item => item.PlannedEndOnUtc is not null)
@@ -336,6 +352,9 @@ internal sealed class AccountingPostingRepositoryStub : IAccountingPostingReposi
     public List<JournalEntryRecord> Journals { get; } = [];
     public List<JournalEntryLineRecord> JournalLines { get; } = [];
     public List<SourcePostingSnapshotRecord> SourceSnapshots { get; } = [];
+    public int? LastClaimBatchSize { get; private set; }
+    public string? LastClaimWorkerId { get; private set; }
+    public DateTime? LastClaimUtcNow { get; private set; }
 
     public Task<PagedResult<AccountingPostingQueueRecord>> ListPostingQueueAsync(AccountingPostingQueueQuery query, CancellationToken cancellationToken = default) =>
         Task.FromResult(Page(QueueItems
@@ -368,6 +387,9 @@ internal sealed class AccountingPostingRepositoryStub : IAccountingPostingReposi
 
     public Task<IReadOnlyList<AccountingPostingQueueRecord>> ClaimPendingQueueAsync(int batchSize, string workerId, DateTime utcNow, CancellationToken cancellationToken = default)
     {
+        LastClaimBatchSize = batchSize;
+        LastClaimWorkerId = workerId;
+        LastClaimUtcNow = utcNow;
         var rows = QueueItems.Where(item => item.QueueStatus == "Pending").Take(batchSize).ToList();
         foreach (var row in rows)
         {

@@ -140,6 +140,38 @@ public sealed class ProductionReadinessBackgroundJobTests
     }
 
     [Fact]
+    public async Task Execution_dispatcher_passes_run_context_to_contextual_job()
+    {
+        var repository = new CapturingBackgroundJobRepository();
+        var job = new CapturingContextualBackgroundJob("ReportAggregationJob");
+        var services = new ServiceCollection()
+            .AddSingleton<IBackgroundJobRepository>(repository)
+            .AddSingleton<IProductionReadinessBackgroundJob>(job)
+            .AddSingleton<IOptionsMonitor<BackgroundJobSchedulerOptions>>(new FixedOptionsMonitor<BackgroundJobSchedulerOptions>(new BackgroundJobSchedulerOptions()))
+            .BuildServiceProvider();
+        var dispatcher = new BackgroundJobExecutionDispatcher(
+            services.GetRequiredService<IServiceScopeFactory>(),
+            services.GetRequiredService<IOptionsMonitor<BackgroundJobSchedulerOptions>>(),
+            NullLogger<BackgroundJobExecutionDispatcher>.Instance);
+        var scheduledForUtc = new DateTime(2026, 06, 08, 20, 30, 00, DateTimeKind.Utc);
+        var run = new BackgroundJobRunRecord
+        {
+            Id = Guid.NewGuid(),
+            JobName = "ReportAggregationJob",
+            Status = "Running",
+            ScheduledForUtc = scheduledForUtc,
+            StartedOnUtc = scheduledForUtc.AddMinutes(1)
+        };
+
+        var completed = await dispatcher.ExecuteAsync(run, CancellationToken.None);
+
+        Assert.True(job.WasContextExecuted);
+        Assert.Equal(run.Id, job.RunId);
+        Assert.Equal(scheduledForUtc, job.ScheduledForUtc);
+        Assert.Equal("Succeeded", completed.Status);
+    }
+
+    [Fact]
     public async Task Scheduler_executes_due_interval_job_as_scheduled_run()
     {
         var repository = new CapturingBackgroundJobRepository();
@@ -201,14 +233,12 @@ public sealed class ProductionReadinessBackgroundJobTests
         {
             AggregationResult = new ReportAggregationRunResult
             {
-                BusinessDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1),
-                AggregatedCount = 2
+                AggregatedCount = 2,
+                ProcessedCount = 2,
+                ChangedCount = 1
             }
         };
-        var job = new ReportAggregationJob(
-            backgroundJobs,
-            reports,
-            NullLogger<ReportAggregationJob>.Instance);
+        var job = CreateReportAggregationJob(backgroundJobs, reports, new DateTimeOffset(2026, 06, 07, 20, 00, 00, TimeSpan.Zero));
 
         await job.ExecuteAsync();
 
@@ -217,6 +247,76 @@ public sealed class ProductionReadinessBackgroundJobTests
         Assert.Equal("ReportAggregationJob", heartbeat.JobName);
         Assert.Equal("Healthy", heartbeat.Status);
         Assert.Contains("2 hotel", heartbeat.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("changed 1", heartbeat.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ReportAggregationJob_UsesConfiguredTimeZoneAndUtcBusinessWindow()
+    {
+        var backgroundJobs = new CapturingBackgroundJobRepository();
+        var reports = new CapturingReportsDashboardRepository();
+        var job = CreateReportAggregationJob(
+            backgroundJobs,
+            reports,
+            new DateTimeOffset(2026, 06, 07, 20, 00, 00, TimeSpan.Zero),
+            new ReportAggregationJobOptions { TimeZoneId = "Asia/Kolkata", BackfillDays = 1 });
+
+        await job.ExecuteAsync();
+
+        var command = Assert.Single(reports.AggregationCommands);
+        Assert.Equal(new DateOnly(2026, 06, 07), command.BusinessDate);
+        Assert.Equal(new DateTime(2026, 06, 06, 18, 30, 00, DateTimeKind.Utc), command.BusinessStartUtc);
+        Assert.Equal(new DateTime(2026, 06, 07, 18, 30, 00, DateTimeKind.Utc), command.BusinessEndUtc);
+    }
+
+    [Fact]
+    public async Task ReportAggregationJob_UsesScheduledRunDateForAggregationContext()
+    {
+        var backgroundJobs = new CapturingBackgroundJobRepository();
+        var reports = new CapturingReportsDashboardRepository();
+        var job = CreateReportAggregationJob(
+            backgroundJobs,
+            reports,
+            new DateTimeOffset(2026, 06, 15, 12, 00, 00, TimeSpan.Zero),
+            new ReportAggregationJobOptions { TimeZoneId = "India Standard Time", BackfillDays = 1 });
+        var run = new BackgroundJobRunRecord
+        {
+            JobName = "ReportAggregationJob",
+            ScheduledForUtc = new DateTime(2026, 06, 08, 20, 30, 00, DateTimeKind.Utc),
+            StartedOnUtc = new DateTime(2026, 06, 15, 12, 00, 00, DateTimeKind.Utc)
+        };
+
+        await job.ExecuteAsync(run);
+
+        var command = Assert.Single(reports.AggregationCommands);
+        Assert.Equal(new DateOnly(2026, 06, 08), command.BusinessDate);
+        Assert.Equal(new DateTime(2026, 06, 07, 18, 30, 00, DateTimeKind.Utc), command.BusinessStartUtc);
+        Assert.Equal(new DateTime(2026, 06, 08, 18, 30, 00, DateTimeKind.Utc), command.BusinessEndUtc);
+    }
+
+    [Fact]
+    public async Task ReportAggregationJob_BackfillsConfiguredBusinessDateRange()
+    {
+        var backgroundJobs = new CapturingBackgroundJobRepository();
+        var reports = new CapturingReportsDashboardRepository();
+        var job = CreateReportAggregationJob(
+            backgroundJobs,
+            reports,
+            new DateTimeOffset(2026, 06, 15, 12, 00, 00, TimeSpan.Zero),
+            new ReportAggregationJobOptions { TimeZoneId = "India Standard Time", BackfillDays = 3 });
+        var run = new BackgroundJobRunRecord
+        {
+            JobName = "ReportAggregationJob",
+            ScheduledForUtc = new DateTime(2026, 06, 08, 20, 30, 00, DateTimeKind.Utc),
+            StartedOnUtc = new DateTime(2026, 06, 15, 12, 00, 00, DateTimeKind.Utc)
+        };
+
+        await job.ExecuteAsync(run);
+
+        Assert.Equal(
+            [new DateOnly(2026, 06, 06), new DateOnly(2026, 06, 07), new DateOnly(2026, 06, 08)],
+            reports.AggregationCommands.Select(command => command.BusinessDate).ToArray());
+        Assert.Contains("2026-06-06 through 2026-06-08", backgroundJobs.Heartbeats.Single().Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -232,18 +332,30 @@ public sealed class ProductionReadinessBackgroundJobTests
                 TotalDeleted = 5
             }
         };
+        var options = Options.Create(new DatabaseCleanupJobOptions
+        {
+            ApiErrorRetentionDays = 45,
+            BackgroundJobRunRetentionDays = 20,
+            BatchSize = 250
+        });
         var job = new DatabaseCleanupJob(
             backgroundJobs,
             repository,
+            options,
             NullLogger<DatabaseCleanupJob>.Instance);
 
         await job.ExecuteAsync();
 
         Assert.NotNull(repository.LastCleanupCommand);
+        Assert.Equal(45, repository.LastCleanupCommand.ApiErrorRetentionDays);
+        Assert.Equal(20, repository.LastCleanupCommand.BackgroundJobRunRetentionDays);
+        Assert.Equal(250, repository.LastCleanupCommand.BatchSize);
         var heartbeat = Assert.Single(backgroundJobs.Heartbeats);
         Assert.Equal("DatabaseCleanupJob", heartbeat.JobName);
         Assert.Equal("Healthy", heartbeat.Status);
         Assert.Contains("Deleted 5 expired operational record", heartbeat.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("ApiErrors=2", heartbeat.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("JobRuns=3", heartbeat.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -258,7 +370,11 @@ public sealed class ProductionReadinessBackgroundJobTests
 
         Assert.Contains("\"BookingHoldExpiryJob\": { \"Enabled\": true, \"IntervalMinutes\": 5", appsettings, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("\"ReportAggregationJob\": { \"Enabled\": true, \"Cron\"", appsettings, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"BackfillDays\": 3", appsettings, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("\"DatabaseCleanupJob\": { \"Enabled\": true, \"Cron\"", appsettings, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"DatabaseCleanup\"", appsettings, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"ApiErrorRetentionDays\": 90", appsettings, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"BatchSize\": 1000", appsettings, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("\"AgodaBookingPollJob\": { \"Enabled\": false, \"IntervalMinutes\": 5", appsettings, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("\"AgodaTokenRefreshJob\": { \"Enabled\": false, \"IntervalMinutes\": 15", appsettings, StringComparison.OrdinalIgnoreCase);
     }
@@ -429,15 +545,51 @@ public sealed class ProductionReadinessBackgroundJobTests
         }
     }
 
+    private sealed class CapturingContextualBackgroundJob : IProductionReadinessBackgroundJobWithRunContext
+    {
+        public CapturingContextualBackgroundJob(string jobName) => JobName = jobName;
+
+        public string JobName { get; }
+        public bool WasContextExecuted { get; private set; }
+        public Guid? RunId { get; private set; }
+        public DateTime? ScheduledForUtc { get; private set; }
+
+        public Task ExecuteAsync(CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Contextual execution should receive the background job run.");
+
+        public Task ExecuteAsync(BackgroundJobRunRecord run, CancellationToken cancellationToken = default)
+        {
+            WasContextExecuted = true;
+            RunId = run.Id;
+            ScheduledForUtc = run.ScheduledForUtc;
+            return Task.CompletedTask;
+        }
+    }
+
     private sealed class CapturingReportsDashboardRepository : IReportsDashboardRepository
     {
         public ReportAggregationRunResult AggregationResult { get; init; } = new();
+        public Func<ReportAggregationCommand, ReportAggregationRunResult>? AggregateHandler { get; init; }
         public List<ReportAggregationCommand> AggregationCommands { get; } = [];
 
         public Task<ReportAggregationRunResult> AggregateDailyHotelStatisticsAsync(ReportAggregationCommand command, CancellationToken cancellationToken = default)
         {
             AggregationCommands.Add(command);
-            return Task.FromResult(AggregationResult);
+            var result = AggregateHandler?.Invoke(command) ?? AggregationResult;
+            if (result.BusinessDate != default)
+            {
+                return Task.FromResult(result);
+            }
+
+            return Task.FromResult(new ReportAggregationRunResult
+            {
+                BusinessDate = command.BusinessDate,
+                AggregatedCount = result.AggregatedCount,
+                ProcessedCount = result.ProcessedCount,
+                ChangedCount = result.ChangedCount,
+                InsertedCount = result.InsertedCount,
+                UpdatedCount = result.UpdatedCount
+            });
         }
 
         public Task<ManagementDashboardResult> GetManagementDashboardAsync(DashboardDateRangeCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
@@ -492,6 +644,27 @@ public sealed class ProductionReadinessBackgroundJobTests
             services.GetRequiredService<IServiceScopeFactory>(),
             new FixedOptionsMonitor<BackgroundJobSchedulerOptions>(new BackgroundJobSchedulerOptions()),
             NullLogger<BackgroundJobSchedulerWorker>.Instance);
+    }
+
+    private static ReportAggregationJob CreateReportAggregationJob(
+        CapturingBackgroundJobRepository backgroundJobs,
+        CapturingReportsDashboardRepository reports,
+        DateTimeOffset utcNow,
+        ReportAggregationJobOptions? options = null) =>
+        new(
+            backgroundJobs,
+            reports,
+            Options.Create(options ?? new ReportAggregationJobOptions { TimeZoneId = "India Standard Time", BackfillDays = 1 }),
+            new FixedTimeProvider(utcNow),
+            NullLogger<ReportAggregationJob>.Instance);
+
+    private sealed class FixedTimeProvider : TimeProvider
+    {
+        private readonly DateTimeOffset _utcNow;
+
+        public FixedTimeProvider(DateTimeOffset utcNow) => _utcNow = utcNow;
+
+        public override DateTimeOffset GetUtcNow() => _utcNow;
     }
 
     private sealed class FixedOptionsMonitor<T> : IOptionsMonitor<T>

@@ -68,8 +68,10 @@ public sealed class CheckInArrivalResult
     public int TotalRooms { get; set; }
     public string CustomerName { get; set; } = string.Empty;
     public string? CustomerMobile { get; set; }
+    public string? CustomerEmail { get; set; }
     public string PrimaryGuestName { get; set; } = string.Empty;
     public string? PrimaryGuestMobile { get; set; }
+    public string? PrimaryGuestEmail { get; set; }
     public string RoomTypeNames { get; set; } = string.Empty;
     public string AssignedRoomNumbers { get; set; } = string.Empty;
     public int RequiredRooms { get; set; }
@@ -80,6 +82,7 @@ public sealed class CheckInArrivalResult
     public string IdProofStatus { get; set; } = "Missing";
     public string RoomAssignmentStatus { get; set; } = "NotAssigned";
     public string? ExpectedArrivalTime { get; set; }
+    public string? DefaultCheckInTimeLocal { get; set; }
     public bool CanAssignRoom { get; set; }
     public bool CanCheckIn { get; set; }
     public bool CanCollectPayment { get; set; }

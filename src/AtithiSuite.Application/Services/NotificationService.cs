@@ -414,6 +414,8 @@ public sealed class NotificationService : INotificationService
         ValidateChannel(request.Channel);
         ValidateChoice(request.Status, Statuses, "status");
         if (request.HotelId == Guid.Empty) throw NotificationValidationException.For("hotelId", "Hotel is required.");
+        var channel = NormalizeChoice(request.Channel, Channels, "channel");
+        ValidateManagerSummaryRecipient(request, channel);
 
         var record = await _repository.SaveManagerSummaryScheduleAsync(new ManagerSummaryScheduleSaveCommand
         {
@@ -422,7 +424,7 @@ public sealed class NotificationService : INotificationService
             ScheduleName = request.ScheduleName.Trim(),
             SendTimeLocal = request.SendTimeLocal,
             SummaryPeriod = NormalizeChoice(request.SummaryPeriod, SummaryPeriods, "summaryPeriod"),
-            Channel = NormalizeChoice(request.Channel, Channels, "channel"),
+            Channel = channel,
             RecipientUserId = request.RecipientUserId,
             RecipientEmail = NormalizeOptional(request.RecipientEmail),
             RecipientMobile = NormalizeOptional(request.RecipientMobile),
@@ -689,6 +691,28 @@ public sealed class NotificationService : INotificationService
     };
 
     private static void ValidateChannel(string? channel) => ValidateChoice(channel, Channels, "channel");
+
+    private static void ValidateManagerSummaryRecipient(UpsertManagerSummaryScheduleRequest request, string channel)
+    {
+        if (channel.Equals("Push", StringComparison.OrdinalIgnoreCase))
+        {
+            throw NotificationValidationException.For("channel", "Push is not supported for manager summary schedules yet.");
+        }
+
+        if (channel.Equals("Email", StringComparison.OrdinalIgnoreCase))
+        {
+            ValidateRequired(request.RecipientEmail, "Recipient email is required.", "recipientEmail");
+        }
+        else if (channel.Equals("SMS", StringComparison.OrdinalIgnoreCase) ||
+                 channel.Equals("WhatsApp", StringComparison.OrdinalIgnoreCase))
+        {
+            ValidateRequired(request.RecipientMobile, "Recipient mobile is required.", "recipientMobile");
+        }
+        else if (channel.Equals("InApp", StringComparison.OrdinalIgnoreCase) && !request.RecipientUserId.HasValue)
+        {
+            throw NotificationValidationException.For("recipientUserId", "Recipient user is required.");
+        }
+    }
 
     private static void ValidateChoice(string? value, HashSet<string> allowed, string field)
     {

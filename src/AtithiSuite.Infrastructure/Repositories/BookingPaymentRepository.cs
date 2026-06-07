@@ -870,6 +870,7 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
             b.BookingId,
             ISNULL(b.BookingNumber, '') AS BookingNumber,
             {GuestNameExpression(schema)} AS GuestName,
+            {EmailExpression(schema)} AS EmailAddress,
             {MobileExpression(schema)} AS MobileNumber,
             b.CheckInDate,
             {CheckoutExpression(schema)} AS CheckoutDate,
@@ -998,6 +999,14 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
         return candidates.Count == 0 ? "NULL" : $"COALESCE({string.Join(", ", candidates)})";
     }
 
+    private static string EmailExpression(PaymentSchema schema)
+    {
+        var candidates = new List<string>();
+        if (schema.BookingColumns.Contains("PrimaryGuestId") && schema.GuestColumns.Contains("Email")) candidates.Add("pg.Email");
+        if (schema.CustomerColumns.Contains("Email")) candidates.Add("c.Email");
+        return candidates.Count == 0 ? "NULL" : $"COALESCE({string.Join(", ", candidates)})";
+    }
+
     private static IEnumerable<string> SearchExpressions(PaymentSchema schema)
     {
         yield return "b.BookingNumber LIKE @SearchLike";
@@ -1034,6 +1043,7 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
         BookingId = row.BookingId,
         BookingNumber = row.BookingNumber,
         GuestName = row.GuestName,
+        EmailAddress = row.EmailAddress,
         MobileNumber = row.MobileNumber,
         CheckInDate = DateOnly.FromDateTime(row.CheckInDate),
         CheckoutDate = DateOnly.FromDateTime(row.CheckoutDate),
@@ -1200,6 +1210,7 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
         public Guid HotelId { get; set; }
         public string HotelName { get; set; } = string.Empty;
         public string GuestName { get; set; } = string.Empty;
+        public string? EmailAddress { get; set; }
         public string? MobileNumber { get; set; }
         public DateTime CheckInDate { get; set; }
         public DateTime CheckoutDate { get; set; }
