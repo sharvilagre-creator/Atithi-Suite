@@ -209,6 +209,90 @@ public sealed class IdentityAccessSqlScriptTests
     }
 
     [Fact]
+    public void Migration_seeds_linen_laundry_permission_catalog_and_role_grants()
+    {
+        var sql = File.ReadAllText(IdentityAccessSqlPath());
+
+        string[] linenPermissions =
+        [
+            "linen.dashboard.view",
+            "linen.item.view",
+            "linen.item.manage",
+            "linen.location.view",
+            "linen.location.manage",
+            "linen.stock.view",
+            "linen.stock.adjust",
+            "linen.dirty-collection.view",
+            "linen.dirty-collection.create",
+            "linen.dirty-collection.post",
+            "linen.laundry-outward.view",
+            "linen.laundry-outward.create",
+            "linen.laundry-outward.post",
+            "linen.laundry-inward.view",
+            "linen.laundry-inward.create",
+            "linen.laundry-inward.post",
+            "linen.issue.view",
+            "linen.issue.create",
+            "linen.issue.post",
+            "linen.damage-loss.view",
+            "linen.damage-loss.create",
+            "linen.damage-loss.approve",
+            "linen.damage-loss.post",
+            "linen.damage-loss.create-guest-charge",
+            "linen.report.view"
+        ];
+
+        foreach (var permission in linenPermissions)
+        {
+            Assert.Contains($"'{permission}'", sql, StringComparison.OrdinalIgnoreCase);
+        }
+
+        Assert.Contains("('HOUSEKEEPING_STAFF','linen.dirty-collection.create')", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("('HOUSEKEEPING_STAFF','linen.dashboard.view')", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("('HOUSEKEEPING_SUPERVISOR','linen.stock.adjust')", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("('HOUSEKEEPING_SUPERVISOR','linen.laundry-inward.post')", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("('ACCOUNTANT','linen.laundry-inward.view')", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("('ACCOUNTANT','linen.report.view')", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("('GENERAL_MANAGER','linen.damage-loss.approve')", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("('GENERAL_MANAGER','linen.stock.adjust')", sql, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Migration_seeds_linen_laundry_navigation_under_housekeeping_menu()
+    {
+        var sql = File.ReadAllText(IdentityAccessSqlPath());
+
+        string[] linenMenuCodes =
+        [
+            "ADMIN_LINEN_MANAGEMENT",
+            "ADMIN_LINEN_DASHBOARD",
+            "ADMIN_LINEN_ITEMS",
+            "ADMIN_LINEN_LOCATIONS",
+            "ADMIN_LINEN_STOCK_BALANCES",
+            "ADMIN_DIRTY_LINEN_COLLECTIONS",
+            "ADMIN_LAUNDRY_OUTWARDS",
+            "ADMIN_LAUNDRY_INWARDS",
+            "ADMIN_LINEN_ISSUES",
+            "ADMIN_LINEN_DAMAGE_LOSS",
+            "ADMIN_LINEN_REPORTS"
+        ];
+
+        foreach (var menuCode in linenMenuCodes)
+        {
+            Assert.Contains(menuCode, sql, StringComparison.OrdinalIgnoreCase);
+        }
+
+        Assert.Contains("('ADMIN_LINEN_MANAGEMENT', 'ADMIN_HOUSEKEEPING_MAINTENANCE', 'Linen Management'", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("/admin/housekeeping-maintenance/linen-dashboard", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("/admin/housekeeping-maintenance/dirty-linen-collections", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("('ADMIN_LINEN_DASHBOARD','linen.dashboard.view')", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("('ADMIN_LINEN_ITEMS','linen.item.view')", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("('ADMIN_LINEN_STOCK_BALANCES','linen.stock.adjust')", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("('ADMIN_LINEN_DAMAGE_LOSS','linen.damage-loss.approve')", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("('ADMIN_LINEN_REPORTS','linen.report.view')", sql, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Migration_does_not_assign_staff_navigation_to_customer_role()
     {
         var sql = File.ReadAllText(IdentityAccessSqlPath());

@@ -62,6 +62,7 @@ public static class DependencyInjection
         services.AddScoped<IGuestFolioRepository, GuestFolioRepository>();
         services.AddScoped<ICheckoutRepository, CheckoutRepository>();
         services.AddScoped<IHousekeepingRepository, HousekeepingRepository>();
+        services.AddScoped<ILinenLaundryRepository, LinenLaundryRepository>();
         services.AddScoped<IMaintenanceRepository, MaintenanceRepository>();
         services.AddScoped<IRoomBlockRepository, RoomBlockRepository>();
         services.AddScoped<IRoomStatusRepository, RoomStatusRepository>();

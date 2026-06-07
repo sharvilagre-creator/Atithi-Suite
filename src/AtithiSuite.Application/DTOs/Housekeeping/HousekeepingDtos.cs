@@ -36,6 +36,35 @@ public static class RoomStatusPermissions
     public const string HistoryView = "room.status.history.view";
 }
 
+public static class LinenPermissions
+{
+    public const string DashboardView = "linen.dashboard.view";
+    public const string ItemView = "linen.item.view";
+    public const string ItemManage = "linen.item.manage";
+    public const string LocationView = "linen.location.view";
+    public const string LocationManage = "linen.location.manage";
+    public const string StockView = "linen.stock.view";
+    public const string StockAdjust = "linen.stock.adjust";
+    public const string DirtyCollectionView = "linen.dirty-collection.view";
+    public const string DirtyCollectionCreate = "linen.dirty-collection.create";
+    public const string DirtyCollectionPost = "linen.dirty-collection.post";
+    public const string LaundryOutwardView = "linen.laundry-outward.view";
+    public const string LaundryOutwardCreate = "linen.laundry-outward.create";
+    public const string LaundryOutwardPost = "linen.laundry-outward.post";
+    public const string LaundryInwardView = "linen.laundry-inward.view";
+    public const string LaundryInwardCreate = "linen.laundry-inward.create";
+    public const string LaundryInwardPost = "linen.laundry-inward.post";
+    public const string IssueView = "linen.issue.view";
+    public const string IssueCreate = "linen.issue.create";
+    public const string IssuePost = "linen.issue.post";
+    public const string DamageLossView = "linen.damage-loss.view";
+    public const string DamageLossCreate = "linen.damage-loss.create";
+    public const string DamageLossApprove = "linen.damage-loss.approve";
+    public const string DamageLossPost = "linen.damage-loss.post";
+    public const string DamageLossCreateGuestCharge = "linen.damage-loss.create-guest-charge";
+    public const string ReportView = "linen.report.view";
+}
+
 public sealed class HousekeepingApiResponse<T>
 {
     public bool Success { get; set; } = true;

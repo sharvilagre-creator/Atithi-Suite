@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using AtithiSuite.Application.DTOs.Housekeeping;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Options;
@@ -76,6 +77,10 @@ public static class OtaPermissionRules
     private static readonly string[] FinanceViewRoles = ["Admin", "Owner", "Manager", "Accounts", "Accountant"];
     private static readonly string[] FinanceManageRoles = ["Admin", "Owner", "Manager", "Accounts", "Accountant"];
     private static readonly string[] FinanceCashierRoles = ["Admin", "Owner", "Manager", "Staff", "Front Desk", "Accounts", "Accountant"];
+    private static readonly string[] LinenViewRoles = ["Admin", "Owner", "Hotel Admin", "Manager", "Staff", "Housekeeping Staff", "Housekeeping Supervisor", "Accounts", "Accountant"];
+    private static readonly string[] LinenCreateRoles = ["Admin", "Owner", "Hotel Admin", "Manager", "Staff", "Housekeeping Staff", "Housekeeping Supervisor"];
+    private static readonly string[] LinenPostRoles = ["Admin", "Owner", "Hotel Admin", "Manager", "Housekeeping Supervisor"];
+    private static readonly string[] LinenFinanceRoles = ["Admin", "Owner", "Manager", "Accounts", "Accountant"];
 
     public static bool RoleAllows(ClaimsPrincipal user, string permissionCode)
     {
@@ -102,6 +107,11 @@ public static class OtaPermissionRules
         if (permissionCode.StartsWith("finance.", StringComparison.OrdinalIgnoreCase))
         {
             return FinanceRoleAllows(user, permissionCode);
+        }
+
+        if (permissionCode.StartsWith("linen.", StringComparison.OrdinalIgnoreCase))
+        {
+            return LinenRoleAllows(user, permissionCode);
         }
 
         if (!permissionCode.StartsWith("ota.", StringComparison.OrdinalIgnoreCase))
@@ -186,6 +196,28 @@ public static class OtaPermissionRules
         }
 
         return FinanceManageRoles.Any(user.IsInRole) || HasPermission(user, ProductionPermissions.AdminManage);
+    }
+
+    private static bool LinenRoleAllows(ClaimsPrincipal user, string permissionCode)
+    {
+        if (permissionCode.Equals(LinenPermissions.DamageLossCreateGuestCharge, StringComparison.OrdinalIgnoreCase))
+        {
+            return LinenFinanceRoles.Any(user.IsInRole) || HasPermission(user, ProductionPermissions.AdminManage);
+        }
+
+        if (permissionCode.EndsWith(".view", StringComparison.OrdinalIgnoreCase) ||
+            permissionCode.Equals(LinenPermissions.DashboardView, StringComparison.OrdinalIgnoreCase) ||
+            permissionCode.Equals(LinenPermissions.ReportView, StringComparison.OrdinalIgnoreCase))
+        {
+            return LinenViewRoles.Any(user.IsInRole);
+        }
+
+        if (permissionCode.EndsWith(".create", StringComparison.OrdinalIgnoreCase))
+        {
+            return LinenCreateRoles.Any(user.IsInRole);
+        }
+
+        return LinenPostRoles.Any(user.IsInRole) || HasPermission(user, ProductionPermissions.AdminManage);
     }
 
     private static bool HasPermission(ClaimsPrincipal user, string permissionCode) =>

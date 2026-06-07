@@ -4,6 +4,7 @@ import { roleGuard } from './core/guards/role.guard';
 import { permissionGuard } from './core/guards/permission.guard';
 import { guestGuard } from './core/guards/guest.guard';
 import { ADMIN_FEATURES } from './features/admin/admin-feature.config';
+import { HOUSEKEEPING_MAINTENANCE_LINEN_ROUTES } from './features/housekeeping-maintenance/housekeeping-maintenance.routes';
 
 const loadReportsDashboardPage = () =>
   import('./features/reports-dashboard/dashboard-page.component').then(
@@ -903,6 +904,7 @@ export const routes: Routes = [
             m => m.RoomStatusHistoryPageComponent
           ),
       },
+      ...HOUSEKEEPING_MAINTENANCE_LINEN_ROUTES,
       {
         path: 'housekeeping-dashboard',
         pathMatch: 'full',
