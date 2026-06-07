@@ -21,6 +21,7 @@ public sealed class DepartureListCommand
     public Guid? RoomTypeId { get; set; }
     public int? FloorId { get; set; }
     public string? Search { get; set; }
+    public bool IncludeOverdueDepartures { get; set; } = true;
     public int PageNumber { get; set; } = 1;
     public int PageSize { get; set; } = 50;
 }
@@ -39,6 +40,9 @@ public sealed class DepartureListItemResult
     public string BookingNumber { get; set; } = string.Empty;
     public string GuestName { get; set; } = string.Empty;
     public string? MobileNumber { get; set; }
+    public string? GuestEmail { get; set; }
+    public string? CustomerEmail { get; set; }
+    public string? BillingEmail { get; set; }
     public string RoomNumber { get; set; } = string.Empty;
     public string RoomTypeName { get; set; } = string.Empty;
     public string BedTypeName { get; set; } = string.Empty;
@@ -52,6 +56,7 @@ public sealed class DepartureListItemResult
     public string FolioStatus { get; set; } = string.Empty;
     public string BookingStatus { get; set; } = string.Empty;
     public string CurrencyCode { get; set; } = "INR";
+    public string? DefaultCheckoutTimeLocal { get; set; }
     public byte[] BookingRowVersion { get; set; } = [];
     public byte[] FolioRowVersion { get; set; } = [];
 }

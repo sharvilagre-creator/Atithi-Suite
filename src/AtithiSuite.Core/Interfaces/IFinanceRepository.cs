@@ -37,6 +37,7 @@ public interface IFinanceRepository
     Task<IReadOnlyList<CashBankLedgerEntryRecord>> ListCashBankLedgerAsync(FinanceLedgerQuery query, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<TaxLedgerEntryRecord>> ListTaxLedgerAsync(FinanceLedgerQuery query, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<CashierShiftSessionRecord>> ListCashierShiftsAsync(Guid hotelId, string? status, CancellationToken cancellationToken = default);
+    Task<string?> GetHotelTimeZoneCodeAsync(Guid hotelId, CancellationToken cancellationToken = default);
     Task<CashierShiftSessionRecord?> GetCashierShiftAsync(Guid cashierShiftSessionId, CancellationToken cancellationToken = default);
     Task<CashierShiftSessionRecord?> GetOpenCashierShiftAsync(Guid hotelId, Guid userId, Guid? outletId, CancellationToken cancellationToken = default);
     Task<CashierShiftSessionRecord> OpenCashierShiftAsync(CashierShiftSessionRecord record, CancellationToken cancellationToken = default);

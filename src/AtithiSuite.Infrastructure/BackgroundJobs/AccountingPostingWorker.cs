@@ -28,16 +28,9 @@ public sealed class AccountingPostingWorker : IProductionReadinessBackgroundJob
 
     public async Task ExecuteAsync(CancellationToken cancellationToken = default)
     {
-        if (!_options.Value.Enabled)
-        {
-            await _backgroundJobs.UpdateHeartbeatAsync(JobName, "Healthy", "Accounting posting worker is disabled by configuration.", cancellationToken);
-            _logger.LogInformation("Accounting posting worker skipped because it is disabled");
-            return;
-        }
-
         try
         {
-            var batchSize = Math.Clamp(_options.Value.BatchSize, 1, 250);
+            var batchSize = Math.Clamp(_options.Value.BatchSize, 1, 100);
             var processed = await _postingService.ProcessPendingAsync(batchSize, JobName, cancellationToken);
 
             await _backgroundJobs.UpdateHeartbeatAsync(
@@ -47,6 +40,10 @@ public sealed class AccountingPostingWorker : IProductionReadinessBackgroundJob
                 cancellationToken);
 
             _logger.LogInformation("Accounting posting worker processed {ProcessedCount} queue item(s)", processed);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex)
         {
@@ -59,6 +56,5 @@ public sealed class AccountingPostingWorker : IProductionReadinessBackgroundJob
 
 public sealed class AccountingPostingWorkerOptions
 {
-    public bool Enabled { get; set; } = true;
     public int BatchSize { get; set; } = 50;
 }

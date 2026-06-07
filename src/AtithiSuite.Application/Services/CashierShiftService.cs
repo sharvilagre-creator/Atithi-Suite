@@ -18,12 +18,18 @@ public sealed class CashierShiftService : ICashierShiftService
     private readonly IFinanceRepository _repository;
     private readonly IAuditLogService? _audit;
     private readonly CashierShiftOptions _options;
+    private readonly TimeProvider _timeProvider;
 
-    public CashierShiftService(IFinanceRepository repository, IAuditLogService? audit = null, IOptions<CashierShiftOptions>? options = null)
+    public CashierShiftService(
+        IFinanceRepository repository,
+        IAuditLogService? audit = null,
+        IOptions<CashierShiftOptions>? options = null,
+        TimeProvider? timeProvider = null)
     {
         _repository = repository;
         _audit = audit;
         _options = options?.Value ?? new CashierShiftOptions();
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public async Task<IReadOnlyList<CashierShiftSessionDto>> ListAsync(Guid hotelId, string? status, CancellationToken cancellationToken = default) =>
@@ -66,9 +72,10 @@ public sealed class CashierShiftService : ICashierShiftService
             });
         }
 
-        var startedOnUtc = DateTime.UtcNow;
+        var startedOnUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var timeZone = await ResolveHotelTimeZoneAsync(request.HotelId, cancellationToken);
         var plannedEndOnUtc = plannedStart.HasValue
-            ? CalculatePlannedEndOnUtc(startedOnUtc, plannedStart.Value, plannedEnd!.Value, ResolveTimeZone(_options.TimeZoneId))
+            ? CalculatePlannedEndOnUtc(startedOnUtc, plannedStart.Value, plannedEnd!.Value, timeZone)
             : (DateTime?)null;
 
         var saved = await _repository.OpenCashierShiftAsync(new CashierShiftSessionRecord
@@ -170,6 +177,12 @@ public sealed class CashierShiftService : ICashierShiftService
 
     private static string? FormatLocalTime(TimeSpan? value) =>
         value.HasValue ? value.Value.ToString(@"hh\:mm") : null;
+
+    private async Task<TimeZoneInfo> ResolveHotelTimeZoneAsync(Guid hotelId, CancellationToken cancellationToken)
+    {
+        var hotelTimeZoneId = await _repository.GetHotelTimeZoneCodeAsync(hotelId, cancellationToken);
+        return ResolveTimeZone(string.IsNullOrWhiteSpace(hotelTimeZoneId) ? _options.TimeZoneId : hotelTimeZoneId);
+    }
 
     private static DateTime CalculatePlannedEndOnUtc(DateTime startedOnUtc, TimeSpan plannedStart, TimeSpan plannedEnd, TimeZoneInfo timeZone)
     {

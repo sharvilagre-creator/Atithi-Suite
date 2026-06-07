@@ -104,9 +104,50 @@ public sealed class NotificationRepositoryStoredProcedureTests
         Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_NotificationQueue_RetryFailedDue", sql);
         Assert.Contains("QueueStatus = 'Failed'", sql);
         Assert.Contains("AttemptCount < MaxAttempts", sql);
+        Assert.Contains("ScheduledOnUtc <= @NowUtc", sql);
         Assert.Contains("SET QueueStatus = 'Pending'", sql);
         Assert.Contains("READPAST, ROWLOCK, READCOMMITTEDLOCK", sql);
         Assert.Contains("SET TRANSACTION ISOLATION LEVEL READ COMMITTED", sql);
+    }
+
+    [Fact]
+    public void MarkProcedures_GuardClaimedAttemptAndLogOnlyUpdatedRows()
+    {
+        var sql = File.ReadAllText(Path.Combine(
+            FindRepoRoot(),
+            "src",
+            "AtithiSuite.Infrastructure",
+            "Persistence",
+            "Sql",
+            "Communication",
+            "notification-module-stored-procedures.sql"));
+        var markSent = SliceBetween(
+            sql,
+            "CREATE OR ALTER PROCEDURE dbo.sp_NotificationQueue_MarkSent",
+            "CREATE OR ALTER PROCEDURE dbo.sp_NotificationQueue_RetryFailedDue");
+        var markFailed = SliceBetween(
+            sql,
+            "CREATE OR ALTER PROCEDURE dbo.sp_NotificationQueue_MarkFailed",
+            "CREATE OR ALTER PROCEDURE dbo.sp_NotificationQueue_Retry");
+        var markSkipped = SliceBetween(
+            sql,
+            "CREATE OR ALTER PROCEDURE dbo.sp_NotificationQueue_MarkSkipped",
+            "CREATE OR ALTER PROCEDURE dbo.sp_NotificationLogs_List");
+
+        Assert.Contains("@ExpectedAttemptCount INT = NULL", markSent, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("AND QueueStatus = 'Processing'", markSent, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("AttemptCount = @ExpectedAttemptCount", markSent, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("FROM @SentRows", markSent, StringComparison.OrdinalIgnoreCase);
+
+        Assert.Contains("@ExpectedAttemptCount INT = NULL", markFailed, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("AND QueueStatus = 'Processing'", markFailed, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("AttemptCount = @ExpectedAttemptCount", markFailed, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("SET QueueStatus = 'Failed'", markFailed, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("DATEADD(MINUTE, @RetryDelayMinutes, @FailedOnUtc)", markFailed, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("FROM @FailedRows", markFailed, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("WHERE AttemptCount >= MaxAttempts", markFailed, StringComparison.OrdinalIgnoreCase);
+
+        Assert.Contains("FROM @SkippedRows", markSkipped, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -137,6 +178,15 @@ public sealed class NotificationRepositoryStoredProcedureTests
         }
 
         return count;
+    }
+
+    private static string SliceBetween(string source, string startMarker, string endMarker)
+    {
+        var start = source.IndexOf(startMarker, StringComparison.Ordinal);
+        var end = source.IndexOf(endMarker, start + startMarker.Length, StringComparison.Ordinal);
+        Assert.True(start >= 0, $"Could not find {startMarker}.");
+        Assert.True(end > start, $"Could not find {endMarker}.");
+        return source[start..end];
     }
 
     private static string FindRepoRoot()

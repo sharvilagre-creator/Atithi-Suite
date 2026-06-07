@@ -33,6 +33,7 @@ public sealed class DatabaseCleanupCommand
     public int IdempotencyRetentionDays { get; set; } = 7;
     public int SupportOperationRetentionDays { get; set; } = 180;
     public int ReportExportRetentionDays { get; set; } = 30;
+    public int BatchSize { get; set; } = 1000;
 }
 
 public sealed class DatabaseCleanupResult

@@ -98,8 +98,10 @@ public sealed class CheckInRepository : ICheckInRepository
                 ISNULL(b.TotalRooms, 0) AS TotalRooms,
                 LTRIM(RTRIM(CONCAT(ISNULL(c.FirstName, ''), ' ', ISNULL(c.LastName, '')))) AS CustomerName,
                 COALESCE(c.MobileNumber, c.Phone) AS CustomerMobile,
+                c.Email AS CustomerEmail,
                 LTRIM(RTRIM(CONCAT(ISNULL(pg.FirstName, ''), ' ', ISNULL(pg.LastName, '')))) AS PrimaryGuestName,
                 COALESCE(pg.MobileNumber, pg.Phone) AS PrimaryGuestMobile,
+                pg.Email AS PrimaryGuestEmail,
                 ISNULL(roomTypes.RoomTypeNames, '') AS RoomTypeNames,
                 ISNULL(assigned.AssignedRoomNumbers, '') AS AssignedRoomNumbers,
                 ISNULL(roomTotals.RequiredRooms, b.TotalRooms) AS RequiredRooms,
@@ -118,6 +120,7 @@ public sealed class CheckInRepository : ICheckInRepository
                     ELSE 'NotAssigned'
                 END AS RoomAssignmentStatus,
                 CONVERT(varchar(5), b.ExpectedArrivalTime, 108) AS ExpectedArrivalTime,
+                CONVERT(varchar(5), ops.DefaultCheckInTime, 108) AS DefaultCheckInTimeLocal,
                 b.RowVersion,
                 b.ConfirmedOnUtc,
                 b.CheckedInOnUtc
@@ -126,13 +129,21 @@ public sealed class CheckInRepository : ICheckInRepository
             LEFT JOIN dbo.Customers c ON c.CustomerId = b.CustomerId
             OUTER APPLY
             (
-                SELECT TOP (1) g.FirstName, g.LastName, g.MobileNumber, g.Phone
+                SELECT TOP (1) g.FirstName, g.LastName, g.MobileNumber, g.Phone, g.Email
                 FROM dbo.BookingGuests bg
                 INNER JOIN dbo.Guests g ON g.GuestId = bg.GuestId
                 WHERE bg.BookingId = b.BookingId
                   AND (ISNULL(bg.IsPrimaryGuest, 0) = 1 OR ISNULL(bg.IsPrimary, 0) = 1)
                 ORDER BY ISNULL(bg.IsPrimaryGuest, bg.IsPrimary) DESC
             ) pg
+            OUTER APPLY
+            (
+                SELECT TOP (1) DefaultCheckInTime
+                FROM dbo.HotelOperationalSettings
+                WHERE HotelId = b.HotelId
+                  AND ISNULL(Status, 'Active') = 'Active'
+                ORDER BY CreatedOnUtc DESC
+            ) ops
             OUTER APPLY
             (
                 SELECT SUM(COALESCE(NULLIF(brl.NumberOfRooms, 0), NULLIF(brl.Rooms, 0), 1)) AS RequiredRooms
@@ -1288,8 +1299,10 @@ public sealed class CheckInRepository : ICheckInRepository
                 ISNULL(b.TotalRooms, 0) AS TotalRooms,
                 LTRIM(RTRIM(CONCAT(ISNULL(c.FirstName, ''), ' ', ISNULL(c.LastName, '')))) AS CustomerName,
                 COALESCE(c.MobileNumber, c.Phone) AS CustomerMobile,
+                c.Email AS CustomerEmail,
                 LTRIM(RTRIM(CONCAT(ISNULL(pg.FirstName, ''), ' ', ISNULL(pg.LastName, '')))) AS PrimaryGuestName,
                 COALESCE(pg.MobileNumber, pg.Phone) AS PrimaryGuestMobile,
+                pg.Email AS PrimaryGuestEmail,
                 ISNULL(roomTypes.RoomTypeNames, '') AS RoomTypeNames,
                 ISNULL(assigned.AssignedRoomNumbers, '') AS AssignedRoomNumbers,
                 ISNULL(roomTotals.RequiredRooms, b.TotalRooms) AS RequiredRooms,
@@ -1308,6 +1321,7 @@ public sealed class CheckInRepository : ICheckInRepository
                     ELSE 'NotAssigned'
                 END AS RoomAssignmentStatus,
                 CONVERT(varchar(5), b.ExpectedArrivalTime, 108) AS ExpectedArrivalTime,
+                CONVERT(varchar(5), ops.DefaultCheckInTime, 108) AS DefaultCheckInTimeLocal,
                 b.RowVersion,
                 b.ConfirmedOnUtc,
                 b.CheckedInOnUtc
@@ -1316,13 +1330,21 @@ public sealed class CheckInRepository : ICheckInRepository
             LEFT JOIN dbo.Customers c ON c.CustomerId = b.CustomerId
             OUTER APPLY
             (
-                SELECT TOP (1) g.FirstName, g.LastName, g.MobileNumber, g.Phone
+                SELECT TOP (1) g.FirstName, g.LastName, g.MobileNumber, g.Phone, g.Email
                 FROM dbo.BookingGuests bg
                 INNER JOIN dbo.Guests g ON g.GuestId = bg.GuestId
                 WHERE bg.BookingId = b.BookingId
                   AND (ISNULL(bg.IsPrimaryGuest, 0) = 1 OR ISNULL(bg.IsPrimary, 0) = 1)
                 ORDER BY ISNULL(bg.IsPrimaryGuest, bg.IsPrimary) DESC
             ) pg
+            OUTER APPLY
+            (
+                SELECT TOP (1) DefaultCheckInTime
+                FROM dbo.HotelOperationalSettings
+                WHERE HotelId = b.HotelId
+                  AND ISNULL(Status, 'Active') = 'Active'
+                ORDER BY CreatedOnUtc DESC
+            ) ops
             OUTER APPLY
             (
                 SELECT SUM(COALESCE(NULLIF(brl.NumberOfRooms, 0), NULLIF(brl.Rooms, 0), 1)) AS RequiredRooms
@@ -1783,8 +1805,10 @@ public sealed class CheckInRepository : ICheckInRepository
         TotalRooms = row.TotalRooms,
         CustomerName = row.CustomerName,
         CustomerMobile = row.CustomerMobile,
+        CustomerEmail = row.CustomerEmail,
         PrimaryGuestName = row.PrimaryGuestName,
         PrimaryGuestMobile = row.PrimaryGuestMobile,
+        PrimaryGuestEmail = row.PrimaryGuestEmail,
         RoomTypeNames = row.RoomTypeNames,
         AssignedRoomNumbers = row.AssignedRoomNumbers,
         RequiredRooms = row.RequiredRooms,
@@ -1795,6 +1819,7 @@ public sealed class CheckInRepository : ICheckInRepository
         IdProofStatus = row.IdProofStatus,
         RoomAssignmentStatus = row.RoomAssignmentStatus,
         ExpectedArrivalTime = row.ExpectedArrivalTime,
+        DefaultCheckInTimeLocal = row.DefaultCheckInTimeLocal,
         CanAssignRoom = row.BookingStatus.Equals("Confirmed", StringComparison.OrdinalIgnoreCase),
         CanCheckIn = row.BookingStatus.Equals("Confirmed", StringComparison.OrdinalIgnoreCase) && row.AssignedRooms >= row.RequiredRooms && row.RequiredRooms > 0,
         CanCollectPayment = row.BalanceAmount > 0,
@@ -1872,8 +1897,10 @@ public sealed class CheckInRepository : ICheckInRepository
         public int TotalRooms { get; set; }
         public string CustomerName { get; set; } = string.Empty;
         public string? CustomerMobile { get; set; }
+        public string? CustomerEmail { get; set; }
         public string PrimaryGuestName { get; set; } = string.Empty;
         public string? PrimaryGuestMobile { get; set; }
+        public string? PrimaryGuestEmail { get; set; }
         public string RoomTypeNames { get; set; } = string.Empty;
         public string AssignedRoomNumbers { get; set; } = string.Empty;
         public int RequiredRooms { get; set; }
@@ -1884,6 +1911,7 @@ public sealed class CheckInRepository : ICheckInRepository
         public string IdProofStatus { get; set; } = "Missing";
         public string RoomAssignmentStatus { get; set; } = "NotAssigned";
         public string? ExpectedArrivalTime { get; set; }
+        public string? DefaultCheckInTimeLocal { get; set; }
         public byte[]? RowVersion { get; set; }
         public DateTime? ConfirmedOnUtc { get; set; }
         public DateTime? CheckedInOnUtc { get; set; }

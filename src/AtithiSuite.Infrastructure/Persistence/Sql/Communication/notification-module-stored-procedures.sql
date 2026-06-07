@@ -800,6 +800,9 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_NotificationQueue_Status_Scheduled' AND object_id = OBJECT_ID(N'dbo.NotificationQueue'))
     CREATE INDEX IX_NotificationQueue_Status_Scheduled ON dbo.NotificationQueue (QueueStatus, ScheduledOnUtc, Priority);
 GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_NotificationQueue_Cleanup' AND object_id = OBJECT_ID(N'dbo.NotificationQueue'))
+    CREATE INDEX IX_NotificationQueue_Cleanup ON dbo.NotificationQueue (QueueStatus, CreatedOnUtc) INCLUDE (Id);
+GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_NotificationTemplates_Global_Code_Channel_Language' AND object_id = OBJECT_ID(N'dbo.NotificationTemplates'))
     CREATE UNIQUE INDEX UX_NotificationTemplates_Global_Code_Channel_Language
     ON dbo.NotificationTemplates (TemplateCode, Channel, LanguageCode)
@@ -829,6 +832,9 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_NotificationQueue_Ide
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_NotificationLogs_Hotel_Date' AND object_id = OBJECT_ID(N'dbo.NotificationLogs'))
     CREATE INDEX IX_NotificationLogs_Hotel_Date ON dbo.NotificationLogs (HotelId, CreatedOnUtc, DeliveryStatus);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_NotificationLogs_Cleanup' AND object_id = OBJECT_ID(N'dbo.NotificationLogs'))
+    CREATE INDEX IX_NotificationLogs_Cleanup ON dbo.NotificationLogs (CreatedOnUtc);
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_NotificationLogs_RelatedEntity' AND object_id = OBJECT_ID(N'dbo.NotificationLogs'))
     CREATE INDEX IX_NotificationLogs_RelatedEntity ON dbo.NotificationLogs (RelatedEntityType, RelatedEntityId);
@@ -1216,18 +1222,43 @@ CREATE OR ALTER PROCEDURE dbo.sp_NotificationQueue_MarkSent
     @QueueId UNIQUEIDENTIFIER,
     @ProviderName NVARCHAR(100),
     @ProviderMessageId NVARCHAR(200) = NULL,
-    @SentOnUtc DATETIME2(7)
+    @SentOnUtc DATETIME2(7),
+    @ExpectedAttemptCount INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
+
+    DECLARE @SentRows TABLE
+    (
+        Id UNIQUEIDENTIFIER NOT NULL,
+        HotelId UNIQUEIDENTIFIER NULL,
+        EventCode NVARCHAR(50) NOT NULL,
+        Channel NVARCHAR(20) NOT NULL,
+        RecipientType NVARCHAR(30) NOT NULL,
+        RecipientName NVARCHAR(150) NULL,
+        RecipientAddress NVARCHAR(300) NOT NULL,
+        Subject NVARCHAR(300) NULL,
+        Body NVARCHAR(MAX) NOT NULL,
+        TemplateId UNIQUEIDENTIFIER NULL,
+        LanguageCode NVARCHAR(10) NOT NULL,
+        RelatedEntityType NVARCHAR(50) NULL,
+        RelatedEntityId UNIQUEIDENTIFIER NULL
+    );
+
     UPDATE dbo.NotificationQueue
     SET QueueStatus = 'Sent', SentOnUtc = @SentOnUtc, ProviderName = @ProviderName, ProviderMessageId = @ProviderMessageId, LastError = NULL
-    WHERE Id = @QueueId;
+    OUTPUT inserted.Id, inserted.HotelId, inserted.EventCode, inserted.Channel, inserted.RecipientType, inserted.RecipientName,
+           inserted.RecipientAddress, inserted.Subject, inserted.Body, inserted.TemplateId, inserted.LanguageCode,
+           inserted.RelatedEntityType, inserted.RelatedEntityId
+    INTO @SentRows
+    WHERE Id = @QueueId
+      AND QueueStatus = 'Processing'
+      AND (@ExpectedAttemptCount IS NULL OR AttemptCount = @ExpectedAttemptCount);
 
     INSERT INTO dbo.NotificationLogs
         (QueueId, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, TemplateId, LanguageCode, RelatedEntityType, RelatedEntityId, DeliveryStatus, ProviderName, ProviderMessageId, SentOnUtc)
     SELECT Id, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, TemplateId, LanguageCode, RelatedEntityType, RelatedEntityId, 'Sent', @ProviderName, @ProviderMessageId, @SentOnUtc
-    FROM dbo.NotificationQueue WHERE Id = @QueueId;
+    FROM @SentRows;
 END
 GO
 
@@ -1261,28 +1292,50 @@ CREATE OR ALTER PROCEDURE dbo.sp_NotificationQueue_MarkFailed
     @ProviderName NVARCHAR(100),
     @ErrorMessage NVARCHAR(2000),
     @FailedOnUtc DATETIME2(7),
-    @RetryDelayMinutes INT = 5
+    @RetryDelayMinutes INT = 5,
+    @ExpectedAttemptCount INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
-    DECLARE @FinalStatus NVARCHAR(30);
-    SELECT @FinalStatus = CASE WHEN AttemptCount >= MaxAttempts THEN 'Failed' ELSE 'Pending' END
-    FROM dbo.NotificationQueue WHERE Id = @QueueId;
+
+    DECLARE @FailedRows TABLE
+    (
+        Id UNIQUEIDENTIFIER NOT NULL,
+        HotelId UNIQUEIDENTIFIER NULL,
+        EventCode NVARCHAR(50) NOT NULL,
+        Channel NVARCHAR(20) NOT NULL,
+        RecipientType NVARCHAR(30) NOT NULL,
+        RecipientName NVARCHAR(150) NULL,
+        RecipientAddress NVARCHAR(300) NOT NULL,
+        Subject NVARCHAR(300) NULL,
+        Body NVARCHAR(MAX) NOT NULL,
+        TemplateId UNIQUEIDENTIFIER NULL,
+        LanguageCode NVARCHAR(10) NOT NULL,
+        RelatedEntityType NVARCHAR(50) NULL,
+        RelatedEntityId UNIQUEIDENTIFIER NULL,
+        QueueStatus NVARCHAR(30) NOT NULL,
+        AttemptCount INT NOT NULL,
+        MaxAttempts INT NOT NULL
+    );
 
     UPDATE dbo.NotificationQueue
-    SET QueueStatus = @FinalStatus,
-        ScheduledOnUtc = CASE WHEN @FinalStatus = 'Pending' THEN DATEADD(MINUTE, @RetryDelayMinutes, @FailedOnUtc) ELSE ScheduledOnUtc END,
+    SET QueueStatus = 'Failed',
+        ScheduledOnUtc = CASE WHEN AttemptCount >= MaxAttempts THEN ScheduledOnUtc ELSE DATEADD(MINUTE, @RetryDelayMinutes, @FailedOnUtc) END,
         ProviderName = @ProviderName,
         LastError = @ErrorMessage
-    WHERE Id = @QueueId;
+    OUTPUT inserted.Id, inserted.HotelId, inserted.EventCode, inserted.Channel, inserted.RecipientType, inserted.RecipientName,
+           inserted.RecipientAddress, inserted.Subject, inserted.Body, inserted.TemplateId, inserted.LanguageCode,
+           inserted.RelatedEntityType, inserted.RelatedEntityId, inserted.QueueStatus, inserted.AttemptCount, inserted.MaxAttempts
+    INTO @FailedRows
+    WHERE Id = @QueueId
+      AND QueueStatus = 'Processing'
+      AND (@ExpectedAttemptCount IS NULL OR AttemptCount = @ExpectedAttemptCount);
 
-    IF @FinalStatus = 'Failed'
-    BEGIN
-        INSERT INTO dbo.NotificationLogs
-            (QueueId, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, TemplateId, LanguageCode, RelatedEntityType, RelatedEntityId, DeliveryStatus, ProviderName, ErrorMessage, FailedOnUtc)
-        SELECT Id, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, TemplateId, LanguageCode, RelatedEntityType, RelatedEntityId, 'Failed', @ProviderName, @ErrorMessage, @FailedOnUtc
-        FROM dbo.NotificationQueue WHERE Id = @QueueId;
-    END
+    INSERT INTO dbo.NotificationLogs
+        (QueueId, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, TemplateId, LanguageCode, RelatedEntityType, RelatedEntityId, DeliveryStatus, ProviderName, ErrorMessage, FailedOnUtc)
+    SELECT Id, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, TemplateId, LanguageCode, RelatedEntityType, RelatedEntityId, 'Failed', @ProviderName, @ErrorMessage, @FailedOnUtc
+    FROM @FailedRows
+    WHERE AttemptCount >= MaxAttempts;
 END
 GO
 
@@ -1323,11 +1376,36 @@ CREATE OR ALTER PROCEDURE dbo.sp_NotificationQueue_MarkSkipped
 AS
 BEGIN
     SET NOCOUNT ON;
-    UPDATE dbo.NotificationQueue SET QueueStatus = 'Skipped', LastError = @Reason WHERE Id = @Id AND QueueStatus IN ('Pending','Processing','Failed');
+
+    DECLARE @SkippedRows TABLE
+    (
+        Id UNIQUEIDENTIFIER NOT NULL,
+        HotelId UNIQUEIDENTIFIER NULL,
+        EventCode NVARCHAR(50) NOT NULL,
+        Channel NVARCHAR(20) NOT NULL,
+        RecipientType NVARCHAR(30) NOT NULL,
+        RecipientName NVARCHAR(150) NULL,
+        RecipientAddress NVARCHAR(300) NOT NULL,
+        Subject NVARCHAR(300) NULL,
+        Body NVARCHAR(MAX) NOT NULL,
+        TemplateId UNIQUEIDENTIFIER NULL,
+        LanguageCode NVARCHAR(10) NOT NULL,
+        RelatedEntityType NVARCHAR(50) NULL,
+        RelatedEntityId UNIQUEIDENTIFIER NULL
+    );
+
+    UPDATE dbo.NotificationQueue
+    SET QueueStatus = 'Skipped', LastError = @Reason
+    OUTPUT inserted.Id, inserted.HotelId, inserted.EventCode, inserted.Channel, inserted.RecipientType, inserted.RecipientName,
+           inserted.RecipientAddress, inserted.Subject, inserted.Body, inserted.TemplateId, inserted.LanguageCode,
+           inserted.RelatedEntityType, inserted.RelatedEntityId
+    INTO @SkippedRows
+    WHERE Id = @Id AND QueueStatus IN ('Pending','Processing','Failed');
+
     INSERT INTO dbo.NotificationLogs
         (QueueId, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, TemplateId, LanguageCode, RelatedEntityType, RelatedEntityId, DeliveryStatus, ErrorMessage)
     SELECT Id, HotelId, EventCode, Channel, RecipientType, RecipientName, RecipientAddress, Subject, Body, TemplateId, LanguageCode, RelatedEntityType, RelatedEntityId, 'Skipped', @Reason
-    FROM dbo.NotificationQueue WHERE Id = @Id;
+    FROM @SkippedRows;
     EXEC dbo.sp_NotificationQueue_Get @Id = @Id;
 END
 GO

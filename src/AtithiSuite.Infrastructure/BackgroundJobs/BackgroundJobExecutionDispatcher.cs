@@ -42,7 +42,15 @@ public sealed class BackgroundJobExecutionDispatcher : IBackgroundJobExecutionDi
         {
             heartbeatCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             heartbeatTask = HeartbeatUntilCancelledAsync(repository, run, heartbeatCts.Token);
-            await job.ExecuteAsync(cancellationToken);
+            if (job is IProductionReadinessBackgroundJobWithRunContext contextualJob)
+            {
+                await contextualJob.ExecuteAsync(run, cancellationToken);
+            }
+            else
+            {
+                await job.ExecuteAsync(cancellationToken);
+            }
+
             return await CompleteAsync(repository, run, "Succeeded", null, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

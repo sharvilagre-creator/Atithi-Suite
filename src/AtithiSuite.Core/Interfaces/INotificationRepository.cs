@@ -244,6 +244,7 @@ public sealed class NotificationMarkSentCommand
     public string ProviderName { get; set; } = string.Empty;
     public string? ProviderMessageId { get; set; }
     public DateTime SentOnUtc { get; set; } = DateTime.UtcNow;
+    public int? ExpectedAttemptCount { get; set; }
 }
 
 public sealed class NotificationMarkFailedCommand
@@ -253,6 +254,7 @@ public sealed class NotificationMarkFailedCommand
     public string ErrorMessage { get; set; } = string.Empty;
     public DateTime FailedOnUtc { get; set; } = DateTime.UtcNow;
     public int RetryDelayMinutes { get; set; } = 5;
+    public int? ExpectedAttemptCount { get; set; }
 }
 
 public sealed class NotificationLogListCommand

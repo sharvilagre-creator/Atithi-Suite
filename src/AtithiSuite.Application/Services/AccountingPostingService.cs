@@ -25,15 +25,18 @@ public sealed class AccountingPostingService : IAccountingPostingService
     private readonly IAccountingPostingRepository _repository;
     private readonly IFinanceRepository _financeRepository;
     private readonly IAuditLogService? _audit;
+    private readonly TimeProvider _timeProvider;
 
     public AccountingPostingService(
         IAccountingPostingRepository repository,
         IFinanceRepository financeRepository,
-        IAuditLogService? audit = null)
+        IAuditLogService? audit = null,
+        TimeProvider? timeProvider = null)
     {
         _repository = repository;
         _financeRepository = financeRepository;
         _audit = audit;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public async Task<FinancePagedResult<PostingQueueItemDto>> ListQueueAsync(AccountingPostingQueueQuery query, CancellationToken cancellationToken = default)
@@ -192,7 +195,7 @@ public sealed class AccountingPostingService : IAccountingPostingService
 
     public async Task<int> ProcessPendingAsync(int batchSize, string workerId, CancellationToken cancellationToken = default)
     {
-        var claimed = await _repository.ClaimPendingQueueAsync(batchSize, workerId, DateTime.UtcNow, cancellationToken);
+        var claimed = await _repository.ClaimPendingQueueAsync(batchSize, workerId, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
         foreach (var row in claimed)
         {
             await ProcessQueueItemAsync(row.AccountingPostingQueueId, Guid.Empty, workerId, cancellationToken);
@@ -202,6 +205,7 @@ public sealed class AccountingPostingService : IAccountingPostingService
 
     private async Task AddLogAsync(AccountingPostingQueueRecord row, string status, string message, Guid actorId, string? workerId, CancellationToken cancellationToken, Guid? journalEntryId = null)
     {
+        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
         await _repository.AddPostingLogAsync(new AccountingPostingLogRecord
         {
             AccountingPostingQueueId = row.AccountingPostingQueueId,
@@ -210,8 +214,8 @@ public sealed class AccountingPostingService : IAccountingPostingService
             LogStatus = status,
             Message = message,
             ErrorCode = status.Equals("Failed", StringComparison.OrdinalIgnoreCase) ? "FINANCE_POSTING_FAILED" : null,
-            StartedOnUtc = DateTime.UtcNow,
-            FinishedOnUtc = DateTime.UtcNow,
+            StartedOnUtc = nowUtc,
+            FinishedOnUtc = nowUtc,
             WorkerId = workerId,
             JournalEntryId = journalEntryId
         }, cancellationToken);

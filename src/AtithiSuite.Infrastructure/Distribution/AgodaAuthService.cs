@@ -14,21 +14,24 @@ public sealed class AgodaAuthService : IAgodaAuthService
 {
     private readonly IAgodaTokenCacheService _tokenCache;
     private readonly AgodaOptions _options;
+    private readonly TimeProvider _timeProvider;
 
-    public AgodaAuthService(IAgodaTokenCacheService tokenCache, IOptions<AgodaOptions> options)
+    public AgodaAuthService(IAgodaTokenCacheService tokenCache, IOptions<AgodaOptions> options, TimeProvider? timeProvider = null)
     {
         _tokenCache = tokenCache;
         _options = options.Value;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public async Task<AgodaTokenStatusResponse> GetStatusAsync(Guid connectionId, CancellationToken cancellationToken = default)
     {
         var token = await _tokenCache.GetAsync(connectionId, cancellationToken);
-        return ToStatus(token, reused: true);
+        return ToStatus(token, reused: true, UtcNow());
     }
 
     public async Task<AgodaTokenStatusResponse> RefreshAsync(AgodaConnectionSettingsRecord settings, bool forceRefresh, CancellationToken cancellationToken = default)
     {
+        var nowUtc = UtcNow();
         if (settings.ChannelCode.Length > 0 && !settings.ChannelCode.Equals("AGODA", StringComparison.OrdinalIgnoreCase))
         {
             return new AgodaTokenStatusResponse
@@ -66,14 +69,14 @@ public sealed class AgodaAuthService : IAgodaAuthService
         }
 
         var existing = await _tokenCache.GetAsync(settings.OtaConnectionId, cancellationToken);
-        var refreshBeforeUtc = DateTime.UtcNow.AddMinutes(Math.Max(1, _options.TokenRefreshSkewMinutes));
+        var refreshBeforeUtc = nowUtc.AddMinutes(Math.Max(1, _options.TokenRefreshSkewMinutes));
         if (!forceRefresh && existing is not null && existing.RefreshStatus.Equals("Active", StringComparison.OrdinalIgnoreCase) && existing.ExpiresOnUtc > refreshBeforeUtc)
         {
-            return ToStatus(existing, reused: true);
+            return ToStatus(existing, reused: true, nowUtc);
         }
 
         var token = $"agoda_{settings.ProviderMode.ToLowerInvariant()}_{settings.OtaConnectionId:N}_{Guid.NewGuid():N}";
-        var expires = DateTime.UtcNow.AddMinutes(Math.Clamp(_options.TokenLifetimeMinutes, 10, 240));
+        var expires = nowUtc.AddMinutes(Math.Clamp(_options.TokenLifetimeMinutes, 10, 240));
         var saved = await _tokenCache.SaveAsync(
             settings.OtaConnectionId,
             settings.OtaChannelId,
@@ -82,10 +85,12 @@ public sealed class AgodaAuthService : IAgodaAuthService
             expires,
             cancellationToken: cancellationToken);
 
-        return ToStatus(saved, reused: false);
+        return ToStatus(saved, reused: false, nowUtc);
     }
 
-    private static AgodaTokenStatusResponse ToStatus(OtaProviderTokenCacheRecord? token, bool reused)
+    private DateTime UtcNow() => _timeProvider.GetUtcNow().UtcDateTime;
+
+    private static AgodaTokenStatusResponse ToStatus(OtaProviderTokenCacheRecord? token, bool reused, DateTime nowUtc)
     {
         if (token is null)
         {
@@ -93,11 +98,11 @@ public sealed class AgodaAuthService : IAgodaAuthService
         }
 
         var status = token.RefreshStatus;
-        if (status.Equals("Active", StringComparison.OrdinalIgnoreCase) && token.ExpiresOnUtc <= DateTime.UtcNow)
+        if (status.Equals("Active", StringComparison.OrdinalIgnoreCase) && token.ExpiresOnUtc <= nowUtc)
         {
             status = "Expired";
         }
-        else if (status.Equals("Active", StringComparison.OrdinalIgnoreCase) && token.ExpiresOnUtc <= DateTime.UtcNow.AddMinutes(15))
+        else if (status.Equals("Active", StringComparison.OrdinalIgnoreCase) && token.ExpiresOnUtc <= nowUtc.AddMinutes(15))
         {
             status = "ExpiringSoon";
         }

@@ -6,7 +6,7 @@ using Dapper;
 
 namespace AtithiSuite.Infrastructure.Repositories;
 
-public sealed class CustomerBookingRepository : ICustomerBookingRepository
+public sealed class CustomerBookingRepository : ICustomerBookingRepository, ICustomerPaymentHoldExpiryRepository
 {
     private readonly IDbConnectionFactory _db;
 

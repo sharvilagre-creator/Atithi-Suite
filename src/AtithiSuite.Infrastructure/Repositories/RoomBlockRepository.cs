@@ -99,6 +99,26 @@ public sealed class RoomBlockRepository : IRoomBlockRepository
             cancellationToken: cancellationToken));
     }
 
+    public async Task<IReadOnlyList<RoomBlockExpiryHotelContext>> ListActiveBlockExpiryHotelsAsync(string defaultTimeZoneId, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        var rows = await connection.QueryAsync<RoomBlockExpiryHotelContext>(new CommandDefinition(
+            """
+            SELECT DISTINCT
+                b.HotelId,
+                COALESCE(NULLIF(tz.TimeZoneCode, N''), @DefaultTimeZoneId) AS TimeZoneId
+            FROM dbo.RoomMaintenanceBlocks b
+            LEFT JOIN dbo.Hotels h ON h.HotelId = b.HotelId
+            LEFT JOIN dbo.TimeZones tz ON tz.Id = h.TimeZoneId
+            WHERE b.BlockStatus = 'Active'
+            ORDER BY b.HotelId;
+            """,
+            new { DefaultTimeZoneId = defaultTimeZoneId },
+            cancellationToken: cancellationToken));
+
+        return rows.ToList();
+    }
+
     public async Task<RoomMaintenanceBlockResult?> CreateBlockAsync(CreateRoomBlockCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
@@ -280,7 +300,13 @@ public sealed class RoomBlockRepository : IRoomBlockRepository
         }
     }
 
-    public async Task<int> ExpireDueBlocksAsync(DateOnly businessDate, Guid actorUserId, CancellationToken cancellationToken = default)
+    public Task<int> ExpireDueBlocksAsync(DateOnly businessDate, Guid actorUserId, CancellationToken cancellationToken = default) =>
+        ExpireDueBlocksForScopeAsync(null, businessDate, actorUserId, cancellationToken);
+
+    public Task<int> ExpireDueBlocksAsync(Guid hotelId, DateOnly businessDate, Guid actorUserId, CancellationToken cancellationToken = default) =>
+        ExpireDueBlocksForScopeAsync(hotelId, businessDate, actorUserId, cancellationToken);
+
+    private async Task<int> ExpireDueBlocksForScopeAsync(Guid? hotelId, DateOnly businessDate, Guid actorUserId, CancellationToken cancellationToken)
     {
         using var connection = _db.CreateConnection();
         var blockIds = (await connection.QueryAsync<Guid>(new CommandDefinition(
@@ -288,10 +314,11 @@ public sealed class RoomBlockRepository : IRoomBlockRepository
             SELECT Id
             FROM dbo.RoomMaintenanceBlocks
             WHERE BlockStatus = 'Active'
+              AND (@HotelId IS NULL OR HotelId = @HotelId)
               AND ToDate <= @BusinessDate
             ORDER BY ToDate, FromDate;
             """,
-            new { businessDate },
+            new { HotelId = hotelId, BusinessDate = businessDate },
             cancellationToken: cancellationToken))).ToList();
 
         var expiredCount = 0;
@@ -302,6 +329,7 @@ public sealed class RoomBlockRepository : IRoomBlockRepository
             {
                 var block = await LoadBlockForUpdateAsync(connection, transaction, blockId, cancellationToken);
                 if (block is null ||
+                    (hotelId.HasValue && block.HotelId != hotelId.Value) ||
                     !block.BlockStatus.Equals("Active", StringComparison.OrdinalIgnoreCase) ||
                     block.ToDate > businessDate)
                 {
@@ -333,7 +361,7 @@ public sealed class RoomBlockRepository : IRoomBlockRepository
                     transaction,
                     cancellationToken: cancellationToken));
 
-                if (!await HasAnyOtherActiveBlockAsync(connection, transaction, block.RoomId, block.Id, cancellationToken))
+                if (!await HasAnyOtherActiveBlockAsync(connection, transaction, block.RoomId, block.Id, businessDate, cancellationToken))
                 {
                     await UpdateRoomStatusesAsync(
                         connection,
@@ -511,16 +539,18 @@ public sealed class RoomBlockRepository : IRoomBlockRepository
             transaction,
             cancellationToken: cancellationToken)) > 0;
 
-    private static async Task<bool> HasAnyOtherActiveBlockAsync(IDbConnection connection, IDbTransaction transaction, Guid roomId, Guid excludedBlockId, CancellationToken cancellationToken) =>
+    private static async Task<bool> HasAnyOtherActiveBlockAsync(IDbConnection connection, IDbTransaction transaction, Guid roomId, Guid excludedBlockId, DateOnly businessDate, CancellationToken cancellationToken) =>
         await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             """
             SELECT COUNT(1)
             FROM dbo.RoomMaintenanceBlocks WITH (UPDLOCK, HOLDLOCK)
             WHERE RoomId = @RoomId
               AND Id <> @ExcludedBlockId
-              AND BlockStatus = 'Active';
+              AND BlockStatus = 'Active'
+              AND FromDate <= @BusinessDate
+              AND ToDate > @BusinessDate;
             """,
-            new { roomId, excludedBlockId },
+            new { roomId, excludedBlockId, BusinessDate = businessDate },
             transaction,
             cancellationToken: cancellationToken)) > 0;
 

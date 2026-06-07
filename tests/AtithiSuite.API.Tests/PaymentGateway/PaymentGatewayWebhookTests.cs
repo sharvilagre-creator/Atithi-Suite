@@ -48,6 +48,25 @@ public sealed class PaymentGatewayWebhookTests
     }
 
     [Fact]
+    public async Task ProcessWebhookAsync_CapturedPaymentAfterHoldExpired_IsStoredAsFailedWithoutConfirmingBooking()
+    {
+        var repo = new RecordingPaymentGatewayRepository();
+        repo.Session!.PaymentSessionStatus = "Expired";
+        var notifications = new RecordingNotifications();
+        var service = CreateService(repo, new RecordingPaymentGatewayService(), notifications);
+
+        var result = await service.ProcessWebhookAsync("RAZORPAY", CapturedPayload("evt_late_paid_1"), Headers());
+
+        Assert.True(result.Accepted);
+        Assert.Equal("Webhook stored as failed because payment arrived after the booking hold expired.", result.Message);
+        Assert.Empty(repo.SuccessCommands);
+        Assert.Equal("Failed", repo.GatewayEvent?.ProcessingStatus);
+        Assert.Equal("Payment arrived after the booking hold expired.", repo.GatewayEvent?.ErrorMessage);
+        Assert.DoesNotContain(notifications.Published, item => item.EventCode == "BOOKING_CONFIRMED");
+        Assert.DoesNotContain(notifications.Published, item => item.EventCode == "PAYMENT_RECEIVED");
+    }
+
+    [Fact]
     public async Task ProcessWebhookAsync_RefundProcessed_CompletesRefundAndQueuesNotification()
     {
         var repo = new RecordingPaymentGatewayRepository

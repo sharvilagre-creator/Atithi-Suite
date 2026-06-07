@@ -34,12 +34,18 @@ public sealed class FrontDeskDashboardCommand
 public sealed class ReportAggregationCommand
 {
     public DateOnly BusinessDate { get; set; }
+    public DateTime BusinessStartUtc { get; set; }
+    public DateTime BusinessEndUtc { get; set; }
 }
 
 public sealed class ReportAggregationRunResult
 {
     public DateOnly BusinessDate { get; set; }
     public int AggregatedCount { get; set; }
+    public int ProcessedCount { get; set; }
+    public int ChangedCount { get; set; }
+    public int InsertedCount { get; set; }
+    public int UpdatedCount { get; set; }
 }
 
 public sealed class ManagementDashboardResult

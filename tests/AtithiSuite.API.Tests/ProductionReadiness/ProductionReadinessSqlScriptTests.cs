@@ -165,10 +165,13 @@ public sealed class ProductionReadinessSqlScriptTests
             "IX_AuditLogs_Hotel_Date",
             "IX_AuditLogs_Entity",
             "IX_ApiErrorLogs_Status_Date",
+            "IX_ApiErrorLogs_Cleanup",
             "IX_ApiErrorLogs_TraceId",
             "IX_BackgroundJobRuns_Job_Date",
             "IX_HealthCheckSnapshots_Component_Date",
             "IX_FileAssets_RelatedEntity",
+            "IX_IdempotencyRecords_Cleanup",
+            "IX_SupportOperationLogs_Cleanup",
             "UQ_IdempotencyRecords_Scope_Key",
             "UQ_Bookings_Hotel_BookingNumber",
             "UQ_Invoices_Hotel_InvoiceNumber",
@@ -185,12 +188,37 @@ public sealed class ProductionReadinessSqlScriptTests
             "IX_BookingPayments_Hotel_PaidOnUtc",
             "IX_Invoices_Hotel_InvoiceDateUtc",
             "IX_FolioCharges_Hotel_ChargeDateUtc",
-            "IX_NotificationQueue_Status_ScheduledOnUtc"
+            "IX_NotificationQueue_Status_ScheduledOnUtc",
+            "IX_NotificationQueue_Cleanup",
+            "IX_NotificationLogs_Cleanup",
+            "IX_ReportExportHistories_Cleanup"
         ];
 
         foreach (var index in requiredIndexes)
         {
             Assert.Contains(index, sql, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public void Database_cleanup_batches_deletes_and_caps_batch_size()
+    {
+        var sql = ReadSql();
+
+        string[] requiredCleanupGuards =
+        [
+            "@BatchSize INT = 1000",
+            "WHEN @BatchSize > 10000 THEN 10000",
+            "DECLARE @RowsDeleted INT = 1",
+            "WHILE @RowsDeleted > 0",
+            "DELETE TOP (@BatchSize)",
+            "SET @ApiErrorLogsDeleted = @ApiErrorLogsDeleted + @RowsDeleted",
+            "SET @ReportExportHistoriesDeleted = @ReportExportHistoriesDeleted + @RowsDeleted"
+        ];
+
+        foreach (var guard in requiredCleanupGuards)
+        {
+            Assert.Contains(guard, sql, StringComparison.OrdinalIgnoreCase);
         }
     }
 

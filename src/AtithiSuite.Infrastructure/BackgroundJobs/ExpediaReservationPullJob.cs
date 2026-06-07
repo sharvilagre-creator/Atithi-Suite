@@ -15,17 +15,20 @@ public sealed class ExpediaReservationPullJob : IProductionReadinessBackgroundJo
     private readonly IBackgroundJobRepository _backgroundJobs;
     private readonly IOtaRepository _otaRepository;
     private readonly IExpediaIntegrationService _expediaIntegration;
+    private readonly TimeProvider _timeProvider;
     private readonly ILogger<ExpediaReservationPullJob> _logger;
 
     public ExpediaReservationPullJob(
         IBackgroundJobRepository backgroundJobs,
         IOtaRepository otaRepository,
         IExpediaIntegrationService expediaIntegration,
-        ILogger<ExpediaReservationPullJob> logger)
+        ILogger<ExpediaReservationPullJob> logger,
+        TimeProvider? timeProvider = null)
     {
         _backgroundJobs = backgroundJobs;
         _otaRepository = otaRepository;
         _expediaIntegration = expediaIntegration;
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _logger = logger;
     }
 
@@ -33,8 +36,28 @@ public sealed class ExpediaReservationPullJob : IProductionReadinessBackgroundJo
 
     public async Task ExecuteAsync(CancellationToken cancellationToken = default)
     {
+        try
+        {
+            await ExecuteCoreAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            await _backgroundJobs.UpdateHeartbeatAsync(JobName, "Unhealthy", ex.Message, cancellationToken);
+            _logger.LogError(ex, "Expedia reservation pull job failed");
+            throw;
+        }
+    }
+
+    private async Task ExecuteCoreAsync(CancellationToken cancellationToken)
+    {
         var stopwatch = Stopwatch.StartNew();
+        var toUtc = _timeProvider.GetUtcNow().UtcDateTime;
         var connections = await LoadExpediaConnectionsAsync(cancellationToken);
+        var eligibleConnections = connections.Where(item => item.IsReservationImportEnabled).ToList();
         var polled = 0;
         var fetched = 0;
         var duplicates = 0;
@@ -43,13 +66,13 @@ public sealed class ExpediaReservationPullJob : IProductionReadinessBackgroundJo
         var errors = 0;
         var failedConnections = 0;
 
-        foreach (var connection in connections.Where(item => item.IsReservationImportEnabled))
+        foreach (var connection in eligibleConnections)
         {
-            var toUtc = DateTime.UtcNow;
             var fromUtc = PollWindowStart(connection, toUtc);
 
             try
             {
+                polled++;
                 var response = await _expediaIntegration.PullReservationsAsync(
                     connection.OtaConnectionId,
                     new ExpediaReservationPullRequest
@@ -62,13 +85,12 @@ public sealed class ExpediaReservationPullJob : IProductionReadinessBackgroundJo
                     Guid.Empty,
                     cancellationToken);
 
-                polled++;
                 var data = response.Data;
                 if (!response.Success || data is null)
                 {
                     failedConnections++;
                     errors++;
-                    await RecordPollErrorAsync(connection, response.Message, cancellationToken);
+                    await TryRecordPollErrorAsync(connection, response.Message, cancellationToken);
                     continue;
                 }
 
@@ -86,14 +108,15 @@ public sealed class ExpediaReservationPullJob : IProductionReadinessBackgroundJo
             {
                 failedConnections++;
                 errors++;
-                await RecordPollErrorAsync(connection, ex.Message, cancellationToken);
+                await TryRecordPollErrorAsync(connection, ex.Message, cancellationToken);
                 _logger.LogError(ex, "Expedia reservation pull failed for connection {ConnectionId}", connection.OtaConnectionId);
             }
         }
 
         stopwatch.Stop();
         var status = failedConnections == 0 && errors == 0 ? "Healthy" : "Degraded";
-        var message = $"Polled {polled}/{connections.Count} Expedia connection(s) in {stopwatch.ElapsedMilliseconds} ms; fetched {fetched}, duplicates {duplicates}, NeedsReview {needsReview}, confirmations {confirmations}, errors {errors}.";
+        var skippedDisabled = connections.Count - eligibleConnections.Count;
+        var message = $"Polled {polled}/{eligibleConnections.Count} eligible Expedia connection(s) in {stopwatch.ElapsedMilliseconds} ms; skipped {skippedDisabled} disabled, fetched {fetched}, duplicates {duplicates}, NeedsReview {needsReview}, confirmations {confirmations}, errors {errors}.";
         await _backgroundJobs.UpdateHeartbeatAsync(JobName, status, message, cancellationToken);
         _logger.LogInformation("{JobName}: {Message}", JobName, message);
     }
@@ -107,15 +130,29 @@ public sealed class ExpediaReservationPullJob : IProductionReadinessBackgroundJo
             return Array.Empty<OtaHotelConnectionRecord>();
         }
 
-        var result = await _otaRepository.ListConnectionsAsync(new OtaConnectionQuery
-        {
-            OtaChannelId = expedia.OtaChannelId,
-            Status = "Active",
-            PageNumber = 1,
-            PageSize = PageSize
-        }, cancellationToken);
+        var rows = new List<OtaHotelConnectionRecord>();
+        var pageNumber = 1;
 
-        return result.Items;
+        while (true)
+        {
+            var result = await _otaRepository.ListConnectionsAsync(new OtaConnectionQuery
+            {
+                OtaChannelId = expedia.OtaChannelId,
+                Status = "Active",
+                PageNumber = pageNumber,
+                PageSize = PageSize
+            }, cancellationToken);
+
+            rows.AddRange(result.Items);
+            if (result.Items.Count == 0 || pageNumber * PageSize >= result.TotalCount)
+            {
+                break;
+            }
+
+            pageNumber++;
+        }
+
+        return rows;
     }
 
     private static DateTime PollWindowStart(OtaHotelConnectionRecord connection, DateTime toUtc)
@@ -142,5 +179,21 @@ public sealed class ExpediaReservationPullJob : IProductionReadinessBackgroundJo
             ErrorCode = "EXPEDIA_RESERVATION_PULL_FAILED",
             ErrorMessage = string.IsNullOrWhiteSpace(message) ? "Expedia reservation pull failed." : message
         }, cancellationToken);
+    }
+
+    private async Task TryRecordPollErrorAsync(OtaHotelConnectionRecord connection, string? message, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await RecordPollErrorAsync(connection, message, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Expedia reservation pull error recording failed for connection {ConnectionId}", connection.OtaConnectionId);
+        }
     }
 }

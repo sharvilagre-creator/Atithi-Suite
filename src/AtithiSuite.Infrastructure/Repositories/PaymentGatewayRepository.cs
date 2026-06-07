@@ -470,6 +470,17 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
                 };
             }
 
+            if (session.PaymentSessionStatus.Equals("Expired", StringComparison.OrdinalIgnoreCase) ||
+                session.BookingStatus.Equals("Expired", StringComparison.OrdinalIgnoreCase))
+            {
+                if (command.PaymentGatewayEventId.HasValue)
+                {
+                    await MarkEventAsync(connection, transaction, command.PaymentGatewayEventId.Value, "Failed", "Payment arrived after the booking hold expired.", cancellationToken);
+                }
+
+                throw new InvalidOperationException("Payment arrived after the booking hold expired.");
+            }
+
             if (session.AmountInSubUnits != command.AmountInSubUnits || !session.CurrencyCode.Equals(command.CurrencyCode, StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException("Gateway amount or currency does not match payment session.");
@@ -650,7 +661,7 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
                 FROM dbo.Bookings b WITH (UPDLOCK, HOLDLOCK)
                 WHERE b.BookingStatus IN ('Hold','PendingPayment')
                   AND b.HoldExpiresOnUtc IS NOT NULL
-                  AND b.HoldExpiresOnUtc < @UtcNow
+                  AND b.HoldExpiresOnUtc <= @UtcNow
                   AND NOT EXISTS (
                       SELECT 1 FROM dbo.PaymentSessions ps
                       WHERE ps.BookingId = b.BookingId AND ps.PaymentSessionStatus = 'Paid'
@@ -681,7 +692,7 @@ public sealed class PaymentGatewayRepository : IPaymentGatewayRepository
                 INNER JOIN dbo.Bookings b ON b.BookingId = ps.BookingId
                 WHERE b.BookingStatus IN ('Hold','PendingPayment')
                   AND b.HoldExpiresOnUtc IS NOT NULL
-                  AND b.HoldExpiresOnUtc < @UtcNow
+                  AND b.HoldExpiresOnUtc <= @UtcNow
                   AND ps.PaymentSessionStatus IN ('Created','Initiated','Authorized','Failed');
 
                 ;WITH ReleaseLines AS
