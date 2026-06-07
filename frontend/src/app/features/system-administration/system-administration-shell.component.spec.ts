@@ -22,6 +22,9 @@ class FakeProductionReadinessService {
     {
       jobName: 'NotificationDispatchJob',
       displayName: 'Notification Dispatch',
+      scheduleExpression: '*/5 * * * *',
+      lastRunOnUtc: '2026-05-22T00:00:00Z',
+      nextRunOnUtc: '2026-05-22T00:10:00Z',
       status: 'Degraded',
       lastRunStatus: 'Failed',
       lastHeartbeatOnUtc: '2026-05-22T00:05:00Z',
@@ -37,6 +40,7 @@ class FakeProductionReadinessService {
     {
       jobName: 'HousekeepingOverdueTaskJob',
       displayName: 'Housekeeping Overdue Task',
+      scheduleExpression: 'Every 30 minutes',
       status: 'Degraded',
       lastRunStatus: 'Succeeded',
       heartbeatStatus: 'Degraded',
@@ -123,14 +127,16 @@ describe('BackgroundJobsPageComponent', () => {
 
   it('renders job table and dispatches run actions', () => {
     const buttons = Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[];
-    const runNow = buttons.find(button => button.textContent?.trim() === 'Queue run')!;
-    const retry = buttons.find(button => button.textContent?.trim() === 'Queue retry')!;
+    const runNow = buttons.find(button => button.textContent?.trim() === 'Run now')!;
+    const actionMenu = fixture.nativeElement.querySelector('.job-action-menu') as HTMLSelectElement;
 
     expect(fixture.nativeElement.textContent).toContain('Notification Dispatch');
     expect(fixture.nativeElement.textContent).toContain('Provider queue is backing up.');
-    expect(fixture.nativeElement.querySelector('a[href="/admin/housekeeping-maintenance/tasks?overdueOnly=true"]')).toBeTruthy();
+    expect(fixture.nativeElement.textContent).toContain('Every 5 minutes');
+    expect(fixture.nativeElement.textContent).toContain('Next Run');
     runNow.click();
-    retry.click();
+    actionMenu.value = 'retry';
+    actionMenu.dispatchEvent(new Event('change'));
 
     expect(service.runBackgroundJobNow).toHaveBeenCalledWith('NotificationDispatchJob', { reason: 'Manual admin run' });
     expect(service.retryBackgroundJob).toHaveBeenCalled();
@@ -138,13 +144,24 @@ describe('BackgroundJobsPageComponent', () => {
 
   it('asks for confirmation before disabling a job', () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    const disable = (Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[])
-      .find(button => button.textContent?.trim() === 'Disable')!;
+    const actionMenu = fixture.nativeElement.querySelector('.job-action-menu') as HTMLSelectElement;
 
-    disable.click();
+    actionMenu.value = 'toggle';
+    actionMenu.dispatchEvent(new Event('change'));
 
     expect(confirmSpy).toHaveBeenCalled();
     expect(service.setBackgroundJobEnabled).toHaveBeenCalledWith('NotificationDispatchJob', { isEnabled: false, reason: 'Disabled by admin' });
+  });
+
+  it('filters jobs by needs attention summary card and search text', () => {
+    const component = fixture.componentInstance;
+
+    component.setFilter('attention');
+    component.searchTerm = 'housekeeping';
+    fixture.detectChanges();
+
+    expect(component.filteredJobs().map(job => job.jobName)).toEqual(['HousekeepingOverdueTaskJob']);
+    expect(fixture.nativeElement.textContent).toContain('Housekeeping Overdue Task');
   });
 
   it('shows standard error message when load fails', () => {

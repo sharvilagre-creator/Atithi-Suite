@@ -111,6 +111,44 @@ public sealed class ProductionReadinessBackgroundJobTests
     }
 
     [Fact]
+    public async Task List_jobs_and_runs_mark_unspecified_database_timestamps_as_utc()
+    {
+        var repository = new CapturingBackgroundJobRepository();
+        var lastRunOnUtc = new DateTime(2026, 6, 7, 9, 35, 0, DateTimeKind.Unspecified);
+        var nextRunOnUtc = new DateTime(2026, 6, 7, 9, 36, 0, DateTimeKind.Unspecified);
+        repository.Definition.LastRunOnUtc = lastRunOnUtc;
+        repository.Definition.NextRunOnUtc = nextRunOnUtc;
+        repository.Definition.LastHeartbeatOnUtc = lastRunOnUtc;
+        repository.Runs.Add(new BackgroundJobRunRecord
+        {
+            Id = Guid.NewGuid(),
+            JobName = "NotificationDispatchJob",
+            TriggerType = "Scheduled",
+            ScheduledForUtc = nextRunOnUtc,
+            StartedOnUtc = lastRunOnUtc,
+            CompletedOnUtc = lastRunOnUtc.AddSeconds(1),
+            HeartbeatOnUtc = lastRunOnUtc,
+            LeaseUntilUtc = lastRunOnUtc.AddMinutes(3),
+            Status = "Succeeded"
+        });
+        var service = new BackgroundJobAdminService(repository);
+
+        var job = Assert.Single(await service.ListJobsAsync(CancellationToken.None));
+        var runs = await service.ListRunsAsync("NotificationDispatchJob", new BackgroundJobRunQueryDto(), CancellationToken.None);
+        var run = Assert.Single(runs.Items);
+
+        Assert.Equal(DateTimeKind.Utc, job.LastRunOnUtc?.Kind);
+        Assert.Equal(DateTimeKind.Utc, job.NextRunOnUtc?.Kind);
+        Assert.Equal(DateTimeKind.Utc, job.LastHeartbeatOnUtc?.Kind);
+        Assert.Equal(lastRunOnUtc, DateTime.SpecifyKind(job.LastRunOnUtc!.Value, DateTimeKind.Unspecified));
+        Assert.Equal(DateTimeKind.Utc, run.ScheduledForUtc?.Kind);
+        Assert.Equal(DateTimeKind.Utc, run.StartedOnUtc.Kind);
+        Assert.Equal(DateTimeKind.Utc, run.CompletedOnUtc?.Kind);
+        Assert.Equal(DateTimeKind.Utc, run.HeartbeatOnUtc?.Kind);
+        Assert.Equal(DateTimeKind.Utc, run.LeaseUntilUtc?.Kind);
+    }
+
+    [Fact]
     public async Task Execution_dispatcher_runs_matching_job_and_completes_run()
     {
         var repository = new CapturingBackgroundJobRepository();
@@ -402,18 +440,26 @@ public sealed class ProductionReadinessBackgroundJobTests
         public BackgroundJobStaleRunCommand? LastStaleRunCommand { get; private set; }
         public List<(string JobName, string Status, string? Message)> Heartbeats { get; } = [];
         public BackgroundJobDefinitionRecord Definition => _definition;
+        public List<BackgroundJobRunRecord> Runs { get; } = [];
 
         public Task<IReadOnlyList<BackgroundJobDefinitionRecord>> ListDefinitionsAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<BackgroundJobDefinitionRecord>>([_definition]);
 
-        public Task<PagedResult<BackgroundJobRunRecord>> ListRunsAsync(BackgroundJobRunQuery query, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new PagedResult<BackgroundJobRunRecord>
+        public Task<PagedResult<BackgroundJobRunRecord>> ListRunsAsync(BackgroundJobRunQuery query, CancellationToken cancellationToken = default)
+        {
+            var runs = Runs
+                .Where(item => item.JobName.Equals(query.JobName, StringComparison.OrdinalIgnoreCase))
+                .Where(item => string.IsNullOrWhiteSpace(query.Status) || item.Status.Equals(query.Status, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            return Task.FromResult(new PagedResult<BackgroundJobRunRecord>
             {
-                Items = [],
-                TotalCount = string.Equals(query.Status, "Running", StringComparison.OrdinalIgnoreCase) ? RunningCount : 0,
+                Items = runs,
+                TotalCount = runs.Count > 0 ? runs.Count : string.Equals(query.Status, "Running", StringComparison.OrdinalIgnoreCase) ? RunningCount : 0,
                 PageNumber = query.PageNumber,
                 PageSize = query.PageSize
             });
+        }
 
         public Task<BackgroundJobRunRecord?> CreateRunAsync(BackgroundJobRunRecord run, CancellationToken cancellationToken = default)
         {

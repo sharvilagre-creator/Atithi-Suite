@@ -75,6 +75,7 @@ try
     builder.Services.AddScoped<IGuestFolioService, GuestFolioService>();
     builder.Services.AddScoped<ICheckoutService, CheckoutService>();
     builder.Services.AddScoped<IHousekeepingService, HousekeepingService>();
+    builder.Services.AddScoped<ILinenLaundryService, LinenLaundryService>();
     builder.Services.AddScoped<IMaintenanceService, MaintenanceService>();
     builder.Services.AddScoped<IRoomBlockService, RoomBlockService>();
     builder.Services.AddScoped<IRoomStatusService, RoomStatusService>();
@@ -248,6 +249,37 @@ try
         AddExactPermissionPolicy(RoomBlockPermissions.Release);
         AddExactPermissionPolicy(RoomStatusPermissions.Override);
         AddExactPermissionPolicy(RoomStatusPermissions.HistoryView);
+        foreach (var permission in new[]
+        {
+            LinenPermissions.DashboardView,
+            LinenPermissions.ItemView,
+            LinenPermissions.ItemManage,
+            LinenPermissions.LocationView,
+            LinenPermissions.LocationManage,
+            LinenPermissions.StockView,
+            LinenPermissions.StockAdjust,
+            LinenPermissions.DirtyCollectionView,
+            LinenPermissions.DirtyCollectionCreate,
+            LinenPermissions.DirtyCollectionPost,
+            LinenPermissions.LaundryOutwardView,
+            LinenPermissions.LaundryOutwardCreate,
+            LinenPermissions.LaundryOutwardPost,
+            LinenPermissions.LaundryInwardView,
+            LinenPermissions.LaundryInwardCreate,
+            LinenPermissions.LaundryInwardPost,
+            LinenPermissions.IssueView,
+            LinenPermissions.IssueCreate,
+            LinenPermissions.IssuePost,
+            LinenPermissions.DamageLossView,
+            LinenPermissions.DamageLossCreate,
+            LinenPermissions.DamageLossApprove,
+            LinenPermissions.DamageLossPost,
+            LinenPermissions.DamageLossCreateGuestCharge,
+            LinenPermissions.ReportView
+        })
+        {
+            AddExactPermissionPolicy(permission);
+        }
         AddPermissionPolicy(DashboardPermissions.ManagementView, ProductionPermissions.ReportView);
         AddPermissionPolicy(DashboardPermissions.FrontDeskView, ProductionPermissions.ReportView);
         AddPermissionPolicy(DashboardPermissions.RevenueView, ProductionPermissions.ReportView);

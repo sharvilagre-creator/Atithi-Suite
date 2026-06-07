@@ -117,11 +117,11 @@ public sealed class BackgroundJobAdminService : IBackgroundJobAdminService
         DisplayName = record.DisplayName,
         Description = record.Description,
         ScheduleExpression = record.ScheduleExpression,
-        LastRunOnUtc = record.LastRunOnUtc,
-        NextRunOnUtc = record.NextRunOnUtc,
+        LastRunOnUtc = AsUtc(record.LastRunOnUtc),
+        NextRunOnUtc = AsUtc(record.NextRunOnUtc),
         Status = record.Status,
         LastRunStatus = record.LastRunStatus,
-        LastHeartbeatOnUtc = record.LastHeartbeatOnUtc,
+        LastHeartbeatOnUtc = AsUtc(record.LastHeartbeatOnUtc),
         HeartbeatStatus = record.HeartbeatStatus,
         HeartbeatMessage = record.HeartbeatMessage,
         DurationMs = record.DurationMs,
@@ -139,18 +139,28 @@ public sealed class BackgroundJobAdminService : IBackgroundJobAdminService
         JobName = record.JobName,
         TriggerType = record.TriggerType,
         TriggeredByUserId = record.TriggeredByUserId,
-        ScheduledForUtc = record.ScheduledForUtc,
-        StartedOnUtc = record.StartedOnUtc,
-        CompletedOnUtc = record.CompletedOnUtc,
+        ScheduledForUtc = AsUtc(record.ScheduledForUtc),
+        StartedOnUtc = AsUtc(record.StartedOnUtc),
+        CompletedOnUtc = AsUtc(record.CompletedOnUtc),
         DurationMs = record.DurationMs,
         Status = record.Status,
         ErrorMessage = record.ErrorMessage,
         TraceId = record.TraceId,
         ParentRunId = record.ParentRunId,
-        HeartbeatOnUtc = record.HeartbeatOnUtc,
-        LeaseUntilUtc = record.LeaseUntilUtc,
+        HeartbeatOnUtc = AsUtc(record.HeartbeatOnUtc),
+        LeaseUntilUtc = AsUtc(record.LeaseUntilUtc),
         WorkerId = record.WorkerId
     };
+
+    private static DateTime? AsUtc(DateTime? value) => value.HasValue ? AsUtc(value.Value) : null;
+
+    private static DateTime AsUtc(DateTime value) =>
+        value.Kind switch
+        {
+            DateTimeKind.Utc => value,
+            DateTimeKind.Local => value.ToUniversalTime(),
+            _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
+        };
 
     private static string NormalizeJobName(string value)
     {
