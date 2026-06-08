@@ -792,9 +792,69 @@ public sealed class InMemoryRoomSetupRepository : IRoomSetupRepository
 
     public Task AdjustFutureRoomInventoryAsync(Guid hotelId, Guid roomTypeId, int totalRoomsDelta, DateOnly fromDate, CancellationToken cancellationToken = default)
     {
+        if (totalRoomsDelta == 0)
+        {
+            return Task.CompletedTask;
+        }
+
         foreach (var row in _store.RoomInventories.Where(row => row.HotelId == hotelId && row.RoomTypeId == roomTypeId && row.InventoryDate >= fromDate))
         {
-            row.TotalRooms += totalRoomsDelta;
+            row.TotalRooms = Math.Max(row.BookedRooms + row.BlockedRooms, row.TotalRooms + totalRoomsDelta);
+            row.ModifiedOnUtc = DateTime.UtcNow;
+        }
+
+        if (totalRoomsDelta <= 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        var currentTotalRooms = _store.Rooms.Count(room =>
+            RoomHotelId(room) == hotelId &&
+            room.RoomTypeId == roomTypeId &&
+            !room.IsDeleted &&
+            room.IsActive &&
+            room.IsAvailableForBooking &&
+            string.Equals(room.OperationalStatus, "Active", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(room.MaintenanceStatus, "None", StringComparison.OrdinalIgnoreCase));
+
+        if (currentTotalRooms <= 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        var minimumHorizonEnd = fromDate.AddDays(365);
+        var horizonEnd = _store.RoomInventories
+            .Where(row => row.HotelId == hotelId && row.InventoryDate >= fromDate)
+            .Select(row => row.InventoryDate)
+            .DefaultIfEmpty(minimumHorizonEnd)
+            .Max();
+        if (horizonEnd < minimumHorizonEnd)
+        {
+            horizonEnd = minimumHorizonEnd;
+        }
+
+        for (var date = fromDate; date <= horizonEnd; date = date.AddDays(1))
+        {
+            if (_store.RoomInventories.Any(row => row.HotelId == hotelId && row.RoomTypeId == roomTypeId && row.InventoryDate == date))
+            {
+                continue;
+            }
+
+            _store.RoomInventories.Add(new RoomInventory
+            {
+                Id = Guid.NewGuid(),
+                HotelId = hotelId,
+                RoomTypeId = roomTypeId,
+                InventoryDate = date,
+                TotalRooms = currentTotalRooms,
+                BookedRooms = 0,
+                BlockedRooms = 0,
+                StopSell = false,
+                Status = "Active",
+                CreatedOnUtc = DateTime.UtcNow,
+                ModifiedOnUtc = DateTime.UtcNow,
+                Remarks = "Auto inventory"
+            });
         }
 
         return Task.CompletedTask;

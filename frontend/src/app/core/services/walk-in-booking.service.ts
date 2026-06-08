@@ -42,6 +42,9 @@ function normalizeQuote(request: WalkInQuoteRequest): WalkInQuoteRequest {
     adults: Number(request.adults || 1),
     children: Number(request.children || 0),
     infants: Number(request.infants || 0),
+    roomId: request.roomId || null,
+    roomHoldId: request.roomHoldId || null,
+    roomHoldToken: request.roomHoldToken || null,
     extraBedRequired: !!request.extraBedRequired,
     extraBedCount: Number(request.extraBedCount || 0),
     paymentOption: request.paymentOption || 'PayAtHotel',
@@ -55,6 +58,7 @@ function normalizeAvailability(request: WalkInAvailabilityRequest): WalkInAvaila
     children: Number(request.children || 0),
     infants: Number(request.infants || 0),
     ratePlanId: request.ratePlanId || null,
+    roomHoldToken: request.roomHoldToken || null,
   };
 }
 
@@ -62,12 +66,15 @@ function normalizeSubmit(request: WalkInBookingRequest): WalkInBookingRequest {
   return {
     ...request,
     quoteId: request.quoteId || null,
+    quoteToken: request.quoteToken || null,
     bookingType: 'WalkIn',
     bookingSourceId: Number(request.bookingSourceId || 5),
     adults: Number(request.adults || 1),
     children: Number(request.children || 0),
     infants: Number(request.infants || 0),
     roomId: request.roomId || null,
+    roomHoldId: request.roomHoldId || null,
+    roomHoldToken: request.roomHoldToken || null,
     extraBedRequired: !!request.extraBedRequired,
     extraBedCount: Number(request.extraBedCount || 0),
     vehicleNumber: request.vehicleNumber?.trim() || null,

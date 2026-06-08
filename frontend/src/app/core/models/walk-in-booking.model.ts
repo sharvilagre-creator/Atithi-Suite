@@ -11,6 +11,7 @@ export interface WalkInAvailabilityRequest {
   infants: number;
   roomTypeId: string;
   ratePlanId?: string | null;
+  roomHoldToken?: string | null;
 }
 
 export interface WalkInAvailabilityResponse {
@@ -49,6 +50,9 @@ export interface WalkInQuoteRequest {
   infants: number;
   roomTypeId: string;
   ratePlanId: string;
+  roomId?: string | null;
+  roomHoldId?: string | null;
+  roomHoldToken?: string | null;
   extraBedRequired: boolean;
   extraBedCount: number;
   paymentOption: WalkInPaymentOption;
@@ -56,6 +60,12 @@ export interface WalkInQuoteRequest {
 
 export interface WalkInQuoteResponse {
   quoteId: string;
+  quoteToken: string;
+  quoteIssuedOnUtc: string;
+  quoteExpiresOnUtc: string;
+  roomHoldId?: string | null;
+  roomHoldToken?: string | null;
+  roomHoldExpiresOnUtc?: string | null;
   currencyCode: string;
   roomCharges: number;
   extraAdultCharge: number;
@@ -80,6 +90,7 @@ export interface WalkInDailyRate {
 export interface WalkInBookingRequest {
   hotelId: string;
   quoteId?: string | null;
+  quoteToken?: string | null;
   bookingType: 'WalkIn';
   bookingSourceId: number;
   checkInDate: string;
@@ -91,6 +102,8 @@ export interface WalkInBookingRequest {
   roomTypeId: string;
   ratePlanId: string;
   roomId?: string | null;
+  roomHoldId?: string | null;
+  roomHoldToken?: string | null;
   extraBedRequired: boolean;
   extraBedCount: number;
   guest: WalkInGuestInput;

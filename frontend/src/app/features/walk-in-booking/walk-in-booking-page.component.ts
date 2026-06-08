@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { catchError, forkJoin, of } from 'rxjs';
+import { catchError, forkJoin, map, of } from 'rxjs';
 
 import type { PaymentMethodMaster } from '../../core/models/billing-promotions.model';
 import type { CustomerType, DocumentType, GuestType } from '../../core/models/guest-customer.model';
@@ -60,6 +60,38 @@ function enumKey(value: string) {
 }
 
 type ViewAfterBookingTarget = 'planner' | 'list';
+
+interface RoomTypeAvailabilitySuggestion {
+  roomTypeId: string;
+  roomTypeLabel: string;
+  availableRooms: WalkInAssignableRoom[];
+}
+
+interface WalkInQuoteSnapshot {
+  hotelId: string;
+  checkInDate: string;
+  checkoutDate: string;
+  adults: number;
+  children: number;
+  infants: number;
+  roomTypeId: string;
+  ratePlanId: string;
+  roomId: string | null;
+  extraBedRequired: boolean;
+  extraBedCount: number;
+  paymentOption: WalkInPaymentOption;
+}
+
+interface AlternativeRoomTypeSnapshot {
+  hotelId: string;
+  checkInDate: string;
+  checkoutDate: string;
+  adults: number;
+  children: number;
+  infants: number;
+  roomTypeId: string;
+  ratePlanId: string | null;
+}
 
 @Component({
   selector: 'app-walk-in-booking-page',
@@ -119,7 +151,7 @@ type ViewAfterBookingTarget = 'planner' | 'list';
       <div class="hotel-row">
         <label class="hotel-field">
           <span>{{ t('frontOffice.common.hotel', 'Hotel') }} <span class="required-mark">*</span></span>
-          <select name="hotelId" [(ngModel)]="request.hotelId" (ngModelChange)="clearFieldError('hotelId'); hotelChanged()" [class.control-invalid]="hasInvalidField('hotelId')">
+          <select name="hotelId" [(ngModel)]="request.hotelId" (ngModelChange)="hotelSelectionChanged()" [class.control-invalid]="hasInvalidField('hotelId')">
             <option value="">{{ t('frontOffice.common.selectHotel', 'Select hotel') }}</option>
             @for (hotel of hotels; track hotel.id) {
               <option [ngValue]="hotel.id">{{ hotel.name }}</option>
@@ -183,7 +215,7 @@ type ViewAfterBookingTarget = 'planner' | 'list';
             <div class="form-grid four">
               <label>
                 <span>{{ t('frontOffice.common.checkInDate', 'Check-in Date') }} <span class="required-mark">*</span></span>
-                <input name="checkInDate" type="date" [(ngModel)]="request.checkInDate" (ngModelChange)="clearFieldError('checkInDate')" [class.control-invalid]="hasInvalidField('checkInDate')" />
+                <input name="checkInDate" type="date" [(ngModel)]="request.checkInDate" (ngModelChange)="stayAvailabilityChanged('checkInDate')" [class.control-invalid]="hasInvalidField('checkInDate')" />
               </label>
               <label>
                 <span>{{ t('frontOffice.common.checkInTime', 'Check-in Time') }}</span>
@@ -191,7 +223,7 @@ type ViewAfterBookingTarget = 'planner' | 'list';
               </label>
               <label>
                 <span>{{ t('frontOffice.common.checkoutDate', 'Checkout Date') }} <span class="required-mark">*</span></span>
-                <input name="checkoutDate" type="date" [(ngModel)]="request.checkoutDate" (ngModelChange)="clearFieldError('checkoutDate')" [class.control-invalid]="hasInvalidField('checkoutDate')" />
+                <input name="checkoutDate" type="date" [(ngModel)]="request.checkoutDate" (ngModelChange)="stayAvailabilityChanged('checkoutDate')" [class.control-invalid]="hasInvalidField('checkoutDate')" />
               </label>
               <label>
                 <span>{{ t('frontOffice.common.nights', 'Nights') }}</span>
@@ -199,19 +231,19 @@ type ViewAfterBookingTarget = 'planner' | 'list';
               </label>
               <label>
                 <span>{{ t('frontOffice.common.adults', 'Adults') }} <span class="required-mark">*</span></span>
-                <input name="adults" type="number" min="1" [(ngModel)]="request.adults" (ngModelChange)="clearFieldError('adults')" [class.control-invalid]="hasInvalidField('adults')" />
+                <input name="adults" type="number" min="1" [(ngModel)]="request.adults" (ngModelChange)="stayAvailabilityChanged('adults')" [class.control-invalid]="hasInvalidField('adults')" />
               </label>
               <label>
                 <span>{{ t('frontOffice.common.children', 'Children') }}</span>
-                <input name="children" type="number" min="0" [(ngModel)]="request.children" (ngModelChange)="clearFieldError('children')" [class.control-invalid]="hasInvalidField('children')" />
+                <input name="children" type="number" min="0" [(ngModel)]="request.children" (ngModelChange)="stayAvailabilityChanged('children')" [class.control-invalid]="hasInvalidField('children')" />
               </label>
               <label>
                 <span>{{ t('frontOffice.common.infants', 'Infants') }}</span>
-                <input name="infants" type="number" min="0" [(ngModel)]="request.infants" (ngModelChange)="clearFieldError('infants')" [class.control-invalid]="hasInvalidField('infants')" />
+                <input name="infants" type="number" min="0" [(ngModel)]="request.infants" (ngModelChange)="stayAvailabilityChanged('infants')" [class.control-invalid]="hasInvalidField('infants')" />
               </label>
               <label>
                 <span>{{ t('frontOffice.common.extraBedCount', 'Extra Bed Count') }}</span>
-                <input name="extraBedCount" type="number" min="0" [(ngModel)]="request.extraBedCount" (ngModelChange)="clearFieldError('extraBedCount')" [class.control-invalid]="hasInvalidField('extraBedCount')" />
+                <input name="extraBedCount" type="number" min="0" [(ngModel)]="request.extraBedCount" (ngModelChange)="quoteInputChanged('extraBedCount')" [class.control-invalid]="hasInvalidField('extraBedCount')" />
               </label>
               <label>
                 <span>{{ t('roomMaster.roomType', 'Room Type') }} <span class="required-mark">*</span></span>
@@ -224,16 +256,16 @@ type ViewAfterBookingTarget = 'planner' | 'list';
               </label>
               <label>
                 <span>{{ t('frontOffice.walkIn.availableRoom', 'Available Room') }} <span class="required-mark">*</span></span>
-                <select name="roomId" [(ngModel)]="request.roomId" (ngModelChange)="clearFieldError('roomId')" [class.control-invalid]="hasInvalidField('roomId')">
+                <select name="roomId" [(ngModel)]="request.roomId" (ngModelChange)="roomSelectionChanged()" [class.control-invalid]="hasInvalidField('roomId')">
                   <option [ngValue]="null">{{ t('frontOffice.roomMove.selectRoom', 'Select room') }}</option>
                   @for (room of availableRooms; track room.roomId) {
-                    <option [ngValue]="room.roomId">{{ roomDisplayLabel(room) }} - {{ room.housekeepingStatus }}</option>
+                    <option [ngValue]="room.roomId">{{ roomDisplayLabel(room) }}</option>
                   }
                 </select>
               </label>
               <label>
                 <span>{{ t('frontOffice.common.ratePlan', 'Rate Plan') }} <span class="required-mark">*</span></span>
-                <select name="ratePlanId" [(ngModel)]="request.ratePlanId" (ngModelChange)="clearFieldError('ratePlanId')" [class.control-invalid]="hasInvalidField('ratePlanId')">
+                <select name="ratePlanId" [(ngModel)]="request.ratePlanId" (ngModelChange)="quoteInputChanged('ratePlanId')" [class.control-invalid]="hasInvalidField('ratePlanId')">
                   <option value="">{{ t('frontOffice.common.selectRatePlan', 'Select rate plan') }}</option>
                   @for (ratePlan of ratePlans; track ratePlan.id) {
                     <option [ngValue]="ratePlan.id">{{ ratePlan.name }}</option>
@@ -241,7 +273,7 @@ type ViewAfterBookingTarget = 'planner' | 'list';
                 </select>
               </label>
               <label class="check-row">
-                <input name="extraBedRequired" type="checkbox" [(ngModel)]="request.extraBedRequired" />
+                <input name="extraBedRequired" type="checkbox" [(ngModel)]="request.extraBedRequired" (ngModelChange)="quoteInputChanged('extraBedCount')" />
                 <span>{{ t('frontOffice.walkIn.extraBedRequired', 'Extra Bed Required') }}</span>
               </label>
             </div>
@@ -252,7 +284,28 @@ type ViewAfterBookingTarget = 'planner' | 'list';
             @if (selectedRoom(); as room) {
               <div class="selected-room-card">
                 <strong>{{ roomDisplayLabel(room) }}</strong>
-                <span>{{ room.housekeepingStatus }} / {{ room.occupancyStatus }} / {{ room.maintenanceStatus }}</span>
+                <span>{{ roomHoldStatusLabel() || (room.housekeepingStatus + ' / ' + room.occupancyStatus + ' / ' + room.maintenanceStatus) }}</span>
+              </div>
+            }
+            @if (alternativesLoading) {
+              <div class="alternative-room-panel">
+                <strong>{{ t('frontOffice.walkIn.checkingAlternatives', 'Checking other room types...') }}</strong>
+              </div>
+            }
+            @if (alternativeRoomTypes.length) {
+              <div class="alternative-room-panel">
+                <div>
+                  <strong>{{ t('frontOffice.walkIn.otherRoomTypesAvailable', 'Other room types available now') }}</strong>
+                  <span>{{ t('frontOffice.walkIn.selectAlternativeRoomType', 'Select one to continue with a clean vacant room.') }}</span>
+                </div>
+                <div class="alternative-room-list">
+                  @for (suggestion of alternativeRoomTypes; track suggestion.roomTypeId) {
+                    <button type="button" (click)="selectRoomTypeSuggestion(suggestion)">
+                      <strong>{{ suggestion.roomTypeLabel }}</strong>
+                      <span>{{ suggestion.availableRooms.length }} {{ t('frontOffice.common.rooms', 'rooms') }} - {{ roomDisplayLabel(suggestion.availableRooms[0]) }}</span>
+                    </button>
+                  }
+                </div>
               </div>
             }
           </section>
@@ -341,7 +394,7 @@ type ViewAfterBookingTarget = 'planner' | 'list';
                 <h2>{{ t('frontOffice.common.payment', 'Payment') }}</h2>
                 <span class="section-note">{{ paymentStatusLabel() }}</span>
               </div>
-              <button type="button" class="secondary-btn" (click)="calculateQuote()" [disabled]="isLoading">{{ t('frontOffice.common.calculatePrice', 'Calculate Price') }}</button>
+              <button type="button" class="secondary-btn" (click)="calculateQuote()" [disabled]="isLoading">{{ quote ? t('frontOffice.common.refreshPrice', 'Refresh Price') : t('frontOffice.common.calculatePrice', 'Calculate Price') }}</button>
             </div>
             <div class="price-strip">
               <div><span>{{ t('frontOffice.common.roomCharges', 'Room Charges') }}</span><strong>{{ money(quote?.roomCharges) }}</strong></div>
@@ -351,6 +404,12 @@ type ViewAfterBookingTarget = 'planner' | 'list';
               <div><span>{{ t('frontOffice.common.advanceRequired', 'Advance Required') }}</span><strong>{{ money(quote?.advanceRequired) }}</strong></div>
               <div class="price-balance"><span>{{ t('frontOffice.common.balance', 'Balance') }}</span><strong>{{ money(balance()) }}</strong></div>
             </div>
+            @if (quote) {
+              <div class="token-status" [class.warning]="quoteExpired() || roomHoldExpired()">
+                <strong>{{ quoteFreshnessLabel() }}</strong>
+                <span>{{ roomHoldStatusLabel() || t('frontOffice.walkIn.roomHoldPending', 'Room hold pending') }}</span>
+              </div>
+            }
             <div class="payment-shortcuts">
               <button type="button" class="text-btn" (click)="collectAdvance()" [disabled]="!quote || !quote.advanceRequired">{{ t('frontOffice.walkIn.collectAdvance', 'Collect Advance') }}</button>
               <button type="button" class="text-btn" (click)="collectFullAmount()" [disabled]="!quote">{{ t('frontOffice.walkIn.collectFullAmount', 'Collect Full Amount') }}</button>
@@ -460,35 +519,128 @@ type ViewAfterBookingTarget = 'planner' | 'list';
   `,
   styles: [`
     :host { display: table-cell; width: auto; height: calc(100vh - 60px); min-height: 0; vertical-align: top; }
-    .walk-in-page { display: flex; flex-direction: column; gap: 12px; height: calc(100vh - 60px); min-height: 0; padding: 14px 16px; color: #17202a; background: #f6f7f9; overflow: hidden; }
-    .page-header, .hotel-row, .section-block, .summary, .action-bar, .success-dialog { background: #fff; border: 1px solid #d9dee7; border-radius: 8px; }
-    .page-header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; }
-    .header-copy { min-width: 190px; }
-    .header-side { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; }
+    .walk-in-page {
+      --ink: #142033;
+      --muted: #5d6b7d;
+      --line: #d8e0ea;
+      --surface: #ffffff;
+      --soft: #f6f8fb;
+      --navy: #092f57;
+      --green: #146c57;
+      --gold: #b7811e;
+      --blue: #1f5e99;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      height: calc(100vh - 60px);
+      min-height: 0;
+      padding: 14px 16px;
+      color: var(--ink);
+      background: #edf1f5;
+      overflow: hidden;
+    }
+    .page-header, .hotel-row, .section-block, .summary, .action-bar, .success-dialog {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: 0 10px 24px rgba(20, 32, 51, 0.07);
+    }
+    .page-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 16px;
+      border-top: 3px solid var(--gold);
+      box-shadow: 0 12px 28px rgba(20, 32, 51, 0.1);
+    }
+    .header-copy { min-width: 190px; border-left: 4px solid var(--navy); padding-left: 12px; }
+    .header-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
     h1, h2, p { margin: 0; }
-    h1 { font-size: 1.35rem; line-height: 1.2; }
-    h2 { font-size: .98rem; line-height: 1.25; }
-    .page-header p { color: #667085; margin-top: 2px; }
-    .status-strip { display: flex; gap: 16px; font-size: .9rem; }
+    h1 { font-size: 1.38rem; line-height: 1.2; letter-spacing: 0; color: #071f3a; }
+    h2 { font-size: .98rem; line-height: 1.25; letter-spacing: 0; color: #142033; }
+    .page-header p { color: var(--muted); margin-top: 3px; font-weight: 600; }
+    .status-strip { display: flex; gap: 8px; font-size: .86rem; }
+    .status-strip span {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 28px;
+      border: 1px solid #d9e2ee;
+      border-radius: 999px;
+      background: #f8fafc;
+      padding: 0 10px;
+      color: #475569;
+      font-weight: 700;
+    }
+    .status-strip strong { color: #071f3a; }
     .quick-strip { display: flex; justify-content: flex-end; gap: 7px; flex-wrap: wrap; }
-    .quick-chip { border: 1px solid #d5dce7; border-radius: 999px; background: #f8fafc; color: #475467; font-size: .78rem; font-weight: 700; line-height: 1; padding: 6px 9px; }
-    .quick-chip.ready { border-color: #8bc7b8; background: #effaf6; color: #16634f; }
-    .hotel-row { display: grid; grid-template-columns: minmax(240px, 1fr) auto; gap: 14px; align-items: end; padding: 10px 14px; }
-    .readiness-rail { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; padding-bottom: 1px; }
-    .readiness-rail span { border: 1px solid #d5dce7; border-radius: 999px; background: #f8fafc; color: #667085; font-size: .76rem; font-weight: 800; padding: 7px 10px; white-space: nowrap; }
-    .readiness-rail span.ready { border-color: #87c9ae; background: #ecf9f3; color: #16634f; }
+    .quick-chip { border: 1px solid #d5dce7; border-radius: 999px; background: #f8fafc; color: #475467; font-size: .78rem; font-weight: 800; line-height: 1; padding: 7px 10px; }
+    .quick-chip.ready { border-color: #8bc7b8; background: #eefaf5; color: var(--green); }
+    .hotel-row { display: grid; grid-template-columns: minmax(240px, 1fr) auto; gap: 14px; align-items: end; padding: 11px 14px; }
+    .readiness-rail { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-bottom: 1px; }
+    .readiness-rail span {
+      border: 1px solid #d5dce7;
+      border-radius: 999px;
+      background: #f8fafc;
+      color: #667085;
+      font-size: .76rem;
+      font-weight: 800;
+      padding: 7px 10px;
+      white-space: nowrap;
+      box-shadow: inset 0 -1px 0 rgba(20, 32, 51, 0.04);
+    }
+    .readiness-rail span.ready { border-color: #87c9ae; background: #ecf9f3; color: var(--green); }
     .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 338px; gap: 12px; align-items: start; flex: 1 1 auto; min-height: 0; padding-right: 4px; padding-bottom: 2px; overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; }
-    .form-surface { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding-bottom: 4px; }
-    .section-block { padding: 13px 15px; }
+    .form-surface { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding-bottom: 4px; counter-reset: walkSection; }
+    .section-block {
+      position: relative;
+      padding: 14px 15px 15px;
+      border-left: 4px solid transparent;
+    }
+    .section-block:nth-of-type(1) { border-left-color: var(--blue); }
+    .section-block:nth-of-type(2) { border-left-color: var(--green); }
+    .section-block:nth-of-type(3) { border-left-color: var(--gold); }
+    .section-block:nth-of-type(4) { border-left-color: #6b7280; }
     .section-heading { display: flex; justify-content: space-between; gap: 10px; align-items: center; margin-bottom: 10px; }
-    .section-note { display: block; margin-top: 3px; color: #667085; font-size: .78rem; font-weight: 700; }
+    .section-heading h2 { display: flex; align-items: center; gap: 8px; }
+    .section-heading h2::before {
+      counter-increment: walkSection;
+      content: counter(walkSection);
+      display: inline-grid;
+      place-items: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      background: #e8eef6;
+      color: var(--navy);
+      font-size: .74rem;
+      font-weight: 900;
+    }
+    .section-note { display: block; margin-top: 4px; color: var(--muted); font-size: .78rem; font-weight: 700; }
     .form-grid { display: grid; gap: 10px; }
     .form-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .form-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .form-grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    label { display: flex; flex-direction: column; gap: 5px; font-size: .82rem; color: #4b5565; }
+    label { display: flex; flex-direction: column; gap: 5px; font-size: .82rem; color: #435267; font-weight: 650; }
     .required-mark { color: #d92d20; font-weight: 800; }
-    input, select, textarea { width: 100%; border: 1px solid #cfd6e2; border-radius: 6px; min-height: 34px; padding: 6px 9px; font: inherit; color: #17202a; background: #fff; box-sizing: border-box; }
+    input, select, textarea {
+      width: 100%;
+      border: 1px solid #c7d2df;
+      border-radius: 6px;
+      min-height: 36px;
+      padding: 7px 10px;
+      font: inherit;
+      color: var(--ink);
+      background: #fff;
+      box-sizing: border-box;
+      transition: border-color .14s ease, box-shadow .14s ease, background-color .14s ease;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: #2b6fa9;
+      outline: 2px solid rgba(31, 94, 153, 0.16);
+      outline-offset: 1px;
+      box-shadow: 0 0 0 1px rgba(31, 94, 153, 0.06);
+    }
     input[readonly], select:disabled { background: #f4f6f8; color: #667085; cursor: not-allowed; }
     input.control-invalid, select.control-invalid, textarea.control-invalid { border-color: #d92d20; background: #fff5f5; box-shadow: 0 0 0 2px rgba(217, 45, 32, 0.16); }
     input.control-invalid:focus, select.control-invalid:focus, textarea.control-invalid:focus { outline: 2px solid rgba(217, 45, 32, 0.32); outline-offset: 1px; }
@@ -501,44 +653,78 @@ type ViewAfterBookingTarget = 'planner' | 'list';
     .derived-mode { display: flex; flex-direction: column; justify-content: end; gap: 5px; min-height: 56px; font-size: .82rem; color: #4b5565; }
     .derived-mode strong { display: flex; align-items: center; min-height: 34px; border: 1px solid #d9dee7; border-radius: 6px; background: #f8fafc; color: #17202a; padding: 6px 9px; box-sizing: border-box; }
     .button-row, .dialog-actions, .action-bar, .action-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
-    button { border-radius: 6px; min-height: 34px; border: 1px solid transparent; padding: 0 12px; font-weight: 600; cursor: pointer; }
-    button:disabled { opacity: .55; cursor: wait; }
-    .primary-btn { background: #1f6f5b; color: white; }
-    .secondary-btn { background: #eef2f6; color: #1f2937; border-color: #d2d8e3; }
-    .ghost-btn { background: transparent; color: #475467; border-color: #d2d8e3; }
-    .selected-room-card { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-top: 10px; border: 1px solid #b6dbcf; border-radius: 7px; background: #f1fbf7; color: #155947; padding: 9px 11px; }
+    button {
+      border-radius: 6px;
+      min-height: 36px;
+      border: 1px solid transparent;
+      padding: 0 13px;
+      font-weight: 750;
+      cursor: pointer;
+      letter-spacing: 0;
+      transition: transform .12s ease, box-shadow .12s ease, background-color .12s ease, border-color .12s ease;
+    }
+    button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 8px 18px rgba(20, 32, 51, 0.12); }
+    button:focus-visible { outline: 3px solid rgba(31, 94, 153, 0.22); outline-offset: 2px; }
+    button:disabled { opacity: .58; cursor: not-allowed; }
+    .primary-btn { background: var(--green); color: white; border-color: #105f4d; box-shadow: 0 7px 16px rgba(20, 108, 87, 0.2); }
+    .secondary-btn { background: #f2f6fa; color: #1f2937; border-color: #cbd6e4; }
+    .ghost-btn { background: transparent; color: #475467; border-color: #cbd6e4; }
+    .selected-room-card { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-top: 10px; border: 1px solid #b6dbcf; border-radius: 7px; background: #f1fbf7; color: #155947; padding: 10px 12px; box-shadow: inset 0 0 0 1px rgba(20, 108, 87, 0.04); }
     .selected-room-card span { color: #477567; font-size: .8rem; font-weight: 700; text-align: right; }
-    .summary { position: sticky; top: 0; padding: 14px 15px; max-height: 100%; overflow: auto; }
+    .alternative-room-panel { display: grid; gap: 9px; margin-top: 10px; border: 1px solid #bfdbfe; border-radius: 7px; background: #eff6ff; color: #1e3a8a; padding: 10px 11px; }
+    .alternative-room-panel > div:first-child { display: grid; gap: 3px; }
+    .alternative-room-panel span { color: #475569; font-size: .8rem; font-weight: 700; }
+    .alternative-room-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+    .alternative-room-list button { display: grid; gap: 3px; min-height: 48px; background: #fff; border-color: #93c5fd; color: #17202a; text-align: left; }
+    .alternative-room-list strong { color: #0f3a6e; }
+    .summary { position: sticky; top: 0; padding: 15px; max-height: 100%; overflow: auto; border-top: 3px solid var(--navy); }
     .summary-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
     .summary-heading span { border: 1px solid #e4e7ec; border-radius: 999px; background: #f8fafc; color: #667085; font-size: .75rem; font-weight: 800; padding: 5px 9px; }
     .summary-heading span.ready { border-color: #87c9ae; background: #ecf9f3; color: #16634f; }
     .readiness-list { display: grid; gap: 7px; margin-top: 11px; }
-    .readiness-list div { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 1px solid #edf0f4; border-radius: 7px; background: #fafbfc; padding: 8px 10px; color: #667085; }
-    .readiness-list div.ready { border-color: #b8e2d1; background: #f3fbf7; color: #155947; }
+    .readiness-list div { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 1px solid #edf0f4; border-left: 3px solid #cbd5e1; border-radius: 7px; background: #fafbfc; padding: 8px 10px; color: #667085; }
+    .readiness-list div.ready { border-color: #b8e2d1; border-left-color: var(--green); background: #f3fbf7; color: #155947; }
     .readiness-list strong { font-size: .78rem; }
     dl { display: flex; flex-direction: column; gap: 8px; margin: 11px 0 0; }
     dl div { display: flex; justify-content: space-between; gap: 14px; border-bottom: 1px solid #edf0f4; padding-bottom: 7px; }
     dt { color: #667085; }
     dd { margin: 0; font-weight: 700; text-align: right; }
     .price-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 10px; }
-    .price-strip div { border: 1px solid #d9dee7; border-radius: 6px; padding: 9px; display: flex; flex-direction: column; gap: 3px; }
+    .price-strip div { border: 1px solid #d9dee7; border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 4px; background: #fff; box-shadow: inset 0 -1px 0 rgba(20, 32, 51, 0.03); }
     .price-strip span { color: #667085; font-size: .8rem; }
-    .price-total, .price-balance { background: #f8fafc; }
-    .payment-shortcuts { display: flex; gap: 8px; margin: -2px 0 10px; }
+    .price-strip strong { color: #13243a; font-size: .98rem; }
+    .price-total { background: #f5f8fc !important; border-color: #b9c8da !important; }
+    .price-balance { background: #fffaf0 !important; border-color: #ead3a4 !important; }
+    .price-balance strong { color: #875b10; }
+    .token-status { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: -2px 0 10px; border: 1px solid #b8e2d1; border-radius: 7px; background: #f3fbf7; color: #155947; padding: 9px 11px; font-size: .8rem; font-weight: 750; }
+    .token-status span { color: #477567; text-align: right; }
+    .token-status.warning { border-color: #f3b8ad; background: #fff3f0; color: #8a1f11; }
+    .token-status.warning span { color: #8a1f11; }
+    .payment-shortcuts { display: flex; gap: 8px; margin: -2px 0 10px; flex-wrap: wrap; }
     .text-btn { min-height: 30px; border-color: #d2d8e3; background: #fff; color: #245f90; padding-inline: 10px; }
     .match-list { display: grid; gap: 8px; margin-top: 12px; }
     .match-list button { display: flex; justify-content: space-between; align-items: center; text-align: left; background: #f8fafc; border-color: #d9dee7; color: #17202a; }
     .match-list em { color: #b42318; font-style: normal; }
-    .alert { padding: 12px 14px; border-radius: 8px; }
+    .alert { padding: 12px 14px; border-radius: 8px; font-weight: 650; box-shadow: 0 8px 18px rgba(138, 31, 17, 0.08); }
     .alert.error { background: #fff3f0; border: 1px solid #f3b8ad; color: #8a1f11; }
-    .success-dialog { padding: 14px 16px; display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; border-color: #9fd4c3; background: #f2fbf7; }
+    .success-dialog { padding: 15px 16px; display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; border-color: #9fd4c3; border-top: 3px solid var(--green); background: #f2fbf7; }
     .success-dialog dl { min-width: 320px; }
-    .action-bar { flex: 0 0 auto; position: relative; z-index: 5; align-items: center; justify-content: space-between; padding: 9px 14px; box-shadow: 0 -8px 18px rgba(15, 23, 42, 0.08); }
+    .action-bar {
+      flex: 0 0 auto;
+      position: relative;
+      z-index: 5;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      border-top: 3px solid var(--gold);
+      box-shadow: 0 -14px 28px rgba(15, 23, 42, 0.12);
+    }
     .action-status { display: flex; flex-direction: column; gap: 2px; min-width: 210px; color: #475467; }
     .action-status strong { color: #17202a; font-size: .88rem; }
     .action-status span { font-size: .78rem; }
     .action-buttons { justify-content: flex-end; }
-    .view-after-control { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; border: 1px solid #d2d8e3; border-radius: 7px; background: #f8fafc; padding: 3px 7px; }
+    .action-buttons .primary-btn { min-width: 154px; }
+    .view-after-control { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; border: 1px solid #d2d8e3; border-radius: 7px; background: #f8fafc; padding: 3px 7px; }
     .view-after-control > span { color: #475467; font-size: .78rem; font-weight: 800; white-space: nowrap; }
     .view-after-control label { display: inline-flex; flex-direction: row; align-items: center; gap: 5px; min-height: 26px; border-radius: 6px; padding: 0 6px; color: #1f2937; cursor: pointer; }
     .view-after-control input { width: auto; min-height: auto; margin: 0; accent-color: #1f6f5b; }
@@ -584,13 +770,18 @@ export class WalkInBookingPageComponent implements OnInit {
   documentTypes: DocumentType[] = [];
   paymentMethods: PaymentMethodMaster[] = [];
   availableRooms: WalkInAssignableRoom[] = [];
+  alternativeRoomTypes: RoomTypeAvailabilitySuggestion[] = [];
   guestMatches: WalkInGuestSearchResult[] = [];
   quote: WalkInQuoteResponse | null = null;
   result: WalkInBookingResponse | null = null;
   errors: string[] = [];
   invalidFields = new Set<string>();
   isLoading = false;
+  alternativesLoading = false;
   viewAfterBooking: ViewAfterBookingTarget = 'planner';
+  private quoteRequestId = 0;
+  private quoteRequestInFlight = false;
+  private alternativeRequestId = 0;
 
   readonly paymentOptions: WalkInPaymentOption[] = ['PayNow', 'PayAtHotel', 'NoPayment'];
   readonly paymentModes: WalkInPaymentMode[] = ['Cash', 'Card', 'UPI', 'BankTransfer', 'PaymentGateway', 'PayAtHotel'];
@@ -608,9 +799,18 @@ export class WalkInBookingPageComponent implements OnInit {
     this.loadLookups();
   }
 
+  hotelSelectionChanged(): void {
+    this.clearFieldError('hotelId');
+    this.request.roomTypeId = '';
+    this.request.ratePlanId = '';
+    this.clearRoomAndQuoteState();
+    this.hotelChanged();
+  }
+
   hotelChanged(): void {
     this.availableRooms = [];
-    this.quote = null;
+    this.alternativeRoomTypes = [];
+    this.clearQuoteState();
     if (!this.request.hotelId) {
       return;
     }
@@ -621,6 +821,7 @@ export class WalkInBookingPageComponent implements OnInit {
     }).subscribe(({ roomTypes, ratePlans }) => {
       this.roomTypes = roomTypes;
       this.ratePlans = ratePlans;
+      this.ensureRatePlanSelected();
       if (this.shouldLoadRackAvailability && this.request.roomTypeId) {
         this.shouldLoadRackAvailability = false;
         this.checkAvailability();
@@ -684,7 +885,11 @@ export class WalkInBookingPageComponent implements OnInit {
       return;
     }
 
+    let shouldQuoteAfterAvailability = false;
     this.clearMessages();
+    this.alternativeRoomTypes = [];
+    this.alternativesLoading = false;
+    this.alternativeRequestId++;
     this.isLoading = true;
     this.walkInService.checkAvailability({
       hotelId: this.request.hotelId,
@@ -695,67 +900,39 @@ export class WalkInBookingPageComponent implements OnInit {
       infants: Number(this.request.infants || 0),
       roomTypeId: this.request.roomTypeId,
       ratePlanId: this.request.ratePlanId || null,
+      roomHoldToken: this.request.roomHoldToken || null,
     }).subscribe({
       next: response => {
-        this.availableRooms = response.availableRooms;
-        if (this.request.roomId && !response.availableRooms.some(room => room.roomId === this.request.roomId)) {
-          this.request.roomId = null;
-        }
-        if (!this.request.roomId && response.availableRooms.length) {
-          this.request.roomId = response.availableRooms[0].roomId;
-        }
+        this.setAvailableRooms(response.availableRooms);
+        shouldQuoteAfterAvailability = this.canAutoQuote();
       },
       error: error => {
-        this.availableRooms = [];
+        this.clearRoomAndQuoteState();
         this.errors = this.apiErrors(error, this.t('frontOffice.walkIn.availabilityCheckFailed', 'Availability check failed.'));
         this.isLoading = false;
+        this.loadAlternativeRoomTypes();
       },
       complete: () => {
         this.isLoading = false;
+        if (shouldQuoteAfterAvailability) {
+          this.maybeAutoCalculateQuote();
+        }
       },
     });
   }
 
   refreshRooms(): void {
     this.request.roomId = null;
+    this.clearQuoteState();
     this.checkAvailability();
   }
 
   calculateQuote(): void {
-    if (!this.validateStayRoom(false, true)) {
+    if (!this.validateStayRoom(true, true)) {
       return;
     }
 
-    this.clearMessages();
-    this.isLoading = true;
-    this.walkInService.quote({
-      hotelId: this.request.hotelId,
-      checkInDate: this.request.checkInDate,
-      checkoutDate: this.request.checkoutDate,
-      adults: Number(this.request.adults || 1),
-      children: Number(this.request.children || 0),
-      infants: Number(this.request.infants || 0),
-      roomTypeId: this.request.roomTypeId,
-      ratePlanId: this.request.ratePlanId,
-      extraBedRequired: !!this.request.extraBedRequired,
-      extraBedCount: Number(this.request.extraBedCount || 0),
-      paymentOption: this.request.payment.paymentOption,
-    }).subscribe({
-      next: response => {
-        this.quote = response;
-        this.request.quoteId = response.quoteId;
-        if (this.request.payment.paymentOption === 'PayNow' && !this.request.payment.paymentAmount && response.advanceRequired > 0) {
-          this.request.payment.paymentAmount = response.advanceRequired;
-        }
-      },
-      error: error => {
-        this.errors = this.apiErrors(error, this.t('frontOffice.quote.calculationFailed', 'Price calculation failed.'));
-        this.isLoading = false;
-      },
-      complete: () => {
-        this.isLoading = false;
-      },
-    });
+    this.requestQuote(true);
   }
 
   submit(action: WalkInBookingAction): void {
@@ -766,7 +943,14 @@ export class WalkInBookingPageComponent implements OnInit {
 
     this.clearMessages();
     this.isLoading = true;
-    this.walkInService.submit({ ...this.request, quoteId: this.quote?.quoteId || this.request.quoteId, action }).subscribe({
+    this.walkInService.submit({
+      ...this.request,
+      quoteId: this.quote?.quoteId || this.request.quoteId,
+      quoteToken: this.quote?.quoteToken || this.request.quoteToken,
+      roomHoldId: this.quote?.roomHoldId || this.request.roomHoldId,
+      roomHoldToken: this.quote?.roomHoldToken || this.request.roomHoldToken,
+      action,
+    }).subscribe({
       next: response => {
         this.result = response;
         this.redirectAfterBooking(response);
@@ -843,6 +1027,7 @@ export class WalkInBookingPageComponent implements OnInit {
     this.quote = null;
     this.result = null;
     this.availableRooms = [];
+    this.alternativeRoomTypes = [];
     this.guestMatches = [];
     this.clearMessages();
     if (this.hotels.length) {
@@ -882,12 +1067,45 @@ export class WalkInBookingPageComponent implements OnInit {
   }
 
   roomDisplayLabel(room: WalkInAssignableRoom): string {
-    const roomType = room.bedTypeName ? `${room.roomTypeName} | ${room.bedTypeName}` : room.roomTypeName;
-    return `${room.roomNumber} - ${roomType}`;
+    return [
+      room.roomNumber,
+      room.roomTypeName,
+      room.bedTypeName,
+      room.housekeepingStatus,
+      room.floorName || room.buildingName,
+    ].filter(Boolean).join(' | ');
   }
 
   money(value: number | null | undefined): string {
     return new Intl.NumberFormat('en-IN', { style: 'currency', currency: this.quote?.currencyCode || 'INR' }).format(Number(value || 0));
+  }
+
+  quoteFreshnessLabel(): string {
+    if (!this.quote?.quoteExpiresOnUtc) {
+      return this.t('frontOffice.walkIn.pricePending', 'Price pending');
+    }
+
+    return this.quoteExpired()
+      ? this.t('frontOffice.walkIn.priceExpiredRefresh', 'Price quote expired. Refresh price before confirming.')
+      : this.t('frontOffice.walkIn.priceValidUntil', 'Price valid until {time}', { time: this.localTimeLabel(this.quote.quoteExpiresOnUtc) });
+  }
+
+  roomHoldStatusLabel(): string {
+    if (!this.quote?.roomHoldExpiresOnUtc) {
+      return '';
+    }
+
+    return this.roomHoldExpired()
+      ? this.t('frontOffice.walkIn.roomHoldExpiredRefresh', 'Room hold expired. Refresh availability and price.')
+      : this.t('frontOffice.walkIn.roomHeldUntil', 'Room held until {time}', { time: this.localTimeLabel(this.quote.roomHoldExpiresOnUtc) });
+  }
+
+  quoteExpired(): boolean {
+    return this.isPast(this.quote?.quoteExpiresOnUtc || null);
+  }
+
+  roomHoldExpired(): boolean {
+    return this.isPast(this.quote?.roomHoldExpiresOnUtc || null);
   }
 
   label(value?: string | null, group: 'booking' | 'payment' | 'room' = 'booking'): string {
@@ -915,6 +1133,24 @@ export class WalkInBookingPageComponent implements OnInit {
     return this.translations.translateOrDefault(key, fallback, params);
   }
 
+  private localTimeLabel(value: string): string {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+      return '--';
+    }
+
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+
+  private isPast(value: string | null): boolean {
+    if (!value) {
+      return false;
+    }
+
+    const date = new Date(value);
+    return !Number.isNaN(date.getTime()) && date.getTime() <= Date.now();
+  }
+
   paymentCollectionDisabled(): boolean {
     return this.request.payment.paymentOption !== 'PayNow';
   }
@@ -927,6 +1163,7 @@ export class WalkInBookingPageComponent implements OnInit {
 
   paymentOptionChanged(): void {
     this.clearFieldError('payment.paymentOption');
+    this.clearQuoteState();
 
     if (this.request.payment.paymentOption !== 'PayNow') {
       this.request.payment.paymentMethodId = null;
@@ -937,6 +1174,7 @@ export class WalkInBookingPageComponent implements OnInit {
       this.clearFieldError('payment.paymentMethodId');
       this.clearFieldError('payment.paymentAmount');
       this.clearFieldError('payment.transactionReference');
+      this.maybeAutoCalculateQuote();
       return;
     }
 
@@ -944,9 +1182,7 @@ export class WalkInBookingPageComponent implements OnInit {
       this.request.payment.paymentMode = 'Cash';
     }
 
-    if (!this.request.payment.paymentAmount && this.quote?.advanceRequired) {
-      this.request.payment.paymentAmount = this.quote.advanceRequired;
-    }
+    this.maybeAutoCalculateQuote();
   }
 
   paymentMethodChanged(): void {
@@ -1047,7 +1283,7 @@ export class WalkInBookingPageComponent implements OnInit {
 
   isPaymentReady(): boolean {
     const amount = Number(this.request.payment.paymentAmount || 0);
-    if (!this.quote || !this.request.payment.paymentOption || amount < 0) {
+    if (!this.quote || this.quoteExpired() || this.roomHoldExpired() || !this.request.payment.paymentOption || amount < 0) {
       return false;
     }
 
@@ -1088,6 +1324,8 @@ export class WalkInBookingPageComponent implements OnInit {
     if (!this.isStayReady()) return this.t('frontOffice.walkIn.completeStayRoom', 'Complete stay and room selection.');
     if (!this.isGuestReady()) return this.t('frontOffice.walkIn.completeGuestIdentity', 'Complete guest identity details.');
     if (!this.quote) return this.t('frontOffice.walkIn.calculateBeforeConfirming', 'Calculate price before confirming.');
+    if (this.quoteExpired()) return this.t('frontOffice.walkIn.priceExpiredRefresh', 'Price quote expired. Refresh price before confirming.');
+    if (this.roomHoldExpired()) return this.t('frontOffice.walkIn.roomHoldExpiredRefresh', 'Room hold expired. Refresh availability and price.');
     if (this.quote.advanceRequired > 0 && Number(this.request.payment.paymentAmount || 0) < this.quote.advanceRequired) {
       return this.t('frontOffice.walkIn.collectMinimumAdvance', 'Collect minimum advance {amount}.', { amount: this.money(this.quote.advanceRequired) });
     }
@@ -1122,13 +1360,38 @@ export class WalkInBookingPageComponent implements OnInit {
     this.clearFieldError('payment.transactionReference');
   }
 
+  stayAvailabilityChanged(field: string): void {
+    this.clearFieldError(field);
+    this.clearRoomAndQuoteState();
+  }
+
+  quoteInputChanged(field: string): void {
+    this.clearFieldError(field);
+    this.clearQuoteState();
+    this.maybeAutoCalculateQuote();
+  }
+
   roomTypeChanged(): void {
     this.clearFieldError('roomTypeId');
-    this.request.roomId = null;
-    this.availableRooms = [];
-    this.quote = null;
-    this.request.quoteId = null;
-    this.errors = this.errors.filter(error => !this.isAvailabilityError(error));
+    this.ensureRatePlanSelected();
+    this.clearRoomAndQuoteState();
+  }
+
+  roomSelectionChanged(): void {
+    this.clearFieldError('roomId');
+    this.clearRoomHoldState();
+    this.clearQuoteState();
+    this.maybeAutoCalculateQuote();
+  }
+
+  selectRoomTypeSuggestion(suggestion: RoomTypeAvailabilitySuggestion): void {
+    this.clearMessages();
+    this.request.roomTypeId = suggestion.roomTypeId;
+    this.ensureRatePlanSelected();
+    this.setAvailableRooms(suggestion.availableRooms);
+    this.alternativeRoomTypes = [];
+    this.clearQuoteState();
+    this.maybeAutoCalculateQuote();
   }
 
   hasInvalidField(field: string): boolean {
@@ -1152,6 +1415,242 @@ export class WalkInBookingPageComponent implements OnInit {
     if (field === 'payment.paymentAmount') {
       this.errors = this.errors.filter(error => !error.startsWith('Advance payment of '));
     }
+  }
+
+  private setAvailableRooms(rooms: WalkInAssignableRoom[]): void {
+    this.availableRooms = rooms;
+    if (this.request.roomId && !rooms.some(room => room.roomId === this.request.roomId)) {
+      this.request.roomId = null;
+      this.clearRoomHoldState();
+    }
+    if (!this.request.roomId && rooms.length) {
+      this.request.roomId = rooms[0].roomId;
+      this.clearFieldError('roomId');
+    }
+  }
+
+  private maybeAutoCalculateQuote(): void {
+    if (!this.canAutoQuote() || this.isLoading) {
+      return;
+    }
+
+    this.requestQuote(false);
+  }
+
+  private requestQuote(showValidationErrors: boolean): void {
+    if (!this.canAutoQuote()) {
+      if (showValidationErrors) {
+        this.validateStayRoom(true, true);
+      }
+      return;
+    }
+
+    if (showValidationErrors) {
+      this.clearMessages();
+    } else {
+      this.clearFieldError('quote');
+    }
+
+    const snapshot = this.createQuoteSnapshot();
+    const requestId = ++this.quoteRequestId;
+    this.quoteRequestInFlight = true;
+    this.isLoading = true;
+    this.walkInService.quote({
+      hotelId: this.request.hotelId,
+      checkInDate: this.request.checkInDate,
+      checkoutDate: this.request.checkoutDate,
+      adults: Number(this.request.adults || 1),
+      children: Number(this.request.children || 0),
+      infants: Number(this.request.infants || 0),
+      roomTypeId: this.request.roomTypeId,
+      ratePlanId: this.request.ratePlanId,
+      roomId: this.request.roomId || null,
+      roomHoldId: this.request.roomHoldId || null,
+      roomHoldToken: this.request.roomHoldToken || null,
+      extraBedRequired: !!this.request.extraBedRequired,
+      extraBedCount: Number(this.request.extraBedCount || 0),
+      paymentOption: this.request.payment.paymentOption,
+    }).subscribe({
+      next: response => {
+        if (!this.isCurrentQuoteRequest(requestId, snapshot)) {
+          return;
+        }
+
+        this.quote = response;
+        this.request.quoteId = response.quoteId;
+        this.request.quoteToken = response.quoteToken;
+        this.request.roomHoldId = response.roomHoldId || this.request.roomHoldId || null;
+        this.request.roomHoldToken = response.roomHoldToken || this.request.roomHoldToken || null;
+        if (this.request.payment.paymentOption === 'PayNow' && response.advanceRequired > 0 && Number(this.request.payment.paymentAmount || 0) < response.advanceRequired) {
+          this.request.payment.paymentAmount = response.advanceRequired;
+        }
+      },
+      error: error => {
+        if (!this.isCurrentQuoteRequest(requestId, snapshot)) {
+          return;
+        }
+
+        this.errors = this.apiErrors(error, this.t('frontOffice.quote.calculationFailed', 'Price calculation failed.'));
+        this.quoteRequestInFlight = false;
+        this.isLoading = false;
+      },
+      complete: () => {
+        if (requestId === this.quoteRequestId) {
+          this.quoteRequestInFlight = false;
+          this.isLoading = false;
+        }
+      },
+    });
+  }
+
+  private createQuoteSnapshot(): WalkInQuoteSnapshot {
+    return {
+      hotelId: this.request.hotelId,
+      checkInDate: this.request.checkInDate,
+      checkoutDate: this.request.checkoutDate,
+      adults: Number(this.request.adults || 1),
+      children: Number(this.request.children || 0),
+      infants: Number(this.request.infants || 0),
+      roomTypeId: this.request.roomTypeId,
+      ratePlanId: this.request.ratePlanId,
+      roomId: this.request.roomId || null,
+      extraBedRequired: !!this.request.extraBedRequired,
+      extraBedCount: Number(this.request.extraBedCount || 0),
+      paymentOption: this.request.payment.paymentOption,
+    };
+  }
+
+  private isCurrentQuoteRequest(requestId: number, snapshot: WalkInQuoteSnapshot): boolean {
+    if (requestId !== this.quoteRequestId) {
+      return false;
+    }
+
+    const current = this.createQuoteSnapshot();
+    return current.hotelId === snapshot.hotelId
+      && current.checkInDate === snapshot.checkInDate
+      && current.checkoutDate === snapshot.checkoutDate
+      && current.adults === snapshot.adults
+      && current.children === snapshot.children
+      && current.infants === snapshot.infants
+      && current.roomTypeId === snapshot.roomTypeId
+      && current.ratePlanId === snapshot.ratePlanId
+      && current.roomId === snapshot.roomId
+      && current.extraBedRequired === snapshot.extraBedRequired
+      && current.extraBedCount === snapshot.extraBedCount
+      && current.paymentOption === snapshot.paymentOption;
+  }
+
+  private canAutoQuote(): boolean {
+    return !!this.request.hotelId
+      && !!this.request.checkInDate
+      && !!this.request.checkoutDate
+      && this.nights() > 0
+      && Number(this.request.adults || 0) >= 1
+      && Number(this.request.children || 0) >= 0
+      && Number(this.request.infants || 0) >= 0
+      && Number(this.request.extraBedCount || 0) >= 0
+      && !!this.request.roomTypeId
+      && !!this.request.ratePlanId
+      && !!this.request.roomId;
+  }
+
+  private loadAlternativeRoomTypes(): void {
+    if (!this.request.hotelId || !this.request.checkInDate || !this.request.checkoutDate || this.nights() <= 0 || !this.request.roomTypeId) {
+      return;
+    }
+
+    const candidates = this.roomTypes.filter(roomType =>
+      roomType.id !== this.request.roomTypeId
+      && !roomType.status?.toLowerCase().includes('inactive')
+    );
+    if (!candidates.length) {
+      return;
+    }
+
+    const snapshot = this.createAlternativeRoomTypeSnapshot();
+    const requestId = ++this.alternativeRequestId;
+    this.alternativesLoading = true;
+    forkJoin(candidates.map(roomType =>
+      this.walkInService.checkAvailability({
+        hotelId: this.request.hotelId,
+        checkInDate: this.request.checkInDate,
+        checkoutDate: this.request.checkoutDate,
+        adults: Number(this.request.adults || 1),
+        children: Number(this.request.children || 0),
+        infants: Number(this.request.infants || 0),
+        roomTypeId: roomType.id,
+        ratePlanId: this.request.ratePlanId || null,
+        roomHoldToken: this.request.roomHoldToken || null,
+      }).pipe(
+        map(response => response.availableRooms.length ? {
+          roomTypeId: roomType.id,
+          roomTypeLabel: this.roomTypeDisplayName(roomType),
+          availableRooms: response.availableRooms,
+        } : null),
+        catchError(() => of(null))
+      )
+    )).subscribe({
+      next: suggestions => {
+        if (!this.isCurrentAlternativeRoomTypeRequest(requestId, snapshot)) {
+          return;
+        }
+        this.alternativeRoomTypes = suggestions.filter((suggestion): suggestion is RoomTypeAvailabilitySuggestion => !!suggestion);
+      },
+      complete: () => {
+        if (requestId === this.alternativeRequestId) {
+          this.alternativesLoading = false;
+        }
+      },
+    });
+  }
+
+  private createAlternativeRoomTypeSnapshot(): AlternativeRoomTypeSnapshot {
+    return {
+      hotelId: this.request.hotelId,
+      checkInDate: this.request.checkInDate,
+      checkoutDate: this.request.checkoutDate,
+      adults: Number(this.request.adults || 1),
+      children: Number(this.request.children || 0),
+      infants: Number(this.request.infants || 0),
+      roomTypeId: this.request.roomTypeId,
+      ratePlanId: this.request.ratePlanId || null,
+    };
+  }
+
+  private isCurrentAlternativeRoomTypeRequest(requestId: number, snapshot: AlternativeRoomTypeSnapshot): boolean {
+    if (requestId !== this.alternativeRequestId) {
+      return false;
+    }
+
+    const current = this.createAlternativeRoomTypeSnapshot();
+    return current.hotelId === snapshot.hotelId
+      && current.checkInDate === snapshot.checkInDate
+      && current.checkoutDate === snapshot.checkoutDate
+      && current.adults === snapshot.adults
+      && current.children === snapshot.children
+      && current.infants === snapshot.infants
+      && current.roomTypeId === snapshot.roomTypeId
+      && current.ratePlanId === snapshot.ratePlanId;
+  }
+
+  private ensureRatePlanSelected(): void {
+    if (!this.ratePlans.length) {
+      return;
+    }
+
+    if (this.request.ratePlanId && this.ratePlans.some(ratePlan => ratePlan.id === this.request.ratePlanId)) {
+      return;
+    }
+
+    this.request.ratePlanId = this.preferredRatePlan()?.id || '';
+  }
+
+  private preferredRatePlan(): RateInventoryLookup | null {
+    return this.ratePlans.find(ratePlan => `${ratePlan.name} ${ratePlan.code}`.toLowerCase().includes('default'))
+      || this.ratePlans.find(ratePlan => `${ratePlan.name} ${ratePlan.code}`.toLowerCase().includes('room only'))
+      || this.ratePlans.find(ratePlan => !ratePlan.status?.toLowerCase().includes('inactive'))
+      || this.ratePlans[0]
+      || null;
   }
 
   private loadLookups(): void {
@@ -1301,6 +1800,9 @@ export class WalkInBookingPageComponent implements OnInit {
     if (action === 'ConfirmAndCheckIn' && !this.request.guest.documentTypeId) addError('guest.documentTypeId', this.t('validation.documentTypeRequired', 'Document type is required.'));
     if (action === 'ConfirmAndCheckIn' && !this.request.guest.documentNumber?.trim()) addError('guest.documentNumber', this.t('validation.documentNumberRequired', 'Document number is required.'));
     if (!this.quote) addError('quote', this.t('frontOffice.walkIn.calculateBeforeConfirming', 'Calculate price before confirming.'));
+    if (this.quoteExpired()) addError('quote', this.t('frontOffice.walkIn.priceExpiredRefresh', 'Price quote expired. Refresh price before confirming.'));
+    if (action === 'ConfirmAndCheckIn' && this.roomHoldExpired()) addError('roomId', this.t('frontOffice.walkIn.roomHoldExpiredRefresh', 'Room hold expired. Refresh availability and price.'));
+    if (action === 'ConfirmAndCheckIn' && this.request.roomId && !(this.quote?.roomHoldToken || this.request.roomHoldToken)) addError('roomId', this.t('frontOffice.walkIn.roomHoldRequiredRefresh', 'Refresh price to hold the selected room before confirming.'));
     if (!this.request.payment.paymentOption) addError('payment.paymentOption', this.t('validation.paymentOptionRequired', 'Payment option is required.'));
     if (Number(this.request.payment.paymentAmount || 0) < 0) addError('payment.paymentAmount', this.t('validation.paymentAmountNotNegative', 'Payment amount cannot be negative.'));
     if (this.quote?.advanceRequired && Number(this.request.payment.paymentAmount || 0) < this.quote.advanceRequired) {
@@ -1338,6 +1840,39 @@ export class WalkInBookingPageComponent implements OnInit {
       || normalized.includes('vacant room');
   }
 
+  private clearRoomAndQuoteState(): void {
+    this.request.roomId = null;
+    this.clearRoomHoldState();
+    this.availableRooms = [];
+    this.alternativeRoomTypes = [];
+    this.alternativesLoading = false;
+    this.alternativeRequestId++;
+    this.clearQuoteState();
+    this.errors = this.errors.filter(error => !this.isAvailabilityError(error));
+  }
+
+  private clearQuoteState(): void {
+    this.quoteRequestId++;
+    if (this.quoteRequestInFlight) {
+      this.quoteRequestInFlight = false;
+      this.isLoading = false;
+    }
+    this.quote = null;
+    this.request.quoteId = null;
+    this.request.quoteToken = null;
+    this.errors = this.errors.filter(error =>
+      error !== this.t('frontOffice.walkIn.calculateBeforeConfirming', 'Calculate price before confirming.')
+      && error !== this.t('frontOffice.walkIn.priceExpiredRefresh', 'Price quote expired. Refresh price before confirming.')
+      && error !== this.t('frontOffice.walkIn.roomHoldExpiredRefresh', 'Room hold expired. Refresh availability and price.')
+      && !error.startsWith('Advance payment of ')
+    );
+  }
+
+  private clearRoomHoldState(): void {
+    this.request.roomHoldId = null;
+    this.request.roomHoldToken = null;
+  }
+
   private clearMessages(): void {
     this.errors = [];
     this.invalidFields = new Set<string>();
@@ -1355,10 +1890,17 @@ export class WalkInBookingPageComponent implements OnInit {
       children: [this.t('validation.childrenNotNegative', 'Children cannot be negative.')],
       infants: [this.t('validation.infantsNotNegative', 'Infants cannot be negative.')],
       extraBedCount: [this.t('validation.extraBedCountNotNegative', 'Extra bed count cannot be negative.')],
-      quote: [this.t('frontOffice.walkIn.calculateBeforeConfirming', 'Calculate price before confirming.')],
+      quote: [
+        this.t('frontOffice.walkIn.calculateBeforeConfirming', 'Calculate price before confirming.'),
+        this.t('frontOffice.walkIn.priceExpiredRefresh', 'Price quote expired. Refresh price before confirming.'),
+      ],
       roomTypeId: [this.t('validation.roomTypeRequired', 'Room type is required.')],
       ratePlanId: [this.t('validation.ratePlanRequired', 'Rate plan is required.')],
-      roomId: [this.t('validation.roomNumberRequiredForCheckIn', 'Room number is required for Confirm & Check-in.')],
+      roomId: [
+        this.t('validation.roomNumberRequiredForCheckIn', 'Room number is required for Confirm & Check-in.'),
+        this.t('frontOffice.walkIn.roomHoldExpiredRefresh', 'Room hold expired. Refresh availability and price.'),
+        this.t('frontOffice.walkIn.roomHoldRequiredRefresh', 'Refresh price to hold the selected room before confirming.'),
+      ],
       'guest.firstName': [this.t('validation.firstNameRequired', 'First name is required.')],
       'guest.mobileNumber': [this.t('validation.mobileRequired', 'Mobile number is required.')],
       'guest.dateOfBirth': [this.t('validation.dateOfBirthCannotBeFuture', 'Date of birth cannot be a future date.')],
@@ -1412,6 +1954,7 @@ export class WalkInBookingPageComponent implements OnInit {
     return {
       hotelId: '',
       quoteId: null,
+      quoteToken: null,
       bookingType: 'WalkIn',
       bookingSourceId: 5,
       checkInDate: todayIso(),
@@ -1423,6 +1966,8 @@ export class WalkInBookingPageComponent implements OnInit {
       roomTypeId: '',
       ratePlanId: '',
       roomId: null,
+      roomHoldId: null,
+      roomHoldToken: null,
       extraBedRequired: false,
       extraBedCount: 0,
       guest: {

@@ -60,6 +60,8 @@ export class CollectPaymentDialogComponent implements OnInit, OnChanges {
   private readonly translations = inject(TranslationService);
 
   @Input() summary: PaymentSummary | null = null;
+  @Input() defaultPaymentType: CollectPaymentRequest['paymentType'] = 'BalancePayment';
+  @Input() defaultAmount: number | null = null;
   @Output() close = new EventEmitter<void>();
   @Output() completed = new EventEmitter<CollectPaymentResponse>();
 
@@ -98,7 +100,8 @@ export class CollectPaymentDialogComponent implements OnInit, OnChanges {
 
   ngOnChanges(changes: SimpleChanges) {
     if (changes['summary'] && this.summary) {
-      this.paymentAmount = this.summary.balanceAmount;
+      this.paymentType = this.defaultPaymentType;
+      this.paymentAmount = this.defaultAmount ?? this.summary.balanceAmount;
     }
   }
 
@@ -111,6 +114,10 @@ export class CollectPaymentDialogComponent implements OnInit, OnChanges {
   submit() {
     if (!this.summary) return;
     this.syncModeFromMethod();
+    if (Number(this.paymentAmount || 0) <= 0) {
+      this.errorMessage = this.t('billingPayments.collectPayment.amountRequired', 'Payment amount must be greater than zero.');
+      return;
+    }
     if (this.requiresReference && !this.transactionReference.trim()) {
       this.errorMessage = this.t('billingPayments.collectPayment.referenceRequired', 'Transaction reference is required for this payment mode.');
       return;
