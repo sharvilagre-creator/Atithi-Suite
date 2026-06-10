@@ -13,24 +13,31 @@ namespace AtithiSuite.API.Controllers;
 [Authorize]
 public sealed class BookingsV1Controller : ControllerBase
 {
+    private const long WalkInDocumentUploadMaxBytes = 10 * 1024 * 1024;
+    private static readonly HashSet<string> WalkInDocumentExtensions = new(StringComparer.OrdinalIgnoreCase) { ".pdf", ".jpg", ".jpeg", ".png", ".webp" };
+    private static readonly HashSet<string> WalkInDocumentContentTypes = new(StringComparer.OrdinalIgnoreCase) { "application/pdf", "image/jpeg", "image/png", "image/webp" };
+
     private readonly INewReservationService _service;
     private readonly IWalkInBookingService _walkInService;
     private readonly IBookingOperationsService _bookingOperationsService;
     private readonly IBookingLifecycleService _bookingLifecycleService;
     private readonly IBookingPaymentService _bookingPaymentService;
+    private readonly IConfiguration _configuration;
 
     public BookingsV1Controller(
         INewReservationService service,
         IWalkInBookingService walkInService,
         IBookingOperationsService bookingOperationsService,
         IBookingLifecycleService bookingLifecycleService,
-        IBookingPaymentService bookingPaymentService)
+        IBookingPaymentService bookingPaymentService,
+        IConfiguration configuration)
     {
         _service = service;
         _walkInService = walkInService;
         _bookingOperationsService = bookingOperationsService;
         _bookingLifecycleService = bookingLifecycleService;
         _bookingPaymentService = bookingPaymentService;
+        _configuration = configuration;
     }
 
     [HttpGet("/api/v1/hotels/{hotelId:guid}/bookings")]
@@ -519,6 +526,7 @@ public sealed class BookingsV1Controller : ControllerBase
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> QuoteWalkIn([FromBody] WalkInQuoteRequest request, CancellationToken cancellationToken)
     {
         try
@@ -532,6 +540,10 @@ public sealed class BookingsV1Controller : ControllerBase
         catch (WalkInBookingNotFoundException ex)
         {
             return NotFound(new NewReservationErrorResponse { Message = ex.Message });
+        }
+        catch (WalkInBookingConflictException ex)
+        {
+            return Conflict(new NewReservationErrorResponse { Message = ex.Message, Errors = ex.Errors });
         }
     }
 
@@ -558,6 +570,83 @@ public sealed class BookingsV1Controller : ControllerBase
         {
             return Conflict(new NewReservationErrorResponse { Message = ex.Message, Errors = ex.Errors });
         }
+    }
+
+    [HttpPost("walk-in/document-upload")]
+    [RequirePermission(ProductionPermissions.BookingCreate)]
+    [EnableRateLimiting(ProductionRatePolicies.DocumentUpload)]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(WalkInDocumentUploadMaxBytes)]
+    [ProducesResponseType(typeof(WalkInDocumentUploadResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status415UnsupportedMediaType)]
+    public async Task<IActionResult> UploadWalkInDocument([FromForm] IFormFile? file, CancellationToken cancellationToken)
+    {
+        if (file is null || file.Length <= 0)
+        {
+            return BadRequest(new NewReservationErrorResponse
+            {
+                Message = "ID proof upload is invalid.",
+                Errors = new Dictionary<string, string[]> { ["file"] = ["File is required."] }
+            });
+        }
+
+        if (file.Length > WalkInDocumentUploadMaxBytes)
+        {
+            return StatusCode(StatusCodes.Status413PayloadTooLarge, new NewReservationErrorResponse
+            {
+                Message = "ID proof upload is invalid.",
+                Errors = new Dictionary<string, string[]> { ["file"] = ["File size must be 10 MB or smaller."] }
+            });
+        }
+
+        var originalFileName = Path.GetFileName(file.FileName);
+        var extension = Path.GetExtension(originalFileName);
+        var contentType = NormalizeContentType(file.ContentType);
+        if (!WalkInDocumentExtensions.Contains(extension) || !WalkInDocumentContentTypes.Contains(contentType))
+        {
+            return StatusCode(StatusCodes.Status415UnsupportedMediaType, new NewReservationErrorResponse
+            {
+                Message = "ID proof upload is invalid.",
+                Errors = new Dictionary<string, string[]> { ["file"] = ["Only PDF, JPEG, PNG, and WebP ID proof files are supported."] }
+            });
+        }
+
+        if (!await WalkInDocumentSignatureMatchesContentTypeAsync(file, contentType, cancellationToken))
+        {
+            return StatusCode(StatusCodes.Status415UnsupportedMediaType, new NewReservationErrorResponse
+            {
+                Message = "ID proof upload is invalid.",
+                Errors = new Dictionary<string, string[]> { ["file"] = ["File content does not match the selected file type."] }
+            });
+        }
+
+        var now = DateTime.UtcNow;
+        var root = WalkInDocumentUploadRoot();
+        var relativeFolder = Path.Combine(now.ToString("yyyy"), now.ToString("MM"));
+        var physicalFolder = Path.Combine(root, relativeFolder);
+        Directory.CreateDirectory(physicalFolder);
+
+        var storedFileName = $"{Guid.NewGuid():N}{extension.ToLowerInvariant()}";
+        var storagePath = Path.Combine(relativeFolder, storedFileName).Replace('\\', '/');
+        var physicalPath = Path.Combine(physicalFolder, storedFileName);
+        await using (var stream = System.IO.File.Create(physicalPath))
+        {
+            await file.CopyToAsync(stream, cancellationToken);
+        }
+
+        var requestPath = (_configuration["WalkInDocumentUploads:RequestPath"] ?? "/walk-in-documents").TrimEnd('/');
+        return Ok(new WalkInDocumentUploadResponse
+        {
+            FileName = originalFileName,
+            FileUrl = $"{requestPath}/{storagePath}",
+            FileStoragePath = storagePath,
+            ContentType = contentType,
+            FileSizeInBytes = file.Length
+        });
     }
 
     [HttpPost("walk-in")]
@@ -610,16 +699,50 @@ public sealed class BookingsV1Controller : ControllerBase
     [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> SearchGuests([FromQuery] Guid? hotelId, [FromQuery] string? mobileNumber, [FromQuery] string? documentNumber, CancellationToken cancellationToken)
+    public async Task<IActionResult> SearchGuests(
+        [FromQuery] Guid? hotelId,
+        [FromQuery] string? mobileNumber,
+        [FromQuery] string? documentNumber,
+        [FromQuery] string? query,
+        CancellationToken cancellationToken)
     {
         try
         {
-            return Ok(await _walkInService.SearchGuestsAsync(hotelId, mobileNumber, documentNumber, cancellationToken));
+            return Ok(await _walkInService.SearchGuestsAsync(hotelId, mobileNumber, documentNumber, query, cancellationToken));
         }
         catch (WalkInBookingValidationException ex)
         {
             return BadRequest(new NewReservationErrorResponse { Message = ex.Message, Errors = ex.Errors });
         }
+    }
+
+    private string WalkInDocumentUploadRoot()
+    {
+        var root = _configuration["WalkInDocumentUploads:RootPath"];
+        root = string.IsNullOrWhiteSpace(root)
+            ? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "walk-in-documents")
+            : (Path.IsPathRooted(root) ? root : Path.GetFullPath(root));
+        Directory.CreateDirectory(root);
+        return root;
+    }
+
+    private static string NormalizeContentType(string? contentType) =>
+        string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType.Trim().ToLowerInvariant();
+
+    private static async Task<bool> WalkInDocumentSignatureMatchesContentTypeAsync(IFormFile file, string contentType, CancellationToken cancellationToken)
+    {
+        var buffer = new byte[Math.Min(contentType.Equals("application/pdf", StringComparison.OrdinalIgnoreCase) ? 4 : 12, (int)Math.Min(file.Length, 12))];
+        await using var stream = file.OpenReadStream();
+        var read = await stream.ReadAsync(buffer, cancellationToken);
+
+        return contentType switch
+        {
+            "application/pdf" => read >= 4 && buffer[0] == 0x25 && buffer[1] == 0x50 && buffer[2] == 0x44 && buffer[3] == 0x46,
+            "image/jpeg" => read >= 3 && buffer[0] == 0xFF && buffer[1] == 0xD8 && buffer[2] == 0xFF,
+            "image/png" => read >= 8 && buffer[0] == 0x89 && buffer[1] == 0x50 && buffer[2] == 0x4E && buffer[3] == 0x47 && buffer[4] == 0x0D && buffer[5] == 0x0A && buffer[6] == 0x1A && buffer[7] == 0x0A,
+            "image/webp" => read >= 12 && buffer[0] == 0x52 && buffer[1] == 0x49 && buffer[2] == 0x46 && buffer[3] == 0x46 && buffer[8] == 0x57 && buffer[9] == 0x45 && buffer[10] == 0x42 && buffer[11] == 0x50,
+            _ => false
+        };
     }
 
     private Guid CurrentUserId()

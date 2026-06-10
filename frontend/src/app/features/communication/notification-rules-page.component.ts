@@ -1,7 +1,13 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import type { CommunicationLookups, NotificationRule, UpsertNotificationRuleRequest } from '../../core/models/communication.model';
+import type {
+  CommunicationLookups,
+  NotificationPreference,
+  NotificationRule,
+  UpsertNotificationPreferenceRequest,
+  UpsertNotificationRuleRequest,
+} from '../../core/models/communication.model';
 import { CommunicationService } from '../../core/services/communication.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
@@ -43,7 +49,7 @@ interface RuleTab {
         <section class="rule-form-grid">
           <label>
             <span>{{ t('master.hotel', 'Hotel') }} <b>*</b></span>
-            <select class="amenity-select" required [(ngModel)]="draft.hotelId" name="hotelId" (change)="load()">
+            <select class="amenity-select" required [(ngModel)]="draft.hotelId" name="hotelId" (change)="onHotelChanged()">
               <option value="">{{ t('master.selectHotel', 'Select Hotel') }}</option>
               <option *ngFor="let hotel of lookups.hotels" [value]="hotel.id">{{ hotel.name }}</option>
             </select>
@@ -97,6 +103,90 @@ interface RuleTab {
           </footer>
         </section>
       </form>
+
+      <section class="preference-panel">
+        <header class="rule-heading">
+          <section>
+            <h4>{{ t('communication.preferences.title', 'Notification Preferences') }}</h4>
+            <p>{{ t('communication.preferences.subtitle', 'Per-event channel switches. Critical alerts can still override mutes.') }}</p>
+          </section>
+          <section class="rule-stats">
+            <span>{{ preferences.length }} {{ t('communication.preferences.saved', 'saved') }}</span>
+          </section>
+        </header>
+
+        <form class="preference-form-grid" (ngSubmit)="savePreference()">
+          <label>
+            <span>{{ t('master.hotel', 'Hotel') }}</span>
+            <select class="amenity-select" [(ngModel)]="preferenceDraft.hotelId" name="preferenceHotelId">
+              <option [ngValue]="null">{{ t('communication.common.global', 'Global') }}</option>
+              <option *ngFor="let hotel of lookups.hotels" [ngValue]="hotel.id">{{ hotel.name }}</option>
+            </select>
+          </label>
+          <label>
+            <span>{{ t('communication.common.eventCode', 'Event Code') }} <b>*</b></span>
+            <input class="amenity-input" required [(ngModel)]="preferenceDraft.eventCode" name="preferenceEventCode" />
+          </label>
+          <label>
+            <span>{{ t('communication.common.languageCode', 'Language Code') }}</span>
+            <select class="amenity-select" [(ngModel)]="preferenceDraft.preferredLanguageCode" name="preferenceLanguage">
+              <option value="en-IN">en-IN</option>
+              <option value="mr-IN">mr-IN</option>
+            </select>
+          </label>
+          <label>
+            <span>{{ t('communication.preferences.mutedUntil', 'Muted Until') }}</span>
+            <input class="amenity-input" type="datetime-local" [(ngModel)]="preferenceMutedUntil" name="preferenceMutedUntil" />
+          </label>
+          <section class="preference-switches">
+            <label><input type="checkbox" [(ngModel)]="preferenceDraft.allowInApp" name="allowInApp" /> {{ channelLabel('InApp') }}</label>
+            <label><input type="checkbox" [(ngModel)]="preferenceDraft.allowPush" name="allowPush" /> {{ channelLabel('Push') }}</label>
+            <label><input type="checkbox" [(ngModel)]="preferenceDraft.allowEmail" name="allowEmail" /> {{ channelLabel('Email') }}</label>
+            <label><input type="checkbox" [(ngModel)]="preferenceDraft.allowSms" name="allowSms" /> {{ channelLabel('SMS') }}</label>
+            <label><input type="checkbox" [(ngModel)]="preferenceDraft.allowWhatsApp" name="allowWhatsApp" /> {{ channelLabel('WhatsApp') }}</label>
+            <label><input type="checkbox" [(ngModel)]="preferenceDraft.isMuted" name="isMuted" /> {{ t('communication.preferences.muted', 'Muted') }}</label>
+          </section>
+          <footer class="form-actions preference-actions">
+            <button class="amenity-primary-button" type="submit">{{ t('communication.preferences.save', 'Save Preference') }}</button>
+            <button class="amenity-cancel-button" type="button" (click)="resetPreferenceDraft()">{{ t('communication.preferences.new', 'New Preference') }}</button>
+            <button class="amenity-cancel-button" type="button" (click)="loadPreferences()">{{ t('common.refresh', 'Refresh') }}</button>
+            <span *ngIf="preferenceMessage" class="save-result" [class.error]="preferenceIsError">{{ preferenceMessage }}</span>
+          </footer>
+        </form>
+
+        @if (preferencesLoading) {
+          <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="t('common.loading', 'Loading')"></span></section>
+        } @else if (preferencesError) {
+          <app-amenity-empty-state [title]="t('communication.preferences.unableToLoad', 'Unable to load preferences')" [message]="preferencesError" />
+        } @else if (preferences.length > 0) {
+          <section class="amenity-table-wrap preference-table-wrap">
+            <section class="amenity-table-scroll">
+              <table class="amenity-grid room-setup-grid preference-grid">
+                <thead>
+                  <tr>
+                    <th>{{ t('communication.common.event', 'Event') }}</th>
+                    <th>{{ t('communication.common.channel', 'Channel') }}</th>
+                    <th>{{ t('communication.preferences.muted', 'Muted') }}</th>
+                    <th>{{ t('communication.common.language', 'Language') }}</th>
+                    <th>{{ t('common.actions', 'Actions') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let row of preferences">
+                    <td><code>{{ row.eventCode }}</code></td>
+                    <td>{{ preferenceChannels(row) }}</td>
+                    <td>{{ row.isMuted ? t('common.yes', 'Yes') : t('common.no', 'No') }}</td>
+                    <td>{{ row.preferredLanguageCode }}</td>
+                    <td class="amenity-actions">
+                      <button class="amenity-row-action edit-icon-action" type="button" (click)="editPreference(row)">{{ t('common.edit', 'Edit') }}</button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
+          </section>
+        }
+      </section>
 
       @if (loading) {
         <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="t('common.loading', 'Loading')"></span></section>
@@ -221,13 +311,18 @@ interface RuleTab {
         font-weight: 800;
       }
 
-      .rule-builder-panel {
+      .rule-builder-panel,
+      .preference-panel {
         display: grid;
         gap: 12px;
         padding: 13px;
         border: 1px solid #c8d6e5;
         border-left: 4px solid #0b6770;
         background: #fbfdff;
+      }
+
+      .preference-panel {
+        border-left-color: #b98422;
       }
 
       .rule-heading,
@@ -276,7 +371,8 @@ interface RuleTab {
         white-space: nowrap;
       }
 
-      .rule-form-grid {
+      .rule-form-grid,
+      .preference-form-grid {
         display: grid;
         grid-template-columns: repeat(4, minmax(150px, 1fr));
         gap: 10px;
@@ -284,20 +380,24 @@ interface RuleTab {
         min-width: 0;
       }
 
-      .rule-form-grid label {
+      .rule-form-grid label,
+      .preference-form-grid label {
         display: grid;
         gap: 5px;
         min-width: 0;
       }
 
-      .rule-form-grid label > span {
+      .rule-form-grid label > span,
+      .preference-form-grid label > span {
         color: #5f7187;
         font-size: 11px;
         font-weight: 900;
       }
 
       .rule-form-grid input,
-      .rule-form-grid select {
+      .rule-form-grid select,
+      .preference-form-grid input,
+      .preference-form-grid select {
         width: 100%;
         min-width: 0;
       }
@@ -310,6 +410,31 @@ interface RuleTab {
         width: 24px;
         height: 24px;
         accent-color: #0b6770;
+      }
+
+      .preference-switches {
+        grid-column: 1 / -1;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .preference-switches label {
+        display: inline-flex;
+        min-height: 32px;
+        align-items: center;
+        gap: 7px;
+        border: 1px solid #d8e2ed;
+        background: #fff;
+        color: #314963;
+        font-size: 12px;
+        font-weight: 900;
+        padding: 5px 9px;
+      }
+
+      .preference-actions {
+        grid-column: 1 / -1;
       }
 
       .form-actions {
@@ -337,6 +462,10 @@ interface RuleTab {
 
       .rules-table-wrap {
         border-color: #062c55;
+      }
+
+      .preference-table-wrap {
+        border-color: #b98422;
       }
 
       .rules-table-wrap .amenity-table-scroll {
@@ -422,7 +551,8 @@ interface RuleTab {
       }
 
       @media (max-width: 1180px) {
-        .rule-form-grid {
+        .rule-form-grid,
+        .preference-form-grid {
           grid-template-columns: repeat(2, minmax(0, 1fr));
         }
 
@@ -437,7 +567,8 @@ interface RuleTab {
           display: grid;
         }
 
-        .rule-form-grid {
+        .rule-form-grid,
+        .preference-form-grid {
           grid-template-columns: 1fr;
         }
 
@@ -472,6 +603,12 @@ export class NotificationRulesPageComponent implements OnInit {
   message = '';
   page = 1;
   pageSize = 20;
+  preferences: NotificationPreference[] = [];
+  preferencesLoading = false;
+  preferencesError = '';
+  preferenceMessage = '';
+  preferenceMutedUntil = '';
+  preferenceDraft: UpsertNotificationPreferenceRequest = this.emptyPreferenceDraft();
 
   get enabledCount() {
     return this.rows.filter(row => row.isEnabled && row.status === 'Active').length;
@@ -481,12 +618,18 @@ export class NotificationRulesPageComponent implements OnInit {
     return this.message.toLowerCase().includes('could not') || this.message.toLowerCase().includes('failed');
   }
 
+  get preferenceIsError() {
+    return this.preferenceMessage.toLowerCase().includes('could not') || this.preferenceMessage.toLowerCase().includes('failed');
+  }
+
   ngOnInit() {
     this.service.getLookups().subscribe({
       next: lookups => {
         this.lookups = lookups;
         this.draft.hotelId = lookups.hotels[0]?.id ?? '';
+        this.preferenceDraft.hotelId = this.draft.hotelId || null;
         this.load();
+        this.loadPreferences();
       },
     });
   }
@@ -495,6 +638,15 @@ export class NotificationRulesPageComponent implements OnInit {
     this.activeRuleTab = tab;
     this.page = 1;
     this.resetDraft();
+    if (!this.preferenceDraft.id) {
+      this.preferenceDraft.eventCode = tab.defaultEvent;
+    }
+  }
+
+  onHotelChanged() {
+    this.preferenceDraft.hotelId = this.draft.hotelId || null;
+    this.load();
+    this.loadPreferences();
   }
 
   load() {
@@ -556,6 +708,65 @@ export class NotificationRulesPageComponent implements OnInit {
     });
   }
 
+  loadPreferences() {
+    this.preferencesLoading = true;
+    this.preferencesError = '';
+    this.service.listNotificationPreferences().subscribe({
+      next: result => {
+        this.preferences = result.items;
+        this.preferencesLoading = false;
+      },
+      error: () => {
+        this.preferencesError = this.t('communication.preferences.loadError', 'Notification preferences could not be loaded.');
+        this.preferencesLoading = false;
+      },
+    });
+  }
+
+  editPreference(row: NotificationPreference) {
+    this.preferenceDraft = { ...row };
+    this.preferenceMutedUntil = toLocalDateTime(row.mutedUntilUtc);
+    this.preferenceMessage = '';
+  }
+
+  resetPreferenceDraft() {
+    this.preferenceDraft = this.emptyPreferenceDraft(this.draft.hotelId || null);
+    this.preferenceMutedUntil = '';
+    this.preferenceMessage = '';
+  }
+
+  savePreference() {
+    this.preferenceMessage = '';
+    const request: UpsertNotificationPreferenceRequest = {
+      ...this.preferenceDraft,
+      eventCode: this.preferenceDraft.eventCode.trim().toUpperCase(),
+      mutedUntilUtc: this.preferenceMutedUntil ? new Date(this.preferenceMutedUntil).toISOString() : null,
+      preferredLanguageCode: this.preferenceDraft.preferredLanguageCode || 'en-IN',
+    };
+
+    this.service.saveNotificationPreference(request).subscribe({
+      next: saved => {
+        this.preferenceMessage = this.t('communication.preferences.savedMessage', 'Preference saved.');
+        this.preferenceDraft = { ...saved };
+        this.preferenceMutedUntil = toLocalDateTime(saved.mutedUntilUtc);
+        this.loadPreferences();
+      },
+      error: () => this.preferenceMessage = this.t('communication.preferences.saveError', 'Preference could not be saved.'),
+    });
+  }
+
+  preferenceChannels(row: NotificationPreference) {
+    const channels = [
+      row.allowInApp ? this.channelLabel('InApp') : null,
+      row.allowPush ? this.channelLabel('Push') : null,
+      row.allowEmail ? this.channelLabel('Email') : null,
+      row.allowSms ? this.channelLabel('SMS') : null,
+      row.allowWhatsApp ? this.channelLabel('WhatsApp') : null,
+    ].filter(Boolean);
+
+    return channels.length > 0 ? channels.join(', ') : this.t('communication.preferences.none', 'None');
+  }
+
   timingLabel(row: NotificationRule) {
     return row.sendImmediately ? this.t('communication.rules.immediate', 'Immediate') : this.t('communication.common.minutesShort', '{count} min', { count: row.delayMinutes || 0 });
   }
@@ -602,8 +813,37 @@ export class NotificationRulesPageComponent implements OnInit {
     };
   }
 
+  private emptyPreferenceDraft(hotelId: string | null = null): UpsertNotificationPreferenceRequest {
+    return {
+      hotelId,
+      eventCode: this.activeRuleTab.defaultEvent,
+      allowInApp: true,
+      allowPush: true,
+      allowEmail: true,
+      allowSms: false,
+      allowWhatsApp: false,
+      isMuted: false,
+      mutedUntilUtc: null,
+      preferredLanguageCode: 'en-IN',
+    };
+  }
+
   private trimToNull(value: string | null | undefined) {
     const trimmed = value?.trim();
     return trimmed ? trimmed : null;
   }
+}
+
+function toLocalDateTime(value: string | null | undefined) {
+  if (!value) {
+    return '';
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+
+  const offsetDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return offsetDate.toISOString().slice(0, 16);
 }

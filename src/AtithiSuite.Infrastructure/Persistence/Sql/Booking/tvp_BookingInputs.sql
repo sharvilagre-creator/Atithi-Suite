@@ -12,6 +12,7 @@ IF TYPE_ID(N'dbo.BookingRoomLineInput') IS NULL
         LineNumber INT NOT NULL,
         RoomTypeId UNIQUEIDENTIFIER NOT NULL,
         RatePlanId UNIQUEIDENTIFIER NOT NULL,
+        RoomId UNIQUEIDENTIFIER NULL,
         RoomTypeNameSnapshot NVARCHAR(150) NULL,
         RatePlanNameSnapshot NVARCHAR(150) NULL,
         NumberOfRooms INT NOT NULL,

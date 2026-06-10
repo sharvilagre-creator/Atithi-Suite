@@ -116,6 +116,7 @@ export interface NewReservationRoomLineInput {
   lineNumber: number;
   roomTypeId: string;
   ratePlanId: string;
+  roomId?: string | null;
   numberOfRooms: number;
   adults: number;
   children: number;

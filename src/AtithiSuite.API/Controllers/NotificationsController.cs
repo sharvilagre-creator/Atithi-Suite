@@ -105,11 +105,20 @@ public sealed class NotificationsController : ControllerBase
         await Execute(() => _service.SendManualAsync(request, CurrentUserId(), cancellationToken));
 
     [HttpGet("in-app")]
-    [RequirePermission(ProductionPermissions.NotificationManage)]
-    [Authorize(Policy = NotificationPermissions.InAppView)]
     [ProducesResponseType(typeof(InAppNotificationListResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetInApp([FromQuery] InAppNotificationListQuery query, CancellationToken cancellationToken) =>
         await Execute(() => _service.GetInAppNotificationsAsync(query, CurrentUserId(), cancellationToken));
+
+    [HttpGet("unread-count")]
+    [ProducesResponseType(typeof(NotificationUnreadCountResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetUnreadCount([FromQuery] Guid? hotelId, CancellationToken cancellationToken) =>
+        await Execute(() => _service.GetUnreadCountAsync(hotelId, CurrentUserId(), cancellationToken));
+
+    [HttpGet("in-app/{id:guid}")]
+    [ProducesResponseType(typeof(InAppNotificationDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(CommunicationErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetInAppDetail(Guid id, CancellationToken cancellationToken) =>
+        await Execute(() => _service.GetInAppNotificationAsync(id, CurrentUserId(), cancellationToken));
 
     [HttpPost("in-app")]
     [RequirePermission(ProductionPermissions.NotificationManage)]
@@ -119,11 +128,29 @@ public sealed class NotificationsController : ControllerBase
         await Execute(() => _service.CreateInAppNotificationAsync(request, CurrentUserId(), cancellationToken));
 
     [HttpPost("in-app/{id:guid}/mark-read")]
-    [RequirePermission(ProductionPermissions.NotificationManage)]
-    [Authorize(Policy = NotificationPermissions.InAppView)]
     [ProducesResponseType(typeof(InAppNotificationDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> MarkInAppRead(Guid id, CancellationToken cancellationToken) =>
         await Execute(() => _service.MarkInAppNotificationReadAsync(id, CurrentUserId(), cancellationToken));
+
+    [HttpPost("in-app/{id:guid}/mark-unread")]
+    [ProducesResponseType(typeof(InAppNotificationDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> MarkInAppUnread(Guid id, CancellationToken cancellationToken) =>
+        await Execute(() => _service.MarkInAppNotificationUnreadAsync(id, CurrentUserId(), cancellationToken));
+
+    [HttpPost("in-app/read-all")]
+    [ProducesResponseType(typeof(InAppNotificationBulkActionResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> MarkAllInAppRead([FromBody] InAppNotificationBulkActionRequest request, CancellationToken cancellationToken) =>
+        await Execute(() => _service.MarkAllInAppNotificationsReadAsync(request, CurrentUserId(), cancellationToken));
+
+    [HttpPost("in-app/{id:guid}/archive")]
+    [ProducesResponseType(typeof(InAppNotificationDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ArchiveInApp(Guid id, CancellationToken cancellationToken) =>
+        await Execute(() => _service.ArchiveInAppNotificationAsync(id, CurrentUserId(), cancellationToken));
+
+    [HttpPost("in-app/archive-all")]
+    [ProducesResponseType(typeof(InAppNotificationBulkActionResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ArchiveAllInApp([FromBody] InAppNotificationBulkActionRequest request, CancellationToken cancellationToken) =>
+        await Execute(() => _service.ArchiveAllInAppNotificationsAsync(request, CurrentUserId(), cancellationToken));
 
     [HttpGet("reminder-schedules")]
     [RequirePermission(ProductionPermissions.NotificationManage)]

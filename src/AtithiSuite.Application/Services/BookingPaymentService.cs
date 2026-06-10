@@ -46,14 +46,22 @@ public sealed class BookingPaymentService : IBookingPaymentService
     private readonly IAuditLogService? _auditLogService;
     private readonly IFileAssetService? _fileAssets;
     private readonly IReportLabelLocalizationService _labels;
+    private readonly INotificationEventPublisher? _notificationPublisher;
 
-    public BookingPaymentService(IBookingPaymentRepository repository, ILogger<BookingPaymentService> logger, IAuditLogService? auditLogService = null, IFileAssetService? fileAssets = null, IReportLabelLocalizationService? labels = null)
+    public BookingPaymentService(
+        IBookingPaymentRepository repository,
+        ILogger<BookingPaymentService> logger,
+        IAuditLogService? auditLogService = null,
+        IFileAssetService? fileAssets = null,
+        IReportLabelLocalizationService? labels = null,
+        INotificationEventPublisher? notificationPublisher = null)
     {
         _repository = repository;
         _logger = logger;
         _auditLogService = auditLogService;
         _fileAssets = fileAssets;
         _labels = labels ?? new ReportLabelLocalizationService();
+        _notificationPublisher = notificationPublisher;
     }
 
     public async Task<PaymentSummaryResponse> GetPaymentSummaryAsync(Guid bookingId, Guid actorId, CancellationToken cancellationToken = default)
@@ -93,26 +101,49 @@ public sealed class BookingPaymentService : IBookingPaymentService
         var rowVersion = DecodeRowVersion(request.BookingRowVersion, "bookingRowVersion", errors, required: !string.IsNullOrWhiteSpace(summary.RowVersion));
         if (errors.Count > 0) throw new BookingPaymentValidationException("Payment request is invalid.", errors);
 
-        var result = await _repository.CollectPaymentAsync(new CollectPaymentCommand
+        CollectPaymentResult? result;
+        try
         {
-            BookingId = bookingId,
-            ActorId = actorId,
-            RowVersion = rowVersion,
-            PaymentType = paymentType,
-            PaymentMethodId = request.PaymentMethodId,
-            PaymentMode = paymentMode,
-            PaymentAmount = Money(request.PaymentAmount),
-            CurrencyCode = currencyCode,
-            LanguageCode = LocalizationService.NormalizeLanguageCode(request.LanguageCode),
-            TransactionReference = NormalizeOptional(request.TransactionReference),
-            GatewayTransactionId = NormalizeOptional(request.GatewayTransactionId),
-            PaidOnUtc = request.PaidOnUtc ?? DateTime.UtcNow,
-            Remarks = NormalizeOptional(request.Remarks),
-            IdempotencyKey = NormalizeOptional(request.IdempotencyKey)
-        }, cancellationToken);
+            result = await _repository.CollectPaymentAsync(new CollectPaymentCommand
+            {
+                BookingId = bookingId,
+                ActorId = actorId,
+                RowVersion = rowVersion,
+                PaymentType = paymentType,
+                PaymentMethodId = request.PaymentMethodId,
+                PaymentMode = paymentMode,
+                PaymentAmount = Money(request.PaymentAmount),
+                CurrencyCode = currencyCode,
+                LanguageCode = LocalizationService.NormalizeLanguageCode(request.LanguageCode),
+                TransactionReference = NormalizeOptional(request.TransactionReference),
+                GatewayTransactionId = NormalizeOptional(request.GatewayTransactionId),
+                PaidOnUtc = request.PaidOnUtc ?? DateTime.UtcNow,
+                Remarks = NormalizeOptional(request.Remarks),
+                IdempotencyKey = NormalizeOptional(request.IdempotencyKey)
+            }, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            await PublishPaymentFailedNotificationAsync(summary, bookingId, actorId, ex.Message, cancellationToken);
+            throw;
+        }
 
-        if (result is null) throw new BookingPaymentNotFoundException("Booking was not found.");
-        if (result.Conflict) throw new BookingPaymentConflictException(result.Message ?? "Booking was updated by another user.");
+        if (result is null)
+        {
+            await PublishPaymentFailedNotificationAsync(summary, bookingId, actorId, "Booking was not found.", cancellationToken);
+            throw new BookingPaymentNotFoundException("Booking was not found.");
+        }
+
+        if (result.Conflict)
+        {
+            var message = result.Message ?? "Booking was updated by another user.";
+            await PublishPaymentFailedNotificationAsync(summary, bookingId, actorId, message, cancellationToken);
+            throw new BookingPaymentConflictException(message);
+        }
 
         _logger.LogInformation("Payment collected for booking {BookingId} by {ActorId}", bookingId, actorId);
         await AuditLogWriter.WriteAsync(_auditLogService, "BookingPayment", AuditLogWriter.Payment, actorId, summary.HotelId, result.PaymentId, oldValue: new
@@ -131,6 +162,7 @@ public sealed class BookingPaymentService : IBookingPaymentService
             result.BalanceAmount,
             result.PaymentStatus
         }, cancellationToken: cancellationToken);
+        await PublishPaymentNotificationAsync(summary, result, actorId, cancellationToken);
 
         return new BookingPaymentApiResponse<CollectPaymentResponse>
         {
@@ -487,6 +519,79 @@ public sealed class BookingPaymentService : IBookingPaymentService
         CreatedByName = record.CreatedByName
     };
 
+    private async Task PublishPaymentNotificationAsync(
+        PaymentSummaryResponse summary,
+        CollectPaymentResult result,
+        Guid actorId,
+        CancellationToken cancellationToken)
+    {
+        if (_notificationPublisher is null || actorId == Guid.Empty)
+        {
+            return;
+        }
+
+        await _notificationPublisher.PublishAsync(new NotificationEventPayload
+        {
+            EventCode = "PAYMENT_RECEIVED",
+            HotelId = summary.HotelId,
+            Channel = "InApp",
+            RecipientType = "User",
+            RecipientUserId = actorId,
+            Subject = "Payment received",
+            Body = $"Payment received for booking {summary.BookingNumber}.",
+            RelatedEntityType = "Payment",
+            RelatedEntityId = result.PaymentId,
+            Priority = "Normal",
+            Severity = "Success",
+            DeepLink = $"/admin/bookings/{summary.BookingId:D}/payments/{result.PaymentId:D}",
+            ActorId = actorId,
+            IdempotencyKey = $"payment-received:{result.PaymentId:N}:{actorId:N}".ToLowerInvariant(),
+            Variables = new Dictionary<string, string?>
+            {
+                ["BookingNumber"] = summary.BookingNumber,
+                ["PaymentAmount"] = result.PaidAmount.ToString("0.00"),
+                ["ReceiptNumber"] = result.ReceiptNumber
+            }
+        }, cancellationToken);
+    }
+
+    private async Task PublishPaymentFailedNotificationAsync(
+        PaymentSummaryResponse summary,
+        Guid bookingId,
+        Guid actorId,
+        string reason,
+        CancellationToken cancellationToken)
+    {
+        if (_notificationPublisher is null || actorId == Guid.Empty)
+        {
+            return;
+        }
+
+        var safeReason = SafeNotificationText(reason);
+        await _notificationPublisher.PublishAsync(new NotificationEventPayload
+        {
+            EventCode = "PAYMENT_FAILED",
+            HotelId = summary.HotelId,
+            Channel = "InApp",
+            RecipientType = "User",
+            RecipientUserId = actorId,
+            Subject = "Payment failed",
+            Body = $"Payment failed for booking {summary.BookingNumber}. {safeReason}",
+            RelatedEntityType = "Booking",
+            RelatedEntityId = bookingId,
+            Priority = "Urgent",
+            Severity = "Error",
+            DeepLink = $"/admin/bookings/{bookingId:D}/payments",
+            ActorId = actorId,
+            IdempotencyKey = $"payment-failed:{bookingId:N}:{actorId:N}:{DateTime.UtcNow:yyyyMMddHHmmssfff}".ToLowerInvariant(),
+            Variables = new Dictionary<string, string?>
+            {
+                ["BookingNumber"] = summary.BookingNumber,
+                ["FailureReason"] = safeReason
+            }
+        }, cancellationToken);
+    }
+
     private static string Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? string.Empty : value.Trim();
     private static string? NormalizeOptional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     private static string EncodeRowVersion(byte[] rowVersion) => rowVersion.Length == 0 ? string.Empty : Convert.ToBase64String(rowVersion);
@@ -494,6 +599,11 @@ public sealed class BookingPaymentService : IBookingPaymentService
     private static int Page(int page) => page <= 0 ? 1 : page;
     private static int PageSize(int pageSize) => pageSize <= 0 ? 25 : Math.Min(pageSize, 100);
     private static Dictionary<string, string[]> Error(string field, string message) => new() { [field] = [message] };
+    private static string SafeNotificationText(string? value)
+    {
+        var text = string.IsNullOrWhiteSpace(value) ? "No failure reason was returned." : value.Trim();
+        return text.Length <= 200 ? text : text[..200];
+    }
 }
 
 public sealed class BookingPaymentValidationException : Exception

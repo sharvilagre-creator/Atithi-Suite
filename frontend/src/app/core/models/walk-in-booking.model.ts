@@ -55,6 +55,7 @@ export interface WalkInQuoteRequest {
   roomHoldToken?: string | null;
   extraBedRequired: boolean;
   extraBedCount: number;
+  roomLines?: WalkInBookingRoomLineInput[];
   paymentOption: WalkInPaymentOption;
 }
 
@@ -106,11 +107,25 @@ export interface WalkInBookingRequest {
   roomHoldToken?: string | null;
   extraBedRequired: boolean;
   extraBedCount: number;
+  roomLines?: WalkInBookingRoomLineInput[];
   guest: WalkInGuestInput;
   payment: WalkInPaymentInput;
   vehicleNumber?: string | null;
   specialRequest?: string | null;
   action: WalkInBookingAction;
+}
+
+export interface WalkInBookingRoomLineInput {
+  lineNumber: number;
+  roomTypeId: string;
+  ratePlanId: string;
+  roomId: string;
+  adults: number;
+  children: number;
+  infants: number;
+  extraBedRequired: boolean;
+  extraBedCount: number;
+  roomPreference?: string | null;
 }
 
 export interface WalkInGuestInput {
@@ -135,7 +150,16 @@ export interface WalkInGuestInput {
   documentNumber?: string | null;
   documentFileName?: string | null;
   documentFileUrl?: string | null;
+  documentFileStoragePath?: string | null;
   remarks?: string | null;
+}
+
+export interface WalkInDocumentUploadResponse {
+  fileName: string;
+  fileUrl: string;
+  fileStoragePath: string;
+  contentType: string;
+  fileSizeInBytes: number;
 }
 
 export interface WalkInPaymentInput {

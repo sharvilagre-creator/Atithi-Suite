@@ -56,13 +56,20 @@ public sealed class HousekeepingService : IHousekeepingService
     private readonly IIdentityAccessRepository _identityRepository;
     private readonly ILogger<HousekeepingService> _logger;
     private readonly IReportLabelLocalizationService _labels;
+    private readonly INotificationEventPublisher? _notificationPublisher;
 
-    public HousekeepingService(IHousekeepingRepository repository, IIdentityAccessRepository identityRepository, ILogger<HousekeepingService> logger, IReportLabelLocalizationService? labels = null)
+    public HousekeepingService(
+        IHousekeepingRepository repository,
+        IIdentityAccessRepository identityRepository,
+        ILogger<HousekeepingService> logger,
+        IReportLabelLocalizationService? labels = null,
+        INotificationEventPublisher? notificationPublisher = null)
     {
         _repository = repository;
         _identityRepository = identityRepository;
         _logger = logger;
         _labels = labels ?? new ReportLabelLocalizationService();
+        _notificationPublisher = notificationPublisher;
     }
 
     public async Task<HousekeepingDashboardResponse> GetDashboardAsync(Guid hotelId, HousekeepingDashboardQuery query, Guid actorId, CancellationToken cancellationToken = default)
@@ -228,6 +235,7 @@ public sealed class HousekeepingService : IHousekeepingService
             ActorUserId = actorId
         }, cancellationToken);
 
+        await PublishTaskNotificationAsync(result, actorId, "HOUSEKEEPING_TASK_ASSIGNED", cancellationToken);
         return CreatedOrNotFound(result, _labels.Message("housekeeping.taskCreated", "Housekeeping task created."));
     }
 
@@ -250,6 +258,7 @@ public sealed class HousekeepingService : IHousekeepingService
             Remarks = NormalizeOptional(request.Remarks)
         }, cancellationToken);
 
+        await PublishTaskNotificationAsync(result, actorId, "HOUSEKEEPING_TASK_ASSIGNED", cancellationToken);
         return CreatedOrNotFound(result, _labels.Message("housekeeping.assigned", "Housekeeping task assigned."));
     }
 
@@ -260,7 +269,7 @@ public sealed class HousekeepingService : IHousekeepingService
         RunTaskActionAsync(taskId, request, actorId, _labels.Message("housekeeping.completed", "Housekeeping task completed."), _repository.CompleteTaskAsync, cancellationToken, requireAssignedToActor: true);
 
     public Task<HousekeepingApiResponse<HousekeepingTaskDto>> InspectTaskAsync(Guid taskId, HousekeepingTaskActionRequest request, Guid actorId, CancellationToken cancellationToken = default) =>
-        RunTaskActionAsync(taskId, request, actorId, _labels.Message("housekeeping.inspected", "Housekeeping task inspected."), _repository.InspectTaskAsync, cancellationToken);
+        RunTaskActionAsync(taskId, request, actorId, _labels.Message("housekeeping.inspected", "Housekeeping task inspected."), _repository.InspectTaskAsync, cancellationToken, publishEventCode: "ROOM_READY");
 
     public async Task<HousekeepingApiResponse<HousekeepingTaskDto>> FailInspectionAsync(Guid taskId, FailInspectionRequest request, Guid actorId, CancellationToken cancellationToken = default)
     {
@@ -298,7 +307,8 @@ public sealed class HousekeepingService : IHousekeepingService
         string message,
         Func<HousekeepingTaskActionCommand, CancellationToken, Task<HousekeepingTaskResult?>> action,
         CancellationToken cancellationToken,
-        bool requireAssignedToActor = false)
+        bool requireAssignedToActor = false,
+        string? publishEventCode = null)
     {
         var errors = ValidateTaskId(taskId);
         var rowVersion = DecodeRowVersion(request.TaskRowVersion, "taskRowVersion", errors, required: false);
@@ -315,6 +325,11 @@ public sealed class HousekeepingService : IHousekeepingService
             Remarks = NormalizeOptional(request.Remarks),
             RequireAssignedToActor = requireAssignedToActor && actorAccess.RestrictHousekeepingTasksToActor
         }, cancellationToken);
+
+        if (!string.IsNullOrWhiteSpace(publishEventCode))
+        {
+            await PublishTaskNotificationAsync(result, actorId, publishEventCode, cancellationToken);
+        }
 
         return CreatedOrNotFound(result, message);
     }
@@ -364,6 +379,40 @@ public sealed class HousekeepingService : IHousekeepingService
         if (actorAccess.IsGlobalAdmin) return;
         if (await _identityRepository.HasHotelAccessAsync(actorAccess.ActorId, hotelId, cancellationToken)) return;
         throw new UnauthorizedAccessException("You do not have access to this hotel.");
+    }
+
+    private async Task PublishTaskNotificationAsync(HousekeepingTaskResult? result, Guid actorId, string eventCode, CancellationToken cancellationToken)
+    {
+        if (_notificationPublisher is null || result?.AssignedTo is null)
+        {
+            return;
+        }
+
+        var roomReady = eventCode.Equals("ROOM_READY", StringComparison.OrdinalIgnoreCase);
+
+        await _notificationPublisher.PublishAsync(new NotificationEventPayload
+        {
+            EventCode = eventCode,
+            HotelId = result.HotelId,
+            Channel = "InApp",
+            RecipientType = "User",
+            RecipientUserId = result.AssignedTo.Value,
+            RecipientName = result.AssignedStaffName,
+            Subject = roomReady ? "Room ready" : "Housekeeping task assigned",
+            Body = roomReady ? $"Room {result.RoomNumber} is ready." : $"Task {result.TaskNumber} assigned for room {result.RoomNumber}.",
+            RelatedEntityType = "HousekeepingTask",
+            RelatedEntityId = result.Id,
+            Priority = result.Priority,
+            Severity = roomReady ? "Info" : result.Priority.Equals("Urgent", StringComparison.OrdinalIgnoreCase) ? "Critical" : "Info",
+            DeepLink = $"/admin/housekeeping/tasks/{result.Id:D}",
+            ActorId = actorId == Guid.Empty ? null : actorId,
+            IdempotencyKey = $"{eventCode}:{result.Id:N}:{result.AssignedTo.Value:N}".ToLowerInvariant(),
+            Variables = new Dictionary<string, string?>
+            {
+                ["TaskNumber"] = result.TaskNumber,
+                ["RoomNumber"] = result.RoomNumber
+            }
+        }, cancellationToken);
     }
 
     private HousekeepingApiResponse<HousekeepingTaskDto> CreatedOrNotFound(HousekeepingTaskResult? result, string message)

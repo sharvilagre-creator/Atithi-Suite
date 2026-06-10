@@ -339,6 +339,26 @@ public sealed class NotificationRepository : INotificationRepository
         };
     }
 
+    public async Task<int> GetUnreadInAppCountAsync(InAppUnreadCountCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        return await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "dbo.sp_InAppNotifications_UnreadCount",
+            command,
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<InAppNotificationRecord?> GetInAppNotificationAsync(InAppNotificationGetCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        return await connection.QuerySingleOrDefaultAsync<InAppNotificationRecord>(new CommandDefinition(
+            "dbo.sp_InAppNotifications_Get",
+            command,
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken));
+    }
+
     public async Task<InAppNotificationRecord?> CreateInAppNotificationAsync(InAppNotificationCreateCommand command, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
@@ -355,6 +375,119 @@ public sealed class NotificationRepository : INotificationRepository
         return await connection.QuerySingleOrDefaultAsync<InAppNotificationRecord>(new CommandDefinition(
             "dbo.sp_InAppNotifications_MarkRead",
             new { Id = id, ActorId = actorId },
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<InAppNotificationRecord?> MarkInAppNotificationUnreadAsync(Guid id, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        return await connection.QuerySingleOrDefaultAsync<InAppNotificationRecord>(new CommandDefinition(
+            "dbo.sp_InAppNotifications_MarkUnread",
+            new { Id = id, ActorId = actorId },
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<InAppNotificationBulkUpdateResult> MarkAllInAppNotificationsReadAsync(InAppNotificationBulkStateCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        return await connection.QuerySingleAsync<InAppNotificationBulkUpdateResult>(new CommandDefinition(
+            "dbo.sp_InAppNotifications_MarkAllRead",
+            command,
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<InAppNotificationRecord?> ArchiveInAppNotificationAsync(Guid id, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        return await connection.QuerySingleOrDefaultAsync<InAppNotificationRecord>(new CommandDefinition(
+            "dbo.sp_InAppNotifications_Archive",
+            new { Id = id, ActorId = actorId },
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<InAppNotificationBulkUpdateResult> ArchiveAllInAppNotificationsAsync(InAppNotificationBulkStateCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        return await connection.QuerySingleAsync<InAppNotificationBulkUpdateResult>(new CommandDefinition(
+            "dbo.sp_InAppNotifications_ArchiveAll",
+            command,
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<UserNotificationDeviceRecord?> UpsertUserNotificationDeviceAsync(UserNotificationDeviceUpsertCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        return await connection.QuerySingleOrDefaultAsync<UserNotificationDeviceRecord>(new CommandDefinition(
+            "dbo.sp_UserNotificationDevices_Upsert",
+            command,
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<UserNotificationDeviceListResult> ListUserNotificationDevicesAsync(UserNotificationDeviceListCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        var rows = (await connection.QueryAsync<UserNotificationDeviceRecord>(new CommandDefinition(
+            "dbo.sp_UserNotificationDevices_List",
+            command,
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken))).ToList();
+
+        return new UserNotificationDeviceListResult
+        {
+            Items = rows,
+            TotalCount = ReadTotalCount(rows)
+        };
+    }
+
+    public async Task<bool> UnregisterUserNotificationDeviceAsync(UserNotificationDeviceUnregisterCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        var affected = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "dbo.sp_UserNotificationDevices_Unregister",
+            command,
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken));
+        return affected > 0;
+    }
+
+    public async Task<UserNotificationDeviceRecord?> MarkUserNotificationDeviceInvalidAsync(UserNotificationDeviceInvalidCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        return await connection.QuerySingleOrDefaultAsync<UserNotificationDeviceRecord>(new CommandDefinition(
+            "dbo.sp_UserNotificationDevices_MarkInvalid",
+            command,
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<NotificationPreferenceListResult> GetNotificationPreferencesAsync(NotificationPreferenceListCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        var rows = (await connection.QueryAsync<NotificationPreferenceRecord>(new CommandDefinition(
+            "dbo.sp_NotificationPreferences_Get",
+            command,
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken))).ToList();
+
+        return new NotificationPreferenceListResult
+        {
+            Items = rows,
+            TotalCount = ReadTotalCount(rows)
+        };
+    }
+
+    public async Task<NotificationPreferenceRecord?> SaveNotificationPreferenceAsync(NotificationPreferenceSaveCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        return await connection.QuerySingleOrDefaultAsync<NotificationPreferenceRecord>(new CommandDefinition(
+            "dbo.sp_NotificationPreferences_Save",
+            command,
             commandType: CommandType.StoredProcedure,
             cancellationToken: cancellationToken));
     }
@@ -438,6 +571,12 @@ public sealed class NotificationRepository : INotificationRepository
     }
 
     private static int ReadTotalCount(IReadOnlyList<InAppNotificationRecord> rows) =>
+        rows.FirstOrDefault()?.TotalCount ?? rows.Count;
+
+    private static int ReadTotalCount(IReadOnlyList<UserNotificationDeviceRecord> rows) =>
+        rows.FirstOrDefault()?.TotalCount ?? rows.Count;
+
+    private static int ReadTotalCount(IReadOnlyList<NotificationPreferenceRecord> rows) =>
         rows.FirstOrDefault()?.TotalCount ?? rows.Count;
 
     private static int ReadTotalCount(IReadOnlyList<NotificationReminderScheduleRecord> rows) =>

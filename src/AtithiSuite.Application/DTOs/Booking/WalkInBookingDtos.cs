@@ -57,6 +57,7 @@ public sealed class WalkInQuoteRequest
     public string? RoomHoldToken { get; set; }
     public bool ExtraBedRequired { get; set; }
     public int ExtraBedCount { get; set; }
+    public List<WalkInBookingRoomLineInput> RoomLines { get; set; } = new();
     public string PaymentOption { get; set; } = "PayAtHotel";
 }
 
@@ -111,11 +112,26 @@ public sealed class WalkInBookingRequest
     public string? RoomHoldToken { get; set; }
     public bool ExtraBedRequired { get; set; }
     public int ExtraBedCount { get; set; }
+    public List<WalkInBookingRoomLineInput> RoomLines { get; set; } = new();
     public WalkInGuestInput Guest { get; set; } = new();
     public WalkInPaymentInput Payment { get; set; } = new();
     public string? VehicleNumber { get; set; }
     public string? SpecialRequest { get; set; }
     public string Action { get; set; } = "ConfirmAndCheckIn";
+}
+
+public sealed class WalkInBookingRoomLineInput
+{
+    public int LineNumber { get; set; } = 1;
+    public Guid RoomTypeId { get; set; }
+    public Guid RatePlanId { get; set; }
+    public Guid RoomId { get; set; }
+    public int Adults { get; set; } = 1;
+    public int Children { get; set; }
+    public int Infants { get; set; }
+    public bool ExtraBedRequired { get; set; }
+    public int ExtraBedCount { get; set; }
+    public string? RoomPreference { get; set; }
 }
 
 public sealed class WalkInGuestInput
@@ -141,7 +157,17 @@ public sealed class WalkInGuestInput
     public string? DocumentNumber { get; set; }
     public string? DocumentFileName { get; set; }
     public string? DocumentFileUrl { get; set; }
+    public string? DocumentFileStoragePath { get; set; }
     public string? Remarks { get; set; }
+}
+
+public sealed class WalkInDocumentUploadResponse
+{
+    public string FileName { get; set; } = string.Empty;
+    public string FileUrl { get; set; } = string.Empty;
+    public string FileStoragePath { get; set; } = string.Empty;
+    public string ContentType { get; set; } = string.Empty;
+    public long FileSizeInBytes { get; set; }
 }
 
 public sealed class WalkInPaymentInput

@@ -68,6 +68,7 @@ public sealed class NewReservationRoomLineInput
     public int LineNumber { get; set; } = 1;
     public Guid RoomTypeId { get; set; }
     public Guid RatePlanId { get; set; }
+    public Guid? RoomId { get; set; }
     public int NumberOfRooms { get; set; } = 1;
     public int Adults { get; set; }
     public int Children { get; set; }

@@ -58,15 +58,18 @@ BEGIN
     (
         Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_UserNotificationDevices_Id DEFAULT NEWSEQUENTIALID(),
         UserId UNIQUEIDENTIFIER NULL,
+        CustomerAccountId UNIQUEIDENTIFIER NULL,
         CustomerId UNIQUEIDENTIFIER NULL,
         GuestId UNIQUEIDENTIFIER NULL,
         HotelId UNIQUEIDENTIFIER NULL,
         DeviceToken NVARCHAR(1000) NOT NULL,
+        DeviceTokenHash NVARCHAR(200) NOT NULL,
         Platform NVARCHAR(30) NOT NULL,
         PushProvider NVARCHAR(50) NOT NULL,
         DeviceName NVARCHAR(150) NULL,
+        BrowserName NVARCHAR(100) NULL,
         AppVersion NVARCHAR(50) NULL,
-        OsVersion NVARCHAR(50) NULL,
+        OsVersion NVARCHAR(100) NULL,
         IsActive BIT NOT NULL CONSTRAINT DF_UserNotificationDevices_IsActive DEFAULT 1,
         LastSeenOnUtc DATETIME2(7) NULL,
         CreatedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_UserNotificationDevices_CreatedOnUtc DEFAULT SYSUTCDATETIME(),
@@ -74,9 +77,28 @@ BEGIN
         CONSTRAINT PK_UserNotificationDevices PRIMARY KEY CLUSTERED (Id),
         CONSTRAINT FK_UserNotificationDevices_Users FOREIGN KEY (UserId) REFERENCES dbo.Users (UserId),
         CONSTRAINT FK_UserNotificationDevices_Hotels FOREIGN KEY (HotelId) REFERENCES dbo.Hotels (HotelId),
-        CONSTRAINT CK_UserNotificationDevices_Platform CHECK (Platform IN ('Android','iOS','Web')),
-        CONSTRAINT CK_UserNotificationDevices_Provider CHECK (PushProvider IN ('FCM','APNS'))
+        CONSTRAINT CK_UserNotificationDevices_Platform CHECK (Platform IN ('Android','iOS','Web','Desktop')),
+        CONSTRAINT CK_UserNotificationDevices_Provider CHECK (PushProvider IN ('FCM','APNS','WebPush','Other'))
     );
+END
+GO
+
+IF OBJECT_ID(N'dbo.UserNotificationDevices', N'U') IS NOT NULL
+BEGIN
+    IF COL_LENGTH(N'dbo.UserNotificationDevices', N'CustomerAccountId') IS NULL
+        ALTER TABLE dbo.UserNotificationDevices ADD CustomerAccountId UNIQUEIDENTIFIER NULL;
+    IF COL_LENGTH(N'dbo.UserNotificationDevices', N'DeviceTokenHash') IS NULL
+        ALTER TABLE dbo.UserNotificationDevices ADD DeviceTokenHash NVARCHAR(200) NULL;
+    IF COL_LENGTH(N'dbo.UserNotificationDevices', N'BrowserName') IS NULL
+        ALTER TABLE dbo.UserNotificationDevices ADD BrowserName NVARCHAR(100) NULL;
+    IF COL_LENGTH(N'dbo.UserNotificationDevices', N'OsVersion') IS NOT NULL
+        ALTER TABLE dbo.UserNotificationDevices ALTER COLUMN OsVersion NVARCHAR(100) NULL;
+
+    EXEC(N'UPDATE dbo.UserNotificationDevices
+           SET DeviceTokenHash = COALESCE(DeviceTokenHash, CONVERT(NVARCHAR(200), HASHBYTES(''SHA2_256'', CONVERT(VARBINARY(MAX), DeviceToken)), 2))
+           WHERE DeviceTokenHash IS NULL;');
+
+    ALTER TABLE dbo.UserNotificationDevices ALTER COLUMN DeviceTokenHash NVARCHAR(200) NOT NULL;
 END
 GO
 
@@ -91,16 +113,67 @@ BEGIN
         Title NVARCHAR(200) NOT NULL,
         Message NVARCHAR(1000) NOT NULL,
         Priority NVARCHAR(20) NOT NULL CONSTRAINT DF_InAppNotifications_Priority DEFAULT 'Normal',
+        Severity NVARCHAR(20) NULL,
         RelatedEntityType NVARCHAR(50) NULL,
         RelatedEntityId UNIQUEIDENTIFIER NULL,
         DeepLink NVARCHAR(500) NULL,
+        IdempotencyKey NVARCHAR(200) NULL,
         IsRead BIT NOT NULL CONSTRAINT DF_InAppNotifications_IsRead DEFAULT 0,
         ReadOnUtc DATETIME2(7) NULL,
+        IsArchived BIT NOT NULL CONSTRAINT DF_InAppNotifications_IsArchived DEFAULT 0,
+        ArchivedOnUtc DATETIME2(7) NULL,
+        DeliveredInAppOnUtc DATETIME2(7) NULL,
+        CreatedBy UNIQUEIDENTIFIER NULL,
         CreatedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_InAppNotifications_CreatedOnUtc DEFAULT SYSUTCDATETIME(),
         CONSTRAINT PK_InAppNotifications PRIMARY KEY CLUSTERED (Id),
         CONSTRAINT FK_InAppNotifications_Users FOREIGN KEY (UserId) REFERENCES dbo.Users (UserId),
         CONSTRAINT FK_InAppNotifications_Hotels FOREIGN KEY (HotelId) REFERENCES dbo.Hotels (HotelId),
         CONSTRAINT CK_InAppNotifications_Priority CHECK (Priority IN ('Low','Normal','High','Urgent'))
+    );
+END
+GO
+
+IF OBJECT_ID(N'dbo.InAppNotifications', N'U') IS NOT NULL
+BEGIN
+    IF COL_LENGTH(N'dbo.InAppNotifications', N'Severity') IS NULL
+        ALTER TABLE dbo.InAppNotifications ADD Severity NVARCHAR(20) NULL;
+    IF COL_LENGTH(N'dbo.InAppNotifications', N'IdempotencyKey') IS NULL
+        ALTER TABLE dbo.InAppNotifications ADD IdempotencyKey NVARCHAR(200) NULL;
+    IF COL_LENGTH(N'dbo.InAppNotifications', N'IsArchived') IS NULL
+        ALTER TABLE dbo.InAppNotifications ADD IsArchived BIT NOT NULL CONSTRAINT DF_InAppNotifications_IsArchived_Compat DEFAULT 0;
+    IF COL_LENGTH(N'dbo.InAppNotifications', N'ArchivedOnUtc') IS NULL
+        ALTER TABLE dbo.InAppNotifications ADD ArchivedOnUtc DATETIME2(7) NULL;
+    IF COL_LENGTH(N'dbo.InAppNotifications', N'DeliveredInAppOnUtc') IS NULL
+        ALTER TABLE dbo.InAppNotifications ADD DeliveredInAppOnUtc DATETIME2(7) NULL;
+    IF COL_LENGTH(N'dbo.InAppNotifications', N'CreatedBy') IS NULL
+        ALTER TABLE dbo.InAppNotifications ADD CreatedBy UNIQUEIDENTIFIER NULL;
+END
+GO
+
+IF OBJECT_ID(N'dbo.NotificationPreferences', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.NotificationPreferences
+    (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_NotificationPreferences_Id DEFAULT NEWSEQUENTIALID(),
+        UserId UNIQUEIDENTIFIER NULL,
+        CustomerAccountId UNIQUEIDENTIFIER NULL,
+        HotelId UNIQUEIDENTIFIER NULL,
+        EventCode NVARCHAR(50) NOT NULL,
+        AllowInApp BIT NOT NULL CONSTRAINT DF_NotificationPreferences_AllowInApp DEFAULT 1,
+        AllowPush BIT NOT NULL CONSTRAINT DF_NotificationPreferences_AllowPush DEFAULT 1,
+        AllowEmail BIT NOT NULL CONSTRAINT DF_NotificationPreferences_AllowEmail DEFAULT 1,
+        AllowSms BIT NOT NULL CONSTRAINT DF_NotificationPreferences_AllowSms DEFAULT 1,
+        AllowWhatsApp BIT NOT NULL CONSTRAINT DF_NotificationPreferences_AllowWhatsApp DEFAULT 1,
+        IsMuted BIT NOT NULL CONSTRAINT DF_NotificationPreferences_IsMuted DEFAULT 0,
+        MutedUntilUtc DATETIME2(7) NULL,
+        PreferredLanguageCode NVARCHAR(10) NOT NULL CONSTRAINT DF_NotificationPreferences_PreferredLanguageCode DEFAULT 'en-IN',
+        CreatedBy UNIQUEIDENTIFIER NULL,
+        CreatedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_NotificationPreferences_CreatedOnUtc DEFAULT SYSUTCDATETIME(),
+        ModifiedBy UNIQUEIDENTIFIER NULL,
+        ModifiedOnUtc DATETIME2(7) NULL,
+        CONSTRAINT PK_NotificationPreferences PRIMARY KEY CLUSTERED (Id),
+        CONSTRAINT FK_NotificationPreferences_Users FOREIGN KEY (UserId) REFERENCES dbo.Users (UserId),
+        CONSTRAINT FK_NotificationPreferences_Hotels FOREIGN KEY (HotelId) REFERENCES dbo.Hotels (HotelId)
     );
 END
 GO
@@ -172,11 +245,23 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_UserNotificationDevices_Token' AND object_id = OBJECT_ID(N'dbo.UserNotificationDevices'))
     CREATE INDEX IX_UserNotificationDevices_Token ON dbo.UserNotificationDevices (DeviceToken);
 GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_UserNotificationDevices_TokenHash' AND object_id = OBJECT_ID(N'dbo.UserNotificationDevices'))
+    CREATE INDEX IX_UserNotificationDevices_TokenHash ON dbo.UserNotificationDevices (DeviceTokenHash, IsActive);
+GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_InAppNotifications_User_Read' AND object_id = OBJECT_ID(N'dbo.InAppNotifications'))
-    CREATE INDEX IX_InAppNotifications_User_Read ON dbo.InAppNotifications (UserId, IsRead, CreatedOnUtc);
+    CREATE INDEX IX_InAppNotifications_User_Read ON dbo.InAppNotifications (UserId, IsRead, IsArchived, CreatedOnUtc);
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_InAppNotifications_RelatedEntity' AND object_id = OBJECT_ID(N'dbo.InAppNotifications'))
     CREATE INDEX IX_InAppNotifications_RelatedEntity ON dbo.InAppNotifications (RelatedEntityType, RelatedEntityId);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_InAppNotifications_IdempotencyKey' AND object_id = OBJECT_ID(N'dbo.InAppNotifications'))
+    CREATE UNIQUE INDEX UX_InAppNotifications_IdempotencyKey ON dbo.InAppNotifications (IdempotencyKey) WHERE IdempotencyKey IS NOT NULL;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_NotificationPreferences_User_Event' AND object_id = OBJECT_ID(N'dbo.NotificationPreferences'))
+    CREATE UNIQUE INDEX UX_NotificationPreferences_User_Event ON dbo.NotificationPreferences (UserId, HotelId, EventCode) WHERE UserId IS NOT NULL;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_NotificationPreferences_Customer_Event' AND object_id = OBJECT_ID(N'dbo.NotificationPreferences'))
+    CREATE UNIQUE INDEX UX_NotificationPreferences_Customer_Event ON dbo.NotificationPreferences (CustomerAccountId, HotelId, EventCode) WHERE CustomerAccountId IS NOT NULL;
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_NotificationReminderSchedules_Hotel_Code_Channel' AND object_id = OBJECT_ID(N'dbo.NotificationReminderSchedules'))
     CREATE UNIQUE INDEX UX_NotificationReminderSchedules_Hotel_Code_Channel ON dbo.NotificationReminderSchedules (HotelId, ReminderCode, Channel);
@@ -211,7 +296,10 @@ CREATE OR ALTER PROCEDURE dbo.sp_InAppNotifications_List
     @UserId UNIQUEIDENTIFIER = NULL,
     @IsRead BIT = NULL,
     @Priority NVARCHAR(20) = NULL,
-    @EventCode NVARCHAR(50) = NULL
+    @EventCode NVARCHAR(50) = NULL,
+    @FromUtc DATETIME2(7) = NULL,
+    @ToUtc DATETIME2(7) = NULL,
+    @IncludeArchived BIT = 0
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -227,6 +315,9 @@ BEGIN
           AND (@IsRead IS NULL OR IsRead = @IsRead)
           AND (@Priority IS NULL OR Priority = @Priority)
           AND (@EventCode IS NULL OR EventCode = @EventCode)
+          AND (@FromUtc IS NULL OR CreatedOnUtc >= @FromUtc)
+          AND (@ToUtc IS NULL OR CreatedOnUtc <= @ToUtc)
+          AND (@IncludeArchived = 1 OR IsArchived = 0)
     )
     SELECT *
     FROM Rows
@@ -235,14 +326,33 @@ BEGIN
 END
 GO
 
+CREATE OR ALTER PROCEDURE dbo.sp_InAppNotifications_UnreadCount
+    @UserId UNIQUEIDENTIFIER,
+    @HotelId UNIQUEIDENTIFIER = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT COUNT(1)
+    FROM dbo.InAppNotifications
+    WHERE UserId = @UserId
+      AND IsRead = 0
+      AND IsArchived = 0
+      AND (@HotelId IS NULL OR HotelId = @HotelId);
+END
+GO
+
 CREATE OR ALTER PROCEDURE dbo.sp_InAppNotifications_Get
-    @Id UNIQUEIDENTIFIER
+    @Id UNIQUEIDENTIFIER,
+    @UserId UNIQUEIDENTIFIER = NULL,
+    @HotelId UNIQUEIDENTIFIER = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SELECT TOP 1 *, CAST(1 AS INT) AS TotalCount
     FROM dbo.InAppNotifications
-    WHERE Id = @Id;
+    WHERE Id = @Id
+      AND (@UserId IS NULL OR UserId = @UserId)
+      AND (@HotelId IS NULL OR HotelId = @HotelId);
 END
 GO
 
@@ -253,20 +363,30 @@ CREATE OR ALTER PROCEDURE dbo.sp_InAppNotifications_Create
     @Title NVARCHAR(200),
     @Message NVARCHAR(1000),
     @Priority NVARCHAR(20) = 'Normal',
+    @Severity NVARCHAR(20) = NULL,
     @RelatedEntityType NVARCHAR(50) = NULL,
     @RelatedEntityId UNIQUEIDENTIFIER = NULL,
-    @DeepLink NVARCHAR(500) = NULL
+    @DeepLink NVARCHAR(500) = NULL,
+    @IdempotencyKey NVARCHAR(200) = NULL,
+    @CreatedBy UNIQUEIDENTIFIER = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     DECLARE @Id UNIQUEIDENTIFIER = NEWID();
 
-    INSERT INTO dbo.InAppNotifications
-        (Id, HotelId, UserId, EventCode, Title, Message, Priority, RelatedEntityType, RelatedEntityId, DeepLink)
-    VALUES
-        (@Id, @HotelId, @UserId, UPPER(@EventCode), @Title, @Message, @Priority, @RelatedEntityType, @RelatedEntityId, @DeepLink);
+    SELECT TOP 1 @Id = Id
+    FROM dbo.InAppNotifications
+    WHERE @IdempotencyKey IS NOT NULL AND IdempotencyKey = @IdempotencyKey;
 
-    EXEC dbo.sp_InAppNotifications_Get @Id = @Id;
+    IF NOT EXISTS (SELECT 1 FROM dbo.InAppNotifications WHERE Id = @Id)
+    BEGIN
+    INSERT INTO dbo.InAppNotifications
+        (Id, HotelId, UserId, EventCode, Title, Message, Priority, Severity, RelatedEntityType, RelatedEntityId, DeepLink, IdempotencyKey, CreatedBy)
+    VALUES
+        (@Id, @HotelId, @UserId, UPPER(@EventCode), @Title, @Message, @Priority, @Severity, @RelatedEntityType, @RelatedEntityId, @DeepLink, @IdempotencyKey, @CreatedBy);
+    END
+
+    EXEC dbo.sp_InAppNotifications_Get @Id = @Id, @UserId = @UserId, @HotelId = @HotelId;
 END
 GO
 
@@ -282,7 +402,289 @@ BEGIN
     WHERE Id = @Id
       AND (@ActorId IS NULL OR @ActorId = '00000000-0000-0000-0000-000000000000' OR UserId = @ActorId);
 
-    EXEC dbo.sp_InAppNotifications_Get @Id = @Id;
+    DECLARE @LookupUserId UNIQUEIDENTIFIER = CASE WHEN @ActorId = '00000000-0000-0000-0000-000000000000' THEN NULL ELSE @ActorId END;
+    EXEC dbo.sp_InAppNotifications_Get @Id = @Id, @UserId = @LookupUserId;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_InAppNotifications_MarkUnread
+    @Id UNIQUEIDENTIFIER,
+    @ActorId UNIQUEIDENTIFIER = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    UPDATE dbo.InAppNotifications
+    SET IsRead = 0,
+        ReadOnUtc = NULL
+    WHERE Id = @Id
+      AND (@ActorId IS NULL OR @ActorId = '00000000-0000-0000-0000-000000000000' OR UserId = @ActorId);
+
+    DECLARE @LookupUserId UNIQUEIDENTIFIER = CASE WHEN @ActorId = '00000000-0000-0000-0000-000000000000' THEN NULL ELSE @ActorId END;
+    EXEC dbo.sp_InAppNotifications_Get @Id = @Id, @UserId = @LookupUserId;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_InAppNotifications_MarkAllRead
+    @UserId UNIQUEIDENTIFIER,
+    @HotelId UNIQUEIDENTIFIER = NULL,
+    @EventCode NVARCHAR(50) = NULL,
+    @ActorId UNIQUEIDENTIFIER = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    UPDATE dbo.InAppNotifications
+    SET IsRead = 1,
+        ReadOnUtc = COALESCE(ReadOnUtc, SYSUTCDATETIME())
+    WHERE UserId = @UserId
+      AND IsRead = 0
+      AND IsArchived = 0
+      AND (@HotelId IS NULL OR HotelId = @HotelId)
+      AND (@EventCode IS NULL OR EventCode = @EventCode);
+
+    SELECT UpdatedCount = @@ROWCOUNT,
+           UnreadCount = (SELECT COUNT(1) FROM dbo.InAppNotifications WHERE UserId = @UserId AND IsRead = 0 AND IsArchived = 0 AND (@HotelId IS NULL OR HotelId = @HotelId));
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_InAppNotifications_Archive
+    @Id UNIQUEIDENTIFIER,
+    @ActorId UNIQUEIDENTIFIER = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    UPDATE dbo.InAppNotifications
+    SET IsArchived = 1,
+        ArchivedOnUtc = COALESCE(ArchivedOnUtc, SYSUTCDATETIME())
+    WHERE Id = @Id
+      AND (@ActorId IS NULL OR @ActorId = '00000000-0000-0000-0000-000000000000' OR UserId = @ActorId);
+
+    DECLARE @LookupUserId UNIQUEIDENTIFIER = CASE WHEN @ActorId = '00000000-0000-0000-0000-000000000000' THEN NULL ELSE @ActorId END;
+    EXEC dbo.sp_InAppNotifications_Get @Id = @Id, @UserId = @LookupUserId;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_InAppNotifications_ArchiveAll
+    @UserId UNIQUEIDENTIFIER,
+    @HotelId UNIQUEIDENTIFIER = NULL,
+    @EventCode NVARCHAR(50) = NULL,
+    @ActorId UNIQUEIDENTIFIER = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    UPDATE dbo.InAppNotifications
+    SET IsArchived = 1,
+        ArchivedOnUtc = COALESCE(ArchivedOnUtc, SYSUTCDATETIME())
+    WHERE UserId = @UserId
+      AND IsArchived = 0
+      AND IsRead = 1
+      AND (@HotelId IS NULL OR HotelId = @HotelId)
+      AND (@EventCode IS NULL OR EventCode = @EventCode);
+
+    SELECT UpdatedCount = @@ROWCOUNT,
+           UnreadCount = (SELECT COUNT(1) FROM dbo.InAppNotifications WHERE UserId = @UserId AND IsRead = 0 AND IsArchived = 0 AND (@HotelId IS NULL OR HotelId = @HotelId));
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_UserNotificationDevices_List
+    @Page INT = 1,
+    @PageSize INT = 50,
+    @UserId UNIQUEIDENTIFIER = NULL,
+    @CustomerAccountId UNIQUEIDENTIFIER = NULL,
+    @HotelId UNIQUEIDENTIFIER = NULL,
+    @IsActive BIT = NULL,
+    @PushProvider NVARCHAR(50) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET @Page = CASE WHEN @Page < 1 THEN 1 ELSE @Page END;
+    SET @PageSize = CASE WHEN @PageSize < 1 THEN 50 WHEN @PageSize > 100 THEN 100 ELSE @PageSize END;
+
+    WITH Rows AS
+    (
+        SELECT *, COUNT(1) OVER() AS TotalCount
+        FROM dbo.UserNotificationDevices
+        WHERE (@UserId IS NULL OR UserId = @UserId)
+          AND (@CustomerAccountId IS NULL OR CustomerAccountId = @CustomerAccountId)
+          AND (@HotelId IS NULL OR HotelId = @HotelId)
+          AND (@IsActive IS NULL OR IsActive = @IsActive)
+          AND (@PushProvider IS NULL OR PushProvider = @PushProvider)
+    )
+    SELECT *
+    FROM Rows
+    ORDER BY IsActive DESC, COALESCE(LastSeenOnUtc, ModifiedOnUtc, CreatedOnUtc) DESC
+    OFFSET (@Page - 1) * @PageSize ROWS FETCH NEXT @PageSize ROWS ONLY;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_UserNotificationDevices_Upsert
+    @UserId UNIQUEIDENTIFIER = NULL,
+    @CustomerAccountId UNIQUEIDENTIFIER = NULL,
+    @CustomerId UNIQUEIDENTIFIER = NULL,
+    @GuestId UNIQUEIDENTIFIER = NULL,
+    @HotelId UNIQUEIDENTIFIER = NULL,
+    @DeviceToken NVARCHAR(1000),
+    @DeviceTokenHash NVARCHAR(200),
+    @Platform NVARCHAR(30) = 'Web',
+    @PushProvider NVARCHAR(50) = 'FCM',
+    @DeviceName NVARCHAR(150) = NULL,
+    @BrowserName NVARCHAR(100) = NULL,
+    @AppVersion NVARCHAR(50) = NULL,
+    @OsVersion NVARCHAR(100) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @Id UNIQUEIDENTIFIER;
+
+    SELECT TOP 1 @Id = Id
+    FROM dbo.UserNotificationDevices
+    WHERE DeviceTokenHash = @DeviceTokenHash
+      AND ISNULL(UserId, '00000000-0000-0000-0000-000000000000') = ISNULL(@UserId, '00000000-0000-0000-0000-000000000000')
+      AND ISNULL(CustomerAccountId, '00000000-0000-0000-0000-000000000000') = ISNULL(@CustomerAccountId, '00000000-0000-0000-0000-000000000000')
+      AND ISNULL(HotelId, '00000000-0000-0000-0000-000000000000') = ISNULL(@HotelId, '00000000-0000-0000-0000-000000000000');
+
+    IF @Id IS NULL
+    BEGIN
+        SET @Id = NEWID();
+        INSERT INTO dbo.UserNotificationDevices
+            (Id, UserId, CustomerAccountId, CustomerId, GuestId, HotelId, DeviceToken, DeviceTokenHash, Platform, PushProvider, DeviceName, BrowserName, AppVersion, OsVersion, IsActive, LastSeenOnUtc)
+        VALUES
+            (@Id, @UserId, @CustomerAccountId, @CustomerId, @GuestId, @HotelId, @DeviceToken, @DeviceTokenHash, @Platform, @PushProvider, @DeviceName, @BrowserName, @AppVersion, @OsVersion, 1, SYSUTCDATETIME());
+    END
+    ELSE
+    BEGIN
+        UPDATE dbo.UserNotificationDevices
+        SET DeviceToken = @DeviceToken,
+            Platform = @Platform,
+            PushProvider = @PushProvider,
+            DeviceName = @DeviceName,
+            BrowserName = @BrowserName,
+            AppVersion = @AppVersion,
+            OsVersion = @OsVersion,
+            IsActive = 1,
+            LastSeenOnUtc = SYSUTCDATETIME(),
+            ModifiedOnUtc = SYSUTCDATETIME()
+        WHERE Id = @Id;
+    END
+
+    SELECT TOP 1 *, CAST(1 AS INT) AS TotalCount
+    FROM dbo.UserNotificationDevices
+    WHERE Id = @Id;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_UserNotificationDevices_Unregister
+    @UserId UNIQUEIDENTIFIER = NULL,
+    @CustomerAccountId UNIQUEIDENTIFIER = NULL,
+    @HotelId UNIQUEIDENTIFIER = NULL,
+    @DeviceId UNIQUEIDENTIFIER = NULL,
+    @DeviceTokenHash NVARCHAR(200) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    UPDATE dbo.UserNotificationDevices
+    SET IsActive = 0,
+        ModifiedOnUtc = SYSUTCDATETIME()
+    WHERE (@DeviceId IS NULL OR Id = @DeviceId)
+      AND (@DeviceTokenHash IS NULL OR DeviceTokenHash = @DeviceTokenHash)
+      AND (@UserId IS NULL OR UserId = @UserId)
+      AND (@CustomerAccountId IS NULL OR CustomerAccountId = @CustomerAccountId)
+      AND (@HotelId IS NULL OR HotelId = @HotelId);
+
+    SELECT @@ROWCOUNT;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_UserNotificationDevices_MarkInvalid
+    @DeviceId UNIQUEIDENTIFIER,
+    @Reason NVARCHAR(2000) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    UPDATE dbo.UserNotificationDevices
+    SET IsActive = 0,
+        ModifiedOnUtc = SYSUTCDATETIME()
+    WHERE Id = @DeviceId;
+
+    SELECT TOP 1 *, CAST(1 AS INT) AS TotalCount
+    FROM dbo.UserNotificationDevices
+    WHERE Id = @DeviceId;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_NotificationPreferences_Get
+    @UserId UNIQUEIDENTIFIER = NULL,
+    @CustomerAccountId UNIQUEIDENTIFIER = NULL,
+    @HotelId UNIQUEIDENTIFIER = NULL,
+    @EventCode NVARCHAR(50) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT *, COUNT(1) OVER() AS TotalCount
+    FROM dbo.NotificationPreferences
+    WHERE (@UserId IS NULL OR UserId = @UserId)
+      AND (@CustomerAccountId IS NULL OR CustomerAccountId = @CustomerAccountId)
+      AND (@HotelId IS NULL OR HotelId = @HotelId OR HotelId IS NULL)
+      AND (@EventCode IS NULL OR EventCode = @EventCode)
+    ORDER BY EventCode, HotelId;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_NotificationPreferences_Save
+    @Id UNIQUEIDENTIFIER = NULL,
+    @UserId UNIQUEIDENTIFIER = NULL,
+    @CustomerAccountId UNIQUEIDENTIFIER = NULL,
+    @HotelId UNIQUEIDENTIFIER = NULL,
+    @EventCode NVARCHAR(50),
+    @AllowInApp BIT = 1,
+    @AllowPush BIT = 1,
+    @AllowEmail BIT = 1,
+    @AllowSms BIT = 1,
+    @AllowWhatsApp BIT = 1,
+    @IsMuted BIT = 0,
+    @MutedUntilUtc DATETIME2(7) = NULL,
+    @PreferredLanguageCode NVARCHAR(10) = 'en-IN',
+    @ActorId UNIQUEIDENTIFIER = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF @Id IS NULL
+    BEGIN
+        SELECT TOP 1 @Id = Id
+        FROM dbo.NotificationPreferences
+        WHERE EventCode = @EventCode
+          AND ISNULL(UserId, '00000000-0000-0000-0000-000000000000') = ISNULL(@UserId, '00000000-0000-0000-0000-000000000000')
+          AND ISNULL(CustomerAccountId, '00000000-0000-0000-0000-000000000000') = ISNULL(@CustomerAccountId, '00000000-0000-0000-0000-000000000000')
+          AND ISNULL(HotelId, '00000000-0000-0000-0000-000000000000') = ISNULL(@HotelId, '00000000-0000-0000-0000-000000000000');
+    END
+
+    IF @Id IS NULL
+    BEGIN
+        SET @Id = NEWID();
+        INSERT INTO dbo.NotificationPreferences
+            (Id, UserId, CustomerAccountId, HotelId, EventCode, AllowInApp, AllowPush, AllowEmail, AllowSms, AllowWhatsApp, IsMuted, MutedUntilUtc, PreferredLanguageCode, CreatedBy)
+        VALUES
+            (@Id, @UserId, @CustomerAccountId, @HotelId, UPPER(@EventCode), @AllowInApp, @AllowPush, @AllowEmail, @AllowSms, @AllowWhatsApp, @IsMuted, @MutedUntilUtc, @PreferredLanguageCode, @ActorId);
+    END
+    ELSE
+    BEGIN
+        UPDATE dbo.NotificationPreferences
+        SET AllowInApp = @AllowInApp,
+            AllowPush = @AllowPush,
+            AllowEmail = @AllowEmail,
+            AllowSms = @AllowSms,
+            AllowWhatsApp = @AllowWhatsApp,
+            IsMuted = @IsMuted,
+            MutedUntilUtc = @MutedUntilUtc,
+            PreferredLanguageCode = @PreferredLanguageCode,
+            ModifiedBy = @ActorId,
+            ModifiedOnUtc = SYSUTCDATETIME()
+        WHERE Id = @Id;
+    END
+
+    SELECT TOP 1 *, CAST(1 AS INT) AS TotalCount
+    FROM dbo.NotificationPreferences
+    WHERE Id = @Id;
 END
 GO
 
@@ -733,8 +1135,16 @@ BEGIN
         CONSTRAINT FK_NotificationLogs_Queue FOREIGN KEY (QueueId) REFERENCES dbo.NotificationQueue (Id),
         CONSTRAINT FK_NotificationLogs_Hotels FOREIGN KEY (HotelId) REFERENCES dbo.Hotels (HotelId),
         CONSTRAINT CK_NotificationLogs_Channel CHECK (Channel IN ('Email','SMS','WhatsApp','Push','InApp')),
-        CONSTRAINT CK_NotificationLogs_Status CHECK (DeliveryStatus IN ('Sent','Delivered','Failed','Skipped','Cancelled'))
+        CONSTRAINT CK_NotificationLogs_Status CHECK (DeliveryStatus IN ('Sent','Delivered','Failed','Skipped','Cancelled','InvalidToken'))
     );
+END
+GO
+
+IF OBJECT_ID(N'dbo.NotificationLogs', N'U') IS NOT NULL
+   AND EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_NotificationLogs_Status' AND parent_object_id = OBJECT_ID(N'dbo.NotificationLogs'))
+BEGIN
+    ALTER TABLE dbo.NotificationLogs DROP CONSTRAINT CK_NotificationLogs_Status;
+    ALTER TABLE dbo.NotificationLogs ADD CONSTRAINT CK_NotificationLogs_Status CHECK (DeliveryStatus IN ('Sent','Delivered','Failed','Skipped','Cancelled','InvalidToken'));
 END
 GO
 
@@ -911,6 +1321,50 @@ USING
         'Booking Number: {{BookingNumber}}' + CHAR(13) + CHAR(10) +
         'Invoice Amount: {{InvoiceAmount}}' + CHAR(13) + CHAR(10) + CHAR(13) + CHAR(10) +
         'Thank you,' + CHAR(13) + CHAR(10) + '{{HotelName}}')
+    ,('OTA_IMPORT_FAILED','OTA Import Failed In-App','OperationalAlert','InApp','en-IN','OTA import failed','{{ChannelName}} import needs review for {{HotelName}}.')
+    ,('OTA_IMPORT_FAILED','OTA Import Failed Push','OperationalAlert','Push','en-IN','OTA import failed','An OTA import needs review.')
+    ,('OTA_IMPORT_FAILED','OTA Import Failed In-App Marathi','OperationalAlert','InApp','mr-IN',N'OTA आयात अयशस्वी',N'{{HotelName}} साठी {{ChannelName}} आयात तपासणे आवश्यक आहे.')
+    ,('OTA_IMPORT_FAILED','OTA Import Failed Push Marathi','OperationalAlert','Push','mr-IN',N'OTA आयात अयशस्वी',N'OTA आयात तपासणे आवश्यक आहे.')
+    ,('OTA_BOOKING_RECEIVED','OTA Booking Received In-App','OperationalAlert','InApp','en-IN','OTA booking received','New {{ChannelName}} booking {{BookingNumber}} received.')
+    ,('OTA_BOOKING_RECEIVED','OTA Booking Received Push','OperationalAlert','Push','en-IN','OTA booking received','A new OTA booking was received.')
+    ,('OTA_BOOKING_RECEIVED','OTA Booking Received In-App Marathi','OperationalAlert','InApp','mr-IN',N'OTA बुकिंग प्राप्त',N'नवीन {{ChannelName}} बुकिंग {{BookingNumber}} प्राप्त झाले.')
+    ,('OTA_BOOKING_RECEIVED','OTA Booking Received Push Marathi','OperationalAlert','Push','mr-IN',N'OTA बुकिंग प्राप्त',N'नवीन OTA बुकिंग प्राप्त झाले.')
+    ,('PAYMENT_RECEIVED','Payment Received In-App','PaymentReceipt','InApp','en-IN','Payment received','Payment {{PaymentAmount}} received for booking {{BookingNumber}}.')
+    ,('PAYMENT_RECEIVED','Payment Received Push','PaymentReceipt','Push','en-IN','Payment received','A booking payment was received.')
+    ,('PAYMENT_RECEIVED','Payment Received In-App Marathi','PaymentReceipt','InApp','mr-IN',N'पेमेंट प्राप्त',N'बुकिंग {{BookingNumber}} साठी {{PaymentAmount}} पेमेंट प्राप्त झाले.')
+    ,('PAYMENT_RECEIVED','Payment Received Push Marathi','PaymentReceipt','Push','mr-IN',N'पेमेंट प्राप्त',N'बुकिंग पेमेंट प्राप्त झाले.')
+    ,('PAYMENT_FAILED','Payment Failed In-App','PaymentAlert','InApp','en-IN','Payment failed','Payment failed for booking {{BookingNumber}}.')
+    ,('PAYMENT_FAILED','Payment Failed Push','PaymentAlert','Push','en-IN','Payment failed','A booking payment failed.')
+    ,('PAYMENT_FAILED','Payment Failed In-App Marathi','PaymentAlert','InApp','mr-IN',N'पेमेंट अयशस्वी',N'बुकिंग {{BookingNumber}} साठी पेमेंट अयशस्वी झाले.')
+    ,('PAYMENT_FAILED','Payment Failed Push Marathi','PaymentAlert','Push','mr-IN',N'पेमेंट अयशस्वी',N'बुकिंग पेमेंट अयशस्वी झाले.')
+    ,('ROOM_READY','Room Ready In-App','HousekeepingAlert','InApp','en-IN','Room ready','Room {{RoomNumber}} is ready for {{GuestName}}.')
+    ,('ROOM_READY','Room Ready Push','HousekeepingAlert','Push','en-IN','Room ready','A room is ready for arrival.')
+    ,('ROOM_READY','Room Ready In-App Marathi','HousekeepingAlert','InApp','mr-IN',N'रूम तयार',N'{{GuestName}} साठी रूम {{RoomNumber}} तयार आहे.')
+    ,('ROOM_READY','Room Ready Push Marathi','HousekeepingAlert','Push','mr-IN',N'रूम तयार',N'आगमनासाठी रूम तयार आहे.')
+    ,('HOUSEKEEPING_TASK_ASSIGNED','Housekeeping Task Assigned In-App','HousekeepingAlert','InApp','en-IN','Housekeeping task assigned','Task {{TaskNumber}} assigned for room {{RoomNumber}}.')
+    ,('HOUSEKEEPING_TASK_ASSIGNED','Housekeeping Task Assigned Push','HousekeepingAlert','Push','en-IN','Housekeeping task assigned','A housekeeping task was assigned.')
+    ,('HOUSEKEEPING_TASK_ASSIGNED','Housekeeping Task Assigned In-App Marathi','HousekeepingAlert','InApp','mr-IN',N'हाउसकीपिंग काम दिले',N'रूम {{RoomNumber}} साठी काम {{TaskNumber}} दिले आहे.')
+    ,('HOUSEKEEPING_TASK_ASSIGNED','Housekeeping Task Assigned Push Marathi','HousekeepingAlert','Push','mr-IN',N'हाउसकीपिंग काम दिले',N'हाउसकीपिंग काम दिले आहे.')
+    ,('MAINTENANCE_REQUEST_CREATED','Maintenance Request Created In-App','MaintenanceAlert','InApp','en-IN','Maintenance request created','Maintenance request {{RequestNumber}} needs attention.')
+    ,('MAINTENANCE_REQUEST_CREATED','Maintenance Request Created Push','MaintenanceAlert','Push','en-IN','Maintenance request created','A maintenance request needs attention.')
+    ,('MAINTENANCE_REQUEST_CREATED','Maintenance Request Created In-App Marathi','MaintenanceAlert','InApp','mr-IN',N'मेंटेनन्स विनंती तयार',N'मेंटेनन्स विनंती {{RequestNumber}} तपासणे आवश्यक आहे.')
+    ,('MAINTENANCE_REQUEST_CREATED','Maintenance Request Created Push Marathi','MaintenanceAlert','Push','mr-IN',N'मेंटेनन्स विनंती तयार',N'मेंटेनन्स विनंती तपासणे आवश्यक आहे.')
+    ,('URGENT_MAINTENANCE','Urgent Maintenance In-App','MaintenanceAlert','InApp','en-IN','Urgent maintenance','Urgent maintenance alert for {{LocationName}}.')
+    ,('URGENT_MAINTENANCE','Urgent Maintenance Push','MaintenanceAlert','Push','en-IN','Urgent maintenance','Urgent maintenance needs attention.')
+    ,('URGENT_MAINTENANCE','Urgent Maintenance In-App Marathi','MaintenanceAlert','InApp','mr-IN',N'तातडीचे मेंटेनन्स',N'{{LocationName}} साठी तातडीचा मेंटेनन्स अलर्ट.')
+    ,('URGENT_MAINTENANCE','Urgent Maintenance Push Marathi','MaintenanceAlert','Push','mr-IN',N'तातडीचे मेंटेनन्स',N'तातडीचे मेंटेनन्स तपासणे आवश्यक आहे.')
+    ,('LINEN_STOCK_LOW','Linen Stock Low In-App','LinenAlert','InApp','en-IN','Linen stock low','{{ItemName}} linen stock is below par level.')
+    ,('LINEN_STOCK_LOW','Linen Stock Low Push','LinenAlert','Push','en-IN','Linen stock low','A linen item is below par level.')
+    ,('LINEN_STOCK_LOW','Linen Stock Low In-App Marathi','LinenAlert','InApp','mr-IN',N'लिनेन स्टॉक कमी',N'{{ItemName}} लिनेन स्टॉक आवश्यक पातळीपेक्षा कमी आहे.')
+    ,('LINEN_STOCK_LOW','Linen Stock Low Push Marathi','LinenAlert','Push','mr-IN',N'लिनेन स्टॉक कमी',N'लिनेन स्टॉक कमी आहे.')
+    ,('NIGHT_AUDIT_BLOCKED','Night Audit Blocked In-App','NightAuditAlert','InApp','en-IN','Night audit blocked','Night audit is blocked by {{BlockReason}}.')
+    ,('NIGHT_AUDIT_BLOCKED','Night Audit Blocked Push','NightAuditAlert','Push','en-IN','Night audit blocked','Night audit needs attention.')
+    ,('NIGHT_AUDIT_BLOCKED','Night Audit Blocked In-App Marathi','NightAuditAlert','InApp','mr-IN',N'नाईट ऑडिट थांबले',N'{{BlockReason}} मुळे नाईट ऑडिट थांबले आहे.')
+    ,('NIGHT_AUDIT_BLOCKED','Night Audit Blocked Push Marathi','NightAuditAlert','Push','mr-IN',N'नाईट ऑडिट थांबले',N'नाईट ऑडिट तपासणे आवश्यक आहे.')
+    ,('ACCOUNTING_POSTING_FAILED','Accounting Posting Failed In-App','AccountingAlert','InApp','en-IN','Accounting posting failed','Posting failed for {{DocumentNumber}}.')
+    ,('ACCOUNTING_POSTING_FAILED','Accounting Posting Failed Push','AccountingAlert','Push','en-IN','Accounting posting failed','An accounting posting failed.')
+    ,('ACCOUNTING_POSTING_FAILED','Accounting Posting Failed In-App Marathi','AccountingAlert','InApp','mr-IN',N'अकाउंटिंग पोस्टिंग अयशस्वी',N'{{DocumentNumber}} साठी पोस्टिंग अयशस्वी झाले.')
+    ,('ACCOUNTING_POSTING_FAILED','Accounting Posting Failed Push Marathi','AccountingAlert','Push','mr-IN',N'अकाउंटिंग पोस्टिंग अयशस्वी',N'अकाउंटिंग पोस्टिंग अयशस्वी झाले.')
 ) AS source (TemplateCode, TemplateName, TemplateType, Channel, LanguageCode, SubjectTemplate, BodyTemplate)
 ON target.HotelId IS NULL
    AND target.TemplateCode = source.TemplateCode

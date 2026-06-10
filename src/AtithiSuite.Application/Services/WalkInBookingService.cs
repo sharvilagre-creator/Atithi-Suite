@@ -12,7 +12,7 @@ public interface IWalkInBookingService
 {
     Task<WalkInQuoteResponse> QuoteAsync(WalkInQuoteRequest request, CancellationToken cancellationToken = default);
     Task<WalkInAvailabilityResponse> CheckAvailabilityAsync(WalkInAvailabilityRequest request, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<WalkInGuestSearchResult>> SearchGuestsAsync(Guid? hotelId, string? mobileNumber, string? documentNumber, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<WalkInGuestSearchResult>> SearchGuestsAsync(Guid? hotelId, string? mobileNumber, string? documentNumber, string? query, CancellationToken cancellationToken = default);
     Task<WalkInBookingResponse> SubmitAsync(WalkInBookingRequest request, Guid actorUserId, CancellationToken cancellationToken = default);
 }
 
@@ -21,7 +21,10 @@ public sealed class WalkInBookingService : IWalkInBookingService
     private const int DefaultWalkInBookingSourceId = 5;
     private const int DefaultCustomerTypeId = 1;
     private const int DefaultGuestTypeId = 1;
-    private const string QuoteTokenVersion = "v1";
+    private const string QuoteTokenVersion = "v2";
+    private const int QuoteTokenFieldCount = 20;
+    private const int QuoteTokenIssuedIndex = 18;
+    private const int QuoteTokenExpiresIndex = 19;
     private const string QuoteConflictMessage = "Booking request conflicts with the latest quote or hotel policy.";
 
     private static readonly HashSet<string> Actions = new(StringComparer.OrdinalIgnoreCase)
@@ -74,36 +77,45 @@ public sealed class WalkInBookingService : IWalkInBookingService
 
     public async Task<WalkInQuoteResponse> QuoteAsync(WalkInQuoteRequest request, CancellationToken cancellationToken = default)
     {
-        ValidateQuoteRequest(request);
+        var roomLines = EffectiveRoomLines(request);
+        ValidateQuoteRequest(request, roomLines);
+        var totals = Totals(roomLines);
+        var pricedLine = roomLines[0];
 
         var quote = await QuoteCoreAsync(
             request.HotelId,
-            request.RoomTypeId,
-            request.RatePlanId,
+            pricedLine.RoomTypeId,
+            pricedLine.RatePlanId,
             request.CheckInDate,
             request.CheckoutDate,
-            request.Adults,
-            request.Children,
-            request.ExtraBedCount,
+            totals.Adults,
+            totals.Children,
+            totals.ExtraBedCount,
+            totals.Rooms,
             cancellationToken);
 
         WalkInRoomHold? hold = null;
-        if (request.RoomId.HasValue)
+        foreach (var roomLine in roomLines.Where(line => line.RoomId != Guid.Empty))
         {
             await EnsureRoomIsAssignableAsync(
                 request.HotelId,
-                request.RoomId.Value,
+                roomLine.RoomId,
                 request.CheckInDate,
                 request.CheckoutDate,
-                request.RoomTypeId,
-                request.RatePlanId,
+                roomLine.RoomTypeId,
+                roomLine.RatePlanId,
                 request.RoomHoldToken,
                 cancellationToken);
+        }
+
+        var primaryRoomId = PrimaryRoomId(request.RoomId, roomLines);
+        if (primaryRoomId.HasValue)
+        {
 
             hold = _roomHolds.CreateOrRefresh(new WalkInRoomHoldCommand
             {
                 HotelId = request.HotelId,
-                RoomId = request.RoomId.Value,
+                RoomId = primaryRoomId.Value,
                 CheckInDate = request.CheckInDate,
                 CheckoutDate = request.CheckoutDate,
                 ExistingHoldId = request.RoomHoldId,
@@ -152,15 +164,16 @@ public sealed class WalkInBookingService : IWalkInBookingService
         };
     }
 
-    public async Task<IReadOnlyList<WalkInGuestSearchResult>> SearchGuestsAsync(Guid? hotelId, string? mobileNumber, string? documentNumber, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<WalkInGuestSearchResult>> SearchGuestsAsync(Guid? hotelId, string? mobileNumber, string? documentNumber, string? query, CancellationToken cancellationToken = default)
     {
         var normalizedMobile = Normalize(mobileNumber);
         var normalizedDocument = Normalize(documentNumber);
-        if (normalizedMobile is null && normalizedDocument is null)
+        var normalizedQuery = Normalize(query);
+        if (normalizedMobile is null && normalizedDocument is null && normalizedQuery is null)
         {
             throw new WalkInBookingValidationException("Guest search request is invalid.", new Dictionary<string, string[]>
             {
-                ["search"] = ["Mobile number or document number is required."]
+                ["search"] = ["Search text, mobile number, or document number is required."]
             });
         }
 
@@ -168,7 +181,10 @@ public sealed class WalkInBookingService : IWalkInBookingService
         {
             HotelId = hotelId,
             MobileNumber = normalizedMobile,
-            DocumentNumber = normalizedDocument
+            MobileDigits = DigitsOnly(normalizedMobile),
+            DocumentNumber = normalizedDocument,
+            Query = normalizedQuery,
+            QueryDigits = DigitsOnly(normalizedQuery)
         }, cancellationToken);
 
         return rows.Select(MapGuestSearchResult).ToList();
@@ -176,26 +192,30 @@ public sealed class WalkInBookingService : IWalkInBookingService
 
     public async Task<WalkInBookingResponse> SubmitAsync(WalkInBookingRequest request, Guid actorUserId, CancellationToken cancellationToken = default)
     {
-        ValidateSubmitRequest(request);
+        var roomLines = EffectiveRoomLines(request);
+        ValidateSubmitRequest(request, roomLines);
 
         var action = NormalizeAction(request.Action);
+        var totals = Totals(roomLines);
+        var pricedLine = roomLines[0];
         var quote = await QuoteCoreAsync(
             request.HotelId,
-            request.RoomTypeId,
-            request.RatePlanId,
+            pricedLine.RoomTypeId,
+            pricedLine.RatePlanId,
             request.CheckInDate,
             request.CheckoutDate,
-            request.Adults,
-            request.Children,
-            request.ExtraBedCount,
+            totals.Adults,
+            totals.Children,
+            totals.ExtraBedCount,
+            totals.Rooms,
             cancellationToken);
 
         EnsureQuoteIsFresh(request.QuoteId, quote.QuoteId);
         EnsureQuoteTokenIsValid(request, quote);
-        EnsureRoomHoldIsValid(request);
+        EnsureRoomHoldIsValid(request, roomLines);
         ValidatePayment(request.Payment, quote);
 
-        WalkInAssignableRoomDto? selectedRoom = null;
+        var selectedRooms = new List<WalkInAssignableRoomDto>();
         if (action.Equals("ConfirmAndCheckIn", StringComparison.OrdinalIgnoreCase))
         {
             var rooms = await CheckAvailabilityAsync(new WalkInAvailabilityRequest
@@ -203,28 +223,29 @@ public sealed class WalkInBookingService : IWalkInBookingService
                 HotelId = request.HotelId,
                 CheckInDate = request.CheckInDate,
                 CheckoutDate = request.CheckoutDate,
-                Adults = request.Adults,
-                Children = request.Children,
-                Infants = request.Infants,
-                RoomTypeId = request.RoomTypeId,
-                RatePlanId = request.RatePlanId,
+                Adults = totals.Adults,
+                Children = totals.Children,
+                Infants = totals.Infants,
+                RoomTypeId = pricedLine.RoomTypeId,
+                RatePlanId = pricedLine.RatePlanId,
                 RoomHoldToken = request.RoomHoldToken
             }, cancellationToken);
-            selectedRoom = rooms.AvailableRooms.FirstOrDefault(room => room.RoomId == request.RoomId);
-            if (selectedRoom is null)
+            var selectedRoomIds = roomLines.Select(line => line.RoomId).Where(roomId => roomId != Guid.Empty).ToHashSet();
+            selectedRooms = rooms.AvailableRooms.Where(room => selectedRoomIds.Contains(room.RoomId)).ToList();
+            if (selectedRooms.Count != selectedRoomIds.Count)
             {
-                throw new WalkInBookingConflictException("Selected room is no longer available for check-in.");
+                throw new WalkInBookingConflictException("One or more selected rooms are no longer available for check-in.");
             }
         }
 
-        var reservation = await _reservationService.CreateAsync(BuildReservationRequest(request, quote, action), actorUserId, cancellationToken);
+        var reservation = await _reservationService.CreateAsync(BuildReservationRequest(request, quote, action, roomLines, totals), actorUserId, cancellationToken);
         _roomHolds.Consume(request.RoomHoldId, request.RoomHoldToken);
         _logger.LogInformation(
-            "Walk-in booking action {Action} completed for hotel {HotelId}, booking {BookingId}, room {RoomId}",
+            "Walk-in booking action {Action} completed for hotel {HotelId}, booking {BookingId}, rooms {RoomCount}",
             action,
             request.HotelId,
             reservation.BookingId,
-            request.RoomId);
+            roomLines.Count);
 
         return new WalkInBookingResponse
         {
@@ -233,8 +254,8 @@ public sealed class WalkInBookingService : IWalkInBookingService
             HotelId = reservation.HotelId,
             CustomerId = reservation.CustomerId,
             GuestId = reservation.PrimaryGuestId ?? Guid.Empty,
-            RoomId = request.RoomId,
-            RoomNumber = selectedRoom?.RoomNumber,
+            RoomId = roomLines.Count == 1 ? roomLines[0].RoomId : null,
+            RoomNumber = selectedRooms.Count == 0 ? null : string.Join(", ", selectedRooms.Select(room => room.RoomNumber)),
             GuestName = GuestName(request.Guest),
             CheckInDate = reservation.CheckInDate,
             CheckoutDate = reservation.CheckoutDate,
@@ -312,9 +333,10 @@ public sealed class WalkInBookingService : IWalkInBookingService
             new Dictionary<string, string[]> { ["roomId"] = ["Refresh availability and select an available room."] });
     }
 
-    private void EnsureRoomHoldIsValid(WalkInBookingRequest request)
+    private void EnsureRoomHoldIsValid(WalkInBookingRequest request, IReadOnlyList<WalkInBookingRoomLineInput> roomLines)
     {
-        if (!request.RoomId.HasValue)
+        var primaryRoomId = PrimaryRoomId(request.RoomId, roomLines);
+        if (!primaryRoomId.HasValue)
         {
             return;
         }
@@ -322,7 +344,7 @@ public sealed class WalkInBookingService : IWalkInBookingService
         _roomHolds.EnsureHoldIsValid(new WalkInRoomHoldValidationCommand
         {
             HotelId = request.HotelId,
-            RoomId = request.RoomId.Value,
+            RoomId = primaryRoomId.Value,
             CheckInDate = request.CheckInDate,
             CheckoutDate = request.CheckoutDate,
             HoldId = request.RoomHoldId,
@@ -339,6 +361,7 @@ public sealed class WalkInBookingService : IWalkInBookingService
         int adults,
         int children,
         int extraBeds,
+        int rooms,
         CancellationToken cancellationToken)
     {
         try
@@ -352,7 +375,7 @@ public sealed class WalkInBookingService : IWalkInBookingService
                 CheckoutDate = checkoutDate,
                 Adults = adults,
                 Children = children,
-                Rooms = 1,
+                Rooms = rooms <= 0 ? 1 : rooms,
                 ExtraBeds = extraBeds
             }, cancellationToken);
         }
@@ -366,33 +389,39 @@ public sealed class WalkInBookingService : IWalkInBookingService
         }
     }
 
-    private static NewReservationRequest BuildReservationRequest(WalkInBookingRequest request, BookingQuoteResponse quote, string action)
+    private static NewReservationRequest BuildReservationRequest(
+        WalkInBookingRequest request,
+        BookingQuoteResponse quote,
+        string action,
+        IReadOnlyList<WalkInBookingRoomLineInput> roomLines,
+        WalkInRoomLineTotals totals)
     {
         var paidAmount = request.Payment.PaymentAmount;
+        var firstLine = roomLines[0];
         return new NewReservationRequest
         {
             HotelId = request.HotelId,
             QuoteId = Normalize(request.QuoteId) ?? quote.QuoteId,
             BookingType = "WalkIn",
             BookingSourceId = request.BookingSourceId <= 0 ? DefaultWalkInBookingSourceId : request.BookingSourceId,
-            RoomTypeId = request.RoomTypeId,
-            RatePlanId = request.RatePlanId,
+            RoomTypeId = firstLine.RoomTypeId,
+            RatePlanId = firstLine.RatePlanId,
             CheckInDate = request.CheckInDate,
             CheckoutDate = request.CheckoutDate,
             ExpectedArrivalTime = request.CheckInTime,
-            Adults = request.Adults,
-            Children = request.Children,
-            Infants = request.Infants,
-            Rooms = 1,
-            TotalRooms = 1,
-            ExtraBeds = request.ExtraBedCount,
+            Adults = totals.Adults,
+            Children = totals.Children,
+            Infants = totals.Infants,
+            Rooms = totals.Rooms,
+            TotalRooms = totals.Rooms,
+            ExtraBeds = totals.ExtraBedCount,
             CurrencyCode = quote.CurrencyCode,
             PaymentOption = Normalize(request.Payment.PaymentOption) ?? "PayAtHotel",
             SpecialRequest = Normalize(request.SpecialRequest),
             Remarks = Normalize(request.Guest.Remarks),
             BookingAction = action.Equals("SaveAsReservation", StringComparison.OrdinalIgnoreCase) ? "ConfirmBooking" : action,
             ConfirmBooking = true,
-            AssignedRoomId = request.RoomId,
+            AssignedRoomId = PrimaryRoomId(request.RoomId, roomLines),
             Customer = new NewReservationCustomerInput
             {
                 CustomerId = request.Guest.CustomerId,
@@ -406,21 +435,21 @@ public sealed class WalkInBookingService : IWalkInBookingService
                 BillingAddress = Normalize(request.Guest.AddressLine),
                 IsVip = false
             },
-            RoomLines =
-            [
-                new()
+            RoomLines = roomLines
+                .Select((line, index) => new NewReservationRoomLineInput
                 {
-                    LineNumber = 1,
-                    RoomTypeId = request.RoomTypeId,
-                    RatePlanId = request.RatePlanId,
+                    LineNumber = line.LineNumber <= 0 ? index + 1 : line.LineNumber,
+                    RoomTypeId = line.RoomTypeId,
+                    RatePlanId = line.RatePlanId,
+                    RoomId = line.RoomId == Guid.Empty ? null : line.RoomId,
                     NumberOfRooms = 1,
-                    Adults = request.Adults,
-                    Children = request.Children,
-                    ExtraBedRequired = request.ExtraBedRequired || request.ExtraBedCount > 0,
-                    ExtraBedCount = request.ExtraBedCount,
-                    RoomPreference = Normalize(request.SpecialRequest)
-                }
-            ],
+                    Adults = line.Adults <= 0 ? 1 : line.Adults,
+                    Children = Math.Max(0, line.Children),
+                    ExtraBedRequired = line.ExtraBedRequired || line.ExtraBedCount > 0,
+                    ExtraBedCount = Math.Max(0, line.ExtraBedCount),
+                    RoomPreference = Normalize(line.RoomPreference) ?? Normalize(request.SpecialRequest)
+                })
+                .ToList(),
             Guests =
             [
                 new()
@@ -490,16 +519,150 @@ public sealed class WalkInBookingService : IWalkInBookingService
                 IssuingCountry = Normalize(guest.Country) ?? "India",
                 FileName = Normalize(guest.DocumentFileName),
                 FileUrl = Normalize(guest.DocumentFileUrl),
+                FileStoragePath = Normalize(guest.DocumentFileStoragePath),
                 IsVerified = true,
                 VerifiedOnUtc = DateTime.UtcNow
             }
         ];
     }
 
-    private static void ValidateQuoteRequest(WalkInQuoteRequest request)
+    private static IReadOnlyList<WalkInBookingRoomLineInput> EffectiveRoomLines(WalkInQuoteRequest request)
     {
-        var errors = CommonStayErrors(request.HotelId, request.RoomTypeId, request.RatePlanId, request.CheckInDate, request.CheckoutDate, request.Adults, request.Children, request.Infants);
-        if (request.ExtraBedCount < 0) errors["extraBedCount"] = ["Extra bed count cannot be negative."];
+        if (request.RoomLines.Count > 0)
+        {
+            return NormalizeRoomLines(request.RoomLines);
+        }
+
+        return
+        [
+            new()
+            {
+                LineNumber = 1,
+                RoomTypeId = request.RoomTypeId,
+                RatePlanId = request.RatePlanId,
+                RoomId = request.RoomId ?? Guid.Empty,
+                Adults = request.Adults,
+                Children = request.Children,
+                Infants = request.Infants,
+                ExtraBedRequired = request.ExtraBedRequired || request.ExtraBedCount > 0,
+                ExtraBedCount = request.ExtraBedCount
+            }
+        ];
+    }
+
+    private static IReadOnlyList<WalkInBookingRoomLineInput> EffectiveRoomLines(WalkInBookingRequest request)
+    {
+        if (request.RoomLines.Count > 0)
+        {
+            return NormalizeRoomLines(request.RoomLines);
+        }
+
+        return
+        [
+            new()
+            {
+                LineNumber = 1,
+                RoomTypeId = request.RoomTypeId,
+                RatePlanId = request.RatePlanId,
+                RoomId = request.RoomId ?? Guid.Empty,
+                Adults = request.Adults,
+                Children = request.Children,
+                Infants = request.Infants,
+                ExtraBedRequired = request.ExtraBedRequired || request.ExtraBedCount > 0,
+                ExtraBedCount = request.ExtraBedCount,
+                RoomPreference = Normalize(request.SpecialRequest)
+            }
+        ];
+    }
+
+    private static IReadOnlyList<WalkInBookingRoomLineInput> NormalizeRoomLines(IEnumerable<WalkInBookingRoomLineInput> roomLines) =>
+        roomLines
+            .Select((line, index) => new WalkInBookingRoomLineInput
+            {
+                LineNumber = line.LineNumber <= 0 ? index + 1 : line.LineNumber,
+                RoomTypeId = line.RoomTypeId,
+                RatePlanId = line.RatePlanId,
+                RoomId = line.RoomId,
+                Adults = line.Adults <= 0 ? 1 : line.Adults,
+                Children = Math.Max(0, line.Children),
+                Infants = Math.Max(0, line.Infants),
+                ExtraBedRequired = line.ExtraBedRequired || line.ExtraBedCount > 0,
+                ExtraBedCount = Math.Max(0, line.ExtraBedCount),
+                RoomPreference = Normalize(line.RoomPreference)
+            })
+            .ToList();
+
+    private static WalkInRoomLineTotals Totals(IReadOnlyList<WalkInBookingRoomLineInput> roomLines)
+    {
+        var adults = roomLines.Sum(line => Math.Max(1, line.Adults));
+        return new WalkInRoomLineTotals(
+            Rooms: Math.Max(1, roomLines.Count),
+            Adults: Math.Max(1, adults),
+            Children: roomLines.Sum(line => Math.Max(0, line.Children)),
+            Infants: roomLines.Sum(line => Math.Max(0, line.Infants)),
+            ExtraBedCount: roomLines.Sum(line => Math.Max(0, line.ExtraBedCount)),
+            ExtraBedRequired: roomLines.Any(line => line.ExtraBedRequired || line.ExtraBedCount > 0));
+    }
+
+    private static Guid? PrimaryRoomId(Guid? requestedRoomId, IReadOnlyList<WalkInBookingRoomLineInput> roomLines)
+    {
+        var firstRoomId = roomLines.FirstOrDefault(line => line.RoomId != Guid.Empty)?.RoomId;
+        if (firstRoomId.HasValue && firstRoomId.Value != Guid.Empty)
+        {
+            return firstRoomId.Value;
+        }
+
+        return requestedRoomId.HasValue && requestedRoomId.Value != Guid.Empty ? requestedRoomId.Value : null;
+    }
+
+    private static void ValidateRoomLines(IReadOnlyList<WalkInBookingRoomLineInput> roomLines, Dictionary<string, string[]> errors, bool requireRoom)
+    {
+        if (roomLines.Count == 0)
+        {
+            errors["roomLines"] = ["At least one room is required."];
+            return;
+        }
+
+        for (var index = 0; index < roomLines.Count; index++)
+        {
+            var line = roomLines[index];
+            if (line.RoomTypeId == Guid.Empty) errors[$"roomLines[{index}].roomTypeId"] = ["Room type is required."];
+            if (line.RatePlanId == Guid.Empty) errors[$"roomLines[{index}].ratePlanId"] = ["Rate plan is required."];
+            if (requireRoom && line.RoomId == Guid.Empty) errors[$"roomLines[{index}].roomId"] = ["Room number is required for Confirm & Check-in."];
+            if (line.Adults <= 0) errors[$"roomLines[{index}].adults"] = ["Adults must be at least 1."];
+            if (line.Children < 0) errors[$"roomLines[{index}].children"] = ["Children cannot be negative."];
+            if (line.Infants < 0) errors[$"roomLines[{index}].infants"] = ["Infants cannot be negative."];
+            if (line.ExtraBedCount < 0) errors[$"roomLines[{index}].extraBedCount"] = ["Extra bed count cannot be negative."];
+        }
+
+        if (roomLines.Where(line => line.RoomId != Guid.Empty).GroupBy(line => line.RoomId).Any(group => group.Count() > 1))
+        {
+            errors["roomLines"] = ["The same physical room cannot be added more than once."];
+        }
+
+        var pricedRoomTypeId = roomLines.FirstOrDefault(line => line.RoomTypeId != Guid.Empty)?.RoomTypeId;
+        var pricedRatePlanId = roomLines.FirstOrDefault(line => line.RatePlanId != Guid.Empty)?.RatePlanId;
+        if ((pricedRoomTypeId.HasValue && roomLines.Any(line => line.RoomTypeId != Guid.Empty && line.RoomTypeId != pricedRoomTypeId.Value)) ||
+            (pricedRatePlanId.HasValue && roomLines.Any(line => line.RatePlanId != Guid.Empty && line.RatePlanId != pricedRatePlanId.Value)))
+        {
+            errors["roomLines"] = ["Multiple rooms are supported for one room type and rate plan at a time. Create a separate booking for a different room type."];
+        }
+    }
+
+    private static void ValidateQuoteRequest(WalkInQuoteRequest request, IReadOnlyList<WalkInBookingRoomLineInput> roomLines)
+    {
+        var totals = Totals(roomLines);
+        var firstLine = roomLines.FirstOrDefault();
+        var errors = CommonStayErrors(
+            request.HotelId,
+            firstLine?.RoomTypeId ?? request.RoomTypeId,
+            firstLine?.RatePlanId ?? request.RatePlanId,
+            request.CheckInDate,
+            request.CheckoutDate,
+            totals.Adults,
+            totals.Children,
+            totals.Infants);
+        ValidateRoomLines(roomLines, errors, requireRoom: false);
         if (string.IsNullOrWhiteSpace(request.PaymentOption) || !PaymentOptions.Contains(request.PaymentOption)) errors["paymentOption"] = ["Payment option is required and must be valid."];
         ThrowIfInvalid(errors, "Walk-in quote request is invalid.");
     }
@@ -519,13 +682,22 @@ public sealed class WalkInBookingService : IWalkInBookingService
         ThrowIfInvalid(errors, "Walk-in availability request is invalid.");
     }
 
-    private static void ValidateSubmitRequest(WalkInBookingRequest request)
+    private static void ValidateSubmitRequest(WalkInBookingRequest request, IReadOnlyList<WalkInBookingRoomLineInput> roomLines)
     {
-        var errors = CommonStayErrors(request.HotelId, request.RoomTypeId, request.RatePlanId, request.CheckInDate, request.CheckoutDate, request.Adults, request.Children, request.Infants);
+        var totals = Totals(roomLines);
+        var firstLine = roomLines.FirstOrDefault();
+        var errors = CommonStayErrors(
+            request.HotelId,
+            firstLine?.RoomTypeId ?? request.RoomTypeId,
+            firstLine?.RatePlanId ?? request.RatePlanId,
+            request.CheckInDate,
+            request.CheckoutDate,
+            totals.Adults,
+            totals.Children,
+            totals.Infants);
         var action = NormalizeAction(request.Action);
         if (!Actions.Contains(action)) errors["action"] = ["Walk-in action is required and must be valid."];
-        if (action.Equals("ConfirmAndCheckIn", StringComparison.OrdinalIgnoreCase) && !request.RoomId.HasValue) errors["roomId"] = ["Room number is required for Confirm & Check-in."];
-        if (request.ExtraBedCount < 0) errors["extraBedCount"] = ["Extra bed count cannot be negative."];
+        ValidateRoomLines(roomLines, errors, requireRoom: action.Equals("ConfirmAndCheckIn", StringComparison.OrdinalIgnoreCase));
         if (string.IsNullOrWhiteSpace(request.Guest.FirstName)) errors["guest.firstName"] = ["First name is required."];
         if (string.IsNullOrWhiteSpace(request.Guest.MobileNumber)) errors["guest.mobileNumber"] = ["Mobile number is required."];
         if (request.Guest.DateOfBirth.HasValue && request.Guest.DateOfBirth.Value > DateOnly.FromDateTime(DateTime.UtcNow)) errors["guest.dateOfBirth"] = ["Date of birth cannot be a future date."];
@@ -609,10 +781,10 @@ public sealed class WalkInBookingService : IWalkInBookingService
         }
 
         var fields = payload.Split('|');
-        if (fields.Length != 18
+        if (fields.Length != QuoteTokenFieldCount
             || fields[0] != QuoteTokenVersion
-            || !long.TryParse(fields[16], NumberStyles.Integer, CultureInfo.InvariantCulture, out var issuedUnixSeconds)
-            || !long.TryParse(fields[17], NumberStyles.Integer, CultureInfo.InvariantCulture, out var expiresUnixSeconds))
+            || !long.TryParse(fields[QuoteTokenIssuedIndex], NumberStyles.Integer, CultureInfo.InvariantCulture, out var issuedUnixSeconds)
+            || !long.TryParse(fields[QuoteTokenExpiresIndex], NumberStyles.Integer, CultureInfo.InvariantCulture, out var expiresUnixSeconds))
         {
             throw QuoteTokenConflict("Quote token is invalid. Recalculate price before confirming.");
         }
@@ -640,51 +812,65 @@ public sealed class WalkInBookingService : IWalkInBookingService
         return $"{EncodeBase64Url(Encoding.UTF8.GetBytes(payload))}.{EncodeBase64Url(SignQuotePayload(payload))}";
     }
 
-    private string BuildQuotePayload(WalkInQuoteRequest request, BookingQuoteResponse quote, DateTimeOffset issuedOnUtc, DateTimeOffset expiresOnUtc) =>
-        string.Join('|',
+    private string BuildQuotePayload(WalkInQuoteRequest request, BookingQuoteResponse quote, DateTimeOffset issuedOnUtc, DateTimeOffset expiresOnUtc)
+    {
+        var roomLines = EffectiveRoomLines(request);
+        var totals = Totals(roomLines);
+        var firstLine = roomLines[0];
+        return string.Join('|',
         [
             QuoteTokenVersion,
             quote.QuoteId,
             request.HotelId.ToString("D"),
-            request.RoomTypeId.ToString("D"),
-            request.RatePlanId.ToString("D"),
-            request.RoomId?.ToString("D") ?? string.Empty,
+            firstLine.RoomTypeId.ToString("D"),
+            firstLine.RatePlanId.ToString("D"),
+            PrimaryRoomId(request.RoomId, roomLines)?.ToString("D") ?? string.Empty,
             request.CheckInDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             request.CheckoutDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            Number(request.Adults),
-            Number(request.Children),
-            Number(request.Infants),
-            request.ExtraBedRequired ? "1" : "0",
-            Number(request.ExtraBedCount),
+            Number(totals.Adults),
+            Number(totals.Children),
+            Number(totals.Infants),
+            totals.ExtraBedRequired ? "1" : "0",
+            Number(totals.ExtraBedCount),
+            Number(totals.Rooms),
+            RoomLineTokenKey(roomLines),
             quote.CurrencyCode,
             Money(quote.GrandTotalAmount),
             Money(quote.AdvanceRequiredAmount),
             Number(issuedOnUtc.ToUnixTimeSeconds()),
             Number(expiresOnUtc.ToUnixTimeSeconds())
         ]);
+    }
 
-    private string BuildQuotePayload(WalkInBookingRequest request, BookingQuoteResponse quote, DateTimeOffset issuedOnUtc, DateTimeOffset expiresOnUtc) =>
-        string.Join('|',
+    private string BuildQuotePayload(WalkInBookingRequest request, BookingQuoteResponse quote, DateTimeOffset issuedOnUtc, DateTimeOffset expiresOnUtc)
+    {
+        var roomLines = EffectiveRoomLines(request);
+        var totals = Totals(roomLines);
+        var firstLine = roomLines[0];
+        return string.Join('|',
         [
             QuoteTokenVersion,
             quote.QuoteId,
             request.HotelId.ToString("D"),
-            request.RoomTypeId.ToString("D"),
-            request.RatePlanId.ToString("D"),
-            request.RoomId?.ToString("D") ?? string.Empty,
+            firstLine.RoomTypeId.ToString("D"),
+            firstLine.RatePlanId.ToString("D"),
+            PrimaryRoomId(request.RoomId, roomLines)?.ToString("D") ?? string.Empty,
             request.CheckInDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             request.CheckoutDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            Number(request.Adults),
-            Number(request.Children),
-            Number(request.Infants),
-            request.ExtraBedRequired ? "1" : "0",
-            Number(request.ExtraBedCount),
+            Number(totals.Adults),
+            Number(totals.Children),
+            Number(totals.Infants),
+            totals.ExtraBedRequired ? "1" : "0",
+            Number(totals.ExtraBedCount),
+            Number(totals.Rooms),
+            RoomLineTokenKey(roomLines),
             quote.CurrencyCode,
             Money(quote.GrandTotalAmount),
             Money(quote.AdvanceRequiredAmount),
             Number(issuedOnUtc.ToUnixTimeSeconds()),
             Number(expiresOnUtc.ToUnixTimeSeconds())
         ]);
+    }
 
     private byte[] SignQuotePayload(string payload)
     {
@@ -704,6 +890,23 @@ public sealed class WalkInBookingService : IWalkInBookingService
     private TimeSpan QuoteTokenDuration() => TimeSpan.FromMinutes(_options.QuoteTokenMinutes > 0 ? _options.QuoteTokenMinutes : 10);
 
     private TimeSpan RoomHoldDuration() => TimeSpan.FromMinutes(_options.RoomHoldMinutes > 0 ? _options.RoomHoldMinutes : 10);
+
+    private static string RoomLineTokenKey(IReadOnlyList<WalkInBookingRoomLineInput> roomLines) =>
+        string.Join(';', roomLines
+            .OrderBy(line => line.LineNumber <= 0 ? int.MaxValue : line.LineNumber)
+            .ThenBy(line => line.RoomId)
+            .Select(line => string.Join(',',
+            [
+                Number(line.LineNumber),
+                line.RoomTypeId.ToString("D"),
+                line.RatePlanId.ToString("D"),
+                line.RoomId == Guid.Empty ? string.Empty : line.RoomId.ToString("D"),
+                Number(line.Adults),
+                Number(line.Children),
+                Number(line.Infants),
+                line.ExtraBedRequired ? "1" : "0",
+                Number(line.ExtraBedCount)
+            ])));
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
 
@@ -844,6 +1047,17 @@ public sealed class WalkInBookingService : IWalkInBookingService
     private static string? Normalize(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
+    private static string? DigitsOnly(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var digits = new string(value.Where(char.IsDigit).ToArray());
+        return digits.Length == 0 ? null : digits;
+    }
+
     private static string GuestName(WalkInGuestInput guest) =>
         string.Join(' ', new[] { guest.FirstName, guest.LastName }.Where(x => !string.IsNullOrWhiteSpace(x))).Trim();
 
@@ -852,6 +1066,14 @@ public sealed class WalkInBookingService : IWalkInBookingService
         var trimmed = documentNumber.Trim();
         return trimmed.Length <= 4 ? new string('*', trimmed.Length) : $"{new string('*', trimmed.Length - 4)}{trimmed[^4..]}";
     }
+
+    private readonly record struct WalkInRoomLineTotals(
+        int Rooms,
+        int Adults,
+        int Children,
+        int Infants,
+        int ExtraBedCount,
+        bool ExtraBedRequired);
 }
 
 public sealed class WalkInBookingValidationException : Exception

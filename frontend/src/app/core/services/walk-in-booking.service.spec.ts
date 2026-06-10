@@ -109,6 +109,7 @@ describe('WalkInBookingService', () => {
   it('searches guests by mobile and document number', () => {
     service.searchGuests({
       hotelId: 'hotel-1',
+      query: ' Raj Patel ',
       mobileNumber: ' +91 9876543210 ',
       documentNumber: ' AAD-1234 ',
     }).subscribe(response => expect(response[0].firstName).toBe('Raj'));
@@ -116,6 +117,7 @@ describe('WalkInBookingService', () => {
     const request = http.expectOne(req =>
       req.url === '/api/v1/guests/search'
       && req.params.get('hotelId') === 'hotel-1'
+      && req.params.get('query') === 'Raj Patel'
       && req.params.get('mobileNumber') === '+91 9876543210'
       && req.params.get('documentNumber') === 'AAD-1234');
     expect(request.request.method).toBe('GET');
@@ -147,6 +149,7 @@ describe('WalkInBookingService', () => {
         customerTypeId: 1,
         guestTypeId: 1,
         country: 'India',
+        documentFileStoragePath: '2026/06/proof.png',
       }),
       payment: expect.objectContaining({
         paymentOption: 'PayNow',
@@ -175,6 +178,26 @@ describe('WalkInBookingService', () => {
       bookingStatus: 'CheckedIn',
       viewUrl: '/admin/front-office/bookings/booking-1/view',
       message: 'Walk-in check-in completed.',
+    });
+  });
+
+  it('uploads walk-in ID proof files with multipart form data', () => {
+    const file = new File(['proof'], 'aadhaar.png', { type: 'image/png' });
+
+    service.uploadIdProof(file).subscribe(response => expect(response.fileUrl).toBe('/walk-in-documents/2026/06/proof.png'));
+
+    const request = http.expectOne('/api/v1/bookings/walk-in/document-upload');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body instanceof FormData).toBe(true);
+    const uploaded = request.request.body.get('file') as File;
+    expect(uploaded.name).toBe('aadhaar.png');
+    expect(uploaded.type).toBe('image/png');
+    request.flush({
+      fileName: 'aadhaar.png',
+      fileUrl: '/walk-in-documents/2026/06/proof.png',
+      fileStoragePath: '2026/06/proof.png',
+      contentType: 'image/png',
+      fileSizeInBytes: 5,
     });
   });
 });
@@ -206,6 +229,7 @@ function createRequest(): WalkInBookingRequest {
       country: '',
       documentTypeId: 1,
       documentNumber: ' XXXX-XXXX-1234 ',
+      documentFileStoragePath: ' 2026/06/proof.png ',
     },
     payment: {
       paymentOption: 'PayNow',

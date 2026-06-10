@@ -116,6 +116,51 @@ public class WalkInBookingQuoteFreshnessTests
     }
 
     [Fact]
+    public async Task SubmitAsync_WithMultipleRoomLines_CreatesReservationWithEachRoomId()
+    {
+        var reservationService = new StubWalkInReservationService();
+        var service = CreateService(
+            reservationService,
+            repository: new StubWalkInRepository(includeSecondRoom: true),
+            quote: MultiRoomQuote());
+        var request = WalkInRequest();
+        request.Adults = 2;
+        request.Children = 0;
+        request.ExtraBedRequired = false;
+        request.ExtraBedCount = 0;
+        request.RoomLines =
+        [
+            new()
+            {
+                LineNumber = 1,
+                RoomTypeId = NewReservationTestData.RoomTypeId,
+                RatePlanId = NewReservationTestData.RatePlanId,
+                RoomId = NewReservationTestData.RoomId,
+                Adults = 1
+            },
+            new()
+            {
+                LineNumber = 2,
+                RoomTypeId = NewReservationTestData.RoomTypeId,
+                RatePlanId = NewReservationTestData.RatePlanId,
+                RoomId = NewReservationTestData.SecondRoomId,
+                Adults = 1
+            }
+        ];
+        ApplyQuote(request, await service.QuoteAsync(MultiRoomQuoteRequest()));
+
+        await service.SubmitAsync(request, Guid.NewGuid());
+
+        Assert.Equal(1, reservationService.CreateCalls);
+        Assert.NotNull(reservationService.LastCreateRequest);
+        Assert.Equal(2, reservationService.LastCreateRequest.Rooms);
+        Assert.Collection(
+            reservationService.LastCreateRequest.RoomLines,
+            line => Assert.Equal(NewReservationTestData.RoomId, line.RoomId),
+            line => Assert.Equal(NewReservationTestData.SecondRoomId, line.RoomId));
+    }
+
+    [Fact]
     public async Task CheckAvailabilityAsync_WhenRoomIsHeld_FiltersRoomUnlessHoldTokenMatches()
     {
         var service = CreateService(new StubWalkInReservationService());
@@ -179,6 +224,61 @@ public class WalkInBookingQuoteFreshnessTests
         PaymentOption = "PayAtHotel"
     };
 
+    private static WalkInQuoteRequest MultiRoomQuoteRequest() => new()
+    {
+        HotelId = NewReservationTestData.HotelId,
+        CheckInDate = new DateOnly(2026, 6, 1),
+        CheckoutDate = new DateOnly(2026, 6, 4),
+        Adults = 2,
+        Children = 0,
+        Infants = 0,
+        RoomTypeId = NewReservationTestData.RoomTypeId,
+        RatePlanId = NewReservationTestData.RatePlanId,
+        RoomId = NewReservationTestData.RoomId,
+        ExtraBedRequired = false,
+        ExtraBedCount = 0,
+        PaymentOption = "PayAtHotel",
+        RoomLines =
+        [
+            new()
+            {
+                LineNumber = 1,
+                RoomTypeId = NewReservationTestData.RoomTypeId,
+                RatePlanId = NewReservationTestData.RatePlanId,
+                RoomId = NewReservationTestData.RoomId,
+                Adults = 1
+            },
+            new()
+            {
+                LineNumber = 2,
+                RoomTypeId = NewReservationTestData.RoomTypeId,
+                RatePlanId = NewReservationTestData.RatePlanId,
+                RoomId = NewReservationTestData.SecondRoomId,
+                Adults = 1
+            }
+        ]
+    };
+
+    private static BookingQuoteResponse MultiRoomQuote() => new()
+    {
+        QuoteId = $"{NewReservationTestData.RoomTypeId}:{NewReservationTestData.RatePlanId}:2026-06-01:2026-06-04:2",
+        HotelId = NewReservationTestData.HotelId,
+        RoomTypeId = NewReservationTestData.RoomTypeId,
+        RatePlanId = NewReservationTestData.RatePlanId,
+        CheckInDate = new DateOnly(2026, 6, 1),
+        CheckoutDate = new DateOnly(2026, 6, 4),
+        Nights = 3,
+        Rooms = 2,
+        Adults = 2,
+        Children = 0,
+        ExtraBeds = 0,
+        CurrencyCode = "INR",
+        RoomCharges = 18000,
+        GrandTotalAmount = 18000,
+        AdvanceRequiredAmount = 0,
+        BalanceAmount = 18000,
+    };
+
     private static WalkInAvailabilityRequest AvailabilityRequest(string? holdToken = null) => new()
     {
         HotelId = NewReservationTestData.HotelId,
@@ -203,12 +303,14 @@ public class WalkInBookingQuoteFreshnessTests
     private static WalkInBookingService CreateService(
         StubWalkInReservationService reservationService,
         TimeProvider? clock = null,
-        IWalkInRoomHoldService? roomHolds = null)
+        IWalkInRoomHoldService? roomHolds = null,
+        IWalkInBookingRepository? repository = null,
+        BookingQuoteResponse? quote = null)
     {
         clock ??= new MutableTimeProvider(new DateTimeOffset(2026, 6, 1, 6, 0, 0, TimeSpan.Zero));
         return new WalkInBookingService(
-            new StubWalkInRepository(),
-            new StubBookingQuoteService(NewReservationTestData.Quote()),
+            repository ?? new StubWalkInRepository(),
+            new StubBookingQuoteService(quote ?? NewReservationTestData.Quote()),
             reservationService,
             NullLogger<WalkInBookingService>.Instance,
             Options.Create(new WalkInBookingOptions
@@ -223,8 +325,14 @@ public class WalkInBookingQuoteFreshnessTests
 
     private sealed class StubWalkInRepository : IWalkInBookingRepository
     {
-        public Task<IReadOnlyList<WalkInAssignableRoomResult>> GetAssignableRoomsAsync(WalkInAvailabilityCommand command, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<WalkInAssignableRoomResult>>([
+        private readonly bool _includeSecondRoom;
+
+        public StubWalkInRepository(bool includeSecondRoom = false) => _includeSecondRoom = includeSecondRoom;
+
+        public Task<IReadOnlyList<WalkInAssignableRoomResult>> GetAssignableRoomsAsync(WalkInAvailabilityCommand command, CancellationToken cancellationToken = default)
+        {
+            var rooms = new List<WalkInAssignableRoomResult>
+            {
                 new()
                 {
                     RoomId = NewReservationTestData.RoomId,
@@ -235,7 +343,23 @@ public class WalkInBookingQuoteFreshnessTests
                     BedTypeName = "King",
                     IsAvailableForBooking = true
                 }
-            ]);
+            };
+            if (_includeSecondRoom)
+            {
+                rooms.Add(new WalkInAssignableRoomResult
+                {
+                    RoomId = NewReservationTestData.SecondRoomId,
+                    RoomTypeId = command.RoomTypeId,
+                    RoomNumber = "102",
+                    RoomDisplayName = "102",
+                    RoomTypeName = "Suite Room",
+                    BedTypeName = "King",
+                    IsAvailableForBooking = true
+                });
+            }
+
+            return Task.FromResult<IReadOnlyList<WalkInAssignableRoomResult>>(rooms);
+        }
 
         public Task<IReadOnlyList<WalkInGuestSearchResultRecord>> SearchGuestsAsync(WalkInGuestSearchCommand command, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<WalkInGuestSearchResultRecord>>(Array.Empty<WalkInGuestSearchResultRecord>());
@@ -244,10 +368,12 @@ public class WalkInBookingQuoteFreshnessTests
     private sealed class StubWalkInReservationService : INewReservationService
     {
         public int CreateCalls { get; private set; }
+        public NewReservationRequest? LastCreateRequest { get; private set; }
 
         public Task<NewReservationResponse> CreateAsync(NewReservationRequest request, Guid actorUserId, CancellationToken cancellationToken = default)
         {
             CreateCalls++;
+            LastCreateRequest = request;
             return Task.FromResult(new NewReservationResponse
             {
                 BookingId = NewReservationTestData.BookingId,

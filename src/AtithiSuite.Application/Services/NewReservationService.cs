@@ -231,6 +231,12 @@ public sealed class NewReservationService : INewReservationService
         ValidateRoomLines(request, errors);
         ValidateSourceRules(request, errors);
         ValidatePayment(request.Payment, errors, "payment");
+        if (request.BookingAction.Equals("ConfirmAndCheckIn", StringComparison.OrdinalIgnoreCase)
+            && request.AssignedRoomId is null
+            && !RoomLinesHaveAssignedRooms(request.RoomLines))
+        {
+            errors["assignedRoomId"] = ["Physical room is required for confirm and check-in."];
+        }
 
         if (errors.Count > 0)
         {
@@ -332,6 +338,7 @@ public sealed class NewReservationService : INewReservationService
             var line = roomLines[index];
             if (line.RoomTypeId == Guid.Empty) errors[$"roomLines[{index}].roomTypeId"] = ["Room type is required."];
             if (line.RatePlanId == Guid.Empty) errors[$"roomLines[{index}].ratePlanId"] = ["Rate plan is required."];
+            if (line.RoomId.HasValue && line.RoomId.Value == Guid.Empty) errors[$"roomLines[{index}].roomId"] = ["Room id is invalid."];
             if (line.NumberOfRooms <= 0) errors[$"roomLines[{index}].numberOfRooms"] = ["Number of rooms must be greater than zero."];
             if (line.Adults <= 0) errors[$"roomLines[{index}].adults"] = ["Adults must be greater than zero."];
             if (line.Children < 0) errors[$"roomLines[{index}].children"] = ["Children cannot be negative."];
@@ -359,6 +366,9 @@ public sealed class NewReservationService : INewReservationService
             errors["sourceReferenceNumber"] = ["Source reference number is required for OTA booking."];
         }
     }
+
+    private static bool RoomLinesHaveAssignedRooms(IReadOnlyList<NewReservationRoomLineInput> roomLines) =>
+        roomLines.Count > 0 && roomLines.All(line => line.RoomId.HasValue && line.RoomId.Value != Guid.Empty);
 
     private static void ValidateConfirmRequest(Guid bookingId, ConfirmReservationRequest request)
     {
@@ -554,29 +564,7 @@ public sealed class NewReservationService : INewReservationService
                 }).ToList()
             }).ToList(),
             RoomLines = BuildRoomLineCommands(request, lineTotal),
-            DailyRates = quote.NightlyBreakdown.Select(x => new NewReservationDailyRateCommand
-            {
-                LineIndex = 0,
-                LineNumber = request.RoomLines.FirstOrDefault()?.LineNumber is > 0
-                    ? request.RoomLines.First().LineNumber
-                    : 1,
-                RateDate = x.Date,
-                StayDate = x.Date,
-                BaseRate = x.BaseRate,
-                RoomCharge = x.RoomCharge,
-                RoomRate = x.BaseRate,
-                ExtraAdultAmount = x.ExtraAdultAmount,
-                ExtraChildAmount = x.ExtraChildAmount,
-                ExtraBedAmount = x.ExtraBedAmount,
-                ExtraAdultRate = x.ExtraAdultRate,
-                ExtraChildRate = x.ExtraChildRate,
-                ExtraBedRate = x.ExtraBedRate,
-                DiscountAmount = x.DiscountAmount,
-                TaxProfileId = x.TaxProfileId,
-                TaxPercentage = x.RoomCharge == 0 ? 0 : Math.Round((x.TaxAmount / x.RoomCharge) * 100m, 4, MidpointRounding.AwayFromZero),
-                TaxAmount = x.TaxAmount,
-                TotalAmount = x.TotalAmount
-            }).ToList(),
+            DailyRates = BuildDailyRateCommands(request, quote),
             Payment = request.Payment is null ? null : new NewReservationPaymentCommand
             {
                 PaymentStatus = NormalizePaymentStatus(request.Payment.PaymentStatus),
@@ -625,29 +613,121 @@ public sealed class NewReservationService : INewReservationService
             }]
             : request.RoomLines;
 
-        return sourceLines.Select((line, index) => new NewReservationRoomLineCommand
+        var totalRooms = Math.Max(1, sourceLines.Sum(line => Math.Max(1, line.NumberOfRooms)));
+        var allocatedLineTotal = 0m;
+        var commands = new List<NewReservationRoomLineCommand>(sourceLines.Count);
+        for (var index = 0; index < sourceLines.Count; index++)
         {
-            LineIndex = index,
-            LineNumber = line.LineNumber == 0 ? index + 1 : line.LineNumber,
-            RoomTypeId = line.RoomTypeId,
-            RatePlanId = line.RatePlanId,
-            RoomId = request.AssignedRoomId,
-            Rooms = line.NumberOfRooms,
-            NumberOfRooms = line.NumberOfRooms,
-            Adults = line.Adults,
-            Children = line.Children,
-            ExtraBeds = line.ExtraBedCount,
-            ExtraBedRequired = line.ExtraBedRequired,
-            ExtraBedCount = line.ExtraBedCount,
-            RoomPreference = Normalize(line.RoomPreference),
-            BaseAmount = index == 0 ? Money(request.Rooms == 0 ? 0 : lineTotal) : 0,
-            ExtraAdultAmount = 0,
-            ExtraChildAmount = 0,
-            ExtraBedAmount = 0,
-            DiscountAmount = 0,
-            TaxAmount = 0,
-            LineTotalAmount = index == 0 ? Money(lineTotal) : 0
-        }).ToList();
+            var line = sourceLines[index];
+            var lineRooms = Math.Max(1, line.NumberOfRooms);
+            var allocatedTotal = index == sourceLines.Count - 1
+                ? Money(lineTotal - allocatedLineTotal)
+                : Money(lineTotal * lineRooms / totalRooms);
+            allocatedLineTotal += allocatedTotal;
+
+            commands.Add(new NewReservationRoomLineCommand
+            {
+                LineIndex = index,
+                LineNumber = line.LineNumber == 0 ? index + 1 : line.LineNumber,
+                RoomTypeId = line.RoomTypeId,
+                RatePlanId = line.RatePlanId,
+                RoomId = line.RoomId ?? request.AssignedRoomId,
+                Rooms = lineRooms,
+                NumberOfRooms = lineRooms,
+                Adults = line.Adults,
+                Children = line.Children,
+                ExtraBeds = line.ExtraBedCount,
+                ExtraBedRequired = line.ExtraBedRequired,
+                ExtraBedCount = line.ExtraBedCount,
+                RoomPreference = Normalize(line.RoomPreference),
+                BaseAmount = allocatedTotal,
+                ExtraAdultAmount = 0,
+                ExtraChildAmount = 0,
+                ExtraBedAmount = 0,
+                DiscountAmount = 0,
+                TaxAmount = 0,
+                LineTotalAmount = allocatedTotal
+            });
+        }
+
+        return commands;
+    }
+
+    private static IReadOnlyList<NewReservationDailyRateCommand> BuildDailyRateCommands(NewReservationRequest request, BookingQuoteResponse quote)
+    {
+        var sourceLines = request.RoomLines.Count == 0
+            ? [new NewReservationRoomLineInput
+            {
+                LineNumber = 1,
+                RoomTypeId = request.RoomTypeId,
+                RatePlanId = request.RatePlanId,
+                NumberOfRooms = request.Rooms,
+                Adults = request.Adults,
+                Children = request.Children,
+                ExtraBedRequired = request.ExtraBeds > 0,
+                ExtraBedCount = request.ExtraBeds
+            }]
+            : request.RoomLines;
+
+        var totalRooms = Math.Max(1, sourceLines.Sum(line => Math.Max(1, line.NumberOfRooms)));
+        var commands = new List<NewReservationDailyRateCommand>(quote.NightlyBreakdown.Count * sourceLines.Count);
+
+        foreach (var night in quote.NightlyBreakdown)
+        {
+            var allocatedRoomCharge = 0m;
+            var allocatedExtraAdult = 0m;
+            var allocatedExtraChild = 0m;
+            var allocatedExtraBed = 0m;
+            var allocatedDiscount = 0m;
+            var allocatedTax = 0m;
+            var allocatedTotal = 0m;
+
+            for (var index = 0; index < sourceLines.Count; index++)
+            {
+                var line = sourceLines[index];
+                var lineRooms = Math.Max(1, line.NumberOfRooms);
+                var roomCharge = Allocate(night.RoomCharge, index, sourceLines.Count, lineRooms, totalRooms, ref allocatedRoomCharge);
+                var extraAdult = Allocate(night.ExtraAdultAmount, index, sourceLines.Count, lineRooms, totalRooms, ref allocatedExtraAdult);
+                var extraChild = Allocate(night.ExtraChildAmount, index, sourceLines.Count, lineRooms, totalRooms, ref allocatedExtraChild);
+                var extraBed = Allocate(night.ExtraBedAmount, index, sourceLines.Count, lineRooms, totalRooms, ref allocatedExtraBed);
+                var discount = Allocate(night.DiscountAmount, index, sourceLines.Count, lineRooms, totalRooms, ref allocatedDiscount);
+                var tax = Allocate(night.TaxAmount, index, sourceLines.Count, lineRooms, totalRooms, ref allocatedTax);
+                var total = Allocate(night.TotalAmount, index, sourceLines.Count, lineRooms, totalRooms, ref allocatedTotal);
+
+                commands.Add(new NewReservationDailyRateCommand
+                {
+                    LineIndex = index,
+                    LineNumber = line.LineNumber == 0 ? index + 1 : line.LineNumber,
+                    RateDate = night.Date,
+                    StayDate = night.Date,
+                    BaseRate = night.BaseRate,
+                    RoomCharge = roomCharge,
+                    RoomRate = night.BaseRate,
+                    ExtraAdultAmount = extraAdult,
+                    ExtraChildAmount = extraChild,
+                    ExtraBedAmount = extraBed,
+                    ExtraAdultRate = night.ExtraAdultRate,
+                    ExtraChildRate = night.ExtraChildRate,
+                    ExtraBedRate = night.ExtraBedRate,
+                    DiscountAmount = discount,
+                    TaxProfileId = night.TaxProfileId,
+                    TaxPercentage = roomCharge == 0 ? 0 : Math.Round((tax / roomCharge) * 100m, 4, MidpointRounding.AwayFromZero),
+                    TaxAmount = tax,
+                    TotalAmount = total
+                });
+            }
+        }
+
+        return commands;
+
+        static decimal Allocate(decimal total, int index, int count, int lineRooms, int totalRooms, ref decimal allocated)
+        {
+            var amount = index == count - 1
+                ? Money(total - allocated)
+                : Money(total * lineRooms / totalRooms);
+            allocated += amount;
+            return amount;
+        }
     }
 
     private static NewReservationResponse MapCreateResponse(NewReservationCreateResult result, BookingQuoteResponse quote)

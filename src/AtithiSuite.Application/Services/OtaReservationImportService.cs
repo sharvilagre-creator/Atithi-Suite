@@ -921,11 +921,14 @@ public sealed class OtaReservationImportService : IOtaReservationImportService
             RecipientType = "Role",
             RecipientName = "OTA operations",
             RecipientAddress = "ota-operations",
+            RecipientUserId = actorId == Guid.Empty ? null : actorId,
             Subject = notification.Subject,
             Body = notification.Body,
             RelatedEntityType = "OtaReservationImport",
             RelatedEntityId = import.OtaReservationImportId,
             Priority = notification.Priority,
+            Severity = import.ImportStatus.Equals("Failed", StringComparison.OrdinalIgnoreCase) ? "Critical" : "Info",
+            DeepLink = $"/admin/distribution/ota/imports/{import.OtaReservationImportId:D}",
             ActorId = actorId == Guid.Empty ? null : actorId,
             Variables = notification.Variables
         }, cancellationToken);

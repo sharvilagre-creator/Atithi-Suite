@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   ShellTopFilterDrawerService,
@@ -11,77 +11,79 @@ import {
   standalone: true,
   imports: [FormsModule],
   template: `
-    <section
-      id="top-filter-drawer"
-      class="top-filter-drawer"
-      [class.top-filter-drawer--open]="open()"
-      [class.top-filter-drawer--closed]="!open()"
-    >
-      <section class="top-filter-drawer__panel">
-        <section class="top-filter-drawer__ribbon">
-          <button type="button" class="top-filter-drawer__action top-filter-drawer__action--apply" (click)="applyFilters()">
-            Apply
-          </button>
-          <button type="button" class="top-filter-drawer__action top-filter-drawer__action--clear" (click)="clearFilters()">
-            Clear All
-          </button>
-        </section>
+    @if (drawer.fields().length) {
+      <section
+        id="top-filter-drawer"
+        class="top-filter-drawer"
+        [class.top-filter-drawer--open]="open()"
+        [class.top-filter-drawer--closed]="!open()"
+      >
+        <section class="top-filter-drawer__panel">
+          <section class="top-filter-drawer__ribbon">
+            <button type="button" class="top-filter-drawer__action top-filter-drawer__action--apply" (click)="applyFilters()">
+              Apply
+            </button>
+            <button type="button" class="top-filter-drawer__action top-filter-drawer__action--clear" (click)="clearFilters()">
+              Clear All
+            </button>
+          </section>
 
-        <section id="top-filter-drawer-body" class="top-filter-drawer__body">
-          <header class="top-filter-drawer__heading">
-            <strong>{{ drawer.config().title || 'Filters' }}</strong>
-            <span>{{ drawer.fields().length }} fields</span>
-          </header>
-          <section class="top-filter-drawer__fields">
-            @for (field of drawer.fields(); track field.id) {
-              <label class="top-filter-drawer__field" [class.top-filter-drawer__field--lg]="field.width === 'lg'" [class.top-filter-drawer__field--sm]="field.width === 'sm'" [attr.for]="'top-filter-drawer-' + field.id">
-                <span class="top-filter-drawer__label">{{ field.label }}</span>
-                @if ((field.type || 'select') === 'select') {
-                  <select
-                    class="top-filter-drawer__control"
-                    [id]="'top-filter-drawer-' + field.id"
-                    [name]="'top-filter-drawer-' + field.id"
-                    [ngModel]="drawer.values()[field.id]"
-                    [ngModelOptions]="{ standalone: true }"
-                    [disabled]="!!field.disabled"
-                    (ngModelChange)="setFilter(field.id, $event)"
-                  >
-                    @for (option of field.options || []; track option.value) {
-                      <option [value]="option.value">{{ option.label }}</option>
-                    }
-                  </select>
-                } @else {
-                  <input
-                    class="top-filter-drawer__control"
-                    [id]="'top-filter-drawer-' + field.id"
-                    [name]="'top-filter-drawer-' + field.id"
-                    [type]="inputType(field)"
-                    [ngModel]="drawer.values()[field.id]"
-                    [ngModelOptions]="{ standalone: true }"
-                    [placeholder]="field.placeholder || ''"
-                    [disabled]="!!field.disabled"
-                    (ngModelChange)="setFilter(field.id, $event)"
-                    (keyup.enter)="applyFilters()"
-                  />
-                }
-              </label>
-            }
+          <section id="top-filter-drawer-body" class="top-filter-drawer__body">
+            <header class="top-filter-drawer__heading">
+              <strong>{{ drawer.config().title || 'Filters' }}</strong>
+              <span>{{ drawer.fields().length }} fields</span>
+            </header>
+            <section class="top-filter-drawer__fields">
+              @for (field of drawer.fields(); track field.id) {
+                <label class="top-filter-drawer__field" [class.top-filter-drawer__field--lg]="field.width === 'lg'" [class.top-filter-drawer__field--sm]="field.width === 'sm'" [attr.for]="'top-filter-drawer-' + field.id">
+                  <span class="top-filter-drawer__label">{{ field.label }}</span>
+                  @if ((field.type || 'select') === 'select') {
+                    <select
+                      class="top-filter-drawer__control"
+                      [id]="'top-filter-drawer-' + field.id"
+                      [name]="'top-filter-drawer-' + field.id"
+                      [ngModel]="drawer.values()[field.id]"
+                      [ngModelOptions]="{ standalone: true }"
+                      [disabled]="!!field.disabled"
+                      (ngModelChange)="setFilter(field.id, $event)"
+                    >
+                      @for (option of field.options || []; track option.value) {
+                        <option [value]="option.value">{{ option.label }}</option>
+                      }
+                    </select>
+                  } @else {
+                    <input
+                      class="top-filter-drawer__control"
+                      [id]="'top-filter-drawer-' + field.id"
+                      [name]="'top-filter-drawer-' + field.id"
+                      [type]="inputType(field)"
+                      [ngModel]="drawer.values()[field.id]"
+                      [ngModelOptions]="{ standalone: true }"
+                      [placeholder]="field.placeholder || ''"
+                      [disabled]="!!field.disabled"
+                      (ngModelChange)="setFilter(field.id, $event)"
+                      (keyup.enter)="applyFilters()"
+                    />
+                  }
+                </label>
+              }
+            </section>
           </section>
         </section>
-      </section>
 
-      <button
-        type="button"
-        class="top-filter-drawer__tab"
-        aria-controls="top-filter-drawer-body"
-        [attr.aria-expanded]="open()"
-        title="Filter"
-        (click)="toggleDrawer()"
-      >
-        <span class="top-filter-drawer__badge">{{ drawer.activeFilterCount() }}</span>
-        <span class="top-filter-drawer__tab-text">Filter</span>
-      </button>
-    </section>
+        <button
+          type="button"
+          class="top-filter-drawer__tab"
+          aria-controls="top-filter-drawer-body"
+          [attr.aria-expanded]="open()"
+          title="Filter"
+          (click)="toggleDrawer()"
+        >
+          <span class="top-filter-drawer__badge">{{ drawer.activeFilterCount() }}</span>
+          <span class="top-filter-drawer__tab-text">Filter</span>
+        </button>
+      </section>
+    }
   `,
   styles: [
     `
@@ -92,8 +94,10 @@ import {
       }
 
       .top-filter-drawer {
+        --top-filter-panel-height: 210px;
+        --top-filter-ribbon-height: 40px;
         position: fixed;
-        top: 40px;
+        top: var(--erp-topbar-height, 40px);
         right: 0;
         left: 0;
         z-index: 605;
@@ -105,7 +109,7 @@ import {
       }
 
       .top-filter-drawer--open {
-        top: 0;
+        top: var(--erp-topbar-height, 40px);
       }
 
       .top-filter-drawer__panel {
@@ -120,13 +124,13 @@ import {
       }
 
       .top-filter-drawer--open .top-filter-drawer__panel {
-        height: 210px;
+        height: var(--top-filter-panel-height);
         box-shadow: 0 3px 3px rgba(8, 8, 8, 0.25);
       }
 
       .top-filter-drawer__ribbon {
         display: flex;
-        height: 40px;
+        height: var(--top-filter-ribbon-height);
         align-items: flex-start;
         justify-content: flex-end;
         padding-left: 80px;
@@ -135,7 +139,7 @@ import {
       }
 
       .top-filter-drawer__body {
-        height: 170px;
+        height: calc(var(--top-filter-panel-height) - var(--top-filter-ribbon-height));
         padding: 14px 24px 16px;
         overflow-y: auto;
         background: #e8f8ff;
@@ -230,7 +234,7 @@ import {
       .top-filter-drawer__tab {
         position: absolute;
         z-index: 2;
-        top: -36px;
+        top: calc(-1 * var(--erp-topbar-height, 40px) + 4px);
         left: 50%;
         display: inline-flex;
         height: 38px;
@@ -258,7 +262,7 @@ import {
       }
 
       .top-filter-drawer--open .top-filter-drawer__tab {
-        top: 210px;
+        top: var(--top-filter-panel-height);
       }
 
       .top-filter-drawer__badge {
@@ -278,13 +282,28 @@ import {
         line-height: 1;
       }
 
-      @media (max-width: 760px) {
-        .top-filter-drawer--open .top-filter-drawer__panel {
-          height: 250px;
+      @media (min-width: 1200px) {
+        .top-filter-drawer {
+          --top-filter-panel-height: 210px;
+        }
+      }
+
+      @media (min-width: 761px) and (max-width: 1199px) {
+        .top-filter-drawer {
+          --top-filter-panel-height: 230px;
         }
 
         .top-filter-drawer__body {
-          height: 210px;
+          padding: 14px 18px 16px;
+        }
+      }
+
+      @media (max-width: 760px) {
+        .top-filter-drawer {
+          --top-filter-panel-height: min(320px, calc(100dvh - var(--erp-topbar-height, 40px) - 28px));
+        }
+
+        .top-filter-drawer__body {
           padding: 24px 16px;
         }
 
@@ -296,10 +315,6 @@ import {
         .top-filter-drawer__field--lg,
         .top-filter-drawer__field--sm {
           grid-column: auto;
-        }
-
-        .top-filter-drawer--open .top-filter-drawer__tab {
-          top: 250px;
         }
       }
 
@@ -330,30 +345,38 @@ import {
       }
 
       @media (max-height: 420px) {
+        .top-filter-drawer {
+          --top-filter-panel-height: min(210px, calc(100dvh - var(--erp-topbar-height, 40px)));
+        }
+
         .top-filter-drawer--open .top-filter-drawer__panel {
-          height: min(210px, 100dvh);
+          height: var(--top-filter-panel-height);
         }
 
         .top-filter-drawer__body {
-          height: calc(min(210px, 100dvh) - 40px);
+          height: calc(var(--top-filter-panel-height) - var(--top-filter-ribbon-height));
         }
 
         .top-filter-drawer--open .top-filter-drawer__tab {
-          top: min(210px, 100dvh);
+          top: var(--top-filter-panel-height);
         }
       }
 
       @media (max-width: 760px) and (max-height: 420px) {
+        .top-filter-drawer {
+          --top-filter-panel-height: min(250px, calc(100dvh - var(--erp-topbar-height, 40px)));
+        }
+
         .top-filter-drawer--open .top-filter-drawer__panel {
-          height: min(250px, 100dvh);
+          height: var(--top-filter-panel-height);
         }
 
         .top-filter-drawer__body {
-          height: calc(min(250px, 100dvh) - 40px);
+          height: calc(var(--top-filter-panel-height) - var(--top-filter-ribbon-height));
         }
 
         .top-filter-drawer--open .top-filter-drawer__tab {
-          top: min(250px, 100dvh);
+          top: var(--top-filter-panel-height);
         }
       }
     `,
@@ -366,6 +389,14 @@ export class ShellTopFilterDrawerComponent {
   readonly applied = output<ShellTopFilterValues>();
   readonly cleared = output<ShellTopFilterValues>();
   readonly open = signal(false);
+
+  constructor() {
+    effect(() => {
+      if (!this.drawer.fields().length && this.open()) {
+        this.setOpen(false);
+      }
+    });
+  }
 
   toggleDrawer(): void {
     this.setOpen(!this.open());

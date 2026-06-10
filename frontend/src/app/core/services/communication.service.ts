@@ -5,6 +5,8 @@ import type {
   CommunicationLookups,
   CommunicationPagedResult,
   CreateInAppNotificationRequest,
+  InAppNotificationBulkActionRequest,
+  InAppNotificationBulkActionResponse,
   InAppNotification,
   InAppNotificationListQuery,
   InAppNotificationListResponse,
@@ -16,6 +18,8 @@ import type {
   NotificationLogListQuery,
   NotificationLogListResponse,
   NotificationOperationResponse,
+  NotificationPreference,
+  NotificationPreferenceListResponse,
   NotificationProviderLookup,
   NotificationProviderSettingsRequest,
   NotificationQueueDetail,
@@ -31,8 +35,16 @@ import type {
   NotificationTemplatePreviewRequest,
   NotificationTemplatePreviewResponse,
   NotificationTemplateTestSendRequest,
+  NotificationUnreadCountResponse,
+  PushDevice,
+  PushDeviceListResponse,
+  PushDeviceRegistrationRequest,
+  PushDeviceUnregisterRequest,
+  PushTestRequest,
+  PushTestResponse,
   ManualNotificationRequest,
   UpsertManagerSummaryScheduleRequest,
+  UpsertNotificationPreferenceRequest,
   UpsertNotificationReminderScheduleRequest,
   UpsertNotificationRuleRequest,
   UpsertNotificationTemplateRequest,
@@ -136,12 +148,64 @@ export class CommunicationService {
     });
   }
 
+  getUnreadNotificationCount(hotelId?: string) {
+    let params = new HttpParams();
+    if (hotelId?.trim()) params = params.set('hotelId', hotelId.trim());
+    return this.http.get<NotificationUnreadCountResponse>(`${this.baseUrl}/notifications/unread-count`, { params });
+  }
+
+  getInAppNotification(id: string) {
+    return this.http.get<InAppNotification>(`${this.baseUrl}/notifications/in-app/${id}`);
+  }
+
   createInAppNotification(request: CreateInAppNotificationRequest) {
     return this.http.post<InAppNotification>(`${this.baseUrl}/notifications/in-app`, request);
   }
 
   markInAppNotificationRead(id: string) {
     return this.http.post<InAppNotification>(`${this.baseUrl}/notifications/in-app/${id}/mark-read`, {});
+  }
+
+  markInAppNotificationUnread(id: string) {
+    return this.http.post<InAppNotification>(`${this.baseUrl}/notifications/in-app/${id}/mark-unread`, {});
+  }
+
+  markAllInAppNotificationsRead(request: InAppNotificationBulkActionRequest = {}) {
+    return this.http.post<InAppNotificationBulkActionResponse>(`${this.baseUrl}/notifications/in-app/read-all`, request);
+  }
+
+  archiveInAppNotification(id: string) {
+    return this.http.post<InAppNotification>(`${this.baseUrl}/notifications/in-app/${id}/archive`, {});
+  }
+
+  archiveAllInAppNotifications(request: InAppNotificationBulkActionRequest = {}) {
+    return this.http.post<InAppNotificationBulkActionResponse>(`${this.baseUrl}/notifications/in-app/archive-all`, request);
+  }
+
+  listPushDevices() {
+    return this.http.get<PushDeviceListResponse>(`${this.baseUrl}/push/devices`);
+  }
+
+  registerPushDevice(request: PushDeviceRegistrationRequest) {
+    return this.http.post<PushDevice>(`${this.baseUrl}/push/devices/register`, request);
+  }
+
+  unregisterPushDevice(request: PushDeviceUnregisterRequest) {
+    return this.http.post<void>(`${this.baseUrl}/push/devices/unregister`, request);
+  }
+
+  sendPushTest(request: PushTestRequest) {
+    return this.http.post<PushTestResponse>(`${this.baseUrl}/push/test`, request);
+  }
+
+  listNotificationPreferences(eventCode?: string) {
+    let params = new HttpParams();
+    if (eventCode?.trim()) params = params.set('eventCode', eventCode.trim());
+    return this.http.get<NotificationPreferenceListResponse>(`${this.baseUrl}/notifications/preferences`, { params });
+  }
+
+  saveNotificationPreference(request: UpsertNotificationPreferenceRequest) {
+    return this.http.put<NotificationPreference>(`${this.baseUrl}/notifications/preferences`, request);
   }
 
   listReminderSchedules(query: Partial<NotificationReminderScheduleListQuery> = {}) {

@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using AtithiSuite.API.Auth;
 using AtithiSuite.API.Filters;
+using AtithiSuite.API.Hubs;
 using AtithiSuite.API.Middleware;
 using AtithiSuite.Application.DTOs.Booking;
 using AtithiSuite.Application.DTOs.Communication;
@@ -117,6 +118,7 @@ try
     builder.Services.AddSingleton<ILocalizationCacheService, LocalizationCacheService>();
     builder.Services.AddScoped<IMasterDataTranslationService, MasterDataTranslationService>();
     builder.Services.AddSingleton<IReportLabelLocalizationService, ReportLabelLocalizationService>();
+    builder.Services.AddScoped<IRealtimeNotificationSender, SignalRNotificationSender>();
     builder.Services.AddScoped<IProductionReadinessService, ProductionReadinessService>();
     builder.Services.AddScoped<IAuditLogService, AuditLogService>();
     builder.Services.AddScoped<IBackgroundJobAdminService, BackgroundJobAdminService>();
@@ -199,6 +201,7 @@ try
         })
         .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
     builder.Services.Configure<ApiBehaviorOptions>(options => options.SuppressModelStateInvalidFilter = true);
+    builder.Services.AddSignalR();
 
     // ── JWT Authentication ────────────────────────────────────────────────────
     var jwtKey = builder.Configuration["Jwt:Key"]
@@ -217,6 +220,20 @@ try
                 ValidAudience            = builder.Configuration["Jwt:Audience"],
                 IssuerSigningKey         = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
                 ClockSkew                = TimeSpan.Zero
+            };
+            opts.Events = new JwtBearerEvents
+            {
+                OnMessageReceived = context =>
+                {
+                    var accessToken = context.Request.Query["access_token"];
+                    if (!string.IsNullOrWhiteSpace(accessToken) &&
+                        context.HttpContext.Request.Path.StartsWithSegments("/hubs/notifications"))
+                    {
+                        context.Token = accessToken;
+                    }
+
+                    return Task.CompletedTask;
+                }
             };
         });
 
@@ -370,6 +387,8 @@ try
         AddPermissionPolicy(NotificationPermissions.LogResend, ProductionPermissions.NotificationManage);
         AddPermissionPolicy(NotificationPermissions.InAppView, ProductionPermissions.NotificationManage);
         AddPermissionPolicy(NotificationPermissions.InAppSend, ProductionPermissions.NotificationManage);
+        AddPermissionPolicy(NotificationPermissions.PushDevicesManage, ProductionPermissions.NotificationManage);
+        AddPermissionPolicy(NotificationPermissions.PreferencesManage, ProductionPermissions.NotificationManage);
         AddPermissionPolicy(NotificationPermissions.RulesManage, ProductionPermissions.NotificationManage);
         AddPermissionPolicy(NotificationPermissions.RemindersManage, ProductionPermissions.NotificationManage);
         AddPermissionPolicy(NotificationPermissions.ManualSend, ProductionPermissions.NotificationManage);
@@ -697,11 +716,22 @@ try
         FileProvider = new PhysicalFileProvider(roomPhotoRoot),
         RequestPath = app.Configuration["RoomPhotos:RequestPath"] ?? "/room-photos"
     });
+    var walkInDocumentRoot = app.Configuration["WalkInDocumentUploads:RootPath"];
+    walkInDocumentRoot = string.IsNullOrWhiteSpace(walkInDocumentRoot)
+        ? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "walk-in-documents")
+        : (Path.IsPathRooted(walkInDocumentRoot) ? walkInDocumentRoot : Path.GetFullPath(walkInDocumentRoot));
+    Directory.CreateDirectory(walkInDocumentRoot);
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new PhysicalFileProvider(walkInDocumentRoot),
+        RequestPath = app.Configuration["WalkInDocumentUploads:RequestPath"] ?? "/walk-in-documents"
+    });
     app.UseCors("VueDev");
     app.UseRateLimiter();
     app.UseMiddleware<StatusCodeEnvelopeMiddleware>();
     app.UseAuthentication();
     app.UseAuthorization();
+    app.MapHub<NotificationHub>("/hubs/notifications");
     app.MapControllers();
 
     app.Run();

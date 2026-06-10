@@ -71,11 +71,28 @@ public static class DependencyInjection
         services.AddScoped<ILocalizationRepository, LocalizationRepository>();
         services.AddScoped<IOtaBookingImportLookupRepository, OtaBookingImportLookupRepository>();
         services.AddScoped<INotificationProvider, EmailNotificationSender>();
+        services.AddScoped<IRealtimeNotificationSender, NoOpRealtimeNotificationSender>();
+        services.AddHttpClient<FcmPushNotificationSender>((_, client) =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(ReadInt(config["Notifications:PushHttpTimeoutSeconds"], 15));
+        });
+        services.AddScoped<IPushNotificationSender>(sp => sp.GetRequiredService<FcmPushNotificationSender>());
+        services.AddScoped<PushNotificationProcessor>();
         services.Configure<NotificationWorkerOptions>(options =>
         {
             options.BatchSize = ReadInt(config["Notifications:BatchSize"], 25);
             options.PollIntervalSeconds = ReadInt(config["Notifications:PollIntervalSeconds"], 60);
             options.ProcessingTimeoutMinutes = ReadInt(config["Notifications:ProcessingTimeoutMinutes"], 10);
+        });
+        services.Configure<NotificationPushOptions>(options =>
+        {
+            options.RealtimeEnabled = ReadBool(config["Notifications:RealtimeEnabled"], true);
+            options.PushEnabled = ReadBool(config["Notifications:PushEnabled"], false);
+            options.PushBatchSize = ReadInt(config["Notifications:PushBatchSize"], 50);
+            options.PushHttpTimeoutSeconds = ReadInt(config["Notifications:PushHttpTimeoutSeconds"], 15);
+            options.FirebaseProjectId = config["Notifications:FirebaseProjectId"];
+            options.FirebaseCredentialSecretReference = config["Notifications:FirebaseCredentialSecretReference"];
+            options.FirebaseVapidPublicKey = config["Notifications:FirebaseVapidPublicKey"];
         });
         services.Configure<OperationalReminderOptions>(options =>
         {

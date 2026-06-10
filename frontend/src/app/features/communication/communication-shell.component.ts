@@ -44,6 +44,7 @@ export class CommunicationShellComponent {
 
   readonly navItems = [
     { path: 'dashboard', label: 'Dashboard', translationKey: 'nav.communication-dashboard' },
+    { path: 'inbox', label: 'Inbox', translationKey: 'nav.notification-inbox' },
     { path: 'templates', label: 'Templates', translationKey: 'nav.notification-templates' },
     { path: 'reminders', label: 'Reminders', translationKey: 'nav.notification-reminders' },
     { path: 'in-app-notifications', label: 'In-app Notifications', translationKey: 'nav.in-app-notifications' },
@@ -51,6 +52,7 @@ export class CommunicationShellComponent {
     { path: 'logs', label: 'Logs', translationKey: 'nav.notification-logs' },
     { path: 'manual-send', label: 'Manual Send', translationKey: 'nav.manual-send' },
     { path: 'provider-settings', label: 'Provider Settings', translationKey: 'nav.provider-settings' },
+    { path: 'push-devices', label: 'Push Devices', translationKey: 'nav.push-devices' },
     { path: 'rules', label: 'Rules', translationKey: 'nav.notification-rules' },
   ];
 

@@ -31,7 +31,18 @@ public sealed class NotificationOpenApiTests : IClassFixture<AtithiSuiteApiFacto
         Assert.Contains("/api/v1/notifications/dashboard", swagger);
         Assert.Contains("/api/v1/notifications/manual-send", swagger);
         Assert.Contains("/api/v1/notifications/in-app", swagger);
+        Assert.Contains("/api/v1/notifications/unread-count", swagger);
+        Assert.Contains("/api/v1/notifications/in-app/{id}", swagger);
         Assert.Contains("/api/v1/notifications/in-app/{id}/mark-read", swagger);
+        Assert.Contains("/api/v1/notifications/in-app/{id}/mark-unread", swagger);
+        Assert.Contains("/api/v1/notifications/in-app/read-all", swagger);
+        Assert.Contains("/api/v1/notifications/in-app/{id}/archive", swagger);
+        Assert.Contains("/api/v1/notifications/in-app/archive-all", swagger);
+        Assert.Contains("/api/v1/push/devices", swagger);
+        Assert.Contains("/api/v1/push/devices/register", swagger);
+        Assert.Contains("/api/v1/push/devices/unregister", swagger);
+        Assert.Contains("/api/v1/push/test", swagger);
+        Assert.Contains("/api/v1/notifications/preferences", swagger);
         Assert.Contains("/api/v1/notifications/reminder-schedules", swagger);
         Assert.Contains("/api/v1/notifications/manager-summary-schedules", swagger);
         Assert.Contains("/api/v1/notifications/rules", swagger);
@@ -42,5 +53,10 @@ public sealed class NotificationOpenApiTests : IClassFixture<AtithiSuiteApiFacto
         Assert.Contains("NotificationOperationResponse", swagger);
         Assert.Contains("NotificationDashboardResponse", swagger);
         Assert.Contains("InAppNotificationListResponse", swagger);
+        Assert.Contains("NotificationUnreadCountResponse", swagger);
+        Assert.Contains("InAppNotificationBulkActionResponse", swagger);
+        Assert.Contains("PushDeviceListResponse", swagger);
+        Assert.Contains("PushTestResponse", swagger);
+        Assert.Contains("NotificationPreferenceListResponse", swagger);
     }
 }
