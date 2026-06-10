@@ -97,6 +97,7 @@ export interface BookingOperationsDetail {
   primaryGuest?: BookingOperationsPrimaryGuest | null;
   guests: BookingOperationsGuest[];
   roomLines: BookingOperationsRoomLine[];
+  roomAssignments: BookingOperationsRoomAssignment[];
   dailyRates: BookingOperationsDailyRate[];
   payments: BookingOperationsPayment[];
   documents: BookingOperationsDocument[];
@@ -111,6 +112,8 @@ export interface BookingOperationsHeader extends BookingOperationsListRow {
   currencyCode: string;
   expectedArrivalTime?: string | null;
   remarks?: string | null;
+  vehicleNumber?: string | null;
+  checkInRemarks?: string | null;
   createdByName?: string | null;
 }
 
@@ -154,6 +157,10 @@ export interface BookingOperationsGuest {
   email?: string | null;
   nationality?: string | null;
   addressLine?: string | null;
+  city?: string | null;
+  state?: string | null;
+  country?: string | null;
+  postalCode?: string | null;
   preferences?: string | null;
   remarks?: string | null;
   isPrimaryGuest: boolean;
@@ -176,6 +183,23 @@ export interface BookingOperationsRoomLine {
   roomPreference?: string | null;
   lineTotalAmount: number;
   lineStatus: string;
+}
+
+export interface BookingOperationsRoomAssignment {
+  assignmentId: string;
+  bookingId: string;
+  bookingRoomLineId: string;
+  roomId: string;
+  guestId?: string | null;
+  roomNumber: string;
+  roomTypeName?: string | null;
+  floorName?: string | null;
+  guestName?: string | null;
+  assignedFromDate?: string | null;
+  assignedToDate?: string | null;
+  assignmentStatus: string;
+  assignedOnUtc: string;
+  remarks?: string | null;
 }
 
 export interface BookingOperationsDailyRate {
@@ -207,10 +231,12 @@ export interface BookingOperationsPayment {
 export interface BookingOperationsDocument {
   documentId: string;
   guestId: string;
+  documentTypeId?: number | null;
   documentTypeName?: string | null;
   documentNumber?: string | null;
   fileName?: string | null;
   fileUrl?: string | null;
+  fileStoragePath?: string | null;
   verified: boolean;
   verifiedOnUtc?: string | null;
   status: string;
@@ -229,10 +255,13 @@ export interface BookingOperationsStatusHistory {
 
 export interface BookingOperationsPermissions {
   canEdit: boolean;
+  canEditNotes: boolean;
   canModifyStay: boolean;
   canModifyRate: boolean;
   canModifyGuest: boolean;
+  canEditGuestIdentity: boolean;
   canModifyCustomer: boolean;
+  canCollectPayment: boolean;
   canPrintVoucher: boolean;
   canSendConfirmation: boolean;
 }
@@ -264,6 +293,8 @@ export interface BookingCustomerEditRequest {
 
 export interface BookingGuestEditRequest {
   bookingRowVersion: string;
+  vehicleNumber?: string | null;
+  checkInRemarks?: string | null;
   guests: BookingGuestEditItem[];
 }
 
@@ -283,8 +314,18 @@ export interface BookingGuestEditItem {
   email?: string | null;
   nationality?: string | null;
   addressLine?: string | null;
+  city?: string | null;
+  state?: string | null;
+  country?: string | null;
+  postalCode?: string | null;
   preferences?: string | null;
   remarks?: string | null;
+  documentId?: string | null;
+  documentTypeId?: number | null;
+  documentNumber?: string | null;
+  documentFileName?: string | null;
+  documentFileUrl?: string | null;
+  documentFileStoragePath?: string | null;
 }
 
 export interface BookingModificationQuoteRequest {

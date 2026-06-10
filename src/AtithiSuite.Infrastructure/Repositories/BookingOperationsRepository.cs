@@ -177,6 +177,8 @@ SELECT
     b.CurrencyCode,
     b.ExpectedArrivalTime,
     b.Remarks,
+    cir.VehicleNumber,
+    cir.Remarks AS CheckInRemarks,
     NULL AS CreatedByName
 FROM dbo.Bookings b
 INNER JOIN dbo.Hotels h ON h.HotelId = b.HotelId
@@ -191,6 +193,14 @@ OUTER APPLY (
     LEFT JOIN dbo.RoomTypes rt ON rt.RoomTypeId = brl.RoomTypeId
     WHERE brl.BookingId = b.BookingId AND brl.LineStatus <> 'Cancelled'
 ) roomSummary
+OUTER APPLY (
+    SELECT TOP (1)
+        cr.VehicleNumber,
+        cr.Remarks
+    FROM dbo.CheckInRecords cr
+    WHERE cr.BookingId = b.BookingId AND cr.Status = 'Active'
+    ORDER BY cr.ActualCheckInOnUtc DESC, cr.CreatedOnUtc DESC
+) cir
 WHERE b.BookingId = @BookingId AND b.IsDeleted = 0;
 
 SELECT
@@ -238,6 +248,10 @@ SELECT
     g.Email,
     g.Nationality,
     g.AddressLine,
+    g.City,
+    g.State,
+    g.Country,
+    g.PostalCode,
     g.Preferences,
     g.Remarks,
     bg.IsPrimaryGuest,
@@ -268,6 +282,29 @@ LEFT JOIN dbo.RoomTypes rt ON rt.RoomTypeId = brl.RoomTypeId
 LEFT JOIN dbo.RatePlans rp ON rp.Id = brl.RatePlanId
 WHERE brl.BookingId = @BookingId
 ORDER BY brl.LineNumber;
+
+SELECT
+    bra.Id AS AssignmentId,
+    bra.BookingId,
+    bra.BookingRoomLineId,
+    bra.RoomId,
+    bra.GuestId,
+    r.RoomNumber,
+    rt.RoomTypeName,
+    f.FloorName,
+    LTRIM(RTRIM(CONCAT(g.FirstName, ' ', g.LastName))) AS GuestName,
+    bra.AssignedFromDate,
+    bra.AssignedToDate,
+    bra.AssignmentStatus,
+    bra.AssignedOnUtc,
+    bra.Remarks
+FROM dbo.BookingRoomAssignments bra
+INNER JOIN dbo.Rooms r ON r.RoomId = bra.RoomId
+LEFT JOIN dbo.RoomTypes rt ON rt.RoomTypeId = r.RoomTypeId
+LEFT JOIN dbo.Floors f ON f.Id = r.FloorId
+LEFT JOIN dbo.Guests g ON g.GuestId = bra.GuestId
+WHERE bra.BookingId = @BookingId
+ORDER BY bra.AssignedFromDate, r.RoomNumber;
 
 SELECT
     bdr.Id AS DailyRateId,
@@ -302,11 +339,13 @@ ORDER BY bp.CreatedOnUtc DESC;
 SELECT
     gd.Id AS DocumentId,
     gd.GuestId,
+    gd.DocumentTypeId,
     dt.DocumentTypeName,
     gd.DocumentNumber,
     gd.FileName,
     gd.FileUrl,
-    CASE WHEN gd.Status = 'Verified' THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS Verified,
+    gd.FileStoragePath,
+    gd.IsVerified AS Verified,
     gd.VerifiedOnUtc,
     gd.Status
 FROM dbo.BookingGuests bg
@@ -340,6 +379,7 @@ ORDER BY bsh.ChangedOnUtc DESC;
             PrimaryGuest = await grid.ReadSingleOrDefaultAsync<BookingOperationsPrimaryGuestRecord>(),
             Guests = (await grid.ReadAsync<BookingOperationsGuestRecord>()).ToList(),
             RoomLines = (await grid.ReadAsync<BookingOperationsRoomLineRecord>()).ToList(),
+            RoomAssignments = (await grid.ReadAsync<BookingOperationsRoomAssignmentRecord>()).ToList(),
             DailyRates = (await grid.ReadAsync<BookingOperationsDailyRateRecord>()).ToList(),
             Payments = (await grid.ReadAsync<BookingOperationsPaymentRecord>()).ToList(),
             Documents = (await grid.ReadAsync<BookingOperationsDocumentRecord>()).ToList(),
@@ -380,11 +420,345 @@ WHERE BookingId = @BookingId
             : new BookingOperationsUpdateResult { Conflict = true, Message = "Booking was updated by another user." };
     }
 
-    public Task<BookingOperationsUpdateResult> UpdateCustomerAsync(Guid bookingId, BookingOperationsCustomerUpdateCommand command, CancellationToken cancellationToken = default)
-        => Task.FromResult(new BookingOperationsUpdateResult { Updated = false, Message = "Customer edit is not implemented in this foundation slice." });
+    public async Task<BookingOperationsUpdateResult> UpdateCustomerAsync(Guid bookingId, BookingOperationsCustomerUpdateCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        if (connection.State != ConnectionState.Open)
+        {
+            connection.Open();
+        }
 
-    public Task<BookingOperationsUpdateResult> UpdateGuestsAsync(Guid bookingId, BookingOperationsGuestUpdateCommand command, CancellationToken cancellationToken = default)
-        => Task.FromResult(new BookingOperationsUpdateResult { Updated = false, Message = "Guest edit is not implemented in this foundation slice." });
+        using var transaction = connection.BeginTransaction();
+        try
+        {
+            const string touchBookingSql = """
+UPDATE dbo.Bookings
+SET
+    SourceReferenceNumber = @SourceReferenceNumber,
+    ModifiedBy = @ActorId,
+    ModifiedOnUtc = SYSUTCDATETIME()
+WHERE BookingId = @BookingId
+  AND IsDeleted = 0
+  AND RowVersion = @BookingRowVersion;
+""";
+
+            var bookingRows = await connection.ExecuteAsync(new CommandDefinition(touchBookingSql, new
+            {
+                BookingId = bookingId,
+                command.ActorId,
+                command.BookingRowVersion,
+                command.SourceReferenceNumber
+            }, transaction, cancellationToken: cancellationToken));
+
+            if (bookingRows != 1)
+            {
+                transaction.Rollback();
+                return new BookingOperationsUpdateResult { Conflict = true, Message = "Booking was updated by another user." };
+            }
+
+            const string updateCustomerSql = """
+UPDATE c
+SET
+    CustomerTypeId = COALESCE(@CustomerTypeId, c.CustomerTypeId),
+    FirstName = @FirstName,
+    LastName = @LastName,
+    CompanyName = @CompanyName,
+    MobileNumber = @MobileNumber,
+    Email = @Email,
+    TaxRegistrationNumber = @TaxRegistrationNumber,
+    BillingName = @BillingName,
+    BillingAddress = @BillingAddress,
+    ModifiedBy = @ActorId,
+    ModifiedOnUtc = SYSUTCDATETIME()
+FROM dbo.Customers c
+INNER JOIN dbo.Bookings b ON b.CustomerId = c.CustomerId
+WHERE b.BookingId = @BookingId
+  AND b.IsDeleted = 0
+  AND c.IsDeleted = 0
+  AND c.RowVersion = @CustomerRowVersion;
+""";
+
+            var customerRows = await connection.ExecuteAsync(new CommandDefinition(updateCustomerSql, new
+            {
+                BookingId = bookingId,
+                command.ActorId,
+                command.CustomerRowVersion,
+                command.CustomerTypeId,
+                command.FirstName,
+                command.LastName,
+                command.CompanyName,
+                command.MobileNumber,
+                command.Email,
+                command.TaxRegistrationNumber,
+                command.BillingName,
+                command.BillingAddress
+            }, transaction, cancellationToken: cancellationToken));
+
+            if (customerRows != 1)
+            {
+                transaction.Rollback();
+                return new BookingOperationsUpdateResult { Conflict = true, Message = "Customer was updated by another user." };
+            }
+
+            transaction.Commit();
+            return new BookingOperationsUpdateResult { Updated = true };
+        }
+        catch
+        {
+            transaction.Rollback();
+            throw;
+        }
+    }
+
+    public async Task<BookingOperationsUpdateResult> UpdateGuestsAsync(Guid bookingId, BookingOperationsGuestUpdateCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        if (connection.State != ConnectionState.Open)
+        {
+            connection.Open();
+        }
+
+        using var transaction = connection.BeginTransaction();
+        try
+        {
+            var primaryGuestId = command.Guests.FirstOrDefault(g => g.IsPrimaryGuest && !string.Equals(g.Status, "Cancelled", StringComparison.OrdinalIgnoreCase))?.GuestId;
+            const string touchBookingSql = """
+UPDATE dbo.Bookings
+SET
+    PrimaryGuestId = COALESCE(@PrimaryGuestId, PrimaryGuestId),
+    ModifiedBy = @ActorId,
+    ModifiedOnUtc = SYSUTCDATETIME()
+WHERE BookingId = @BookingId
+  AND IsDeleted = 0
+  AND RowVersion = @BookingRowVersion;
+""";
+
+            var bookingRows = await connection.ExecuteAsync(new CommandDefinition(touchBookingSql, new
+            {
+                BookingId = bookingId,
+                command.ActorId,
+                command.BookingRowVersion,
+                PrimaryGuestId = primaryGuestId
+            }, transaction, cancellationToken: cancellationToken));
+
+            if (bookingRows != 1)
+            {
+                transaction.Rollback();
+                return new BookingOperationsUpdateResult { Conflict = true, Message = "Booking was updated by another user." };
+            }
+
+            foreach (var guest in command.Guests)
+            {
+                const string updateGuestSql = """
+UPDATE dbo.Guests
+SET
+    GuestCategoryId = @GuestCategoryId,
+    FirstName = @FirstName,
+    LastName = @LastName,
+    Gender = @Gender,
+    DateOfBirth = @DateOfBirth,
+    MobileNumber = @MobileNumber,
+    Email = @Email,
+    Nationality = @Nationality,
+    AddressLine = @AddressLine,
+    City = @City,
+    State = @State,
+    Country = @Country,
+    PostalCode = @PostalCode,
+    Preferences = @Preferences,
+    Remarks = @Remarks,
+    ModifiedBy = @ActorId,
+    ModifiedOnUtc = SYSUTCDATETIME()
+WHERE GuestId = @GuestId
+  AND IsDeleted = 0;
+""";
+
+                var guestRows = await connection.ExecuteAsync(new CommandDefinition(updateGuestSql, new
+                {
+                    command.ActorId,
+                    guest.GuestId,
+                    guest.GuestCategoryId,
+                    guest.FirstName,
+                    guest.LastName,
+                    guest.Gender,
+                    DateOfBirth = guest.DateOfBirth?.ToDateTime(TimeOnly.MinValue),
+                    guest.MobileNumber,
+                    guest.Email,
+                    guest.Nationality,
+                    guest.AddressLine,
+                    guest.City,
+                    guest.State,
+                    guest.Country,
+                    guest.PostalCode,
+                    guest.Preferences,
+                    guest.Remarks
+                }, transaction, cancellationToken: cancellationToken));
+
+                if (guestRows != 1)
+                {
+                    transaction.Rollback();
+                    return new BookingOperationsUpdateResult { Conflict = true, Message = "Guest was updated by another user." };
+                }
+
+                const string updateBookingGuestSql = """
+UPDATE dbo.BookingGuests
+SET
+    GuestTypeId = COALESCE(@GuestTypeId, GuestTypeId),
+    IsPrimaryGuest = @IsPrimaryGuest,
+    IdentityVerified = @IdentityVerified,
+    Status = @Status,
+    ModifiedBy = @ActorId,
+    ModifiedOnUtc = SYSUTCDATETIME()
+WHERE Id = @BookingGuestId
+  AND BookingId = @BookingId
+  AND GuestId = @GuestId;
+""";
+
+                var bookingGuestRows = await connection.ExecuteAsync(new CommandDefinition(updateBookingGuestSql, new
+                {
+                    BookingId = bookingId,
+                    command.ActorId,
+                    guest.BookingGuestId,
+                    guest.GuestId,
+                    guest.GuestTypeId,
+                    guest.IsPrimaryGuest,
+                    guest.IdentityVerified,
+                    guest.Status
+                }, transaction, cancellationToken: cancellationToken));
+
+                if (bookingGuestRows != 1)
+                {
+                    transaction.Rollback();
+                    return new BookingOperationsUpdateResult { Conflict = true, Message = "Booking guest was updated by another user." };
+                }
+
+                var hasDocument = guest.DocumentTypeId.HasValue && !string.IsNullOrWhiteSpace(guest.DocumentNumber);
+                if (!hasDocument)
+                {
+                    continue;
+                }
+
+                if (guest.DocumentId.HasValue)
+                {
+                    const string updateDocumentSql = """
+UPDATE dbo.GuestDocuments
+SET
+    DocumentTypeId = @DocumentTypeId,
+    DocumentNumber = @DocumentNumber,
+    FileName = @DocumentFileName,
+    FileUrl = @DocumentFileUrl,
+    FileStoragePath = @DocumentFileStoragePath,
+    IsVerified = @IdentityVerified,
+    VerifiedBy = CASE WHEN @IdentityVerified = 1 THEN @ActorId ELSE NULL END,
+    VerifiedOnUtc = CASE WHEN @IdentityVerified = 1 THEN SYSUTCDATETIME() ELSE NULL END,
+    Status = 'Active',
+    ModifiedBy = @ActorId,
+    ModifiedOnUtc = SYSUTCDATETIME()
+WHERE Id = @DocumentId
+  AND GuestId = @GuestId
+  AND IsDeleted = 0;
+""";
+
+                    var documentRows = await connection.ExecuteAsync(new CommandDefinition(updateDocumentSql, new
+                    {
+                        command.ActorId,
+                        guest.GuestId,
+                        guest.DocumentId,
+                        guest.DocumentTypeId,
+                        guest.DocumentNumber,
+                        guest.DocumentFileName,
+                        guest.DocumentFileUrl,
+                        guest.DocumentFileStoragePath,
+                        guest.IdentityVerified
+                    }, transaction, cancellationToken: cancellationToken));
+
+                    if (documentRows != 1)
+                    {
+                        transaction.Rollback();
+                        return new BookingOperationsUpdateResult { Conflict = true, Message = "Guest document was updated by another user." };
+                    }
+                }
+                else
+                {
+                    const string insertDocumentSql = """
+INSERT INTO dbo.GuestDocuments
+    (Id, GuestId, DocumentTypeId, DocumentNumber, FileName, FileUrl, FileStoragePath,
+     IsVerified, VerifiedBy, VerifiedOnUtc, Status, CreatedBy, CreatedOnUtc, IsDeleted)
+VALUES
+    (NEWID(), @GuestId, @DocumentTypeId, @DocumentNumber, @DocumentFileName, @DocumentFileUrl, @DocumentFileStoragePath,
+     @IdentityVerified, CASE WHEN @IdentityVerified = 1 THEN @ActorId ELSE NULL END,
+     CASE WHEN @IdentityVerified = 1 THEN SYSUTCDATETIME() ELSE NULL END, 'Active', @ActorId, SYSUTCDATETIME(), 0);
+""";
+
+                    await connection.ExecuteAsync(new CommandDefinition(insertDocumentSql, new
+                    {
+                        command.ActorId,
+                        guest.GuestId,
+                        guest.DocumentTypeId,
+                        guest.DocumentNumber,
+                        guest.DocumentFileName,
+                        guest.DocumentFileUrl,
+                        guest.DocumentFileStoragePath,
+                        guest.IdentityVerified
+                    }, transaction, cancellationToken: cancellationToken));
+                }
+            }
+
+            const string updateCheckInSql = """
+UPDATE dbo.CheckInRecords
+SET
+    VehicleNumber = @VehicleNumber,
+    Remarks = @CheckInRemarks,
+    IdentityVerified = CASE WHEN @IdentityVerified = 1 THEN 1 ELSE IdentityVerified END,
+    ModifiedBy = @ActorId,
+    ModifiedOnUtc = SYSUTCDATETIME()
+WHERE BookingId = @BookingId
+  AND Status = 'Active';
+""";
+            var identityVerified = command.Guests.Any(g => g.IsPrimaryGuest && g.IdentityVerified);
+            var checkInRows = await connection.ExecuteAsync(new CommandDefinition(updateCheckInSql, new
+            {
+                BookingId = bookingId,
+                command.ActorId,
+                command.VehicleNumber,
+                command.CheckInRemarks,
+                IdentityVerified = identityVerified
+            }, transaction, cancellationToken: cancellationToken));
+
+            if (checkInRows == 0 && (!string.IsNullOrWhiteSpace(command.VehicleNumber) || !string.IsNullOrWhiteSpace(command.CheckInRemarks)))
+            {
+                const string insertCheckInSql = """
+INSERT INTO dbo.CheckInRecords
+    (Id, BookingId, HotelId, PrimaryGuestId, ActualCheckInOnUtc, CheckedInBy,
+     IdentityVerified, PaymentVerified, BalanceAllowed, VehicleNumber, Remarks,
+     Status, CreatedBy, CreatedOnUtc)
+SELECT NEWID(), b.BookingId, b.HotelId, COALESCE(@PrimaryGuestId, b.PrimaryGuestId), SYSUTCDATETIME(), @ActorId,
+       @IdentityVerified, CASE WHEN b.BalanceAmount <= 0 THEN 1 ELSE 0 END, CASE WHEN b.BalanceAmount > 0 THEN 1 ELSE 0 END,
+       @VehicleNumber, @CheckInRemarks, 'Active', @ActorId, SYSUTCDATETIME()
+FROM dbo.Bookings b
+WHERE b.BookingId = @BookingId AND b.IsDeleted = 0;
+""";
+
+                await connection.ExecuteAsync(new CommandDefinition(insertCheckInSql, new
+                {
+                    BookingId = bookingId,
+                    command.ActorId,
+                    PrimaryGuestId = primaryGuestId,
+                    command.VehicleNumber,
+                    command.CheckInRemarks,
+                    IdentityVerified = identityVerified
+                }, transaction, cancellationToken: cancellationToken));
+            }
+
+            transaction.Commit();
+            return new BookingOperationsUpdateResult { Updated = true };
+        }
+        catch
+        {
+            transaction.Rollback();
+            throw;
+        }
+    }
 
     public async Task<BookingOperationsModificationQuoteRecord?> GetModificationQuoteBaseAsync(Guid bookingId, CancellationToken cancellationToken = default)
     {

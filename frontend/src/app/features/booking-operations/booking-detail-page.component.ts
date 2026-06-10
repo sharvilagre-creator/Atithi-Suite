@@ -2,18 +2,22 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import type { BookingOperationsDetail } from '../../core/models/booking-operations.model';
+import type { PaymentReceipt, PaymentSummary } from '../../core/models/booking-payment.model';
 import type { BookingPlannerModificationHistoryItem } from '../../core/models/booking-planner.model';
 import { BookingOperationsService } from '../../core/services/booking-operations.service';
+import { BookingPaymentService } from '../../core/services/booking-payment.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { CancelBookingDialogComponent } from '../booking-lifecycle/cancel-booking-dialog.component';
 import { MarkNoShowDialogComponent } from '../booking-lifecycle/mark-no-show-dialog.component';
+import { CollectPaymentDialogComponent } from '../billing-payments/collect-payment-dialog.component';
+import { PaymentReceiptDialogComponent } from '../billing-payments/payment-receipt-dialog.component';
 
 type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'payments' | 'folio' | 'documents' | 'notes' | 'history' | 'audit';
 
 @Component({
   selector: 'app-booking-detail-page',
   standalone: true,
-  imports: [CommonModule, CancelBookingDialogComponent, MarkNoShowDialogComponent],
+  imports: [CommonModule, CancelBookingDialogComponent, MarkNoShowDialogComponent, CollectPaymentDialogComponent, PaymentReceiptDialogComponent],
   template: `
     <section class="ops-page">
       @if (loading) {
@@ -30,11 +34,18 @@ type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'paymen
             </p>
           </div>
           <div class="header-actions">
-            <button type="button" class="primary-btn" (click)="edit()" [disabled]="!detail.permissions.canEdit">{{ t('common.edit', 'Edit') }}</button>
+            <button type="button" class="primary-btn" (click)="edit()" [disabled]="!canOpenEdit()">{{ t('common.edit', 'Edit') }}</button>
+            @if (canCollectBalance()) {
+              <button type="button" class="primary-btn collect-btn" (click)="collectBalance()">{{ t('frontOffice.arrivals.collectBalance', 'Collect Balance') }}</button>
+            }
             <button type="button" class="secondary-btn" (click)="showCancelDialog = true" [disabled]="!canCancel()">{{ t('frontOffice.bookingDetail.cancelBooking', 'Cancel Booking') }}</button>
             <button type="button" class="secondary-btn" (click)="showNoShowDialog = true" [disabled]="!canMarkNoShow()">{{ t('frontOffice.noShowPending.markNoShow', 'Mark No-show') }}</button>
-            <button type="button" class="secondary-btn" disabled>{{ t('frontOffice.bookingList.printVoucher', 'Print Voucher') }}</button>
-            <button type="button" class="secondary-btn" disabled>{{ t('frontOffice.bookingList.sendConfirmation', 'Send Confirmation') }}</button>
+            @if (detail.permissions.canPrintVoucher) {
+              <button type="button" class="secondary-btn">{{ t('frontOffice.bookingList.printVoucher', 'Print Voucher') }}</button>
+            }
+            @if (detail.permissions.canSendConfirmation) {
+              <button type="button" class="secondary-btn">{{ t('frontOffice.bookingList.sendConfirmation', 'Send Confirmation') }}</button>
+            }
             <button type="button" class="secondary-btn" (click)="viewFolio()">{{ t('frontOffice.inHouse.viewFolio', 'View Folio') }}</button>
             <button type="button" class="secondary-btn" (click)="back()">{{ t('frontOffice.bookingDetail.backToList', 'Back to List') }}</button>
           </div>
@@ -48,6 +59,20 @@ type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'paymen
           <app-mark-no-show-dialog [booking]="detail" (close)="showNoShowDialog = false" (completed)="lifecycleCompleted()"></app-mark-no-show-dialog>
         }
 
+        @if (selectedPaymentSummary) {
+          <app-collect-payment-dialog
+            [summary]="selectedPaymentSummary"
+            [defaultPaymentType]="'BalancePayment'"
+            [defaultAmount]="detail.booking.balanceAmount"
+            (close)="selectedPaymentSummary = null"
+            (completed)="paymentCompleted($event.paymentId)">
+          </app-collect-payment-dialog>
+        }
+
+        @if (receipt) {
+          <app-payment-receipt-dialog [receipt]="receipt" (close)="receipt = null"></app-payment-receipt-dialog>
+        }
+
         <section class="hero-grid">
           <div><span>{{ t('frontOffice.newReservation.primaryGuest', 'Primary Guest') }}</span><strong>{{ detail.booking.primaryGuestName || '--' }}</strong></div>
           <div><span>{{ t('frontOffice.common.mobile', 'Mobile') }}</span><strong>{{ detail.booking.mobileNumber || '--' }}</strong></div>
@@ -58,6 +83,7 @@ type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'paymen
           <div><span>{{ t('frontOffice.common.grandTotal', 'Grand Total') }}</span><strong>{{ money(detail.booking.grandTotalAmount) }}</strong></div>
           <div><span>{{ t('frontOffice.common.paid', 'Paid') }}</span><strong>{{ money(detail.booking.paidAmount) }}</strong></div>
           <div><span>{{ t('frontOffice.common.balance', 'Balance') }}</span><strong>{{ money(detail.booking.balanceAmount) }}</strong></div>
+          <div><span>{{ t('frontOffice.bookingDetail.assignedRooms', 'Assigned Rooms') }}</span><strong>{{ assignedRoomsLabel() }}</strong></div>
         </section>
 
         <nav class="tabs" [attr.aria-label]="t('frontOffice.bookingDetail.tabs', 'Booking detail tabs')">
@@ -88,6 +114,8 @@ type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'paymen
                   <div><dt>{{ t('frontOffice.common.checkout', 'Checkout') }}</dt><dd>{{ detail.booking.checkoutDate }}</dd></div>
                   <div><dt>{{ t('frontOffice.common.expectedArrival', 'Expected Arrival') }}</dt><dd>{{ detail.booking.expectedArrivalTime || '--' }}</dd></div>
                   <div><dt>{{ t('frontOffice.common.adultsChildrenInfants', 'Adults / Children / Infants') }}</dt><dd>{{ detail.booking.adults }} / {{ detail.booking.children }} / {{ detail.booking.infants }}</dd></div>
+                  <div><dt>{{ t('frontOffice.bookingDetail.assignedRooms', 'Assigned Rooms') }}</dt><dd>{{ assignedRoomsLabel() }}</dd></div>
+                  <div><dt>{{ t('frontOffice.common.vehicleNumber', 'Vehicle Number') }}</dt><dd>{{ detail.booking.vehicleNumber || '--' }}</dd></div>
                 </dl>
               </section>
               <section>
@@ -112,6 +140,27 @@ type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'paymen
                 <tbody>
                   @for (line of detail.roomLines; track line.bookingRoomLineId) {
                     <tr><td>{{ line.roomTypeName }}</td><td>{{ line.ratePlanName }}</td><td>{{ line.numberOfRooms }}</td><td>{{ line.adults }}</td><td>{{ line.children }}</td><td>{{ line.extraBedRequired ? line.extraBedCount : 0 }}</td><td>{{ line.roomPreference || '--' }}</td><td>{{ money(line.lineTotalAmount) }}</td><td>{{ line.lineStatus }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <h2>{{ t('frontOffice.bookingDetail.assignedRooms', 'Assigned Rooms') }}</h2>
+            <div class="table-wrap compact">
+              <table>
+                <thead><tr><th>{{ t('frontOffice.common.room', 'Room') }}</th><th>{{ t('roomMaster.roomType', 'Room Type') }}</th><th>{{ t('frontOffice.common.floor', 'Floor') }}</th><th>{{ t('frontOffice.common.guest', 'Guest') }}</th><th>{{ t('frontOffice.common.stay', 'Stay') }}</th><th>{{ t('frontOffice.common.status', 'Status') }}</th></tr></thead>
+                <tbody>
+                  @for (assignment of detail.roomAssignments; track assignment.assignmentId) {
+                    <tr>
+                      <td>{{ assignment.roomNumber }}</td>
+                      <td>{{ assignment.roomTypeName || '--' }}</td>
+                      <td>{{ assignment.floorName || '--' }}</td>
+                      <td>{{ assignment.guestName || '--' }}</td>
+                      <td>{{ assignment.assignedFromDate || detail.booking.checkInDate }} to {{ assignment.assignedToDate || detail.booking.checkoutDate }}</td>
+                      <td>{{ label(assignment.assignmentStatus, 'room') }}</td>
+                    </tr>
+                  }
+                  @if (!detail.roomAssignments.length) {
+                    <tr><td colspan="6">{{ t('frontOffice.bookingDetail.noAssignedRooms', 'No physical room assigned yet.') }}</td></tr>
                   }
                 </tbody>
               </table>
@@ -179,6 +228,11 @@ type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'paymen
 
           @if (activeTab === 'payments') {
             <h2>{{ t('frontOffice.bookingDetail.tab.payments', 'Payments') }}</h2>
+            @if (canCollectBalance()) {
+              <div class="folio-actions compact-actions">
+                <button type="button" class="primary-btn collect-btn" (click)="collectBalance()">{{ t('frontOffice.arrivals.collectBalance', 'Collect Balance') }}</button>
+              </div>
+            }
             <div class="table-wrap">
               <table>
                 <thead><tr><th>{{ t('frontOffice.common.receipt', 'Receipt') }}</th><th>{{ t('frontOffice.common.type', 'Type') }}</th><th>{{ t('frontOffice.common.mode', 'Mode') }}</th><th>{{ t('frontOffice.common.amount', 'Amount') }}</th><th>{{ t('frontOffice.common.status', 'Status') }}</th><th>{{ t('frontOffice.common.reference', 'Reference') }}</th><th>{{ t('frontOffice.common.paidOn', 'Paid On') }}</th><th>{{ t('frontOffice.common.remarks', 'Remarks') }}</th></tr></thead>
@@ -203,8 +257,9 @@ type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'paymen
             <div class="folio-actions">
               <button type="button" class="primary-btn" (click)="viewFolio()">{{ t('frontOffice.bookingDetail.openFolio', 'Open Folio') }}</button>
               <button type="button" class="secondary-btn" (click)="postCharge()">{{ t('frontOffice.inHouse.postCharge', 'Post Charge') }}</button>
-              <button type="button" class="secondary-btn" disabled>{{ t('frontOffice.inHouse.collectPayment', 'Collect Payment') }}</button>
-              <button type="button" class="secondary-btn" disabled>{{ t('frontOffice.bookingDetail.printStatement', 'Print Statement') }}</button>
+              @if (canCollectBalance()) {
+                <button type="button" class="primary-btn collect-btn" (click)="collectBalance()">{{ t('frontOffice.inHouse.collectPayment', 'Collect Payment') }}</button>
+              }
             </div>
           }
 
@@ -302,7 +357,7 @@ type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'paymen
     .badge { display: inline-flex; border: 1px solid #cbd5e1; background: #eef2f7; padding: 4px 7px; font-size: 12px; font-weight: 800; }
     .badge.booking { border-color: #bfdbfe; background: #eff6ff; color: #1e3a8a; }
     .badge.payment { border-color: #bbf7d0; background: #f0fdf4; color: #166534; }
-    .hero-grid { display: grid; grid-template-columns: repeat(9, minmax(110px, 1fr)); gap: 8px; }
+    .hero-grid { display: grid; grid-template-columns: repeat(10, minmax(110px, 1fr)); gap: 8px; }
     .hero-grid div, .tab-panel, .info-grid section { border: 1px solid #cbd5e1; background: #fff; padding: 10px; }
     .hero-grid span { display: block; color: #64748b; font-size: 12px; font-weight: 700; }
     .hero-grid strong { display: block; margin-top: 4px; color: #0f172a; font-size: 15px; }
@@ -313,6 +368,8 @@ type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'paymen
     dl div { display: grid; grid-template-columns: 150px 1fr; gap: 10px; border-bottom: 1px solid #edf2f7; padding: 9px 0; }
     .wide-dl { border: 1px solid #e2e8f0; padding: 0 12px; }
     .folio-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .compact-actions { margin: 0 0 10px; }
+    .collect-btn { background: #146c57; border-bottom-color: #d9a441; }
     dt { color: #64748b; font-weight: 800; }
     dd { margin: 0; color: #0f172a; font-weight: 700; }
     .table-wrap { overflow: auto; margin-bottom: 16px; }
@@ -345,6 +402,7 @@ export class BookingDetailPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly bookingApi = inject(BookingOperationsService);
+  private readonly paymentApi = inject(BookingPaymentService);
   private readonly translations = inject(TranslationService);
 
   detail: BookingOperationsDetail | null = null;
@@ -353,6 +411,8 @@ export class BookingDetailPageComponent implements OnInit {
   activeTab: DetailTab = 'summary';
   showCancelDialog = false;
   showNoShowDialog = false;
+  selectedPaymentSummary: PaymentSummary | null = null;
+  receipt: PaymentReceipt | null = null;
   modificationHistory: BookingPlannerModificationHistoryItem[] = [];
   modificationHistoryLoading = false;
   modificationHistoryError = '';
@@ -403,6 +463,48 @@ export class BookingDetailPageComponent implements OnInit {
   canMarkNoShow() {
     const booking = this.detail?.booking;
     return Boolean(booking?.bookingStatus === 'Confirmed' && booking.checkInDate <= todayInput());
+  }
+
+  canOpenEdit() {
+    const permissions = this.detail?.permissions;
+    return Boolean(permissions?.canEditNotes || permissions?.canModifyCustomer || permissions?.canEditGuestIdentity || permissions?.canModifyGuest);
+  }
+
+  canCollectBalance() {
+    return Boolean(this.detail?.permissions.canCollectPayment && Number(this.detail.booking.balanceAmount || 0) > 0);
+  }
+
+  collectBalance() {
+    if (!this.detail || !this.canCollectBalance()) return;
+    this.bookingApi.detail(this.detail.booking.bookingId).subscribe({
+      next: detail => {
+        this.detail = detail;
+        this.paymentApi.summary(detail.booking.bookingId).subscribe({
+          next: summary => this.selectedPaymentSummary = summary,
+          error: error => this.errorMessage = apiMessage(error, this.t('frontOffice.arrivals.paymentOpenFailed', 'Unable to open payment collection.')),
+        });
+      },
+      error: error => this.errorMessage = apiMessage(error, this.t('frontOffice.bookingDetail.loadFailed', 'Unable to load booking.')),
+    });
+  }
+
+  paymentCompleted(paymentId: string) {
+    this.selectedPaymentSummary = null;
+    if (this.detail) {
+      this.loadDetail(this.detail.booking.bookingId);
+    }
+    this.paymentApi.receipt(paymentId).subscribe({
+      next: receipt => this.receipt = receipt,
+      error: error => this.errorMessage = apiMessage(error, this.t('frontOffice.arrivals.receiptLoadFailed', 'Payment collected, but receipt could not be loaded.')),
+    });
+  }
+
+  assignedRoomsLabel() {
+    const rooms = this.detail?.roomAssignments
+      .filter(item => !['Cancelled', 'Released'].includes(item.assignmentStatus))
+      .map(item => item.roomNumber)
+      .filter(Boolean) ?? [];
+    return rooms.length ? rooms.join(', ') : this.detail?.booking.roomSummary || '--';
   }
 
   private loadDetail(bookingId: string) {
@@ -471,7 +573,7 @@ export class BookingDetailPageComponent implements OnInit {
     return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(value ?? 0);
   }
 
-  label(value?: string | null, group: 'booking' | 'payment' = 'booking') {
+  label(value?: string | null, group: 'booking' | 'payment' | 'room' = 'booking') {
     if (!value) {
       return '--';
     }

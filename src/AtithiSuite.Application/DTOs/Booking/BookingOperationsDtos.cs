@@ -81,6 +81,7 @@ public sealed class BookingOperationsDetailResponse
     public BookingOperationsPrimaryGuest? PrimaryGuest { get; set; }
     public IReadOnlyList<BookingOperationsGuest> Guests { get; set; } = Array.Empty<BookingOperationsGuest>();
     public IReadOnlyList<BookingOperationsRoomLine> RoomLines { get; set; } = Array.Empty<BookingOperationsRoomLine>();
+    public IReadOnlyList<BookingOperationsRoomAssignment> RoomAssignments { get; set; } = Array.Empty<BookingOperationsRoomAssignment>();
     public IReadOnlyList<BookingOperationsDailyRate> DailyRates { get; set; } = Array.Empty<BookingOperationsDailyRate>();
     public IReadOnlyList<BookingOperationsPayment> Payments { get; set; } = Array.Empty<BookingOperationsPayment>();
     public IReadOnlyList<BookingOperationsDocument> Documents { get; set; } = Array.Empty<BookingOperationsDocument>();
@@ -119,6 +120,8 @@ public sealed class BookingOperationsHeader
     public TimeOnly? ExpectedArrivalTime { get; set; }
     public string? SpecialRequest { get; set; }
     public string? Remarks { get; set; }
+    public string? VehicleNumber { get; set; }
+    public string? CheckInRemarks { get; set; }
     public DateTime CreatedOnUtc { get; set; }
     public string? CreatedByName { get; set; }
     public string RowVersion { get; set; } = string.Empty;
@@ -167,6 +170,10 @@ public sealed class BookingOperationsGuest
     public string? Email { get; set; }
     public string? Nationality { get; set; }
     public string? AddressLine { get; set; }
+    public string? City { get; set; }
+    public string? State { get; set; }
+    public string? Country { get; set; }
+    public string? PostalCode { get; set; }
     public string? Preferences { get; set; }
     public string? Remarks { get; set; }
     public bool IsPrimaryGuest { get; set; }
@@ -190,6 +197,24 @@ public sealed class BookingOperationsRoomLine
     public string? RoomPreference { get; set; }
     public decimal LineTotalAmount { get; set; }
     public string LineStatus { get; set; } = "Active";
+}
+
+public sealed class BookingOperationsRoomAssignment
+{
+    public Guid AssignmentId { get; set; }
+    public Guid BookingId { get; set; }
+    public Guid BookingRoomLineId { get; set; }
+    public Guid RoomId { get; set; }
+    public Guid? GuestId { get; set; }
+    public string RoomNumber { get; set; } = string.Empty;
+    public string? RoomTypeName { get; set; }
+    public string? FloorName { get; set; }
+    public string? GuestName { get; set; }
+    public DateOnly? AssignedFromDate { get; set; }
+    public DateOnly? AssignedToDate { get; set; }
+    public string AssignmentStatus { get; set; } = string.Empty;
+    public DateTime AssignedOnUtc { get; set; }
+    public string? Remarks { get; set; }
 }
 
 public sealed class BookingOperationsDailyRate
@@ -224,10 +249,12 @@ public sealed class BookingOperationsDocument
 {
     public Guid DocumentId { get; set; }
     public Guid GuestId { get; set; }
+    public int? DocumentTypeId { get; set; }
     public string? DocumentTypeName { get; set; }
     public string? DocumentNumber { get; set; }
     public string? FileName { get; set; }
     public string? FileUrl { get; set; }
+    public string? FileStoragePath { get; set; }
     public bool Verified { get; set; }
     public DateTime? VerifiedOnUtc { get; set; }
     public string Status { get; set; } = "Active";
@@ -248,10 +275,13 @@ public sealed class BookingOperationsStatusHistory
 public sealed class BookingOperationsPermissions
 {
     public bool CanEdit { get; set; }
+    public bool CanEditNotes { get; set; }
     public bool CanModifyStay { get; set; }
     public bool CanModifyRate { get; set; }
     public bool CanModifyGuest { get; set; }
+    public bool CanEditGuestIdentity { get; set; }
     public bool CanModifyCustomer { get; set; }
+    public bool CanCollectPayment { get; set; }
     public bool CanPrintVoucher { get; set; }
     public bool CanSendConfirmation { get; set; }
 }
@@ -286,6 +316,8 @@ public sealed class BookingCustomerEditRequest
 public sealed class BookingGuestEditRequest
 {
     public string BookingRowVersion { get; set; } = string.Empty;
+    public string? VehicleNumber { get; set; }
+    public string? CheckInRemarks { get; set; }
     public IReadOnlyList<BookingGuestEditItem> Guests { get; set; } = Array.Empty<BookingGuestEditItem>();
 }
 
@@ -306,8 +338,18 @@ public sealed class BookingGuestEditItem
     public string? Email { get; set; }
     public string? Nationality { get; set; }
     public string? AddressLine { get; set; }
+    public string? City { get; set; }
+    public string? State { get; set; }
+    public string? Country { get; set; }
+    public string? PostalCode { get; set; }
     public string? Preferences { get; set; }
     public string? Remarks { get; set; }
+    public Guid? DocumentId { get; set; }
+    public int? DocumentTypeId { get; set; }
+    public string? DocumentNumber { get; set; }
+    public string? DocumentFileName { get; set; }
+    public string? DocumentFileUrl { get; set; }
+    public string? DocumentFileStoragePath { get; set; }
 }
 
 public sealed class BookingModificationQuoteRequest
