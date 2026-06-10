@@ -41,6 +41,16 @@ public sealed class BookingOperationsService : IBookingOperationsService
         "Draft", "Hold", "PendingPayment", "Confirmed", "CheckedIn"
     };
 
+    private static readonly HashSet<string> SafeIdentityEditableStatuses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Draft", "Hold", "PendingPayment", "Confirmed", "CheckedIn"
+    };
+
+    private static readonly HashSet<string> CollectPaymentStatuses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Draft", "Hold", "PendingPayment", "Confirmed", "CheckedIn", "CheckedOut"
+    };
+
     private readonly IBookingOperationsRepository _repository;
     private readonly ILogger<BookingOperationsService> _logger;
     private readonly IAuditLogService? _auditLogService;
@@ -161,14 +171,114 @@ public sealed class BookingOperationsService : IBookingOperationsService
 
     public async Task<BookingOperationsDetailResponse> UpdateCustomerAsync(Guid bookingId, BookingCustomerEditRequest request, Guid actorId, CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("Customer edit requested for booking {BookingId} by {ActorId}", bookingId, actorId);
-        throw new BookingOperationsValidationException("Customer edit is not implemented in this foundation slice.");
+        if (bookingId == Guid.Empty) throw new BookingOperationsValidationException("Booking id is required.");
+        var bookingRowVersion = DecodeRowVersion(request.BookingRowVersion, "bookingRowVersion");
+        var customerRowVersion = DecodeRowVersion(request.CustomerRowVersion, "customerRowVersion");
+
+        var current = await _repository.GetDetailAsync(bookingId, actorId, cancellationToken);
+        if (current is null) throw new BookingOperationsNotFoundException("Booking was not found.");
+        EnsureSafeIdentityEditable(current.Booking.BookingStatus);
+        if (current.Customer is null) throw new BookingOperationsValidationException("Booking has no customer to update.");
+        ValidateCustomerEdit(request);
+
+        var result = await _repository.UpdateCustomerAsync(bookingId, new BookingOperationsCustomerUpdateCommand
+        {
+            ActorId = actorId,
+            BookingRowVersion = bookingRowVersion,
+            CustomerRowVersion = customerRowVersion,
+            CustomerTypeId = request.CustomerTypeId,
+            FirstName = NormalizeOptional(request.FirstName),
+            LastName = NormalizeOptional(request.LastName),
+            CompanyName = NormalizeOptional(request.CompanyName),
+            MobileNumber = NormalizeOptional(request.MobileNumber),
+            Email = NormalizeOptional(request.Email),
+            TaxRegistrationNumber = NormalizeOptional(request.TaxRegistrationNumber),
+            BillingName = NormalizeOptional(request.BillingName),
+            BillingAddress = NormalizeOptional(request.BillingAddress),
+            SourceReferenceNumber = NormalizeOptional(request.SourceReferenceNumber)
+        }, cancellationToken);
+
+        if (result.Conflict) throw new BookingOperationsConflictException(result.Message ?? "Booking or customer was updated by another user.");
+        if (!result.Updated) throw new BookingOperationsValidationException(result.Message ?? "Customer could not be updated.");
+        await AuditLogWriter.WriteAsync(_auditLogService, "BookingCustomer", AuditLogWriter.Update, actorId, current.Booking.HotelId, bookingId, oldValue: new
+        {
+            current.Customer.FirstName,
+            current.Customer.LastName,
+            current.Customer.MobileNumber,
+            current.Customer.Email,
+            current.Customer.BillingName,
+            current.Customer.BillingAddress
+        }, newValue: new
+        {
+            request.FirstName,
+            request.LastName,
+            request.MobileNumber,
+            request.Email,
+            request.BillingName,
+            request.BillingAddress
+        }, cancellationToken: cancellationToken);
+
+        return await GetDetailAsync(bookingId, actorId, cancellationToken);
     }
 
     public async Task<BookingOperationsDetailResponse> UpdateGuestsAsync(Guid bookingId, BookingGuestEditRequest request, Guid actorId, CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("Guest edit requested for booking {BookingId} by {ActorId}", bookingId, actorId);
-        throw new BookingOperationsValidationException("Guest edit is not implemented in this foundation slice.");
+        if (bookingId == Guid.Empty) throw new BookingOperationsValidationException("Booking id is required.");
+        var bookingRowVersion = DecodeRowVersion(request.BookingRowVersion, "bookingRowVersion");
+
+        var current = await _repository.GetDetailAsync(bookingId, actorId, cancellationToken);
+        if (current is null) throw new BookingOperationsNotFoundException("Booking was not found.");
+        EnsureSafeIdentityEditable(current.Booking.BookingStatus);
+        ValidateGuestEdit(request, current);
+
+        var result = await _repository.UpdateGuestsAsync(bookingId, new BookingOperationsGuestUpdateCommand
+        {
+            ActorId = actorId,
+            BookingRowVersion = bookingRowVersion,
+            VehicleNumber = NormalizeOptional(request.VehicleNumber),
+            CheckInRemarks = NormalizeOptional(request.CheckInRemarks),
+            Guests = request.Guests.Select(g => new BookingOperationsGuestUpdateItemCommand
+            {
+                BookingGuestId = g.BookingGuestId!.Value,
+                GuestId = g.GuestId!.Value,
+                GuestTypeId = g.GuestTypeId,
+                GuestCategoryId = g.GuestCategoryId,
+                IsPrimaryGuest = g.IsPrimaryGuest,
+                IdentityVerified = g.IdentityVerified,
+                Status = Normalize(g.Status, "Active"),
+                FirstName = Normalize(g.FirstName, string.Empty),
+                LastName = NormalizeOptional(g.LastName),
+                Gender = NormalizeOptional(g.Gender),
+                DateOfBirth = g.DateOfBirth,
+                MobileNumber = NormalizeOptional(g.MobileNumber),
+                Email = NormalizeOptional(g.Email),
+                Nationality = NormalizeOptional(g.Nationality),
+                AddressLine = NormalizeOptional(g.AddressLine),
+                City = NormalizeOptional(g.City),
+                State = NormalizeOptional(g.State),
+                Country = NormalizeOptional(g.Country),
+                PostalCode = NormalizeOptional(g.PostalCode),
+                Preferences = NormalizeOptional(g.Preferences),
+                Remarks = NormalizeOptional(g.Remarks),
+                DocumentId = g.DocumentId,
+                DocumentTypeId = g.DocumentTypeId,
+                DocumentNumber = NormalizeOptional(g.DocumentNumber),
+                DocumentFileName = NormalizeOptional(g.DocumentFileName),
+                DocumentFileUrl = NormalizeOptional(g.DocumentFileUrl),
+                DocumentFileStoragePath = NormalizeOptional(g.DocumentFileStoragePath)
+            }).ToList()
+        }, cancellationToken);
+
+        if (result.Conflict) throw new BookingOperationsConflictException(result.Message ?? "Booking was updated by another user.");
+        if (!result.Updated) throw new BookingOperationsValidationException(result.Message ?? "Guest details could not be updated.");
+        await AuditLogWriter.WriteAsync(_auditLogService, "BookingGuests", AuditLogWriter.Update, actorId, current.Booking.HotelId, bookingId, oldValue: new
+        {
+            Guests = current.Guests.Select(g => new { g.BookingGuestId, g.GuestId, g.GuestName, g.MobileNumber, g.IdentityVerified }),
+            current.Booking.VehicleNumber,
+            current.Booking.CheckInRemarks
+        }, newValue: request, cancellationToken: cancellationToken);
+
+        return await GetDetailAsync(bookingId, actorId, cancellationToken);
     }
 
     public async Task<BookingModificationQuoteResponse> QuoteModificationAsync(Guid bookingId, BookingModificationQuoteRequest request, Guid actorId, CancellationToken cancellationToken = default)
@@ -211,6 +321,53 @@ public sealed class BookingOperationsService : IBookingOperationsService
         {
             throw new BookingOperationsValidationException($"Booking status '{status}' does not allow basic edits.");
         }
+    }
+
+    private static void EnsureSafeIdentityEditable(string status)
+    {
+        if (!SafeIdentityEditableStatuses.Contains(status))
+        {
+            throw new BookingOperationsValidationException($"Booking status '{status}' does not allow customer or guest edits.");
+        }
+    }
+
+    private static void ValidateCustomerEdit(BookingCustomerEditRequest request)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (string.IsNullOrWhiteSpace(request.MobileNumber)) errors["mobileNumber"] = ["Mobile number is required."];
+        if (request.Email is { Length: > 0 } && !request.Email.Contains('@')) errors["email"] = ["Email is invalid."];
+        if (request.CustomerTypeId is <= 0) errors["customerTypeId"] = ["Customer type is invalid."];
+        if (errors.Count > 0) throw new BookingOperationsValidationException("Customer edit is invalid.", errors);
+    }
+
+    private static void ValidateGuestEdit(BookingGuestEditRequest request, BookingOperationsDetailRecord current)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (request.Guests.Count == 0)
+        {
+            errors["guests"] = ["At least one guest is required."];
+        }
+
+        var currentBookingGuestIds = current.Guests.Select(g => g.BookingGuestId).ToHashSet();
+        var currentGuestIds = current.Guests.Select(g => g.GuestId).ToHashSet();
+        var activePrimaryCount = request.Guests.Count(g => g.IsPrimaryGuest && !string.Equals(g.Status, "Cancelled", StringComparison.OrdinalIgnoreCase));
+        if (activePrimaryCount != 1) errors["primaryGuest"] = ["Exactly one active primary guest is required."];
+
+        for (var index = 0; index < request.Guests.Count; index++)
+        {
+            var guest = request.Guests[index];
+            var prefix = $"guests[{index}]";
+            if (!guest.BookingGuestId.HasValue || !currentBookingGuestIds.Contains(guest.BookingGuestId.Value)) errors[$"{prefix}.bookingGuestId"] = ["Booking guest id is invalid."];
+            if (!guest.GuestId.HasValue || !currentGuestIds.Contains(guest.GuestId.Value)) errors[$"{prefix}.guestId"] = ["Guest id is invalid."];
+            if (string.IsNullOrWhiteSpace(guest.FirstName)) errors[$"{prefix}.firstName"] = ["First name is required."];
+            if (guest.IsPrimaryGuest && string.IsNullOrWhiteSpace(guest.MobileNumber)) errors[$"{prefix}.mobileNumber"] = ["Primary guest mobile number is required."];
+            if (guest.DateOfBirth.HasValue && guest.DateOfBirth.Value > DateOnly.FromDateTime(DateTime.UtcNow)) errors[$"{prefix}.dateOfBirth"] = ["Date of birth cannot be a future date."];
+            if (guest.Email is { Length: > 0 } && !guest.Email.Contains('@')) errors[$"{prefix}.email"] = ["Email is invalid."];
+            if (guest.DocumentTypeId.HasValue && string.IsNullOrWhiteSpace(guest.DocumentNumber)) errors[$"{prefix}.documentNumber"] = ["Document number is required when document type is selected."];
+            if (!guest.DocumentTypeId.HasValue && !string.IsNullOrWhiteSpace(guest.DocumentNumber)) errors[$"{prefix}.documentTypeId"] = ["Document type is required when document number is entered."];
+        }
+
+        if (errors.Count > 0) throw new BookingOperationsValidationException("Guest edit is invalid.", errors);
     }
 
     private static byte[] DecodeRowVersion(string? rowVersion, string fieldName)
@@ -320,6 +477,8 @@ public sealed class BookingOperationsService : IBookingOperationsService
             ExpectedArrivalTime = record.Booking.ExpectedArrivalTime,
             SpecialRequest = record.Booking.SpecialRequest,
             Remarks = record.Booking.Remarks,
+            VehicleNumber = record.Booking.VehicleNumber,
+            CheckInRemarks = record.Booking.CheckInRemarks,
             CreatedOnUtc = record.Booking.CreatedOnUtc,
             CreatedByName = record.Booking.CreatedByName,
             RowVersion = EncodeRowVersion(record.Booking.RowVersion)
@@ -365,6 +524,10 @@ public sealed class BookingOperationsService : IBookingOperationsService
             Email = g.Email,
             Nationality = g.Nationality,
             AddressLine = g.AddressLine,
+            City = g.City,
+            State = g.State,
+            Country = g.Country,
+            PostalCode = g.PostalCode,
             Preferences = g.Preferences,
             Remarks = g.Remarks,
             IsPrimaryGuest = g.IsPrimaryGuest,
@@ -387,6 +550,23 @@ public sealed class BookingOperationsService : IBookingOperationsService
             RoomPreference = rl.RoomPreference,
             LineTotalAmount = rl.LineTotalAmount,
             LineStatus = rl.LineStatus
+        }).ToList(),
+        RoomAssignments = record.RoomAssignments.Select(ra => new BookingOperationsRoomAssignment
+        {
+            AssignmentId = ra.AssignmentId,
+            BookingId = ra.BookingId,
+            BookingRoomLineId = ra.BookingRoomLineId,
+            RoomId = ra.RoomId,
+            GuestId = ra.GuestId,
+            RoomNumber = ra.RoomNumber,
+            RoomTypeName = ra.RoomTypeName,
+            FloorName = ra.FloorName,
+            GuestName = ra.GuestName,
+            AssignedFromDate = ra.AssignedFromDate,
+            AssignedToDate = ra.AssignedToDate,
+            AssignmentStatus = ra.AssignmentStatus,
+            AssignedOnUtc = ra.AssignedOnUtc,
+            Remarks = ra.Remarks
         }).ToList(),
         DailyRates = record.DailyRates.Select(r => new BookingOperationsDailyRate
         {
@@ -418,10 +598,12 @@ public sealed class BookingOperationsService : IBookingOperationsService
         {
             DocumentId = d.DocumentId,
             GuestId = d.GuestId,
+            DocumentTypeId = d.DocumentTypeId,
             DocumentTypeName = d.DocumentTypeName,
             DocumentNumber = d.DocumentNumber,
             FileName = d.FileName,
             FileUrl = d.FileUrl,
+            FileStoragePath = d.FileStoragePath,
             Verified = d.Verified,
             VerifiedOnUtc = d.VerifiedOnUtc,
             Status = d.Status
@@ -443,13 +625,17 @@ public sealed class BookingOperationsService : IBookingOperationsService
     private static BookingOperationsPermissions PermissionsFor(string status)
     {
         var canBasicEdit = BasicEditableStatuses.Contains(status);
+        var canSafeIdentityEdit = SafeIdentityEditableStatuses.Contains(status);
         return new BookingOperationsPermissions
         {
             CanEdit = canBasicEdit,
-            CanModifyCustomer = canBasicEdit,
-            CanModifyGuest = canBasicEdit,
+            CanEditNotes = canBasicEdit,
+            CanModifyCustomer = canSafeIdentityEdit,
+            CanModifyGuest = canSafeIdentityEdit,
+            CanEditGuestIdentity = canSafeIdentityEdit,
             CanModifyStay = string.Equals(status, "Confirmed", StringComparison.OrdinalIgnoreCase),
             CanModifyRate = string.Equals(status, "Confirmed", StringComparison.OrdinalIgnoreCase),
+            CanCollectPayment = CollectPaymentStatuses.Contains(status),
             CanPrintVoucher = false,
             CanSendConfirmation = false
         };

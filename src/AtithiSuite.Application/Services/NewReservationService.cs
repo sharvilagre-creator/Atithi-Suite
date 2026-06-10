@@ -75,6 +75,7 @@ public sealed class NewReservationService : INewReservationService
     public async Task<NewReservationResponse> CreateAsync(NewReservationRequest request, Guid actorUserId, CancellationToken cancellationToken = default)
     {
         ValidateCreateRequest(request);
+        var roomTotals = BookingRoomTotals(request);
 
         BookingQuoteResponse quote;
         try
@@ -82,14 +83,14 @@ public sealed class NewReservationService : INewReservationService
             quote = await _quoteService.QuoteAsync(new BookingQuoteRequest
             {
                 HotelId = request.HotelId,
-                RoomTypeId = request.RoomTypeId,
-                RatePlanId = request.RatePlanId,
+                RoomTypeId = roomTotals.RoomTypeId,
+                RatePlanId = roomTotals.RatePlanId,
                 CheckInDate = request.CheckInDate,
                 CheckoutDate = request.CheckoutDate,
                 Adults = request.Adults,
                 Children = request.Children,
-                Rooms = request.Rooms,
-                ExtraBeds = request.ExtraBeds,
+                Rooms = roomTotals.Rooms,
+                ExtraBeds = roomTotals.ExtraBeds,
                 PromoCode = request.PromoCode,
                 AvailabilityOptionId = request.AvailabilityOptionId
             }, cancellationToken);
@@ -113,7 +114,7 @@ public sealed class NewReservationService : INewReservationService
                 "New reservation created for hotel {HotelId}, booking {BookingId}, rooms {Rooms}, nights {Nights}",
                 result.HotelId,
                 result.BookingId,
-                request.Rooms,
+                roomTotals.Rooms,
                 quote.Nights);
 
             await AuditLogWriter.WriteAsync(_auditLogService, "Booking", AuditLogWriter.Create, actorUserId, result.HotelId, result.BookingId, newValue: new
@@ -123,7 +124,7 @@ public sealed class NewReservationService : INewReservationService
                 result.HotelId,
                 request.CheckInDate,
                 request.CheckoutDate,
-                request.Rooms,
+                roomTotals.Rooms,
                 request.BookingAction,
                 quote.GrandTotalAmount
             }, cancellationToken: cancellationToken);
@@ -232,10 +233,12 @@ public sealed class NewReservationService : INewReservationService
         ValidateSourceRules(request, errors);
         ValidatePayment(request.Payment, errors, "payment");
         if (request.BookingAction.Equals("ConfirmAndCheckIn", StringComparison.OrdinalIgnoreCase)
-            && request.AssignedRoomId is null
-            && !RoomLinesHaveAssignedRooms(request.RoomLines))
+            && !AllRequestedRoomsAssignedForCheckIn(request))
         {
-            errors["assignedRoomId"] = ["Physical room is required for confirm and check-in."];
+            var message = "A unique physical room is required for every selected room before confirm and check-in.";
+            errors["roomLines"] = errors.TryGetValue("roomLines", out var existing)
+                ? existing.Append(message).Distinct().ToArray()
+                : [message];
         }
 
         if (errors.Count > 0)
@@ -333,6 +336,7 @@ public sealed class NewReservationService : INewReservationService
             return;
         }
 
+        var roomLineErrors = new List<string>();
         for (var index = 0; index < roomLines.Count; index++)
         {
             var line = roomLines[index];
@@ -343,6 +347,67 @@ public sealed class NewReservationService : INewReservationService
             if (line.Adults <= 0) errors[$"roomLines[{index}].adults"] = ["Adults must be greater than zero."];
             if (line.Children < 0) errors[$"roomLines[{index}].children"] = ["Children cannot be negative."];
             if (line.ExtraBedCount < 0) errors[$"roomLines[{index}].extraBedCount"] = ["Extra bed count cannot be negative."];
+        }
+
+        var lineRoomTotal = roomLines.Sum(line => Math.Max(1, line.NumberOfRooms));
+        if (request.Rooms > 0 && lineRoomTotal != request.Rooms)
+        {
+            errors["rooms"] = ["Rooms must match the selected room lines."];
+        }
+
+        if (request.TotalRooms > 0 && lineRoomTotal != request.TotalRooms)
+        {
+            errors["totalRooms"] = ["Total rooms must match the selected room lines."];
+        }
+
+        if (!RoomLinesUseSingleQuoteShape(roomLines))
+        {
+            roomLineErrors.Add("Multiple room lines must use the same room type and rate plan until multi-rate quote support is available.");
+        }
+
+        var firstLine = roomLines[0];
+        if (firstLine.RoomTypeId != Guid.Empty && request.RoomTypeId != Guid.Empty && firstLine.RoomTypeId != request.RoomTypeId)
+        {
+            errors["roomTypeId"] = ["Room type must match the selected room lines."];
+        }
+
+        if (firstLine.RatePlanId != Guid.Empty && request.RatePlanId != Guid.Empty && firstLine.RatePlanId != request.RatePlanId)
+        {
+            errors["ratePlanId"] = ["Rate plan must match the selected room lines."];
+        }
+
+        if (HasDuplicateAssignedRoomIds(roomLines))
+        {
+            roomLineErrors.Add("Each selected room line must use a different physical room.");
+        }
+
+        var lineAdults = roomLines.Sum(line => Math.Max(0, line.Adults));
+        var lineChildren = roomLines.Sum(line => Math.Max(0, line.Children));
+        var lineExtraBeds = roomLines.Sum(line => Math.Max(0, line.ExtraBedCount));
+        if (lineAdults != request.Adults)
+        {
+            errors["adults"] = ["Adults must match the selected room lines."];
+        }
+
+        if (lineChildren != request.Children)
+        {
+            errors["children"] = ["Children must match the selected room lines."];
+        }
+
+        if (lineExtraBeds != request.ExtraBeds)
+        {
+            errors["extraBeds"] = ["Extra beds must match the selected room lines."];
+        }
+
+        if (request.BookingAction.Equals("ConfirmAndCheckIn", StringComparison.OrdinalIgnoreCase)
+            && roomLines.Any(line => Math.Max(1, line.NumberOfRooms) != 1))
+        {
+            roomLineErrors.Add("Confirm and check-in requires one physical room per room line.");
+        }
+
+        if (roomLineErrors.Count > 0)
+        {
+            errors["roomLines"] = roomLineErrors.Distinct().ToArray();
         }
     }
 
@@ -367,8 +432,74 @@ public sealed class NewReservationService : INewReservationService
         }
     }
 
-    private static bool RoomLinesHaveAssignedRooms(IReadOnlyList<NewReservationRoomLineInput> roomLines) =>
-        roomLines.Count > 0 && roomLines.All(line => line.RoomId.HasValue && line.RoomId.Value != Guid.Empty);
+    private static bool AllRequestedRoomsAssignedForCheckIn(NewReservationRequest request)
+    {
+        if (request.RoomLines.Count == 0)
+        {
+            return request.AssignedRoomId.HasValue && request.AssignedRoomId.Value != Guid.Empty;
+        }
+
+        return request.RoomLines.All(line =>
+                Math.Max(1, line.NumberOfRooms) == 1 &&
+                line.RoomId.HasValue &&
+                line.RoomId.Value != Guid.Empty)
+            && !HasDuplicateAssignedRoomIds(request.RoomLines);
+    }
+
+    private static bool RoomLinesUseSingleQuoteShape(IReadOnlyList<NewReservationRoomLineInput> roomLines)
+    {
+        if (roomLines.Count <= 1)
+        {
+            return true;
+        }
+
+        var first = roomLines[0];
+        return roomLines.All(line => line.RoomTypeId == first.RoomTypeId && line.RatePlanId == first.RatePlanId);
+    }
+
+    private static bool HasDuplicateAssignedRoomIds(IReadOnlyList<NewReservationRoomLineInput> roomLines)
+    {
+        var assignedRoomIds = roomLines
+            .Where(line => line.RoomId.HasValue && line.RoomId.Value != Guid.Empty)
+            .Select(line => line.RoomId!.Value)
+            .ToList();
+
+        return assignedRoomIds.Count != assignedRoomIds.Distinct().Count();
+    }
+
+    private static (Guid RoomTypeId, Guid RatePlanId, int Rooms, int ExtraBeds) BookingRoomTotals(NewReservationRequest request)
+    {
+        if (request.RoomLines.Count == 0)
+        {
+            return (
+                request.RoomTypeId,
+                request.RatePlanId,
+                Math.Max(1, request.Rooms),
+                Math.Max(0, request.ExtraBeds));
+        }
+
+        var firstLine = request.RoomLines[0];
+        return (
+            firstLine.RoomTypeId == Guid.Empty ? request.RoomTypeId : firstLine.RoomTypeId,
+            firstLine.RatePlanId == Guid.Empty ? request.RatePlanId : firstLine.RatePlanId,
+            request.RoomLines.Sum(line => Math.Max(1, line.NumberOfRooms)),
+            request.RoomLines.Sum(line => Math.Max(0, line.ExtraBedCount)));
+    }
+
+    private static Guid? BookingAssignedRoomId(NewReservationRequest request)
+    {
+        if (request.RoomLines.Count == 0)
+        {
+            return request.AssignedRoomId;
+        }
+
+        if (request.RoomLines.Count == 1)
+        {
+            return request.RoomLines[0].RoomId ?? request.AssignedRoomId;
+        }
+
+        return null;
+    }
 
     private static void ValidateConfirmRequest(Guid bookingId, ConfirmReservationRequest request)
     {
@@ -420,16 +551,17 @@ public sealed class NewReservationService : INewReservationService
 
     private static void ValidateQuoteMatch(NewReservationRequest request, BookingQuoteResponse quote)
     {
+        var roomTotals = BookingRoomTotals(request);
         var errors = new Dictionary<string, string[]>();
         if (quote.HotelId != request.HotelId) errors["hotelId"] = ["Quote hotel does not match the booking request."];
-        if (quote.RoomTypeId != request.RoomTypeId) errors["roomTypeId"] = ["Quote room type does not match the booking request."];
-        if (quote.RatePlanId != request.RatePlanId) errors["ratePlanId"] = ["Quote rate plan does not match the booking request."];
+        if (quote.RoomTypeId != roomTotals.RoomTypeId) errors["roomTypeId"] = ["Quote room type does not match the booking request."];
+        if (quote.RatePlanId != roomTotals.RatePlanId) errors["ratePlanId"] = ["Quote rate plan does not match the booking request."];
         if (quote.CheckInDate != request.CheckInDate || quote.CheckoutDate != request.CheckoutDate)
         {
             errors["dates"] = ["Quote dates do not match the booking request."];
         }
 
-        if (quote.Rooms != request.Rooms || quote.Adults != request.Adults || quote.Children != request.Children || quote.ExtraBeds != request.ExtraBeds)
+        if (quote.Rooms != roomTotals.Rooms || quote.Adults != request.Adults || quote.Children != request.Children || quote.ExtraBeds != roomTotals.ExtraBeds)
         {
             errors["occupancy"] = ["Quote occupancy does not match the booking request."];
         }
@@ -455,6 +587,7 @@ public sealed class NewReservationService : INewReservationService
 
     private static NewReservationCreateCommand BuildCreateCommand(NewReservationRequest request, BookingQuoteResponse quote, Guid actorUserId)
     {
+        var roomTotals = BookingRoomTotals(request);
         var lineTotal = quote.RoomCharges + quote.ExtraAdultAmount + quote.ExtraChildAmount + quote.ExtraBedAmount - quote.DiscountAmount + quote.TaxAmount;
         return new NewReservationCreateCommand
         {
@@ -466,17 +599,17 @@ public sealed class NewReservationService : INewReservationService
             CorporateCustomerId = request.CorporateCustomerId,
             TravelAgentId = request.TravelAgentId,
             SourceReferenceNumber = Normalize(request.SourceReferenceNumber),
-            RoomTypeId = request.RoomTypeId,
-            RatePlanId = request.RatePlanId,
+            RoomTypeId = roomTotals.RoomTypeId,
+            RatePlanId = roomTotals.RatePlanId,
             CheckInDate = request.CheckInDate,
             CheckoutDate = request.CheckoutDate,
             ExpectedArrivalTime = request.ExpectedArrivalTime,
             Adults = request.Adults,
             Children = request.Children,
             Infants = request.Infants,
-            Rooms = request.Rooms,
-            TotalRooms = request.TotalRooms == 0 ? request.Rooms : request.TotalRooms,
-            ExtraBeds = request.ExtraBeds,
+            Rooms = roomTotals.Rooms,
+            TotalRooms = roomTotals.Rooms,
+            ExtraBeds = roomTotals.ExtraBeds,
             QuoteId = Normalize(request.QuoteId) ?? quote.QuoteId,
             AvailabilityOptionId = Normalize(request.AvailabilityOptionId),
             PromoCodeId = request.PromoCodeId,
@@ -493,7 +626,7 @@ public sealed class NewReservationService : INewReservationService
             SendSms = request.SendSms,
             SendWhatsApp = request.SendWhatsApp,
             HoldExpiresOnUtc = request.HoldExpiresOnUtc,
-            AssignedRoomId = request.AssignedRoomId,
+            AssignedRoomId = BookingAssignedRoomId(request),
             Customer = new NewReservationCustomerCommand
             {
                 CustomerId = request.Customer.CustomerId,
@@ -631,7 +764,7 @@ public sealed class NewReservationService : INewReservationService
                 LineNumber = line.LineNumber == 0 ? index + 1 : line.LineNumber,
                 RoomTypeId = line.RoomTypeId,
                 RatePlanId = line.RatePlanId,
-                RoomId = line.RoomId ?? request.AssignedRoomId,
+                RoomId = line.RoomId ?? (sourceLines.Count == 1 ? request.AssignedRoomId : null),
                 Rooms = lineRooms,
                 NumberOfRooms = lineRooms,
                 Adults = line.Adults,

@@ -385,6 +385,7 @@ BEGIN
     DECLARE @PreviousMaintenanceStatus NVARCHAR(30) = NULL;
     DECLARE @PreviousOperationalStatus NVARCHAR(30) = NULL;
     DECLARE @PreviousIsAvailableForBooking BIT = NULL;
+    DECLARE @UseAssignedRoomFallback BIT = 0;
     DECLARE @AssignedRooms TABLE
     (
         LineNumber INT NOT NULL PRIMARY KEY,
@@ -405,6 +406,12 @@ BEGIN
     IF EXISTS (SELECT LineNumber FROM @RoomLines GROUP BY LineNumber HAVING COUNT(*) > 1) THROW 51015, 'Room line numbers must be unique.', 1;
     IF EXISTS (SELECT 1 FROM @Payments WHERE PaymentAmount > 0 AND PaymentMethodId IS NULL) THROW 51020, 'Payment method is required when amount is paid.', 1;
     IF EXISTS (SELECT 1 FROM @Payments WHERE PaymentAmount > 0 AND CurrencyCode <> @CurrencyCode) THROW 51020, 'Payment currency must match booking currency.', 1;
+
+    SET @UseAssignedRoomFallback = CASE WHEN (SELECT COUNT(*) FROM @RoomLines) = 1 THEN 1 ELSE 0 END;
+    IF @UseAssignedRoomFallback = 0
+       AND @AssignedRoomId IS NOT NULL
+       AND EXISTS (SELECT 1 FROM @RoomLines WHERE RoomId IS NULL)
+        THROW 51034, 'AssignedRoomId fallback is only supported for single-line bookings; set RoomId on each assigned room line.', 1;
 
     SELECT @PaidAmount = COALESCE(SUM(CASE WHEN PaymentAmount > 0 THEN PaymentAmount ELSE 0 END), 0)
     FROM @Payments;
@@ -571,7 +578,7 @@ BEGIN
         (LineNumber, RoomId, RoomTypeId, PreviousOccupancyStatus, PreviousHousekeepingStatus,
          PreviousMaintenanceStatus, PreviousOperationalStatus, PreviousIsAvailableForBooking)
     SELECT rl.LineNumber,
-           COALESCE(rl.RoomId, @AssignedRoomId),
+           effective.EffectiveRoomId,
            rl.RoomTypeId,
            r.OccupancyStatus,
            r.HousekeepingStatus,
@@ -579,14 +586,29 @@ BEGIN
            r.OperationalStatus,
            r.IsAvailableForBooking
     FROM @RoomLines rl
+    CROSS APPLY
+    (
+        SELECT EffectiveRoomId =
+            CASE WHEN @UseAssignedRoomFallback = 1 THEN COALESCE(rl.RoomId, @AssignedRoomId) ELSE rl.RoomId END
+    ) effective
     LEFT JOIN dbo.Rooms r WITH (UPDLOCK, HOLDLOCK)
-        ON r.RoomId = COALESCE(rl.RoomId, @AssignedRoomId)
+        ON r.RoomId = effective.EffectiveRoomId
        AND r.HotelId = @HotelId
        AND r.IsDeleted = 0
-    WHERE COALESCE(rl.RoomId, @AssignedRoomId) IS NOT NULL;
+    WHERE effective.EffectiveRoomId IS NOT NULL;
 
     IF @BookingStatus = 'CheckedIn'
-       AND EXISTS (SELECT 1 FROM @RoomLines WHERE COALESCE(RoomId, @AssignedRoomId) IS NULL)
+       AND EXISTS
+       (
+            SELECT 1
+            FROM @RoomLines rl
+            CROSS APPLY
+            (
+                SELECT EffectiveRoomId =
+                    CASE WHEN @UseAssignedRoomFallback = 1 THEN COALESCE(rl.RoomId, @AssignedRoomId) ELSE rl.RoomId END
+            ) effective
+            WHERE effective.EffectiveRoomId IS NULL
+       )
         THROW 51032, 'A physical room is required for every walk-in check-in room line.', 1;
 
     IF EXISTS
@@ -806,11 +828,16 @@ BEGIN
              BaseAmount, ExtraAdultAmount, ExtraChildAmount, ExtraBedAmount, DiscountAmount, TaxAmount,
              LineTotalAmount, LineStatus, CreatedBy, CreatedOnUtc)
         SELECT lm.BookingRoomLineId, lm.BookingRoomLineId, @BookingId, @HotelId, rl.LineNumber, rl.RoomTypeId, rl.RatePlanId,
-               rl.RoomTypeNameSnapshot, rl.RatePlanNameSnapshot, COALESCE(rl.RoomId, @AssignedRoomId), rl.NumberOfRooms, rl.NumberOfRooms, rl.Adults, rl.Children,
+               rl.RoomTypeNameSnapshot, rl.RatePlanNameSnapshot, effective.EffectiveRoomId, rl.NumberOfRooms, rl.NumberOfRooms, rl.Adults, rl.Children,
                rl.ExtraBedCount, rl.ExtraBedRequired, rl.ExtraBedCount, rl.RoomPreference,
                rl.BaseAmount, rl.ExtraAdultAmount, rl.ExtraChildAmount, rl.ExtraBedAmount, rl.DiscountAmount, rl.TaxAmount,
                rl.LineTotalAmount, 'Active', @ActorUserId, @NowUtc
         FROM @RoomLines rl
+        CROSS APPLY
+        (
+            SELECT EffectiveRoomId =
+                CASE WHEN @UseAssignedRoomFallback = 1 THEN COALESCE(rl.RoomId, @AssignedRoomId) ELSE rl.RoomId END
+        ) effective
         INNER JOIN @LineMap lm ON lm.LineNumber = rl.LineNumber;
 
         INSERT INTO dbo.BookingDailyRates

@@ -397,7 +397,9 @@ function enumKey(value: string) {
                             <td><strong>{{ money(result.totalAmount, result.currencyCode) }}</strong></td>
                             <td>{{ result.cancellationPolicy?.name || t('frontOffice.common.hotelDefault', 'Hotel default') }}</td>
                             <td>
-                              <button type="button" class="link-btn" (click)="selectAvailability(result)">{{ t('common.select', 'Select') }}</button>
+                              <button type="button" class="link-btn" (click)="selectAvailability(result)">
+                                {{ request.roomLines.length ? t('common.add', 'Add') : t('common.select', 'Select') }}
+                              </button>
                             </td>
                           </tr>
                         }
@@ -420,6 +422,7 @@ function enumKey(value: string) {
                           <tr>
                             <th>{{ t('roomMaster.roomType', 'Room Type') }}</th>
                             <th>{{ t('frontOffice.common.ratePlan', 'Rate Plan') }}</th>
+                            <th>{{ t('frontOffice.common.roomNumber', 'Room Number') }}</th>
                             <th>{{ t('frontOffice.common.rooms', 'Rooms') }}</th>
                             <th>{{ t('frontOffice.common.adults', 'Adults') }}</th>
                             <th>{{ t('frontOffice.common.children', 'Children') }}</th>
@@ -429,10 +432,23 @@ function enumKey(value: string) {
                           </tr>
                         </thead>
                         <tbody>
-                          @for (line of request.roomLines; track line.roomTypeId + '-' + line.ratePlanId; let index = $index) {
+                          @for (line of request.roomLines; track $index; let index = $index) {
                             <tr>
-                              <td>{{ roomTypeName(line.roomTypeId) }}</td>
+                              <td>{{ roomLineLabel(line, index) }}</td>
                               <td>{{ ratePlanName(line.ratePlanId) }}</td>
+                              <td>
+                                <select
+                                  class="table-select"
+                                  [name]="'selectedRoomId' + index"
+                                  [(ngModel)]="line.roomId"
+                                  (ngModelChange)="roomAssignmentChanged()"
+                                >
+                                  <option [ngValue]="null">{{ t('frontOffice.newReservation.assignLater', 'Assign later') }}</option>
+                                  @for (room of availableRoomsForAssignment(line); track room.roomId) {
+                                    <option [ngValue]="room.roomId">{{ room.roomNumber }}</option>
+                                  }
+                                </select>
+                              </td>
                               <td>{{ line.numberOfRooms }}</td>
                               <td>{{ line.adults }}</td>
                               <td>{{ line.children }}</td>
@@ -1023,19 +1039,30 @@ function enumKey(value: string) {
                   </div>
                 </div>
 
-                @if (request.bookingAction === 'ConfirmAndCheckIn' || request.bookingType === 'WalkIn') {
+                @if (request.roomLines.length) {
                   <div class="form-group-block">
-                    <h3>{{ t('frontOffice.newReservation.roomAssignmentForCheckIn', 'Room Assignment for Check-in') }}</h3>
-                    <div class="form-grid two">
-                      <label>
-                        <span>{{ t('frontOffice.common.physicalRoom', 'Physical Room') }} <b class="required-mark">*</b></span>
-                        <select name="assignedRoomId" [(ngModel)]="request.assignedRoomId">
-                          <option [ngValue]="null">{{ t('frontOffice.roomMove.selectRoom', 'Select room') }}</option>
-                          @for (room of availableRoomsForAssignment(); track room.roomId) {
-                            <option [ngValue]="room.roomId">{{ t('frontOffice.common.room', 'Room') }} {{ room.roomNumber }}</option>
-                          }
-                        </select>
-                      </label>
+                    <h3>{{ t('frontOffice.newReservation.roomAssignment', 'Room Assignment') }}</h3>
+                    <div class="room-assignment-list">
+                      @for (line of request.roomLines; track $index; let index = $index) {
+                        <label>
+                          <span>
+                            {{ roomLineLabel(line, index) }}
+                            @if (roomAssignmentRequired()) {
+                              <b class="required-mark">*</b>
+                            }
+                          </span>
+                          <select
+                            [name]="'assignedRoomId' + index"
+                            [(ngModel)]="line.roomId"
+                            (ngModelChange)="roomAssignmentChanged()"
+                          >
+                            <option [ngValue]="null">{{ t('frontOffice.newReservation.assignLater', 'Assign later') }}</option>
+                            @for (room of availableRoomsForAssignment(line); track room.roomId) {
+                              <option [ngValue]="room.roomId">{{ t('frontOffice.common.room', 'Room') }} {{ room.roomNumber }}</option>
+                            }
+                          </select>
+                        </label>
+                      }
                     </div>
                   </div>
                 }
@@ -1359,6 +1386,12 @@ function enumKey(value: string) {
         grid-template-columns: repeat(4, minmax(0, 1fr));
       }
 
+      .room-assignment-list {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px 12px;
+      }
+
       label {
         display: flex;
         flex-direction: column;
@@ -1510,6 +1543,12 @@ function enumKey(value: string) {
         background: #f1f4f7;
         color: #34475a;
         font-weight: 800;
+      }
+
+      .table-select {
+        min-width: 140px;
+        min-height: 36px;
+        padding: 7px 9px;
       }
 
       .muted-inline {
@@ -1728,6 +1767,7 @@ function enumKey(value: string) {
         .form-grid.two,
         .form-grid.three,
         .form-grid.four,
+        .room-assignment-list,
         .amount-grid,
         .policy-grid,
         .review-grid,
@@ -1871,6 +1911,16 @@ export class NewReservationPageComponent implements OnInit {
     const draft = this.draftApi.draft();
     if (draft) {
       const adults = Math.max(1, draft.guestCount - (draft.children ?? 0));
+      const rooms = Math.max(1, Number(draft.rooms ?? 1));
+      const extraBeds = Math.max(0, Number(draft.extraBeds ?? 0));
+      const roomLines = this.createPhysicalRoomLines(
+        draft.roomTypeId,
+        draft.ratePlanId ?? '',
+        rooms,
+        adults,
+        draft.children ?? 0,
+        extraBeds,
+      );
       this.request = {
         ...this.emptyRequest(),
         hotelId: draft.hotelId,
@@ -1882,25 +1932,16 @@ export class NewReservationPageComponent implements OnInit {
         checkoutDate: draft.checkOut,
         adults,
         children: draft.children ?? 0,
-        rooms: draft.rooms ?? 1,
-        totalRooms: draft.rooms ?? 1,
-        extraBeds: draft.extraBeds ?? 0,
+        rooms,
+        totalRooms: rooms,
+        extraBeds,
         currencyCode: draft.currencyCode ?? 'INR',
         promoCode: draft.promoCode ?? null,
-        roomLines: [
-          {
-            ...this.emptyRoomLine(),
-            roomTypeId: draft.roomTypeId,
-            ratePlanId: draft.ratePlanId ?? '',
-            numberOfRooms: draft.rooms ?? 1,
-            adults,
-            children: draft.children ?? 0,
-            extraBedRequired: Number(draft.extraBeds ?? 0) > 0,
-            extraBedCount: draft.extraBeds ?? 0,
-          },
-        ],
+        roomLines,
       };
-      this.roomDraft = this.request.roomLines[0] ? { ...this.request.roomLines[0] } : this.emptyRoomLine();
+      this.roomDraft = this.request.roomLines[0]
+        ? { ...this.request.roomLines[0], numberOfRooms: rooms, extraBedCount: extraBeds, extraBedRequired: extraBeds > 0 }
+        : this.emptyRoomLine();
     }
 
     if (!this.request.hotelId) {
@@ -1946,6 +1987,7 @@ export class NewReservationPageComponent implements OnInit {
         ...this.emptyRoomLine(),
         roomTypeId: roomTypeId || this.request.roomTypeId,
         ratePlanId: ratePlanId || this.request.ratePlanId,
+        roomId: roomId || null,
         numberOfRooms: 1,
         adults: Number(this.request.adults || 1),
         children: Number(this.request.children || 0),
@@ -2104,15 +2146,9 @@ export class NewReservationPageComponent implements OnInit {
     this.roomDraft.extraBedRequired = Number(this.roomDraft.extraBedCount || 0) > 0;
 
     if (this.request.roomLines.length) {
-      this.request.roomLines[0] = {
-        ...this.request.roomLines[0],
-        numberOfRooms: this.roomDraft.numberOfRooms,
-        adults: this.roomDraft.adults,
-        children: this.roomDraft.children,
-        extraBedRequired: this.roomDraft.extraBedRequired,
-        extraBedCount: Number(this.roomDraft.extraBedCount || 0),
-        roomPreference: this.roomDraft.roomPreference || null,
-      };
+      this.applyOccupancyToSelectedRoomLines();
+      this.syncRoomTotalsFromLines();
+      this.quote = null;
     }
   }
 
@@ -2152,29 +2188,71 @@ export class NewReservationPageComponent implements OnInit {
   }
 
   selectAvailability(result: AvailabilitySearchResult): void {
+    this.clearMessages();
+    const requestedRooms = this.request.roomLines.length
+      ? 1
+      : Math.max(1, Number(this.roomDraft.numberOfRooms || this.request.totalRooms || 1));
+    const alreadySelected = this.request.roomLines
+      .filter((line) => line.roomTypeId === result.roomTypeId && line.ratePlanId === result.ratePlanId)
+      .reduce((sum, line) => sum + Number(line.numberOfRooms || 1), 0);
+
+    if (this.request.roomLines.length && !this.roomLinesMatch(result.roomTypeId, result.ratePlanId)) {
+      this.errors = [
+        this.t(
+          'frontOffice.newReservation.mixedRoomRatesNotSupported',
+          'Multiple rooms can be added to one booking when they use the same room type and rate plan. Create a separate booking for mixed room types or rates.'
+        ),
+      ];
+      return;
+    }
+
+    if (alreadySelected + requestedRooms > Number(result.availableRooms || 0)) {
+      this.errors = [
+        this.t(
+          'frontOffice.newReservation.selectedRoomsExceedAvailability',
+          'Selected rooms exceed current availability for this room type and rate plan.'
+        ),
+      ];
+      return;
+    }
+
+    const extraBeds = Math.max(0, Number(this.roomDraft.extraBedCount || 0));
+    const newLines = this.createPhysicalRoomLines(
+      result.roomTypeId,
+      result.ratePlanId,
+      requestedRooms,
+      Number(this.request.adults || 1),
+      Number(this.request.children || 0),
+      extraBeds,
+      this.roomDraft.roomPreference || null,
+    );
+
     this.roomDraft = {
       ...this.emptyRoomLine(),
       roomTypeId: result.roomTypeId,
       ratePlanId: result.ratePlanId,
-      numberOfRooms: Number(this.request.totalRooms || 1),
+      numberOfRooms: 1,
       adults: Number(this.request.adults || 1),
       children: Number(this.request.children || 0),
-      extraBedRequired: Number(this.roomDraft.extraBedCount || 0) > 0,
-      extraBedCount: Number(this.roomDraft.extraBedCount || 0),
+      extraBedRequired: extraBeds > 0,
+      extraBedCount: extraBeds,
       roomPreference: this.roomDraft.roomPreference || null,
     };
-    this.request.roomLines = [{ ...this.roomDraft }];
+    this.request.roomLines = [...this.request.roomLines, ...newLines];
+    this.reindexRoomLines();
     this.request.roomTypeId = result.roomTypeId;
     this.request.ratePlanId = result.ratePlanId;
     this.request.availabilityOptionId = result.optionId;
-    this.request.rooms = Number(this.request.totalRooms || 1);
-    this.request.extraBeds = Number(this.roomDraft.extraBedCount || 0);
+    this.syncRoomTotalsFromLines();
     this.quote = null;
     this.calculateQuote();
   }
 
   removeRoomLine(index: number): void {
     this.request.roomLines.splice(index, 1);
+    this.reindexRoomLines();
+    this.syncRoomTotalsFromLines();
+    this.roomAssignmentChanged();
     this.quote = null;
     if (!this.request.roomLines.length) {
       this.roomDraft = this.emptyRoomLine();
@@ -2186,20 +2264,21 @@ export class NewReservationPageComponent implements OnInit {
       return;
     }
 
-    const selectedLine = this.request.roomLines[0];
-    if (!selectedLine) {
+    const selectedQuoteShape = this.selectedQuoteShape();
+    if (!selectedQuoteShape) {
       return;
     }
+    this.syncRoomTotalsFromLines();
     const payload: BookingQuoteRequest = {
       hotelId: this.request.hotelId,
-      roomTypeId: selectedLine.roomTypeId,
-      ratePlanId: selectedLine.ratePlanId,
+      roomTypeId: selectedQuoteShape.roomTypeId,
+      ratePlanId: selectedQuoteShape.ratePlanId,
       checkInDate: this.request.checkInDate,
       checkoutDate: this.request.checkoutDate,
       adults: Number(this.request.adults || 1),
       children: Number(this.request.children || 0),
-      rooms: Number(this.request.totalRooms || 1),
-      extraBeds: Number(selectedLine.extraBedCount || this.request.extraBeds || 0),
+      rooms: this.totalSelectedRooms(),
+      extraBeds: this.totalSelectedExtraBeds(),
       promoCode: this.request.promoCode || null,
       availabilityOptionId: this.request.availabilityOptionId || null,
     };
@@ -2358,10 +2437,11 @@ export class NewReservationPageComponent implements OnInit {
 
   prepareCheckInConfirm(): void {
     this.request.bookingAction = 'ConfirmAndCheckIn';
-    if (!this.request.assignedRoomId) {
-      this.errors = [this.t('frontOffice.newReservation.selectPhysicalRoomBeforeCheckIn', 'Select a physical room before Confirm & Check-in.')];
+    if (!this.allRoomLinesAssigned()) {
+      this.errors = [this.t('frontOffice.newReservation.selectPhysicalRoomsBeforeCheckIn', 'Select a physical room for every selected room before Confirm & Check-in.')];
       return;
     }
+    this.roomAssignmentChanged();
     this.createReservationAction('ConfirmAndCheckIn');
   }
 
@@ -2438,15 +2518,30 @@ export class NewReservationPageComponent implements OnInit {
     return this.ratePlans;
   }
 
-  availableRoomsForAssignment(): RoomMaster[] {
-    const roomTypeId = this.request.roomLines[0]?.roomTypeId || this.roomDraft.roomTypeId;
+  availableRoomsForAssignment(line?: NewReservationRoomLineInput): RoomMaster[] {
+    const roomTypeId = line?.roomTypeId || this.request.roomLines[0]?.roomTypeId || this.roomDraft.roomTypeId;
+    const selectedRoomIds = new Set(
+      this.request.roomLines
+        .filter((roomLine) => roomLine !== line)
+        .map((roomLine) => roomLine.roomId)
+        .filter(Boolean) as string[],
+    );
     return this.rooms.filter(
       (room) =>
         (!roomTypeId || room.roomTypeId === roomTypeId) &&
+        !selectedRoomIds.has(room.roomId) &&
         room.isAvailableForBooking &&
         room.occupancyStatus !== 'Occupied' &&
         room.operationalStatus !== 'Inactive',
     );
+  }
+
+  roomAssignmentChanged(): void {
+    this.request.assignedRoomId = this.request.roomLines.find((line) => Boolean(line.roomId))?.roomId || null;
+  }
+
+  roomAssignmentRequired(): boolean {
+    return this.request.bookingAction === 'ConfirmAndCheckIn' || this.request.bookingType === 'WalkIn';
   }
 
   isCorporateBooking(): boolean {
@@ -2480,9 +2575,17 @@ export class NewReservationPageComponent implements OnInit {
       return 0;
     }
 
-    return this.quote.roomTypeId === line.roomTypeId && this.quote.ratePlanId === line.ratePlanId
-      ? this.quote.grandTotalAmount
-      : 0;
+    if (this.quote.roomTypeId !== line.roomTypeId || this.quote.ratePlanId !== line.ratePlanId) {
+      return 0;
+    }
+
+    const totalRooms = this.totalSelectedRooms();
+    return totalRooms > 0 ? this.quote.grandTotalAmount * Number(line.numberOfRooms || 1) / totalRooms : 0;
+  }
+
+  roomLineLabel(line: NewReservationRoomLineInput, index: number): string {
+    const roomType = this.roomTypeName(line.roomTypeId) || this.t('frontOffice.common.room', 'Room');
+    return `${this.t('frontOffice.common.room', 'Room')} ${index + 1} - ${roomType}`;
   }
 
   hotelName(): string {
@@ -2502,11 +2605,19 @@ export class NewReservationPageComponent implements OnInit {
   }
 
   selectedRoomTypeName(): string {
-    return this.roomTypeName(this.request.roomLines[0]?.roomTypeId || this.roomDraft.roomTypeId);
+    const names = Array.from(new Set(this.request.roomLines.map((line) => this.roomTypeName(line.roomTypeId)).filter(Boolean)));
+    if (names.length > 1) {
+      return `${names[0]} + ${names.length - 1}`;
+    }
+    return names[0] || this.roomTypeName(this.roomDraft.roomTypeId);
   }
 
   selectedRatePlanName(): string {
-    return this.ratePlanName(this.request.roomLines[0]?.ratePlanId || this.roomDraft.ratePlanId);
+    const names = Array.from(new Set(this.request.roomLines.map((line) => this.ratePlanName(line.ratePlanId)).filter(Boolean)));
+    if (names.length > 1) {
+      return `${names[0]} + ${names.length - 1}`;
+    }
+    return names[0] || this.ratePlanName(this.roomDraft.ratePlanId);
   }
 
   selectedPaymentMethodName(): string {
@@ -2795,8 +2906,8 @@ export class NewReservationPageComponent implements OnInit {
       return false;
     }
 
-    if (this.request.bookingAction === 'ConfirmAndCheckIn' && !this.request.assignedRoomId) {
-      this.errors = [this.t('frontOffice.newReservation.selectPhysicalRoomBeforeCheckIn', 'Select a physical room before Confirm & Check-in.')];
+    if (this.request.bookingAction === 'ConfirmAndCheckIn' && !this.allRoomLinesAssigned()) {
+      this.errors = [this.t('frontOffice.newReservation.selectPhysicalRoomsBeforeCheckIn', 'Select a physical room for every selected room before Confirm & Check-in.')];
       return false;
     }
 
@@ -2839,6 +2950,9 @@ export class NewReservationPageComponent implements OnInit {
     if (Number(this.request.totalRooms || 0) < 1) {
       errors.push(this.t('validation.roomsAtLeastOne', 'Number of rooms must be at least 1.'));
     }
+    if (Number(this.request.adults || 0) < Number(this.request.totalRooms || 0)) {
+      errors.push(this.t('validation.adultsAtLeastRooms', 'Adults must be at least the selected room count.'));
+    }
     if (this.isCorporateBooking() && !this.request.corporateCustomerId) {
       errors.push(this.t('validation.corporateCustomerRequired', 'Corporate customer is required for corporate bookings.'));
     }
@@ -2860,15 +2974,43 @@ export class NewReservationPageComponent implements OnInit {
     const errors: string[] = [];
 
     if (!this.request.roomLines.length && this.roomDraft.roomTypeId && this.roomDraft.ratePlanId) {
-      this.request.roomLines = [{ ...this.roomDraft }];
+      this.request.roomLines = this.createPhysicalRoomLines(
+        this.roomDraft.roomTypeId,
+        this.roomDraft.ratePlanId,
+        Number(this.roomDraft.numberOfRooms || this.request.totalRooms || 1),
+        Number(this.request.adults || 1),
+        Number(this.request.children || 0),
+        Number(this.roomDraft.extraBedCount || 0),
+        this.roomDraft.roomPreference || null,
+      );
+      this.reindexRoomLines();
       this.request.roomTypeId = this.roomDraft.roomTypeId;
       this.request.ratePlanId = this.roomDraft.ratePlanId;
-      this.request.rooms = Number(this.request.totalRooms || 1);
-      this.request.extraBeds = Number(this.roomDraft.extraBedCount || 0);
+      this.syncRoomTotalsFromLines();
     }
 
     if (!this.request.roomLines.length) {
       errors.push(this.t('validation.roomLineRequired', 'At least one room line is required.'));
+    }
+
+    if (this.request.roomLines.length && !this.selectedQuoteShape()) {
+      errors.push(this.t(
+        'validation.mixedRoomRatesNotSupported',
+        'Multiple rooms in one booking must use the same room type and rate plan until multi-rate quote support is available.'
+      ));
+    }
+
+    const roomLineAdults = this.request.roomLines.reduce((sum, line) => sum + Number(line.adults || 0), 0);
+    const roomLineChildren = this.request.roomLines.reduce((sum, line) => sum + Number(line.children || 0), 0);
+    const roomLineExtraBeds = this.totalSelectedExtraBeds();
+    if (this.request.roomLines.length && roomLineAdults !== Number(this.request.adults || 0)) {
+      errors.push(this.t('validation.roomLineAdultsMustMatchBooking', 'Room-line adults must match the booking adult count.'));
+    }
+    if (this.request.roomLines.length && roomLineChildren !== Number(this.request.children || 0)) {
+      errors.push(this.t('validation.roomLineChildrenMustMatchBooking', 'Room-line children must match the booking child count.'));
+    }
+    if (this.request.roomLines.length && roomLineExtraBeds !== Number(this.request.extraBeds || 0)) {
+      errors.push(this.t('validation.roomLineExtraBedsMustMatchBooking', 'Room-line extra beds must match the booking extra bed count.'));
     }
 
     this.request.roomLines.forEach((line, index) => {
@@ -2885,6 +3027,10 @@ export class NewReservationPageComponent implements OnInit {
         errors.push(this.t('validation.adultsAtLeastOneForLine', 'Adults must be at least 1 for room line {line}.', { line: index + 1 }));
       }
     });
+
+    if (this.duplicateAssignedRoomIds().length) {
+      errors.push(this.t('validation.duplicatePhysicalRooms', 'Each selected room must use a different physical room assignment.'));
+    }
 
     this.errors.push(...errors);
     return !errors.length;
@@ -3001,6 +3147,11 @@ export class NewReservationPageComponent implements OnInit {
 
   private normalizedRequest(): NewReservationRequest {
     this.paymentAmountChanged();
+    const roomLines = this.normalizedRoomLines();
+    const totalRooms = roomLines.reduce((sum, line) => sum + Number(line.numberOfRooms || 1), 0) || Number(this.request.totalRooms || 1);
+    const extraBeds = roomLines.reduce((sum, line) => sum + Number(line.extraBedCount || 0), 0);
+    const firstLine = roomLines[0];
+    const assignedRoomId = roomLines.find((line) => Boolean(line.roomId))?.roomId || this.request.assignedRoomId || null;
 
     return {
       ...this.request,
@@ -3009,22 +3160,19 @@ export class NewReservationPageComponent implements OnInit {
       corporateCustomerId: this.request.corporateCustomerId || null,
       travelAgentId: this.request.travelAgentId || null,
       sourceReferenceNumber: this.request.sourceReferenceNumber || null,
+      roomTypeId: firstLine?.roomTypeId || this.request.roomTypeId,
+      ratePlanId: firstLine?.ratePlanId || this.request.ratePlanId,
       adults: Number(this.request.adults || 1),
       children: Number(this.request.children || 0),
       infants: Number(this.request.infants || 0),
-      totalRooms: Number(this.request.totalRooms || 1),
+      rooms: totalRooms,
+      totalRooms,
+      extraBeds,
       promoCode: this.request.promoCode || null,
       expectedArrivalTime: this.request.expectedArrivalTime || null,
       specialRequest: this.request.specialRequest || null,
-      roomLines: this.request.roomLines.map((line) => ({
-        ...line,
-        numberOfRooms: Number(line.numberOfRooms || 1),
-        adults: Number(line.adults || 1),
-        children: Number(line.children || 0),
-        extraBedRequired: Boolean(line.extraBedRequired),
-        extraBedCount: Number(line.extraBedCount || 0),
-        roomPreference: line.roomPreference || null,
-      })),
+      assignedRoomId,
+      roomLines,
       customer: {
         ...this.request.customer,
         customerTypeId: Number(this.request.customer.customerTypeId),
@@ -3075,6 +3223,155 @@ export class NewReservationPageComponent implements OnInit {
         remarks: this.request.payment.remarks || null,
       },
     };
+  }
+
+  private createPhysicalRoomLines(
+    roomTypeId: string,
+    ratePlanId: string,
+    roomCount: number,
+    adults: number,
+    children: number,
+    extraBeds: number,
+    roomPreference: string | null = null,
+  ): NewReservationRoomLineInput[] {
+    const count = Math.max(1, Math.floor(Number(roomCount || 1)));
+    const adultCounts = this.distributeCount(Number(adults || 1), count, 1);
+    const childCounts = this.distributeCount(Number(children || 0), count, 0);
+    const extraBedCounts = this.distributeCount(Number(extraBeds || 0), count, 0);
+
+    return Array.from({ length: count }, (_, index) => ({
+      ...this.emptyRoomLine(),
+      lineNumber: index + 1,
+      roomTypeId,
+      ratePlanId,
+      numberOfRooms: 1,
+      adults: adultCounts[index],
+      children: childCounts[index],
+      extraBedRequired: extraBedCounts[index] > 0,
+      extraBedCount: extraBedCounts[index],
+      roomPreference,
+    }));
+  }
+
+  private distributeCount(total: number, buckets: number, minimumPerBucket: number): number[] {
+    const safeBuckets = Math.max(1, Math.floor(Number(buckets || 1)));
+    const minimum = Math.max(0, Math.floor(Number(minimumPerBucket || 0)));
+    const safeTotal = Math.max(0, Math.floor(Number(total || 0)));
+    const values = Array<number>(safeBuckets).fill(minimum);
+    let remaining = Math.max(0, safeTotal - minimum * safeBuckets);
+
+    if (minimum > 0 && safeTotal < minimum * safeBuckets) {
+      return values;
+    }
+
+    for (let index = 0; remaining > 0; index = (index + 1) % safeBuckets) {
+      values[index] += 1;
+      remaining -= 1;
+    }
+
+    return values;
+  }
+
+  private applyOccupancyToSelectedRoomLines(): void {
+    if (!this.request.roomLines.length) {
+      return;
+    }
+
+    const count = this.request.roomLines.length;
+    const adultCounts = this.distributeCount(Number(this.request.adults || 1), count, 1);
+    const childCounts = this.distributeCount(Number(this.request.children || 0), count, 0);
+    const extraBedCounts = this.distributeCount(Number(this.request.extraBeds || this.roomDraft.extraBedCount || 0), count, 0);
+
+    this.request.roomLines = this.request.roomLines.map((line, index) => ({
+      ...line,
+      adults: adultCounts[index],
+      children: childCounts[index],
+      extraBedRequired: extraBedCounts[index] > 0,
+      extraBedCount: extraBedCounts[index],
+      roomPreference: this.roomDraft.roomPreference || line.roomPreference || null,
+    }));
+  }
+
+  private reindexRoomLines(): void {
+    this.request.roomLines = this.request.roomLines.map((line, index) => ({
+      ...line,
+      lineNumber: index + 1,
+      numberOfRooms: Math.max(1, Number(line.numberOfRooms || 1)),
+    }));
+  }
+
+  private syncRoomTotalsFromLines(): void {
+    const totalRooms = this.totalSelectedRooms();
+    if (totalRooms <= 0) {
+      return;
+    }
+
+    const firstLine = this.request.roomLines[0];
+    this.request.rooms = totalRooms;
+    this.request.totalRooms = totalRooms;
+    this.request.extraBeds = this.totalSelectedExtraBeds();
+    this.request.roomTypeId = firstLine?.roomTypeId || this.request.roomTypeId;
+    this.request.ratePlanId = firstLine?.ratePlanId || this.request.ratePlanId;
+  }
+
+  private totalSelectedRooms(): number {
+    return this.request.roomLines.reduce((sum, line) => sum + Math.max(1, Number(line.numberOfRooms || 1)), 0);
+  }
+
+  private totalSelectedExtraBeds(): number {
+    return this.request.roomLines.reduce((sum, line) => sum + Math.max(0, Number(line.extraBedCount || 0)), 0);
+  }
+
+  private roomLinesMatch(roomTypeId: string, ratePlanId: string): boolean {
+    return this.request.roomLines.every((line) => line.roomTypeId === roomTypeId && line.ratePlanId === ratePlanId);
+  }
+
+  private selectedQuoteShape(): { roomTypeId: string; ratePlanId: string } | null {
+    const firstLine = this.request.roomLines[0];
+    if (!firstLine?.roomTypeId || !firstLine.ratePlanId) {
+      return null;
+    }
+
+    return this.roomLinesMatch(firstLine.roomTypeId, firstLine.ratePlanId)
+      ? { roomTypeId: firstLine.roomTypeId, ratePlanId: firstLine.ratePlanId }
+      : null;
+  }
+
+  private allRoomLinesAssigned(): boolean {
+    return this.request.roomLines.length > 0
+      && this.request.roomLines.every((line) => Math.max(1, Number(line.numberOfRooms || 1)) === 1 && Boolean(line.roomId))
+      && this.duplicateAssignedRoomIds().length === 0;
+  }
+
+  private duplicateAssignedRoomIds(): string[] {
+    const seen = new Set<string>();
+    const duplicates = new Set<string>();
+    this.request.roomLines
+      .map((line) => line.roomId)
+      .filter(Boolean)
+      .forEach((roomId) => {
+        const id = roomId as string;
+        if (seen.has(id)) {
+          duplicates.add(id);
+        }
+        seen.add(id);
+      });
+
+    return Array.from(duplicates);
+  }
+
+  private normalizedRoomLines(): NewReservationRoomLineInput[] {
+    return this.request.roomLines.map((line, index) => ({
+      ...line,
+      lineNumber: index + 1,
+      roomId: line.roomId || null,
+      numberOfRooms: Math.max(1, Number(line.numberOfRooms || 1)),
+      adults: Math.max(1, Number(line.adults || 1)),
+      children: Math.max(0, Number(line.children || 0)),
+      extraBedRequired: Boolean(line.extraBedRequired || Number(line.extraBedCount || 0) > 0),
+      extraBedCount: Math.max(0, Number(line.extraBedCount || 0)),
+      roomPreference: line.roomPreference || null,
+    }));
   }
 
   private primaryGuest(): NewReservationGuestInput | undefined {
