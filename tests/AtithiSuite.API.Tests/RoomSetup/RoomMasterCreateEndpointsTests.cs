@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using AtithiSuite.API.Tests.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace AtithiSuite.API.Tests.RoomSetup;
@@ -35,6 +36,46 @@ public class RoomMasterCreateEndpointsTests : IClassFixture<AtithiSuiteApiFactor
         Assert.Equal("None", created.GetProperty("maintenanceStatus").GetString());
         Assert.Equal("Active", created.GetProperty("operationalStatus").GetString());
         Assert.True(created.GetProperty("isAvailableForBooking").GetBoolean());
+    }
+
+    [Fact]
+    public async Task CreateRoom_WhenFutureInventoryIsMissing_CreatesFutureRoomInventoryRows()
+    {
+        await _factory.ResetDatabaseAsync(RoomSetupTestData.SeedRoomSetup);
+        var client = _factory.CreateAuthorizedClient();
+
+        var response = await client.PostAsJsonAsync("/api/v1/rooms", new
+        {
+            hotelId = RoomSetupTestData.HotelId,
+            buildingId = RoomSetupTestData.MainBuildingId,
+            floorId = RoomSetupTestData.FirstFloorId,
+            roomTypeId = RoomSetupTestData.RoomTypeId,
+            roomNumber = "104",
+            isAvailableForBooking = true
+        });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<TestDataStore>();
+        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.Date.AddDays(1));
+        var inventory = context.RoomInventories.Single(row =>
+            row.HotelId == RoomSetupTestData.HotelId &&
+            row.RoomTypeId == RoomSetupTestData.RoomTypeId &&
+            row.InventoryDate == tomorrow);
+
+        Assert.Equal(2, inventory.TotalRooms);
+        Assert.Equal(0, inventory.BookedRooms);
+        Assert.Equal(0, inventory.BlockedRooms);
+        Assert.False(inventory.StopSell);
+        Assert.Equal("Active", inventory.Status);
+
+        var horizonDate = DateOnly.FromDateTime(DateTime.UtcNow.Date.AddDays(365));
+        Assert.Contains(context.RoomInventories, row =>
+            row.HotelId == RoomSetupTestData.HotelId &&
+            row.RoomTypeId == RoomSetupTestData.RoomTypeId &&
+            row.InventoryDate == horizonDate &&
+            row.TotalRooms == 2);
     }
 
     [Fact]

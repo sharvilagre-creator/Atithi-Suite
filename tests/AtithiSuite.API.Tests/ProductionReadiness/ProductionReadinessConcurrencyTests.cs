@@ -71,6 +71,20 @@ public sealed class ProductionReadinessConcurrencyTests
         Assert.Contains("CK_RoomInventories_Capacity", hardeningSql, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void Room_setup_inventory_adjustment_creates_missing_future_inventory_dates()
+    {
+        var roomSetupSql = ReadSource("src", "AtithiSuite.Infrastructure", "Persistence", "Sql", "RoomSetup", "room-setup-dapper-stored-procedures.sql");
+
+        Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_RoomSetup_RoomInventory_AdjustFuture", roomSetupSql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("FROM dbo.Rooms r", roomSetupSql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("MAX(InventoryDate)", roomSetupSql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("DATEADD(DAY, 365, @FromDate)", roomSetupSql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("INSERT INTO dbo.RoomInventories", roomSetupSql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("WITH (UPDLOCK, HOLDLOCK)", roomSetupSql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("OPTION (MAXRECURSION 0)", roomSetupSql, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static string ReadSource(params string[] parts) =>
         File.ReadAllText(ProductionReadinessTestPaths.Source(parts));
 }

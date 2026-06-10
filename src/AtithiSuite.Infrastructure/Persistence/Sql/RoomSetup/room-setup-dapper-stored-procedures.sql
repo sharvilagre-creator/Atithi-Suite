@@ -1591,15 +1591,65 @@ BEGIN
 
     IF @TotalRoomsDelta = 0 RETURN;
 
+    DECLARE @NowUtc DATETIME2(7) = SYSUTCDATETIME();
+    DECLARE @CurrentTotalRooms INT;
+
+    SELECT @CurrentTotalRooms = COUNT(1)
+    FROM dbo.Rooms r
+    WHERE r.HotelId = @HotelId
+      AND r.RoomTypeId = @RoomTypeId
+      AND ISNULL(r.IsDeleted, 0) = 0
+      AND ISNULL(r.IsActive, 1) = 1
+      AND ISNULL(r.IsAvailableForBooking, 0) = 1
+      AND ISNULL(r.OperationalStatus, N'Active') = N'Active'
+      AND ISNULL(r.MaintenanceStatus, N'None') = N'None';
+
     UPDATE dbo.RoomInventories
     SET TotalRooms = CASE
             WHEN TotalRooms + @TotalRoomsDelta < BookedRooms + BlockedRooms THEN BookedRooms + BlockedRooms
             ELSE TotalRooms + @TotalRoomsDelta
         END,
-        ModifiedOnUtc = SYSUTCDATETIME()
+        ModifiedOnUtc = @NowUtc
     WHERE HotelId = @HotelId
       AND RoomTypeId = @RoomTypeId
       AND InventoryDate >= @FromDate;
+
+    IF @TotalRoomsDelta > 0 AND @CurrentTotalRooms > 0
+    BEGIN
+        DECLARE @HorizonEnd DATE;
+
+        SELECT @HorizonEnd = MAX(InventoryDate)
+        FROM dbo.RoomInventories
+        WHERE HotelId = @HotelId
+          AND InventoryDate >= @FromDate;
+
+        SET @HorizonEnd = COALESCE(@HorizonEnd, DATEADD(DAY, 365, @FromDate));
+        IF @HorizonEnd < DATEADD(DAY, 365, @FromDate)
+            SET @HorizonEnd = DATEADD(DAY, 365, @FromDate);
+
+        ;WITH Dates AS
+        (
+            SELECT @FromDate AS InventoryDate
+            UNION ALL
+            SELECT DATEADD(DAY, 1, InventoryDate)
+            FROM Dates
+            WHERE InventoryDate < @HorizonEnd
+        )
+        INSERT INTO dbo.RoomInventories
+            (Id, HotelId, RoomTypeId, InventoryDate, TotalRooms, BookedRooms, BlockedRooms, StopSell, Status, CreatedOnUtc, ModifiedOnUtc, Remarks)
+        SELECT
+            NEWID(), @HotelId, @RoomTypeId, d.InventoryDate, @CurrentTotalRooms, 0, 0, 0, N'Active', @NowUtc, @NowUtc, N'Auto inventory'
+        FROM Dates d
+        WHERE NOT EXISTS
+        (
+            SELECT 1
+            FROM dbo.RoomInventories existing WITH (UPDLOCK, HOLDLOCK)
+            WHERE existing.HotelId = @HotelId
+              AND existing.RoomTypeId = @RoomTypeId
+              AND existing.InventoryDate = d.InventoryDate
+        )
+        OPTION (MAXRECURSION 0);
+    END
 END
 GO
 

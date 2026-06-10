@@ -10,6 +10,7 @@ public sealed class WalkInAvailabilityRequest
     public int Infants { get; set; }
     public Guid RoomTypeId { get; set; }
     public Guid? RatePlanId { get; set; }
+    public string? RoomHoldToken { get; set; }
 }
 
 public sealed class WalkInAvailabilityResponse
@@ -51,6 +52,9 @@ public sealed class WalkInQuoteRequest
     public int Infants { get; set; }
     public Guid RoomTypeId { get; set; }
     public Guid RatePlanId { get; set; }
+    public Guid? RoomId { get; set; }
+    public Guid? RoomHoldId { get; set; }
+    public string? RoomHoldToken { get; set; }
     public bool ExtraBedRequired { get; set; }
     public int ExtraBedCount { get; set; }
     public string PaymentOption { get; set; } = "PayAtHotel";
@@ -59,6 +63,12 @@ public sealed class WalkInQuoteRequest
 public sealed class WalkInQuoteResponse
 {
     public string QuoteId { get; set; } = string.Empty;
+    public string QuoteToken { get; set; } = string.Empty;
+    public DateTimeOffset QuoteIssuedOnUtc { get; set; }
+    public DateTimeOffset QuoteExpiresOnUtc { get; set; }
+    public Guid? RoomHoldId { get; set; }
+    public string? RoomHoldToken { get; set; }
+    public DateTimeOffset? RoomHoldExpiresOnUtc { get; set; }
     public string CurrencyCode { get; set; } = "INR";
     public decimal RoomCharges { get; set; }
     public decimal ExtraAdultCharge { get; set; }
@@ -85,6 +95,7 @@ public sealed class WalkInBookingRequest
 {
     public Guid HotelId { get; set; }
     public string? QuoteId { get; set; }
+    public string? QuoteToken { get; set; }
     public string BookingType { get; set; } = "WalkIn";
     public int BookingSourceId { get; set; }
     public DateOnly CheckInDate { get; set; }
@@ -96,6 +107,8 @@ public sealed class WalkInBookingRequest
     public Guid RoomTypeId { get; set; }
     public Guid RatePlanId { get; set; }
     public Guid? RoomId { get; set; }
+    public Guid? RoomHoldId { get; set; }
+    public string? RoomHoldToken { get; set; }
     public bool ExtraBedRequired { get; set; }
     public int ExtraBedCount { get; set; }
     public WalkInGuestInput Guest { get; set; } = new();

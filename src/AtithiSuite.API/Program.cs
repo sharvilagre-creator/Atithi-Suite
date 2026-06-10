@@ -84,6 +84,21 @@ try
     builder.Services.AddScoped<INotificationRenderingService, NotificationRenderingService>();
     builder.Services.AddScoped<INotificationEventPublisher, NotificationEventPublisher>();
     builder.Services.AddScoped<INewReservationService, NewReservationService>();
+    builder.Services.Configure<WalkInBookingOptions>(options =>
+    {
+        options.QuoteTokenSecret = builder.Configuration["WalkInBooking:QuoteTokenSecret"]
+            ?? builder.Configuration["Jwt:Key"]
+            ?? options.QuoteTokenSecret;
+        if (int.TryParse(builder.Configuration["WalkInBooking:QuoteTokenMinutes"], out var quoteTokenMinutes))
+        {
+            options.QuoteTokenMinutes = quoteTokenMinutes;
+        }
+        if (int.TryParse(builder.Configuration["WalkInBooking:RoomHoldMinutes"], out var roomHoldMinutes))
+        {
+            options.RoomHoldMinutes = roomHoldMinutes;
+        }
+    });
+    builder.Services.AddSingleton<IWalkInRoomHoldService, InMemoryWalkInRoomHoldService>();
     builder.Services.AddScoped<IWalkInBookingService, WalkInBookingService>();
     builder.Services.AddScoped<ICheckInService, CheckInService>();
     builder.Services.AddScoped<IRoomMoveService, RoomMoveService>();

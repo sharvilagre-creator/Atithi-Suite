@@ -1,6 +1,10 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using AtithiSuite.Application.DTOs.Booking;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace AtithiSuite.Application.Services;
 
@@ -17,6 +21,8 @@ public sealed class WalkInBookingService : IWalkInBookingService
     private const int DefaultWalkInBookingSourceId = 5;
     private const int DefaultCustomerTypeId = 1;
     private const int DefaultGuestTypeId = 1;
+    private const string QuoteTokenVersion = "v1";
+    private const string QuoteConflictMessage = "Booking request conflicts with the latest quote or hotel policy.";
 
     private static readonly HashSet<string> Actions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -44,17 +50,26 @@ public sealed class WalkInBookingService : IWalkInBookingService
     private readonly IBookingQuoteService _quoteService;
     private readonly INewReservationService _reservationService;
     private readonly ILogger<WalkInBookingService> _logger;
+    private readonly IWalkInRoomHoldService _roomHolds;
+    private readonly WalkInBookingOptions _options;
+    private readonly TimeProvider _timeProvider;
 
     public WalkInBookingService(
         IWalkInBookingRepository repository,
         IBookingQuoteService quoteService,
         INewReservationService reservationService,
-        ILogger<WalkInBookingService> logger)
+        ILogger<WalkInBookingService> logger,
+        IOptions<WalkInBookingOptions>? options = null,
+        IWalkInRoomHoldService? roomHolds = null,
+        TimeProvider? timeProvider = null)
     {
         _repository = repository;
         _quoteService = quoteService;
         _reservationService = reservationService;
         _logger = logger;
+        _options = options?.Value ?? new WalkInBookingOptions();
+        _timeProvider = timeProvider ?? TimeProvider.System;
+        _roomHolds = roomHolds ?? new InMemoryWalkInRoomHoldService(_timeProvider);
     }
 
     public async Task<WalkInQuoteResponse> QuoteAsync(WalkInQuoteRequest request, CancellationToken cancellationToken = default)
@@ -72,21 +87,53 @@ public sealed class WalkInBookingService : IWalkInBookingService
             request.ExtraBedCount,
             cancellationToken);
 
-        return MapQuote(quote);
+        WalkInRoomHold? hold = null;
+        if (request.RoomId.HasValue)
+        {
+            await EnsureRoomIsAssignableAsync(
+                request.HotelId,
+                request.RoomId.Value,
+                request.CheckInDate,
+                request.CheckoutDate,
+                request.RoomTypeId,
+                request.RatePlanId,
+                request.RoomHoldToken,
+                cancellationToken);
+
+            hold = _roomHolds.CreateOrRefresh(new WalkInRoomHoldCommand
+            {
+                HotelId = request.HotelId,
+                RoomId = request.RoomId.Value,
+                CheckInDate = request.CheckInDate,
+                CheckoutDate = request.CheckoutDate,
+                ExistingHoldId = request.RoomHoldId,
+                ExistingHoldToken = request.RoomHoldToken,
+                Duration = RoomHoldDuration()
+            });
+        }
+
+        var issuedOnUtc = _timeProvider.GetUtcNow();
+        var expiresOnUtc = issuedOnUtc.Add(QuoteTokenDuration());
+        return MapQuote(
+            quote,
+            CreateQuoteToken(request, quote, issuedOnUtc, expiresOnUtc),
+            issuedOnUtc,
+            expiresOnUtc,
+            hold);
     }
 
     public async Task<WalkInAvailabilityResponse> CheckAvailabilityAsync(WalkInAvailabilityRequest request, CancellationToken cancellationToken = default)
     {
         ValidateAvailabilityRequest(request);
 
-        var rooms = await _repository.GetAssignableRoomsAsync(new WalkInAvailabilityCommand
-        {
-            HotelId = request.HotelId,
-            CheckInDate = request.CheckInDate,
-            CheckoutDate = request.CheckoutDate,
-            RoomTypeId = request.RoomTypeId,
-            RatePlanId = request.RatePlanId
-        }, cancellationToken);
+        var rooms = await LoadAssignableRoomsAsync(
+            request.HotelId,
+            request.CheckInDate,
+            request.CheckoutDate,
+            request.RoomTypeId,
+            request.RatePlanId,
+            request.RoomHoldToken,
+            cancellationToken);
 
         if (rooms.Count == 0)
         {
@@ -101,7 +148,7 @@ public sealed class WalkInBookingService : IWalkInBookingService
             Nights = Nights(request.CheckInDate, request.CheckoutDate),
             RoomTypeId = request.RoomTypeId,
             RatePlanId = request.RatePlanId,
-            AvailableRooms = rooms.Select(MapAssignableRoom).ToList()
+            AvailableRooms = rooms
         };
     }
 
@@ -143,6 +190,9 @@ public sealed class WalkInBookingService : IWalkInBookingService
             request.ExtraBedCount,
             cancellationToken);
 
+        EnsureQuoteIsFresh(request.QuoteId, quote.QuoteId);
+        EnsureQuoteTokenIsValid(request, quote);
+        EnsureRoomHoldIsValid(request);
         ValidatePayment(request.Payment, quote);
 
         WalkInAssignableRoomDto? selectedRoom = null;
@@ -157,7 +207,8 @@ public sealed class WalkInBookingService : IWalkInBookingService
                 Children = request.Children,
                 Infants = request.Infants,
                 RoomTypeId = request.RoomTypeId,
-                RatePlanId = request.RatePlanId
+                RatePlanId = request.RatePlanId,
+                RoomHoldToken = request.RoomHoldToken
             }, cancellationToken);
             selectedRoom = rooms.AvailableRooms.FirstOrDefault(room => room.RoomId == request.RoomId);
             if (selectedRoom is null)
@@ -167,6 +218,7 @@ public sealed class WalkInBookingService : IWalkInBookingService
         }
 
         var reservation = await _reservationService.CreateAsync(BuildReservationRequest(request, quote, action), actorUserId, cancellationToken);
+        _roomHolds.Consume(request.RoomHoldId, request.RoomHoldToken);
         _logger.LogInformation(
             "Walk-in booking action {Action} completed for hotel {HotelId}, booking {BookingId}, room {RoomId}",
             action,
@@ -198,6 +250,84 @@ public sealed class WalkInBookingService : IWalkInBookingService
                 ? "Walk-in check-in completed."
                 : "Walk-in booking saved successfully."
         };
+    }
+
+    private async Task<IReadOnlyList<WalkInAssignableRoomDto>> LoadAssignableRoomsAsync(
+        Guid hotelId,
+        DateOnly checkInDate,
+        DateOnly checkoutDate,
+        Guid roomTypeId,
+        Guid? ratePlanId,
+        string? currentHoldToken,
+        CancellationToken cancellationToken)
+    {
+        var rooms = await _repository.GetAssignableRoomsAsync(new WalkInAvailabilityCommand
+        {
+            HotelId = hotelId,
+            CheckInDate = checkInDate,
+            CheckoutDate = checkoutDate,
+            RoomTypeId = roomTypeId,
+            RatePlanId = ratePlanId
+        }, cancellationToken);
+
+        return rooms
+            .Select(MapAssignableRoom)
+            .Where(room => !_roomHolds.IsRoomHeldByAnother(new WalkInRoomHoldLookup
+            {
+                HotelId = hotelId,
+                RoomId = room.RoomId,
+                CheckInDate = checkInDate,
+                CheckoutDate = checkoutDate,
+                CurrentHoldToken = currentHoldToken
+            }))
+            .ToList();
+    }
+
+    private async Task EnsureRoomIsAssignableAsync(
+        Guid hotelId,
+        Guid roomId,
+        DateOnly checkInDate,
+        DateOnly checkoutDate,
+        Guid roomTypeId,
+        Guid? ratePlanId,
+        string? currentHoldToken,
+        CancellationToken cancellationToken)
+    {
+        var rooms = await LoadAssignableRoomsAsync(
+            hotelId,
+            checkInDate,
+            checkoutDate,
+            roomTypeId,
+            ratePlanId,
+            currentHoldToken,
+            cancellationToken);
+
+        if (rooms.Any(room => room.RoomId == roomId))
+        {
+            return;
+        }
+
+        throw new WalkInBookingConflictException(
+            "Selected room is no longer available for the requested stay.",
+            new Dictionary<string, string[]> { ["roomId"] = ["Refresh availability and select an available room."] });
+    }
+
+    private void EnsureRoomHoldIsValid(WalkInBookingRequest request)
+    {
+        if (!request.RoomId.HasValue)
+        {
+            return;
+        }
+
+        _roomHolds.EnsureHoldIsValid(new WalkInRoomHoldValidationCommand
+        {
+            HotelId = request.HotelId,
+            RoomId = request.RoomId.Value,
+            CheckInDate = request.CheckInDate,
+            CheckoutDate = request.CheckoutDate,
+            HoldId = request.RoomHoldId,
+            HoldToken = request.RoomHoldToken
+        });
     }
 
     private async Task<BookingQuoteResponse> QuoteCoreAsync(
@@ -426,6 +556,184 @@ public sealed class WalkInBookingService : IWalkInBookingService
         ThrowIfInvalid(errors, "Walk-in booking request conflicts with the latest quote or hotel policy.");
     }
 
+    private static void EnsureQuoteIsFresh(string? submittedQuoteId, string latestQuoteId)
+    {
+        var normalized = Normalize(submittedQuoteId);
+        if (normalized is null)
+        {
+            throw new WalkInBookingConflictException(
+                QuoteConflictMessage,
+                new Dictionary<string, string[]>
+                {
+                    ["quoteId"] = ["Recalculate price before confirming."]
+                });
+        }
+
+        if (string.Equals(normalized, latestQuoteId, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        throw new WalkInBookingConflictException(
+            QuoteConflictMessage,
+            new Dictionary<string, string[]>
+            {
+                ["quoteId"] = ["Price has changed. Recalculate price before confirming."]
+            });
+    }
+
+    private void EnsureQuoteTokenIsValid(WalkInBookingRequest request, BookingQuoteResponse latestQuote)
+    {
+        var token = Normalize(request.QuoteToken);
+        if (token is null)
+        {
+            throw QuoteTokenConflict("Quote expired or missing. Recalculate price before confirming.");
+        }
+
+        var parts = token.Split('.', 2);
+        if (parts.Length != 2)
+        {
+            throw QuoteTokenConflict("Quote token is invalid. Recalculate price before confirming.");
+        }
+
+        var payload = DecodeBase64UrlText(parts[0]);
+        if (payload is null)
+        {
+            throw QuoteTokenConflict("Quote token is invalid. Recalculate price before confirming.");
+        }
+
+        var signature = DecodeBase64UrlBytes(parts[1]);
+        if (signature is null || !CryptographicOperations.FixedTimeEquals(signature, SignQuotePayload(payload)))
+        {
+            throw QuoteTokenConflict("Quote token is invalid. Recalculate price before confirming.");
+        }
+
+        var fields = payload.Split('|');
+        if (fields.Length != 18
+            || fields[0] != QuoteTokenVersion
+            || !long.TryParse(fields[16], NumberStyles.Integer, CultureInfo.InvariantCulture, out var issuedUnixSeconds)
+            || !long.TryParse(fields[17], NumberStyles.Integer, CultureInfo.InvariantCulture, out var expiresUnixSeconds))
+        {
+            throw QuoteTokenConflict("Quote token is invalid. Recalculate price before confirming.");
+        }
+
+        if (_timeProvider.GetUtcNow().ToUnixTimeSeconds() > expiresUnixSeconds)
+        {
+            throw QuoteTokenConflict("Quote expired. Recalculate price before confirming.");
+        }
+
+        var expectedPayload = BuildQuotePayload(
+            request,
+            latestQuote,
+            DateTimeOffset.FromUnixTimeSeconds(issuedUnixSeconds),
+            DateTimeOffset.FromUnixTimeSeconds(expiresUnixSeconds));
+
+        if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(payload), Encoding.UTF8.GetBytes(expectedPayload)))
+        {
+            throw QuoteTokenConflict("Quote no longer matches this booking. Recalculate price before confirming.");
+        }
+    }
+
+    private string CreateQuoteToken(WalkInQuoteRequest request, BookingQuoteResponse quote, DateTimeOffset issuedOnUtc, DateTimeOffset expiresOnUtc)
+    {
+        var payload = BuildQuotePayload(request, quote, issuedOnUtc, expiresOnUtc);
+        return $"{EncodeBase64Url(Encoding.UTF8.GetBytes(payload))}.{EncodeBase64Url(SignQuotePayload(payload))}";
+    }
+
+    private string BuildQuotePayload(WalkInQuoteRequest request, BookingQuoteResponse quote, DateTimeOffset issuedOnUtc, DateTimeOffset expiresOnUtc) =>
+        string.Join('|',
+        [
+            QuoteTokenVersion,
+            quote.QuoteId,
+            request.HotelId.ToString("D"),
+            request.RoomTypeId.ToString("D"),
+            request.RatePlanId.ToString("D"),
+            request.RoomId?.ToString("D") ?? string.Empty,
+            request.CheckInDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            request.CheckoutDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            Number(request.Adults),
+            Number(request.Children),
+            Number(request.Infants),
+            request.ExtraBedRequired ? "1" : "0",
+            Number(request.ExtraBedCount),
+            quote.CurrencyCode,
+            Money(quote.GrandTotalAmount),
+            Money(quote.AdvanceRequiredAmount),
+            Number(issuedOnUtc.ToUnixTimeSeconds()),
+            Number(expiresOnUtc.ToUnixTimeSeconds())
+        ]);
+
+    private string BuildQuotePayload(WalkInBookingRequest request, BookingQuoteResponse quote, DateTimeOffset issuedOnUtc, DateTimeOffset expiresOnUtc) =>
+        string.Join('|',
+        [
+            QuoteTokenVersion,
+            quote.QuoteId,
+            request.HotelId.ToString("D"),
+            request.RoomTypeId.ToString("D"),
+            request.RatePlanId.ToString("D"),
+            request.RoomId?.ToString("D") ?? string.Empty,
+            request.CheckInDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            request.CheckoutDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            Number(request.Adults),
+            Number(request.Children),
+            Number(request.Infants),
+            request.ExtraBedRequired ? "1" : "0",
+            Number(request.ExtraBedCount),
+            quote.CurrencyCode,
+            Money(quote.GrandTotalAmount),
+            Money(quote.AdvanceRequiredAmount),
+            Number(issuedOnUtc.ToUnixTimeSeconds()),
+            Number(expiresOnUtc.ToUnixTimeSeconds())
+        ]);
+
+    private byte[] SignQuotePayload(string payload)
+    {
+        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(QuoteTokenSecret()));
+        return hmac.ComputeHash(Encoding.UTF8.GetBytes(payload));
+    }
+
+    private string QuoteTokenSecret() =>
+        string.IsNullOrWhiteSpace(_options.QuoteTokenSecret)
+            ? new WalkInBookingOptions().QuoteTokenSecret
+            : _options.QuoteTokenSecret.Trim();
+
+    private static WalkInBookingConflictException QuoteTokenConflict(string message) => new(
+        QuoteConflictMessage,
+        new Dictionary<string, string[]> { ["quoteToken"] = [message] });
+
+    private TimeSpan QuoteTokenDuration() => TimeSpan.FromMinutes(_options.QuoteTokenMinutes > 0 ? _options.QuoteTokenMinutes : 10);
+
+    private TimeSpan RoomHoldDuration() => TimeSpan.FromMinutes(_options.RoomHoldMinutes > 0 ? _options.RoomHoldMinutes : 10);
+
+    private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private static string Number(long value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private static string Money(decimal value) => decimal.Round(value, 2, MidpointRounding.AwayFromZero).ToString("0.00", CultureInfo.InvariantCulture);
+
+    private static string EncodeBase64Url(byte[] bytes) =>
+        Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    private static byte[]? DecodeBase64UrlBytes(string value)
+    {
+        try
+        {
+            var padded = value.Replace('-', '+').Replace('_', '/');
+            padded = padded.PadRight(padded.Length + ((4 - padded.Length % 4) % 4), '=');
+            return Convert.FromBase64String(padded);
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
+
+    private static string? DecodeBase64UrlText(string value)
+    {
+        var bytes = DecodeBase64UrlBytes(value);
+        return bytes is null ? null : Encoding.UTF8.GetString(bytes);
+    }
+
     private static Dictionary<string, string[]> CommonStayErrors(Guid hotelId, Guid roomTypeId, Guid? ratePlanId, DateOnly checkInDate, DateOnly checkoutDate, int adults, int children, int infants, bool requireRatePlan = true)
     {
         var errors = new Dictionary<string, string[]>();
@@ -449,9 +757,20 @@ public sealed class WalkInBookingService : IWalkInBookingService
         }
     }
 
-    private static WalkInQuoteResponse MapQuote(BookingQuoteResponse quote) => new()
+    private static WalkInQuoteResponse MapQuote(
+        BookingQuoteResponse quote,
+        string quoteToken,
+        DateTimeOffset quoteIssuedOnUtc,
+        DateTimeOffset quoteExpiresOnUtc,
+        WalkInRoomHold? hold) => new()
     {
         QuoteId = quote.QuoteId,
+        QuoteToken = quoteToken,
+        QuoteIssuedOnUtc = quoteIssuedOnUtc,
+        QuoteExpiresOnUtc = quoteExpiresOnUtc,
+        RoomHoldId = hold?.HoldId,
+        RoomHoldToken = hold?.HoldToken,
+        RoomHoldExpiresOnUtc = hold?.ExpiresOnUtc,
         CurrencyCode = quote.CurrencyCode,
         RoomCharges = quote.RoomCharges,
         ExtraAdultCharge = quote.ExtraAdultAmount,

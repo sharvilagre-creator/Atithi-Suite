@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
 import { BillingPromotionsService } from '../../core/services/billing-promotions.service';
 import { GuestCustomerService } from '../../core/services/guest-customer.service';
@@ -63,6 +63,7 @@ describe('WalkInBookingPageComponent', () => {
       infants: 0,
       roomTypeId: 'room-type-1',
       ratePlanId: null,
+      roomHoldToken: null,
     });
   });
 
@@ -87,10 +88,43 @@ describe('WalkInBookingPageComponent', () => {
       infants: 0,
       roomTypeId: 'room-type-1',
       ratePlanId: null,
+      roomHoldToken: null,
     });
     expect(component.errors).toEqual([]);
     expect(component.availableRooms).toEqual(assignableRooms());
     expect(component.request.roomId).toBe('room-101');
+  });
+
+  it('automatically calculates price after availability when room and rate plan are ready', () => {
+    const component = fixture.componentInstance;
+    component.request.hotelId = 'hotel-1';
+    component.request.checkInDate = '2026-05-13';
+    component.request.checkoutDate = '2026-05-14';
+    component.request.roomTypeId = 'room-type-1';
+    component.request.ratePlanId = 'rate-plan-1';
+    component.request.roomId = null;
+
+    component.checkAvailability();
+
+    expect(component.request.roomId).toBe('room-101');
+    expect(walkInService.quote).toHaveBeenCalledWith({
+      hotelId: 'hotel-1',
+      checkInDate: '2026-05-13',
+      checkoutDate: '2026-05-14',
+      adults: 1,
+      children: 0,
+      infants: 0,
+      roomTypeId: 'room-type-1',
+      ratePlanId: 'rate-plan-1',
+      roomId: 'room-101',
+      roomHoldId: null,
+      roomHoldToken: null,
+      extraBedRequired: false,
+      extraBedCount: 0,
+      paymentOption: 'PayAtHotel',
+    });
+    expect(component.quote).toEqual(walkInQuote());
+    expect(component.request.quoteId).toBe('quote-1');
   });
 
   it('highlights missing required fields in red after validation', () => {
@@ -239,6 +273,160 @@ describe('WalkInBookingPageComponent', () => {
     expect(component.request.roomId).toBeNull();
     expect(component.availableRooms).toEqual([]);
   });
+
+  it('shows alternative room types after selected room type has no availability', () => {
+    const component = fixture.componentInstance;
+    component.roomTypes = [
+      { id: 'room-type-1', code: 'STE', name: 'Suite Room', status: 'Active', bedTypeName: 'King' },
+      { id: 'room-type-2', code: 'STD', name: 'Standard Room', status: 'Active', bedTypeName: 'Twin Beds' },
+    ];
+    component.request.hotelId = 'hotel-1';
+    component.request.checkInDate = '2026-05-13';
+    component.request.checkoutDate = '2026-05-14';
+    component.request.roomTypeId = 'room-type-1';
+    component.request.ratePlanId = 'rate-plan-1';
+    walkInService.checkAvailability
+      .mockReturnValueOnce(throwError(() => ({
+        error: { message: 'No assignable clean vacant rooms are available for the selected stay.' },
+      })))
+      .mockReturnValueOnce(of({
+        hotelId: 'hotel-1',
+        checkInDate: '2026-05-13',
+        checkoutDate: '2026-05-14',
+        nights: 1,
+        roomTypeId: 'room-type-2',
+        ratePlanId: null,
+        availableRooms: standardRooms(),
+        message: 'Assignable rooms loaded successfully.',
+      }));
+
+    component.checkAvailability();
+
+    expect(component.errors).toContain('No assignable clean vacant rooms are available for the selected stay.');
+    expect(component.alternativeRoomTypes).toHaveLength(1);
+    expect(component.alternativeRoomTypes[0].roomTypeLabel).toBe('Standard Room | Twin Beds');
+
+    component.selectRoomTypeSuggestion(component.alternativeRoomTypes[0]);
+
+    expect(component.errors).toEqual([]);
+    expect(component.request.roomTypeId).toBe('room-type-2');
+    expect(component.request.roomId).toBe('room-301');
+    expect(component.availableRooms).toEqual(standardRooms());
+    expect(component.selectedRoomLabel()).toBe('301 | Standard Room | Twin Beds | Clean | Second Floor');
+  });
+
+  it('clears stale room selection and quote when availability inputs change', () => {
+    const component = fixture.componentInstance;
+    component.request.hotelId = 'hotel-1';
+    component.request.checkInDate = '2026-05-13';
+    component.request.checkoutDate = '2026-05-14';
+    component.request.roomTypeId = 'room-type-1';
+    component.request.ratePlanId = 'rate-plan-1';
+    component.request.roomId = 'room-101';
+    component.request.quoteId = 'quote-1';
+    component.availableRooms = assignableRooms();
+    component.quote = walkInQuote();
+    component.errors = ['No assignable clean vacant rooms are available for the selected stay.'];
+
+    component.stayAvailabilityChanged('checkoutDate');
+
+    expect(component.request.roomId).toBeNull();
+    expect(component.availableRooms).toEqual([]);
+    expect(component.quote).toBeNull();
+    expect(component.request.quoteId).toBeNull();
+    expect(component.errors).toEqual([]);
+  });
+
+  it('clears stale quote but keeps available rooms when rate plan changes', () => {
+    const component = fixture.componentInstance;
+    component.request.roomId = 'room-101';
+    component.request.quoteId = 'quote-1';
+    component.availableRooms = assignableRooms();
+    component.quote = walkInQuote();
+    component.errors = ['Rate plan is required.'];
+
+    component.quoteInputChanged('ratePlanId');
+
+    expect(component.request.roomId).toBe('room-101');
+    expect(component.availableRooms).toEqual(assignableRooms());
+    expect(component.quote).toBeNull();
+    expect(component.request.quoteId).toBeNull();
+    expect(component.errors).toEqual([]);
+  });
+
+  it('ignores stale quote responses after quote inputs change', () => {
+    const component = fixture.componentInstance;
+    const staleQuote$ = new Subject<ReturnType<typeof walkInQuote>>();
+    walkInService.quote.mockReturnValueOnce(staleQuote$.asObservable());
+    component.request.hotelId = 'hotel-1';
+    component.request.checkInDate = '2026-05-13';
+    component.request.checkoutDate = '2026-05-14';
+    component.request.roomTypeId = 'room-type-1';
+    component.request.ratePlanId = 'rate-plan-1';
+    component.request.roomId = 'room-101';
+
+    component.calculateQuote();
+    component.request.extraBedCount = 1;
+    component.quoteInputChanged('extraBedCount');
+
+    expect(component.quote).toEqual(walkInQuote());
+    expect(component.request.quoteId).toBe('quote-1');
+
+    staleQuote$.next({ ...walkInQuote(), quoteId: 'stale-quote', grandTotal: 9999 });
+    staleQuote$.complete();
+
+    expect(component.quote).toEqual(walkInQuote());
+    expect(component.request.quoteId).toBe('quote-1');
+  });
+
+  it('ignores stale alternative room suggestions after stay inputs change', () => {
+    const component = fixture.componentInstance;
+    const alternatives$ = new Subject<{
+      hotelId: string;
+      checkInDate: string;
+      checkoutDate: string;
+      nights: number;
+      roomTypeId: string;
+      ratePlanId: string | null;
+      availableRooms: ReturnType<typeof standardRooms>;
+      message: string;
+    }>();
+    component.roomTypes = [
+      { id: 'room-type-1', code: 'STE', name: 'Suite Room', status: 'Active', bedTypeName: 'King' },
+      { id: 'room-type-2', code: 'STD', name: 'Standard Room', status: 'Active', bedTypeName: 'Twin Beds' },
+    ];
+    component.request.hotelId = 'hotel-1';
+    component.request.checkInDate = '2026-05-13';
+    component.request.checkoutDate = '2026-05-14';
+    component.request.roomTypeId = 'room-type-1';
+    component.request.ratePlanId = 'rate-plan-1';
+    walkInService.checkAvailability
+      .mockReturnValueOnce(throwError(() => ({
+        error: { message: 'No assignable clean vacant rooms are available for the selected stay.' },
+      })))
+      .mockReturnValueOnce(alternatives$.asObservable() as any);
+
+    component.checkAvailability();
+    expect(component.alternativesLoading).toBe(true);
+
+    component.request.checkoutDate = '2026-05-15';
+    component.stayAvailabilityChanged('checkoutDate');
+
+    alternatives$.next({
+      hotelId: 'hotel-1',
+      checkInDate: '2026-05-13',
+      checkoutDate: '2026-05-14',
+      nights: 1,
+      roomTypeId: 'room-type-2',
+      ratePlanId: null,
+      availableRooms: standardRooms(),
+      message: 'Assignable rooms loaded successfully.',
+    });
+    alternatives$.complete();
+
+    expect(component.alternativeRoomTypes).toEqual([]);
+    expect(component.alternativesLoading).toBe(false);
+  });
 });
 
 function walkInBookingService() {
@@ -253,7 +441,7 @@ function walkInBookingService() {
       availableRooms: assignableRooms(),
       message: 'Assignable rooms loaded successfully.',
     })),
-    quote: vi.fn(),
+    quote: vi.fn(() => of(walkInQuote())),
     searchGuests: vi.fn(),
     submit: vi.fn(),
   };
@@ -307,6 +495,26 @@ function assignableRooms() {
   ];
 }
 
+function standardRooms() {
+  return [
+    {
+      roomId: 'room-301',
+      roomTypeId: 'room-type-2',
+      roomNumber: '301',
+      roomDisplayName: 'Standard Room 301',
+      roomTypeName: 'Standard Room',
+      bedTypeName: 'Twin Beds',
+      floorName: 'Second Floor',
+      buildingName: 'Main',
+      occupancyStatus: 'Vacant',
+      housekeepingStatus: 'Clean',
+      maintenanceStatus: 'None',
+      operationalStatus: 'Active',
+      isAvailableForBooking: true,
+    },
+  ];
+}
+
 function walkInResponse() {
   return {
     bookingId: 'booking-123',
@@ -334,6 +542,12 @@ function walkInResponse() {
 function walkInQuote() {
   return {
     quoteId: 'quote-1',
+    quoteToken: 'quote-token-1',
+    quoteIssuedOnUtc: '2026-05-13T06:00:00Z',
+    quoteExpiresOnUtc: '2099-01-01T06:10:00Z',
+    roomHoldId: 'hold-1',
+    roomHoldToken: 'hold-token-1',
+    roomHoldExpiresOnUtc: '2099-01-01T06:10:00Z',
     currencyCode: 'INR',
     roomCharges: 0,
     extraAdultCharge: 0,

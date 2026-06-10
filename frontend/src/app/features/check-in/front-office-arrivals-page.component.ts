@@ -8,6 +8,7 @@ import type {
   ArrivalBooking,
   AssignableRoom,
   BookingRoomLineAssignment,
+  CheckInResponse,
   RoomAssignmentOptions,
 } from '../../core/models/check-in.model';
 import type { RateInventoryLookup } from '../../core/models/rate-inventory.model';
@@ -158,10 +159,18 @@ type ArrivalMode = 'check-in' | 'assignment';
 
         <aside class="assignment-panel">
           @if (!selectedBooking) {
-            <app-amenity-empty-state
-              [title]="t('frontOffice.arrivals.selectBooking', 'Select a booking')"
-              [message]="t('frontOffice.arrivals.selectBookingMessage', 'Choose an arrival to review room lines, eligible rooms, and check-in actions.')"
-            ></app-amenity-empty-state>
+            @if (lastCompletedCheckIn) {
+              <section class="completed-checkin-card">
+                <strong>{{ t('frontOffice.arrivals.checkInCompletedTitle', 'Check-in completed') }}</strong>
+                <span>{{ lastCompletedCheckIn.bookingNumber }} - {{ lastCompletedCheckIn.assignedRoomNumbers || t('frontOffice.common.roomAssigned', 'Room assigned') }}</span>
+                <small>{{ t('frontOffice.arrivals.movedToInHouse', 'Booking moved to In-House Guests.') }}</small>
+              </section>
+            } @else {
+              <app-amenity-empty-state
+                [title]="t('frontOffice.arrivals.selectBooking', 'Select a booking')"
+                [message]="t('frontOffice.arrivals.selectBookingMessage', 'Choose an arrival to review room lines, eligible rooms, and check-in actions.')"
+              ></app-amenity-empty-state>
+            }
           } @else {
             <div class="assignment-panel-content">
               <div class="booking-summary">
@@ -307,6 +316,8 @@ type ArrivalMode = 'check-in' | 'assignment';
       @if (selectedSummary) {
         <app-collect-payment-dialog
           [summary]="selectedSummary"
+          [defaultPaymentType]="'BalancePayment'"
+          [defaultAmount]="selectedBooking?.balanceAmount ?? null"
           (close)="selectedSummary = null"
           (completed)="paymentCompleted($event.paymentId)">
         </app-collect-payment-dialog>
@@ -566,6 +577,25 @@ type ArrivalMode = 'check-in' | 'assignment';
     }
     .booking-summary {
       padding-bottom: 8px;
+    }
+    .completed-checkin-card {
+      display: grid;
+      gap: 6px;
+      margin: 12px;
+      border: 1px solid #86efac;
+      background: #f0fdf4;
+      color: #14532d;
+      padding: 14px;
+      font-weight: 800;
+    }
+    .completed-checkin-card span {
+      color: #166534;
+      font-size: 13px;
+    }
+    .completed-checkin-card small {
+      color: #475569;
+      font-size: 12px;
+      font-weight: 700;
     }
     .booking-summary dl {
       display: grid;
@@ -916,6 +946,7 @@ export class FrontOfficeArrivalsPageComponent implements OnInit {
   remarks = '';
   selectedSummary: PaymentSummary | null = null;
   receipt: PaymentReceipt | null = null;
+  lastCompletedCheckIn: CheckInResponse | null = null;
   filters = {
     hotelId: '',
     date: toDateInput(new Date()),
@@ -969,6 +1000,7 @@ export class FrontOfficeArrivalsPageComponent implements OnInit {
   loadArrivals(preserveMessages = false) {
     if (!preserveMessages) {
       this.clearMessages();
+      this.lastCompletedCheckIn = null;
     }
     this.loading = true;
     this.checkInApi.arrivals({ ...this.filters, mode: this.mode }).subscribe({
@@ -997,6 +1029,7 @@ export class FrontOfficeArrivalsPageComponent implements OnInit {
   }
 
   selectBooking(booking: ArrivalBooking) {
+    this.lastCompletedCheckIn = null;
     this.selectedBooking = booking;
     this.balanceAllowed = false;
     this.balanceAllowedReason = '';
@@ -1084,6 +1117,7 @@ export class FrontOfficeArrivalsPageComponent implements OnInit {
     }).subscribe({
       next: response => {
         this.successMessage = response.message || this.t('frontOffice.arrivals.checkedIn', 'Booking {bookingNumber} checked in.').replace('{bookingNumber}', response.bookingNumber);
+        this.lastCompletedCheckIn = response;
         this.clearSelection();
         this.actionLoading = false;
         this.loadArrivals(true);
@@ -1159,6 +1193,8 @@ export class FrontOfficeArrivalsPageComponent implements OnInit {
 
   paymentCompleted(paymentId: string) {
     this.selectedSummary = null;
+    this.balanceAllowed = false;
+    this.balanceAllowedReason = '';
     this.loadAssignmentOptions();
     this.loadArrivals();
     this.successMessage = this.t('frontOffice.arrivals.paymentCollected', 'Payment collected successfully.');
