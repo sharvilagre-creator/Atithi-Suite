@@ -14,6 +14,8 @@ public static class NotificationPermissions
     public const string LogResend = "notification.log.resend";
     public const string InAppView = "notification.in-app.view";
     public const string InAppSend = "notification.in-app.send";
+    public const string PushDevicesManage = "notification.push-devices.manage";
+    public const string PreferencesManage = "notification.preferences.manage";
     public const string RulesManage = "notification.rules.manage";
     public const string RemindersManage = "notification.reminders.manage";
     public const string ManualSend = "notification.manual-send";
@@ -251,6 +253,9 @@ public sealed class InAppNotificationListQuery
     public bool? IsRead { get; set; }
     public string? Priority { get; set; }
     public string? EventCode { get; set; }
+    public DateTime? FromUtc { get; set; }
+    public DateTime? ToUtc { get; set; }
+    public bool IncludeArchived { get; set; }
 }
 
 public sealed class InAppNotificationListResponse
@@ -270,11 +275,15 @@ public sealed class InAppNotificationDto
     public string Title { get; set; } = string.Empty;
     public string Message { get; set; } = string.Empty;
     public string Priority { get; set; } = "Normal";
+    public string? Severity { get; set; }
     public string? RelatedEntityType { get; set; }
     public Guid? RelatedEntityId { get; set; }
     public string? DeepLink { get; set; }
     public bool IsRead { get; set; }
     public DateTime? ReadOnUtc { get; set; }
+    public bool IsArchived { get; set; }
+    public DateTime? ArchivedOnUtc { get; set; }
+    public DateTime? DeliveredInAppOnUtc { get; set; }
     public DateTime CreatedOnUtc { get; set; }
     public int TotalCount { get; set; }
 }
@@ -287,9 +296,11 @@ public sealed class CreateInAppNotificationRequest
     public string Title { get; set; } = string.Empty;
     public string Message { get; set; } = string.Empty;
     public string Priority { get; set; } = "Normal";
+    public string? Severity { get; set; }
     public string? RelatedEntityType { get; set; }
     public Guid? RelatedEntityId { get; set; }
     public string? DeepLink { get; set; }
+    public string? IdempotencyKey { get; set; }
 }
 
 public sealed class NotificationReminderScheduleListQuery

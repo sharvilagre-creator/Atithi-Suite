@@ -326,6 +326,7 @@ public sealed class NewReservationRepository : INewReservationRepository
         table.Columns.Add("LineNumber", typeof(int));
         table.Columns.Add("RoomTypeId", typeof(Guid));
         table.Columns.Add("RatePlanId", typeof(Guid));
+        table.Columns.Add("RoomId", typeof(Guid));
         table.Columns.Add("RoomTypeNameSnapshot", typeof(string));
         table.Columns.Add("RatePlanNameSnapshot", typeof(string));
         table.Columns.Add("NumberOfRooms", typeof(int));
@@ -348,6 +349,7 @@ public sealed class NewReservationRepository : INewReservationRepository
                 line.LineNumber == 0 ? line.LineIndex + 1 : line.LineNumber,
                 line.RoomTypeId,
                 line.RatePlanId,
+                ValueOrDbNull(line.RoomId),
                 DBNull.Value,
                 DBNull.Value,
                 line.NumberOfRooms == 0 ? line.Rooms : line.NumberOfRooms,

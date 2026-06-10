@@ -66,6 +66,7 @@ internal static class NewReservationTestData
     public static readonly Guid BookingId = Guid.Parse("55555555-5555-5555-5555-555555555555");
     public static readonly Guid BookingRoomLineId = Guid.Parse("66666666-6666-6666-6666-666666666661");
     public static readonly Guid RoomId = Guid.Parse("77777777-7777-7777-7777-777777777771");
+    public static readonly Guid SecondRoomId = Guid.Parse("77777777-7777-7777-7777-777777777772");
 
     public static NewReservationRequest Request() => new()
     {

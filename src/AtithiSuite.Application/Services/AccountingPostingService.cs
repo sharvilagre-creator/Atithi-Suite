@@ -26,17 +26,20 @@ public sealed class AccountingPostingService : IAccountingPostingService
     private readonly IFinanceRepository _financeRepository;
     private readonly IAuditLogService? _audit;
     private readonly TimeProvider _timeProvider;
+    private readonly INotificationEventPublisher? _notificationPublisher;
 
     public AccountingPostingService(
         IAccountingPostingRepository repository,
         IFinanceRepository financeRepository,
         IAuditLogService? audit = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        INotificationEventPublisher? notificationPublisher = null)
     {
         _repository = repository;
         _financeRepository = financeRepository;
         _audit = audit;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _notificationPublisher = notificationPublisher;
     }
 
     public async Task<FinancePagedResult<PostingQueueItemDto>> ListQueueAsync(AccountingPostingQueueQuery query, CancellationToken cancellationToken = default)
@@ -189,6 +192,7 @@ public sealed class AccountingPostingService : IAccountingPostingService
             var failed = await _repository.MarkQueueStatusAsync(row.AccountingPostingQueueId, "Failed", "FINANCE_POSTING_VALIDATION", ex.Message, null, cancellationToken) ?? row;
             await AddLogAsync(failed, "Failed", ex.Message, actorId, workerId, cancellationToken);
             await AuditAsync("AccountingPostingQueue", row.AccountingPostingQueueId, "finance.posting.failure", null, new { ex.Message, ex.Errors }, actorId, row.HotelId, cancellationToken);
+            await PublishPostingFailureNotificationAsync(failed, actorId, ex.Message, cancellationToken);
             return Map(failed);
         }
     }
@@ -237,6 +241,43 @@ public sealed class AccountingPostingService : IAccountingPostingService
             ActionType = action,
             OldValueJson = oldValue is null ? null : JsonSerializer.Serialize(oldValue),
             NewValueJson = newValue is null ? null : JsonSerializer.Serialize(newValue)
+        }, cancellationToken);
+    }
+
+    private async Task PublishPostingFailureNotificationAsync(
+        AccountingPostingQueueRecord row,
+        Guid actorId,
+        string message,
+        CancellationToken cancellationToken)
+    {
+        if (_notificationPublisher is null)
+        {
+            return;
+        }
+
+        await _notificationPublisher.PublishAsync(new NotificationEventPayload
+        {
+            EventCode = "ACCOUNTING_POSTING_FAILED",
+            HotelId = row.HotelId,
+            Channel = "InApp",
+            RecipientType = actorId == Guid.Empty ? "Role" : "User",
+            RecipientAddress = actorId == Guid.Empty ? "finance-operations" : null,
+            RecipientName = actorId == Guid.Empty ? "Finance operations" : null,
+            RecipientUserId = actorId == Guid.Empty ? null : actorId,
+            Subject = "Accounting posting failed",
+            Body = $"Posting failed for {row.SourceDocumentNumber ?? row.SourceType}.",
+            RelatedEntityType = "AccountingPostingQueue",
+            RelatedEntityId = row.AccountingPostingQueueId,
+            Priority = "High",
+            Severity = "Critical",
+            DeepLink = $"/admin/finance/accounting-posting/{row.AccountingPostingQueueId:D}",
+            ActorId = actorId == Guid.Empty ? null : actorId,
+            IdempotencyKey = $"accounting-posting-failed:{row.AccountingPostingQueueId:N}:{actorId:N}".ToLowerInvariant(),
+            Variables = new Dictionary<string, string?>
+            {
+                ["DocumentNumber"] = row.SourceDocumentNumber,
+                ["ErrorMessage"] = message
+            }
         }, cancellationToken);
     }
 

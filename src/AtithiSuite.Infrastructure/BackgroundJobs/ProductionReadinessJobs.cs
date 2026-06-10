@@ -1762,6 +1762,7 @@ public static class ProductionReadinessJobRegistration
         services.AddScoped<IProductionReadinessBackgroundJob>(sp => sp.GetRequiredService<RoomBlockExpiryJob>());
         services.AddScoped<IProductionReadinessBackgroundJob, NotificationDispatchJob>();
         services.AddScoped<IProductionReadinessBackgroundJob, NotificationRetryJob>();
+        services.AddScoped<IProductionReadinessBackgroundJob, PushNotificationJob>();
         services.AddScoped<IProductionReadinessBackgroundJob, CheckInReminderJob>();
         services.AddScoped<IProductionReadinessBackgroundJob, CheckoutReminderJob>();
         services.AddScoped<IProductionReadinessBackgroundJob, PaymentReminderJob>();

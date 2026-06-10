@@ -68,8 +68,32 @@ public interface INotificationRepository
     Task<IReadOnlyList<NotificationProviderSettingRecord>> GetProviderSettingsAsync(Guid? hotelId, string? channel, CancellationToken cancellationToken = default);
     Task<NotificationProviderSettingRecord?> SaveProviderSettingAsync(NotificationProviderSettingSaveCommand command, CancellationToken cancellationToken = default);
     Task<InAppNotificationListResult> GetInAppNotificationsAsync(InAppNotificationListCommand command, CancellationToken cancellationToken = default);
+    Task<int> GetUnreadInAppCountAsync(InAppUnreadCountCommand command, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Unread in-app count is not implemented by this notification repository.");
+    Task<InAppNotificationRecord?> GetInAppNotificationAsync(InAppNotificationGetCommand command, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("In-app notification detail is not implemented by this notification repository.");
     Task<InAppNotificationRecord?> CreateInAppNotificationAsync(InAppNotificationCreateCommand command, CancellationToken cancellationToken = default);
     Task<InAppNotificationRecord?> MarkInAppNotificationReadAsync(Guid id, Guid actorId, CancellationToken cancellationToken = default);
+    Task<InAppNotificationRecord?> MarkInAppNotificationUnreadAsync(Guid id, Guid actorId, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Marking in-app notifications unread is not implemented by this notification repository.");
+    Task<InAppNotificationBulkUpdateResult> MarkAllInAppNotificationsReadAsync(InAppNotificationBulkStateCommand command, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Bulk read state updates are not implemented by this notification repository.");
+    Task<InAppNotificationRecord?> ArchiveInAppNotificationAsync(Guid id, Guid actorId, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Archiving in-app notifications is not implemented by this notification repository.");
+    Task<InAppNotificationBulkUpdateResult> ArchiveAllInAppNotificationsAsync(InAppNotificationBulkStateCommand command, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Bulk archive updates are not implemented by this notification repository.");
+    Task<UserNotificationDeviceRecord?> UpsertUserNotificationDeviceAsync(UserNotificationDeviceUpsertCommand command, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Push device registration is not implemented by this notification repository.");
+    Task<UserNotificationDeviceListResult> ListUserNotificationDevicesAsync(UserNotificationDeviceListCommand command, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Push device listing is not implemented by this notification repository.");
+    Task<bool> UnregisterUserNotificationDeviceAsync(UserNotificationDeviceUnregisterCommand command, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Push device unregister is not implemented by this notification repository.");
+    Task<UserNotificationDeviceRecord?> MarkUserNotificationDeviceInvalidAsync(UserNotificationDeviceInvalidCommand command, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Push device invalid-token handling is not implemented by this notification repository.");
+    Task<NotificationPreferenceListResult> GetNotificationPreferencesAsync(NotificationPreferenceListCommand command, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Notification preferences are not implemented by this notification repository.");
+    Task<NotificationPreferenceRecord?> SaveNotificationPreferenceAsync(NotificationPreferenceSaveCommand command, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Notification preferences are not implemented by this notification repository.");
     Task<NotificationReminderScheduleListResult> GetReminderSchedulesAsync(NotificationReminderScheduleListCommand command, CancellationToken cancellationToken = default);
     Task<NotificationReminderScheduleRecord?> SaveReminderScheduleAsync(NotificationReminderScheduleSaveCommand command, CancellationToken cancellationToken = default);
     Task<ManagerSummaryScheduleListResult> GetManagerSummarySchedulesAsync(Guid? hotelId, CancellationToken cancellationToken = default);
@@ -341,6 +365,9 @@ public sealed class InAppNotificationListCommand
     public bool? IsRead { get; set; }
     public string? Priority { get; set; }
     public string? EventCode { get; set; }
+    public DateTime? FromUtc { get; set; }
+    public DateTime? ToUtc { get; set; }
+    public bool IncludeArchived { get; set; }
 }
 
 public sealed class InAppNotificationListResult
@@ -358,13 +385,25 @@ public sealed class InAppNotificationRecord
     public string Title { get; set; } = string.Empty;
     public string Message { get; set; } = string.Empty;
     public string Priority { get; set; } = "Normal";
+    public string? Severity { get; set; }
     public string? RelatedEntityType { get; set; }
     public Guid? RelatedEntityId { get; set; }
     public string? DeepLink { get; set; }
+    public string? IdempotencyKey { get; set; }
     public bool IsRead { get; set; }
     public DateTime? ReadOnUtc { get; set; }
+    public bool IsArchived { get; set; }
+    public DateTime? ArchivedOnUtc { get; set; }
+    public DateTime? DeliveredInAppOnUtc { get; set; }
     public DateTime CreatedOnUtc { get; set; }
     public int TotalCount { get; set; }
+}
+
+public sealed class InAppNotificationGetCommand
+{
+    public Guid Id { get; set; }
+    public Guid? UserId { get; set; }
+    public Guid? HotelId { get; set; }
 }
 
 public sealed class InAppNotificationCreateCommand
@@ -375,9 +414,143 @@ public sealed class InAppNotificationCreateCommand
     public string Title { get; set; } = string.Empty;
     public string Message { get; set; } = string.Empty;
     public string Priority { get; set; } = "Normal";
+    public string? Severity { get; set; }
     public string? RelatedEntityType { get; set; }
     public Guid? RelatedEntityId { get; set; }
     public string? DeepLink { get; set; }
+    public string? IdempotencyKey { get; set; }
+    public Guid? CreatedBy { get; set; }
+}
+
+public sealed class InAppUnreadCountCommand
+{
+    public Guid UserId { get; set; }
+    public Guid? HotelId { get; set; }
+}
+
+public sealed class InAppNotificationBulkStateCommand
+{
+    public Guid UserId { get; set; }
+    public Guid? HotelId { get; set; }
+    public string? EventCode { get; set; }
+    public Guid? ActorId { get; set; }
+}
+
+public sealed class InAppNotificationBulkUpdateResult
+{
+    public int UpdatedCount { get; set; }
+    public int UnreadCount { get; set; }
+}
+
+public sealed class UserNotificationDeviceListCommand
+{
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 50;
+    public Guid? UserId { get; set; }
+    public Guid? CustomerAccountId { get; set; }
+    public Guid? HotelId { get; set; }
+    public bool? IsActive { get; set; }
+    public string? PushProvider { get; set; }
+}
+
+public sealed class UserNotificationDeviceListResult
+{
+    public IReadOnlyList<UserNotificationDeviceRecord> Items { get; set; } = [];
+    public int TotalCount { get; set; }
+}
+
+public sealed class UserNotificationDeviceRecord
+{
+    public Guid Id { get; set; }
+    public Guid? UserId { get; set; }
+    public Guid? CustomerAccountId { get; set; }
+    public Guid? CustomerId { get; set; }
+    public Guid? GuestId { get; set; }
+    public Guid? HotelId { get; set; }
+    public string DeviceToken { get; set; } = string.Empty;
+    public string DeviceTokenHash { get; set; } = string.Empty;
+    public string Platform { get; set; } = "Web";
+    public string PushProvider { get; set; } = "FCM";
+    public string? DeviceName { get; set; }
+    public string? BrowserName { get; set; }
+    public string? AppVersion { get; set; }
+    public string? OsVersion { get; set; }
+    public bool IsActive { get; set; }
+    public DateTime? LastSeenOnUtc { get; set; }
+    public DateTime CreatedOnUtc { get; set; }
+    public DateTime? ModifiedOnUtc { get; set; }
+    public int TotalCount { get; set; }
+}
+
+public sealed class UserNotificationDeviceUpsertCommand
+{
+    public Guid? UserId { get; set; }
+    public Guid? CustomerAccountId { get; set; }
+    public Guid? CustomerId { get; set; }
+    public Guid? GuestId { get; set; }
+    public Guid? HotelId { get; set; }
+    public string DeviceToken { get; set; } = string.Empty;
+    public string DeviceTokenHash { get; set; } = string.Empty;
+    public string Platform { get; set; } = "Web";
+    public string PushProvider { get; set; } = "FCM";
+    public string? DeviceName { get; set; }
+    public string? BrowserName { get; set; }
+    public string? AppVersion { get; set; }
+    public string? OsVersion { get; set; }
+}
+
+public sealed class UserNotificationDeviceUnregisterCommand
+{
+    public Guid? UserId { get; set; }
+    public Guid? CustomerAccountId { get; set; }
+    public Guid? HotelId { get; set; }
+    public Guid? DeviceId { get; set; }
+    public string? DeviceTokenHash { get; set; }
+}
+
+public sealed class UserNotificationDeviceInvalidCommand
+{
+    public Guid DeviceId { get; set; }
+    public string? Reason { get; set; }
+}
+
+public sealed class NotificationPreferenceListCommand
+{
+    public Guid? UserId { get; set; }
+    public Guid? CustomerAccountId { get; set; }
+    public Guid? HotelId { get; set; }
+    public string? EventCode { get; set; }
+}
+
+public sealed class NotificationPreferenceListResult
+{
+    public IReadOnlyList<NotificationPreferenceRecord> Items { get; set; } = [];
+    public int TotalCount { get; set; }
+}
+
+public class NotificationPreferenceRecord
+{
+    public Guid Id { get; set; }
+    public Guid? UserId { get; set; }
+    public Guid? CustomerAccountId { get; set; }
+    public Guid? HotelId { get; set; }
+    public string EventCode { get; set; } = string.Empty;
+    public bool AllowInApp { get; set; } = true;
+    public bool AllowPush { get; set; } = true;
+    public bool AllowEmail { get; set; } = true;
+    public bool AllowSms { get; set; } = true;
+    public bool AllowWhatsApp { get; set; } = true;
+    public bool IsMuted { get; set; }
+    public DateTime? MutedUntilUtc { get; set; }
+    public string PreferredLanguageCode { get; set; } = "en-IN";
+    public DateTime CreatedOnUtc { get; set; }
+    public DateTime? ModifiedOnUtc { get; set; }
+    public int TotalCount { get; set; }
+}
+
+public sealed class NotificationPreferenceSaveCommand : NotificationPreferenceRecord
+{
+    public Guid? ActorId { get; set; }
 }
 
 public sealed class NotificationReminderScheduleListCommand

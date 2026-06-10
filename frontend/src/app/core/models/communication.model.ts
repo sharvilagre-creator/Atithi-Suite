@@ -259,6 +259,9 @@ export interface InAppNotificationListQuery {
   isRead?: boolean;
   priority?: string;
   eventCode?: string;
+  fromUtc?: string;
+  toUtc?: string;
+  includeArchived?: boolean;
 }
 
 export interface InAppNotification {
@@ -269,11 +272,15 @@ export interface InAppNotification {
   title: string;
   message: string;
   priority: string;
+  severity?: string | null;
   relatedEntityType?: string | null;
   relatedEntityId?: string | null;
   deepLink?: string | null;
   isRead: boolean;
   readOnUtc?: string | null;
+  isArchived?: boolean;
+  archivedOnUtc?: string | null;
+  deliveredInAppOnUtc?: string | null;
   createdOnUtc: string;
 }
 
@@ -291,10 +298,123 @@ export interface CreateInAppNotificationRequest {
   title: string;
   message: string;
   priority: string;
+  severity?: string | null;
   relatedEntityType?: string | null;
   relatedEntityId?: string | null;
   deepLink?: string | null;
+  idempotencyKey?: string | null;
 }
+
+export interface NotificationUnreadCountResponse {
+  unreadCount: number;
+}
+
+export interface InAppNotificationBulkActionRequest {
+  hotelId?: string | null;
+  eventCode?: string | null;
+}
+
+export interface InAppNotificationBulkActionResponse {
+  updatedCount: number;
+  unreadCount: number;
+}
+
+export interface RealtimeNotification {
+  id: string;
+  eventCode: string;
+  title: string;
+  message: string;
+  priority: string;
+  severity?: string | null;
+  deepLink?: string | null;
+  createdOnUtc: string;
+  isRead: boolean;
+}
+
+export interface RealtimeNotificationReceived {
+  notification: RealtimeNotification;
+  unreadCount: number;
+}
+
+export interface RealtimeNotificationReadState {
+  notificationId: string;
+  isRead: boolean;
+  isArchived: boolean;
+  unreadCount: number;
+}
+
+export interface PushDeviceRegistrationRequest {
+  deviceToken: string;
+  platform: string;
+  pushProvider: string;
+  deviceName?: string | null;
+  browserName?: string | null;
+  appVersion?: string | null;
+  osVersion?: string | null;
+  hotelId?: string | null;
+}
+
+export interface PushDeviceUnregisterRequest {
+  deviceId?: string | null;
+  deviceToken?: string | null;
+  hotelId?: string | null;
+}
+
+export interface PushDevice {
+  id: string;
+  hotelId?: string | null;
+  deviceTokenHash: string;
+  platform: string;
+  pushProvider: string;
+  deviceName?: string | null;
+  browserName?: string | null;
+  appVersion?: string | null;
+  osVersion?: string | null;
+  isActive: boolean;
+  lastSeenOnUtc?: string | null;
+  createdOnUtc: string;
+}
+
+export interface PushDeviceListResponse {
+  items: PushDevice[];
+  totalCount: number;
+}
+
+export interface PushTestRequest {
+  deviceId?: string | null;
+  title: string;
+  message: string;
+}
+
+export interface PushTestResponse {
+  queueId?: string | null;
+  logId?: string | null;
+  deliveryStatus: string;
+  message: string;
+}
+
+export interface NotificationPreference {
+  id: string;
+  hotelId?: string | null;
+  eventCode: string;
+  allowInApp: boolean;
+  allowPush: boolean;
+  allowEmail: boolean;
+  allowSms: boolean;
+  allowWhatsApp: boolean;
+  isMuted: boolean;
+  mutedUntilUtc?: string | null;
+  preferredLanguageCode: string;
+}
+
+export interface NotificationPreferenceListResponse {
+  items: NotificationPreference[];
+  totalCount: number;
+}
+
+export type UpsertNotificationPreferenceRequest = Omit<NotificationPreference, 'id'> & {
+  id?: string | null;
+};
 
 export interface NotificationReminderScheduleListQuery {
   page: number;

@@ -52,4 +52,59 @@ describe('ShellTopFilterDrawerComponent', () => {
 
     expect(apply).toHaveBeenCalledWith({ hotelId: '', search: '' });
   });
+
+  it('hides the drawer trigger when a screen registers no filters', async () => {
+    await TestBed.configureTestingModule({
+      imports: [ShellTopFilterDrawerComponent],
+    }).compileComponents();
+
+    const service = TestBed.inject(ShellTopFilterDrawerService);
+    service.register({
+      screenId: 'walk-in-booking',
+      title: 'Walk-in Booking Filters',
+      fields: [],
+    });
+
+    const fixture = TestBed.createComponent(ShellTopFilterDrawerComponent);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('#top-filter-drawer')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.top-filter-drawer__tab')).toBeNull();
+  });
+
+  it('closes the drawer state when the active screen changes to no filters', async () => {
+    await TestBed.configureTestingModule({
+      imports: [ShellTopFilterDrawerComponent],
+    }).compileComponents();
+
+    const service = TestBed.inject(ShellTopFilterDrawerService);
+    service.register({
+      screenId: 'booking-planner',
+      title: 'Booking Planner Filters',
+      fields: [
+        {
+          id: 'hotelId',
+          label: 'Hotel',
+          type: 'select',
+          options: [{ label: 'Sunshine Grand Hotel', value: 'hotel-1' }],
+          defaultValue: 'hotel-1',
+        },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(ShellTopFilterDrawerComponent);
+    fixture.detectChanges();
+    fixture.componentInstance.toggleDrawer();
+    expect(fixture.componentInstance.open()).toBe(true);
+
+    service.update({
+      screenId: 'walk-in-booking',
+      title: 'Walk-in Booking Filters',
+      fields: [],
+    });
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('#top-filter-drawer')).toBeNull();
+    expect(fixture.componentInstance.open()).toBe(false);
+  });
 });

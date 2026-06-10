@@ -1,6 +1,8 @@
 using AtithiSuite.Application.DTOs.Communication;
 using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Interfaces;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace AtithiSuite.Application.Services;
 
@@ -18,9 +20,21 @@ public interface INotificationService
     Task<IReadOnlyList<NotificationProviderLookupDto>> GetProviderLookupsAsync(Guid? hotelId, string? channel, CancellationToken cancellationToken = default);
     Task<NotificationProviderLookupDto> SaveProviderSettingsAsync(NotificationProviderSettingsRequest request, Guid actorId, CancellationToken cancellationToken = default);
     Task<NotificationOperationResponse> SendManualAsync(ManualNotificationRequest request, Guid actorId, CancellationToken cancellationToken = default);
+    Task<NotificationUnreadCountResponse> GetUnreadCountAsync(Guid? hotelId, Guid actorId, CancellationToken cancellationToken = default);
     Task<InAppNotificationListResponse> GetInAppNotificationsAsync(InAppNotificationListQuery query, Guid actorId, CancellationToken cancellationToken = default);
+    Task<InAppNotificationDto> GetInAppNotificationAsync(Guid id, Guid actorId, CancellationToken cancellationToken = default);
     Task<InAppNotificationDto> CreateInAppNotificationAsync(CreateInAppNotificationRequest request, Guid actorId, CancellationToken cancellationToken = default);
     Task<InAppNotificationDto> MarkInAppNotificationReadAsync(Guid id, Guid actorId, CancellationToken cancellationToken = default);
+    Task<InAppNotificationDto> MarkInAppNotificationUnreadAsync(Guid id, Guid actorId, CancellationToken cancellationToken = default);
+    Task<InAppNotificationBulkActionResponse> MarkAllInAppNotificationsReadAsync(InAppNotificationBulkActionRequest request, Guid actorId, CancellationToken cancellationToken = default);
+    Task<InAppNotificationDto> ArchiveInAppNotificationAsync(Guid id, Guid actorId, CancellationToken cancellationToken = default);
+    Task<InAppNotificationBulkActionResponse> ArchiveAllInAppNotificationsAsync(InAppNotificationBulkActionRequest request, Guid actorId, CancellationToken cancellationToken = default);
+    Task<PushDeviceListResponse> GetPushDevicesAsync(Guid actorId, CancellationToken cancellationToken = default);
+    Task<PushDeviceDto> RegisterPushDeviceAsync(PushDeviceRegistrationRequest request, Guid actorId, CancellationToken cancellationToken = default);
+    Task UnregisterPushDeviceAsync(PushDeviceUnregisterRequest request, Guid actorId, CancellationToken cancellationToken = default);
+    Task<PushTestResponse> SendPushTestAsync(PushTestRequest request, Guid actorId, CancellationToken cancellationToken = default);
+    Task<NotificationPreferenceListResponse> GetPreferencesAsync(string? eventCode, Guid actorId, CancellationToken cancellationToken = default);
+    Task<NotificationPreferenceDto> SavePreferenceAsync(NotificationPreferenceUpsertRequest request, Guid actorId, CancellationToken cancellationToken = default);
     Task<NotificationReminderScheduleListResponse> GetReminderSchedulesAsync(NotificationReminderScheduleListQuery query, CancellationToken cancellationToken = default);
     Task<NotificationReminderScheduleDto> SaveReminderScheduleAsync(UpsertNotificationReminderScheduleRequest request, Guid actorId, CancellationToken cancellationToken = default);
     Task<ManagerSummaryScheduleListResponse> GetManagerSummarySchedulesAsync(Guid? hotelId, CancellationToken cancellationToken = default);
@@ -33,7 +47,7 @@ public sealed class NotificationService : INotificationService
 {
     private static readonly HashSet<string> Channels = new(StringComparer.OrdinalIgnoreCase) { "Email", "SMS", "WhatsApp", "Push", "InApp" };
     private static readonly HashSet<string> QueueStatuses = new(StringComparer.OrdinalIgnoreCase) { "Pending", "Processing", "Sent", "Failed", "Cancelled", "Skipped" };
-    private static readonly HashSet<string> DeliveryStatuses = new(StringComparer.OrdinalIgnoreCase) { "Sent", "Delivered", "Failed", "Skipped", "Cancelled" };
+    private static readonly HashSet<string> DeliveryStatuses = new(StringComparer.OrdinalIgnoreCase) { "Sent", "Delivered", "Failed", "Skipped", "Cancelled", "InvalidToken" };
     private static readonly HashSet<string> Priorities = new(StringComparer.OrdinalIgnoreCase) { "Low", "Normal", "High", "Urgent" };
     private static readonly HashSet<string> Statuses = new(StringComparer.OrdinalIgnoreCase) { "Active", "Inactive" };
     private static readonly HashSet<string> RecipientTypes = new(StringComparer.OrdinalIgnoreCase) { "Guest", "Customer", "Staff", "Manager", "Department", "User" };
@@ -53,12 +67,21 @@ public sealed class NotificationService : INotificationService
     private readonly INotificationRepository _repository;
     private readonly INotificationRenderingService _renderer;
     private readonly IAuditLogService? _auditLogService;
+    private readonly IRealtimeNotificationSender? _realtimeSender;
+    private readonly IPushNotificationSender? _pushSender;
 
-    public NotificationService(INotificationRepository repository, INotificationRenderingService renderer, IAuditLogService? auditLogService = null)
+    public NotificationService(
+        INotificationRepository repository,
+        INotificationRenderingService renderer,
+        IAuditLogService? auditLogService = null,
+        IRealtimeNotificationSender? realtimeSender = null,
+        IPushNotificationSender? pushSender = null)
     {
         _repository = repository;
         _renderer = renderer;
         _auditLogService = auditLogService;
+        _realtimeSender = realtimeSender;
+        _pushSender = pushSender;
     }
 
     public async Task<NotificationDashboardResponse> GetDashboardAsync(NotificationDashboardQuery query, CancellationToken cancellationToken = default)
@@ -286,6 +309,17 @@ public sealed class NotificationService : INotificationService
         return queued is null ? throw new NotificationNotFoundException("Notification could not be queued.") : Operation(queued, "Manual notification queued.");
     }
 
+    public async Task<NotificationUnreadCountResponse> GetUnreadCountAsync(Guid? hotelId, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        if (actorId == Guid.Empty) throw NotificationValidationException.For("userId", "Authenticated user is required.");
+        var unreadCount = await _repository.GetUnreadInAppCountAsync(new InAppUnreadCountCommand
+        {
+            UserId = actorId,
+            HotelId = hotelId
+        }, cancellationToken);
+        return new NotificationUnreadCountResponse { UnreadCount = unreadCount };
+    }
+
     public async Task<InAppNotificationListResponse> GetInAppNotificationsAsync(InAppNotificationListQuery query, Guid actorId, CancellationToken cancellationToken = default)
     {
         ValidateChoice(query.Priority, Priorities, "priority");
@@ -296,10 +330,13 @@ public sealed class NotificationService : INotificationService
             Page = page,
             PageSize = pageSize,
             HotelId = query.HotelId,
-            UserId = query.UserId ?? (actorId == Guid.Empty ? null : actorId),
+            UserId = actorId == Guid.Empty ? null : actorId,
             IsRead = query.IsRead,
             Priority = NormalizeOptional(query.Priority),
-            EventCode = NormalizeOptional(query.EventCode)
+            EventCode = NormalizeOptional(query.EventCode),
+            FromUtc = query.FromUtc,
+            ToUtc = query.ToUtc,
+            IncludeArchived = query.IncludeArchived
         }, cancellationToken);
 
         return new InAppNotificationListResponse
@@ -309,6 +346,17 @@ public sealed class NotificationService : INotificationService
             Page = page,
             PageSize = pageSize
         };
+    }
+
+    public async Task<InAppNotificationDto> GetInAppNotificationAsync(Guid id, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        if (id == Guid.Empty) throw NotificationValidationException.For("id", "In-app notification is required.");
+        var record = await _repository.GetInAppNotificationAsync(new InAppNotificationGetCommand
+        {
+            Id = id,
+            UserId = actorId == Guid.Empty ? null : actorId
+        }, cancellationToken);
+        return record is null ? throw new NotificationNotFoundException("In-app notification was not found.") : Map(record);
     }
 
     public async Task<InAppNotificationDto> CreateInAppNotificationAsync(CreateInAppNotificationRequest request, Guid actorId, CancellationToken cancellationToken = default)
@@ -327,19 +375,257 @@ public sealed class NotificationService : INotificationService
             Title = request.Title.Trim(),
             Message = request.Message.Trim(),
             Priority = NormalizeChoice(request.Priority, Priorities, "priority"),
+            Severity = NormalizeOptional(request.Severity),
             RelatedEntityType = NormalizeOptional(request.RelatedEntityType),
             RelatedEntityId = request.RelatedEntityId,
-            DeepLink = NormalizeOptional(request.DeepLink)
+            DeepLink = NormalizeOptional(request.DeepLink),
+            IdempotencyKey = NormalizeOptional(request.IdempotencyKey),
+            CreatedBy = actorId == Guid.Empty ? null : actorId
         }, cancellationToken);
 
-        return record is null ? throw new NotificationNotFoundException("In-app notification was not created.") : Map(record);
+        if (record is null)
+        {
+            throw new NotificationNotFoundException("In-app notification was not created.");
+        }
+
+        await PublishRealtimeNotificationAsync(record, cancellationToken);
+        return Map(record);
     }
 
     public async Task<InAppNotificationDto> MarkInAppNotificationReadAsync(Guid id, Guid actorId, CancellationToken cancellationToken = default)
     {
         if (id == Guid.Empty) throw NotificationValidationException.For("id", "In-app notification is required.");
         var record = await _repository.MarkInAppNotificationReadAsync(id, actorId, cancellationToken);
-        return record is null ? throw new NotificationNotFoundException("In-app notification was not found.") : Map(record);
+        if (record is null)
+        {
+            throw new NotificationNotFoundException("In-app notification was not found.");
+        }
+
+        await PublishReadStateAsync(record, cancellationToken);
+        return Map(record);
+    }
+
+    public async Task<InAppNotificationDto> MarkInAppNotificationUnreadAsync(Guid id, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        if (id == Guid.Empty) throw NotificationValidationException.For("id", "In-app notification is required.");
+        var record = await _repository.MarkInAppNotificationUnreadAsync(id, actorId, cancellationToken);
+        if (record is null)
+        {
+            throw new NotificationNotFoundException("In-app notification was not found.");
+        }
+
+        await PublishReadStateAsync(record, cancellationToken);
+        return Map(record);
+    }
+
+    public async Task<InAppNotificationBulkActionResponse> MarkAllInAppNotificationsReadAsync(InAppNotificationBulkActionRequest request, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        if (actorId == Guid.Empty) throw NotificationValidationException.For("userId", "Authenticated user is required.");
+        var result = await _repository.MarkAllInAppNotificationsReadAsync(new InAppNotificationBulkStateCommand
+        {
+            UserId = actorId,
+            HotelId = request.HotelId,
+            EventCode = NormalizeOptional(request.EventCode),
+            ActorId = actorId
+        }, cancellationToken);
+        await SendUnreadCountAsync(actorId, result.UnreadCount, cancellationToken);
+        return new InAppNotificationBulkActionResponse { UpdatedCount = result.UpdatedCount, UnreadCount = result.UnreadCount };
+    }
+
+    public async Task<InAppNotificationDto> ArchiveInAppNotificationAsync(Guid id, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        if (id == Guid.Empty) throw NotificationValidationException.For("id", "In-app notification is required.");
+        var record = await _repository.ArchiveInAppNotificationAsync(id, actorId, cancellationToken);
+        if (record is null)
+        {
+            throw new NotificationNotFoundException("In-app notification was not found.");
+        }
+
+        await PublishReadStateAsync(record, cancellationToken);
+        return Map(record);
+    }
+
+    public async Task<InAppNotificationBulkActionResponse> ArchiveAllInAppNotificationsAsync(InAppNotificationBulkActionRequest request, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        if (actorId == Guid.Empty) throw NotificationValidationException.For("userId", "Authenticated user is required.");
+        var result = await _repository.ArchiveAllInAppNotificationsAsync(new InAppNotificationBulkStateCommand
+        {
+            UserId = actorId,
+            HotelId = request.HotelId,
+            EventCode = NormalizeOptional(request.EventCode),
+            ActorId = actorId
+        }, cancellationToken);
+        await SendUnreadCountAsync(actorId, result.UnreadCount, cancellationToken);
+        return new InAppNotificationBulkActionResponse { UpdatedCount = result.UpdatedCount, UnreadCount = result.UnreadCount };
+    }
+
+    public async Task<PushDeviceListResponse> GetPushDevicesAsync(Guid actorId, CancellationToken cancellationToken = default)
+    {
+        if (actorId == Guid.Empty) throw NotificationValidationException.For("userId", "Authenticated user is required.");
+        var result = await _repository.ListUserNotificationDevicesAsync(new UserNotificationDeviceListCommand
+        {
+            UserId = actorId,
+            Page = 1,
+            PageSize = 100
+        }, cancellationToken);
+
+        return new PushDeviceListResponse
+        {
+            Items = result.Items.Select(Map).ToList(),
+            TotalCount = result.TotalCount
+        };
+    }
+
+    public async Task<PushDeviceDto> RegisterPushDeviceAsync(PushDeviceRegistrationRequest request, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        if (actorId == Guid.Empty) throw NotificationValidationException.For("userId", "Authenticated user is required.");
+        ValidateRequired(request.DeviceToken, "Device token is required.", "deviceToken");
+        ValidateRequired(request.Platform, "Platform is required.", "platform");
+        ValidateRequired(request.PushProvider, "Push provider is required.", "pushProvider");
+
+        var record = await _repository.UpsertUserNotificationDeviceAsync(new UserNotificationDeviceUpsertCommand
+        {
+            UserId = actorId,
+            HotelId = request.HotelId,
+            DeviceToken = request.DeviceToken.Trim(),
+            DeviceTokenHash = HashToken(request.DeviceToken),
+            Platform = request.Platform.Trim(),
+            PushProvider = request.PushProvider.Trim(),
+            DeviceName = NormalizeOptional(request.DeviceName),
+            BrowserName = NormalizeOptional(request.BrowserName),
+            AppVersion = NormalizeOptional(request.AppVersion),
+            OsVersion = NormalizeOptional(request.OsVersion)
+        }, cancellationToken);
+
+        return record is null ? throw new NotificationNotFoundException("Push device was not registered.") : Map(record);
+    }
+
+    public async Task UnregisterPushDeviceAsync(PushDeviceUnregisterRequest request, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        if (actorId == Guid.Empty) throw NotificationValidationException.For("userId", "Authenticated user is required.");
+        if (!request.DeviceId.HasValue && string.IsNullOrWhiteSpace(request.DeviceToken))
+        {
+            throw NotificationValidationException.For("device", "Device id or token is required.");
+        }
+
+        var removed = await _repository.UnregisterUserNotificationDeviceAsync(new UserNotificationDeviceUnregisterCommand
+        {
+            UserId = actorId,
+            HotelId = request.HotelId,
+            DeviceId = request.DeviceId,
+            DeviceTokenHash = string.IsNullOrWhiteSpace(request.DeviceToken) ? null : HashToken(request.DeviceToken)
+        }, cancellationToken);
+
+        if (!removed)
+        {
+            throw new NotificationNotFoundException("Push device was not found.");
+        }
+    }
+
+    public async Task<PushTestResponse> SendPushTestAsync(PushTestRequest request, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        if (actorId == Guid.Empty) throw NotificationValidationException.For("userId", "Authenticated user is required.");
+        ValidateRequired(request.Title, "Title is required.", "title");
+        ValidateRequired(request.Message, "Message is required.", "message");
+
+        var devices = await _repository.ListUserNotificationDevicesAsync(new UserNotificationDeviceListCommand
+        {
+            UserId = actorId,
+            IsActive = true,
+            Page = 1,
+            PageSize = 100
+        }, cancellationToken);
+        var device = request.DeviceId.HasValue
+            ? devices.Items.FirstOrDefault(item => item.Id == request.DeviceId.Value)
+            : devices.Items.FirstOrDefault();
+
+        if (device is null)
+        {
+            await CreatePushTestLogAsync(actorId, "Skipped", "No active push device is registered.", request, cancellationToken);
+            return new PushTestResponse { DeliveryStatus = "Skipped", Message = "No active push device is registered." };
+        }
+
+        if (_pushSender is null)
+        {
+            await CreatePushTestLogAsync(actorId, "Skipped", "Push sender is not configured.", request, cancellationToken);
+            return new PushTestResponse { DeliveryStatus = "Skipped", Message = "Push sender is not configured." };
+        }
+
+        var result = await _pushSender.SendAsync(new PushNotificationSendCommand
+        {
+            DeviceToken = device.DeviceToken,
+            PushProvider = device.PushProvider,
+            Title = request.Title.Trim(),
+            Body = request.Message.Trim(),
+            EventCode = "PUSH_TEST",
+            Data = new Dictionary<string, string> { ["eventCode"] = "PUSH_TEST" }
+        }, cancellationToken);
+
+        if (result.InvalidToken)
+        {
+            await _repository.MarkUserNotificationDeviceInvalidAsync(new UserNotificationDeviceInvalidCommand
+            {
+                DeviceId = device.Id,
+                Reason = result.ErrorMessage
+            }, cancellationToken);
+        }
+
+        var log = await CreatePushTestLogAsync(
+            actorId,
+            result.DeliveryStatus,
+            result.ErrorMessage,
+            request,
+            cancellationToken,
+            providerName: result.ProviderName,
+            providerMessageId: result.ProviderMessageId,
+            recipientAddress: device.DeviceTokenHash);
+
+        return new PushTestResponse
+        {
+            LogId = log?.Id,
+            DeliveryStatus = result.DeliveryStatus,
+            Message = result.Success ? "Push test sent." : result.ErrorMessage ?? "Push test failed."
+        };
+    }
+
+    public async Task<NotificationPreferenceListResponse> GetPreferencesAsync(string? eventCode, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        if (actorId == Guid.Empty) throw NotificationValidationException.For("userId", "Authenticated user is required.");
+        var result = await _repository.GetNotificationPreferencesAsync(new NotificationPreferenceListCommand
+        {
+            UserId = actorId,
+            EventCode = NormalizeOptional(eventCode)
+        }, cancellationToken);
+
+        return new NotificationPreferenceListResponse
+        {
+            Items = result.Items.Select(Map).ToList(),
+            TotalCount = result.TotalCount
+        };
+    }
+
+    public async Task<NotificationPreferenceDto> SavePreferenceAsync(NotificationPreferenceUpsertRequest request, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        if (actorId == Guid.Empty) throw NotificationValidationException.For("userId", "Authenticated user is required.");
+        ValidateRequired(request.EventCode, "Event code is required.", "eventCode");
+        var record = await _repository.SaveNotificationPreferenceAsync(new NotificationPreferenceSaveCommand
+        {
+            Id = request.Id ?? Guid.Empty,
+            UserId = actorId,
+            HotelId = request.HotelId,
+            EventCode = request.EventCode.Trim().ToUpperInvariant(),
+            AllowInApp = request.AllowInApp,
+            AllowPush = request.AllowPush,
+            AllowEmail = request.AllowEmail,
+            AllowSms = request.AllowSms,
+            AllowWhatsApp = request.AllowWhatsApp,
+            IsMuted = request.IsMuted,
+            MutedUntilUtc = request.MutedUntilUtc,
+            PreferredLanguageCode = LocalizationService.NormalizeLanguageCode(request.PreferredLanguageCode),
+            ActorId = actorId
+        }, cancellationToken);
+
+        return record is null ? throw new NotificationNotFoundException("Notification preference was not saved.") : Map(record);
     }
 
     public async Task<NotificationReminderScheduleListResponse> GetReminderSchedulesAsync(NotificationReminderScheduleListQuery query, CancellationToken cancellationToken = default)
@@ -506,6 +792,37 @@ public sealed class NotificationService : INotificationService
         Status = row.Status
     };
 
+    private static PushDeviceDto Map(UserNotificationDeviceRecord row) => new()
+    {
+        Id = row.Id,
+        HotelId = row.HotelId,
+        DeviceTokenHash = row.DeviceTokenHash,
+        Platform = row.Platform,
+        PushProvider = row.PushProvider,
+        DeviceName = row.DeviceName,
+        BrowserName = row.BrowserName,
+        AppVersion = row.AppVersion,
+        OsVersion = row.OsVersion,
+        IsActive = row.IsActive,
+        LastSeenOnUtc = row.LastSeenOnUtc,
+        CreatedOnUtc = row.CreatedOnUtc
+    };
+
+    private static NotificationPreferenceDto Map(NotificationPreferenceRecord row) => new()
+    {
+        Id = row.Id,
+        HotelId = row.HotelId,
+        EventCode = row.EventCode,
+        AllowInApp = row.AllowInApp,
+        AllowPush = row.AllowPush,
+        AllowEmail = row.AllowEmail,
+        AllowSms = row.AllowSms,
+        AllowWhatsApp = row.AllowWhatsApp,
+        IsMuted = row.IsMuted,
+        MutedUntilUtc = row.MutedUntilUtc,
+        PreferredLanguageCode = row.PreferredLanguageCode
+    };
+
     private static InAppNotificationDto Map(InAppNotificationRecord row) => new()
     {
         Id = row.Id,
@@ -515,11 +832,15 @@ public sealed class NotificationService : INotificationService
         Title = row.Title,
         Message = row.Message,
         Priority = row.Priority,
+        Severity = row.Severity,
         RelatedEntityType = row.RelatedEntityType,
         RelatedEntityId = row.RelatedEntityId,
         DeepLink = row.DeepLink,
         IsRead = row.IsRead,
         ReadOnUtc = row.ReadOnUtc,
+        IsArchived = row.IsArchived,
+        ArchivedOnUtc = row.ArchivedOnUtc,
+        DeliveredInAppOnUtc = row.DeliveredInAppOnUtc,
         CreatedOnUtc = row.CreatedOnUtc,
         TotalCount = row.TotalCount
     };
@@ -689,6 +1010,98 @@ public sealed class NotificationService : INotificationService
         QueueStatus = record.QueueStatus,
         Message = message
     };
+
+    private async Task PublishRealtimeNotificationAsync(InAppNotificationRecord record, CancellationToken cancellationToken)
+    {
+        if (_realtimeSender is null)
+        {
+            return;
+        }
+
+        var unreadCount = await _repository.GetUnreadInAppCountAsync(new InAppUnreadCountCommand
+        {
+            UserId = record.UserId,
+            HotelId = record.HotelId
+        }, cancellationToken);
+
+        await _realtimeSender.SendNotificationReceivedAsync(
+            record.UserId,
+            new RealtimeNotificationPayload
+            {
+                Id = record.Id,
+                EventCode = record.EventCode,
+                Title = record.Title,
+                Message = record.Message,
+                Priority = record.Priority,
+                Severity = record.Severity,
+                DeepLink = record.DeepLink,
+                CreatedOnUtc = record.CreatedOnUtc,
+                IsRead = record.IsRead
+            },
+            unreadCount,
+            cancellationToken);
+    }
+
+    private async Task PublishReadStateAsync(InAppNotificationRecord record, CancellationToken cancellationToken)
+    {
+        if (_realtimeSender is null)
+        {
+            return;
+        }
+
+        var unreadCount = await _repository.GetUnreadInAppCountAsync(new InAppUnreadCountCommand
+        {
+            UserId = record.UserId,
+            HotelId = record.HotelId
+        }, cancellationToken);
+
+        await _realtimeSender.SendReadStateChangedAsync(
+            record.UserId,
+            new NotificationReadStateChangedPayload
+            {
+                NotificationId = record.Id,
+                IsRead = record.IsRead,
+                IsArchived = record.IsArchived,
+                UnreadCount = unreadCount
+            },
+            cancellationToken);
+    }
+
+    private Task SendUnreadCountAsync(Guid userId, int unreadCount, CancellationToken cancellationToken) =>
+        _realtimeSender?.SendUnreadCountChangedAsync(userId, unreadCount, cancellationToken) ?? Task.CompletedTask;
+
+    private async Task<NotificationLogRecord?> CreatePushTestLogAsync(
+        Guid actorId,
+        string deliveryStatus,
+        string? errorMessage,
+        PushTestRequest request,
+        CancellationToken cancellationToken,
+        string? providerName = null,
+        string? providerMessageId = null,
+        string recipientAddress = "current-user")
+    {
+        return await _repository.CreateLogAsync(new NotificationCreateLogCommand
+        {
+            EventCode = "PUSH_TEST",
+            Channel = "Push",
+            RecipientType = "User",
+            RecipientAddress = recipientAddress,
+            Subject = request.Title,
+            Body = request.Message,
+            DeliveryStatus = deliveryStatus,
+            ProviderName = providerName,
+            ProviderMessageId = providerMessageId,
+            ErrorMessage = errorMessage,
+            SentOnUtc = deliveryStatus.Equals("Sent", StringComparison.OrdinalIgnoreCase) ? DateTime.UtcNow : null,
+            FailedOnUtc = deliveryStatus.Equals("Failed", StringComparison.OrdinalIgnoreCase) || deliveryStatus.Equals("InvalidToken", StringComparison.OrdinalIgnoreCase)
+                ? DateTime.UtcNow
+                : null,
+            CreatedOnUtc = DateTime.UtcNow
+        }, cancellationToken);
+    }
+
+    private static string HashToken(string token) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token.Trim()))).ToLowerInvariant();
 
     private static void ValidateChannel(string? channel) => ValidateChoice(channel, Channels, "channel");
 

@@ -36,7 +36,10 @@ public sealed class WalkInGuestSearchCommand
 {
     public Guid? HotelId { get; set; }
     public string? MobileNumber { get; set; }
+    public string? MobileDigits { get; set; }
     public string? DocumentNumber { get; set; }
+    public string? Query { get; set; }
+    public string? QueryDigits { get; set; }
 }
 
 public sealed class WalkInGuestSearchResultRecord

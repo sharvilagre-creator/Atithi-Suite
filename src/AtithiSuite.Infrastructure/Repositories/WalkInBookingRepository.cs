@@ -121,7 +121,9 @@ public sealed class WalkInBookingRepository : IWalkInBookingRepository
         using var connection = _db.CreateConnection();
         var rows = (await connection.QueryAsync<GuestSearchSqlRow>(new CommandDefinition(
             """
-            SELECT TOP (20)
+            ;WITH matchedGuests AS
+            (
+            SELECT
                 customer.CustomerId,
                 g.GuestId,
                 g.FirstName,
@@ -137,7 +139,24 @@ public sealed class WalkInBookingRepository : IWalkInBookingRepository
                 g.Country,
                 g.PostalCode,
                 ISNULL(g.IsBlacklisted, 0) AS IsBlacklisted,
-                g.BlacklistReason
+                g.BlacklistReason,
+                g.ModifiedOnUtc,
+                g.CreatedOnUtc,
+                CASE
+                    WHEN @MobileDigits IS NOT NULL AND LEN(@MobileDigits) >= 10
+                         AND RIGHT(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(g.MobileNumber, g.Phone, ''), '+', ''), ' ', ''), '-', ''), '(', ''), ')', ''), 10) = RIGHT(@MobileDigits, 10) THEN 0
+                    WHEN @DocumentNumber IS NOT NULL AND EXISTS
+                    (
+                        SELECT 1
+                        FROM dbo.GuestDocuments gd
+                        WHERE gd.GuestId = g.GuestId
+                          AND ISNULL(gd.IsDeleted, 0) = 0
+                          AND gd.DocumentNumber = @DocumentNumber
+                    ) THEN 1
+                    WHEN @Query IS NOT NULL AND g.Email = @Query THEN 2
+                    WHEN @Query IS NOT NULL AND CONCAT(g.FirstName, ' ', COALESCE(g.LastName, '')) LIKE @Query + '%' THEN 3
+                    ELSE 9
+                END AS SearchRank
             FROM dbo.Guests g
             OUTER APPLY
             (
@@ -153,6 +172,8 @@ public sealed class WalkInBookingRepository : IWalkInBookingRepository
               AND (@HotelId IS NULL OR g.HotelId = @HotelId OR g.OwnerId IN (SELECT OwnerId FROM dbo.Hotels WHERE HotelId = @HotelId))
               AND (
                     (@MobileNumber IS NOT NULL AND (g.MobileNumber = @MobileNumber OR g.Phone = @MobileNumber))
+                 OR (@MobileDigits IS NOT NULL AND LEN(@MobileDigits) >= 10
+                     AND RIGHT(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(g.MobileNumber, g.Phone, ''), '+', ''), ' ', ''), '-', ''), '(', ''), ')', ''), 10) = RIGHT(@MobileDigits, 10))
                  OR (@DocumentNumber IS NOT NULL AND EXISTS
                     (
                         SELECT 1
@@ -161,14 +182,56 @@ public sealed class WalkInBookingRepository : IWalkInBookingRepository
                           AND ISNULL(gd.IsDeleted, 0) = 0
                           AND gd.DocumentNumber = @DocumentNumber
                     ))
+                 OR (@Query IS NOT NULL AND
+                    (
+                        g.FirstName LIKE @QueryLike
+                     OR g.LastName LIKE @QueryLike
+                     OR CONCAT(g.FirstName, ' ', COALESCE(g.LastName, '')) LIKE @QueryLike
+                     OR g.Email LIKE @QueryLike
+                     OR g.MobileNumber LIKE @QueryLike
+                     OR g.Phone LIKE @QueryLike
+                     OR (@QueryDigits IS NOT NULL AND LEN(@QueryDigits) >= 6
+                         AND REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(g.MobileNumber, g.Phone, ''), '+', ''), ' ', ''), '-', ''), '(', ''), ')', '') LIKE '%' + @QueryDigits + '%')
+                     OR EXISTS
+                        (
+                            SELECT 1
+                            FROM dbo.GuestDocuments gd
+                            WHERE gd.GuestId = g.GuestId
+                              AND ISNULL(gd.IsDeleted, 0) = 0
+                              AND gd.DocumentNumber LIKE @QueryLike
+                        )
+                    ))
               )
-            ORDER BY g.ModifiedOnUtc DESC, g.CreatedOnUtc DESC
+            )
+            SELECT TOP (20)
+                CustomerId,
+                GuestId,
+                FirstName,
+                LastName,
+                MobileNumber,
+                Email,
+                Gender,
+                DateOfBirth,
+                Nationality,
+                AddressLine,
+                City,
+                State,
+                Country,
+                PostalCode,
+                IsBlacklisted,
+                BlacklistReason
+            FROM matchedGuests
+            ORDER BY SearchRank, ModifiedOnUtc DESC, CreatedOnUtc DESC
             """,
             new
             {
                 command.HotelId,
                 command.MobileNumber,
-                command.DocumentNumber
+                command.MobileDigits,
+                command.DocumentNumber,
+                command.Query,
+                command.QueryDigits,
+                QueryLike = command.Query is null ? null : $"%{command.Query}%"
             },
             cancellationToken: cancellationToken))).ToList();
 

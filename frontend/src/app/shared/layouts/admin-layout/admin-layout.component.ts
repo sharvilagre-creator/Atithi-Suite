@@ -10,13 +10,14 @@ import {
   type LeftMenuItem,
 } from '../../left-menu';
 import { LanguageSelectorComponent } from '../../components/language-selector/language-selector.component';
+import { NotificationBellComponent } from '../../components/notification-bell/notification-bell.component';
 import { ShellTopFilterDrawerComponent } from '../../components/shell-top-filter-drawer/shell-top-filter-drawer.component';
 import { buildPortalLeftMenuItems } from '../../navigation/backend-navigation-menu';
 
 @Component({
   selector: 'app-admin-layout',
   standalone: true,
-  imports: [RouterOutlet, LeftMenuComponent, LanguageSelectorComponent, ShellTopFilterDrawerComponent],
+  imports: [RouterOutlet, LeftMenuComponent, LanguageSelectorComponent, NotificationBellComponent, ShellTopFilterDrawerComponent],
   template: `
     <section
       class="hotel-erp-page"
@@ -32,6 +33,7 @@ import { buildPortalLeftMenuItems } from '../../navigation/backend-navigation-me
               <strong>Atithi suite</strong>
             </span>
             <section class="floatRight">
+              <app-notification-bell />
               <app-language-selector />
               <span class="header-user-chip" aria-label="Signed in user">
                 <span class="header-user-icon" aria-hidden="true"></span>

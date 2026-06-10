@@ -32,13 +32,20 @@ public sealed class MaintenanceService : IMaintenanceService
     private readonly IIdentityAccessRepository _identityRepository;
     private readonly ILogger<MaintenanceService> _logger;
     private readonly IReportLabelLocalizationService _labels;
+    private readonly INotificationEventPublisher? _notificationPublisher;
 
-    public MaintenanceService(IMaintenanceRepository repository, IIdentityAccessRepository identityRepository, ILogger<MaintenanceService> logger, IReportLabelLocalizationService? labels = null)
+    public MaintenanceService(
+        IMaintenanceRepository repository,
+        IIdentityAccessRepository identityRepository,
+        ILogger<MaintenanceService> logger,
+        IReportLabelLocalizationService? labels = null,
+        INotificationEventPublisher? notificationPublisher = null)
     {
         _repository = repository;
         _identityRepository = identityRepository;
         _logger = logger;
         _labels = labels ?? new ReportLabelLocalizationService();
+        _notificationPublisher = notificationPublisher;
     }
 
     public async Task<MaintenanceRequestListResponse> GetRequestsAsync(Guid hotelId, MaintenanceRequestListQuery query, Guid actorId, CancellationToken cancellationToken = default)
@@ -119,6 +126,7 @@ public sealed class MaintenanceService : IMaintenanceService
             ActorUserId = actorId
         }, cancellationToken);
 
+        await PublishRequestNotificationAsync(result, actorId, "MAINTENANCE_REQUEST_CREATED", cancellationToken);
         return CreatedOrNotFound(result, _labels.Message("maintenance.created", "Maintenance request created."));
     }
 
@@ -141,6 +149,7 @@ public sealed class MaintenanceService : IMaintenanceService
             Remarks = HousekeepingService.NormalizeOptional(request.Remarks)
         }, cancellationToken);
 
+        await PublishRequestNotificationAsync(result, actorId, "MAINTENANCE_REQUEST_CREATED", cancellationToken);
         return CreatedOrNotFound(result, _labels.Message("maintenance.assigned", "Maintenance request assigned."));
     }
 
@@ -203,6 +212,39 @@ public sealed class MaintenanceService : IMaintenanceService
         if (await _identityRepository.HasHotelAccessAsync(actorId, hotelId, cancellationToken)) return;
 
         throw new UnauthorizedAccessException("You do not have access to this hotel.");
+    }
+
+    private async Task PublishRequestNotificationAsync(MaintenanceRequestResult? result, Guid actorId, string eventCode, CancellationToken cancellationToken)
+    {
+        if (_notificationPublisher is null || result?.AssignedTo is null)
+        {
+            return;
+        }
+
+        var urgent = result.Priority.Equals("Urgent", StringComparison.OrdinalIgnoreCase);
+        await _notificationPublisher.PublishAsync(new NotificationEventPayload
+        {
+            EventCode = urgent ? "URGENT_MAINTENANCE" : eventCode,
+            HotelId = result.HotelId,
+            Channel = "InApp",
+            RecipientType = "User",
+            RecipientUserId = result.AssignedTo.Value,
+            RecipientName = result.AssignedStaffName,
+            Subject = urgent ? "Urgent maintenance" : "Maintenance request created",
+            Body = $"Maintenance request {result.RequestNumber} needs attention.",
+            RelatedEntityType = "MaintenanceRequest",
+            RelatedEntityId = result.Id,
+            Priority = result.Priority,
+            Severity = urgent ? "Critical" : "Warning",
+            DeepLink = $"/admin/maintenance/requests/{result.Id:D}",
+            ActorId = actorId == Guid.Empty ? null : actorId,
+            IdempotencyKey = $"{eventCode}:{result.Id:N}:{result.AssignedTo.Value:N}".ToLowerInvariant(),
+            Variables = new Dictionary<string, string?>
+            {
+                ["RequestNumber"] = result.RequestNumber,
+                ["LocationName"] = result.RoomNumber
+            }
+        }, cancellationToken);
     }
 
     private HousekeepingApiResponse<MaintenanceRequestDto> CreatedOrNotFound(MaintenanceRequestResult? result, string message)

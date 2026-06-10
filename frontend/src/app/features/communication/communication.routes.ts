@@ -6,12 +6,16 @@ export const COMMUNICATION_ROUTES: Routes = [
   {
     path: '',
     component: CommunicationShellComponent,
-    canActivate: [permissionGuard('notification.manage')],
+    canActivate: [permissionGuard(['notification.manage', 'notification.push-devices.manage', 'notification.preferences.manage'])],
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
       {
         path: 'dashboard',
         loadComponent: () => import('./notification-dashboard-page.component').then(m => m.NotificationDashboardPageComponent),
+      },
+      {
+        path: 'inbox',
+        loadComponent: () => import('./notification-inbox-page.component').then(m => m.NotificationInboxPageComponent),
       },
       {
         path: 'templates',
@@ -40,6 +44,11 @@ export const COMMUNICATION_ROUTES: Routes = [
       {
         path: 'provider-settings',
         loadComponent: () => import('./provider-settings-page.component').then(m => m.ProviderSettingsPageComponent),
+      },
+      {
+        path: 'push-devices',
+        canActivate: [permissionGuard(['notification.push-devices.manage', 'notification.manage'])],
+        loadComponent: () => import('./push-devices-page.component').then(m => m.PushDevicesPageComponent),
       },
       {
         path: 'rules',

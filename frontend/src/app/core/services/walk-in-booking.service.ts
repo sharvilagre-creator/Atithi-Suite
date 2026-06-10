@@ -5,6 +5,7 @@ import type {
   WalkInAvailabilityResponse,
   WalkInBookingRequest,
   WalkInBookingResponse,
+  WalkInDocumentUploadResponse,
   WalkInGuestSearchResult,
   WalkInQuoteRequest,
   WalkInQuoteResponse,
@@ -23,20 +24,29 @@ export class WalkInBookingService {
     return this.http.post<WalkInAvailabilityResponse>(`${this.baseUrl}/check-availability`, normalizeAvailability(request));
   }
 
-  searchGuests(query: { hotelId?: string | null; mobileNumber?: string | null; documentNumber?: string | null }) {
+  searchGuests(query: { hotelId?: string | null; mobileNumber?: string | null; documentNumber?: string | null; query?: string | null }) {
     let params = new HttpParams();
     if (query.hotelId) params = params.set('hotelId', query.hotelId);
     if (query.mobileNumber?.trim()) params = params.set('mobileNumber', query.mobileNumber.trim());
     if (query.documentNumber?.trim()) params = params.set('documentNumber', query.documentNumber.trim());
+    if (query.query?.trim()) params = params.set('query', query.query.trim());
     return this.http.get<WalkInGuestSearchResult[]>('/api/v1/guests/search', { params });
   }
 
   submit(request: WalkInBookingRequest) {
     return this.http.post<WalkInBookingResponse>(this.baseUrl, normalizeSubmit(request));
   }
+
+  uploadIdProof(file: File) {
+    const body = new FormData();
+    body.append('file', file, file.name);
+    return this.http.post<WalkInDocumentUploadResponse>(`${this.baseUrl}/document-upload`, body);
+  }
 }
 
 function normalizeQuote(request: WalkInQuoteRequest): WalkInQuoteRequest {
+  const roomLines = normalizeRoomLines(request.roomLines);
+
   return {
     ...request,
     adults: Number(request.adults || 1),
@@ -47,6 +57,7 @@ function normalizeQuote(request: WalkInQuoteRequest): WalkInQuoteRequest {
     roomHoldToken: request.roomHoldToken || null,
     extraBedRequired: !!request.extraBedRequired,
     extraBedCount: Number(request.extraBedCount || 0),
+    roomLines,
     paymentOption: request.paymentOption || 'PayAtHotel',
   };
 }
@@ -63,6 +74,8 @@ function normalizeAvailability(request: WalkInAvailabilityRequest): WalkInAvaila
 }
 
 function normalizeSubmit(request: WalkInBookingRequest): WalkInBookingRequest {
+  const roomLines = normalizeRoomLines(request.roomLines);
+
   return {
     ...request,
     quoteId: request.quoteId || null,
@@ -77,6 +90,7 @@ function normalizeSubmit(request: WalkInBookingRequest): WalkInBookingRequest {
     roomHoldToken: request.roomHoldToken || null,
     extraBedRequired: !!request.extraBedRequired,
     extraBedCount: Number(request.extraBedCount || 0),
+    roomLines,
     vehicleNumber: request.vehicleNumber?.trim() || null,
     specialRequest: request.specialRequest?.trim() || null,
     action: request.action || 'ConfirmAndCheckIn',
@@ -102,6 +116,7 @@ function normalizeSubmit(request: WalkInBookingRequest): WalkInBookingRequest {
       documentNumber: request.guest.documentNumber?.trim() || null,
       documentFileName: request.guest.documentFileName?.trim() || null,
       documentFileUrl: request.guest.documentFileUrl?.trim() || null,
+      documentFileStoragePath: request.guest.documentFileStoragePath?.trim() || null,
       remarks: request.guest.remarks?.trim() || null,
     },
     payment: {
@@ -115,4 +130,19 @@ function normalizeSubmit(request: WalkInBookingRequest): WalkInBookingRequest {
       remarks: request.payment.remarks?.trim() || null,
     },
   };
+}
+
+function normalizeRoomLines(roomLines?: WalkInBookingRequest['roomLines']) {
+  return (roomLines || [])
+    .filter(line => line.roomTypeId && line.ratePlanId && line.roomId)
+    .map((line, index) => ({
+      ...line,
+      lineNumber: Number(line.lineNumber || index + 1),
+      adults: Number(line.adults || 1),
+      children: Number(line.children || 0),
+      infants: Number(line.infants || 0),
+      extraBedRequired: !!line.extraBedRequired,
+      extraBedCount: Number(line.extraBedCount || 0),
+      roomPreference: line.roomPreference?.trim() || null,
+    }));
 }

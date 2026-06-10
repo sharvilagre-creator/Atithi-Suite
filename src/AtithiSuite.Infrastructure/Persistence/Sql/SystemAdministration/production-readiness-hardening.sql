@@ -615,6 +615,7 @@ USING (VALUES
     ('RoomBlockExpiryJob', 'Room Block Expiry', 'Every 60 minutes'),
     ('NotificationDispatchJob', 'Notification Dispatch', 'Every 60 seconds'),
     ('NotificationRetryJob', 'Notification Retry', 'Every 5 minutes'),
+    ('PushNotificationJob', 'Push Notification Dispatch', 'Every 60 seconds'),
     ('CheckInReminderJob', 'Check-in Reminder', 'Every 15 minutes'),
     ('CheckoutReminderJob', 'Checkout Reminder', 'Every 15 minutes'),
     ('PaymentReminderJob', 'Payment Reminder', 'Every 30 minutes'),

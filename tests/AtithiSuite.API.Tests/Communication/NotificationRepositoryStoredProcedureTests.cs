@@ -30,8 +30,20 @@ public sealed class NotificationRepositoryStoredProcedureTests
         "dbo.sp_NotificationProviderSettings_List",
         "dbo.sp_NotificationProviderSettings_Save",
         "dbo.sp_InAppNotifications_List",
+        "dbo.sp_InAppNotifications_UnreadCount",
+        "dbo.sp_InAppNotifications_Get",
         "dbo.sp_InAppNotifications_Create",
         "dbo.sp_InAppNotifications_MarkRead",
+        "dbo.sp_InAppNotifications_MarkUnread",
+        "dbo.sp_InAppNotifications_MarkAllRead",
+        "dbo.sp_InAppNotifications_Archive",
+        "dbo.sp_InAppNotifications_ArchiveAll",
+        "dbo.sp_UserNotificationDevices_Upsert",
+        "dbo.sp_UserNotificationDevices_List",
+        "dbo.sp_UserNotificationDevices_Unregister",
+        "dbo.sp_UserNotificationDevices_MarkInvalid",
+        "dbo.sp_NotificationPreferences_Get",
+        "dbo.sp_NotificationPreferences_Save",
         "dbo.sp_NotificationReminderSchedules_List",
         "dbo.sp_NotificationReminderSchedules_Save",
         "dbo.sp_ManagerSummarySchedules_List",
@@ -76,6 +88,7 @@ public sealed class NotificationRepositoryStoredProcedureTests
             "dbo.NotificationProviderSettings",
             "dbo.UserNotificationDevices",
             "dbo.InAppNotifications",
+            "dbo.NotificationPreferences",
             "dbo.NotificationReminderSchedules",
             "dbo.ManagerSummarySchedules"
         })
@@ -148,6 +161,26 @@ public sealed class NotificationRepositoryStoredProcedureTests
         Assert.Contains("WHERE AttemptCount >= MaxAttempts", markFailed, StringComparison.OrdinalIgnoreCase);
 
         Assert.Contains("FROM @SkippedRows", markSkipped, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void PushAndInAppSql_CoversDevicePreferencesIdempotencyAndInvalidTokens()
+    {
+        var sql = File.ReadAllText(Path.Combine(
+            FindRepoRoot(),
+            "src",
+            "AtithiSuite.Infrastructure",
+            "Persistence",
+            "Sql",
+            "Communication",
+            "notification-module-stored-procedures.sql"));
+
+        Assert.Contains("DeviceTokenHash", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_UserNotificationDevices_MarkInvalid", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_NotificationPreferences_Save", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("IdempotencyKey", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("UX_InAppNotifications_IdempotencyKey", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("InvalidToken", sql, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
