@@ -21,5 +21,15 @@ function normalizeRequest(request: BookingQuoteRequest): BookingQuoteRequest {
     extraBeds: Number(request.extraBeds ?? 0),
     promoCode: request.promoCode?.trim() || null,
     availabilityOptionId: request.availabilityOptionId || null,
+    roomLines: (request.roomLines || []).map((line, index) => ({
+      ...line,
+      lineNumber: Number(line.lineNumber || index + 1),
+      rooms: Number(line.numberOfRooms || line.rooms || 1),
+      numberOfRooms: Number(line.numberOfRooms || line.rooms || 1),
+      adults: Number(line.adults || 1),
+      children: Number(line.children || 0),
+      extraBeds: Number(line.extraBeds || 0),
+      availabilityOptionId: line.availabilityOptionId || null,
+    })),
   };
 }

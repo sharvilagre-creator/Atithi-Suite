@@ -10,6 +10,19 @@ export interface BookingQuoteRequest {
   extraBeds: number;
   promoCode?: string | null;
   availabilityOptionId?: string | null;
+  roomLines?: BookingQuoteRoomLineRequest[];
+}
+
+export interface BookingQuoteRoomLineRequest {
+  lineNumber: number;
+  roomTypeId: string;
+  ratePlanId: string;
+  rooms: number;
+  numberOfRooms?: number;
+  adults: number;
+  children: number;
+  extraBeds: number;
+  availabilityOptionId?: string | null;
 }
 
 export interface BookingQuoteResponse {
@@ -38,7 +51,31 @@ export interface BookingQuoteResponse {
   cancellationPolicy?: QuotePolicySummary | null;
   noShowPolicy?: QuotePolicySummary | null;
   nightlyBreakdown: NightlyQuoteBreakdown[];
+  roomLines?: BookingQuoteRoomLineResponse[];
   message: string;
+}
+
+export interface BookingQuoteRoomLineResponse {
+  lineIndex: number;
+  lineNumber: number;
+  roomTypeId: string;
+  ratePlanId: string;
+  rooms: number;
+  numberOfRooms: number;
+  adults: number;
+  children: number;
+  extraBeds: number;
+  currencyCode: string;
+  roomCharges: number;
+  extraAdultAmount: number;
+  extraChildAmount: number;
+  extraBedAmount: number;
+  discountAmount: number;
+  taxAmount: number;
+  lineTotalAmount: number;
+  cancellationPolicy?: QuotePolicySummary | null;
+  noShowPolicy?: QuotePolicySummary | null;
+  nightlyBreakdown: NightlyQuoteBreakdown[];
 }
 
 export interface NightlyQuoteBreakdown {

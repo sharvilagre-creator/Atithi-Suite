@@ -43,9 +43,11 @@ internal sealed class StubBookingQuoteService : IBookingQuoteService
 {
     private readonly BookingQuoteResponse? _response;
     private readonly Exception? _exception;
+    private readonly Func<BookingQuoteRequest, BookingQuoteResponse>? _factory;
 
     public StubBookingQuoteService(BookingQuoteResponse response) => _response = response;
     public StubBookingQuoteService(Exception exception) => _exception = exception;
+    public StubBookingQuoteService(Func<BookingQuoteRequest, BookingQuoteResponse> factory) => _factory = factory;
 
     public int Calls { get; private set; }
 
@@ -53,15 +55,87 @@ internal sealed class StubBookingQuoteService : IBookingQuoteService
     {
         Calls++;
         if (_exception is not null) throw _exception;
-        return Task.FromResult(_response!);
+        var response = _factory is not null ? _factory(request) : _response!;
+        return Task.FromResult(WithRequestedRoomLines(response, request));
     }
+
+    private static BookingQuoteResponse WithRequestedRoomLines(BookingQuoteResponse response, BookingQuoteRequest request)
+    {
+        if (request.RoomLines.Count == 0 || response.RoomLines.Count > 0)
+        {
+            return response;
+        }
+
+        var totalRooms = Math.Max(1, request.RoomLines.Sum(line => Math.Max(1, line.NumberOfRooms > 0 ? line.NumberOfRooms : line.Rooms)));
+        var allocatedRoomCharges = 0m;
+        var allocatedExtraAdult = 0m;
+        var allocatedExtraChild = 0m;
+        var allocatedExtraBed = 0m;
+        var allocatedDiscount = 0m;
+        var allocatedTax = 0m;
+        var allocatedTotal = 0m;
+        var lines = new List<BookingQuoteRoomLineResponse>(request.RoomLines.Count);
+
+        for (var index = 0; index < request.RoomLines.Count; index++)
+        {
+            var line = request.RoomLines[index];
+            var rooms = Math.Max(1, line.NumberOfRooms > 0 ? line.NumberOfRooms : line.Rooms);
+            var roomCharges = Allocate(response.RoomCharges, index, request.RoomLines.Count, rooms, totalRooms, ref allocatedRoomCharges);
+            var extraAdult = Allocate(response.ExtraAdultAmount, index, request.RoomLines.Count, rooms, totalRooms, ref allocatedExtraAdult);
+            var extraChild = Allocate(response.ExtraChildAmount, index, request.RoomLines.Count, rooms, totalRooms, ref allocatedExtraChild);
+            var extraBed = Allocate(response.ExtraBedAmount, index, request.RoomLines.Count, rooms, totalRooms, ref allocatedExtraBed);
+            var discount = Allocate(response.DiscountAmount, index, request.RoomLines.Count, rooms, totalRooms, ref allocatedDiscount);
+            var tax = Allocate(response.TaxAmount, index, request.RoomLines.Count, rooms, totalRooms, ref allocatedTax);
+            var total = Allocate(response.GrandTotalAmount, index, request.RoomLines.Count, rooms, totalRooms, ref allocatedTotal);
+
+            lines.Add(new BookingQuoteRoomLineResponse
+            {
+                LineIndex = index,
+                LineNumber = line.LineNumber <= 0 ? index + 1 : line.LineNumber,
+                RoomTypeId = line.RoomTypeId,
+                RatePlanId = line.RatePlanId,
+                Rooms = rooms,
+                NumberOfRooms = rooms,
+                Adults = line.Adults,
+                Children = line.Children,
+                ExtraBeds = line.ExtraBeds,
+                CurrencyCode = response.CurrencyCode,
+                RoomCharges = roomCharges,
+                ExtraAdultAmount = extraAdult,
+                ExtraChildAmount = extraChild,
+                ExtraBedAmount = extraBed,
+                DiscountAmount = discount,
+                TaxAmount = tax,
+                LineTotalAmount = total,
+                CancellationPolicy = response.CancellationPolicy,
+                NoShowPolicy = response.NoShowPolicy,
+                NightlyBreakdown = response.NightlyBreakdown
+            });
+        }
+
+        response.RoomLines = lines;
+        return response;
+
+        static decimal Allocate(decimal total, int index, int count, int lineRooms, int totalRooms, ref decimal allocated)
+        {
+            var amount = index == count - 1
+                ? Money(total - allocated)
+                : Money(total * lineRooms / totalRooms);
+            allocated += amount;
+            return amount;
+        }
+    }
+
+    private static decimal Money(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
 }
 
 internal static class NewReservationTestData
 {
     public static readonly Guid HotelId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     public static readonly Guid RoomTypeId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    public static readonly Guid SecondRoomTypeId = Guid.Parse("22222222-2222-2222-2222-222222222223");
     public static readonly Guid RatePlanId = Guid.Parse("33333333-3333-3333-3333-333333333333");
+    public static readonly Guid SecondRatePlanId = Guid.Parse("33333333-3333-3333-3333-333333333334");
     public static readonly Guid CustomerId = Guid.Parse("44444444-4444-4444-4444-444444444444");
     public static readonly Guid BookingId = Guid.Parse("55555555-5555-5555-5555-555555555555");
     public static readonly Guid BookingRoomLineId = Guid.Parse("66666666-6666-6666-6666-666666666661");

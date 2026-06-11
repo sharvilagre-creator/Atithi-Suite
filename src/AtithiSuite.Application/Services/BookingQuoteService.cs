@@ -23,6 +23,14 @@ public sealed class BookingQuoteService : IBookingQuoteService
 
     public async Task<BookingQuoteResponse> QuoteAsync(BookingQuoteRequest request, CancellationToken cancellationToken = default)
     {
+        var roomLines = NormalizeRoomLines(request);
+        return roomLines.Count > 0
+            ? await QuoteCompositeAsync(request, roomLines, cancellationToken)
+            : await QuoteSingleAsync(request, cancellationToken);
+    }
+
+    private async Task<BookingQuoteResponse> QuoteSingleAsync(BookingQuoteRequest request, CancellationToken cancellationToken)
+    {
         ValidateRequestShape(request);
 
         var nights = ExpandStayedNights(request.CheckInDate, request.CheckoutDate);
@@ -119,6 +127,257 @@ public sealed class BookingQuoteService : IBookingQuoteService
 
         return response;
     }
+
+    private async Task<BookingQuoteResponse> QuoteCompositeAsync(
+        BookingQuoteRequest request,
+        IReadOnlyList<BookingQuoteRoomLineRequest> roomLines,
+        CancellationToken cancellationToken)
+    {
+        ValidateCompositeRequestShape(request, roomLines);
+
+        var lineQuotes = new List<BookingQuoteResponse>(roomLines.Count);
+        for (var index = 0; index < roomLines.Count; index++)
+        {
+            var line = roomLines[index];
+            try
+            {
+                lineQuotes.Add(await QuoteSingleAsync(new BookingQuoteRequest
+                {
+                    HotelId = request.HotelId,
+                    RoomTypeId = line.RoomTypeId,
+                    RatePlanId = line.RatePlanId,
+                    CheckInDate = request.CheckInDate,
+                    CheckoutDate = request.CheckoutDate,
+                    Adults = line.Adults,
+                    Children = line.Children,
+                    Rooms = NormalizedLineRooms(line),
+                    ExtraBeds = line.ExtraBeds,
+                    PromoCode = request.PromoCode,
+                    AvailabilityOptionId = line.AvailabilityOptionId ?? (roomLines.Count == 1 ? request.AvailabilityOptionId : null)
+                }, cancellationToken));
+            }
+            catch (BookingQuoteValidationException ex)
+            {
+                throw new BookingQuoteValidationException(
+                    "Booking quote request is invalid.",
+                    PrefixLineErrors(index, ex.Errors));
+            }
+        }
+
+        var firstQuote = lineQuotes[0];
+        var roomLineResponses = lineQuotes
+            .Select((quote, index) => MapLineQuote(roomLines[index], quote, index))
+            .ToList();
+        var roomCharges = Money(lineQuotes.Sum(x => x.RoomCharges));
+        var extraAdultAmount = Money(lineQuotes.Sum(x => x.ExtraAdultAmount));
+        var extraChildAmount = Money(lineQuotes.Sum(x => x.ExtraChildAmount));
+        var extraBedAmount = Money(lineQuotes.Sum(x => x.ExtraBedAmount));
+        var discountAmount = Money(lineQuotes.Sum(x => x.DiscountAmount));
+        var taxAmount = Money(lineQuotes.Sum(x => x.TaxAmount));
+        var grandTotal = Money(lineQuotes.Sum(x => x.GrandTotalAmount));
+        var advanceRequired = Money(lineQuotes.Sum(x => x.AdvanceRequiredAmount));
+
+        return new BookingQuoteResponse
+        {
+            QuoteId = CompositeQuoteId(lineQuotes),
+            HotelId = request.HotelId,
+            RoomTypeId = firstQuote.RoomTypeId,
+            RatePlanId = firstQuote.RatePlanId,
+            CheckInDate = request.CheckInDate,
+            CheckoutDate = request.CheckoutDate,
+            Nights = firstQuote.Nights,
+            Rooms = roomLineResponses.Sum(x => x.Rooms),
+            Adults = roomLineResponses.Sum(x => x.Adults),
+            Children = roomLineResponses.Sum(x => x.Children),
+            ExtraBeds = roomLineResponses.Sum(x => x.ExtraBeds),
+            CurrencyCode = firstQuote.CurrencyCode,
+            RoomCharges = roomCharges,
+            ExtraAdultAmount = extraAdultAmount,
+            ExtraChildAmount = extraChildAmount,
+            ExtraBedAmount = extraBedAmount,
+            DiscountAmount = discountAmount,
+            TaxAmount = taxAmount,
+            GrandTotalAmount = grandTotal,
+            AdvanceRequiredAmount = advanceRequired,
+            BalanceAmount = Money(grandTotal - advanceRequired),
+            Promo = CompositePromo(lineQuotes),
+            CancellationPolicy = CompositePolicy(lineQuotes.Select(x => x.CancellationPolicy), "Mixed cancellation policies", "Cancellation policies vary by room line. Review each selected room before confirming."),
+            NoShowPolicy = CompositePolicy(lineQuotes.Select(x => x.NoShowPolicy), "Mixed no-show policies", "No-show policies vary by room line. Review each selected room before confirming."),
+            NightlyBreakdown = CombineNightlyBreakdown(lineQuotes),
+            RoomLines = roomLineResponses,
+            Message = "Multi-room quote calculated successfully."
+        };
+    }
+
+    private static IReadOnlyList<BookingQuoteRoomLineRequest> NormalizeRoomLines(BookingQuoteRequest request) =>
+        request.RoomLines
+            .Select((line, index) => new BookingQuoteRoomLineRequest
+            {
+                LineNumber = line.LineNumber <= 0 ? index + 1 : line.LineNumber,
+                RoomTypeId = line.RoomTypeId,
+                RatePlanId = line.RatePlanId,
+                Rooms = NormalizedLineRooms(line),
+                NumberOfRooms = NormalizedLineRooms(line),
+                Adults = line.Adults,
+                Children = line.Children,
+                ExtraBeds = line.ExtraBeds,
+                AvailabilityOptionId = line.AvailabilityOptionId
+            })
+            .ToList();
+
+    private static int NormalizedLineRooms(BookingQuoteRoomLineRequest line) =>
+        line.NumberOfRooms > 0 ? line.NumberOfRooms : line.Rooms;
+
+    private static void ValidateCompositeRequestShape(BookingQuoteRequest request, IReadOnlyList<BookingQuoteRoomLineRequest> roomLines)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (request.HotelId == Guid.Empty) errors["hotelId"] = ["Hotel is required."];
+        if (request.CheckInDate == default) errors["checkInDate"] = ["Check-in date is required."];
+        if (request.CheckoutDate == default) errors["checkoutDate"] = ["Checkout date is required."];
+        if (request.CheckoutDate <= request.CheckInDate) errors["checkoutDate"] = ["Checkout date must be after check-in date."];
+
+        for (var index = 0; index < roomLines.Count; index++)
+        {
+            var line = roomLines[index];
+            if (line.RoomTypeId == Guid.Empty) errors[$"roomLines[{index}].roomTypeId"] = ["Room type is required."];
+            if (line.RatePlanId == Guid.Empty) errors[$"roomLines[{index}].ratePlanId"] = ["Rate plan is required."];
+            if (NormalizedLineRooms(line) <= 0) errors[$"roomLines[{index}].rooms"] = ["Rooms must be greater than zero."];
+            if (line.Adults <= 0) errors[$"roomLines[{index}].adults"] = ["Adults must be greater than zero."];
+            if (line.Children < 0) errors[$"roomLines[{index}].children"] = ["Children cannot be negative."];
+            if (line.ExtraBeds < 0) errors[$"roomLines[{index}].extraBeds"] = ["Extra beds cannot be negative."];
+        }
+
+        var adults = roomLines.Sum(x => Math.Max(0, x.Adults));
+        var children = roomLines.Sum(x => Math.Max(0, x.Children));
+        var rooms = roomLines.Sum(x => Math.Max(0, NormalizedLineRooms(x)));
+        var extraBeds = roomLines.Sum(x => Math.Max(0, x.ExtraBeds));
+        if (request.Adults > 0 && request.Adults != adults) errors["adults"] = ["Adults must match the selected room lines."];
+        if (request.Children > 0 && request.Children != children) errors["children"] = ["Children must match the selected room lines."];
+        if (request.Rooms > 0 && request.Rooms != rooms) errors["rooms"] = ["Rooms must match the selected room lines."];
+        if (request.ExtraBeds > 0 && request.ExtraBeds != extraBeds) errors["extraBeds"] = ["Extra beds must match the selected room lines."];
+
+        if (errors.Count > 0)
+        {
+            throw new BookingQuoteValidationException("Booking quote request is invalid.", errors);
+        }
+    }
+
+    private static Dictionary<string, string[]> PrefixLineErrors(int lineIndex, Dictionary<string, string[]> errors) =>
+        errors.ToDictionary(
+            pair => $"roomLines[{lineIndex}].{pair.Key}",
+            pair => pair.Value);
+
+    private static BookingQuoteRoomLineResponse MapLineQuote(BookingQuoteRoomLineRequest line, BookingQuoteResponse quote, int index) => new()
+    {
+        LineIndex = index,
+        LineNumber = line.LineNumber <= 0 ? index + 1 : line.LineNumber,
+        RoomTypeId = quote.RoomTypeId,
+        RatePlanId = quote.RatePlanId,
+        Rooms = quote.Rooms,
+        NumberOfRooms = quote.Rooms,
+        Adults = quote.Adults,
+        Children = quote.Children,
+        ExtraBeds = quote.ExtraBeds,
+        CurrencyCode = quote.CurrencyCode,
+        RoomCharges = quote.RoomCharges,
+        ExtraAdultAmount = quote.ExtraAdultAmount,
+        ExtraChildAmount = quote.ExtraChildAmount,
+        ExtraBedAmount = quote.ExtraBedAmount,
+        DiscountAmount = quote.DiscountAmount,
+        TaxAmount = quote.TaxAmount,
+        LineTotalAmount = quote.GrandTotalAmount,
+        CancellationPolicy = quote.CancellationPolicy,
+        NoShowPolicy = quote.NoShowPolicy,
+        NightlyBreakdown = quote.NightlyBreakdown
+    };
+
+    private static string CompositeQuoteId(IReadOnlyList<BookingQuoteResponse> lineQuotes) =>
+        $"multi:{string.Join(";", lineQuotes.Select((quote, index) => $"{index + 1}:{quote.QuoteId}"))}";
+
+    private static QuotePromoEvaluationSummary? CompositePromo(IReadOnlyList<BookingQuoteResponse> lineQuotes)
+    {
+        var promos = lineQuotes.Select(x => x.Promo).Where(x => x is not null).Select(x => x!).ToList();
+        if (promos.Count == 0)
+        {
+            return null;
+        }
+
+        var discount = Money(promos.Sum(x => x.DiscountAmount));
+        return new QuotePromoEvaluationSummary
+        {
+            Code = promos[0].Code,
+            Applied = promos.Any(x => x.Applied),
+            DiscountType = promos.Select(x => x.DiscountType).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1 ? promos[0].DiscountType : "Mixed",
+            DiscountValue = promos.Select(x => x.DiscountValue).Distinct().Count() == 1 ? promos[0].DiscountValue : null,
+            DiscountAmount = discount,
+            Message = discount > 0m ? "Promo code applied to eligible room lines." : string.Join(" ", promos.Select(x => x.Message).Distinct())
+        };
+    }
+
+    private static QuotePolicySummary? CompositePolicy(IEnumerable<QuotePolicySummary?> policies, string mixedName, string mixedSummary)
+    {
+        var activePolicies = policies.Where(x => x is not null).Select(x => x!).ToList();
+        if (activePolicies.Count == 0)
+        {
+            return null;
+        }
+
+        if (activePolicies.All(x => x.Id == activePolicies[0].Id && x.Summary == activePolicies[0].Summary))
+        {
+            return activePolicies[0];
+        }
+
+        return new QuotePolicySummary
+        {
+            Name = mixedName,
+            Summary = mixedSummary,
+            ChargeType = "Mixed",
+            RefundAllowed = activePolicies.Any(x => x.RefundAllowed),
+            FreeCancellationBeforeHours = activePolicies.Min(x => x.FreeCancellationBeforeHours)
+        };
+    }
+
+    private static IReadOnlyList<NightlyQuoteBreakdown> CombineNightlyBreakdown(IReadOnlyList<BookingQuoteResponse> lineQuotes) =>
+        lineQuotes
+            .SelectMany(x => x.NightlyBreakdown)
+            .GroupBy(x => x.Date)
+            .OrderBy(group => group.Key)
+            .Select(group =>
+            {
+                var rooms = group.Sum(x => x.Rooms);
+                var extraAdults = group.Sum(x => x.ExtraAdults);
+                var extraChildren = group.Sum(x => x.ExtraChildren);
+                var extraBeds = group.Sum(x => x.ExtraBeds);
+                var roomCharge = Money(group.Sum(x => x.RoomCharge));
+                var extraAdultAmount = Money(group.Sum(x => x.ExtraAdultAmount));
+                var extraChildAmount = Money(group.Sum(x => x.ExtraChildAmount));
+                var extraBedAmount = Money(group.Sum(x => x.ExtraBedAmount));
+                var discountAmount = Money(group.Sum(x => x.DiscountAmount));
+                var taxAmount = Money(group.Sum(x => x.TaxAmount));
+                var taxProfileIds = group.Select(x => x.TaxProfileId).Distinct().ToList();
+
+                return new NightlyQuoteBreakdown
+                {
+                    Date = group.Key,
+                    BaseRate = rooms <= 0 ? 0m : Money(roomCharge / rooms),
+                    Rooms = rooms,
+                    RoomCharge = roomCharge,
+                    ExtraAdults = extraAdults,
+                    ExtraAdultRate = extraAdults <= 0 ? 0m : Money(extraAdultAmount / extraAdults),
+                    ExtraAdultAmount = extraAdultAmount,
+                    ExtraChildren = extraChildren,
+                    ExtraChildRate = extraChildren <= 0 ? 0m : Money(extraChildAmount / extraChildren),
+                    ExtraChildAmount = extraChildAmount,
+                    ExtraBeds = extraBeds,
+                    ExtraBedRate = extraBeds <= 0 ? 0m : Money(extraBedAmount / extraBeds),
+                    ExtraBedAmount = extraBedAmount,
+                    DiscountAmount = discountAmount,
+                    TaxProfileId = taxProfileIds.Count == 1 ? taxProfileIds[0] : null,
+                    TaxAmount = taxAmount,
+                    TotalAmount = Money(group.Sum(x => x.TotalAmount))
+                };
+            })
+            .ToList();
 
     public static IReadOnlyList<DateOnly> ExpandStayedNights(DateOnly checkInDate, DateOnly checkoutDate)
     {

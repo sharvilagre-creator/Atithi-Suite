@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { catchError, forkJoin, map, Observable, of } from 'rxjs';
+import { catchError, finalize, forkJoin, map, Observable, of } from 'rxjs';
 
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import type {
@@ -10,7 +10,7 @@ import type {
   AvailabilitySearchResponse,
   AvailabilitySearchResult,
 } from '../../core/models/availability-search.model';
-import type { BookingQuoteRequest, BookingQuoteResponse } from '../../core/models/booking-quote.model';
+import type { BookingQuoteRequest, BookingQuoteResponse, BookingQuoteRoomLineResponse } from '../../core/models/booking-quote.model';
 import {
   NewReservationCustomerInput,
   NewReservationGuestDocumentInput,
@@ -45,6 +45,7 @@ import { RateInventoryService } from '../../core/services/rate-inventory.service
 import { RoomApiService } from '../../core/services/room-api.service';
 import { SourceChannelService } from '../../core/services/source-channel.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { CommonDrawerComponent } from '../../shared/components/common-drawer/common-drawer.component';
 
 type ReservationStep =
   | 'Stay Details'
@@ -96,7 +97,7 @@ function enumKey(value: string) {
 @Component({
   selector: 'app-new-reservation-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, CommonDrawerComponent],
   template: `
     <section class="reservation-page">
       <header class="reservation-header">
@@ -104,9 +105,27 @@ function enumKey(value: string) {
           <h1>{{ t('frontOffice.newReservation.title', 'New Reservation') }}</h1>
           <p>{{ t('frontOffice.newReservation.subtitle', 'Front office booking creation') }}</p>
         </div>
-        <div class="header-status">
-          <span>{{ t('frontOffice.common.status', 'Status') }}: <strong>{{ statusLabel() }}</strong></span>
-          <span>{{ t('frontOffice.common.bookingNo', 'Booking No') }}: <strong>{{ createdReservation?.bookingNumber || '--' }}</strong></span>
+        <div class="reservation-kpis">
+          <div>
+            <span>{{ t('frontOffice.common.status', 'Status') }}</span>
+            <strong>{{ statusLabel() }}</strong>
+          </div>
+          <div>
+            <span>{{ t('frontOffice.common.bookingNo', 'Booking No') }}</span>
+            <strong>{{ createdReservation?.bookingNumber || '--' }}</strong>
+          </div>
+          <div>
+            <span>{{ t('frontOffice.common.rooms', 'Rooms') }}</span>
+            <strong>{{ request.totalRooms || 0 }}</strong>
+          </div>
+          <div>
+            <span>{{ t('frontOffice.common.guests', 'Guests') }}</span>
+            <strong>{{ totalGuests() }}</strong>
+          </div>
+          <div>
+            <span>{{ t('frontOffice.common.total', 'Total') }}</span>
+            <strong>{{ quote ? money(quote.grandTotalAmount, quote.currencyCode) : t('frontOffice.newReservation.quotePendingShort', 'Not quoted') }}</strong>
+          </div>
         </div>
       </header>
 
@@ -367,6 +386,20 @@ function enumKey(value: string) {
                       />
                     </label>
                   </div>
+
+                  <div class="room-selection-actions">
+                    <button
+                      type="button"
+                      class="secondary-btn small"
+                      (click)="addRoomFromDraft()"
+                      [disabled]="!roomDraft.roomTypeId || !roomDraft.ratePlanId || isLoading"
+                    >
+                      {{ request.roomLines.length ? t('frontOffice.newReservation.addAnotherRoom', 'Add Another Room') : t('frontOffice.newReservation.addRoom', 'Add Room') }}
+                    </button>
+                    <span class="muted-inline">
+                      {{ t('frontOffice.newReservation.selectedRoomCount', 'Selected rooms') }}: {{ selectedRoomCount() }}
+                    </span>
+                  </div>
                 </div>
 
                 @if (availabilityResults.length) {
@@ -406,7 +439,7 @@ function enumKey(value: string) {
                       </tbody>
                     </table>
                   </div>
-                } @else {
+                } @else if (!request.roomLines.length) {
                   <app-amenity-empty-state
                     [title]="t('frontOffice.newReservation.noAvailabilityLoaded', 'No availability loaded')"
                     [message]="t('frontOffice.newReservation.noAvailabilityLoadedMessage', 'Enter stay details and search availability to see room types and rate plans.')"
@@ -414,7 +447,20 @@ function enumKey(value: string) {
                 }
 
                 <div class="selected-lines">
-                  <h3>{{ t('frontOffice.newReservation.selectedRooms', 'Selected Rooms') }}</h3>
+                  <div class="selected-lines-heading">
+                    <div>
+                      <h3>{{ t('frontOffice.newReservation.selectedRooms', 'Selected Rooms') }}</h3>
+                      <p>{{ t('frontOffice.newReservation.mixedRoomsHelp', 'Mix room types and rate plans in one reservation. Each row keeps its own room number, occupancy, and price.') }}</p>
+                    </div>
+                    <button
+                      type="button"
+                      class="secondary-btn small"
+                      (click)="addRoomFromDraft()"
+                      [disabled]="!roomDraft.roomTypeId || !roomDraft.ratePlanId || isLoading"
+                    >
+                      {{ t('frontOffice.newReservation.addAnotherRoom', 'Add Another Room') }}
+                    </button>
+                  </div>
                   @if (request.roomLines.length) {
                     <div class="data-table-wrap">
                       <table class="data-table">
@@ -445,15 +491,58 @@ function enumKey(value: string) {
                                 >
                                   <option [ngValue]="null">{{ t('frontOffice.newReservation.assignLater', 'Assign later') }}</option>
                                   @for (room of availableRoomsForAssignment(line); track room.roomId) {
-                                    <option [ngValue]="room.roomId">{{ room.roomNumber }}</option>
+                                    <option [ngValue]="room.roomId">{{ roomDisplayLabel(room) }}</option>
                                   }
                                 </select>
+                                @if (roomStatusBadges(line).length) {
+                                  <div class="room-status-badges compact">
+                                    @for (badge of roomStatusBadges(line); track badge) {
+                                      <span>{{ badge }}</span>
+                                    }
+                                  </div>
+                                }
                               </td>
                               <td>{{ line.numberOfRooms }}</td>
-                              <td>{{ line.adults }}</td>
-                              <td>{{ line.children }}</td>
-                              <td>{{ line.extraBedRequired ? line.extraBedCount : 0 }}</td>
-                              <td>{{ money(selectedRoomLineTotal(index)) }}</td>
+                              <td>
+                                <input
+                                  class="table-number"
+                                  type="number"
+                                  min="1"
+                                  [name]="'roomLineAdults' + index"
+                                  [(ngModel)]="line.adults"
+                                  (ngModelChange)="roomLineOccupancyChanged(line)"
+                                  (blur)="calculateQuote()"
+                                />
+                              </td>
+                              <td>
+                                <input
+                                  class="table-number"
+                                  type="number"
+                                  min="0"
+                                  [name]="'roomLineChildren' + index"
+                                  [(ngModel)]="line.children"
+                                  (ngModelChange)="roomLineOccupancyChanged(line)"
+                                  (blur)="calculateQuote()"
+                                />
+                              </td>
+                              <td>
+                                <input
+                                  class="table-number"
+                                  type="number"
+                                  min="0"
+                                  [name]="'roomLineExtraBed' + index"
+                                  [(ngModel)]="line.extraBedCount"
+                                  (ngModelChange)="roomLineOccupancyChanged(line)"
+                                  (blur)="calculateQuote()"
+                                />
+                              </td>
+                              <td>
+                                @if (hasSelectedRoomLineTotal(index)) {
+                                  {{ roomLineTotalText(index) }}
+                                } @else {
+                                  <button type="button" class="link-btn" (click)="calculateQuote()">{{ t('frontOffice.common.getQuote', 'Get Quote') }}</button>
+                                }
+                              </td>
                               <td>
                                 <button type="button" class="link-btn danger" (click)="removeRoomLine(index)">{{ t('common.remove', 'Remove') }}</button>
                               </td>
@@ -461,6 +550,80 @@ function enumKey(value: string) {
                           }
                         </tbody>
                       </table>
+                    </div>
+                    <div class="selected-room-cards">
+                      @for (line of request.roomLines; track $index; let index = $index) {
+                        <article class="selected-room-card">
+                          <div class="selected-room-card-head">
+                            <div>
+                              <strong>{{ roomLineLabel(line, index) }}</strong>
+                              <span>{{ ratePlanName(line.ratePlanId) }}</span>
+                            </div>
+                            <button type="button" class="link-btn danger" (click)="removeRoomLine(index)">{{ t('common.remove', 'Remove') }}</button>
+                          </div>
+                          <label>
+                            <span>{{ t('frontOffice.common.roomNumber', 'Room Number') }}</span>
+                            <select
+                              [name]="'selectedRoomIdCard' + index"
+                              [(ngModel)]="line.roomId"
+                              (ngModelChange)="roomAssignmentChanged()"
+                            >
+                              <option [ngValue]="null">{{ t('frontOffice.newReservation.assignLater', 'Assign later') }}</option>
+                              @for (room of availableRoomsForAssignment(line); track room.roomId) {
+                                <option [ngValue]="room.roomId">{{ roomDisplayLabel(room) }}</option>
+                              }
+                            </select>
+                          </label>
+                          @if (roomStatusBadges(line).length) {
+                            <div class="room-status-badges">
+                              @for (badge of roomStatusBadges(line); track badge) {
+                                <span>{{ badge }}</span>
+                              }
+                            </div>
+                          }
+                          <div class="selected-room-card-meta">
+                            <label>
+                              <span>{{ t('frontOffice.common.adults', 'Adults') }}</span>
+                              <input
+                                type="number"
+                                min="1"
+                                [name]="'roomLineAdultsCard' + index"
+                                [(ngModel)]="line.adults"
+                                (ngModelChange)="roomLineOccupancyChanged(line)"
+                                (blur)="calculateQuote()"
+                              />
+                            </label>
+                            <label>
+                              <span>{{ t('frontOffice.common.children', 'Children') }}</span>
+                              <input
+                                type="number"
+                                min="0"
+                                [name]="'roomLineChildrenCard' + index"
+                                [(ngModel)]="line.children"
+                                (ngModelChange)="roomLineOccupancyChanged(line)"
+                                (blur)="calculateQuote()"
+                              />
+                            </label>
+                            <label>
+                              <span>{{ t('frontOffice.common.extraBed', 'Extra Bed') }}</span>
+                              <input
+                                type="number"
+                                min="0"
+                                [name]="'roomLineExtraBedCard' + index"
+                                [(ngModel)]="line.extraBedCount"
+                                (ngModelChange)="roomLineOccupancyChanged(line)"
+                                (blur)="calculateQuote()"
+                              />
+                            </label>
+                            <span class="card-total">
+                              {{ t('frontOffice.common.total', 'Total') }}:
+                              <strong>
+                                {{ roomLineTotalText(index) }}
+                              </strong>
+                            </span>
+                          </div>
+                        </article>
+                      }
                     </div>
                   } @else {
                     <p class="muted-inline">{{ t('frontOffice.newReservation.noRoomSelected', 'No room selected yet.') }}</p>
@@ -789,16 +952,19 @@ function enumKey(value: string) {
                 @if (quote) {
                   <div class="amount-grid">
                     <div>
-                      <span>{{ t('frontOffice.common.roomCharges', 'Room Charges') }}</span>
+                      <span>{{ t('frontOffice.common.baseRoomCharges', 'Base Room Charges') }}</span>
                       <strong>{{ money(quote.roomCharges, quote.currencyCode) }}</strong>
                     </div>
                     <div>
-                      <span>{{ t('frontOffice.common.discount', 'Discount') }}</span>
-                      <strong>{{ money(quote.discountAmount, quote.currencyCode) }}</strong>
+                      <span>{{ t('frontOffice.common.extraGuestBedCharges', 'Extra Guest / Bed Charges') }}</span>
+                      <strong>{{ money(quoteExtraCharges(quote), quote.currencyCode) }}</strong>
                     </div>
                     <div>
-                      <span>{{ t('frontOffice.common.promoDiscount', 'Promo Discount') }}</span>
-                      <strong>{{ money(quote.promo?.discountAmount || 0, quote.currencyCode) }}</strong>
+                      <span>{{ t('frontOffice.common.discounts', 'Discounts') }}</span>
+                      <strong>{{ discountText(quote.discountAmount, quote.currencyCode) }}</strong>
+                      @if (quotePromoCode(quote); as promoCode) {
+                        <small>{{ t('frontOffice.common.promoCode', 'Promo') }}: {{ promoCode }}</small>
+                      }
                     </div>
                     <div>
                       <span>{{ t('frontOffice.common.taxAmount', 'Tax Amount') }}</span>
@@ -809,49 +975,101 @@ function enumKey(value: string) {
                       <strong>{{ money(quote.grandTotalAmount, quote.currencyCode) }}</strong>
                     </div>
                     <div>
-                      <span>{{ t('frontOffice.common.advanceRequired', 'Advance Required') }}</span>
+                      <span>{{ t('frontOffice.common.depositDueNow', 'Deposit Due Now') }}</span>
                       <strong>{{ money(quote.advanceRequiredAmount, quote.currencyCode) }}</strong>
                     </div>
                     <div>
-                      <span>{{ t('frontOffice.common.paidAmount', 'Paid Amount') }}</span>
+                      <span>{{ t('frontOffice.common.alreadyPaid', 'Already Paid') }}</span>
                       <strong>{{ money(paidAmount(), quote.currencyCode) }}</strong>
                     </div>
                     <div>
-                      <span>{{ t('frontOffice.common.balance', 'Balance') }}</span>
+                      <span>{{ t('frontOffice.common.balanceDue', 'Balance Due') }}</span>
                       <strong>{{ money(balanceAmount(), quote.currencyCode) }}</strong>
                     </div>
                   </div>
 
-                  <div class="data-table-wrap">
-                    <table class="data-table">
-                      <thead>
-                        <tr>
-                          <th>{{ t('frontOffice.common.date', 'Date') }}</th>
-                          <th>{{ t('frontOffice.common.roomRate', 'Room Rate') }}</th>
-                          <th>{{ t('frontOffice.common.extraAdult', 'Extra Adult') }}</th>
-                          <th>{{ t('frontOffice.common.extraChild', 'Extra Child') }}</th>
-                          <th>{{ t('frontOffice.common.extraBed', 'Extra Bed') }}</th>
-                          <th>{{ t('frontOffice.common.discount', 'Discount') }}</th>
-                          <th>{{ t('frontOffice.common.tax', 'Tax') }}</th>
-                          <th>{{ t('frontOffice.common.total', 'Total') }}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        @for (day of quote.nightlyBreakdown; track day.date) {
-                          <tr>
-                            <td>{{ day.date }}</td>
-                            <td>{{ money(day.roomCharge, quote.currencyCode) }}</td>
-                            <td>{{ money(day.extraAdultAmount, quote.currencyCode) }}</td>
-                            <td>{{ money(day.extraChildAmount, quote.currencyCode) }}</td>
-                            <td>{{ money(day.extraBedAmount, quote.currencyCode) }}</td>
-                            <td>{{ money(day.discountAmount, quote.currencyCode) }}</td>
-                            <td>{{ money(day.taxAmount, quote.currencyCode) }}</td>
-                            <td><strong>{{ money(day.totalAmount, quote.currencyCode) }}</strong></td>
-                          </tr>
-                        }
-                      </tbody>
-                    </table>
+                  <div class="price-equation">
+                    <span>{{ t('frontOffice.common.baseRoomCharges', 'Base Room Charges') }}</span>
+                    <strong>{{ money(quote.roomCharges, quote.currencyCode) }}</strong>
+                    <b>+</b>
+                    <span>{{ t('frontOffice.common.extraCharges', 'Extras') }}</span>
+                    <strong>{{ money(quoteExtraCharges(quote), quote.currencyCode) }}</strong>
+                    <b>-</b>
+                    <span>{{ t('frontOffice.common.discounts', 'Discounts') }}</span>
+                    <strong>{{ money(quote.discountAmount, quote.currencyCode) }}</strong>
+                    <b>+</b>
+                    <span>{{ t('frontOffice.common.tax', 'Tax') }}</span>
+                    <strong>{{ money(quote.taxAmount, quote.currencyCode) }}</strong>
+                    <b>=</b>
+                    <span>{{ t('frontOffice.common.grandTotal', 'Grand Total') }}</span>
+                    <strong>{{ money(quote.grandTotalAmount, quote.currencyCode) }}</strong>
                   </div>
+
+                  @if (quote.roomLines?.length) {
+                    <div class="quote-lines">
+                      <div class="quote-lines-heading">
+                        <h3>{{ t('frontOffice.newReservation.roomWisePricing', 'Room-wise Pricing') }}</h3>
+                        <span>{{ t('frontOffice.newReservation.roomWisePricingHint', 'Each selected room shows its own occupancy, extras, tax, and total.') }}</span>
+                      </div>
+                      @for (lineQuote of quote.roomLines; track lineQuote.lineIndex) {
+                        <article class="quote-line-card">
+                          <div class="quote-line-intro">
+                            <strong>{{ quoteRoomLineLabel(lineQuote.lineIndex) }}</strong>
+                            <span>{{ ratePlanName(lineQuote.ratePlanId) }}</span>
+                            <small>{{ quoteLineOccupancyText(lineQuote) }}</small>
+                          </div>
+                          <dl class="quote-line-pricing">
+                            <div><dt>{{ t('frontOffice.common.baseRoom', 'Base Room') }}</dt><dd>{{ money(lineQuote.roomCharges, lineQuote.currencyCode) }}</dd></div>
+                            <div><dt>{{ t('frontOffice.common.extraAdult', 'Extra Adult') }}</dt><dd>{{ money(lineQuote.extraAdultAmount, lineQuote.currencyCode) }}</dd></div>
+                            <div><dt>{{ t('frontOffice.common.extraChild', 'Extra Child') }}</dt><dd>{{ money(lineQuote.extraChildAmount, lineQuote.currencyCode) }}</dd></div>
+                            <div><dt>{{ t('frontOffice.common.extraBed', 'Extra Bed') }}</dt><dd>{{ money(lineQuote.extraBedAmount, lineQuote.currencyCode) }}</dd></div>
+                            <div><dt>{{ t('frontOffice.common.discount', 'Discount') }}</dt><dd>{{ discountText(lineQuote.discountAmount, lineQuote.currencyCode) }}</dd></div>
+                            <div><dt>{{ t('frontOffice.common.tax', 'Tax') }}</dt><dd>{{ money(lineQuote.taxAmount, lineQuote.currencyCode) }}</dd></div>
+                            <div class="line-total"><dt>{{ t('frontOffice.common.roomTotal', 'Room Total') }}</dt><dd>{{ money(lineQuote.lineTotalAmount, lineQuote.currencyCode) }}</dd></div>
+                          </dl>
+                        </article>
+                      }
+                    </div>
+                  }
+
+                  @if (quote.nightlyBreakdown.length) {
+                    <details class="rate-details">
+                      <summary>
+                        <span>{{ t('frontOffice.newReservation.dailyRateDetails', 'Daily Rate Details') }}</span>
+                        <small>{{ nightlyBreakdownLabel(quote.nightlyBreakdown.length) }}</small>
+                      </summary>
+                      <div class="data-table-wrap">
+                        <table class="data-table">
+                          <thead>
+                            <tr>
+                              <th>{{ t('frontOffice.common.date', 'Date') }}</th>
+                              <th>{{ t('frontOffice.common.roomRate', 'Room Rate') }}</th>
+                              <th>{{ t('frontOffice.common.extraAdult', 'Extra Adult') }}</th>
+                              <th>{{ t('frontOffice.common.extraChild', 'Extra Child') }}</th>
+                              <th>{{ t('frontOffice.common.extraBed', 'Extra Bed') }}</th>
+                              <th>{{ t('frontOffice.common.discount', 'Discount') }}</th>
+                              <th>{{ t('frontOffice.common.tax', 'Tax') }}</th>
+                              <th>{{ t('frontOffice.common.total', 'Total') }}</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            @for (day of quote.nightlyBreakdown; track day.date) {
+                              <tr>
+                                <td>{{ day.date }}</td>
+                                <td>{{ money(day.roomCharge, quote.currencyCode) }}</td>
+                                <td>{{ money(day.extraAdultAmount, quote.currencyCode) }}</td>
+                                <td>{{ money(day.extraChildAmount, quote.currencyCode) }}</td>
+                                <td>{{ money(day.extraBedAmount, quote.currencyCode) }}</td>
+                                <td>{{ discountText(day.discountAmount, quote.currencyCode) }}</td>
+                                <td>{{ money(day.taxAmount, quote.currencyCode) }}</td>
+                                <td><strong>{{ money(day.totalAmount, quote.currencyCode) }}</strong></td>
+                              </tr>
+                            }
+                          </tbody>
+                        </table>
+                      </div>
+                    </details>
+                  }
 
                   <div class="policy-grid">
                     <div>
@@ -974,9 +1192,9 @@ function enumKey(value: string) {
 
                 <div class="payment-summary-strip">
                   <span><strong>{{ t('frontOffice.common.total', 'Total') }}:</strong> {{ money(quote?.grandTotalAmount || 0, quote?.currencyCode) }}</span>
-                  <span><strong>{{ t('frontOffice.common.advanceRequired', 'Advance Required') }}:</strong> {{ money(quote?.advanceRequiredAmount || 0, quote?.currencyCode) }}</span>
-                  <span><strong>{{ t('frontOffice.common.paid', 'Paid') }}:</strong> {{ money(paidAmount(), quote?.currencyCode) }}</span>
-                  <span><strong>{{ t('frontOffice.common.balance', 'Balance') }}:</strong> {{ money(balanceAmount(), quote?.currencyCode) }}</span>
+                  <span><strong>{{ t('frontOffice.common.depositDueNow', 'Deposit Due Now') }}:</strong> {{ money(quote?.advanceRequiredAmount || 0, quote?.currencyCode) }}</span>
+                  <span><strong>{{ t('frontOffice.common.alreadyPaid', 'Already Paid') }}:</strong> {{ money(paidAmount(), quote?.currencyCode) }}</span>
+                  <span><strong>{{ t('frontOffice.common.balanceDue', 'Balance Due') }}:</strong> {{ money(balanceAmount(), quote?.currencyCode) }}</span>
                 </div>
               </section>
             }
@@ -1016,6 +1234,16 @@ function enumKey(value: string) {
                       <div><dt>{{ t('frontOffice.common.rooms', 'Rooms') }}</dt><dd>{{ request.totalRooms }}</dd></div>
                       <div><dt>{{ t('frontOffice.common.guests', 'Guests') }}</dt><dd>{{ request.adults }} {{ t('frontOffice.common.adultsLower', 'adults') }}, {{ request.children || 0 }} {{ t('frontOffice.common.childrenLower', 'children') }}, {{ request.infants || 0 }} {{ t('frontOffice.common.infantsLower', 'infants') }}</dd></div>
                     </dl>
+                    @if (request.roomLines.length) {
+                      <div class="room-summary-list">
+                        @for (line of request.roomLines; track $index; let index = $index) {
+                          <span>
+                            <strong>{{ roomLineLabel(line, index) }}</strong>
+                            {{ ratePlanName(line.ratePlanId) }} | {{ selectedRoom(line)?.roomNumber || t('frontOffice.newReservation.assignLater', 'Assign later') }} | {{ roomLineTotalText(index) }}
+                          </span>
+                        }
+                      </div>
+                    }
                   </div>
 
                   <div class="review-section">
@@ -1033,8 +1261,8 @@ function enumKey(value: string) {
                     <dl>
                       <div><dt>{{ t('frontOffice.common.paymentOption', 'Payment Option') }}</dt><dd>{{ paymentOptionLabel(request.paymentOption, request.paymentOption) }}</dd></div>
                       <div><dt>{{ t('frontOffice.common.paymentMethod', 'Payment Method') }}</dt><dd>{{ selectedPaymentMethodName() || '--' }}</dd></div>
-                      <div><dt>{{ t('frontOffice.common.paid', 'Paid') }}</dt><dd>{{ money(paidAmount(), quote?.currencyCode) }}</dd></div>
-                      <div><dt>{{ t('frontOffice.common.balance', 'Balance') }}</dt><dd>{{ money(balanceAmount(), quote?.currencyCode) }}</dd></div>
+                      <div><dt>{{ t('frontOffice.common.alreadyPaid', 'Already Paid') }}</dt><dd>{{ money(paidAmount(), quote?.currencyCode) }}</dd></div>
+                      <div><dt>{{ t('frontOffice.common.balanceDue', 'Balance Due') }}</dt><dd>{{ money(balanceAmount(), quote?.currencyCode) }}</dd></div>
                     </dl>
                   </div>
                 </div>
@@ -1058,7 +1286,7 @@ function enumKey(value: string) {
                           >
                             <option [ngValue]="null">{{ t('frontOffice.newReservation.assignLater', 'Assign later') }}</option>
                             @for (room of availableRoomsForAssignment(line); track room.roomId) {
-                              <option [ngValue]="room.roomId">{{ t('frontOffice.common.room', 'Room') }} {{ room.roomNumber }}</option>
+                              <option [ngValue]="room.roomId">{{ roomDisplayLabel(room) }}</option>
                             }
                           </select>
                         </label>
@@ -1082,30 +1310,58 @@ function enumKey(value: string) {
           }
         </main>
 
-        <aside class="booking-summary">
-          <div class="summary-card">
-            <div class="summary-heading">
-              <h2>{{ t('frontOffice.walkIn.bookingSummary', 'Booking Summary') }}</h2>
-              <span>{{ statusLabel() }}</span>
-            </div>
-
-            <dl>
-              <div><dt>{{ t('frontOffice.common.hotel', 'Hotel') }}</dt><dd>{{ hotelName() || '--' }}</dd></div>
-              <div><dt>{{ t('frontOffice.common.source', 'Source') }}</dt><dd>{{ bookingSourceName() || '--' }}</dd></div>
-              <div><dt>{{ t('frontOffice.common.dates', 'Dates') }}</dt><dd>{{ request.checkInDate }} {{ t('frontOffice.common.to', 'to') }} {{ request.checkoutDate }}</dd></div>
-              <div><dt>{{ t('frontOffice.common.nights', 'Nights') }}</dt><dd>{{ nights() }}</dd></div>
-              <div><dt>{{ t('frontOffice.common.rooms', 'Rooms') }}</dt><dd>{{ request.totalRooms || 0 }}</dd></div>
-              <div><dt>{{ t('frontOffice.common.guests', 'Guests') }}</dt><dd>{{ totalGuests() }}</dd></div>
-              <div><dt>{{ t('roomMaster.roomType', 'Room Type') }}</dt><dd>{{ selectedRoomTypeName() || '--' }}</dd></div>
-              <div><dt>{{ t('frontOffice.common.ratePlan', 'Rate Plan') }}</dt><dd>{{ selectedRatePlanName() || '--' }}</dd></div>
-              <div><dt>{{ t('frontOffice.common.total', 'Total') }}</dt><dd>{{ money(quote?.grandTotalAmount || 0, quote?.currencyCode) }}</dd></div>
-              <div><dt>{{ t('frontOffice.common.paid', 'Paid') }}</dt><dd>{{ money(paidAmount(), quote?.currencyCode) }}</dd></div>
-              <div><dt>{{ t('frontOffice.common.balance', 'Balance') }}</dt><dd>{{ money(balanceAmount(), quote?.currencyCode) }}</dd></div>
-              <div><dt>{{ t('frontOffice.common.payment', 'Payment') }}</dt><dd>{{ paymentOptionLabel(request.paymentOption, request.paymentOption) }}</dd></div>
-            </dl>
-          </div>
-        </aside>
       </div>
+
+      <button
+        type="button"
+        class="summary-drawer-handle"
+        [class.open]="summaryDrawerOpen"
+        [attr.aria-expanded]="summaryDrawerOpen"
+        [attr.aria-label]="summaryDrawerOpen ? t('frontOffice.newReservation.closeBookingSummary', 'Close booking summary') : t('frontOffice.newReservation.openBookingSummary', 'Open booking summary')"
+        (click)="toggleSummaryDrawer()"
+      >
+        <span>{{ t('frontOffice.walkIn.bookingSummary', 'Booking Summary') }}</span>
+      </button>
+
+      <app-common-drawer
+        class="booking-summary-drawer"
+        [open]="summaryDrawerOpen"
+        [title]="t('frontOffice.walkIn.bookingSummary', 'Booking Summary')"
+        [subtitle]="bookingSummarySubtitle()"
+        [showPrimaryAction]="false"
+        [closeLabel]="t('common.close', 'Close')"
+        width="min(360px, calc(100vw - 64px))"
+        (closed)="closeSummaryDrawer()"
+      >
+        <section class="booking-summary-drawer-body">
+          <dl class="drawer-summary-list">
+            <div><dt>{{ t('frontOffice.common.hotel', 'Hotel') }}</dt><dd>{{ hotelName() || '--' }}</dd></div>
+            <div><dt>{{ t('frontOffice.common.source', 'Source') }}</dt><dd>{{ bookingSourceName() || '--' }}</dd></div>
+            <div><dt>{{ t('frontOffice.common.dates', 'Dates') }}</dt><dd>{{ request.checkInDate }} {{ t('frontOffice.common.to', 'to') }} {{ request.checkoutDate }}</dd></div>
+            <div><dt>{{ t('frontOffice.common.nights', 'Nights') }}</dt><dd>{{ nights() }}</dd></div>
+            <div><dt>{{ t('frontOffice.common.rooms', 'Rooms') }}</dt><dd>{{ request.totalRooms || 0 }}</dd></div>
+            <div><dt>{{ t('frontOffice.common.guests', 'Guests') }}</dt><dd>{{ totalGuests() }}</dd></div>
+            <div><dt>{{ t('frontOffice.common.total', 'Total') }}</dt><dd>{{ quote ? money(quote.grandTotalAmount, quote.currencyCode) : t('frontOffice.newReservation.quotePendingShort', 'Not quoted') }}</dd></div>
+            <div><dt>{{ t('frontOffice.common.depositDueNow', 'Deposit Due Now') }}</dt><dd>{{ money(quote?.advanceRequiredAmount || 0, quote?.currencyCode) }}</dd></div>
+            <div><dt>{{ t('frontOffice.common.alreadyPaid', 'Already Paid') }}</dt><dd>{{ money(paidAmount(), quote?.currencyCode) }}</dd></div>
+            <div><dt>{{ t('frontOffice.common.balanceDue', 'Balance Due') }}</dt><dd>{{ money(balanceAmount(), quote?.currencyCode) }}</dd></div>
+            <div><dt>{{ t('frontOffice.common.payment', 'Payment') }}</dt><dd>{{ paymentOptionLabel(request.paymentOption, request.paymentOption) }}</dd></div>
+          </dl>
+
+          @if (request.roomLines.length) {
+            <section class="drawer-room-lines">
+              <h3>{{ t('frontOffice.newReservation.roomLines', 'Room Lines') }}</h3>
+              @for (line of request.roomLines; track $index; let index = $index) {
+                <article>
+                  <strong>{{ roomLineLabel(line, index) }}</strong>
+                  <span>{{ selectedRoom(line)?.roomNumber || t('frontOffice.newReservation.assignLater', 'Assign later') }}</span>
+                  <small>{{ ratePlanName(line.ratePlanId) }} | {{ roomLineTotalText(index) }}</small>
+                </article>
+              }
+            </section>
+          }
+        </section>
+      </app-common-drawer>
 
       <footer class="wizard-footer">
         @if (createdReservation) {
@@ -1181,6 +1437,10 @@ function enumKey(value: string) {
         grid-area: header;
       }
 
+      .reservation-header > div:first-child {
+        min-width: 220px;
+      }
+
       .reservation-header h1 {
         margin: 0;
         font-size: 28px;
@@ -1198,13 +1458,167 @@ function enumKey(value: string) {
         font-size: 14px;
       }
 
-      .header-status {
-        display: flex;
+      .reservation-kpis {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+        gap: 8px;
+        align-items: stretch;
+        width: min(100%, 720px);
+      }
+
+      .reservation-kpis div {
+        min-width: 96px;
+        border: 1px solid #d5dde6;
+        background: #fff;
+        padding: 8px 10px;
+      }
+
+      .reservation-kpis span {
+        display: block;
+        color: #607184;
+        font-size: 11px;
+        font-weight: 800;
+        line-height: 1.2;
+      }
+
+      .reservation-kpis strong {
+        display: block;
+        margin-top: 4px;
+        color: #0b2742;
+        font-size: 13px;
+        line-height: 1.25;
+        white-space: nowrap;
+      }
+
+      .summary-drawer-handle {
+        position: fixed;
+        top: 48%;
+        right: 0;
+        z-index: 1005;
+        display: inline-flex;
         flex-direction: column;
-        gap: 4px;
-        align-items: flex-end;
-        color: #4c5f73;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        width: 40px;
+        min-width: 40px;
+        height: 178px;
+        min-height: 178px;
+        padding: 0;
+        border: 1px solid #fff;
+        border-right: 0;
+        border-radius: 4px 0 0 4px;
+        background: #064a66;
+        box-shadow: -1px 0 4px rgba(0, 0, 0, 0.32);
+        transform: translateY(-50%);
+      }
+
+      .summary-drawer-handle span {
+        color: #fff;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0;
+        line-height: 1;
+        text-transform: uppercase;
+        white-space: nowrap;
+        writing-mode: vertical-rl;
+        transform: rotate(180deg);
+        pointer-events: none;
+      }
+
+      .summary-drawer-handle.open {
+        right: min(360px, calc(100vw - 64px));
+      }
+
+      .summary-drawer-handle::after {
+        width: 0;
+        height: 0;
+        content: "";
+        border-top: 10px solid transparent;
+        border-bottom: 10px solid transparent;
+        border-right: 13px solid #fff;
+      }
+
+      .summary-drawer-handle.open::after {
+        border-right: 0;
+        border-left: 13px solid #fff;
+      }
+
+      .summary-drawer-handle:hover,
+      .summary-drawer-handle:focus-visible {
+        background: #075675;
+        outline: 2px solid #9ed2ee;
+        outline-offset: 1px;
+      }
+
+      :host ::ng-deep app-common-drawer.booking-summary-drawer .common-drawer__back,
+      :host ::ng-deep app-common-drawer.booking-summary-drawer .common-drawer__toolbar {
+        display: none;
+      }
+
+      .booking-summary-drawer-body {
+        display: grid;
+        gap: 14px;
+      }
+
+      .drawer-summary-list {
+        margin: 0;
+        border: 1px solid #d6dee8;
+        background: #fff;
+      }
+
+      .drawer-summary-list div {
+        display: grid;
+        grid-template-columns: 118px minmax(0, 1fr);
+        gap: 10px;
+        padding: 10px 12px;
+        border-top: 1px solid #e3e9f0;
+      }
+
+      .drawer-summary-list div:first-child {
+        border-top: 0;
+      }
+
+      .drawer-summary-list dt {
+        color: #5c6d7f;
+        font-weight: 800;
+      }
+
+      .drawer-summary-list dd {
+        margin: 0;
+        color: #0b2742;
+        font-weight: 800;
+        word-break: break-word;
+      }
+
+      .drawer-room-lines {
+        display: grid;
+        gap: 8px;
+      }
+
+      .drawer-room-lines h3 {
+        margin: 0;
+        color: #0b2742;
         font-size: 14px;
+      }
+
+      .drawer-room-lines article {
+        display: grid;
+        gap: 4px;
+        border: 1px solid #d6dee8;
+        background: #fff;
+        padding: 10px 12px;
+      }
+
+      .drawer-room-lines strong {
+        color: #0b2742;
+      }
+
+      .drawer-room-lines span,
+      .drawer-room-lines small {
+        color: #607184;
+        font-size: 12px;
+        font-weight: 800;
       }
 
       .stepper {
@@ -1280,15 +1694,13 @@ function enumKey(value: string) {
       .reservation-workspace {
         grid-area: workspace;
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 320px;
-        gap: 18px;
+        grid-template-columns: minmax(0, 1fr);
         align-items: start;
         min-height: 0;
         overflow: hidden;
       }
 
-      .reservation-main,
-      .booking-summary {
+      .reservation-main {
         min-width: 0;
         min-height: 0;
       }
@@ -1297,20 +1709,11 @@ function enumKey(value: string) {
         max-height: 100%;
         overflow-x: hidden;
         overflow-y: auto;
-        padding-right: 8px;
+        padding-right: 6px;
         scrollbar-gutter: stable;
       }
 
-      .booking-summary {
-        max-height: 100%;
-        overflow-x: hidden;
-        overflow-y: auto;
-        padding-right: 2px;
-        scrollbar-gutter: stable;
-      }
-
-      .step-panel,
-      .summary-card {
+      .step-panel {
         border: 1px solid #cfd7df;
         background: #fff;
         padding: 18px;
@@ -1327,7 +1730,6 @@ function enumKey(value: string) {
       }
 
       .section-heading h2,
-      .summary-heading h2,
       .form-group-block h3,
       .guest-block h3,
       .selected-lines h3,
@@ -1367,6 +1769,35 @@ function enumKey(value: string) {
       .selected-lines h3 {
         margin-bottom: 12px;
         color: #23384d;
+      }
+
+      .selected-lines-heading,
+      .quote-lines-heading,
+      .selected-room-card-head {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        align-items: flex-start;
+      }
+
+      .selected-lines-heading {
+        margin-bottom: 12px;
+      }
+
+      .selected-lines-heading h3,
+      .quote-lines-heading h3 {
+        margin-bottom: 4px;
+      }
+
+      .selected-lines-heading p,
+      .quote-lines-heading span,
+      .selected-room-card-head span,
+      .quote-line-card > div span {
+        display: block;
+        color: #637487;
+        font-size: 12px;
+        font-weight: 700;
+        line-height: 1.4;
       }
 
       .form-grid {
@@ -1435,6 +1866,10 @@ function enumKey(value: string) {
         margin-top: 14px;
       }
 
+      .room-selection-actions {
+        margin-top: 14px;
+      }
+
       .checkbox-field {
         flex-direction: row;
         align-items: center;
@@ -1450,7 +1885,8 @@ function enumKey(value: string) {
 
       .button-row,
       .footer-actions,
-      .notification-row {
+      .notification-row,
+      .room-selection-actions {
         display: flex;
         flex-wrap: wrap;
         gap: 8px;
@@ -1551,6 +1987,81 @@ function enumKey(value: string) {
         padding: 7px 9px;
       }
 
+      .table-number {
+        min-width: 78px;
+        max-width: 96px;
+        min-height: 34px;
+        padding: 6px 8px;
+      }
+
+      .room-status-badges {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 8px;
+      }
+
+      .room-status-badges.compact {
+        margin-top: 7px;
+      }
+
+      .room-status-badges span {
+        display: inline-flex;
+        align-items: center;
+        min-height: 22px;
+        padding: 3px 8px;
+        border: 1px solid #bfd4c9;
+        background: #edf8f2;
+        color: #17513a;
+        font-size: 11px;
+        font-weight: 800;
+      }
+
+      .selected-room-cards {
+        display: none;
+      }
+
+      .selected-room-card {
+        border: 1px solid #d7e0e8;
+        background: #fbfcfd;
+        padding: 14px;
+      }
+
+      .selected-room-card + .selected-room-card {
+        margin-top: 10px;
+      }
+
+      .selected-room-card label {
+        margin-top: 12px;
+      }
+
+      .selected-room-card-meta {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        margin-top: 12px;
+        color: #56687b;
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .selected-room-card-meta label {
+        margin-top: 0;
+        gap: 5px;
+      }
+
+      .selected-room-card-meta input {
+        min-height: 36px;
+        padding: 7px 9px;
+      }
+
+      .selected-room-card-meta .card-total {
+        align-self: end;
+        min-height: 36px;
+        padding: 8px 10px;
+        background: #f3f7fa;
+      }
+
       .muted-inline {
         color: #647486;
         margin: 0;
@@ -1599,6 +2110,14 @@ function enumKey(value: string) {
         padding: 14px;
       }
 
+      .amount-grid small {
+        display: block;
+        margin-top: 6px;
+        color: #607184;
+        font-size: 11px;
+        font-weight: 700;
+      }
+
       .amount-grid span {
         display: block;
         color: #5c6d7f;
@@ -1619,6 +2138,121 @@ function enumKey(value: string) {
 
       .amount-grid .highlight span {
         color: #dce7f2;
+      }
+
+      .price-equation {
+        display: grid;
+        grid-template-columns: auto auto auto auto auto auto auto auto auto auto auto auto auto;
+        gap: 8px;
+        align-items: center;
+        margin: -4px 0 18px;
+        padding: 12px 14px;
+        border: 1px solid #cdd9e4;
+        background: #f5f8fb;
+        color: #1b3652;
+        font-size: 12px;
+        font-weight: 800;
+        overflow-x: auto;
+      }
+
+      .price-equation span {
+        color: #607184;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+
+      .price-equation strong,
+      .price-equation b {
+        white-space: nowrap;
+      }
+
+      .quote-lines {
+        display: grid;
+        gap: 10px;
+        margin: 0 0 18px;
+      }
+
+      .quote-lines-heading {
+        align-items: center;
+      }
+
+      .quote-line-card {
+        display: grid;
+        grid-template-columns: minmax(190px, 0.8fr) minmax(0, 2.2fr);
+        gap: 14px;
+        align-items: stretch;
+        border: 1px solid #d7e0e8;
+        background: #fbfcfd;
+        padding: 14px;
+      }
+
+      .quote-line-intro {
+        display: grid;
+        align-content: center;
+        gap: 4px;
+      }
+
+      .quote-line-intro small {
+        color: #52667b;
+        font-size: 12px;
+        font-weight: 800;
+        line-height: 1.4;
+      }
+
+      .quote-line-card dl {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+        gap: 8px;
+        margin: 0;
+      }
+
+      .quote-line-card dl div {
+        padding: 8px;
+        background: #f3f7fa;
+      }
+
+      .quote-line-card dt {
+        font-size: 11px;
+      }
+
+      .quote-line-card dd {
+        margin-top: 4px;
+      }
+
+      .quote-line-card .line-total {
+        background: #0b3a66;
+        color: #fff;
+      }
+
+      .quote-line-card .line-total dt {
+        color: #dce7f2;
+      }
+
+      .rate-details {
+        margin: 0 0 18px;
+        border: 1px solid #d7e0e8;
+        background: #fbfcfd;
+      }
+
+      .rate-details summary {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        align-items: center;
+        min-height: 44px;
+        padding: 12px 14px;
+        cursor: pointer;
+        font-weight: 800;
+      }
+
+      .rate-details summary small {
+        color: #607184;
+        font-size: 12px;
+      }
+
+      .rate-details .data-table-wrap {
+        margin: 0;
+        border-width: 1px 0 0;
       }
 
       .policy-grid,
@@ -1676,13 +2310,11 @@ function enumKey(value: string) {
         font-weight: 600;
       }
 
-      .review-section dl,
-      .summary-card dl {
+      .review-section dl {
         margin: 12px 0 0;
       }
 
-      .review-section dl div,
-      .summary-card dl div {
+      .review-section dl div {
         display: grid;
         grid-template-columns: 120px minmax(0, 1fr);
         gap: 12px;
@@ -1690,9 +2322,46 @@ function enumKey(value: string) {
         border-top: 1px solid #e2e7ed;
       }
 
-      .review-section dl div:first-child,
-      .summary-card dl div:first-child {
+      .review-section dl div:first-child {
         border-top: 0;
+      }
+
+      .room-summary-list {
+        display: grid;
+        gap: 8px;
+        margin-top: 12px;
+      }
+
+      .room-summary-list span,
+      .summary-room-lines dd span {
+        display: block;
+        padding: 8px 10px;
+        background: #f3f7fa;
+        color: #334a61;
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .room-summary-list strong {
+        display: block;
+        color: #102940;
+        margin-bottom: 3px;
+      }
+
+      .summary-room-lines dd {
+        display: grid;
+        gap: 6px;
+      }
+
+      .summary-room-lines details {
+        display: grid;
+        gap: 6px;
+      }
+
+      .summary-room-lines summary {
+        cursor: pointer;
+        color: #0b3a66;
+        font-weight: 800;
       }
 
       dt {
@@ -1706,27 +2375,6 @@ function enumKey(value: string) {
         color: #11243a;
         font-weight: 700;
         word-break: break-word;
-      }
-
-      .summary-card {
-        position: static;
-      }
-
-      .summary-heading {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 10px;
-        padding-bottom: 12px;
-        border-bottom: 1px solid #e0e6ed;
-      }
-
-      .summary-heading span {
-        padding: 5px 8px;
-        background: #e8edf3;
-        color: #0b3a66;
-        font-size: 12px;
-        font-weight: 800;
       }
 
       .wizard-footer {
@@ -1751,15 +2399,10 @@ function enumKey(value: string) {
           overflow-y: auto;
         }
 
-        .reservation-main,
-        .booking-summary {
+        .reservation-main {
           max-height: none;
           overflow: visible;
           padding-right: 0;
-        }
-
-        .summary-card {
-          position: static;
         }
       }
 
@@ -1778,6 +2421,19 @@ function enumKey(value: string) {
         }
 
         .document-row {
+          grid-template-columns: 1fr;
+        }
+
+        .selected-lines > .data-table-wrap {
+          display: none;
+        }
+
+        .selected-room-cards {
+          display: block;
+        }
+
+        .quote-line-card,
+        .quote-line-card dl {
           grid-template-columns: 1fr;
         }
       }
@@ -1804,8 +2460,9 @@ function enumKey(value: string) {
           flex-direction: column;
         }
 
-        .header-status {
-          align-items: flex-start;
+        .reservation-kpis {
+          width: 100%;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
         }
 
         .stepper {
@@ -1814,7 +2471,8 @@ function enumKey(value: string) {
 
         .button-row,
         .footer-actions,
-        .notification-row {
+        .notification-row,
+        .room-selection-actions {
           align-items: stretch;
           flex-direction: column;
           margin-left: 0;
@@ -1885,6 +2543,7 @@ export class NewReservationPageComponent implements OnInit {
   isLoading = false;
   errors: string[] = [];
   successMessage: string | null = null;
+  summaryDrawerOpen = false;
   customerSearch = '';
 
   hotels: HotelLookup[] = [];
@@ -1903,6 +2562,8 @@ export class NewReservationPageComponent implements OnInit {
   availabilityResults: AvailabilitySearchResult[] = [];
   quote: BookingQuoteResponse | null = null;
   createdReservation: NewReservationResponse | null = null;
+  private quoteRequestSequence = 0;
+  private activeQuoteRequestId: number | null = null;
 
   request: ReservationFormRequest = this.emptyRequest();
   roomDraft: NewReservationRoomLineInput = this.emptyRoomLine();
@@ -2053,7 +2714,7 @@ export class NewReservationPageComponent implements OnInit {
     this.request.roomLines = [];
     this.roomDraft = this.emptyRoomLine();
     this.availabilityResults = [];
-    this.quote = null;
+    this.invalidateQuote();
     this.createdReservation = null;
     this.loadLookups(this.request.hotelId || undefined, true);
   }
@@ -2127,16 +2788,18 @@ export class NewReservationPageComponent implements OnInit {
   }
 
   datesChanged(): void {
-    this.quote = null;
+    this.invalidateQuote();
     this.availabilityResults = [];
   }
 
   roomDraftChanged(): void {
-    this.request.roomTypeId = this.roomDraft.roomTypeId || '';
-    this.request.ratePlanId = this.roomDraft.ratePlanId || '';
+    if (!this.request.roomLines.length) {
+      this.request.roomTypeId = this.roomDraft.roomTypeId || '';
+      this.request.ratePlanId = this.roomDraft.ratePlanId || '';
+    }
     this.request.extraBeds = Number(this.roomDraft.extraBedCount || 0);
     this.syncRoomLine();
-    this.quote = null;
+    this.invalidateQuote();
   }
 
   syncRoomLine(): void {
@@ -2146,9 +2809,8 @@ export class NewReservationPageComponent implements OnInit {
     this.roomDraft.extraBedRequired = Number(this.roomDraft.extraBedCount || 0) > 0;
 
     if (this.request.roomLines.length) {
-      this.applyOccupancyToSelectedRoomLines();
       this.syncRoomTotalsFromLines();
-      this.quote = null;
+      this.invalidateQuote();
     }
   }
 
@@ -2171,7 +2833,11 @@ export class NewReservationPageComponent implements OnInit {
 
     this.isLoading = true;
     this.clearMessages();
-    this.availabilityApi.search(payload).subscribe({
+    this.availabilityApi.search(payload).pipe(
+      finalize(() => {
+        this.isLoading = false;
+      })
+    ).subscribe({
       next: (response: AvailabilitySearchResponse) => {
         this.availabilityResults = response.items;
         if (!response.items.length) {
@@ -2181,10 +2847,48 @@ export class NewReservationPageComponent implements OnInit {
       error: (error) => {
         this.errors = this.apiErrors(error, this.t('frontOffice.availability.searchFailed', 'Availability search failed.'));
       },
-      complete: () => {
-        this.isLoading = false;
-      },
     });
+  }
+
+  addRoomFromDraft(): void {
+    this.clearMessages();
+    if (!this.roomDraft.roomTypeId || !this.roomDraft.ratePlanId) {
+      this.errors = [this.t('validation.roomTypeAndRateRequired', 'Select a room type and rate plan before adding a room.')];
+      return;
+    }
+
+    const nextRoomCount = this.totalSelectedRooms() + 1;
+    this.request.adults = Math.max(Number(this.request.adults || 1), nextRoomCount);
+
+    const newLine = this.createPhysicalRoomLines(
+      this.roomDraft.roomTypeId,
+      this.roomDraft.ratePlanId,
+      1,
+      1,
+      0,
+      Number(this.roomDraft.extraBedCount || 0),
+      this.roomDraft.roomPreference || null,
+    )[0];
+
+    this.request.roomLines = [...this.request.roomLines, newLine];
+    this.request.roomTypeId = this.roomDraft.roomTypeId;
+    this.request.ratePlanId = this.roomDraft.ratePlanId;
+    this.reindexRoomLines();
+    this.syncRoomTotalsFromLines();
+    this.roomAssignmentChanged();
+    this.invalidateQuote();
+    this.calculateQuote();
+  }
+
+  roomLineOccupancyChanged(line: NewReservationRoomLineInput): void {
+    line.adults = Math.max(1, Number(line.adults || 1));
+    line.children = Math.max(0, Number(line.children || 0));
+    line.extraBedCount = Math.max(0, Number(line.extraBedCount || 0));
+    line.extraBedRequired = line.extraBedCount > 0;
+    this.request.adults = this.request.roomLines.reduce((sum, item) => sum + Math.max(1, Number(item.adults || 1)), 0);
+    this.request.children = this.request.roomLines.reduce((sum, item) => sum + Math.max(0, Number(item.children || 0)), 0);
+    this.syncRoomTotalsFromLines();
+    this.invalidateQuote();
   }
 
   selectAvailability(result: AvailabilitySearchResult): void {
@@ -2195,16 +2899,6 @@ export class NewReservationPageComponent implements OnInit {
     const alreadySelected = this.request.roomLines
       .filter((line) => line.roomTypeId === result.roomTypeId && line.ratePlanId === result.ratePlanId)
       .reduce((sum, line) => sum + Number(line.numberOfRooms || 1), 0);
-
-    if (this.request.roomLines.length && !this.roomLinesMatch(result.roomTypeId, result.ratePlanId)) {
-      this.errors = [
-        this.t(
-          'frontOffice.newReservation.mixedRoomRatesNotSupported',
-          'Multiple rooms can be added to one booking when they use the same room type and rate plan. Create a separate booking for mixed room types or rates.'
-        ),
-      ];
-      return;
-    }
 
     if (alreadySelected + requestedRooms > Number(result.availableRooms || 0)) {
       this.errors = [
@@ -2221,8 +2915,8 @@ export class NewReservationPageComponent implements OnInit {
       result.roomTypeId,
       result.ratePlanId,
       requestedRooms,
-      Number(this.request.adults || 1),
-      Number(this.request.children || 0),
+      this.request.roomLines.length ? 1 : Number(this.request.adults || 1),
+      this.request.roomLines.length ? 0 : Number(this.request.children || 0),
       extraBeds,
       this.roomDraft.roomPreference || null,
     );
@@ -2244,7 +2938,7 @@ export class NewReservationPageComponent implements OnInit {
     this.request.ratePlanId = result.ratePlanId;
     this.request.availabilityOptionId = result.optionId;
     this.syncRoomTotalsFromLines();
-    this.quote = null;
+    this.invalidateQuote();
     this.calculateQuote();
   }
 
@@ -2253,7 +2947,7 @@ export class NewReservationPageComponent implements OnInit {
     this.reindexRoomLines();
     this.syncRoomTotalsFromLines();
     this.roomAssignmentChanged();
-    this.quote = null;
+    this.invalidateQuote();
     if (!this.request.roomLines.length) {
       this.roomDraft = this.emptyRoomLine();
     }
@@ -2264,15 +2958,12 @@ export class NewReservationPageComponent implements OnInit {
       return;
     }
 
-    const selectedQuoteShape = this.selectedQuoteShape();
-    if (!selectedQuoteShape) {
-      return;
-    }
     this.syncRoomTotalsFromLines();
+    const firstLine = this.request.roomLines[0];
     const payload: BookingQuoteRequest = {
       hotelId: this.request.hotelId,
-      roomTypeId: selectedQuoteShape.roomTypeId,
-      ratePlanId: selectedQuoteShape.ratePlanId,
+      roomTypeId: firstLine?.roomTypeId || this.request.roomTypeId,
+      ratePlanId: firstLine?.ratePlanId || this.request.ratePlanId,
       checkInDate: this.request.checkInDate,
       checkoutDate: this.request.checkoutDate,
       adults: Number(this.request.adults || 1),
@@ -2281,16 +2972,39 @@ export class NewReservationPageComponent implements OnInit {
       extraBeds: this.totalSelectedExtraBeds(),
       promoCode: this.request.promoCode || null,
       availabilityOptionId: this.request.availabilityOptionId || null,
+      roomLines: this.normalizedRoomLines().map((line) => ({
+        lineNumber: line.lineNumber,
+        roomTypeId: line.roomTypeId,
+        ratePlanId: line.ratePlanId,
+        rooms: Number(line.numberOfRooms || 1),
+        numberOfRooms: Number(line.numberOfRooms || 1),
+        adults: Number(line.adults || 1),
+        children: Number(line.children || 0),
+        extraBeds: Number(line.extraBedCount || 0),
+        availabilityOptionId: null,
+      })),
     };
 
+    const quoteRequestId = ++this.quoteRequestSequence;
+    this.activeQuoteRequestId = quoteRequestId;
     this.isLoading = true;
     this.clearMessages();
-    this.quoteApi.quote(payload).subscribe({
+    this.quoteApi.quote(payload).pipe(
+      finalize(() => {
+        if (quoteRequestId === this.activeQuoteRequestId) {
+          this.activeQuoteRequestId = null;
+          this.isLoading = false;
+        }
+      })
+    ).subscribe({
       next: (quote) => {
+        if (quoteRequestId !== this.quoteRequestSequence) {
+          return;
+        }
         this.quote = quote;
         this.request.quoteId = quote.quoteId;
-        this.request.roomTypeId = quote.roomTypeId;
-        this.request.ratePlanId = quote.ratePlanId;
+        this.request.roomTypeId = firstLine?.roomTypeId || quote.roomTypeId;
+        this.request.ratePlanId = firstLine?.ratePlanId || quote.ratePlanId;
         this.request.rooms = quote.rooms;
         this.request.totalRooms = quote.rooms;
         this.request.extraBeds = quote.extraBeds;
@@ -2300,10 +3014,10 @@ export class NewReservationPageComponent implements OnInit {
         afterSuccess?.();
       },
       error: (error) => {
+        if (quoteRequestId !== this.quoteRequestSequence) {
+          return;
+        }
         this.errors = this.apiErrors(error, this.t('frontOffice.newReservation.priceQuoteFailed', 'Price quote failed.'));
-      },
-      complete: () => {
-        this.isLoading = false;
       },
     });
   }
@@ -2462,7 +3176,11 @@ export class NewReservationPageComponent implements OnInit {
     const payload = this.normalizedRequest();
     this.isLoading = true;
     this.clearMessages();
-    this.reservationApi.create(payload).subscribe({
+    this.reservationApi.create(payload).pipe(
+      finalize(() => {
+        this.isLoading = false;
+      })
+    ).subscribe({
       next: (response) => {
         this.createdReservation = response;
         this.successMessage = this.t(
@@ -2475,9 +3193,6 @@ export class NewReservationPageComponent implements OnInit {
       error: (error) => {
         this.errors = this.apiErrors(error, this.t('frontOffice.newReservation.saveFailed', 'Reservation could not be completed.'));
       },
-      complete: () => {
-        this.isLoading = false;
-      },
     });
   }
 
@@ -2485,7 +3200,7 @@ export class NewReservationPageComponent implements OnInit {
     this.request = this.emptyRequest();
     this.roomDraft = this.emptyRoomLine();
     this.availabilityResults = [];
-    this.quote = null;
+    this.invalidateQuote();
     this.createdReservation = null;
     this.activeStep = 0;
     this.clearMessages();
@@ -2536,12 +3251,54 @@ export class NewReservationPageComponent implements OnInit {
     );
   }
 
+  selectedRoom(line: NewReservationRoomLineInput): RoomMaster | undefined {
+    return line.roomId ? this.rooms.find((room) => room.roomId === line.roomId) : undefined;
+  }
+
+  roomDisplayLabel(room: RoomMaster): string {
+    return [
+      room.roomNumber,
+      room.roomTypeName,
+      room.floorName || room.buildingName,
+    ].filter(Boolean).join(' | ');
+  }
+
+  roomStatusBadges(line: NewReservationRoomLineInput): string[] {
+    const room = this.selectedRoom(line);
+    if (!room) {
+      return [];
+    }
+
+    return [
+      this.greenRoomStatusText(room.occupancyStatus, ['Vacant']),
+      this.greenRoomStatusText(room.housekeepingStatus, ['Clean', 'Inspected']),
+      this.greenRoomStatusText(room.operationalStatus, ['Active']),
+    ].filter(Boolean);
+  }
+
+  roomStatusText(value: string | null | undefined): string {
+    if (!value) {
+      return '';
+    }
+
+    return value.replace(/([a-z])([A-Z])/g, '$1 $2');
+  }
+
+  private greenRoomStatusText(value: string | null | undefined, allowed: string[]): string {
+    const status = this.roomStatusText(value);
+    return allowed.includes(status) ? status : '';
+  }
+
   roomAssignmentChanged(): void {
     this.request.assignedRoomId = this.request.roomLines.find((line) => Boolean(line.roomId))?.roomId || null;
   }
 
   roomAssignmentRequired(): boolean {
     return this.request.bookingAction === 'ConfirmAndCheckIn' || this.request.bookingType === 'WalkIn';
+  }
+
+  selectedRoomCount(): number {
+    return this.totalSelectedRooms();
   }
 
   isCorporateBooking(): boolean {
@@ -2575,17 +3332,49 @@ export class NewReservationPageComponent implements OnInit {
       return 0;
     }
 
-    if (this.quote.roomTypeId !== line.roomTypeId || this.quote.ratePlanId !== line.ratePlanId) {
-      return 0;
+    const quoteLine = this.selectedQuoteRoomLine(index);
+    if (quoteLine) {
+      return Number(quoteLine.lineTotalAmount || 0);
     }
 
-    const totalRooms = this.totalSelectedRooms();
-    return totalRooms > 0 ? this.quote.grandTotalAmount * Number(line.numberOfRooms || 1) / totalRooms : 0;
+    return this.request.roomLines.length <= 1 ? Number(this.quote.grandTotalAmount || 0) : 0;
+  }
+
+  hasSelectedRoomLineTotal(index: number): boolean {
+    if (!this.quote || !this.request.roomLines[index]) {
+      return false;
+    }
+
+    return Boolean(this.selectedQuoteRoomLine(index)) || this.request.roomLines.length <= 1;
+  }
+
+  roomLineTotalText(index: number): string {
+    return this.hasSelectedRoomLineTotal(index)
+      ? this.money(this.selectedRoomLineTotal(index), this.quote?.currencyCode)
+      : this.t('frontOffice.newReservation.quotePendingShort', 'Not quoted');
   }
 
   roomLineLabel(line: NewReservationRoomLineInput, index: number): string {
     const roomType = this.roomTypeName(line.roomTypeId) || this.t('frontOffice.common.room', 'Room');
     return `${this.t('frontOffice.common.room', 'Room')} ${index + 1} - ${roomType}`;
+  }
+
+  quoteRoomLineLabel(lineIndex: number): string {
+    const line = this.request.roomLines[lineIndex];
+    return line ? this.roomLineLabel(line, lineIndex) : `${this.t('frontOffice.common.room', 'Room')} ${lineIndex + 1}`;
+  }
+
+  private selectedQuoteRoomLine(index: number): BookingQuoteRoomLineResponse | null {
+    const quoteLines = this.quote?.roomLines || [];
+    const requestLine = this.request.roomLines[index];
+    if (!requestLine || !quoteLines.length) {
+      return null;
+    }
+
+    return quoteLines.find((item) => Number(item.lineIndex) === index)
+      || quoteLines.find((item) => Number(item.lineNumber) === Number(requestLine.lineNumber || index + 1))
+      || (quoteLines.length === this.request.roomLines.length ? quoteLines[index] : null)
+      || null;
   }
 
   hotelName(): string {
@@ -2664,6 +3453,54 @@ export class NewReservationPageComponent implements OnInit {
     return Math.max(0, Number(this.quote?.grandTotalAmount || 0) - this.paidAmount());
   }
 
+  toggleSummaryDrawer(): void {
+    this.summaryDrawerOpen = !this.summaryDrawerOpen;
+  }
+
+  closeSummaryDrawer(): void {
+    this.summaryDrawerOpen = false;
+  }
+
+  bookingSummarySubtitle(): string {
+    const bookingNumber = this.createdReservation?.bookingNumber || this.t('frontOffice.common.notAssigned', 'Not assigned');
+    return `${this.statusLabel()} | ${bookingNumber}`;
+  }
+
+  quoteExtraCharges(quote: BookingQuoteResponse | null | undefined): number {
+    if (!quote) {
+      return 0;
+    }
+
+    return Number(quote.extraAdultAmount || 0) + Number(quote.extraChildAmount || 0) + Number(quote.extraBedAmount || 0);
+  }
+
+  discountText(value: number | null | undefined, currency = 'INR'): string {
+    const amount = Number(value || 0);
+    return amount > 0 ? `-${this.money(amount, currency)}` : this.money(0, currency);
+  }
+
+  quotePromoCode(quote: BookingQuoteResponse | null | undefined): string {
+    return quote?.promo?.code || '';
+  }
+
+  quoteLineOccupancyText(line: BookingQuoteRoomLineResponse): string {
+    const parts = [
+      this.quantityLabel(line.adults, 'frontOffice.common.adultLower', 'adult', 'frontOffice.common.adultsLower', 'adults'),
+      this.quantityLabel(line.children, 'frontOffice.common.childLower', 'child', 'frontOffice.common.childrenLower', 'children'),
+      this.quantityLabel(line.extraBeds, 'frontOffice.common.extraBedLower', 'extra bed', 'frontOffice.common.extraBedsLower', 'extra beds'),
+    ];
+
+    if (Number(line.rooms || line.numberOfRooms || 1) > 1) {
+      parts.unshift(this.quantityLabel(line.rooms || line.numberOfRooms, 'frontOffice.common.roomLower', 'room', 'frontOffice.common.roomsLower', 'rooms'));
+    }
+
+    return parts.join(', ');
+  }
+
+  nightlyBreakdownLabel(count: number): string {
+    return this.quantityLabel(count, 'frontOffice.common.stayedNight', 'stayed night', 'frontOffice.common.stayedNights', 'stayed nights');
+  }
+
   statusLabel(): string {
     if (this.createdReservation?.bookingStatus) {
       return this.statusText(this.createdReservation.bookingStatus);
@@ -2727,6 +3564,20 @@ export class NewReservationPageComponent implements OnInit {
 
   t(key: string, fallback: string, params?: Record<string, string | number>): string {
     return this.translations.translateOrDefault(key, fallback, params);
+  }
+
+  private quantityLabel(
+    value: number | null | undefined,
+    singularKey: string,
+    singularFallback: string,
+    pluralKey: string,
+    pluralFallback: string,
+  ): string {
+    const count = Number(value || 0);
+    const label = count === 1
+      ? this.t(singularKey, singularFallback)
+      : this.t(pluralKey, pluralFallback);
+    return `${count} ${label}`;
   }
 
   guestAge(guest: NewReservationGuestInput): number | string {
@@ -2813,7 +3664,11 @@ export class NewReservationPageComponent implements OnInit {
           ),
         };
 
-    forkJoin({ ...baseLookups, ...hotelScoped }).subscribe({
+    forkJoin({ ...baseLookups, ...hotelScoped }).pipe(
+      finalize(() => {
+        this.isLoading = false;
+      })
+    ).subscribe({
       next: (lookups: Record<string, unknown>) => {
         if ('hotels' in lookups) {
           this.hotels = lookups['hotels'] as HotelLookup[];
@@ -2850,9 +3705,6 @@ export class NewReservationPageComponent implements OnInit {
         this.rooms = lookups['rooms'] as RoomMaster[];
 
         this.bookingTypeChanged();
-      },
-      complete: () => {
-        this.isLoading = false;
       },
     });
   }
@@ -2991,13 +3843,6 @@ export class NewReservationPageComponent implements OnInit {
 
     if (!this.request.roomLines.length) {
       errors.push(this.t('validation.roomLineRequired', 'At least one room line is required.'));
-    }
-
-    if (this.request.roomLines.length && !this.selectedQuoteShape()) {
-      errors.push(this.t(
-        'validation.mixedRoomRatesNotSupported',
-        'Multiple rooms in one booking must use the same room type and rate plan until multi-rate quote support is available.'
-      ));
     }
 
     const roomLineAdults = this.request.roomLines.reduce((sum, line) => sum + Number(line.adults || 0), 0);
@@ -3272,26 +4117,6 @@ export class NewReservationPageComponent implements OnInit {
     return values;
   }
 
-  private applyOccupancyToSelectedRoomLines(): void {
-    if (!this.request.roomLines.length) {
-      return;
-    }
-
-    const count = this.request.roomLines.length;
-    const adultCounts = this.distributeCount(Number(this.request.adults || 1), count, 1);
-    const childCounts = this.distributeCount(Number(this.request.children || 0), count, 0);
-    const extraBedCounts = this.distributeCount(Number(this.request.extraBeds || this.roomDraft.extraBedCount || 0), count, 0);
-
-    this.request.roomLines = this.request.roomLines.map((line, index) => ({
-      ...line,
-      adults: adultCounts[index],
-      children: childCounts[index],
-      extraBedRequired: extraBedCounts[index] > 0,
-      extraBedCount: extraBedCounts[index],
-      roomPreference: this.roomDraft.roomPreference || line.roomPreference || null,
-    }));
-  }
-
   private reindexRoomLines(): void {
     this.request.roomLines = this.request.roomLines.map((line, index) => ({
       ...line,
@@ -3320,21 +4145,6 @@ export class NewReservationPageComponent implements OnInit {
 
   private totalSelectedExtraBeds(): number {
     return this.request.roomLines.reduce((sum, line) => sum + Math.max(0, Number(line.extraBedCount || 0)), 0);
-  }
-
-  private roomLinesMatch(roomTypeId: string, ratePlanId: string): boolean {
-    return this.request.roomLines.every((line) => line.roomTypeId === roomTypeId && line.ratePlanId === ratePlanId);
-  }
-
-  private selectedQuoteShape(): { roomTypeId: string; ratePlanId: string } | null {
-    const firstLine = this.request.roomLines[0];
-    if (!firstLine?.roomTypeId || !firstLine.ratePlanId) {
-      return null;
-    }
-
-    return this.roomLinesMatch(firstLine.roomTypeId, firstLine.ratePlanId)
-      ? { roomTypeId: firstLine.roomTypeId, ratePlanId: firstLine.ratePlanId }
-      : null;
   }
 
   private allRoomLinesAssigned(): boolean {
@@ -3459,6 +4269,16 @@ export class NewReservationPageComponent implements OnInit {
   private clearMessages(): void {
     this.errors = [];
     this.successMessage = null;
+  }
+
+  private invalidateQuote(): void {
+    this.quote = null;
+    this.request.quoteId = null;
+    this.quoteRequestSequence++;
+    if (this.activeQuoteRequestId !== null) {
+      this.activeQuoteRequestId = null;
+      this.isLoading = false;
+    }
   }
 
   private defaultHoldExpiry(): string {
