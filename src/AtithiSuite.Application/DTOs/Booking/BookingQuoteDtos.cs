@@ -13,6 +13,20 @@ public sealed class BookingQuoteRequest
     public int ExtraBeds { get; set; }
     public string? PromoCode { get; set; }
     public string? AvailabilityOptionId { get; set; }
+    public List<BookingQuoteRoomLineRequest> RoomLines { get; set; } = new();
+}
+
+public sealed class BookingQuoteRoomLineRequest
+{
+    public int LineNumber { get; set; }
+    public Guid RoomTypeId { get; set; }
+    public Guid RatePlanId { get; set; }
+    public int Rooms { get; set; } = 1;
+    public int NumberOfRooms { get; set; }
+    public int Adults { get; set; }
+    public int Children { get; set; }
+    public int ExtraBeds { get; set; }
+    public string? AvailabilityOptionId { get; set; }
 }
 
 public sealed class BookingQuoteResponse
@@ -42,7 +56,32 @@ public sealed class BookingQuoteResponse
     public QuotePolicySummary? CancellationPolicy { get; set; }
     public QuotePolicySummary? NoShowPolicy { get; set; }
     public IReadOnlyList<NightlyQuoteBreakdown> NightlyBreakdown { get; set; } = Array.Empty<NightlyQuoteBreakdown>();
+    public IReadOnlyList<BookingQuoteRoomLineResponse> RoomLines { get; set; } = Array.Empty<BookingQuoteRoomLineResponse>();
     public string Message { get; set; } = "Quote calculated successfully.";
+}
+
+public sealed class BookingQuoteRoomLineResponse
+{
+    public int LineIndex { get; set; }
+    public int LineNumber { get; set; }
+    public Guid RoomTypeId { get; set; }
+    public Guid RatePlanId { get; set; }
+    public int Rooms { get; set; }
+    public int NumberOfRooms { get; set; }
+    public int Adults { get; set; }
+    public int Children { get; set; }
+    public int ExtraBeds { get; set; }
+    public string CurrencyCode { get; set; } = "INR";
+    public decimal RoomCharges { get; set; }
+    public decimal ExtraAdultAmount { get; set; }
+    public decimal ExtraChildAmount { get; set; }
+    public decimal ExtraBedAmount { get; set; }
+    public decimal DiscountAmount { get; set; }
+    public decimal TaxAmount { get; set; }
+    public decimal LineTotalAmount { get; set; }
+    public QuotePolicySummary? CancellationPolicy { get; set; }
+    public QuotePolicySummary? NoShowPolicy { get; set; }
+    public IReadOnlyList<NightlyQuoteBreakdown> NightlyBreakdown { get; set; } = Array.Empty<NightlyQuoteBreakdown>();
 }
 
 public sealed class NightlyQuoteBreakdown
