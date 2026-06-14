@@ -10,6 +10,7 @@ describe('AuthService', () => {
   let router: { navigate: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
+    localStorage.clear();
     router = { navigate: vi.fn() };
 
     TestBed.configureTestingModule({
@@ -24,7 +25,10 @@ describe('AuthService', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.verify();
+    localStorage.clear();
+  });
 
   it('logs staff in through the v1 staff auth endpoint and stores access context', () => {
     service.login({ email: 'admin@atithisuite.com', password: 'Admin@1234' }).subscribe();
@@ -50,6 +54,25 @@ describe('AuthService', () => {
     expect(service.accessToken()).toBe('token');
     expect(service.hasPermission('payment.refund')).toBe(true);
     expect(service.canAccessHotel('hotel-1')).toBe(true);
+    expect(service.defaultAuthenticatedUrl()).toBe('/admin/dashboard');
+  });
+
+  it('uses the saved landing page key and ignores a stale cached route', () => {
+    localStorage.setItem('atithi.defaultLandingPage.admin-user', 'AdminDashboard');
+    localStorage.setItem('atithi.defaultLandingPage.admin-user.route', '/admin/users');
+    service.currentUser.set({
+      userId: 'admin-user',
+      name: 'Admin User',
+      role: 'Admin',
+      roles: ['Admin'],
+      roleCodes: ['SUPER_ADMIN'],
+      userType: 'SuperAdmin',
+      permissions: [],
+      hotels: [],
+      menus: [],
+      accessToken: 'staff-token',
+    });
+
     expect(service.defaultAuthenticatedUrl()).toBe('/admin/dashboard');
   });
 

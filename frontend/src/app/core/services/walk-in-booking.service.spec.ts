@@ -181,6 +181,73 @@ describe('WalkInBookingService', () => {
     });
   });
 
+  it('preserves multi-room lines and holds in normalized submit payloads', () => {
+    const payload = createRequest();
+    payload.roomLines = [
+      {
+        lineNumber: 1,
+        roomTypeId: 'room-type-1',
+        ratePlanId: 'rate-plan-1',
+        roomId: 'room-101',
+        adults: 1,
+        children: 0,
+        infants: 0,
+        extraBedRequired: false,
+        extraBedCount: 0,
+      },
+      {
+        lineNumber: 2,
+        roomTypeId: 'room-type-2',
+        ratePlanId: 'rate-plan-2',
+        roomId: 'room-301',
+        adults: 1,
+        children: 1,
+        infants: 0,
+        extraBedRequired: true,
+        extraBedCount: 1,
+      },
+    ];
+    payload.roomHolds = [
+      { roomId: 'room-101', holdId: 'hold-101', holdToken: 'token-101' },
+      { roomId: 'room-301', holdId: 'hold-301', holdToken: 'token-301' },
+    ];
+
+    service.submit(payload).subscribe(response => expect(response.bookingStatus).toBe('CheckedIn'));
+
+    const request = http.expectOne('/api/v1/bookings/walk-in');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual(expect.objectContaining({
+      roomLines: [
+        expect.objectContaining({ lineNumber: 1, roomTypeId: 'room-type-1', ratePlanId: 'rate-plan-1', roomId: 'room-101', adults: 1 }),
+        expect.objectContaining({ lineNumber: 2, roomTypeId: 'room-type-2', ratePlanId: 'rate-plan-2', roomId: 'room-301', adults: 1, children: 1, extraBedRequired: true, extraBedCount: 1 }),
+      ],
+      roomHolds: [
+        expect.objectContaining({ roomId: 'room-101', holdId: 'hold-101', holdToken: 'token-101' }),
+        expect.objectContaining({ roomId: 'room-301', holdId: 'hold-301', holdToken: 'token-301' }),
+      ],
+    }));
+    request.flush({
+      bookingId: 'booking-1',
+      bookingNumber: 'BK-2026-000125',
+      hotelId: 'hotel-1',
+      guestId: 'guest-1',
+      customerId: 'customer-1',
+      roomNumber: '101, 301',
+      guestName: 'Raj Patel',
+      checkInDate: '2026-05-10',
+      checkoutDate: '2026-05-11',
+      nights: 1,
+      currencyCode: 'INR',
+      grandTotal: 5040,
+      paidAmount: 5040,
+      balanceAmount: 0,
+      paymentStatus: 'Paid',
+      bookingStatus: 'CheckedIn',
+      viewUrl: '/admin/front-office/bookings/booking-1/view',
+      message: 'Walk-in check-in completed.',
+    });
+  });
+
   it('uploads walk-in ID proof files with multipart form data', () => {
     const file = new File(['proof'], 'aadhaar.png', { type: 'image/png' });
 

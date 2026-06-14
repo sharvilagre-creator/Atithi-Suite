@@ -53,6 +53,7 @@ export interface WalkInQuoteRequest {
   roomId?: string | null;
   roomHoldId?: string | null;
   roomHoldToken?: string | null;
+  roomHolds?: WalkInRoomHoldInput[];
   extraBedRequired: boolean;
   extraBedCount: number;
   roomLines?: WalkInBookingRoomLineInput[];
@@ -67,6 +68,7 @@ export interface WalkInQuoteResponse {
   roomHoldId?: string | null;
   roomHoldToken?: string | null;
   roomHoldExpiresOnUtc?: string | null;
+  roomHolds?: WalkInRoomHold[];
   currencyCode: string;
   roomCharges: number;
   extraAdultCharge: number;
@@ -78,6 +80,38 @@ export interface WalkInQuoteResponse {
   advanceRequired: number;
   paidAmount: number;
   balanceAmount: number;
+  dailyRates: WalkInDailyRate[];
+  roomLines?: WalkInQuoteRoomLine[];
+}
+
+export interface WalkInRoomHoldInput {
+  roomId: string;
+  holdId?: string | null;
+  holdToken?: string | null;
+}
+
+export interface WalkInRoomHold {
+  roomId: string;
+  holdId: string;
+  holdToken: string;
+  expiresOnUtc: string;
+}
+
+export interface WalkInQuoteRoomLine {
+  lineNumber: number;
+  roomTypeId: string;
+  ratePlanId: string;
+  rooms: number;
+  adults: number;
+  children: number;
+  extraBeds: number;
+  roomCharges: number;
+  extraAdultCharge: number;
+  extraChildCharge: number;
+  extraBedCharge: number;
+  discount: number;
+  tax: number;
+  lineTotal: number;
   dailyRates: WalkInDailyRate[];
 }
 
@@ -105,6 +139,7 @@ export interface WalkInBookingRequest {
   roomId?: string | null;
   roomHoldId?: string | null;
   roomHoldToken?: string | null;
+  roomHolds?: WalkInRoomHoldInput[];
   extraBedRequired: boolean;
   extraBedCount: number;
   roomLines?: WalkInBookingRoomLineInput[];

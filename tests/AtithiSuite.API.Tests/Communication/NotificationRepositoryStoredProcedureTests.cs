@@ -184,6 +184,27 @@ public sealed class NotificationRepositoryStoredProcedureTests
     }
 
     [Fact]
+    public void Repository_SaveMethods_DoNotPassReadModelDateFieldsToStoredProcedures()
+    {
+        var repoSource = File.ReadAllText(Path.Combine(FindRepoRoot(), "src", "AtithiSuite.Infrastructure", "Repositories", "NotificationRepository.cs"));
+        var preferencesSave = SliceBetween(repoSource, "dbo.sp_NotificationPreferences_Save", "public async Task<NotificationReminderScheduleListResult>");
+        var reminderSave = SliceBetween(repoSource, "dbo.sp_NotificationReminderSchedules_Save", "public async Task<ManagerSummaryScheduleListResult>");
+        var managerSummarySave = SliceBetween(repoSource, "dbo.sp_ManagerSummarySchedules_Save", "public async Task<NotificationRuleListResult>");
+        var ruleSave = SliceBetween(repoSource, "dbo.sp_NotificationRules_Save", "private static int ReadTotalCount");
+
+        Assert.Contains("new\n            {\n                command.Id,\n                command.UserId,", preferencesSave, StringComparison.Ordinal);
+        Assert.Contains("new\n            {\n                command.Id,\n                command.HotelId,\n                command.ReminderCode,", reminderSave, StringComparison.Ordinal);
+        Assert.Contains("new\n            {\n                command.Id,\n                command.HotelId,\n                command.ScheduleName,", managerSummarySave, StringComparison.Ordinal);
+        Assert.Contains("new\n            {\n                command.Id,\n                command.HotelId,\n                command.EventCode,", ruleSave, StringComparison.Ordinal);
+
+        foreach (var source in new[] { preferencesSave, reminderSave, managerSummarySave, ruleSave })
+        {
+            Assert.DoesNotContain("CreatedOnUtc", source, StringComparison.Ordinal);
+            Assert.DoesNotContain("ModifiedOnUtc", source, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void SqlScript_UsesLocalizationDefaultLanguageForNotificationTemplates()
     {
         var sql = File.ReadAllText(Path.Combine(

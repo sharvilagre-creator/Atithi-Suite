@@ -77,26 +77,23 @@ public sealed class WalkInBookingService : IWalkInBookingService
 
     public async Task<WalkInQuoteResponse> QuoteAsync(WalkInQuoteRequest request, CancellationToken cancellationToken = default)
     {
-        var roomLines = EffectiveRoomLines(request);
-        ValidateQuoteRequest(request, roomLines);
+        var requestedRoomLines = RequestedRoomLines(request);
+        ValidateQuoteRequest(request, requestedRoomLines);
+        var roomLines = NormalizeRoomLines(requestedRoomLines);
         var totals = Totals(roomLines);
-        var pricedLine = roomLines[0];
 
         var quote = await QuoteCoreAsync(
             request.HotelId,
-            pricedLine.RoomTypeId,
-            pricedLine.RatePlanId,
             request.CheckInDate,
             request.CheckoutDate,
-            totals.Adults,
-            totals.Children,
-            totals.ExtraBedCount,
-            totals.Rooms,
+            roomLines,
+            totals,
             cancellationToken);
 
-        WalkInRoomHold? hold = null;
-        foreach (var roomLine in roomLines.Where(line => line.RoomId != Guid.Empty))
+        var selectedRoomLines = roomLines.Where(line => line.RoomId != Guid.Empty).ToList();
+        foreach (var roomLine in selectedRoomLines)
         {
+            var existingHold = FindRoomHold(request.RoomHolds, request.RoomId, request.RoomHoldId, request.RoomHoldToken, roomLine.RoomId);
             await EnsureRoomIsAssignableAsync(
                 request.HotelId,
                 roomLine.RoomId,
@@ -104,24 +101,43 @@ public sealed class WalkInBookingService : IWalkInBookingService
                 request.CheckoutDate,
                 roomLine.RoomTypeId,
                 roomLine.RatePlanId,
-                request.RoomHoldToken,
+                existingHold.HoldToken,
                 cancellationToken);
         }
 
-        var primaryRoomId = PrimaryRoomId(request.RoomId, roomLines);
-        if (primaryRoomId.HasValue)
+        var holds = new List<WalkInRoomHold>();
+        var newlyCreatedHolds = new List<WalkInRoomHold>();
+        try
         {
-
-            hold = _roomHolds.CreateOrRefresh(new WalkInRoomHoldCommand
+            foreach (var roomLine in selectedRoomLines)
             {
-                HotelId = request.HotelId,
-                RoomId = primaryRoomId.Value,
-                CheckInDate = request.CheckInDate,
-                CheckoutDate = request.CheckoutDate,
-                ExistingHoldId = request.RoomHoldId,
-                ExistingHoldToken = request.RoomHoldToken,
-                Duration = RoomHoldDuration()
-            });
+                var existingHold = FindRoomHold(request.RoomHolds, request.RoomId, request.RoomHoldId, request.RoomHoldToken, roomLine.RoomId);
+                var hold = _roomHolds.CreateOrRefresh(new WalkInRoomHoldCommand
+                {
+                    HotelId = request.HotelId,
+                    RoomId = roomLine.RoomId,
+                    CheckInDate = request.CheckInDate,
+                    CheckoutDate = request.CheckoutDate,
+                    ExistingHoldId = existingHold.HoldId,
+                    ExistingHoldToken = existingHold.HoldToken,
+                    Duration = RoomHoldDuration()
+                });
+
+                holds.Add(hold);
+                if (!existingHold.HoldId.HasValue || hold.HoldId != existingHold.HoldId.Value)
+                {
+                    newlyCreatedHolds.Add(hold);
+                }
+            }
+        }
+        catch
+        {
+            foreach (var hold in newlyCreatedHolds)
+            {
+                _roomHolds.Consume(hold.HoldId, hold.HoldToken);
+            }
+
+            throw;
         }
 
         var issuedOnUtc = _timeProvider.GetUtcNow();
@@ -131,7 +147,7 @@ public sealed class WalkInBookingService : IWalkInBookingService
             CreateQuoteToken(request, quote, issuedOnUtc, expiresOnUtc),
             issuedOnUtc,
             expiresOnUtc,
-            hold);
+            holds);
     }
 
     public async Task<WalkInAvailabilityResponse> CheckAvailabilityAsync(WalkInAvailabilityRequest request, CancellationToken cancellationToken = default)
@@ -192,22 +208,18 @@ public sealed class WalkInBookingService : IWalkInBookingService
 
     public async Task<WalkInBookingResponse> SubmitAsync(WalkInBookingRequest request, Guid actorUserId, CancellationToken cancellationToken = default)
     {
-        var roomLines = EffectiveRoomLines(request);
-        ValidateSubmitRequest(request, roomLines);
+        var requestedRoomLines = RequestedRoomLines(request);
+        ValidateSubmitRequest(request, requestedRoomLines);
+        var roomLines = NormalizeRoomLines(requestedRoomLines);
 
         var action = NormalizeAction(request.Action);
         var totals = Totals(roomLines);
-        var pricedLine = roomLines[0];
         var quote = await QuoteCoreAsync(
             request.HotelId,
-            pricedLine.RoomTypeId,
-            pricedLine.RatePlanId,
             request.CheckInDate,
             request.CheckoutDate,
-            totals.Adults,
-            totals.Children,
-            totals.ExtraBedCount,
-            totals.Rooms,
+            roomLines,
+            totals,
             cancellationToken);
 
         EnsureQuoteIsFresh(request.QuoteId, quote.QuoteId);
@@ -215,31 +227,14 @@ public sealed class WalkInBookingService : IWalkInBookingService
         EnsureRoomHoldIsValid(request, roomLines);
         ValidatePayment(request.Payment, quote);
 
-        var selectedRooms = new List<WalkInAssignableRoomDto>();
+        IReadOnlyList<WalkInAssignableRoomDto> selectedRooms = [];
         if (action.Equals("ConfirmAndCheckIn", StringComparison.OrdinalIgnoreCase))
         {
-            var rooms = await CheckAvailabilityAsync(new WalkInAvailabilityRequest
-            {
-                HotelId = request.HotelId,
-                CheckInDate = request.CheckInDate,
-                CheckoutDate = request.CheckoutDate,
-                Adults = totals.Adults,
-                Children = totals.Children,
-                Infants = totals.Infants,
-                RoomTypeId = pricedLine.RoomTypeId,
-                RatePlanId = pricedLine.RatePlanId,
-                RoomHoldToken = request.RoomHoldToken
-            }, cancellationToken);
-            var selectedRoomIds = roomLines.Select(line => line.RoomId).Where(roomId => roomId != Guid.Empty).ToHashSet();
-            selectedRooms = rooms.AvailableRooms.Where(room => selectedRoomIds.Contains(room.RoomId)).ToList();
-            if (selectedRooms.Count != selectedRoomIds.Count)
-            {
-                throw new WalkInBookingConflictException("One or more selected rooms are no longer available for check-in.");
-            }
+            selectedRooms = await EnsureSelectedRoomsAssignableAsync(request, roomLines, cancellationToken);
         }
 
         var reservation = await _reservationService.CreateAsync(BuildReservationRequest(request, quote, action, roomLines, totals), actorUserId, cancellationToken);
-        _roomHolds.Consume(request.RoomHoldId, request.RoomHoldToken);
+        ConsumeRoomHolds(request, roomLines);
         _logger.LogInformation(
             "Walk-in booking action {Action} completed for hotel {HotelId}, booking {BookingId}, rooms {RoomCount}",
             action,
@@ -335,48 +330,78 @@ public sealed class WalkInBookingService : IWalkInBookingService
 
     private void EnsureRoomHoldIsValid(WalkInBookingRequest request, IReadOnlyList<WalkInBookingRoomLineInput> roomLines)
     {
-        var primaryRoomId = PrimaryRoomId(request.RoomId, roomLines);
-        if (!primaryRoomId.HasValue)
+        foreach (var roomLine in roomLines.Where(line => line.RoomId != Guid.Empty))
         {
-            return;
+            var hold = FindRoomHold(request.RoomHolds, request.RoomId, request.RoomHoldId, request.RoomHoldToken, roomLine.RoomId);
+            _roomHolds.EnsureHoldIsValid(new WalkInRoomHoldValidationCommand
+            {
+                HotelId = request.HotelId,
+                RoomId = roomLine.RoomId,
+                CheckInDate = request.CheckInDate,
+                CheckoutDate = request.CheckoutDate,
+                HoldId = hold.HoldId,
+                HoldToken = hold.HoldToken
+            });
+        }
+    }
+
+    private void ConsumeRoomHolds(WalkInBookingRequest request, IReadOnlyList<WalkInBookingRoomLineInput> roomLines)
+    {
+        var consumed = new HashSet<Guid>();
+        foreach (var roomLine in roomLines.Where(line => line.RoomId != Guid.Empty))
+        {
+            var hold = FindRoomHold(request.RoomHolds, request.RoomId, request.RoomHoldId, request.RoomHoldToken, roomLine.RoomId);
+            if (hold.HoldId.HasValue && consumed.Add(hold.HoldId.Value))
+            {
+                _roomHolds.Consume(hold.HoldId, hold.HoldToken);
+            }
+        }
+    }
+
+    private static (Guid? HoldId, string? HoldToken) FindRoomHold(
+        IReadOnlyList<WalkInRoomHoldInput>? roomHolds,
+        Guid? legacyRoomId,
+        Guid? legacyHoldId,
+        string? legacyHoldToken,
+        Guid roomId)
+    {
+        var matchingHold = roomHolds?.FirstOrDefault(hold => hold.RoomId == roomId);
+        if (matchingHold is not null)
+        {
+            return (matchingHold.HoldId, Normalize(matchingHold.HoldToken));
         }
 
-        _roomHolds.EnsureHoldIsValid(new WalkInRoomHoldValidationCommand
+        if (legacyRoomId.HasValue && legacyRoomId.Value == roomId)
         {
-            HotelId = request.HotelId,
-            RoomId = primaryRoomId.Value,
-            CheckInDate = request.CheckInDate,
-            CheckoutDate = request.CheckoutDate,
-            HoldId = request.RoomHoldId,
-            HoldToken = request.RoomHoldToken
-        });
+            return (legacyHoldId, Normalize(legacyHoldToken));
+        }
+
+        return (null, null);
     }
 
     private async Task<BookingQuoteResponse> QuoteCoreAsync(
         Guid hotelId,
-        Guid roomTypeId,
-        Guid ratePlanId,
         DateOnly checkInDate,
         DateOnly checkoutDate,
-        int adults,
-        int children,
-        int extraBeds,
-        int rooms,
+        IReadOnlyList<WalkInBookingRoomLineInput> roomLines,
+        WalkInRoomLineTotals totals,
         CancellationToken cancellationToken)
     {
+        var firstLine = roomLines[0];
         try
         {
             return await _quoteService.QuoteAsync(new BookingQuoteRequest
             {
                 HotelId = hotelId,
-                RoomTypeId = roomTypeId,
-                RatePlanId = ratePlanId,
+                RoomTypeId = firstLine.RoomTypeId,
+                RatePlanId = firstLine.RatePlanId,
                 CheckInDate = checkInDate,
                 CheckoutDate = checkoutDate,
-                Adults = adults,
-                Children = children,
-                Rooms = rooms <= 0 ? 1 : rooms,
-                ExtraBeds = extraBeds
+                Adults = totals.Adults,
+                Children = totals.Children,
+                Rooms = totals.Rooms <= 0 ? 1 : totals.Rooms,
+                ExtraBeds = totals.ExtraBedCount,
+                RoomLines = roomLines.Count > 1 ? BuildQuoteRoomLineRequests(roomLines) : []
             }, cancellationToken);
         }
         catch (BookingQuoteValidationException ex)
@@ -387,6 +412,37 @@ public sealed class WalkInBookingService : IWalkInBookingService
         {
             throw new WalkInBookingNotFoundException(ex.Message);
         }
+    }
+
+    private async Task<IReadOnlyList<WalkInAssignableRoomDto>> EnsureSelectedRoomsAssignableAsync(
+        WalkInBookingRequest request,
+        IReadOnlyList<WalkInBookingRoomLineInput> roomLines,
+        CancellationToken cancellationToken)
+    {
+        var selectedRooms = new List<WalkInAssignableRoomDto>();
+        foreach (var line in roomLines.Where(line => line.RoomId != Guid.Empty))
+        {
+            var hold = FindRoomHold(request.RoomHolds, request.RoomId, request.RoomHoldId, request.RoomHoldToken, line.RoomId);
+            var rooms = await LoadAssignableRoomsAsync(
+                request.HotelId,
+                request.CheckInDate,
+                request.CheckoutDate,
+                line.RoomTypeId,
+                line.RatePlanId,
+                hold.HoldToken,
+                cancellationToken);
+            var availableRoom = rooms.FirstOrDefault(room => room.RoomId == line.RoomId);
+            if (availableRoom is null)
+            {
+                throw new WalkInBookingConflictException(
+                    "One or more selected rooms are no longer available for check-in.",
+                    new Dictionary<string, string[]> { ["roomLines"] = ["Refresh availability and select available rooms."] });
+            }
+
+            selectedRooms.Add(availableRoom);
+        }
+
+        return selectedRooms;
     }
 
     private static NewReservationRequest BuildReservationRequest(
@@ -526,11 +582,11 @@ public sealed class WalkInBookingService : IWalkInBookingService
         ];
     }
 
-    private static IReadOnlyList<WalkInBookingRoomLineInput> EffectiveRoomLines(WalkInQuoteRequest request)
+    private static IReadOnlyList<WalkInBookingRoomLineInput> RequestedRoomLines(WalkInQuoteRequest request)
     {
         if (request.RoomLines.Count > 0)
         {
-            return NormalizeRoomLines(request.RoomLines);
+            return request.RoomLines;
         }
 
         return
@@ -550,11 +606,11 @@ public sealed class WalkInBookingService : IWalkInBookingService
         ];
     }
 
-    private static IReadOnlyList<WalkInBookingRoomLineInput> EffectiveRoomLines(WalkInBookingRequest request)
+    private static IReadOnlyList<WalkInBookingRoomLineInput> RequestedRoomLines(WalkInBookingRequest request)
     {
         if (request.RoomLines.Count > 0)
         {
-            return NormalizeRoomLines(request.RoomLines);
+            return request.RoomLines;
         }
 
         return
@@ -575,6 +631,12 @@ public sealed class WalkInBookingService : IWalkInBookingService
         ];
     }
 
+    private static IReadOnlyList<WalkInBookingRoomLineInput> EffectiveRoomLines(WalkInQuoteRequest request) =>
+        NormalizeRoomLines(RequestedRoomLines(request));
+
+    private static IReadOnlyList<WalkInBookingRoomLineInput> EffectiveRoomLines(WalkInBookingRequest request) =>
+        NormalizeRoomLines(RequestedRoomLines(request));
+
     private static IReadOnlyList<WalkInBookingRoomLineInput> NormalizeRoomLines(IEnumerable<WalkInBookingRoomLineInput> roomLines) =>
         roomLines
             .Select((line, index) => new WalkInBookingRoomLineInput
@@ -589,6 +651,21 @@ public sealed class WalkInBookingService : IWalkInBookingService
                 ExtraBedRequired = line.ExtraBedRequired || line.ExtraBedCount > 0,
                 ExtraBedCount = Math.Max(0, line.ExtraBedCount),
                 RoomPreference = Normalize(line.RoomPreference)
+            })
+            .ToList();
+
+    private static List<BookingQuoteRoomLineRequest> BuildQuoteRoomLineRequests(IReadOnlyList<WalkInBookingRoomLineInput> roomLines) =>
+        roomLines
+            .Select((line, index) => new BookingQuoteRoomLineRequest
+            {
+                LineNumber = line.LineNumber <= 0 ? index + 1 : line.LineNumber,
+                RoomTypeId = line.RoomTypeId,
+                RatePlanId = line.RatePlanId,
+                Rooms = 1,
+                NumberOfRooms = 1,
+                Adults = Math.Max(1, line.Adults),
+                Children = Math.Max(0, line.Children),
+                ExtraBeds = Math.Max(0, line.ExtraBedCount)
             })
             .ToList();
 
@@ -640,12 +717,9 @@ public sealed class WalkInBookingService : IWalkInBookingService
             errors["roomLines"] = ["The same physical room cannot be added more than once."];
         }
 
-        var pricedRoomTypeId = roomLines.FirstOrDefault(line => line.RoomTypeId != Guid.Empty)?.RoomTypeId;
-        var pricedRatePlanId = roomLines.FirstOrDefault(line => line.RatePlanId != Guid.Empty)?.RatePlanId;
-        if ((pricedRoomTypeId.HasValue && roomLines.Any(line => line.RoomTypeId != Guid.Empty && line.RoomTypeId != pricedRoomTypeId.Value)) ||
-            (pricedRatePlanId.HasValue && roomLines.Any(line => line.RatePlanId != Guid.Empty && line.RatePlanId != pricedRatePlanId.Value)))
+        if (requireRoom && roomLines.Any(line => line.RoomId == Guid.Empty))
         {
-            errors["roomLines"] = ["Multiple rooms are supported for one room type and rate plan at a time. Create a separate booking for a different room type."];
+            errors["roomLines"] = ["A unique physical room is required for every selected room before Confirm & Check-in."];
         }
     }
 
@@ -965,15 +1039,25 @@ public sealed class WalkInBookingService : IWalkInBookingService
         string quoteToken,
         DateTimeOffset quoteIssuedOnUtc,
         DateTimeOffset quoteExpiresOnUtc,
-        WalkInRoomHold? hold) => new()
+        IReadOnlyList<WalkInRoomHold> holds)
     {
+        var primaryHold = holds.FirstOrDefault();
+        return new WalkInQuoteResponse
+        {
         QuoteId = quote.QuoteId,
         QuoteToken = quoteToken,
         QuoteIssuedOnUtc = quoteIssuedOnUtc,
         QuoteExpiresOnUtc = quoteExpiresOnUtc,
-        RoomHoldId = hold?.HoldId,
-        RoomHoldToken = hold?.HoldToken,
-        RoomHoldExpiresOnUtc = hold?.ExpiresOnUtc,
+        RoomHoldId = primaryHold?.HoldId,
+        RoomHoldToken = primaryHold?.HoldToken,
+        RoomHoldExpiresOnUtc = primaryHold?.ExpiresOnUtc,
+        RoomHolds = holds.Select(hold => new WalkInRoomHoldDto
+        {
+            RoomId = hold.RoomId,
+            HoldId = hold.HoldId,
+            HoldToken = hold.HoldToken,
+            ExpiresOnUtc = hold.ExpiresOnUtc
+        }).ToList(),
         CurrencyCode = quote.CurrencyCode,
         RoomCharges = quote.RoomCharges,
         ExtraAdultCharge = quote.ExtraAdultAmount,
@@ -991,8 +1075,33 @@ public sealed class WalkInBookingService : IWalkInBookingService
             RoomRate = rate.RoomCharge,
             TaxAmount = rate.TaxAmount,
             TotalAmount = rate.TotalAmount
+        }).ToList(),
+        RoomLines = quote.RoomLines.Select(line => new WalkInQuoteRoomLineDto
+        {
+            LineNumber = line.LineNumber,
+            RoomTypeId = line.RoomTypeId,
+            RatePlanId = line.RatePlanId,
+            Rooms = line.Rooms,
+            Adults = line.Adults,
+            Children = line.Children,
+            ExtraBeds = line.ExtraBeds,
+            RoomCharges = line.RoomCharges,
+            ExtraAdultCharge = line.ExtraAdultAmount,
+            ExtraChildCharge = line.ExtraChildAmount,
+            ExtraBedCharge = line.ExtraBedAmount,
+            Discount = line.DiscountAmount,
+            Tax = line.TaxAmount,
+            LineTotal = line.LineTotalAmount,
+            DailyRates = line.NightlyBreakdown.Select(rate => new WalkInDailyRateDto
+            {
+                StayDate = rate.Date,
+                RoomRate = rate.RoomCharge,
+                TaxAmount = rate.TaxAmount,
+                TotalAmount = rate.TotalAmount
+            }).ToList()
         }).ToList()
-    };
+        };
+    }
 
     private static WalkInAssignableRoomDto MapAssignableRoom(WalkInAssignableRoomResult room) => new()
     {

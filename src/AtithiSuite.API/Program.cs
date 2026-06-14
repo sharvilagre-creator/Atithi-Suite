@@ -54,6 +54,7 @@ try
     // ── Application services ──────────────────────────────────────────────────
     builder.Services.AddScoped<IAuthService, AuthService>();
     builder.Services.AddScoped<IIdentityAccessService, IdentityAccessService>();
+    builder.Services.AddScoped<IUserSettingsService, UserSettingsService>();
     builder.Services.AddScoped<ICustomerAuthService, CustomerAuthService>();
     builder.Services.AddHttpContextAccessor();
     builder.Services.AddScoped<IHotelService, HotelService>();

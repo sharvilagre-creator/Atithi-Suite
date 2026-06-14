@@ -57,6 +57,7 @@ export class LeftMenuComponent {
   private readonly viewport = signal<LeftMenuViewport>('desktop');
   private readonly manualRovingItemId = signal<string | null>(null);
   private readonly hoverExpandedByPointer = signal(false);
+  private readonly railRevealedByPointer = signal(false);
   private hoverOpenTimer = 0;
 
   readonly items = input<readonly LeftMenuItem[] | null>(null);
@@ -67,6 +68,7 @@ export class LeftMenuComponent {
   readonly featureFlags = input<readonly string[]>([]);
   readonly accordionIds = input<readonly string[]>([]);
   readonly actionsDisabled = input(false);
+  readonly railHidden = input(false);
 
   readonly expanded = model(true);
   readonly open = model(false);
@@ -81,6 +83,12 @@ export class LeftMenuComponent {
   });
   readonly isVisuallyExpanded = computed(() => this.expanded() || this.hoverExpandedByPointer());
   readonly isCollapsedRail = computed(() => !this.isVisuallyExpanded() && !this.isDrawerMode());
+  readonly isRailBodyHidden = computed(
+    () => this.railHidden() && this.isCollapsedRail() && !this.railRevealedByPointer()
+  );
+  readonly isRailBodyRevealed = computed(
+    () => this.railHidden() && this.isCollapsedRail() && this.railRevealedByPointer()
+  );
   readonly sourceItems = computed(() => this.items() ?? this.configuredItems());
   readonly visibleItems = computed(() =>
     filterMenuItems(this.sourceItems(), {
@@ -167,6 +175,13 @@ export class LeftMenuComponent {
       return;
     }
 
+    if (this.railHidden()) {
+      this.clearHoverOpenTimer();
+      this.railRevealedByPointer.set(false);
+      this.hoverExpandedByPointer.set(true);
+      return;
+    }
+
     this.clearHoverOpenTimer();
     this.hoverOpenTimer = window.setTimeout(() => {
       this.hoverExpandedByPointer.set(true);
@@ -176,11 +191,13 @@ export class LeftMenuComponent {
   onMenuPointerLeave(): void {
     this.clearHoverOpenTimer();
     this.hoverExpandedByPointer.set(false);
+    this.railRevealedByPointer.set(false);
   }
 
   closeMenu(): void {
     this.clearHoverOpenTimer();
     this.hoverExpandedByPointer.set(false);
+    this.railRevealedByPointer.set(false);
 
     if (this.isDrawerMode()) {
       this.setOpen(false);
@@ -282,9 +299,13 @@ export class LeftMenuComponent {
     }
 
     this.manualRovingItemId.set(event.item.id);
+    this.clearHoverOpenTimer();
+    this.hoverExpandedByPointer.set(false);
 
     if (this.isDrawerMode()) {
       this.setOpen(false);
+    } else {
+      this.setExpanded(false);
     }
 
     this.itemSelected.emit(event);
@@ -343,6 +364,7 @@ export class LeftMenuComponent {
     }
 
     this.hoverExpandedByPointer.set(false);
+    this.railRevealedByPointer.set(false);
   };
 
   private toggleNode(itemId: string, expanded: boolean): void {

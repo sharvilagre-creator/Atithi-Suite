@@ -188,6 +188,7 @@ public static class DependencyInjection
         services.AddScoped<IBookingRepository, BookingRepository>();
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
         services.AddScoped<IIdentityAccessRepository, IdentityAccessRepository>();
+        services.AddScoped<IUserSettingsRepository, UserSettingsRepository>();
         services.AddScoped<IReviewRepository, ReviewRepository>();
         services.AddScoped<ICustomerBookingRepository, CustomerBookingRepository>();
         services.AddScoped<ICustomerPaymentHoldExpiryRepository>(sp =>

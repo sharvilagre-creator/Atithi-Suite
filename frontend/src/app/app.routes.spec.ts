@@ -1,4 +1,5 @@
 import { routes } from './app.routes';
+import { HelpCenterPageComponent } from './features/help-center/help-center-page.component';
 
 describe('public hotel routes', () => {
   it('registers the luxury public booking route set', () => {
@@ -45,5 +46,15 @@ describe('admin routes', () => {
 
     expect(route).toBeDefined();
     expect(route?.canActivate?.length).toBeGreaterThan(0);
+  });
+
+  it('registers Help Center routes inside the admin and owner shells', async () => {
+    const adminShell = routes.find(route => route.path === 'admin');
+    const ownerShell = routes.find(route => route.path === 'owner');
+    const adminHelp = adminShell?.children?.find(route => route.path === 'help');
+    const ownerHelp = ownerShell?.children?.find(route => route.path === 'help');
+
+    expect(await adminHelp?.loadComponent?.()).toBe(HelpCenterPageComponent);
+    expect(await ownerHelp?.loadComponent?.()).toBe(HelpCenterPageComponent);
   });
 });

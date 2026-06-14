@@ -1938,6 +1938,7 @@ textarea.amenity-input {
   margin-left: 15px;
   padding-right: 40px;
   padding-bottom: 10px;
+  border: 0;
   border-left: 1px solid var(--atithi-header-action-text-color);
   background: url("/assets/hotelerp/images/setting_icon.png") no-repeat right center;
   cursor: pointer;
@@ -2743,6 +2744,7 @@ textarea.amenity-input {
     height: 100%;
     margin: 0;
     padding: 0;
+    border: 0;
     border-left: 1px solid rgba(255, 255, 255, 0.2);
     background-position: center;
     background-size: 28px 28px;
@@ -7831,11 +7833,16 @@ app-booking-planner-page textarea {
 
 .hotel-erp-page .blueHeading-bg .logout-btn:hover,
 .hotel-erp-page .blueHeading-bg .logout-btn:focus-visible,
-.hotel-erp-page .setting-btn:hover {
+.hotel-erp-page .setting-btn:hover,
+.hotel-erp-page .setting-btn:focus-visible,
+.hotel-erp-page .help-btn:hover,
+.hotel-erp-page .help-btn:focus-visible {
   background-color: rgb(40, 124, 172);
+  outline: none;
 }
 
-.hotel-erp-page .setting-btn {
+.hotel-erp-page .setting-btn,
+.hotel-erp-page .help-btn {
   display: inline-flex;
   width: 40px;
   height: 100%;
@@ -7843,9 +7850,31 @@ app-booking-planner-page textarea {
   justify-content: center;
   margin: 0;
   padding: 0;
+  border: 0;
   border-left: 1px solid rgba(255, 255, 255, 0.2);
+  color: #fff;
+  cursor: pointer;
+}
+
+.hotel-erp-page .setting-btn {
   background-position: center;
   background-size: 24px 24px;
+}
+
+.hotel-erp-page .help-btn {
+  background: transparent;
+}
+
+.hotel-erp-page .help-btn::before {
+  content: "?";
+  display: inline-grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  color: #fff;
+  font: 900 15px/1 Arial, Helvetica, sans-serif;
 }
 
 .hotel-erp-page .mainTable-container {
@@ -7897,6 +7926,29 @@ app-booking-planner-page textarea {
   background: #f2f2f2;
 }
 
+.hotel-erp-page.left-menu-rail-hidden .mainTable-container {
+  width: 100%;
+  margin-left: 0;
+}
+
+.hotel-erp-page.left-menu-rail-hidden .mainTable-left {
+  height: var(--erp-topbar-height);
+  pointer-events: none;
+}
+
+.hotel-erp-page.left-menu-rail-hidden .mainTable-left:hover {
+  height: 100vh;
+}
+
+.hotel-erp-page.left-menu-rail-hidden .mainTable-left app-left-menu {
+  height: var(--erp-topbar-height);
+  pointer-events: auto;
+}
+
+.hotel-erp-page.left-menu-rail-hidden .mainTable-left:hover app-left-menu {
+  height: 100vh;
+}
+
 .hotel-erp-page .layoutFooter {
   display: none;
 }
@@ -7927,6 +7979,11 @@ app-booking-planner-page textarea {
     height: calc(100vh - var(--erp-topbar-height));
     margin-top: var(--erp-topbar-height);
     margin-left: var(--legacy-sidebar-width);
+  }
+
+  .hotel-erp-page.left-menu-rail-hidden .mainTable-container {
+    width: 100%;
+    margin-left: 0;
   }
 
   .hotel-erp-page .mainTable-left {
@@ -7987,6 +8044,101 @@ app-booking-planner-page textarea {
 
   .hotel-erp-page .compact-topbar-brand {
     display: none;
+  }
+}
+
+.hotel-erp-page .account-menu {
+  position: relative;
+  display: inline-flex;
+  height: 100%;
+  align-items: center;
+}
+
+.hotel-erp-page .account-menu-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 3000;
+  display: grid;
+  width: max-content;
+  min-width: 178px;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid #b9ccda;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 14px 30px rgba(7, 39, 63, 0.2);
+}
+
+.hotel-erp-page .account-menu-panel::before {
+  position: absolute;
+  top: -6px;
+  right: 14px;
+  width: 10px;
+  height: 10px;
+  border-top: 1px solid #b9ccda;
+  border-left: 1px solid #b9ccda;
+  background: #fff;
+  content: "";
+  transform: rotate(45deg);
+}
+
+.hotel-erp-page .account-menu-item {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  min-height: 36px;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #173955;
+  cursor: pointer;
+  font: 700 13px/1.2 Arial, Helvetica, sans-serif;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.hotel-erp-page .account-menu-item:hover,
+.hotel-erp-page .account-menu-item:focus-visible {
+  background: #eaf6fc;
+  color: #075e83;
+  outline: none;
+}
+
+.hotel-erp-page .account-menu-item.logout {
+  color: #9a2633;
+}
+
+.hotel-erp-page .account-menu-item.logout:hover,
+.hotel-erp-page .account-menu-item.logout:focus-visible {
+  background: #fff0f2;
+  color: #7e1c28;
+}
+
+.hotel-erp-page .account-menu-icon {
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+}
+
+.hotel-erp-page .account-menu-settings-icon {
+  -webkit-mask: url("/assets/hotelerp/images/setting_icon.png") no-repeat center / contain;
+  mask: url("/assets/hotelerp/images/setting_icon.png") no-repeat center / contain;
+}
+
+.hotel-erp-page .account-menu-logout-icon {
+  -webkit-mask: url("/assets/hotelerp/images/logout.png") no-repeat center / contain;
+  mask: url("/assets/hotelerp/images/logout.png") no-repeat center / contain;
+}
+
+@media (max-width: 520px) {
+  .hotel-erp-page .account-menu-panel {
+    right: -4px;
+    min-width: 166px;
   }
 }
 

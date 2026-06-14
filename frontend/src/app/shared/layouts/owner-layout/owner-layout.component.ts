@@ -9,7 +9,6 @@ import {
   LeftMenuComponent,
   type LeftMenuItem,
 } from '../../left-menu';
-import { LanguageSelectorComponent } from '../../components/language-selector/language-selector.component';
 import { NotificationBellComponent } from '../../components/notification-bell/notification-bell.component';
 import { ShellTopFilterDrawerComponent } from '../../components/shell-top-filter-drawer/shell-top-filter-drawer.component';
 import { buildPortalLeftMenuItems } from '../../navigation/backend-navigation-menu';
@@ -17,11 +16,12 @@ import { buildPortalLeftMenuItems } from '../../navigation/backend-navigation-me
 @Component({
   selector: 'app-owner-layout',
   standalone: true,
-  imports: [RouterOutlet, LeftMenuComponent, LanguageSelectorComponent, NotificationBellComponent, ShellTopFilterDrawerComponent],
+  imports: [RouterOutlet, LeftMenuComponent, NotificationBellComponent, ShellTopFilterDrawerComponent],
   template: `
     <section
       class="hotel-erp-page"
       [class.left-menu-expanded]="navExpanded()"
+      [class.left-menu-rail-hidden]="navRailHidden()"
       [style.--legacy-sidebar-width]="menuWidth()"
       [style.--legacy-sidebar-width-compact]="menuWidth()"
     >
@@ -34,13 +34,40 @@ import { buildPortalLeftMenuItems } from '../../navigation/backend-navigation-me
             </span>
             <section class="floatRight">
               <app-notification-bell />
-              <app-language-selector />
               <span class="header-user-chip" aria-label="Signed in user">
                 <span class="header-user-icon" aria-hidden="true"></span>
                 <span class="header-user-name">{{ headerUserName() }}</span>
               </span>
-              <button type="button" class="logout-btn" (click)="logout()">{{ text('layout.logout', 'Logout') }}</button>
-              <span class="setting-btn">&nbsp;</span>
+              <button
+                type="button"
+                class="help-btn"
+                [attr.aria-label]="text('layout.helpCenter', 'Help Center')"
+                [title]="text('layout.helpCenter', 'Help Center')"
+                (click)="openHelpCenter()"
+              ></button>
+              <section class="account-menu">
+                <button
+                  type="button"
+                  class="setting-btn"
+                  [attr.aria-label]="text('layout.accountMenu', 'Account menu')"
+                  [attr.aria-expanded]="accountMenuOpen()"
+                  aria-haspopup="menu"
+                  (click)="toggleAccountMenu()"
+                  (keydown.escape)="closeAccountMenu()"
+                ></button>
+                @if (accountMenuOpen()) {
+                  <section class="account-menu-panel" role="menu" (keydown.escape)="closeAccountMenu()">
+                    <button type="button" class="account-menu-item user-settings" role="menuitem" (click)="openUserSettings()">
+                      <span class="account-menu-icon account-menu-settings-icon" aria-hidden="true"></span>
+                      <span>{{ text('layout.userSettings', 'User Settings') }}</span>
+                    </button>
+                    <button type="button" class="account-menu-item logout" role="menuitem" (click)="logout()">
+                      <span class="account-menu-icon account-menu-logout-icon" aria-hidden="true"></span>
+                      <span>{{ text('layout.logout', 'Logout') }}</span>
+                    </button>
+                  </section>
+                }
+              </section>
             </section>
           </section>
           <app-shell-top-filter-drawer (openChange)="onFilterDrawerOpenChange($event)" />
@@ -53,15 +80,16 @@ import { buildPortalLeftMenuItems } from '../../navigation/backend-navigation-me
                 [permissions]="auth.currentUser()?.permissions ?? []"
                 [featureFlags]="featureFlags"
                 [expanded]="navExpanded()"
-                (expandedChange)="navExpanded.set($event)"
+                (expandedChange)="onNavExpandedChange($event)"
                 [open]="navOpen()"
-                (openChange)="navOpen.set($event)"
+                (openChange)="onNavOpenChange($event)"
                 [openIds]="openedNodes()"
                 (openIdsChange)="openedNodes.set($event)"
                 [closedIds]="closedNodes()"
                 (closedIdsChange)="closedNodes.set($event)"
                 [accordionIds]="topLevelMenuIds()"
                 [actionsDisabled]="filterDrawerOpen()"
+                [railHidden]="navRailHidden()"
                 (itemSelected)="closeNav()"
               />
             </section>
@@ -82,7 +110,10 @@ export class OwnerLayoutComponent {
   readonly closedNodes = signal<readonly string[]>([]);
   readonly navOpen = signal(false);
   readonly navExpanded = signal(false);
+  readonly navRailHidden = signal(false);
+  readonly navRailAutoHide = signal(false);
   readonly filterDrawerOpen = signal(false);
+  readonly accountMenuOpen = signal(false);
   readonly featureFlags = ['theme-preview'];
   readonly leftMenuItems = computed(() =>
     this.localizeMenuItems(buildPortalLeftMenuItems(this.auth.currentUser()?.menus, 'owner'))
@@ -156,6 +187,24 @@ export class OwnerLayoutComponent {
 
   closeNav() {
     this.navOpen.set(false);
+    this.navExpanded.set(false);
+    this.navRailAutoHide.set(true);
+    this.navRailHidden.set(true);
+  }
+
+  onNavExpandedChange(expanded: boolean) {
+    this.navExpanded.set(expanded);
+    this.navRailHidden.set(!expanded && this.navRailAutoHide());
+  }
+
+  onNavOpenChange(open: boolean) {
+    this.navOpen.set(open);
+
+    if (open) {
+      this.navRailHidden.set(false);
+    } else if (this.navRailAutoHide()) {
+      this.navRailHidden.set(true);
+    }
   }
 
   onFilterDrawerOpenChange(open: boolean) {
@@ -164,6 +213,7 @@ export class OwnerLayoutComponent {
     if (open) {
       this.navOpen.set(false);
       this.navExpanded.set(false);
+      this.navRailHidden.set(false);
     }
   }
 
@@ -184,8 +234,30 @@ export class OwnerLayoutComponent {
     return '60px';
   }
 
+  toggleAccountMenu() {
+    this.accountMenuOpen.update(open => !open);
+  }
+
+  closeAccountMenu() {
+    this.accountMenuOpen.set(false);
+  }
+
   logout() {
-    this.auth.logout().subscribe();
+    this.closeAccountMenu();
+
+    if (window.confirm(this.text('layout.logoutConfirm', 'Are you sure you want to logout?'))) {
+      this.auth.logout().subscribe();
+    }
+  }
+
+  openUserSettings() {
+    this.closeAccountMenu();
+    this.router.navigate(['/owner/user-settings']);
+  }
+
+  openHelpCenter() {
+    this.closeAccountMenu();
+    this.router.navigate(['/owner/help']);
   }
 
   private activePath() {
