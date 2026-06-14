@@ -5768,6 +5768,30 @@ app-booking-planner-page .drawer-header h2 {
   font-size: 1.35rem;
 }
 
+app-booking-planner-page .drawer-header-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 0;
+}
+
+app-booking-planner-page .drawer-header-meta span {
+  min-height: 24px;
+  border-radius: 999px;
+  padding: 3px 8px;
+  color: #24435f;
+  background: #eef6ff;
+  font-size: 0.72rem;
+  font-weight: 900;
+}
+
+app-booking-planner-page .drawer-header-meta .status-chip {
+  width: auto;
+  min-height: 24px;
+  padding: 3px 8px;
+}
+
 app-booking-planner-page .drawer-details {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -6269,6 +6293,10 @@ app-booking-planner-page .block-bar .bar-night-count {
   font-style: normal;
   font-weight: 900;
   line-height: 1.35;
+}
+
+app-booking-planner-page .booking-bar.booking-bar > span:not(.bar-primary-row):not(.resize-handle) {
+  display: none !important;
 }
 
 app-booking-planner-page .planner-page.rack-density-compact .booking-bar.booking-bar,
@@ -6920,6 +6948,176 @@ app-booking-planner-page .planner-page.full-view .month-metric {
 app-booking-planner-page .planner-page.full-view .month-revenue-row,
 app-booking-planner-page .planner-page.full-view .month-available {
   font-size: 0.7rem;
+}
+
+app-booking-planner-page .rack-title-row.rack-title-row-with-legends {
+  grid-template-columns: minmax(150px, 0.42fr) minmax(112px, max-content) minmax(0, auto);
+  align-items: center;
+}
+
+app-booking-planner-page .rack-title-legends.rack-title-legends {
+  position: relative;
+  display: block;
+  overflow: visible;
+  min-width: 112px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+app-booking-planner-page .rack-title-legends summary {
+  list-style: none;
+}
+
+app-booking-planner-page .rack-title-legends summary::-webkit-details-marker {
+  display: none;
+}
+
+app-booking-planner-page .rack-legend-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  border: 1px solid #d6e3f0;
+  border-radius: 999px;
+  padding: 0 10px;
+  color: #24435f;
+  background: #f8fbff;
+  cursor: pointer;
+  font-size: 0.72rem;
+  font-weight: 950;
+  user-select: none;
+}
+
+app-booking-planner-page .rack-legend-summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg) translateY(-1px);
+}
+
+app-booking-planner-page .rack-title-legends[open] .rack-legend-summary::after {
+  transform: rotate(225deg) translate(-1px, -1px);
+}
+
+app-booking-planner-page .rack-legend-summary small {
+  color: #64748b;
+  font-size: 0.64rem;
+  font-weight: 850;
+}
+
+app-booking-planner-page .rack-legend-menu {
+  position: absolute;
+  top: calc(100% + 7px);
+  left: 0;
+  z-index: 25;
+  display: grid;
+  gap: 8px;
+  width: min(780px, calc(100vw - 48px));
+  max-height: min(58vh, 420px);
+  overflow: auto;
+  border: 1px solid #d5e4f2;
+  border-radius: 10px;
+  padding: 10px;
+  background: #ffffff;
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.18);
+}
+
+app-booking-planner-page .rack-legend-menu .legend-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 10px;
+  padding: 0;
+  border-left: 0;
+}
+
+app-booking-planner-page .rack-legend-menu .legend-group + .legend-group {
+  border-top: 1px solid #edf3f8;
+  padding-top: 8px;
+}
+
+app-booking-planner-page .rack-title-tools.rack-title-tools {
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+app-booking-planner-page .timeline-density-toggle .control-label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 5px;
+  color: #64748b;
+  font-size: 0.6rem;
+  font-weight: 950;
+  text-transform: uppercase;
+}
+
+app-booking-planner-page .rack-date-width-control button {
+  width: auto;
+  min-width: 30px;
+  padding: 0 7px;
+}
+
+app-booking-planner-page .rack-scroll-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 26px;
+  border-top: 1px solid #e3edf7;
+  padding: 4px 10px;
+  color: #64748b;
+  background: linear-gradient(180deg, #fbfdff 0%, #f3f8fd 100%);
+  font-size: 0.68rem;
+  font-weight: 850;
+}
+
+app-booking-planner-page .rack-scroll-hint span::before {
+  content: "\2194";
+  margin-right: 6px;
+  color: #1e5b8f;
+  font-weight: 950;
+}
+
+app-booking-planner-page .rack-scroll-hint small {
+  color: #8a97a8;
+  font-size: 0.64rem;
+  font-weight: 800;
+}
+
+app-booking-planner-page .date-header.date-header.weekend:not(.today):not(.has-overlay) {
+  background: #fbfdff;
+  box-shadow: inset 0 -1px 0 rgba(217, 226, 239, 0.8);
+}
+
+app-booking-planner-page .rack-day-cell.rack-day-cell.weekend:not(.today):not(.has-overlay):not(.busy) {
+  background: #fcfeff;
+  background-image: none;
+}
+
+app-booking-planner-page .rack-row.group-row .rack-group-label {
+  padding: 0 8px;
+  background: linear-gradient(180deg, #f4f8fc 0%, #edf4fa 100%);
+}
+
+app-booking-planner-page .rack-group-label strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.78rem;
+}
+
+app-booking-planner-page .rack-group-meta-badges em {
+  min-height: 18px;
+  padding: 0 6px;
+  font-size: 0.56rem;
+}
+
+app-booking-planner-page .planner-page.full-view .rack-title-row.rack-title-row-with-legends {
+  grid-template-columns: minmax(150px, 0.35fr) minmax(112px, max-content) minmax(0, auto);
 }
 
 app-booking-planner-page .planner-page.full-view .day-layout {

@@ -107,4 +107,73 @@ describe('ShellTopFilterDrawerComponent', () => {
     expect(fixture.nativeElement.querySelector('#top-filter-drawer')).toBeNull();
     expect(fixture.componentInstance.open()).toBe(false);
   });
+
+  it('applies filters when the drawer is closed from the filter tab', async () => {
+    await TestBed.configureTestingModule({
+      imports: [ShellTopFilterDrawerComponent],
+    }).compileComponents();
+
+    const service = TestBed.inject(ShellTopFilterDrawerService);
+    const apply = vi.fn();
+    service.register({
+      screenId: 'booking-report',
+      fields: [
+        {
+          id: 'bookingStatus',
+          label: 'Booking Status',
+          type: 'select',
+          options: [
+            { label: 'All', value: '' },
+            { label: 'Confirmed', value: 'Confirmed' },
+          ],
+        },
+      ],
+      apply,
+    });
+
+    const fixture = TestBed.createComponent(ShellTopFilterDrawerComponent);
+    fixture.detectChanges();
+
+    fixture.componentInstance.toggleDrawer();
+    service.setFilter('bookingStatus', 'Confirmed');
+    fixture.componentInstance.toggleDrawer();
+
+    expect(apply).toHaveBeenCalledWith({ bookingStatus: 'Confirmed' });
+    expect(fixture.componentInstance.open()).toBe(false);
+  });
+
+  it('applies filters and closes when clicking outside the open drawer', async () => {
+    await TestBed.configureTestingModule({
+      imports: [ShellTopFilterDrawerComponent],
+    }).compileComponents();
+
+    const service = TestBed.inject(ShellTopFilterDrawerService);
+    const apply = vi.fn();
+    service.register({
+      screenId: 'booking-report',
+      fields: [
+        {
+          id: 'paymentStatus',
+          label: 'Payment Status',
+          type: 'select',
+          options: [
+            { label: 'All', value: '' },
+            { label: 'Paid', value: 'Paid' },
+          ],
+        },
+      ],
+      apply,
+    });
+
+    const fixture = TestBed.createComponent(ShellTopFilterDrawerComponent);
+    fixture.detectChanges();
+
+    fixture.componentInstance.toggleDrawer();
+    service.setFilter('paymentStatus', 'Paid');
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    fixture.detectChanges();
+
+    expect(apply).toHaveBeenCalledWith({ paymentStatus: 'Paid' });
+    expect(fixture.componentInstance.open()).toBe(false);
+  });
 });

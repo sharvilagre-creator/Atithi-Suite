@@ -66,7 +66,7 @@ import { ThemePreviewComponent } from './theme-preview.component';
                       <button class="amenity-row-action edit-icon-action" type="button" (click)="edit(row)">{{ t('common.edit', 'Edit') }}</button>
                       <button class="amenity-row-action" type="button" (click)="toggleStatus(row)">{{ row.status === 'Active' ? t('themeMaster.deactivate', 'Deactivate') : t('themeMaster.activate', 'Activate') }}</button>
                       <button class="amenity-row-action" type="button" [disabled]="row.isCurrent || row.status !== 'Active'" (click)="selectCurrent(row)">{{ t('themeMaster.setCurrent', 'Set Current') }}</button>
-                      <button class="amenity-row-action warn delete-icon-action" type="button" [disabled]="row.isCurrent" (click)="remove(row)">{{ t('common.delete', 'Delete') }}</button>
+                      <button *ngIf="canDelete(row)" class="amenity-row-action warn delete-icon-action" type="button" (click)="remove(row)">{{ t('common.delete', 'Delete') }}</button>
                     </td>
                   </tr>
                 </tbody>
@@ -135,6 +135,7 @@ import { ThemePreviewComponent } from './theme-preview.component';
   ],
 })
 export class ThemeMasterPageComponent implements OnInit {
+  private static readonly defaultThemeId = '11111111-1111-1111-1111-111111111115';
   private readonly service = inject(ThemeMasterService);
   private readonly translations = inject(TranslationService);
   private readonly route = inject(ActivatedRoute);
@@ -263,11 +264,16 @@ export class ThemeMasterPageComponent implements OnInit {
   }
 
   remove(row: ThemeListItem) {
+    if (!this.canDelete(row)) return;
     if (!confirm(this.t('themeMaster.deleteConfirm', 'Delete theme {name}?', { name: row.themeName }))) return;
     this.service.deleteTheme(row.id).subscribe({
       next: () => this.load(),
       error: (error: HttpErrorResponse) => (this.error = error.error?.message ?? this.t('themeMaster.unableToDelete', 'Unable to delete theme.')),
     });
+  }
+
+  canDelete(row: ThemeListItem) {
+    return !row.isCurrent && row.id.toLowerCase() !== ThemeMasterPageComponent.defaultThemeId;
   }
 
   toggleStatus(row: ThemeListItem) {
