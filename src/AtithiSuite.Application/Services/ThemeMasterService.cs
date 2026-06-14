@@ -26,6 +26,7 @@ public interface IThemeMasterService
 public sealed partial class ThemeMasterService : IThemeMasterService
 {
     private const int CurrentThemeSelectionId = 1;
+    private static readonly Guid DefaultThemeId = Guid.Parse("11111111-1111-1111-1111-111111111115");
     private const long MaxAssetBytes = 2 * 1024 * 1024;
     private static readonly string[] Statuses = ["Active", "Inactive"];
     private static readonly string[] FontFamilies = ["Raleway", "Arial", "Verdana", "Tahoma", "Trebuchet MS", "Georgia"];
@@ -53,8 +54,8 @@ public sealed partial class ThemeMasterService : IThemeMasterService
 
     private static readonly ThemeSettingDefinition[] SettingDefinitions =
     [
-        new(1, "site.background.color", "Color", "Site background color", "Header", "#E0E0E0"),
-        new(2, "site.background.image", "Asset", "Site background image", "Header", null),
+        new(1, "site.background.color", "Color", "Site background color", "Header", "#eef2f6"),
+        new(2, "site.background.image", "Asset", "Site background image", "Header", "/assets/hotelerp/images/whitebackground.jpg"),
         new(3, "site.logo", "Asset", "Site logo", "Header", "/assets/brand/atithi-logo-hz.png"),
         new(4, "header.background.color", "Color", "Header background color", "Header", "#062c55"),
         new(5, "header.font", "FontGroup", "Header font style", "Header", FontGroup("Raleway", "18", "400", "#ffffff")),
@@ -79,13 +80,13 @@ public sealed partial class ThemeMasterService : IThemeMasterService
         new(24, "form.control.font", "FontGroup", "Form control font style", "Forms", FontGroup("Raleway", "13", "400", "#282422")),
         new(25, "form.control.background.color", "Color", "Form control background color", "Forms", "#ffffff"),
         new(26, "form.control.border.color", "Color", "Form control border color", "Forms", "#A9A9A9"),
-        new(27, "grid.header.background.color", "Color", "Grid header background color", "Grid", "#062c55"),
-        new(28, "grid.footer.background.color", "Color", "Grid footer background color", "Grid", "#062c55"),
-        new(29, "grid.row.background.color", "Color", "Grid row background color", "Grid", "#EEEEEE"),
-        new(30, "grid.rowAlternate.background.color", "Color", "Grid alternate row background color", "Grid", "#E0E0E0"),
+        new(27, "grid.header.background.color", "Color", "Grid header background color", "Grid", "#edf5fb"),
+        new(28, "grid.footer.background.color", "Color", "Grid footer background color", "Grid", "#f8fafc"),
+        new(29, "grid.row.background.color", "Color", "Grid row background color", "Grid", "#ffffff"),
+        new(30, "grid.rowAlternate.background.color", "Color", "Grid alternate row background color", "Grid", "#f8fbfe"),
         new(31, "branding.favicon", "Asset", "Title image or favicon", "Branding", "/favicon.ico"),
         new(32, "branding.titleText", "Text", "Browser or application title text", "Branding", "Atithi Suite"),
-        new(33, "accent.primary.color", "Color", "Primary accent color", "Application Frame", "#0b5e92"),
+        new(33, "accent.primary.color", "Color", "Primary accent color", "Application Frame", "#0f5f94"),
         new(34, "accent.secondary.color", "Color", "Secondary accent color", "Application Frame", "#d9a441"),
         new(35, "accent.border.color", "Color", "Accent border color", "Application Frame", "#b98422"),
         new(36, "app.screen.background.color", "Color", "Screen background color", "Application Frame", "#eef2f6"),
@@ -124,7 +125,7 @@ public sealed partial class ThemeMasterService : IThemeMasterService
         new(69, "section.title.font", "FontGroup", "Section title font style", "Typography", FontGroup("Raleway", "16", "600", "#0b2038")),
         new(70, "body.font", "FontGroup", "Body font style", "Typography", FontGroup("Raleway", "14", "400", "#0b2038")),
         new(71, "toolbar.label.font", "FontGroup", "Toolbar label font style", "Typography", FontGroup("Raleway", "12", "400", "#606060")),
-        new(72, "grid.cell.font", "FontGroup", "Grid cell font style", "Typography", FontGroup("Raleway", "13", "400", "#18324f")),
+        new(72, "grid.cell.font", "FontGroup", "Grid cell font style", "Typography", FontGroup("Raleway", "13", "400", "#0f172a")),
         new(73, "button.font", "FontGroup", "Button font style", "Typography", FontGroup("Raleway", "13", "700", "#ffffff")),
         new(74, "badge.font", "FontGroup", "Badge and chip font style", "Typography", FontGroup("Raleway", "12", "600", "#0b2038")),
         new(75, "form.control.text.color", "Color", "Form control text color", "Forms", "#111827"),
@@ -154,13 +155,13 @@ public sealed partial class ThemeMasterService : IThemeMasterService
         new(99, "button.disabled.text.color", "Color", "Disabled button text color", "Buttons", "#64748b"),
         new(100, "button.bottomAccent.color", "Color", "Button bottom accent color", "Buttons", "#b98422"),
         new(101, "grid.headerAlternate.background.color", "Color", "Grid alternate header background color", "Grid", "#dfeaf3"),
-        new(102, "grid.header.text.color", "Color", "Grid header text color", "Grid", "#062c55"),
+        new(102, "grid.header.text.color", "Color", "Grid header text color", "Grid", "#0b3d63"),
         new(103, "grid.footer.text.color", "Color", "Grid footer text color", "Grid", "#062c55"),
-        new(104, "grid.rowHover.background.color", "Color", "Grid row hover background color", "Grid", "#edf6fb"),
+        new(104, "grid.rowHover.background.color", "Color", "Grid row hover background color", "Grid", "#edf7fc"),
         new(105, "grid.rowSelected.background.color", "Color", "Grid selected row background color", "Grid", "#f1f7ff"),
-        new(106, "grid.cell.text.color", "Color", "Grid cell text color", "Grid", "#18324f"),
-        new(107, "grid.border.color", "Color", "Grid border color", "Grid", "#c8d6e3"),
-        new(108, "grid.sortIcon.color", "Color", "Grid sort icon color", "Grid", "#062c55"),
+        new(106, "grid.cell.text.color", "Color", "Grid cell text color", "Grid", "#0f172a"),
+        new(107, "grid.border.color", "Color", "Grid border color", "Grid", "#b9cfdf"),
+        new(108, "grid.sortIcon.color", "Color", "Grid sort icon color", "Grid", "#0b3d63"),
         new(109, "grid.action.text.color", "Color", "Grid action text color", "Grid", "#0069a8"),
         new(110, "grid.action.danger.text.color", "Color", "Grid danger action text color", "Grid", "#b00020"),
         new(111, "card.background.color", "Color", "Card background color", "Cards and Modals", "#ffffff"),
@@ -232,9 +233,9 @@ public sealed partial class ThemeMasterService : IThemeMasterService
         new(177, "dashboard.chart.danger.color", "Color", "Dashboard chart danger color", "Dashboards and Reports", "#b00020"),
         new(178, "dashboard.chart.track.color", "Color", "Dashboard chart track color", "Dashboards and Reports", "#e2e8f0"),
         new(179, "report.toolbar.background.color", "Color", "Report toolbar background color", "Dashboards and Reports", "#f8fafc"),
-        new(180, "report.table.header.background.color", "Color", "Report table header background color", "Dashboards and Reports", "#eaf2f8"),
+        new(180, "report.table.header.background.color", "Color", "Report table header background color", "Dashboards and Reports", "#edf5fb"),
         new(181, "planner.toolbar.background.color", "Color", "Planner toolbar background color", "Booking Planner", "#f8fafc"),
-        new(182, "planner.calendar.header.background.color", "Color", "Planner calendar header background color", "Booking Planner", "#eaf2f8"),
+        new(182, "planner.calendar.header.background.color", "Color", "Planner calendar header background color", "Booking Planner", "#edf5fb"),
         new(183, "planner.calendar.cell.background.color", "Color", "Planner calendar cell background color", "Booking Planner", "#ffffff"),
         new(184, "planner.calendar.cellMuted.background.color", "Color", "Planner muted calendar cell background color", "Booking Planner", "#f1f5f9"),
         new(185, "planner.calendar.cellToday.border.color", "Color", "Planner today cell border color", "Booking Planner", "#0b5e92"),
@@ -247,7 +248,18 @@ public sealed partial class ThemeMasterService : IThemeMasterService
         new(192, "planner.room.available.color", "Color", "Available room color", "Booking Planner", "#e8f7ee"),
         new(193, "planner.room.occupied.color", "Color", "Occupied room color", "Booking Planner", "#e8f4ff"),
         new(194, "planner.room.dirty.color", "Color", "Dirty room color", "Booking Planner", "#fff6db"),
-        new(195, "planner.room.clean.color", "Color", "Clean room color", "Booking Planner", "#e8f7ee")
+        new(195, "planner.room.clean.color", "Color", "Clean room color", "Booking Planner", "#e8f7ee"),
+        new(196, "listTable.accent.color", "Color", "List table accent color", "Grid", "#0f5f94"),
+        new(197, "listTable.border.color", "Color", "List table border color", "Grid", "#b9cfdf"),
+        new(198, "listTable.header.background.color", "Color", "List table header background color", "Grid", "#edf5fb"),
+        new(199, "listTable.header.text.color", "Color", "List table header text color", "Grid", "#0b3d63"),
+        new(200, "listTable.header.border.color", "Color", "List table header border color", "Grid", "#d5e3ee"),
+        new(201, "listTable.row.background.color", "Color", "List table row background color", "Grid", "#ffffff"),
+        new(202, "listTable.rowAlternate.background.color", "Color", "List table alternate row background color", "Grid", "#f8fbfe"),
+        new(203, "listTable.rowHover.background.color", "Color", "List table row hover background color", "Grid", "#edf7fc"),
+        new(204, "listTable.cell.border.color", "Color", "List table cell border color", "Grid", "#dfeaf3"),
+        new(205, "listTable.cell.text.color", "Color", "List table cell text color", "Grid", "#0f172a"),
+        new(206, "listTable.mutedText.color", "Color", "List table muted text color", "Grid", "#6a7b8f")
     ];
 
     private static readonly Dictionary<string, ThemeSettingDefinition> DefinitionsByKey =
@@ -392,6 +404,10 @@ public sealed partial class ThemeMasterService : IThemeMasterService
     {
         var theme = await _repo.GetThemeAsync(id, cancellationToken: cancellationToken);
         if (theme is null) return false;
+        if (id == DefaultThemeId)
+        {
+            throw ThemeMasterConflictException.For("theme", "Default theme cannot be deleted.");
+        }
         if (await IsCurrentThemeAsync(id, cancellationToken))
         {
             throw ThemeMasterConflictException.For("theme", "Current theme cannot be deleted. Select another active theme first.");
@@ -782,10 +798,22 @@ public sealed partial class ThemeMasterService : IThemeMasterService
         add("--atithi-focus-ring-color", "app.focusRing.color");
         add("--atithi-divider-color", "app.divider.color");
         add("--atithi-navy", "header.background.color");
-        add("--atithi-navy-light", "header.background.start.color");
+        add("--atithi-navy-light", "header.action.hover.background.color");
         add("--atithi-blue", "accent.primary.color");
         add("--atithi-gold", "accent.secondary.color");
         add("--atithi-gold-dark", "accent.border.color");
+
+        add("--atithi-list-table-accent-color", "listTable.accent.color");
+        add("--atithi-list-table-border-color", "listTable.border.color");
+        add("--atithi-list-table-header-background-color", "listTable.header.background.color");
+        add("--atithi-list-table-header-text-color", "listTable.header.text.color");
+        add("--atithi-list-table-header-border-color", "listTable.header.border.color");
+        add("--atithi-list-table-row-background-color", "listTable.row.background.color");
+        add("--atithi-list-table-row-alt-background-color", "listTable.rowAlternate.background.color");
+        add("--atithi-list-table-row-hover-background-color", "listTable.rowHover.background.color");
+        add("--atithi-list-table-cell-border-color", "listTable.cell.border.color");
+        add("--atithi-list-table-cell-text-color", "listTable.cell.text.color");
+        add("--atithi-list-table-muted-text-color", "listTable.mutedText.color");
 
         add("--atithi-header-background-color", "header.background.color");
         add("--atithi-header-background-start-color", "header.background.start.color");

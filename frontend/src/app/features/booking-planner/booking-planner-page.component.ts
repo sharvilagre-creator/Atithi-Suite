@@ -147,6 +147,7 @@ type RackDirectActionType = 'block-room' | 'maintenance-request' | 'room-status'
 type DayRoomActionType = 'view' | 'assign' | 'send-cleaning' | 'checkout';
 type MonthGuestListType = 'arrivals' | 'departures' | 'in-house';
 type RackTimelineDensity = 'compact' | 'standard' | 'detailed';
+type RackDateWidthMode = 'fit' | 'comfortable' | 'wide';
 type RackWorkflowTone = 'neutral' | 'info' | 'positive' | 'warning' | 'danger';
 
 interface RackWorkflowChange {
@@ -313,62 +314,83 @@ interface RackMergeDialog {
           </h1>
           <p class="page-purpose">{{ plannerPurposeText() }}</p>
         </div>
-        <div class="header-planner-controls">
-          <div class="view-switcher" [attr.aria-label]="t('frontOffice.bookingPlanner.views', 'Planner views')">
-            @for (option of viewOptions; track option.key) {
-              <button
-                type="button"
-                class="view-option"
-                [class.active]="view === option.key"
-                (click)="switchView(option.key)"
-              >
-                <span class="view-option-marker" aria-hidden="true"></span>
-                <span>{{ option.label }}</span>
-              </button>
-            }
-          </div>
+      </header>
 
-          <div class="date-nav" [attr.aria-label]="t('frontOffice.bookingPlanner.dateNavigation', 'Date navigation')">
-            <button type="button" class="secondary-btn nav-command nav-today" (click)="goToday()">
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <rect x="4" y="5" width="16" height="15" rx="2" />
-                <path d="M8 3v4" />
-                <path d="M16 3v4" />
-                <path d="M4 10h16" />
-              </svg>
-              <span>{{ t('frontOffice.bookingPlanner.goToday', 'Go Today') }}</span>
-            </button>
-            <button type="button" class="secondary-btn nav-command nav-step" (click)="movePeriod(-1)">
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="m15 18-6-6 6-6" />
-              </svg>
-              <span>{{ t('common.previous', 'Prev') }}</span>
-            </button>
-            <button type="button" class="secondary-btn nav-command nav-step" (click)="movePeriod(1)">
-              <span>{{ t('common.next', 'Next') }}</span>
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="m9 18 6-6-6-6" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              class="secondary-btn nav-command full-view-toggle"
-              [class.active]="fullView"
-              [attr.aria-pressed]="fullView"
-              (click)="toggleFullView()"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M8 3H3v5" />
-                <path d="M16 3h5v5" />
-                <path d="M8 21H3v-5" />
-                <path d="M16 21h5v-5" />
-              </svg>
-              <span>{{ fullView ? t('frontOffice.bookingPlanner.exitFullView', 'Exit Full View') : t('frontOffice.bookingPlanner.fullView', 'Full View') }}</span>
-            </button>
+      <section class="booking-calendar-filters" [attr.aria-label]="t('frontOffice.bookingPlanner.calendarFilters', 'Booking calendar filters')">
+        <div class="date-nav calendar-command-bar" [attr.aria-label]="t('frontOffice.bookingPlanner.dateNavigation', 'Date navigation')">
+          <button type="button" class="secondary-btn nav-command nav-today" (click)="jumpToTodayInCurrentView()">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <rect x="4" y="5" width="16" height="15" rx="2" />
+              <path d="M8 3v4" />
+              <path d="M16 3v4" />
+              <path d="M4 10h16" />
+            </svg>
+            <span>{{ t('frontOffice.bookingPlanner.today', 'Today') }}</span>
+          </button>
+          <button type="button" class="secondary-btn nav-command nav-step nav-icon-only" (click)="movePeriod(-1)" [attr.aria-label]="t('common.previous', 'Previous')">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+          </button>
+          <button type="button" class="secondary-btn nav-command nav-step nav-icon-only" (click)="movePeriod(1)" [attr.aria-label]="t('common.next', 'Next')">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="m9 18 6-6-6-6" />
+            </svg>
+          </button>
+          <div class="calendar-window-label" aria-live="polite">
+            <strong>{{ formatDisplayDate(fromDate) }} - {{ formatDisplayDate(toDate) }}</strong>
           </div>
+          <details class="view-switcher planner-view-dropdown" [attr.aria-label]="t('frontOffice.bookingPlanner.views', 'Planner views')">
+            <summary class="planner-dropdown-trigger view-dropdown-trigger">
+              <span class="view-option-marker" aria-hidden="true"></span>
+              <strong>{{ currentViewLabel() }}</strong>
+              <svg class="dropdown-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <div class="planner-dropdown-menu planner-view-menu" role="menu">
+              @for (option of viewOptions; track option.key) {
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="planner-dropdown-item"
+                  [class.active]="view === option.key"
+                  (click)="switchViewFromMenu(option.key, $event)"
+                >
+                  <span class="menu-check" [class.visible]="view === option.key" aria-hidden="true"></span>
+                  <span>{{ option.label }}</span>
+                </button>
+              }
+            </div>
+          </details>
+          <button
+            type="button"
+            class="secondary-btn nav-command full-view-toggle"
+            [class.active]="fullView"
+            [attr.aria-pressed]="fullView"
+            (click)="toggleFullView()"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M8 3H3v5" />
+              <path d="M16 3h5v5" />
+              <path d="M8 21H3v-5" />
+              <path d="M16 21h5v-5" />
+            </svg>
+            <span>{{ fullView ? t('frontOffice.bookingPlanner.exitFullView', 'Exit Full View') : t('frontOffice.bookingPlanner.fullView', 'Full View') }}</span>
+          </button>
+        </div>
 
-          @if (canViewPlannerOverlays()) {
-            <div class="overlay-toggle-bar" [attr.aria-label]="t('frontOffice.bookingPlanner.overlays', 'Planner overlays')">
+        @if (canViewPlannerOverlays()) {
+          <details class="overlay-toggle-bar overlay-filter-dropdown" [attr.aria-label]="t('frontOffice.bookingPlanner.overlays', 'Planner overlays')">
+            <summary class="planner-dropdown-trigger overlay-dropdown-trigger">
+              <span class="overlay-trigger-dot" aria-hidden="true"></span>
+              <strong>{{ t('frontOffice.bookingPlanner.overlays', 'Overlays') }}</strong>
+              <small>{{ selectedOverlayCount() }}/{{ overlayToggles.length }}</small>
+              <svg class="dropdown-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <div class="planner-dropdown-menu overlay-dropdown-menu" role="group">
               @for (toggle of overlayToggles; track toggle.key) {
                 <label class="overlay-toggle">
                   <input
@@ -381,18 +403,42 @@ interface RackMergeDialog {
                 </label>
               }
             </div>
-          }
-        </div>
-        <div class="header-actions">
-          <div class="planner-range-pill">
-            <span>{{ t('frontOffice.bookingPlanner.window', 'Window') }}</span>
-            <strong>{{ formatDisplayDate(fromDate) }} - {{ formatDisplayDate(toDate) }}</strong>
+          </details>
+        }
+
+        <details class="planner-new-dropdown">
+          <summary class="primary-btn planner-dropdown-trigger planner-new-trigger">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M12 5v14" />
+              <path d="M5 12h14" />
+            </svg>
+            <span>{{ t('common.new', 'New') }}</span>
+            <svg class="dropdown-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </summary>
+          <div class="planner-dropdown-menu planner-new-menu" role="menu">
+            <button type="button" role="menuitem" class="planner-dropdown-item" (click)="runNewMenuAction('walk-in', $event)">
+              <span class="menu-action-icon" aria-hidden="true">W</span>
+              <span>{{ t('frontOffice.common.walkInBooking', 'Walk-in Booking') }}</span>
+            </button>
+            <button type="button" role="menuitem" class="planner-dropdown-item" (click)="runNewMenuAction('reservation', $event)">
+              <span class="menu-action-icon" aria-hidden="true">+</span>
+              <span>{{ t('frontOffice.common.newReservation', 'New Reservation') }}</span>
+            </button>
           </div>
-          <button type="button" class="secondary-btn" (click)="goWalkInBooking()">{{ t('frontOffice.common.walkInBooking', 'Walk-in Booking') }}</button>
-          <button type="button" class="secondary-btn" (click)="goNewReservation()">{{ t('frontOffice.common.newReservation', 'New Reservation') }}</button>
-          <button type="button" class="primary-btn" (click)="load()" [disabled]="loading || !hotelId">{{ t('frontOffice.common.refresh', 'Refresh') }}</button>
-        </div>
-      </header>
+        </details>
+
+        <button type="button" class="secondary-btn calendar-refresh-btn" (click)="load()" [disabled]="loading || !hotelId">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M21 12a9 9 0 0 1-15.4 6.4" />
+            <path d="M3 12a9 9 0 0 1 15.4-6.4" />
+            <path d="M18 2v4h-4" />
+            <path d="M6 22v-4h4" />
+          </svg>
+          <span>{{ t('frontOffice.common.refresh', 'Refresh') }}</span>
+        </button>
+      </section>
 
       <section class="planner-mini-summary" [attr.aria-label]="t('frontOffice.bookingPlanner.bookingSummary', 'Booking Summary')">
         <div class="mini-kpi kpi-arrivals">
@@ -676,44 +722,57 @@ interface RackMergeDialog {
               <h2>{{ rackTitle() }}</h2>
               <span>{{ formatDisplayDate(fromDate) }} - {{ formatDisplayDate(toDate) }}</span>
             </div>
-            <div class="rack-title-legends" [attr.aria-label]="t('frontOffice.bookingPlanner.legend', 'Calendar legend')">
-              <div class="legend-group legend-booking-status">
-                <span class="legend-group-label">{{ t('frontOffice.bookingPlanner.bookingStatusLegend', 'Booking status') }}</span>
-                @for (item of legendItems; track item.label) {
-                  <span class="legend-item">
-                    <i [ngClass]="item.className"></i>
-                    {{ item.label }}
-                  </span>
-                }
-              </div>
-              <div class="legend-group legend-room-status">
-                <span class="legend-group-label">{{ t('frontOffice.bookingPlanner.roomStatusLegend', 'Room status') }}</span>
-                @for (item of roomStatusLegendItems; track item.label) {
-                  <span class="legend-item room-status-legend-item">
-                    <i [ngClass]="item.className"></i>
-                    {{ item.label }}
-                  </span>
-                }
-              </div>
-              @if (canViewPlannerOverlays()) {
-                <div class="legend-group legend-demand-overlay">
-                  <span class="legend-group-label">{{ t('frontOffice.bookingPlanner.demandLegend', 'Demand') }}</span>
-                  @for (item of demandOverlayLegendItems; track item.label) {
-                    <span class="legend-item demand-legend-item">
-                      <i [ngClass]="item.className"></i>
-                      {{ item.label }}
-                    </span>
-                  }
+            <details class="rack-title-legends" [attr.aria-label]="t('frontOffice.bookingPlanner.legend', 'Calendar legend')">
+              <summary class="rack-legend-summary">
+                <span>{{ t('frontOffice.bookingPlanner.legend', 'Legend') }}</span>
+                <small>{{ compactLegendCount() }}</small>
+              </summary>
+              <div class="rack-legend-menu">
+                <div class="legend-card legend-booking-status">
+                  <div class="legend-card-title">{{ t('frontOffice.bookingPlanner.bookingStatusLegend', 'Booking status') }}</div>
+                  <div class="legend-chip-list">
+                    @for (item of legendItems; track item.label) {
+                      <span class="legend-item">
+                        <i [ngClass]="item.className"></i>
+                        {{ item.label }}
+                      </span>
+                    }
+                  </div>
                 </div>
-              }
-            </div>
+                <div class="legend-card legend-room-status">
+                  <div class="legend-card-title">{{ t('frontOffice.bookingPlanner.roomStatusLegend', 'Room status') }}</div>
+                  <div class="legend-chip-list">
+                    @for (item of roomStatusLegendItems; track item.label) {
+                      <span class="legend-item room-status-legend-item">
+                        <i [ngClass]="item.className"></i>
+                        {{ item.label }}
+                      </span>
+                    }
+                  </div>
+                </div>
+                @if (canViewPlannerOverlays()) {
+                  <div class="legend-card legend-demand-overlay">
+                    <div class="legend-card-title">{{ t('frontOffice.bookingPlanner.demandLegend', 'Demand') }}</div>
+                    <div class="legend-chip-list">
+                      @for (item of demandOverlayLegendItems; track item.label) {
+                        <span class="legend-item demand-legend-item">
+                          <i [ngClass]="item.className"></i>
+                          {{ item.label }}
+                        </span>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            </details>
             <div class="rack-title-tools">
               <div class="rack-counts">
                 <span>{{ response.rooms.length }} {{ t('frontOffice.common.roomsLower', 'rooms') }}</span>
                 <span>{{ listBookings().length }} {{ t('frontOffice.common.bookings', 'bookings') }}</span>
               </div>
               @if (view === 'room-rack') {
-                <div class="timeline-density-toggle" [attr.aria-label]="t('frontOffice.bookingPlanner.timelineDensity', 'Timeline density')">
+                <div class="timeline-density-toggle rack-density-control" [attr.aria-label]="t('frontOffice.bookingPlanner.timelineDensity', 'Timeline density')">
+                  <span class="control-label">{{ t('frontOffice.bookingPlanner.density', 'Density') }}</span>
                   <button
                     type="button"
                     [class.active]="rackTimelineDensity === 'compact'"
@@ -740,6 +799,36 @@ interface RackMergeDialog {
                     (click)="setRackTimelineDensity('detailed')"
                   >
                     D
+                  </button>
+                </div>
+                <div class="timeline-density-toggle rack-date-width-control" [attr.aria-label]="t('frontOffice.bookingPlanner.dateWidth', 'Date width')">
+                  <span class="control-label">{{ t('frontOffice.bookingPlanner.zoom', 'Zoom') }}</span>
+                  <button
+                    type="button"
+                    [class.active]="rackDateWidthMode === 'fit'"
+                    [attr.aria-pressed]="rackDateWidthMode === 'fit'"
+                    [attr.title]="t('frontOffice.bookingPlanner.fitDates', 'Fit more dates')"
+                    (click)="setRackDateWidthMode('fit')"
+                  >
+                    Fit
+                  </button>
+                  <button
+                    type="button"
+                    [class.active]="rackDateWidthMode === 'comfortable'"
+                    [attr.aria-pressed]="rackDateWidthMode === 'comfortable'"
+                    [attr.title]="t('frontOffice.bookingPlanner.dateWidth100', '100 px per day')"
+                    (click)="setRackDateWidthMode('comfortable')"
+                  >
+                    100
+                  </button>
+                  <button
+                    type="button"
+                    [class.active]="rackDateWidthMode === 'wide'"
+                    [attr.aria-pressed]="rackDateWidthMode === 'wide'"
+                    [attr.title]="t('frontOffice.bookingPlanner.dateWidth140', '140 px per day')"
+                    (click)="setRackDateWidthMode('wide')"
+                  >
+                    140
                   </button>
                 </div>
                 <button
@@ -965,9 +1054,8 @@ interface RackMergeDialog {
                           <strong>{{ bar.booking.guestName || bar.booking.bookingNumber }}</strong>
                           <em class="bar-night-count">{{ bookingNightLabel(booking) }}</em>
                         </span>
-                        <small>{{ booking.bookingNumber }} / {{ label(booking.bookingStatus) }} / {{ booking.roomTypeName }}</small>
+                        <small>{{ booking.bookingNumber }} / {{ label(booking.bookingStatus) }}</small>
                         <em class="bar-range">{{ dayMonth(booking.checkInDate) }} - {{ dayMonth(booking.checkoutDate) }}</em>
-                        <span>{{ booking.roomNumber || booking.roomTypeName }} · {{ label(booking.paymentStatus) }}</span>
                         @if (isResizingBooking(booking)) {
                           <em class="resize-range">{{ resizeState?.draftCheckInDate }} - {{ resizeState?.draftCheckoutDate }}</em>
                         }
@@ -1007,6 +1095,12 @@ interface RackMergeDialog {
                 </div>
               </cdk-virtual-scroll-viewport>
             </div>
+            @if (showRackScrollHint()) {
+              <div class="rack-scroll-hint">
+                <span>{{ t('frontOffice.bookingPlanner.scrollForMoreDates', 'Scroll horizontally to see more dates') }}</span>
+                <small>{{ formatDisplayDate(fromDate) }} - {{ formatDisplayDate(toDate) }}</small>
+              </div>
+            }
           }
         </section>
       </ng-template>
@@ -1243,6 +1337,11 @@ interface RackMergeDialog {
           <div>
             <span>{{ selectedBooking.bookingNumber }}</span>
             <h2>{{ selectedBooking.guestName || '--' }}</h2>
+            <p class="drawer-header-meta">
+              <span>{{ selectedBooking.roomNumber || '--' }}</span>
+              <span>{{ selectedBooking.roomTypeName }}</span>
+              <span class="status-chip" [ngClass]="statusClass(selectedBooking.paymentStatus)">{{ label(selectedBooking.paymentStatus) }}</span>
+            </p>
           </div>
           <button type="button" class="icon-btn" (click)="closeDrawers()" aria-label="Close">×</button>
         </div>
@@ -2086,6 +2185,7 @@ interface RackMergeDialog {
     }
 
     .page-header,
+    .booking-calendar-filters,
     .planner-toolbar,
     .filters-panel,
     .planner-mini-summary,
@@ -2098,8 +2198,8 @@ interface RackMergeDialog {
 
     .page-header {
       display: grid;
-      grid-template-columns: minmax(160px, 0.42fr) minmax(640px, 1fr) auto;
-      grid-template-areas: 'title controls actions';
+      grid-template-columns: minmax(160px, 1fr) auto;
+      grid-template-areas: 'title actions';
       align-items: center;
       gap: 10px;
       padding: 10px 14px;
@@ -2123,9 +2223,9 @@ interface RackMergeDialog {
     .header-planner-controls {
       grid-area: controls;
       display: grid;
-      grid-template-columns: minmax(0, auto) max-content;
+      grid-template-columns: minmax(0, 1fr);
       align-items: center;
-      justify-content: center;
+      justify-content: stretch;
       gap: 8px;
       min-width: 0;
     }
@@ -2374,59 +2474,33 @@ interface RackMergeDialog {
       min-width: 260px;
     }
 
-    .view-switcher {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 3px;
-      padding: 4px;
-      border: 1px solid #dbe6f2;
-      border-radius: 10px;
-      background: #edf4fb;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 8px 18px rgba(31, 45, 61, 0.04);
-      overflow: visible;
-    }
-
     .date-nav {
-      justify-content: flex-end;
-      min-width: 260px;
+      justify-content: flex-start;
+      min-width: 0;
     }
 
-    .view-switcher button {
-      position: relative;
+    .calendar-command-bar {
       display: inline-flex;
       align-items: center;
-      justify-content: center;
-      gap: 7px;
-      min-height: 30px;
-      border: 0;
-      border-radius: 8px;
-      padding: 0 12px;
-      color: #44536a;
-      background: transparent;
-      cursor: pointer;
-      font-weight: 800;
-      white-space: nowrap;
-      transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+      gap: 5px;
+      width: 100%;
     }
 
-    .view-switcher button:hover,
-    .view-switcher button:focus-visible {
-      color: #163957;
-      background: rgba(255, 255, 255, 0.74);
-      outline: none;
+    .view-switcher,
+    .planner-new-dropdown {
+      position: relative;
+      display: inline-flex;
+      min-width: 0;
     }
 
-    .view-switcher button.active {
-      color: #ffffff;
-      background: #1e5b8f;
-      box-shadow: 0 8px 18px rgba(30, 91, 143, 0.18);
+    .view-switcher summary,
+    .planner-new-dropdown summary {
+      list-style: none;
     }
 
-    .view-switcher button.active:hover,
-    .view-switcher button.active:focus-visible {
-      color: #ffffff;
-      background: #174f80;
-      transform: translateY(-1px);
+    .view-switcher summary::-webkit-details-marker,
+    .planner-new-dropdown summary::-webkit-details-marker {
+      display: none;
     }
 
     .view-option-marker {
@@ -2436,12 +2510,6 @@ interface RackMergeDialog {
       background: #94a3b8;
       opacity: 0.55;
       transition: background-color 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease;
-    }
-
-    .view-switcher button.active .view-option-marker {
-      background: #ffffff;
-      opacity: 1;
-      box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.22);
     }
 
     .date-nav .nav-command {
@@ -2459,8 +2527,149 @@ interface RackMergeDialog {
       white-space: nowrap;
     }
 
+    .planner-dropdown-trigger {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 34px;
+      border: 1px solid #d9e5f1;
+      border-radius: 9px;
+      padding: 0 12px;
+      color: #203246;
+      background: #ffffff;
+      box-shadow: 0 7px 15px rgba(31, 45, 61, 0.05);
+      cursor: pointer;
+      font-weight: 900;
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    .view-dropdown-trigger {
+      min-width: 142px;
+      justify-content: space-between;
+      background: #f8fbff;
+    }
+
+    .planner-new-trigger {
+      min-width: 100px;
+      border-color: #1e5b8f;
+      color: #ffffff;
+      background: #1e5b8f;
+      box-shadow: 0 10px 20px rgba(30, 91, 143, 0.18);
+    }
+
+    .calendar-window-label {
+      display: inline-flex;
+      align-items: center;
+      min-height: 34px;
+      min-width: 190px;
+      border-radius: 9px;
+      padding: 0 12px;
+      color: #172033;
+      background: transparent;
+      font-weight: 900;
+      white-space: nowrap;
+    }
+
+    .dropdown-chevron,
+    .planner-new-trigger svg,
+    .calendar-refresh-btn svg,
+    .date-nav .nav-command svg {
+      width: 15px;
+      height: 15px;
+      flex: 0 0 auto;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .planner-dropdown-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      z-index: 35;
+      display: grid;
+      gap: 4px;
+      min-width: 190px;
+      border: 1px solid #d5e4f2;
+      border-radius: 10px;
+      padding: 6px;
+      background: #ffffff;
+      box-shadow: 0 18px 42px rgba(15, 23, 42, 0.18);
+    }
+
+    .planner-view-menu {
+      left: 0;
+    }
+
+    .planner-new-menu {
+      right: 0;
+      min-width: 230px;
+    }
+
+    .planner-dropdown-item {
+      display: grid;
+      grid-template-columns: 18px minmax(0, 1fr);
+      align-items: center;
+      gap: 10px;
+      min-height: 36px;
+      border: 0;
+      border-radius: 8px;
+      padding: 0 10px;
+      color: #243246;
+      background: transparent;
+      cursor: pointer;
+      font-weight: 850;
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    .planner-dropdown-item:hover,
+    .planner-dropdown-item:focus-visible,
+    .planner-dropdown-item.active {
+      color: #0f5d95;
+      background: #eef6ff;
+      outline: none;
+    }
+
+    .menu-check {
+      position: relative;
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+    }
+
+    .menu-check.visible::after {
+      content: "";
+      position: absolute;
+      left: 4px;
+      top: 1px;
+      width: 5px;
+      height: 10px;
+      border-right: 2px solid #1e5b8f;
+      border-bottom: 2px solid #1e5b8f;
+      transform: rotate(45deg);
+    }
+
+    .menu-action-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      color: #1e5b8f;
+      background: #e8f3ff;
+      font-size: 0.72rem;
+      font-weight: 950;
+    }
+
     .date-nav .nav-command:hover,
-    .date-nav .nav-command:focus-visible {
+    .date-nav .nav-command:focus-visible,
+    .planner-dropdown-trigger:hover,
+    .planner-dropdown-trigger:focus-visible {
       color: #0f5d95;
       border-color: #bcd3e8;
       background: #f8fbff;
@@ -2475,7 +2684,12 @@ interface RackMergeDialog {
     }
 
     .date-nav .nav-step {
-      padding-inline: 10px;
+      padding-inline: 0;
+    }
+
+    .date-nav .nav-icon-only {
+      width: 34px;
+      min-width: 34px;
     }
 
     .date-nav .full-view-toggle.active {
@@ -2485,24 +2699,85 @@ interface RackMergeDialog {
       box-shadow: 0 10px 22px rgba(30, 91, 143, 0.18);
     }
 
-    .date-nav .nav-command svg {
-      width: 15px;
-      height: 15px;
-      flex: 0 0 auto;
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 2;
-      stroke-linecap: round;
-      stroke-linejoin: round;
+    .planner-new-trigger:hover,
+    .planner-new-trigger:focus-visible {
+      color: #ffffff;
+      border-color: #174f80;
+      background: #174f80;
     }
 
     .search-field {
       grid-column: auto;
     }
 
+    .booking-calendar-filters {
+      position: relative;
+      z-index: 9;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 0;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+    }
+
+    .booking-calendar-filters .calendar-command-bar {
+      flex: 1 1 auto;
+      width: auto;
+      min-width: 0;
+    }
+
+    .booking-calendar-filters .view-switcher {
+      flex: 0 1 160px;
+    }
+
+    .booking-calendar-filters .planner-new-dropdown {
+      flex: 0 0 auto;
+    }
+
+    .booking-calendar-filters .calendar-refresh-btn {
+      flex: 0 0 auto;
+    }
+
+    .booking-calendar-filters .overlay-toggle-bar {
+      flex: 0 0 auto;
+      margin-left: auto;
+    }
+
+    .booking-calendar-filters .overlay-dropdown-menu {
+      right: 0;
+      left: auto;
+    }
+
+    .calendar-refresh-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 34px;
+      border: 1px solid #bdd4e8;
+      color: #174f80;
+      background: #f7fbff;
+      box-shadow: 0 7px 15px rgba(31, 45, 61, 0.05);
+      font-weight: 900;
+      white-space: nowrap;
+    }
+
+    .calendar-refresh-btn:not(:disabled):hover,
+    .calendar-refresh-btn:not(:disabled):focus-visible {
+      color: #ffffff;
+      border-color: #1e5b8f;
+      background: #1e5b8f;
+      outline: none;
+      transform: translateY(-1px);
+      box-shadow: 0 10px 20px rgba(30, 91, 143, 0.16);
+    }
+
     .planner-mini-summary {
       display: none;
-      grid-template-columns: repeat(6, minmax(118px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
       gap: 8px;
       position: sticky;
       top: 0;
@@ -2565,7 +2840,7 @@ interface RackMergeDialog {
       background: var(--kpi-accent);
     }
 
-    .mini-kpi i {
+    .mini-kpi > i {
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -2575,7 +2850,7 @@ interface RackMergeDialog {
       background: var(--kpi-soft);
     }
 
-    .mini-kpi i::before {
+    .mini-kpi > i::before {
       content: '';
       width: 8px;
       height: 8px;
@@ -2584,7 +2859,7 @@ interface RackMergeDialog {
       box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.72);
     }
 
-    .mini-kpi span {
+    .mini-kpi > span {
       overflow: hidden;
       color: #64748b;
       font-size: 0.64rem;
@@ -2594,7 +2869,7 @@ interface RackMergeDialog {
       text-transform: uppercase;
     }
 
-    .mini-kpi strong {
+    .mini-kpi > strong {
       color: #14243a;
       font-size: 0.9rem;
       font-weight: 950;
@@ -2634,18 +2909,23 @@ interface RackMergeDialog {
     .legend-item {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
+      gap: 6px;
+      min-height: 24px;
+      border: 1px solid #dce7f3;
+      border-radius: 999px;
+      padding: 0 8px;
       color: #44536a;
+      background: #ffffff;
       font-size: 0.7rem;
-      font-weight: 800;
+      font-weight: 850;
       white-space: nowrap;
     }
 
     .legend-item i {
-      width: 10px;
-      height: 10px;
-      border-radius: 3px;
-      border-left: 4px solid currentColor;
+      width: 9px;
+      height: 9px;
+      border-radius: 999px;
+      border: 1px solid currentColor;
       background: #eef2f7;
     }
 
@@ -2914,32 +3194,89 @@ interface RackMergeDialog {
     }
 
     .rack-title-legends {
-      display: flex;
-      align-items: center;
-      justify-content: flex-start;
-      gap: 7px;
-      min-width: 0;
-      overflow-x: auto;
-      border: 1px solid #dce7f3;
-      border-radius: 8px;
-      padding: 3px 6px;
-      background: #f8fbff;
-      scrollbar-width: thin;
-    }
-
-    .legend-group {
+      position: relative;
       display: inline-flex;
       align-items: center;
-      gap: 5px;
+      justify-content: center;
+      width: fit-content;
+      min-width: 0;
+      overflow: visible;
+      justify-self: start;
+    }
+
+    .rack-title-legends summary {
+      list-style: none;
+    }
+
+    .rack-title-legends summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .rack-legend-summary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 30px;
+      border: 1px solid #cfe0f4;
+      border-radius: 999px;
+      padding: 0 11px;
+      color: #17324d;
+      background: #f8fbff;
+      box-shadow: 0 8px 18px rgba(31, 45, 61, 0.06);
+      cursor: pointer;
+      font-weight: 950;
       white-space: nowrap;
+      user-select: none;
     }
 
-    .legend-group + .legend-group {
-      padding-left: 10px;
-      border-left: 1px solid #dce7f3;
+    .rack-legend-summary small {
+      color: #48627e;
+      font-size: 0.65rem;
+      font-weight: 900;
     }
 
-    .legend-group-label {
+    .rack-legend-summary::after {
+      content: '';
+      width: 7px;
+      height: 7px;
+      border-top: 2px solid currentColor;
+      border-right: 2px solid currentColor;
+      transform: rotate(135deg) translateY(1px);
+      transition: transform 0.16s ease;
+    }
+
+    .rack-title-legends[open] .rack-legend-summary::after {
+      transform: rotate(-45deg) translateY(2px);
+    }
+
+    .rack-legend-menu {
+      position: absolute;
+      top: calc(100% + 8px);
+      left: 0;
+      z-index: 45;
+      display: grid;
+      gap: 8px;
+      width: min(640px, calc(100vw - 64px));
+      max-height: min(58vh, 460px);
+      overflow: auto;
+      border: 1px solid #d5e4f2;
+      border-radius: 10px;
+      padding: 10px;
+      background: #ffffff;
+      box-shadow: 0 20px 48px rgba(15, 23, 42, 0.16);
+    }
+
+    .legend-card {
+      display: grid;
+      gap: 7px;
+      border: 1px solid #e0e9f4;
+      border-radius: 8px;
+      padding: 9px;
+      background: #f8fbff;
+    }
+
+    .legend-card-title {
       color: #50647c;
       font-size: 0.66rem;
       font-weight: 900;
@@ -2947,7 +3284,7 @@ interface RackMergeDialog {
       text-transform: uppercase;
     }
 
-    .overlay-toggle-bar {
+    .legend-chip-list {
       display: flex;
       align-items: center;
       gap: 6px;
@@ -2955,19 +3292,74 @@ interface RackMergeDialog {
       min-width: 0;
     }
 
-    .overlay-toggle {
+    .overlay-toggle-bar {
+      position: relative;
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      min-height: 30px;
-      border: 1px solid #d7e4f0;
-      border-radius: 999px;
-      padding: 0 9px;
-      color: #334155;
+      min-width: 0;
+    }
+
+    .overlay-toggle-bar summary {
+      list-style: none;
+    }
+
+    .overlay-toggle-bar summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .overlay-dropdown-trigger {
+      min-width: 154px;
+      justify-content: space-between;
       background: #ffffff;
-      font-size: 0.7rem;
+    }
+
+    .overlay-trigger-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: #7c3aed;
+      box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.12);
+    }
+
+    .overlay-dropdown-trigger small {
+      min-width: 34px;
+      border-radius: 999px;
+      padding: 2px 6px;
+      color: #475569;
+      background: #eef4fa;
+      font-size: 0.66rem;
+      font-weight: 950;
+      text-align: center;
+    }
+
+    .overlay-dropdown-menu {
+      left: 0;
+      min-width: 238px;
+      max-height: min(52vh, 320px);
+      overflow: auto;
+    }
+
+    .overlay-toggle {
+      display: grid;
+      grid-template-columns: 18px minmax(0, 1fr);
+      align-items: center;
+      gap: 10px;
+      min-height: 36px;
+      border: 0;
+      border-radius: 8px;
+      padding: 0 10px;
+      color: #334155;
+      background: transparent;
+      cursor: pointer;
+      font-size: 0.74rem;
       font-weight: 850;
       white-space: nowrap;
+    }
+
+    .overlay-toggle:hover,
+    .overlay-toggle:focus-within {
+      color: #0f5d95;
+      background: #eef6ff;
     }
 
     .overlay-toggle input {
@@ -4999,14 +5391,7 @@ interface RackMergeDialog {
     @media (max-width: 1600px) {
       .page-header {
         grid-template-columns: minmax(220px, 1fr) auto;
-        grid-template-areas:
-          'title actions'
-          'controls controls';
-      }
-
-      .header-planner-controls {
-        width: 100%;
-        justify-content: space-between;
+        grid-template-areas: 'title actions';
       }
     }
 
@@ -5020,18 +5405,37 @@ interface RackMergeDialog {
         grid-template-columns: 1fr;
         grid-template-areas:
           'title'
-          'actions'
-          'controls';
-      }
-
-      .header-planner-controls {
-        grid-template-columns: 1fr;
-        justify-content: stretch;
+          'actions';
       }
 
       .header-actions {
         justify-content: flex-start;
         flex-wrap: wrap;
+      }
+
+      .booking-calendar-filters {
+        align-items: stretch;
+        flex-wrap: wrap;
+      }
+
+      .booking-calendar-filters .calendar-command-bar {
+        flex-basis: 100%;
+      }
+
+      .booking-calendar-filters .view-switcher {
+        flex: 1 1 180px;
+      }
+
+      .booking-calendar-filters .overlay-toggle-bar {
+        margin-left: 0;
+      }
+
+      .booking-calendar-filters .planner-new-dropdown {
+        margin-left: auto;
+      }
+
+      .booking-calendar-filters .calendar-refresh-btn {
+        flex: 0 0 auto;
       }
 
       .view-switcher,
@@ -5060,6 +5464,10 @@ interface RackMergeDialog {
       .rack-title-legends {
         grid-column: 1 / -1;
       }
+
+      .rack-legend-menu {
+        width: min(640px, calc(100vw - 40px));
+      }
     }
 
     @media (max-width: 760px) {
@@ -5073,6 +5481,7 @@ interface RackMergeDialog {
       }
 
       .page-header,
+      .booking-calendar-filters,
       .planner-toolbar,
       .filters-panel {
         grid-template-columns: 1fr;
@@ -5083,6 +5492,7 @@ interface RackMergeDialog {
       }
 
       .header-actions,
+      .booking-calendar-filters,
       .date-nav,
       .filter-actions {
         width: 100%;
@@ -5093,26 +5503,13 @@ interface RackMergeDialog {
         grid-template-columns: 1fr;
       }
 
-      .planner-range-pill {
-        width: 100%;
-        min-width: 0;
-      }
-
       .view-switcher {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        width: 100%;
-      }
-
-      .view-switcher button {
-        min-height: 32px;
-        padding: 0 7px;
-        font-size: 0.76rem;
+        flex: 1 1 150px;
       }
 
       .date-nav {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        display: flex;
+        flex-wrap: wrap;
         min-width: 0;
         gap: 6px;
       }
@@ -5122,8 +5519,54 @@ interface RackMergeDialog {
         padding: 0 8px;
       }
 
+      .date-nav .nav-icon-only {
+        width: 34px;
+        min-width: 34px;
+        padding: 0;
+      }
+
+      .calendar-window-label {
+        order: 5;
+        width: 100%;
+        min-width: 0;
+        padding: 0;
+      }
+
+      .booking-calendar-filters .view-switcher {
+        flex: 1 1 100%;
+      }
+
+      .booking-calendar-filters .full-view-toggle {
+        flex: 1 1 100%;
+      }
+
+      .view-dropdown-trigger,
+      .overlay-dropdown-trigger,
+      .planner-new-trigger,
+      .booking-calendar-filters .full-view-toggle,
+      .calendar-refresh-btn {
+        width: 100%;
+      }
+
+      .booking-calendar-filters .overlay-toggle-bar {
+        flex: 1 1 100%;
+      }
+
+      .booking-calendar-filters .planner-new-dropdown {
+        flex: 1 1 calc(50% - 4px);
+        margin-left: 0;
+      }
+
+      .booking-calendar-filters .calendar-refresh-btn {
+        flex: 1 1 calc(50% - 4px);
+      }
+
+      .planner-dropdown-menu {
+        right: 0;
+        left: auto;
+      }
+
       .header-actions button,
-      .date-nav button,
       .filter-actions button,
       .drawer-actions button {
         width: 100%;
@@ -5155,10 +5598,17 @@ interface RackMergeDialog {
       }
 
       .rack-title-legends {
-        gap: 8px;
-        overflow-x: auto;
-        flex-wrap: nowrap;
-        scrollbar-gutter: stable;
+        width: 100%;
+        overflow: visible;
+      }
+
+      .rack-legend-summary {
+        width: fit-content;
+      }
+
+      .rack-legend-menu {
+        width: calc(100vw - 32px);
+        max-height: 52vh;
       }
 
       .rack-scroll {
@@ -5308,7 +5758,7 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
   private unregisterShellFilters: (() => void) | null = null;
 
   readonly viewOptions: PlannerViewOption[] = [
-    { key: 'today', label: 'Today' },
+    { key: 'today', label: 'Today View' },
     { key: 'day', label: 'Day' },
     { key: 'week', label: 'Week' },
     { key: 'month', label: 'Month' },
@@ -5406,9 +5856,13 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
   paymentReceipt: PaymentReceipt | null = null;
   fullView = false;
   rackTimelineDensity: RackTimelineDensity = 'standard';
+  rackDateWidthMode: RackDateWidthMode = 'fit';
   hoveredRackDate = '';
   hoveredRackRoomId = '';
   private readonly collapsedRackGroups = new Set<string>();
+  private overlayRefreshTimer: ReturnType<typeof window.setTimeout> | null = null;
+  private plannerRefreshTimer: ReturnType<typeof window.setTimeout> | null = null;
+  private queuedPlannerLoad = false;
   loading = false;
   loadingLookups = false;
   workflowBusy = false;
@@ -5438,6 +5892,8 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.clearPendingOverlayRefresh();
+    this.clearPendingPlannerRefresh();
     this.unregisterShellFilters?.();
   }
 
@@ -5497,7 +5953,51 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
     return '';
   }
 
+  private closeNativeMenu(event: Event): void {
+    const currentTarget = event.currentTarget as HTMLElement | null;
+    currentTarget?.closest('details')?.removeAttribute('open');
+  }
+
+  private clearPendingOverlayRefresh(): void {
+    if (!this.overlayRefreshTimer) {
+      return;
+    }
+
+    window.clearTimeout(this.overlayRefreshTimer);
+    this.overlayRefreshTimer = null;
+  }
+
+  private clearPendingPlannerRefresh(): void {
+    if (!this.plannerRefreshTimer) {
+      return;
+    }
+
+    window.clearTimeout(this.plannerRefreshTimer);
+    this.plannerRefreshTimer = null;
+  }
+
+  private schedulePlannerRefresh(delayMs = 160): void {
+    this.clearPendingOverlayRefresh();
+    this.clearPendingPlannerRefresh();
+    this.plannerRefreshTimer = window.setTimeout(() => {
+      this.plannerRefreshTimer = null;
+      this.load();
+    }, delayMs);
+  }
+
+  private scheduleOverlayRefresh(): void {
+    this.clearPendingOverlayRefresh();
+    this.overlayRefreshTimer = window.setTimeout(() => {
+      this.overlayRefreshTimer = null;
+      this.schedulePlannerRefresh(0);
+    }, 300);
+  }
+
   switchView(view: BookingPlannerView): void {
+    if (this.view === view) {
+      return;
+    }
+
     this.view = view;
     if (view === 'today') {
       this.selectedDate = this.toDateInput(new Date());
@@ -5505,14 +6005,37 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
     this.applyRangeForView();
     this.closeDrawers();
     this.registerShellFilters();
-    this.load();
+    this.schedulePlannerRefresh();
+  }
+
+  switchViewFromMenu(view: BookingPlannerView, event: Event): void {
+    this.closeNativeMenu(event);
+    this.switchView(view);
+  }
+
+  currentViewLabel(): string {
+    return this.viewOptions.find(option => option.key === this.view)?.label ?? this.view;
+  }
+
+  selectedOverlayCount(): number {
+    return this.overlayToggles.filter(toggle => this.overlaySettings[toggle.key]).length;
+  }
+
+  runNewMenuAction(action: RackQuickActionType, event: Event): void {
+    this.closeNativeMenu(event);
+    if (action === 'walk-in') {
+      this.goWalkInBooking();
+      return;
+    }
+
+    this.goNewReservation();
   }
 
   dateChanged(): void {
     this.applyRangeForView();
     this.closeDrawers();
     this.registerShellFilters();
-    this.load();
+    this.schedulePlannerRefresh();
   }
 
   hotelChanged(hotelId: string): void {
@@ -5521,7 +6044,7 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
     this.filters.floorId = null;
     this.loadHotelLookups();
     this.registerShellFilters();
-    this.load();
+    this.schedulePlannerRefresh();
   }
 
   resetFilters(): void {
@@ -5534,23 +6057,29 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
       search: null,
     };
     this.registerShellFilters();
-    this.load();
+    this.schedulePlannerRefresh();
   }
 
   overlaySettingsChanged(): void {
     if (!this.canViewPlannerOverlays()) {
+      this.clearPendingOverlayRefresh();
       this.plannerOverlays = [];
       this.plannerOverlayError = '';
       return;
     }
 
-    this.load();
+    this.scheduleOverlayRefresh();
   }
 
   setOverlaySetting(key: keyof PlannerOverlaySettings, value: boolean): void {
     if (!this.canViewPlannerOverlays()) {
+      this.clearPendingOverlayRefresh();
       this.plannerOverlays = [];
       this.plannerOverlayError = '';
+      return;
+    }
+
+    if (this.overlaySettings[key] === value) {
       return;
     }
 
@@ -5683,7 +6212,7 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
     this.applyRangeForView();
     this.closeDrawers();
     this.registerShellFilters();
-    this.load();
+    this.schedulePlannerRefresh();
   }
 
   private lookupOptions(items: RateInventoryLookup[]): ShellTopFilterOption[] {
@@ -5701,7 +6230,16 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
   }
 
   load(): void {
+    this.clearPendingOverlayRefresh();
+    this.clearPendingPlannerRefresh();
+
+    if (this.loading) {
+      this.queuedPlannerLoad = true;
+      return;
+    }
+
     if (!this.hotelId) {
+      this.queuedPlannerLoad = false;
       this.response = this.emptyPlannerResponse();
       this.daySummary = null;
       this.plannerOverlays = [];
@@ -5749,7 +6287,13 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
       day: this.isDayMode() ? this.plannerService.daySummary(this.hotelId, dayQuery) : of(null),
       overlays,
     })
-      .pipe(finalize(() => (this.loading = false)))
+      .pipe(finalize(() => {
+        this.loading = false;
+        if (this.queuedPlannerLoad) {
+          this.queuedPlannerLoad = false;
+          this.schedulePlannerRefresh(0);
+        }
+      }))
       .subscribe({
         next: result => {
           this.response = result.planner;
@@ -6188,6 +6732,21 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
   setRackTimelineDensity(density: RackTimelineDensity): void {
     this.rackTimelineDensity = density;
     this.refreshRackViewportSize();
+  }
+
+  setRackDateWidthMode(mode: RackDateWidthMode): void {
+    this.rackDateWidthMode = mode;
+    this.refreshRackViewportSize();
+    queueMicrotask(() => this.syncRackFixedColumn());
+  }
+
+  compactLegendCount(): string {
+    const count = this.legendItems.length + this.roomStatusLegendItems.length + (this.canViewPlannerOverlays() ? this.demandOverlayLegendItems.length : 0);
+    return `${count} ${this.t('frontOffice.common.items', 'items')}`;
+  }
+
+  showRackScrollHint(): boolean {
+    return this.visibleDates.length > 10;
   }
 
   setRackHover(roomId: string, date: string): void {
@@ -7940,6 +8499,16 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
     }
 
     if (this.view === 'room-rack') {
+      if (this.rackDateWidthMode === 'comfortable') {
+        return 100;
+      }
+
+      if (this.rackDateWidthMode === 'wide') {
+        return 140;
+      }
+    }
+
+    if (this.view === 'room-rack') {
       if (this.rackTimelineDensity === 'compact') {
         return 68;
       }
@@ -8303,7 +8872,7 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
     this.applyRangeForView();
     this.closeDrawers();
     this.registerShellFilters();
-    this.load();
+    this.schedulePlannerRefresh();
   }
 
   collectPayment(booking: BookingPlannerBooking): void {
@@ -8377,6 +8946,22 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
     }
   }
 
+  @HostListener('document:click', ['$event'])
+  closeFloatingDropdownsOnOutsideClick(event: MouseEvent): void {
+    const target = event.target;
+    if (!(target instanceof Node)) {
+      return;
+    }
+
+    document
+      .querySelectorAll<HTMLElement>('.overlay-filter-dropdown[open], .rack-title-legends[open]')
+      .forEach(dropdown => {
+        if (!dropdown.contains(target)) {
+          dropdown.removeAttribute('open');
+        }
+      });
+  }
+
   @HostListener('window:resize')
   onWindowResize(): void {
     this.refreshRackViewportSize();
@@ -8399,7 +8984,15 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
     this.applyRangeForView();
     this.closeDrawers();
     this.registerShellFilters();
-    this.load();
+    this.schedulePlannerRefresh();
+  }
+
+  jumpToTodayInCurrentView(): void {
+    this.selectedDate = this.toDateInput(new Date());
+    this.applyRangeForView();
+    this.closeDrawers();
+    this.registerShellFilters();
+    this.schedulePlannerRefresh();
   }
 
   movePeriod(direction: -1 | 1): void {
@@ -8416,7 +9009,7 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
     this.applyRangeForView();
     this.closeDrawers();
     this.registerShellFilters();
-    this.load();
+    this.schedulePlannerRefresh();
   }
 
   goNewReservation(): void {

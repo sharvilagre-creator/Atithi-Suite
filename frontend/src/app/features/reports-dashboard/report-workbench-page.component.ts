@@ -1,21 +1,27 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { forkJoin, Subscription } from 'rxjs';
 import type { RateInventoryLookup } from '../../core/models/rate-inventory.model';
 import type { ReportColumn, ReportDefinition, ReportExportFormat, ReportQuery, ReportResult, ReportRow } from '../../core/models/reports-dashboard.model';
 import { LanguageService } from '../../core/services/language.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { ReportsDashboardService } from '../../core/services/reports-dashboard.service';
 import { TranslationService } from '../../core/services/translation.service';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterOption,
+  type ShellTopFilterValues,
+} from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
+import { exportAmenityTable } from '../amenities-master/shared/table-export';
 
 @Component({
   selector: 'app-report-workbench-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslatePipe, AmenityPagerComponent],
+  imports: [CommonModule, TranslatePipe, AmenityPagerComponent],
   template: `
     <section class="rw-page">
       <header class="rw-heading">
@@ -41,85 +47,6 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
       @if (exportMessage) {
         <section class="rw-export">{{ exportMessage }}</section>
       }
-
-      <section class="rw-toolbar" [attr.aria-label]="t('reports.filters.title', 'Report filters')">
-        <label>
-          <span>{{ 'reports.filters.report' | t }}</span>
-          <select [(ngModel)]="reportCode" (ngModelChange)="reportChanged($event)">
-            @for (definition of definitions; track definition.reportCode) {
-              <option [value]="definition.reportCode">{{ reportTitle(definition.reportCode, definition.reportName) }}</option>
-            }
-          </select>
-        </label>
-        <label>
-          <span>{{ 'reports.filters.hotel' | t }}</span>
-          <select [(ngModel)]="hotelId">
-            <option value="">{{ 'reports.filters.allHotels' | t }}</option>
-            @for (hotel of hotels; track hotel.id) {
-              <option [value]="hotel.id">{{ hotel.name }}</option>
-            }
-          </select>
-        </label>
-        <label>
-          <span>{{ 'reports.filters.fromDate' | t }}</span>
-          <input type="date" [(ngModel)]="fromDate" />
-        </label>
-        <label>
-          <span>{{ 'reports.filters.toDate' | t }}</span>
-          <input type="date" [(ngModel)]="toDate" />
-        </label>
-        <label>
-          <span>{{ 'reports.filters.bookingStatus' | t }}</span>
-          <select [(ngModel)]="bookingStatus">
-            <option value="">{{ 'reports.filters.all' | t }}</option>
-            <option value="Confirmed">{{ 'status.booking.confirmed' | t }}</option>
-            <option value="CheckedIn">{{ 'status.booking.checkedIn' | t }}</option>
-            <option value="CheckedOut">{{ 'status.booking.checkedOut' | t }}</option>
-            <option value="Cancelled">{{ 'status.booking.cancelled' | t }}</option>
-            <option value="NoShow">{{ 'status.booking.noShow' | t }}</option>
-            <option value="Hold">{{ 'status.booking.hold' | t }}</option>
-          </select>
-        </label>
-        <label>
-          <span>{{ 'reports.filters.paymentStatus' | t }}</span>
-          <select [(ngModel)]="paymentStatus">
-            <option value="">{{ 'reports.filters.all' | t }}</option>
-            <option value="Unpaid">{{ 'status.payment.unpaid' | t }}</option>
-            <option value="PartiallyPaid">{{ 'status.payment.partiallyPaid' | t }}</option>
-            <option value="Paid">{{ 'status.payment.paid' | t }}</option>
-            <option value="RefundDue">{{ 'status.payment.refundDue' | t }}</option>
-            <option value="Refunded">{{ 'status.payment.refunded' | t }}</option>
-          </select>
-        </label>
-        <label>
-          <span>{{ t('reports.filters.overlayType', 'Demand Overlay') }}</span>
-          <select [(ngModel)]="overlayType">
-            <option value="">{{ t('reports.filters.allDemandDates', 'All demand dates') }}</option>
-            @for (option of overlayTypeOptions; track option.value) {
-              <option [value]="option.value">{{ option.label }}</option>
-            }
-          </select>
-        </label>
-        <label>
-          <span>{{ t('reports.filters.demandLevel', 'Demand Level') }}</span>
-          <select [(ngModel)]="demandLevel">
-            <option value="">{{ t('reports.filters.allDemandLevels', 'All demand levels') }}</option>
-            @for (option of demandLevelOptions; track option.value) {
-              <option [value]="option.value">{{ option.label }}</option>
-            }
-          </select>
-        </label>
-        <label class="search-field">
-          <span>{{ 'reports.filters.search' | t }}</span>
-          <input type="search" [(ngModel)]="searchText" [placeholder]="t('reports.filters.searchPlaceholder', 'Booking, guest, invoice, receipt')" (keyup.enter)="viewReport()" />
-        </label>
-        <section class="rw-actions">
-          <button class="rw-primary" type="button" (click)="viewReport()" [disabled]="loading || !reportCode">
-            {{ loading ? ('reports.actions.loading' | t) : ('reports.actions.viewReport' | t) }}
-          </button>
-          <button type="button" (click)="reset()">{{ 'reports.actions.reset' | t }}</button>
-        </section>
-      </section>
 
       <section class="rw-summary">
         <article class="records">
@@ -217,17 +144,10 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
     .rw-meta { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
     .rw-meta span { display: inline-flex; min-height: 24px; align-items: center; border: 1px solid #d4e0eb; background: #f8fbfd; color: #4b6178; padding: 2px 9px; font-size: 12px; font-weight: 800; }
     .rw-heading-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
-    .rw-toolbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; align-items: end; padding: 12px; border: 1px solid #c8d6e5; background: #fff; box-shadow: 0 1px 2px rgba(18, 38, 63, .03); }
-    label { display: grid; min-width: 0; gap: 5px; color: #435872; font-size: 11px; font-weight: 900; }
-    input, select { width: 100%; min-width: 0; height: 36px; box-sizing: border-box; border: 1px solid #bac8d8; background: #fff; color: #122338; padding: 0 10px; font: inherit; font-size: 12px; font-weight: 800; }
-    input:focus, select:focus { border-color: #0b6770; outline: 2px solid rgba(11, 103, 112, .14); outline-offset: 0; }
     button { min-height: 36px; box-sizing: border-box; border: 1px solid #9daec2; background: #fff; color: #102b4a; padding: 8px 12px; font-size: 12px; font-weight: 900; text-align: center; white-space: nowrap; }
     button:not(:disabled):hover { border-color: #0b6770; background: #eaf5f7; }
     button:disabled { opacity: .48; cursor: not-allowed; }
-    .rw-primary { border-color: #073b5c; background: #073b5c; color: #fff; }
-    .rw-primary:not(:disabled):hover { background: #052b43; color: #fff; }
     .rw-secondary { min-width: 112px; }
-    .rw-actions { display: flex; gap: 8px; align-items: end; }
     .rw-alert, .rw-export { padding: 12px 14px; border: 1px solid #e2aaa8; background: #fff5f5; color: #8b2525; font-size: 13px; font-weight: 900; }
     .rw-export { border-color: #9fd0b1; background: #effaf3; color: #116235; }
     .rw-summary { display: grid; grid-template-columns: repeat(4, minmax(150px, 1fr)); gap: 10px; }
@@ -269,18 +189,13 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
     .rw-empty { padding: 26px; color: #65778a; text-align: center; font-weight: 900; }
     .rw-pager { display: flex; justify-content: flex-end; gap: 10px; align-items: center; padding: 12px; border-top: 1px solid #e0e7ef; }
     .rw-pager span { color: #425670; font-size: 12px; font-weight: 900; }
-    @media (max-width: 1460px) {
-      .rw-toolbar { grid-template-columns: repeat(4, minmax(150px, 1fr)); }
-      .search-field { grid-column: span 2; }
-    }
     @media (max-width: 860px) {
       :host { display: block; height: auto; }
       .rw-page { height: auto; min-height: calc(100vh - 60px); overflow: visible; }
       .rw-heading, .rw-report > header { flex-direction: column; align-items: stretch; }
-      .rw-heading-actions, .rw-actions, .rw-pager { flex-wrap: wrap; justify-content: stretch; }
-      .rw-heading-actions button, .rw-actions button, .rw-pager button { flex: 1 1 120px; }
-      .rw-toolbar, .rw-summary { grid-template-columns: 1fr 1fr; }
-      .search-field { grid-column: span 2; }
+      .rw-heading-actions, .rw-pager { flex-wrap: wrap; justify-content: stretch; }
+      .rw-heading-actions button, .rw-pager button { flex: 1 1 120px; }
+      .rw-summary { grid-template-columns: 1fr 1fr; }
     }
     @media (max-width: 720px) {
       .rw-report { display: block; }
@@ -303,13 +218,11 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
       .rw-heading h1 { font-size: 20px; }
       .rw-heading-actions { display: grid; grid-template-columns: 1fr; }
       .rw-meta span { width: 100%; box-sizing: border-box; }
-      .rw-toolbar, .rw-summary { grid-template-columns: 1fr; }
-      .search-field { grid-column: auto; }
-      .rw-actions { display: grid; grid-template-columns: 1fr 1fr; }
+      .rw-summary { grid-template-columns: 1fr; }
       .rw-summary article { min-height: 72px; }
     }
     @media print {
-      .rw-toolbar, .rw-heading-actions, app-amenity-pager { display: none; }
+      .rw-heading-actions, app-amenity-pager { display: none; }
       .rw-page { background: #fff; padding: 0; }
       .rw-heading, .rw-summary article, .rw-report { border-color: #999; }
       .rw-meta span { border: 0; padding: 0; }
@@ -326,7 +239,10 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
   private readonly api = inject(ReportsDashboardService);
   private readonly language = inject(LanguageService);
   private readonly translations = inject(TranslationService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
   private readonly subscriptions = new Subscription();
+  private unregisterShellFilters: (() => void) | null = null;
+  private exportMessageTimer: ReturnType<typeof setTimeout> | null = null;
 
   definitions: ReportDefinition[] = [];
   hotels: RateInventoryLookup[] = [];
@@ -414,13 +330,18 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
   ngOnInit() {
     this.subscriptions.add(this.route.paramMap.subscribe(params => {
       this.reportCode = params.get('reportCode') || 'booking-report';
-      if (this.definitions.length) this.viewReport();
+      if (this.definitions.length) {
+        this.registerShellFilters();
+        this.viewReport();
+      }
     }));
     this.loadLookups();
   }
 
   ngOnDestroy() {
     this.subscriptions.unsubscribe();
+    this.unregisterShellFilters?.();
+    this.clearExportMessageTimer();
   }
 
   reportChanged(reportCode: string) {
@@ -433,7 +354,7 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
     const requestedPageSize = this.pageSize;
     this.loading = true;
     this.errorMessage = '';
-    this.exportMessage = '';
+    this.setExportMessage('');
     this.api.report(this.reportCode, this.query()).subscribe({
       next: report => {
         this.report = report;
@@ -461,6 +382,7 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
     this.pageSize = 25;
     this.sortBy = '';
     this.sortDirection = 'asc';
+    this.registerShellFilters();
     this.viewReport();
   }
 
@@ -506,24 +428,39 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
 
   export(format: ReportExportFormat) {
     this.exporting = true;
-    this.exportMessage = '';
+    this.setExportMessage('');
     this.errorMessage = '';
-    this.api.export(this.reportCode, {
-      hotelId: this.hotelId || null,
-      exportFormat: format,
-      filters: this.query(),
-    }).subscribe({
-      next: response => {
-        this.exportMessage = this.t('reports.export.queued', '{fileName} queued as {format}.', {
-          fileName: response.fileName || response.reportCode,
-          format: response.exportFormat,
+
+    const exportPageSize = 200;
+    const exportQuery = {
+      ...this.query(),
+      pageNumber: 1,
+      pageSize: exportPageSize,
+    };
+
+    this.api.report(this.reportCode, exportQuery).subscribe({
+      next: firstPage => {
+        const totalPages = Math.max(1, Math.ceil((firstPage.totalCount || firstPage.rows.length) / exportPageSize));
+        if (totalPages === 1) {
+          this.downloadReportExport(firstPage, format);
+          return;
+        }
+
+        forkJoin(
+          Array.from({ length: totalPages - 1 }, (_, index) =>
+            this.api.report(this.reportCode, { ...exportQuery, pageNumber: index + 2 })
+          )
+        ).subscribe({
+          next: pages => {
+            this.downloadReportExport({
+              ...firstPage,
+              rows: [firstPage, ...pages].flatMap(page => page.rows),
+            }, format);
+          },
+          error: error => this.failExport(error),
         });
-        this.exporting = false;
       },
-      error: error => {
-        this.errorMessage = apiMessage(error, this.t('reports.error.exportReport', 'Unable to export report.'));
-        this.exporting = false;
-      },
+      error: error => this.failExport(error),
     });
   }
 
@@ -559,6 +496,437 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
     }
 
     return this.translations.translateOrDefault(`${prefix}.${enumKey(value)}`, value);
+  }
+
+  private exportPayload(report: ReportResult, fileBaseName: string) {
+    const columns = report.columns ?? [];
+    return {
+      title: this.reportTitle(report.reportCode, report.reportName),
+      fileBaseName,
+      headers: columns.map(column => this.columnLabel(column)),
+      rows: report.rows.map(row => columns.map(column => this.format(row, column))),
+    };
+  }
+
+  private downloadReportExport(report: ReportResult, format: ReportExportFormat): void {
+    const fileBaseName = `${this.reportCode}-${timestampForFileName()}`;
+    if (format === 'Pdf') {
+      if (!this.openReportPdf(report, fileBaseName)) {
+        this.errorMessage = this.t('reports.error.popupBlocked', 'Unable to open PDF preview. Please allow pop-ups and try again.');
+        this.exporting = false;
+        return;
+      }
+
+      this.setExportMessage(this.t('reports.export.printOpened', '{fileName}.pdf opened for printing. Choose Save as PDF in the print dialog.', {
+        fileName: fileBaseName,
+      }));
+      this.exporting = false;
+      return;
+    }
+
+    if (format === 'Excel') {
+      this.downloadReportExcel(report, fileBaseName);
+    } else {
+      exportAmenityTable(this.exportPayload(report, fileBaseName), format);
+    }
+
+    const extension = format === 'Csv' ? 'csv' : 'xls';
+    const downloadedCount = report.rows.length;
+    this.setExportMessage(report.totalCount > downloadedCount
+      ? this.t('reports.export.downloadedPartial', '{fileName} downloaded to your browser Downloads folder. Export includes first {count} of {total} records.', {
+          fileName: `${fileBaseName}.${extension}`,
+          count: downloadedCount,
+          total: report.totalCount,
+        })
+      : this.t('reports.export.downloaded', '{fileName} downloaded to your browser Downloads folder.', {
+          fileName: `${fileBaseName}.${extension}`,
+        }));
+    this.exporting = false;
+  }
+
+  private downloadReportExcel(report: ReportResult, fileBaseName: string): void {
+    downloadBlob(
+      new Blob([this.reportExcelHtml(report, fileBaseName)], { type: 'application/vnd.ms-excel;charset=utf-8;' }),
+      `${safeFileName(fileBaseName)}.xls`
+    );
+  }
+
+  private setExportMessage(message: string): void {
+    this.clearExportMessageTimer();
+    this.exportMessage = message;
+    if (!message) {
+      return;
+    }
+
+    this.exportMessageTimer = setTimeout(() => {
+      this.exportMessage = '';
+      this.exportMessageTimer = null;
+    }, 5000);
+  }
+
+  private clearExportMessageTimer(): void {
+    if (!this.exportMessageTimer) {
+      return;
+    }
+
+    clearTimeout(this.exportMessageTimer);
+    this.exportMessageTimer = null;
+  }
+
+  private openReportPdf(report: ReportResult, fileBaseName: string): boolean {
+    const popup = window.open('', '_blank', 'width=1120,height=780');
+    if (!popup) {
+      return false;
+    }
+
+    popup.document.write(this.reportPdfHtml(report, fileBaseName));
+    popup.document.close();
+    popup.focus();
+    popup.print();
+    return true;
+  }
+
+  private reportExcelHtml(report: ReportResult, fileBaseName: string): string {
+    const title = this.reportTitle(report.reportCode, report.reportName);
+    const columns = report.columns ?? [];
+    const rows = report.rows ?? [];
+    const generatedOn = new Intl.DateTimeFormat(this.language.currentLanguage, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(new Date());
+    const summary = [
+      { label: this.t('reports.summary.totalRecords', 'Total Records'), value: new Intl.NumberFormat(this.language.currentLanguage).format(report.summary?.totalRecords ?? report.totalCount ?? rows.length) },
+      { label: this.t('reports.summary.totalAmount', 'Total Amount'), value: this.money(report.summary?.totalAmount ?? 0) },
+      { label: this.t('reports.summary.totalPaid', 'Total Paid'), value: this.money(report.summary?.totalPaid ?? 0) },
+      { label: this.t('reports.summary.totalBalance', 'Total Balance'), value: this.money(report.summary?.totalBalance ?? 0) },
+    ];
+    const filters = this.reportFilterItems(generatedOn);
+
+    return `<!doctype html>
+      <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+        <head>
+          <meta charset="utf-8">
+          <meta name="ProgId" content="Excel.Sheet">
+          <meta name="Generator" content="Atithi Suite">
+          <title>${escapeHtml(title)}</title>
+          <!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>${escapeHtml(title.slice(0, 31))}</x:Name><x:WorksheetOptions><x:DisplayGridlines/><x:Print><x:ValidPrinterInfo/><x:HorizontalResolution>600</x:HorizontalResolution><x:VerticalResolution>600</x:VerticalResolution></x:Print></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->
+          <style>
+            body { color: #10263d; font-family: Arial, Helvetica, sans-serif; }
+            table { border-collapse: collapse; margin-bottom: 10px; }
+            td, th { border: 1px solid #ccd8e3; padding: 7px 8px; vertical-align: top; mso-number-format: "\\@"; }
+            .report-title-table { width: 900px; }
+            .meta-table { width: 760px; }
+            .summary-table { width: 760px; }
+            .report-workbook { width: auto; }
+            .title { background: #102b4a; color: #fff; font-size: 20px; font-weight: 700; }
+            .subtitle { background: #e8f2f8; color: #24425f; font-size: 11px; font-weight: 700; }
+            .section { background: #174a72; color: #fff; font-size: 12px; font-weight: 700; }
+            .label { width: 130px; background: #f2f6fa; color: #5b7085; font-weight: 700; }
+            .value { width: 250px; background: #fff; color: #10263d; }
+            .summary-label { width: 160px; background: #eaf5f7; color: #0b6770; font-weight: 700; }
+            .summary-value { width: 160px; background: #fff; color: #10263d; font-size: 14px; font-weight: 700; }
+            .header { background: #174a72; color: #fff; font-size: 11px; font-weight: 700; text-align: center; }
+            .data-even { background: #f7fafc; }
+            .right { text-align: right; }
+            .empty { color: #60758a; font-weight: 700; text-align: center; }
+          </style>
+        </head>
+        <body>
+          <table class="report-title-table">
+            <tr><td class="title">${escapeHtml(title)}</td></tr>
+            <tr><td class="subtitle">${escapeHtml(report.reportCategory || this.t('reports.common.reports', 'Reports'))} | ${escapeHtml(fileBaseName)}.xls</td></tr>
+          </table>
+          <table class="meta-table">
+            <tr><td class="section" colspan="4">${escapeHtml(this.t('reports.filters.title', 'Report filters'))}</td></tr>
+            ${chunkPairs(filters).map(pair => `<tr>${pair.map(item => `<td class="label">${escapeHtml(item.label)}</td><td class="value">${escapeHtml(item.value)}</td>`).join('')}${excelEmptyCells(4 - pair.length * 2)}</tr>`).join('')}
+          </table>
+          <table class="summary-table">
+            <tr><td class="section" colspan="4">${escapeHtml(this.t('reports.common.summary', 'Summary'))}</td></tr>
+            <tr>${summary.map(item => `<td class="summary-label">${escapeHtml(item.label)}</td>`).join('')}</tr>
+            <tr>${summary.map(item => `<td class="summary-value">${escapeHtml(item.value)}</td>`).join('')}</tr>
+          </table>
+          <table class="report-workbook">
+            <colgroup>${columns.map(column => `<col style="width: ${excelColumnWidth(column)}px">`).join('')}</colgroup>
+            <tr>${columns.map(column => `<th class="header ${column.align === 'right' ? 'right' : ''}">${escapeHtml(this.columnLabel(column))}</th>`).join('')}</tr>
+            ${rows.length
+              ? rows.map((row, index) => `<tr>${columns.map(column => `<td class="${index % 2 ? 'data-even ' : ''}${column.align === 'right' ? 'right' : ''}">${escapeHtml(this.format(row, column))}</td>`).join('')}</tr>`).join('')
+              : `<tr><td class="empty" colspan="${Math.max(1, columns.length)}">${escapeHtml(this.t('reports.noRecordsFound', 'No records found.'))}</td></tr>`}
+          </table>
+          <table class="report-title-table">
+            <tr><td class="subtitle">${escapeHtml(this.t('reports.export.generatedBy', 'Generated from Atithi Suite'))}</td></tr>
+          </table>
+        </body>
+      </html>`;
+  }
+
+  private reportPdfHtml(report: ReportResult, fileBaseName: string): string {
+    const title = this.reportTitle(report.reportCode, report.reportName);
+    const columns = report.columns ?? [];
+    const rows = report.rows ?? [];
+    const generatedOn = new Intl.DateTimeFormat(this.language.currentLanguage, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(new Date());
+    const summary = [
+      { label: this.t('reports.summary.totalRecords', 'Total Records'), value: new Intl.NumberFormat(this.language.currentLanguage).format(report.summary?.totalRecords ?? report.totalCount ?? rows.length) },
+      { label: this.t('reports.summary.totalAmount', 'Total Amount'), value: this.money(report.summary?.totalAmount ?? 0) },
+      { label: this.t('reports.summary.totalPaid', 'Total Paid'), value: this.money(report.summary?.totalPaid ?? 0) },
+      { label: this.t('reports.summary.totalBalance', 'Total Balance'), value: this.money(report.summary?.totalBalance ?? 0) },
+    ];
+    const filters = this.reportFilterItems(generatedOn);
+
+    return `<!doctype html>
+      <html>
+        <head>
+          <meta charset="utf-8">
+          <title>${escapeHtml(title)}</title>
+          <style>
+            @page { size: A4 landscape; margin: 11mm; }
+            * { box-sizing: border-box; }
+            body { margin: 0; color: #10263d; background: #fff; font-family: Arial, Helvetica, sans-serif; font-size: 11px; line-height: 1.35; }
+            .report-shell { display: grid; gap: 12px; }
+            .report-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; align-items: start; padding-bottom: 10px; border-bottom: 2px solid #174a72; }
+            .report-title { display: grid; gap: 3px; }
+            .report-title span { color: #0b6770; font-size: 10px; font-weight: 700; text-transform: uppercase; }
+            h1 { margin: 0; color: #102b4a; font-size: 22px; line-height: 1.15; }
+            .report-file { color: #516579; text-align: right; font-size: 10px; word-break: break-all; }
+            .filter-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+            .filter-item, .summary-card { border: 1px solid #d5e0ea; background: #f8fbfd; padding: 7px 8px; break-inside: avoid; }
+            .filter-item span, .summary-card span { display: block; color: #5b7085; font-size: 9px; font-weight: 700; text-transform: uppercase; }
+            .filter-item strong, .summary-card strong { display: block; margin-top: 2px; color: #10263d; font-size: 11px; word-break: break-word; }
+            .summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+            .summary-card { border-top: 3px solid #174a72; background: #fff; }
+            .summary-card strong { font-size: 15px; }
+            table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 9.5px; }
+            thead { display: table-header-group; }
+            th { background: #174a72; color: #fff; font-weight: 700; text-align: left; }
+            th, td { border: 1px solid #ccd8e3; padding: 5px 6px; vertical-align: top; overflow-wrap: anywhere; }
+            tbody tr:nth-child(even) td { background: #f6f9fc; }
+            tr { break-inside: avoid; page-break-inside: avoid; }
+            .right { text-align: right; }
+            .empty { padding: 18px; text-align: center; color: #60758a; font-weight: 700; }
+            .footer { margin-top: 8px; color: #66798c; font-size: 9px; text-align: right; }
+            @media screen { body { padding: 18px; background: #eef4f8; } .report-shell { max-width: 1180px; margin: 0 auto; padding: 18px; background: #fff; box-shadow: 0 8px 28px rgba(16, 38, 61, .18); } }
+            @media print { body { padding: 0; } .report-shell { gap: 10px; } }
+          </style>
+        </head>
+        <body>
+          <main class="report-shell">
+            <header class="report-header">
+              <section class="report-title">
+                <span>${escapeHtml(report.reportCategory || this.t('reports.common.reports', 'Reports'))}</span>
+                <h1>${escapeHtml(title)}</h1>
+              </section>
+              <section class="report-file">${escapeHtml(fileBaseName)}.pdf</section>
+            </header>
+            <section class="filter-grid">${filters.map(item => `<div class="filter-item"><span>${escapeHtml(item.label)}</span><strong>${escapeHtml(item.value)}</strong></div>`).join('')}</section>
+            <section class="summary-grid">${summary.map(item => `<div class="summary-card"><span>${escapeHtml(item.label)}</span><strong>${escapeHtml(item.value)}</strong></div>`).join('')}</section>
+            <section>
+              <table>
+                <thead><tr>${columns.map(column => `<th class="${column.align === 'right' ? 'right' : ''}">${escapeHtml(this.columnLabel(column))}</th>`).join('')}</tr></thead>
+                <tbody>
+                  ${rows.length
+                    ? rows.map(row => `<tr>${columns.map(column => `<td class="${column.align === 'right' ? 'right' : ''}">${escapeHtml(this.format(row, column))}</td>`).join('')}</tr>`).join('')
+                    : `<tr><td class="empty" colspan="${Math.max(1, columns.length)}">${escapeHtml(this.t('reports.noRecordsFound', 'No records found.'))}</td></tr>`}
+                </tbody>
+              </table>
+            </section>
+            <footer class="footer">${escapeHtml(this.t('reports.export.generatedBy', 'Generated from Atithi Suite'))}</footer>
+          </main>
+        </body>
+      </html>`;
+  }
+
+  private reportFilterItems(generatedOn: string): Array<{ label: string; value: string }> {
+    return [
+      { label: this.t('reports.filters.hotel', 'Hotel'), value: this.selectedHotelName },
+      { label: this.t('reports.filters.fromDate', 'From Date'), value: this.fromDate || '--' },
+      { label: this.t('reports.filters.toDate', 'To Date'), value: this.toDate || '--' },
+      { label: this.t('reports.export.generatedOn', 'Generated On'), value: generatedOn },
+      { label: this.t('reports.filters.bookingStatus', 'Booking Status'), value: this.bookingStatus ? this.valueLabel(this.bookingStatus, 'bookingStatus') : this.t('reports.filters.all', 'All') },
+      { label: this.t('reports.filters.paymentStatus', 'Payment Status'), value: this.paymentStatus ? this.valueLabel(this.paymentStatus, 'paymentStatus') : this.t('reports.filters.all', 'All') },
+      { label: this.t('reports.filters.overlayType', 'Demand Overlay'), value: this.overlayType || this.t('reports.filters.allDemandDates', 'All demand dates') },
+      { label: this.t('reports.filters.demandLevel', 'Demand Level'), value: this.demandLevel || this.t('reports.filters.allDemandLevels', 'All demand levels') },
+      { label: this.t('reports.filters.search', 'Search'), value: this.searchText || this.t('reports.filters.all', 'All') },
+    ];
+  }
+
+  private failExport(error: unknown): void {
+    this.errorMessage = apiMessage(error, this.t('reports.error.exportReport', 'Unable to export report.'));
+    this.exporting = false;
+  }
+
+  private registerShellFilters(): void {
+    if (!this.definitions.length) {
+      return;
+    }
+
+    const config = this.reportShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private reportShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'report-workbench',
+      title: this.t('reports.filters.title', 'Report filters'),
+      fields: [
+        {
+          id: 'reportCode',
+          label: this.t('reports.filters.report', 'Report'),
+          type: 'select',
+          options: this.reportOptions(),
+          defaultValue: this.reportCode,
+          countAsActive: false,
+          width: 'lg',
+        },
+        {
+          id: 'hotelId',
+          label: this.t('reports.filters.hotel', 'Hotel'),
+          type: 'select',
+          options: this.hotelOptions(),
+          defaultValue: this.hotelId,
+          countAsActive: false,
+          width: 'lg',
+        },
+        {
+          id: 'fromDate',
+          label: this.t('reports.filters.fromDate', 'From Date'),
+          type: 'date',
+          defaultValue: firstDayOfMonth(),
+          countAsActive: false,
+          width: 'sm',
+        },
+        {
+          id: 'toDate',
+          label: this.t('reports.filters.toDate', 'To Date'),
+          type: 'date',
+          defaultValue: today(),
+          countAsActive: false,
+          width: 'sm',
+        },
+        {
+          id: 'bookingStatus',
+          label: this.t('reports.filters.bookingStatus', 'Booking Status'),
+          type: 'select',
+          options: this.bookingStatusOptions(),
+        },
+        {
+          id: 'paymentStatus',
+          label: this.t('reports.filters.paymentStatus', 'Payment Status'),
+          type: 'select',
+          options: this.paymentStatusOptions(),
+        },
+        {
+          id: 'overlayType',
+          label: this.t('reports.filters.overlayType', 'Demand Overlay'),
+          type: 'select',
+          options: [
+            { label: this.t('reports.filters.allDemandDates', 'All demand dates'), value: '' },
+            ...this.overlayTypeOptions,
+          ],
+        },
+        {
+          id: 'demandLevel',
+          label: this.t('reports.filters.demandLevel', 'Demand Level'),
+          type: 'select',
+          options: [
+            { label: this.t('reports.filters.allDemandLevels', 'All demand levels'), value: '' },
+            ...this.demandLevelOptions,
+          ],
+        },
+        {
+          id: 'searchText',
+          label: this.t('reports.filters.search', 'Search'),
+          type: 'search',
+          placeholder: this.t('reports.filters.searchPlaceholder', 'Booking, guest, invoice, receipt'),
+          width: 'lg',
+        },
+      ],
+      values: this.shellFilterValues(),
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private reportOptions(): ShellTopFilterOption[] {
+    return this.definitions.map(definition => ({
+      label: this.reportTitle(definition.reportCode, definition.reportName),
+      value: definition.reportCode,
+    }));
+  }
+
+  private hotelOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('reports.filters.allHotels', 'All hotels'), value: '' },
+      ...this.hotels.map(hotel => ({ label: hotel.name, value: hotel.id })),
+    ];
+  }
+
+  private bookingStatusOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('reports.filters.all', 'All'), value: '' },
+      { label: this.t('status.booking.confirmed', 'Confirmed'), value: 'Confirmed' },
+      { label: this.t('status.booking.checkedIn', 'Checked-in'), value: 'CheckedIn' },
+      { label: this.t('status.booking.checkedOut', 'Checked-out'), value: 'CheckedOut' },
+      { label: this.t('status.booking.cancelled', 'Cancelled'), value: 'Cancelled' },
+      { label: this.t('status.booking.noShow', 'No-show'), value: 'NoShow' },
+      { label: this.t('status.booking.hold', 'Hold'), value: 'Hold' },
+    ];
+  }
+
+  private paymentStatusOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('reports.filters.all', 'All'), value: '' },
+      { label: this.t('status.payment.unpaid', 'Unpaid'), value: 'Unpaid' },
+      { label: this.t('status.payment.partiallyPaid', 'Partially Paid'), value: 'PartiallyPaid' },
+      { label: this.t('status.payment.paid', 'Paid'), value: 'Paid' },
+      { label: this.t('status.payment.refundDue', 'Refund Due'), value: 'RefundDue' },
+      { label: this.t('status.payment.refunded', 'Refunded'), value: 'Refunded' },
+    ];
+  }
+
+  private shellFilterValues(): ShellTopFilterValues {
+    return {
+      reportCode: this.reportCode,
+      hotelId: this.hotelId,
+      fromDate: this.fromDate,
+      toDate: this.toDate,
+      bookingStatus: this.bookingStatus,
+      paymentStatus: this.paymentStatus,
+      overlayType: this.overlayType,
+      demandLevel: this.demandLevel,
+      searchText: this.searchText,
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    const nextReportCode = values['reportCode'] || 'booking-report';
+    const reportCodeChanged = nextReportCode !== this.reportCode;
+
+    this.reportCode = nextReportCode;
+    this.hotelId = values['hotelId'] ?? '';
+    this.fromDate = values['fromDate'] || firstDayOfMonth();
+    this.toDate = values['toDate'] || today();
+    this.bookingStatus = values['bookingStatus'] || '';
+    this.paymentStatus = values['paymentStatus'] || '';
+    this.overlayType = values['overlayType'] || '';
+    this.demandLevel = values['demandLevel'] || '';
+    this.searchText = values['searchText'] || '';
+    this.pageNumber = 1;
+
+    this.registerShellFilters();
+
+    if (reportCodeChanged) {
+      this.reportChanged(nextReportCode);
+      return;
+    }
+
+    this.viewReport();
   }
 
   private query(): ReportQuery {
@@ -659,6 +1027,64 @@ function today() {
 function firstDayOfMonth() {
   const date = new Date();
   return new Date(date.getFullYear(), date.getMonth(), 1).toISOString().slice(0, 10);
+}
+
+function escapeHtml(value: string) {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function chunkPairs<T>(items: T[]): T[][] {
+  const rows: T[][] = [];
+  for (let index = 0; index < items.length; index += 2) {
+    rows.push(items.slice(index, index + 2));
+  }
+  return rows;
+}
+
+function excelEmptyCells(count: number) {
+  return count > 0 ? Array.from({ length: count }, () => '<td></td>').join('') : '';
+}
+
+function excelColumnWidth(column: ReportColumn) {
+  const key = column.key.toLowerCase();
+  if (key.includes('remarks') || key.includes('description') || key.includes('issue')) return 240;
+  if (key.includes('guest') || key.includes('roomtype') || key.includes('source')) return 170;
+  if (key.includes('number') || key.includes('mobile') || key.includes('invoice') || key.includes('receipt')) return 135;
+  if (key.includes('status')) return 130;
+  if (key.includes('date') || key.includes('checkin') || key.includes('checkout')) return 115;
+  if (column.align === 'right' || key.includes('amount') || key.includes('total') || key.includes('balance') || key.includes('paid')) return 120;
+  return 125;
+}
+
+function downloadBlob(blob: Blob, fileName: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function safeFileName(value: string) {
+  return value.trim().replace(/[^a-z0-9-_]+/gi, '-').replace(/^-+|-+$/g, '') || 'export';
+}
+
+function timestampForFileName() {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = `${date.getMonth() + 1}`.padStart(2, '0');
+  const day = `${date.getDate()}`.padStart(2, '0');
+  const hours = `${date.getHours()}`.padStart(2, '0');
+  const minutes = `${date.getMinutes()}`.padStart(2, '0');
+  const seconds = `${date.getSeconds()}`.padStart(2, '0');
+  return `${year}${month}${day}${hours}${minutes}${seconds}`;
 }
 
 function apiMessage(error: unknown, fallback: string) {

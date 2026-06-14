@@ -39,6 +39,27 @@ describe('ThemeMasterPageComponent', () => {
     expect(text).toContain('Delete');
   });
 
+  it('does not render or call delete for the built-in default theme', () => {
+    fixture.componentInstance.rows = [
+      {
+        id: '11111111-1111-1111-1111-111111111115',
+        themeName: 'Default',
+        status: 'Active',
+        isCurrent: false,
+        modifiedOnUtc: null,
+      },
+    ];
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('Default');
+    expect(text).not.toContain('Delete');
+
+    fixture.componentInstance.remove(fixture.componentInstance.rows[0]);
+
+    expect(service['deleteTheme']).not.toHaveBeenCalled();
+  });
+
   it('opens the Theme Master dialog for new themes', () => {
     fixture.componentInstance.openCreate();
     fixture.detectChanges();

@@ -696,6 +696,8 @@ try
     {
         app.UseHttpsRedirection();
     }
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
     var themeAssetRoot = app.Configuration["ThemeAssets:RootPath"];
     themeAssetRoot = string.IsNullOrWhiteSpace(themeAssetRoot)
         ? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "theme-assets")
@@ -733,6 +735,7 @@ try
     app.UseAuthorization();
     app.MapHub<NotificationHub>("/hubs/notifications");
     app.MapControllers();
+    app.MapFallbackToFile("index.html");
 
     app.Run();
 }

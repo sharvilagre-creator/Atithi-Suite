@@ -4,6 +4,7 @@ import { of, throwError } from 'rxjs';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { ReportsDashboardService } from '../../core/services/reports-dashboard.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { ShellTopFilterDrawerService } from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { ReportWorkbenchPageComponent } from './report-workbench-page.component';
 
 class FakeTranslationService {
@@ -42,6 +43,9 @@ describe('ReportWorkbenchPageComponent', () => {
   beforeEach(async () => {
     api = reportsDashboardService();
     router = { navigate: vi.fn() };
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:report-export') });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
 
     await TestBed.configureTestingModule({
       imports: [ReportWorkbenchPageComponent],
@@ -50,12 +54,18 @@ describe('ReportWorkbenchPageComponent', () => {
         { provide: RateInventoryService, useValue: rateInventoryService() },
         { provide: ReportsDashboardService, useValue: api },
         { provide: Router, useValue: router },
+        ShellTopFilterDrawerService,
         { provide: TranslationService, useClass: FakeTranslationService },
       ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(ReportWorkbenchPageComponent);
     fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('loads definitions, hotels, summary cards, and report rows', () => {
@@ -69,6 +79,32 @@ describe('ReportWorkbenchPageComponent', () => {
     expect(text).toContain('\u0928\u093f\u0936\u094d\u091a\u093f\u0924');
     const table = fixture.nativeElement.querySelector('table.report-workbench-grid') as HTMLTableElement;
     expect(table.classList.contains('app-list-table')).toBe(true);
+  });
+
+  it('moves booking report filters into the top filter drawer', () => {
+    const shellFilters = TestBed.inject(ShellTopFilterDrawerService);
+
+    expect(fixture.nativeElement.querySelector('.rw-toolbar')).toBeNull();
+    expect(shellFilters.fields().map(field => field.id)).toEqual([
+      'reportCode',
+      'hotelId',
+      'fromDate',
+      'toDate',
+      'bookingStatus',
+      'paymentStatus',
+      'overlayType',
+      'demandLevel',
+      'searchText',
+    ]);
+    expect(shellFilters.values()).toEqual(expect.objectContaining({
+      reportCode: 'booking-report',
+      hotelId: 'hotel-1',
+      bookingStatus: '',
+      paymentStatus: '',
+      overlayType: '',
+      demandLevel: '',
+      searchText: '',
+    }));
   });
 
   it('sorts, paginates, and changes page size through server-side queries', () => {
@@ -88,20 +124,21 @@ describe('ReportWorkbenchPageComponent', () => {
 
   it('passes demand-calendar filters to report queries and exports', () => {
     api.report.mockClear();
-    fixture.componentInstance.overlayType = 'Season';
-    fixture.componentInstance.demandLevel = 'Peak';
-    fixture.componentInstance.viewReport();
+    const shellFilters = TestBed.inject(ShellTopFilterDrawerService);
+
+    shellFilters.setFilter('overlayType', 'Season');
+    shellFilters.setFilter('demandLevel', 'Peak');
+    shellFilters.applyFilters();
     fixture.componentInstance.export('Excel');
     fixture.detectChanges();
 
     expect(api.report).toHaveBeenCalledWith('booking-report', expect.objectContaining({
       overlayType: 'Season',
       demandLevel: 'Peak',
+      pageSize: 200,
     }));
-    expect(api.export).toHaveBeenCalledWith('booking-report', expect.objectContaining({
-      filters: expect.objectContaining({ overlayType: 'Season', demandLevel: 'Peak' }),
-    }));
-    expect(fixture.nativeElement.textContent).toContain('Demand Overlay');
+    expect(api.export).not.toHaveBeenCalled();
+    expect(shellFilters.fields().find(field => field.id === 'overlayType')?.label).toBe('Demand Overlay');
   });
 
   it('keeps requested pagination when a report response contains a full row set', () => {
@@ -132,21 +169,134 @@ describe('ReportWorkbenchPageComponent', () => {
     expect(fixture.nativeElement.textContent).not.toContain('BK-0001');
   });
 
-  it('exports and prints the current report', () => {
+  it('exports a user-friendly Excel workbook and prints the current report', async () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
 
+    api.report.mockClear();
     fixture.componentInstance.export('Excel');
     fixture.componentInstance.print();
     fixture.detectChanges();
 
-    expect(api.export).toHaveBeenCalledWith('booking-report', expect.objectContaining({
+    expect(api.report).toHaveBeenCalledWith('booking-report', expect.objectContaining({
       hotelId: 'hotel-1',
-      exportFormat: 'Excel',
-      filters: expect.objectContaining({ pageNumber: 1, pageSize: 25 }),
+      pageNumber: 1,
+      pageSize: 200,
     }));
+    expect(api.export).not.toHaveBeenCalled();
+    expect(URL.createObjectURL).toHaveBeenCalled();
+    expect(HTMLAnchorElement.prototype.click).toHaveBeenCalled();
     expect(print).toHaveBeenCalled();
-    expect(fixture.nativeElement.textContent).toContain('booking-report.xlsx queued as Excel.');
+    const workbookHtml = await lastCreatedBlobText();
+    expect(workbookHtml).toContain('class="report-title-table"');
+    expect(workbookHtml).toContain('class="meta-table"');
+    expect(workbookHtml).toContain('class="summary-table"');
+    expect(workbookHtml).toContain('class="report-workbook"');
+    expect(workbookHtml).toContain('Report filters');
+    expect(workbookHtml).toContain('Summary');
+    expect(workbookHtml).toContain('Booking Number');
+    expect(workbookHtml).toContain('Generated from Atithi Suite');
+    expect(workbookHtml).not.toContain('colspan="12"');
+    expect(fixture.nativeElement.textContent).toContain('.xls downloaded to your browser Downloads folder.');
     print.mockRestore();
+  });
+
+  it.each([
+    'booking-report',
+    'arrival-report',
+    'departure-report',
+    'in-house-guest-report',
+    'cancellation-report',
+    'no-show-report',
+    'daily-occupancy-report',
+    'payment-collection-report',
+    'balance-due-report',
+    'invoice-report',
+    'tax-report',
+    'housekeeping-task-report',
+    'maintenance-request-report',
+  ])('downloads Excel for %s through the shared report workbench', reportCode => {
+    api.report.mockClear();
+    api.report.mockReturnValueOnce(of({
+      ...reportResponse(),
+      reportCode,
+      reportName: reportCode,
+      totalCount: 1,
+    }));
+
+    fixture.componentInstance.reportCode = reportCode;
+    fixture.componentInstance.export('Excel');
+    fixture.detectChanges();
+
+    expect(api.report).toHaveBeenCalledWith(reportCode, expect.objectContaining({ pageNumber: 1, pageSize: 200 }));
+    expect(api.export).not.toHaveBeenCalled();
+    expect(HTMLAnchorElement.prototype.click).toHaveBeenCalled();
+  });
+
+  it.each([
+    'booking-report',
+    'arrival-report',
+    'departure-report',
+    'in-house-guest-report',
+    'cancellation-report',
+    'no-show-report',
+    'daily-occupancy-report',
+    'payment-collection-report',
+    'balance-due-report',
+    'invoice-report',
+    'tax-report',
+    'housekeeping-task-report',
+    'maintenance-request-report',
+  ])('opens a user-friendly PDF print layout for %s', reportCode => {
+    const write = vi.fn();
+    const popup = {
+      document: { write, close: vi.fn() },
+      focus: vi.fn(),
+      print: vi.fn(),
+    } as unknown as Window;
+    vi.spyOn(window, 'open').mockReturnValue(popup);
+    api.report.mockClear();
+    api.report.mockReturnValueOnce(of({
+      ...reportResponse(),
+      reportCode,
+      reportName: reportCode,
+      reportCategory: 'Reservation',
+      totalCount: 1,
+    }));
+
+    fixture.componentInstance.reportCode = reportCode;
+    fixture.componentInstance.export('Pdf');
+    fixture.detectChanges();
+
+    const html = String(write.mock.calls[0]?.[0] ?? '');
+    expect(api.report).toHaveBeenCalledWith(reportCode, expect.objectContaining({ pageNumber: 1, pageSize: 200 }));
+    expect(api.export).not.toHaveBeenCalled();
+    expect(html).toContain('class="report-shell"');
+    expect(html).toContain('class="filter-grid"');
+    expect(html).toContain('class="summary-grid"');
+    expect(html).toContain('Generated from Atithi Suite');
+    expect(popup.print).toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).toContain('opened for printing');
+  });
+
+  it('automatically clears PDF export success messages', () => {
+    vi.useFakeTimers();
+    const popup = {
+      document: { write: vi.fn(), close: vi.fn() },
+      focus: vi.fn(),
+      print: vi.fn(),
+    } as unknown as Window;
+    vi.spyOn(window, 'open').mockReturnValue(popup);
+
+    fixture.componentInstance.export('Pdf');
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('opened for printing');
+
+    vi.advanceTimersByTime(5000);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).not.toContain('opened for printing');
+    vi.useRealTimers();
   });
 
   it('shows backend errors and reset restores filters', () => {
@@ -161,11 +311,17 @@ describe('ReportWorkbenchPageComponent', () => {
     api.report.mockReturnValue(of(reportResponse()));
     fixture.componentInstance.reset();
     fixture.detectChanges();
+    const shellFilters = TestBed.inject(ShellTopFilterDrawerService);
 
     expect(fixture.componentInstance.searchText).toBe('');
     expect(fixture.componentInstance.overlayType).toBe('');
     expect(fixture.componentInstance.demandLevel).toBe('');
     expect(fixture.componentInstance.pageSize).toBe(25);
+    expect(shellFilters.values()).toEqual(expect.objectContaining({
+      searchText: '',
+      overlayType: '',
+      demandLevel: '',
+    }));
   });
 
   it('navigates when report selection changes', () => {
@@ -190,6 +346,12 @@ function reportsDashboardService() {
     report: vi.fn(() => of(reportResponse())),
     export: vi.fn(() => of({ exportId: 'export-1', reportCode: 'booking-report', exportFormat: 'Excel', exportStatus: 'Completed', fileName: 'booking-report.xlsx', requestedOnUtc: '2026-05-15T00:00:00Z' })),
   };
+}
+
+async function lastCreatedBlobText() {
+  const createObjectUrl = URL.createObjectURL as unknown as { mock: { calls: Array<[Blob]> } };
+  const blob = createObjectUrl.mock.calls.at(-1)?.[0];
+  return await blob?.text() ?? '';
 }
 
 function reportResponse() {

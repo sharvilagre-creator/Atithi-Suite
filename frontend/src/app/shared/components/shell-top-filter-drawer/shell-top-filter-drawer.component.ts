@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, effect, inject, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, effect, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   ShellTopFilterDrawerService,
@@ -19,19 +19,20 @@ import {
         [class.top-filter-drawer--closed]="!open()"
       >
         <section class="top-filter-drawer__panel">
-          <section class="top-filter-drawer__ribbon">
-            <button type="button" class="top-filter-drawer__action top-filter-drawer__action--apply" (click)="applyFilters()">
-              Apply
-            </button>
-            <button type="button" class="top-filter-drawer__action top-filter-drawer__action--clear" (click)="clearFilters()">
-              Clear All
-            </button>
-          </section>
-
           <section id="top-filter-drawer-body" class="top-filter-drawer__body">
             <header class="top-filter-drawer__heading">
-              <strong>{{ drawer.config().title || 'Filters' }}</strong>
-              <span>{{ drawer.fields().length }} fields</span>
+              <div class="top-filter-drawer__title">
+                <strong>{{ drawer.config().title || 'Filters' }}</strong>
+                <span>{{ drawer.fields().length }} fields</span>
+              </div>
+              <div class="top-filter-drawer__actions">
+                <button type="button" class="top-filter-drawer__action top-filter-drawer__action--apply" (click)="applyFilters()">
+                  Apply
+                </button>
+                <button type="button" class="top-filter-drawer__action top-filter-drawer__action--clear" (click)="clearFilters()">
+                  Clear All
+                </button>
+              </div>
             </header>
             <section class="top-filter-drawer__fields">
               @for (field of drawer.fields(); track field.id) {
@@ -95,7 +96,6 @@ import {
 
       .top-filter-drawer {
         --top-filter-panel-height: 210px;
-        --top-filter-ribbon-height: 40px;
         position: fixed;
         top: var(--erp-topbar-height, 40px);
         right: 0;
@@ -128,29 +128,27 @@ import {
         box-shadow: 0 3px 3px rgba(8, 8, 8, 0.25);
       }
 
-      .top-filter-drawer__ribbon {
-        display: flex;
-        height: var(--top-filter-ribbon-height);
-        align-items: flex-start;
-        justify-content: flex-end;
-        padding-left: 80px;
-        background: rgb(12, 66, 96);
-        box-shadow: 0 3px 3px rgba(8, 8, 8, 0.25);
-      }
-
       .top-filter-drawer__body {
-        height: calc(var(--top-filter-panel-height) - var(--top-filter-ribbon-height));
-        padding: 14px 24px 16px;
+        height: var(--top-filter-panel-height);
+        padding: 12px 24px 16px;
         overflow-y: auto;
         background: #e8f8ff;
         border-bottom: 1px solid #a3a3a3;
       }
 
       .top-filter-drawer__heading {
-        display: flex;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
         align-items: center;
         gap: 12px;
         margin-bottom: 10px;
+      }
+
+      .top-filter-drawer__title {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
       }
 
       .top-filter-drawer__heading strong {
@@ -164,16 +162,28 @@ import {
       }
 
       .top-filter-drawer__action {
+        display: inline-flex;
         height: 34px;
-        min-width: 84px;
-        margin: 4px 0 0;
-        padding: 0 12px;
+        min-width: 96px;
+        align-items: center;
+        justify-content: center;
+        padding: 0 14px;
         border: 0;
+        border-radius: 3px;
         color: #fff;
         font: inherit;
         font-size: 14px;
         font-weight: 700;
+        line-height: 1;
+        white-space: nowrap;
         cursor: pointer;
+      }
+
+      .top-filter-drawer__actions {
+        display: inline-flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
       }
 
       .top-filter-drawer__action:focus-visible {
@@ -307,6 +317,14 @@ import {
           padding: 24px 16px;
         }
 
+        .top-filter-drawer__heading {
+          grid-template-columns: 1fr;
+        }
+
+        .top-filter-drawer__actions {
+          justify-content: flex-start;
+        }
+
         .top-filter-drawer__fields {
           grid-template-columns: 1fr;
         }
@@ -354,7 +372,7 @@ import {
         }
 
         .top-filter-drawer__body {
-          height: calc(var(--top-filter-panel-height) - var(--top-filter-ribbon-height));
+          height: var(--top-filter-panel-height);
         }
 
         .top-filter-drawer--open .top-filter-drawer__tab {
@@ -372,7 +390,7 @@ import {
         }
 
         .top-filter-drawer__body {
-          height: calc(var(--top-filter-panel-height) - var(--top-filter-ribbon-height));
+          height: var(--top-filter-panel-height);
         }
 
         .top-filter-drawer--open .top-filter-drawer__tab {
@@ -384,6 +402,7 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ShellTopFilterDrawerComponent {
+  private readonly host = inject(ElementRef<HTMLElement>);
   readonly drawer = inject(ShellTopFilterDrawerService);
   readonly openChange = output<boolean>();
   readonly applied = output<ShellTopFilterValues>();
@@ -398,8 +417,22 @@ export class ShellTopFilterDrawerComponent {
     });
   }
 
+  @HostListener('document:click', ['$event'])
+  applyAndCloseOnOutsideClick(event: MouseEvent): void {
+    if (!this.open() || this.host.nativeElement.contains(event.target as Node | null)) {
+      return;
+    }
+
+    this.applyAndClose();
+  }
+
   toggleDrawer(): void {
-    this.setOpen(!this.open());
+    if (this.open()) {
+      this.applyAndClose();
+      return;
+    }
+
+    this.setOpen(true);
   }
 
   setFilter(fieldId: string, value: string): void {
@@ -423,5 +456,10 @@ export class ShellTopFilterDrawerComponent {
   private setOpen(open: boolean): void {
     this.open.set(open);
     this.openChange.emit(open);
+  }
+
+  private applyAndClose(): void {
+    this.applied.emit(this.drawer.applyFilters());
+    this.setOpen(false);
   }
 }
