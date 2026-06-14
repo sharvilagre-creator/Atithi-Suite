@@ -55,6 +55,7 @@ public sealed class WalkInQuoteRequest
     public Guid? RoomId { get; set; }
     public Guid? RoomHoldId { get; set; }
     public string? RoomHoldToken { get; set; }
+    public List<WalkInRoomHoldInput> RoomHolds { get; set; } = new();
     public bool ExtraBedRequired { get; set; }
     public int ExtraBedCount { get; set; }
     public List<WalkInBookingRoomLineInput> RoomLines { get; set; } = new();
@@ -70,6 +71,7 @@ public sealed class WalkInQuoteResponse
     public Guid? RoomHoldId { get; set; }
     public string? RoomHoldToken { get; set; }
     public DateTimeOffset? RoomHoldExpiresOnUtc { get; set; }
+    public IReadOnlyList<WalkInRoomHoldDto> RoomHolds { get; set; } = Array.Empty<WalkInRoomHoldDto>();
     public string CurrencyCode { get; set; } = "INR";
     public decimal RoomCharges { get; set; }
     public decimal ExtraAdultCharge { get; set; }
@@ -81,6 +83,41 @@ public sealed class WalkInQuoteResponse
     public decimal AdvanceRequired { get; set; }
     public decimal PaidAmount { get; set; }
     public decimal BalanceAmount { get; set; }
+    public IReadOnlyList<WalkInDailyRateDto> DailyRates { get; set; } = Array.Empty<WalkInDailyRateDto>();
+    public IReadOnlyList<WalkInQuoteRoomLineDto> RoomLines { get; set; } = Array.Empty<WalkInQuoteRoomLineDto>();
+}
+
+public sealed class WalkInRoomHoldInput
+{
+    public Guid RoomId { get; set; }
+    public Guid? HoldId { get; set; }
+    public string? HoldToken { get; set; }
+}
+
+public sealed class WalkInRoomHoldDto
+{
+    public Guid RoomId { get; set; }
+    public Guid HoldId { get; set; }
+    public string HoldToken { get; set; } = string.Empty;
+    public DateTimeOffset ExpiresOnUtc { get; set; }
+}
+
+public sealed class WalkInQuoteRoomLineDto
+{
+    public int LineNumber { get; set; }
+    public Guid RoomTypeId { get; set; }
+    public Guid RatePlanId { get; set; }
+    public int Rooms { get; set; }
+    public int Adults { get; set; }
+    public int Children { get; set; }
+    public int ExtraBeds { get; set; }
+    public decimal RoomCharges { get; set; }
+    public decimal ExtraAdultCharge { get; set; }
+    public decimal ExtraChildCharge { get; set; }
+    public decimal ExtraBedCharge { get; set; }
+    public decimal Discount { get; set; }
+    public decimal Tax { get; set; }
+    public decimal LineTotal { get; set; }
     public IReadOnlyList<WalkInDailyRateDto> DailyRates { get; set; } = Array.Empty<WalkInDailyRateDto>();
 }
 
@@ -110,6 +147,7 @@ public sealed class WalkInBookingRequest
     public Guid? RoomId { get; set; }
     public Guid? RoomHoldId { get; set; }
     public string? RoomHoldToken { get; set; }
+    public List<WalkInRoomHoldInput> RoomHolds { get; set; } = new();
     public bool ExtraBedRequired { get; set; }
     public int ExtraBedCount { get; set; }
     public List<WalkInBookingRoomLineInput> RoomLines { get; set; } = new();

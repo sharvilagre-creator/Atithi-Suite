@@ -96,6 +96,7 @@ interface SelectedWalkInRoomLine extends WalkInBookingRoomLineInput {
   roomLabel: string;
   roomTypeLabel: string;
   ratePlanLabel: string;
+  lineTotal?: number | null;
   bedTypeName?: string | null;
   floorName?: string | null;
   housekeepingStatus?: string | null;
@@ -367,6 +368,9 @@ interface IdProofPreview {
                       <span>{{ line.ratePlanLabel || t('frontOffice.common.ratePlan', 'Rate Plan') }}</span>
                     </div>
                     <span class="selected-room-occupancy">{{ line.adults }} {{ t('frontOffice.common.adults', 'Adults') }} | {{ line.children }} {{ t('frontOffice.common.children', 'Children') }}</span>
+                    @if (line.lineTotal !== undefined && line.lineTotal !== null) {
+                      <span class="selected-room-price">{{ money(line.lineTotal) }}</span>
+                    }
                     <em>{{ line.housekeepingStatus || 'Clean' }}{{ line.floorName ? ' | ' + line.floorName : '' }}</em>
                     <button type="button" class="ghost-btn" (click)="removeSelectedRoomLine(line.roomId)">{{ t('common.remove', 'Remove') }}</button>
                   </div>
@@ -945,6 +949,7 @@ interface IdProofPreview {
     .selected-room-row strong { color: #102a43; overflow-wrap: anywhere; }
     .selected-room-row span, .selected-room-row em { color: #667085; font-size: .78rem; font-style: normal; font-weight: 720; overflow-wrap: anywhere; }
     .selected-room-occupancy { white-space: nowrap; }
+    .selected-room-price { color: #064e3b !important; text-align: right; white-space: nowrap; }
     .selected-room-row em { text-align: right; }
     .selected-room-row button { min-height: 30px; padding-inline: 10px; }
     .selected-room-card { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-top: 10px; border: 1px solid #b6dbcf; border-radius: 7px; background: #f1fbf7; color: #155947; padding: 10px 12px; box-shadow: inset 0 0 0 1px rgba(20, 108, 87, 0.04); }
@@ -1097,7 +1102,7 @@ interface IdProofPreview {
       .selected-rooms-head { align-items: stretch; flex-direction: column; }
       .selected-rooms-head span { text-align: left; }
       .selected-room-row { grid-template-columns: 1fr; align-items: stretch; }
-      .selected-room-row em, .selected-room-occupancy { text-align: left; white-space: normal; }
+      .selected-room-row em, .selected-room-occupancy, .selected-room-price { text-align: left; white-space: normal; }
       .selected-room-row button { justify-self: start; }
       .selected-room-card, .action-bar { align-items: stretch; flex-direction: column; }
       .wide { grid-column: auto; }
@@ -2513,6 +2518,21 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
     }
   }
 
+  private applyQuoteLinePricing(response: WalkInQuoteResponse): void {
+    if (!this.selectedRoomLines.length || !response.roomLines?.length) {
+      return;
+    }
+
+    const quoteLinesByNumber = new Map(response.roomLines.map(line => [line.lineNumber, line]));
+    this.selectedRoomLines = this.selectedRoomLines.map((line, index) => {
+      const quoteLine = quoteLinesByNumber.get(line.lineNumber || index + 1) || response.roomLines?.[index];
+      return {
+        ...line,
+        lineTotal: quoteLine?.lineTotal ?? line.lineTotal ?? null,
+      };
+    });
+  }
+
   private scheduleAutoAvailability(): void {
     this.clearAutoAvailabilityTimer();
     if (!this.canAutoCheckAvailability() || this.isAvailabilityRateLimited()) {
@@ -2598,6 +2618,7 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
       roomId: pricedLine?.roomId || this.request.roomId || null,
       roomHoldId: this.request.roomHoldId || null,
       roomHoldToken: this.request.roomHoldToken || null,
+      roomHolds: this.request.roomHolds || [],
       extraBedRequired: totals.extraBedRequired,
       extraBedCount: totals.extraBedCount,
       roomLines,
@@ -2613,6 +2634,12 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
         this.request.quoteToken = response.quoteToken;
         this.request.roomHoldId = response.roomHoldId || this.request.roomHoldId || null;
         this.request.roomHoldToken = response.roomHoldToken || this.request.roomHoldToken || null;
+        this.request.roomHolds = (response.roomHolds || []).map(hold => ({
+          roomId: hold.roomId,
+          holdId: hold.holdId,
+          holdToken: hold.holdToken,
+        }));
+        this.applyQuoteLinePricing(response);
         if (this.request.payment.paymentOption === 'PayNow' && response.advanceRequired > 0 && Number(this.request.payment.paymentAmount || 0) < response.advanceRequired) {
           this.request.payment.paymentAmount = response.advanceRequired;
         }
@@ -2775,6 +2802,7 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
   }
 
   private canAutoQuote(): boolean {
+    const roomLines = this.roomLinesForSubmit();
     return !!this.request.hotelId
       && !!this.request.checkInDate
       && !!this.request.checkoutDate
@@ -2783,9 +2811,10 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
       && Number(this.request.children || 0) >= 0
       && Number(this.request.infants || 0) >= 0
       && Number(this.request.extraBedCount || 0) >= 0
-      && !!this.request.roomTypeId
-      && !!this.request.ratePlanId
-      && !!this.request.roomId;
+      && (
+        roomLines.length > 0
+        || (!!this.request.roomTypeId && !!this.request.ratePlanId && !!this.request.roomId)
+      );
   }
 
   private loadAlternativeRoomTypes(): void {
@@ -3149,10 +3178,11 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
         addError('guest.documentNumber', documentNumberError);
       }
     }
+    const hasPhysicalRoomAssignment = this.hasPhysicalRoomAssignmentForSubmit();
     if (!this.quote) addError('quote', this.t('frontOffice.walkIn.calculateBeforeConfirming', 'Calculate price before confirming.'));
     if (this.quoteExpired()) addError('quote', this.t('frontOffice.walkIn.priceExpiredRefresh', 'Price quote expired. Refresh price before confirming.'));
-    if (action === 'ConfirmAndCheckIn' && this.roomHoldExpired()) addError('roomId', this.t('frontOffice.walkIn.roomHoldExpiredRefresh', 'Room hold expired. Refresh availability and price.'));
-    if (action === 'ConfirmAndCheckIn' && this.request.roomId && !(this.quote?.roomHoldToken || this.request.roomHoldToken)) addError('roomId', this.t('frontOffice.walkIn.roomHoldRequiredRefresh', 'Refresh price to hold the selected room before confirming.'));
+    if (hasPhysicalRoomAssignment && this.roomHoldExpired()) addError('roomId', this.t('frontOffice.walkIn.roomHoldExpiredRefresh', 'Room hold expired. Refresh availability and price.'));
+    if (hasPhysicalRoomAssignment && !this.hasRoomHoldsForSubmit()) addError('roomId', this.t('frontOffice.walkIn.roomHoldRequiredRefresh', 'Refresh price to hold the selected room before confirming.'));
     if (!this.request.payment.paymentOption) addError('payment.paymentOption', this.t('validation.paymentOptionRequired', 'Payment option is required.'));
     if (Number(this.request.payment.paymentAmount || 0) < 0) addError('payment.paymentAmount', this.t('validation.paymentAmountNotNegative', 'Payment amount cannot be negative.'));
     if (this.quote?.advanceRequired && Number(this.request.payment.paymentAmount || 0) < this.quote.advanceRequired) {
@@ -3325,6 +3355,7 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
   private clearRoomHoldState(): void {
     this.request.roomHoldId = null;
     this.request.roomHoldToken = null;
+    this.request.roomHolds = [];
   }
 
   private syncRoomLinesToRequest(): void {
@@ -3351,11 +3382,19 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
     const roomLines = this.roomLinesForSubmit();
     const activeLine = roomLines.find(line => line.roomId === this.request.roomId) || roomLines[0] || null;
     const totals = this.roomLineTotals(roomLines);
+    const roomHolds = this.quote?.roomHolds?.length
+      ? this.quote.roomHolds.map(hold => ({
+        roomId: hold.roomId,
+        holdId: hold.holdId,
+        holdToken: hold.holdToken,
+      }))
+      : [...(this.request.roomHolds || [])];
 
     return {
       ...this.request,
       action,
       roomLines,
+      roomHolds,
       roomTypeId: activeLine?.roomTypeId || this.request.roomTypeId,
       ratePlanId: activeLine?.ratePlanId || this.request.ratePlanId,
       roomId: activeLine?.roomId || this.request.roomId || null,
@@ -3399,6 +3438,25 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
         roomPreference: this.request.specialRequest?.trim() || null,
       },
     ];
+  }
+
+  private hasRoomHoldsForSubmit(): boolean {
+    const roomLines = this.roomLinesForSubmit().filter(line => !!line.roomId);
+    if (!roomLines.length) {
+      return false;
+    }
+
+    const holds = this.quote?.roomHolds?.length
+      ? this.quote.roomHolds.map(hold => ({ roomId: hold.roomId, holdId: hold.holdId, holdToken: hold.holdToken }))
+      : this.request.roomHolds || [];
+    return roomLines.every(line =>
+      holds.some(hold => hold.roomId === line.roomId && !!hold.holdId && !!hold.holdToken)
+      || (this.request.roomId === line.roomId && !!(this.quote?.roomHoldToken || this.request.roomHoldToken))
+    );
+  }
+
+  private hasPhysicalRoomAssignmentForSubmit(): boolean {
+    return this.roomLinesForSubmit().some(line => !!line.roomId);
   }
 
   private roomLineTotals(roomLines: WalkInBookingRoomLineInput[]) {
@@ -3536,6 +3594,7 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
       roomId: null,
       roomHoldId: null,
       roomHoldToken: null,
+      roomHolds: [],
       extraBedRequired: false,
       extraBedCount: 0,
       roomLines: [],

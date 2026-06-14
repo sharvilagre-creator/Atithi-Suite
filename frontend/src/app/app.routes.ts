@@ -11,6 +11,11 @@ const loadReportsDashboardPage = () =>
     m => m.ReportsDashboardPageComponent
   );
 
+const loadHelpCenterPage = () =>
+  import('./features/help-center/help-center-page.component').then(
+    m => m.HelpCenterPageComponent
+  );
+
 const DISTRIBUTION_ROUTE_PERMISSIONS = [
   'ota.connection.view',
   'ota.mapping.view',
@@ -244,6 +249,17 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'user-settings',
+        loadComponent: () =>
+          import('./features/user-settings/user-settings-page.component').then(
+            m => m.UserSettingsPageComponent
+          ),
+      },
+      {
+        path: 'help',
+        loadComponent: loadHelpCenterPage,
+      },
+      {
         path: 'hotel-dashboard',
         loadComponent: () =>
           import('./shared/components/hotel-dashboard/hotel-dashboard.component').then(
@@ -472,6 +488,17 @@ export const routes: Routes = [
         path: 'overview',
         pathMatch: 'full',
         redirectTo: 'dashboard',
+      },
+      {
+        path: 'user-settings',
+        loadComponent: () =>
+          import('./features/user-settings/user-settings-page.component').then(
+            m => m.UserSettingsPageComponent
+          ),
+      },
+      {
+        path: 'help',
+        loadComponent: loadHelpCenterPage,
       },
       {
         path: 'identity-access',

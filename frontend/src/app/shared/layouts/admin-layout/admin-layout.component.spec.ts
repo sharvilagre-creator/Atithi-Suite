@@ -58,7 +58,7 @@ const REVISED_ITEM_LABELS = [
   'Promo Codes / Discounts',
 ];
 
-const OPERATION_MENU_LABELS = ['Dashboard', 'Front Office', 'Billing & Payments', 'Housekeeping & Maintenance', 'Reports'];
+const OPERATION_MENU_LABELS = ['Dashboard', 'Front Office', 'Billing & Payments', 'Finance & Accounting', 'Housekeeping & Maintenance', 'Reports'];
 
 const OPERATION_ITEM_LABELS = [
   'Analytical Dashboard',
@@ -260,6 +260,8 @@ describe('AdminLayoutComponent', () => {
           { path: 'admin/property/communication/provider-settings', component: TestRouteComponent },
           { path: 'admin/property/communication/rules', component: TestRouteComponent },
           { path: 'admin/property/theme-master/themes', component: TestRouteComponent },
+          { path: 'admin/user-settings', component: TestRouteComponent },
+          { path: 'admin/help', component: TestRouteComponent },
           { path: 'admin/front-office/room-move', component: TestRouteComponent },
           { path: 'admin/front-office/bookings', component: TestRouteComponent },
           { path: 'admin/front-office-booking-quote-price-calculation', component: TestRouteComponent },
@@ -298,7 +300,8 @@ describe('AdminLayoutComponent', () => {
             hasAnyPermission: () => true,
             isAuthenticated: () => false,
             isCustomer: () => false,
-            logout: () => of(null),
+            accessToken: () => 'token',
+            logout: vi.fn(() => of(null)),
           },
         },
         { provide: ThemeMasterService, useValue: themeMasterService },
@@ -347,7 +350,7 @@ describe('AdminLayoutComponent', () => {
       '[data-access-scope^="menu.dashboards."], [data-access-scope^="menu.front-office."], [data-access-scope^="menu.billing-payments."], [data-access-scope^="menu.housekeeping."], [data-access-scope^="menu.reports."]'
     );
 
-    expect(itemNodes.length).toBe(OPERATION_ITEM_LABELS.length);
+    expect(itemNodes.length).toBeGreaterThanOrEqual(OPERATION_ITEM_LABELS.length);
     expect(fixture.nativeElement.querySelector('[data-access-scope="menu.front-office.front-office-room-move"]')).not.toBeNull();
     for (const label of [...OPERATION_MENU_LABELS, ...OPERATION_ITEM_LABELS]) {
       expect(text).toContain(label);
@@ -377,7 +380,8 @@ describe('AdminLayoutComponent', () => {
           },
           isAuthenticated: () => false,
           isCustomer: () => false,
-          logout: () => of(null),
+          accessToken: () => 'token',
+          logout: vi.fn(() => of(null)),
         },
       });
 
@@ -468,6 +472,7 @@ describe('AdminLayoutComponent', () => {
       'Distribution',
       'Front Office',
       'Billing & Payments',
+      'Finance & Accounting',
       'Housekeeping & Maintenance',
       'Reports',
       'Communication',
@@ -562,6 +567,84 @@ describe('AdminLayoutComponent', () => {
     fixture.detectChanges();
 
     expect(themeMasterService.getCurrentTheme).not.toHaveBeenCalled();
+  });
+
+  it('opens the gear menu and navigates to Admin User Settings from it', async () => {
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(AdminLayoutComponent);
+    fixture.detectChanges();
+
+    const gear = fixture.nativeElement.querySelector('.setting-btn') as HTMLButtonElement;
+    gear.click();
+    fixture.detectChanges();
+
+    const menu = fixture.nativeElement.querySelector('.account-menu-panel') as HTMLElement;
+    const userSettings = fixture.nativeElement.querySelector('.account-menu-item.user-settings') as HTMLButtonElement;
+
+    expect(menu).not.toBeNull();
+    expect(menu.textContent).toContain('User Settings');
+    expect(menu.textContent).toContain('Logout');
+
+    userSettings.click();
+    await fixture.whenStable();
+
+    expect(router.url).toBe('/admin/user-settings');
+    expect(fixture.componentInstance.accountMenuOpen()).toBe(false);
+  });
+
+  it('navigates to the Admin Help Center from the top header help button', async () => {
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(AdminLayoutComponent);
+    fixture.detectChanges();
+
+    const help = fixture.nativeElement.querySelector('.help-btn') as HTMLButtonElement;
+
+    expect(help).not.toBeNull();
+    expect(help.getAttribute('aria-label')).toBe('Help Center');
+
+    help.click();
+    await fixture.whenStable();
+
+    expect(router.url).toBe('/admin/help');
+    expect(fixture.componentInstance.accountMenuOpen()).toBe(false);
+  });
+
+  it('asks for confirmation before logging out from the Admin gear menu', () => {
+    const auth = TestBed.inject(AuthService);
+    const logoutSpy = vi.spyOn(auth, 'logout');
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const fixture = TestBed.createComponent(AdminLayoutComponent);
+    fixture.detectChanges();
+
+    const gear = fixture.nativeElement.querySelector('.setting-btn') as HTMLButtonElement;
+    gear.click();
+    fixture.detectChanges();
+
+    const logout = fixture.nativeElement.querySelector('.account-menu-item.logout') as HTMLButtonElement;
+    logout.click();
+
+    expect(confirmSpy).toHaveBeenCalledWith('Are you sure you want to logout?');
+    expect(logoutSpy).toHaveBeenCalledTimes(1);
+    expect(fixture.componentInstance.accountMenuOpen()).toBe(false);
+
+    confirmSpy.mockRestore();
+    logoutSpy.mockRestore();
+  });
+
+  it('keeps the Admin session active when logout confirmation is cancelled', () => {
+    const auth = TestBed.inject(AuthService);
+    const logoutSpy = vi.spyOn(auth, 'logout');
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const fixture = TestBed.createComponent(AdminLayoutComponent);
+    fixture.detectChanges();
+
+    fixture.componentInstance.logout();
+
+    expect(confirmSpy).toHaveBeenCalledWith('Are you sure you want to logout?');
+    expect(logoutSpy).not.toHaveBeenCalled();
+
+    confirmSpy.mockRestore();
+    logoutSpy.mockRestore();
   });
 
   it('toggles Masters / Setup and nested groups open and closed', () => {

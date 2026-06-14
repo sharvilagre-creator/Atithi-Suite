@@ -129,6 +129,8 @@
 }
 
 .left-menu.is-expanded {
+  position: relative;
+  z-index: 2;
   width: 265px;
 }
 
@@ -139,6 +141,24 @@
 .left-menu.is-collapsed .left-menu-toggle {
   width: 100%;
   border-inline-end: 0;
+}
+
+.left-menu.is-rail-hidden {
+  height: var(--left-menu-topbar-height);
+  pointer-events: none;
+}
+
+.left-menu.is-rail-hidden .left-menu-topbar {
+  pointer-events: auto;
+}
+
+.left-menu.is-rail-hidden .left-menu-panel {
+  display: none;
+}
+
+.left-menu.is-rail-revealed {
+  height: 100%;
+  pointer-events: auto;
 }
 
 .left-menu.is-action-disabled .left-menu-panel {

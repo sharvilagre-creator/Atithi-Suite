@@ -93,6 +93,7 @@ public class WalkInBookingQuoteFreshnessTests
         ApplyQuote(request, await service.QuoteAsync(QuoteRequest()));
         request.RoomHoldId = null;
         request.RoomHoldToken = null;
+        request.RoomHolds = [];
 
         var ex = await Assert.ThrowsAsync<WalkInBookingConflictException>(() =>
             service.SubmitAsync(request, Guid.NewGuid()));
@@ -158,6 +159,97 @@ public class WalkInBookingQuoteFreshnessTests
             reservationService.LastCreateRequest.RoomLines,
             line => Assert.Equal(NewReservationTestData.RoomId, line.RoomId),
             line => Assert.Equal(NewReservationTestData.SecondRoomId, line.RoomId));
+    }
+
+    [Fact]
+    public async Task SubmitAsync_WithMixedRoomTypes_CreatesSingleBookingWithMixedRoomLines()
+    {
+        var reservationService = new StubWalkInReservationService();
+        var service = CreateService(
+            reservationService,
+            repository: new StubWalkInRepository(includeSecondRoom: true),
+            quote: MixedRoomQuote());
+        var request = WalkInRequest();
+        request.Adults = 2;
+        request.Children = 0;
+        request.ExtraBedRequired = false;
+        request.ExtraBedCount = 0;
+        request.RoomLines =
+        [
+            new()
+            {
+                LineNumber = 1,
+                RoomTypeId = NewReservationTestData.RoomTypeId,
+                RatePlanId = NewReservationTestData.RatePlanId,
+                RoomId = NewReservationTestData.RoomId,
+                Adults = 1
+            },
+            new()
+            {
+                LineNumber = 2,
+                RoomTypeId = NewReservationTestData.SecondRoomTypeId,
+                RatePlanId = NewReservationTestData.SecondRatePlanId,
+                RoomId = NewReservationTestData.SecondRoomId,
+                Adults = 1
+            }
+        ];
+        ApplyQuote(request, await service.QuoteAsync(MixedRoomQuoteRequest()));
+
+        await service.SubmitAsync(request, Guid.NewGuid());
+
+        Assert.Equal(1, reservationService.CreateCalls);
+        Assert.NotNull(reservationService.LastCreateRequest);
+        Assert.Equal(2, reservationService.LastCreateRequest.Rooms);
+        Assert.Collection(
+            reservationService.LastCreateRequest.RoomLines,
+            line =>
+            {
+                Assert.Equal(NewReservationTestData.RoomTypeId, line.RoomTypeId);
+                Assert.Equal(NewReservationTestData.RatePlanId, line.RatePlanId);
+                Assert.Equal(NewReservationTestData.RoomId, line.RoomId);
+            },
+            line =>
+            {
+                Assert.Equal(NewReservationTestData.SecondRoomTypeId, line.RoomTypeId);
+                Assert.Equal(NewReservationTestData.SecondRatePlanId, line.RatePlanId);
+                Assert.Equal(NewReservationTestData.SecondRoomId, line.RoomId);
+            });
+    }
+
+    [Fact]
+    public async Task QuoteAsync_WithInvalidRawRoomLineAdults_ThrowsValidation()
+    {
+        var service = CreateService(
+            new StubWalkInReservationService(),
+            repository: new StubWalkInRepository(includeSecondRoom: true),
+            quote: MultiRoomQuote());
+        var request = MultiRoomQuoteRequest();
+        request.Adults = 2;
+        request.RoomLines[0].Adults = 0;
+
+        var ex = await Assert.ThrowsAsync<WalkInBookingValidationException>(() =>
+            service.QuoteAsync(request));
+
+        Assert.Contains("roomLines[0].adults", ex.Errors.Keys);
+    }
+
+    [Fact]
+    public async Task QuoteAsync_WhenLaterRoomHoldFails_ConsumesEarlierNewHolds()
+    {
+        var roomHolds = new FailingSecondRoomHoldService();
+        var service = CreateService(
+            new StubWalkInReservationService(),
+            roomHolds: roomHolds,
+            repository: new StubWalkInRepository(includeSecondRoom: true),
+            quote: MultiRoomQuote());
+
+        var ex = await Assert.ThrowsAsync<WalkInBookingConflictException>(() =>
+            service.QuoteAsync(MultiRoomQuoteRequest()));
+
+        Assert.Contains("second room", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(2, roomHolds.CreateCalls);
+        Assert.Single(roomHolds.ConsumedHoldIds);
+        Assert.Equal(roomHolds.CreatedHoldIds[0], roomHolds.ConsumedHoldIds[0]);
     }
 
     [Fact]
@@ -259,6 +351,41 @@ public class WalkInBookingQuoteFreshnessTests
         ]
     };
 
+    private static WalkInQuoteRequest MixedRoomQuoteRequest() => new()
+    {
+        HotelId = NewReservationTestData.HotelId,
+        CheckInDate = new DateOnly(2026, 6, 1),
+        CheckoutDate = new DateOnly(2026, 6, 4),
+        Adults = 2,
+        Children = 0,
+        Infants = 0,
+        RoomTypeId = NewReservationTestData.RoomTypeId,
+        RatePlanId = NewReservationTestData.RatePlanId,
+        RoomId = NewReservationTestData.RoomId,
+        ExtraBedRequired = false,
+        ExtraBedCount = 0,
+        PaymentOption = "PayAtHotel",
+        RoomLines =
+        [
+            new()
+            {
+                LineNumber = 1,
+                RoomTypeId = NewReservationTestData.RoomTypeId,
+                RatePlanId = NewReservationTestData.RatePlanId,
+                RoomId = NewReservationTestData.RoomId,
+                Adults = 1
+            },
+            new()
+            {
+                LineNumber = 2,
+                RoomTypeId = NewReservationTestData.SecondRoomTypeId,
+                RatePlanId = NewReservationTestData.SecondRatePlanId,
+                RoomId = NewReservationTestData.SecondRoomId,
+                Adults = 1
+            }
+        ]
+    };
+
     private static BookingQuoteResponse MultiRoomQuote() => new()
     {
         QuoteId = $"{NewReservationTestData.RoomTypeId}:{NewReservationTestData.RatePlanId}:2026-06-01:2026-06-04:2",
@@ -277,6 +404,26 @@ public class WalkInBookingQuoteFreshnessTests
         GrandTotalAmount = 18000,
         AdvanceRequiredAmount = 0,
         BalanceAmount = 18000,
+    };
+
+    private static BookingQuoteResponse MixedRoomQuote() => new()
+    {
+        QuoteId = $"multi:1:{NewReservationTestData.RoomTypeId}:{NewReservationTestData.RatePlanId};2:{NewReservationTestData.SecondRoomTypeId}:{NewReservationTestData.SecondRatePlanId}",
+        HotelId = NewReservationTestData.HotelId,
+        RoomTypeId = NewReservationTestData.RoomTypeId,
+        RatePlanId = NewReservationTestData.RatePlanId,
+        CheckInDate = new DateOnly(2026, 6, 1),
+        CheckoutDate = new DateOnly(2026, 6, 4),
+        Nights = 3,
+        Rooms = 2,
+        Adults = 2,
+        Children = 0,
+        ExtraBeds = 0,
+        CurrencyCode = "INR",
+        RoomCharges = 22000,
+        GrandTotalAmount = 22000,
+        AdvanceRequiredAmount = 0,
+        BalanceAmount = 22000,
     };
 
     private static WalkInAvailabilityRequest AvailabilityRequest(string? holdToken = null) => new()
@@ -298,6 +445,14 @@ public class WalkInBookingQuoteFreshnessTests
         request.QuoteToken = quote.QuoteToken;
         request.RoomHoldId = quote.RoomHoldId;
         request.RoomHoldToken = quote.RoomHoldToken;
+        request.RoomHolds = quote.RoomHolds
+            .Select(hold => new WalkInRoomHoldInput
+            {
+                RoomId = hold.RoomId,
+                HoldId = hold.HoldId,
+                HoldToken = hold.HoldToken
+            })
+            .ToList();
     }
 
     private static WalkInBookingService CreateService(
@@ -396,6 +551,48 @@ public class WalkInBookingQuoteFreshnessTests
 
         public Task<ConfirmReservationResponse> ConfirmAsync(Guid bookingId, ConfirmReservationRequest request, Guid actorUserId, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
+    }
+
+    private sealed class FailingSecondRoomHoldService : IWalkInRoomHoldService
+    {
+        public int CreateCalls { get; private set; }
+        public List<Guid> CreatedHoldIds { get; } = [];
+        public List<Guid> ConsumedHoldIds { get; } = [];
+
+        public WalkInRoomHold CreateOrRefresh(WalkInRoomHoldCommand command)
+        {
+            CreateCalls++;
+            if (CreateCalls == 2)
+            {
+                throw new WalkInBookingConflictException("Selected second room is temporarily held.");
+            }
+
+            var hold = new WalkInRoomHold(
+                Guid.NewGuid(),
+                $"hold-token-{CreateCalls}",
+                command.HotelId,
+                command.RoomId,
+                command.CheckInDate,
+                command.CheckoutDate,
+                DateTimeOffset.UtcNow,
+                DateTimeOffset.UtcNow.AddMinutes(10));
+            CreatedHoldIds.Add(hold.HoldId);
+            return hold;
+        }
+
+        public bool IsRoomHeldByAnother(WalkInRoomHoldLookup lookup) => false;
+
+        public void EnsureHoldIsValid(WalkInRoomHoldValidationCommand command)
+        {
+        }
+
+        public void Consume(Guid? holdId, string? holdToken)
+        {
+            if (holdId.HasValue)
+            {
+                ConsumedHoldIds.Add(holdId.Value);
+            }
+        }
     }
 
     private sealed class MutableTimeProvider : TimeProvider

@@ -487,7 +487,23 @@ public sealed class NotificationRepository : INotificationRepository
         using var connection = _db.CreateConnection();
         return await connection.QuerySingleOrDefaultAsync<NotificationPreferenceRecord>(new CommandDefinition(
             "dbo.sp_NotificationPreferences_Save",
-            command,
+            new
+            {
+                command.Id,
+                command.UserId,
+                command.CustomerAccountId,
+                command.HotelId,
+                command.EventCode,
+                command.AllowInApp,
+                command.AllowPush,
+                command.AllowEmail,
+                command.AllowSms,
+                command.AllowWhatsApp,
+                command.IsMuted,
+                command.MutedUntilUtc,
+                command.PreferredLanguageCode,
+                command.ActorId
+            },
             commandType: CommandType.StoredProcedure,
             cancellationToken: cancellationToken));
     }
@@ -513,7 +529,21 @@ public sealed class NotificationRepository : INotificationRepository
         using var connection = _db.CreateConnection();
         return await connection.QuerySingleOrDefaultAsync<NotificationReminderScheduleRecord>(new CommandDefinition(
             "dbo.sp_NotificationReminderSchedules_Save",
-            command,
+            new
+            {
+                command.Id,
+                command.HotelId,
+                command.ReminderCode,
+                command.ReminderName,
+                command.EventCode,
+                command.Channel,
+                command.RecipientType,
+                command.TriggerType,
+                command.OffsetMinutes,
+                command.IsEnabled,
+                command.Status,
+                command.ActorId
+            },
             commandType: CommandType.StoredProcedure,
             cancellationToken: cancellationToken));
     }
@@ -539,7 +569,21 @@ public sealed class NotificationRepository : INotificationRepository
         using var connection = _db.CreateConnection();
         return await connection.QuerySingleOrDefaultAsync<ManagerSummaryScheduleRecord>(new CommandDefinition(
             "dbo.sp_ManagerSummarySchedules_Save",
-            command,
+            new
+            {
+                command.Id,
+                command.HotelId,
+                command.ScheduleName,
+                command.SendTimeLocal,
+                command.SummaryPeriod,
+                command.Channel,
+                command.RecipientUserId,
+                command.RecipientEmail,
+                command.RecipientMobile,
+                command.IsEnabled,
+                command.Status,
+                command.ActorId
+            },
             commandType: CommandType.StoredProcedure,
             cancellationToken: cancellationToken));
     }
@@ -565,7 +609,20 @@ public sealed class NotificationRepository : INotificationRepository
         using var connection = _db.CreateConnection();
         return await connection.QuerySingleOrDefaultAsync<NotificationRuleRecord>(new CommandDefinition(
             "dbo.sp_NotificationRules_Save",
-            command,
+            new
+            {
+                command.Id,
+                command.HotelId,
+                command.EventCode,
+                command.Channel,
+                command.RecipientType,
+                command.TemplateId,
+                command.IsEnabled,
+                command.SendImmediately,
+                command.DelayMinutes,
+                command.Status,
+                command.ActorId
+            },
             commandType: CommandType.StoredProcedure,
             cancellationToken: cancellationToken));
     }

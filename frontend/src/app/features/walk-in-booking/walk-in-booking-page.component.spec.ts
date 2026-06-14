@@ -180,7 +180,7 @@ describe('WalkInBookingPageComponent', () => {
     component.checkAvailability();
 
     expect(component.request.roomId).toBe('room-101');
-    expect(walkInService.quote).toHaveBeenCalledWith({
+    expect(walkInService.quote).toHaveBeenCalledWith(expect.objectContaining({
       hotelId: 'hotel-1',
       checkInDate: '2026-05-13',
       checkoutDate: '2026-05-14',
@@ -192,6 +192,7 @@ describe('WalkInBookingPageComponent', () => {
       roomId: 'room-101',
       roomHoldId: null,
       roomHoldToken: null,
+      roomHolds: [],
       extraBedRequired: false,
       extraBedCount: 0,
       roomLines: [
@@ -203,7 +204,7 @@ describe('WalkInBookingPageComponent', () => {
         }),
       ],
       paymentOption: 'PayAtHotel',
-    });
+    }));
     expect(component.quote).toEqual(walkInQuote());
     expect(component.request.quoteId).toBe('quote-1');
   });
@@ -254,6 +255,111 @@ describe('WalkInBookingPageComponent', () => {
         expect.objectContaining({ lineNumber: 2, roomId: 'room-102', roomTypeId: 'room-type-1', ratePlanId: 'rate-plan-1' }),
       ],
     }));
+  });
+
+  it('allows mixed room types in one walk-in booking and submits each selected room line', () => {
+    const component = fixture.componentInstance;
+    component.roomTypes = [
+      { id: 'room-type-1', code: 'DLX', name: 'Deluxe Room', status: 'Active', bedTypeName: 'Queen Bed' },
+      { id: 'room-type-2', code: 'STD', name: 'Standard Room', status: 'Active', bedTypeName: 'Twin Beds' },
+    ];
+    component.ratePlans = [
+      { id: 'rate-plan-1', code: 'FLEX', name: 'Flexible Rate', status: 'Active' },
+      { id: 'rate-plan-2', code: 'BB', name: 'Bed and Breakfast', status: 'Active' },
+    ];
+    component.availableRooms = assignableRooms();
+    component.request = {
+      ...component.request,
+      hotelId: 'hotel-1',
+      checkInDate: '2026-05-13',
+      checkoutDate: '2026-05-14',
+      roomTypeId: 'room-type-1',
+      ratePlanId: 'rate-plan-1',
+      roomId: 'room-101',
+      guest: {
+        ...component.request.guest,
+        firstName: 'Sohan',
+        mobileNumber: '9876543210',
+        documentTypeId: 1,
+        documentNumber: 'DOC123',
+      },
+      payment: {
+        ...component.request.payment,
+        paymentOption: 'NoPayment',
+        paymentMode: 'PayAtHotel',
+        paymentAmount: 0,
+      },
+    };
+
+    component.addSelectedRoomLine();
+    component.availableRooms = standardRooms();
+    component.request.roomTypeId = 'room-type-2';
+    component.request.ratePlanId = 'rate-plan-2';
+    component.request.roomId = 'room-301';
+    component.addSelectedRoomLine();
+
+    expect(component.selectedRoomLines.map(line => `${line.roomTypeId}:${line.ratePlanId}:${line.roomId}`)).toEqual([
+      'room-type-1:rate-plan-1:room-101',
+      'room-type-2:rate-plan-2:room-301',
+    ]);
+
+    component.quote = walkInQuote();
+    component.request.roomHolds = walkInQuote().roomHolds.map(hold => ({
+      roomId: hold.roomId,
+      holdId: hold.holdId,
+      holdToken: hold.holdToken,
+    }));
+    walkInService.submit.mockReturnValueOnce(of(walkInResponse()));
+
+    component.submit('ConfirmAndCheckIn');
+
+    expect(walkInService.submit).toHaveBeenCalledWith(expect.objectContaining({
+      roomLines: [
+        expect.objectContaining({ lineNumber: 1, roomId: 'room-101', roomTypeId: 'room-type-1', ratePlanId: 'rate-plan-1' }),
+        expect.objectContaining({ lineNumber: 2, roomId: 'room-301', roomTypeId: 'room-type-2', ratePlanId: 'rate-plan-2' }),
+      ],
+      roomHolds: expect.arrayContaining([
+        expect.objectContaining({ roomId: 'room-101', holdId: 'hold-1' }),
+        expect.objectContaining({ roomId: 'room-301', holdId: 'hold-3' }),
+      ]),
+    }));
+  });
+
+  it('requires a fresh room hold when confirming a booking with an assigned room', () => {
+    const component = fixture.componentInstance;
+    component.request = {
+      ...component.request,
+      hotelId: 'hotel-1',
+      checkInDate: '2026-05-13',
+      checkoutDate: '2026-05-14',
+      roomTypeId: 'room-type-1',
+      ratePlanId: 'rate-plan-1',
+      roomId: 'room-101',
+      guest: {
+        ...component.request.guest,
+        firstName: 'Sohan',
+        mobileNumber: '9876543210',
+      },
+      payment: {
+        ...component.request.payment,
+        paymentOption: 'NoPayment',
+        paymentMode: 'PayAtHotel',
+        paymentAmount: 0,
+      },
+    };
+    component.quote = {
+      ...walkInQuote(),
+      roomHoldId: null,
+      roomHoldToken: null,
+      roomHoldExpiresOnUtc: null,
+      roomHolds: [],
+    };
+
+    component.submit('ConfirmBooking');
+
+    expect(component.errors).toContain('Refresh price to hold the selected room before confirming.');
+    expect(component.hasInvalidField('roomId')).toBe(true);
+    expect(walkInService.submit).not.toHaveBeenCalled();
   });
 
   it('auto-dismisses the already-added room status notice', () => {
@@ -1028,6 +1134,11 @@ function walkInQuote() {
     roomHoldId: 'hold-1',
     roomHoldToken: 'hold-token-1',
     roomHoldExpiresOnUtc: '2099-01-01T06:10:00Z',
+    roomHolds: [
+      { roomId: 'room-101', holdId: 'hold-1', holdToken: 'hold-token-1', expiresOnUtc: '2099-01-01T06:10:00Z' },
+      { roomId: 'room-102', holdId: 'hold-2', holdToken: 'hold-token-2', expiresOnUtc: '2099-01-01T06:10:00Z' },
+      { roomId: 'room-301', holdId: 'hold-3', holdToken: 'hold-token-3', expiresOnUtc: '2099-01-01T06:10:00Z' },
+    ],
     currencyCode: 'INR',
     roomCharges: 0,
     extraAdultCharge: 0,
@@ -1040,5 +1151,41 @@ function walkInQuote() {
     paidAmount: 0,
     balanceAmount: 0,
     dailyRates: [],
+    roomLines: [
+      {
+        lineNumber: 1,
+        roomTypeId: 'room-type-1',
+        ratePlanId: 'rate-plan-1',
+        rooms: 1,
+        adults: 1,
+        children: 0,
+        extraBeds: 0,
+        roomCharges: 1000,
+        extraAdultCharge: 0,
+        extraChildCharge: 0,
+        extraBedCharge: 0,
+        discount: 0,
+        tax: 120,
+        lineTotal: 1120,
+        dailyRates: [],
+      },
+      {
+        lineNumber: 2,
+        roomTypeId: 'room-type-2',
+        ratePlanId: 'rate-plan-2',
+        rooms: 1,
+        adults: 1,
+        children: 0,
+        extraBeds: 0,
+        roomCharges: 1500,
+        extraAdultCharge: 0,
+        extraChildCharge: 0,
+        extraBedCharge: 0,
+        discount: 0,
+        tax: 180,
+        lineTotal: 1680,
+        dailyRates: [],
+      },
+    ],
   };
 }

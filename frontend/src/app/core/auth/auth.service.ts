@@ -116,6 +116,8 @@ export class AuthService {
     const user = this.currentUser();
 
     if (!user) return '/';
+    const savedLandingUrl = this.savedDefaultLandingUrl(user.userId);
+    if (savedLandingUrl) return savedLandingUrl;
     if (this.hasPortalRole('Owner')) return '/owner/dashboard';
     if (this.isCustomer()) return '/bookings/my';
 
@@ -343,6 +345,53 @@ export class AuthService {
     if (!this.isBrowser()) return null;
     const payload = this.readJwtPayload(token);
     return typeof payload?.['exp'] === 'number' ? payload['exp'] * 1000 : null;
+  }
+
+  private savedDefaultLandingUrl(userId: string) {
+    if (!this.isBrowser()) return null;
+    const route = this.routeForLandingKey(localStorage.getItem(`atithi.defaultLandingPage.${userId}`));
+    if (!route) return null;
+    if (route.startsWith('/owner/')) {
+      return this.hasPortalRole('Owner') ? route : null;
+    }
+    if (!route.startsWith('/admin/')) return null;
+    if (!this.hasPortalRole('Admin')) return null;
+
+    if (route.includes('/front-office/bookings')) {
+      return this.hasAnyPermission('booking.view') ? route : null;
+    }
+    if (route.includes('/housekeeping-maintenance/dashboard')) {
+      return this.hasAnyPermission(['housekeeping.task.assign', 'housekeeping.task.inspect', 'housekeeping.task.fail-inspection']) ? route : null;
+    }
+    if (route.includes('/housekeeping-maintenance/tasks')) {
+      return this.hasAnyPermission(['housekeeping.task.view', 'housekeeping.task.update']) ? route : null;
+    }
+    if (route.includes('/dashboards/') || route.endsWith('/dashboard')) {
+      return this.hasAnyPermission('report.view') || this.hasAnyRoleCode(['SUPER_ADMIN', 'HOTEL_ADMIN', 'GENERAL_MANAGER', 'OWNER']) ? route : null;
+    }
+
+    return route;
+  }
+
+  private routeForLandingKey(key: string | null) {
+    switch (key) {
+      case 'AdminDashboard':
+        return '/admin/dashboard';
+      case 'FrontOfficeBookings':
+        return '/admin/front-office/bookings';
+      case 'HousekeepingDashboard':
+        return '/admin/housekeeping-maintenance/dashboard';
+      case 'HousekeepingTasks':
+        return '/admin/housekeeping-maintenance/tasks';
+      case 'ReportsManagement':
+        return '/admin/dashboards/management';
+      case 'OwnerDashboard':
+        return '/owner/dashboard';
+      case 'OwnerHotelDashboard':
+        return '/owner/hotel-dashboard';
+      default:
+        return null;
+    }
   }
 
   private readJwtPayload(token: string): Record<string, unknown> | null {

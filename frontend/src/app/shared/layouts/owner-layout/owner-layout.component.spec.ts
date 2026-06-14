@@ -151,6 +151,8 @@ describe('OwnerLayoutComponent', () => {
           { path: 'owner/property/communication/provider-settings', component: TestRouteComponent },
           { path: 'owner/property/communication/rules', component: TestRouteComponent },
           { path: 'owner/property/theme-master/themes', component: TestRouteComponent },
+          { path: 'owner/user-settings', component: TestRouteComponent },
+          { path: 'owner/help', component: TestRouteComponent },
         ]),
         provideHttpClient(),
         provideHttpClientTesting(),
@@ -160,7 +162,8 @@ describe('OwnerLayoutComponent', () => {
             currentUser: () => ({ email: 'owner@example.com', name: 'Owner User', menus: ownerMenusFixture(), permissions: [] }),
             isAuthenticated: () => false,
             isCustomer: () => false,
-            logout: () => of(null),
+            accessToken: () => 'token',
+            logout: vi.fn(() => of(null)),
           },
         },
         { provide: ThemeMasterService, useValue: themeMasterService },
@@ -327,6 +330,84 @@ describe('OwnerLayoutComponent', () => {
     fixture.detectChanges();
 
     expect(themeMasterService.getCurrentTheme).not.toHaveBeenCalled();
+  });
+
+  it('opens the gear menu and navigates to Owner User Settings from it', async () => {
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+
+    const gear = fixture.nativeElement.querySelector('.setting-btn') as HTMLButtonElement;
+    gear.click();
+    fixture.detectChanges();
+
+    const menu = fixture.nativeElement.querySelector('.account-menu-panel') as HTMLElement;
+    const userSettings = fixture.nativeElement.querySelector('.account-menu-item.user-settings') as HTMLButtonElement;
+
+    expect(menu).not.toBeNull();
+    expect(menu.textContent).toContain('User Settings');
+    expect(menu.textContent).toContain('Logout');
+
+    userSettings.click();
+    await fixture.whenStable();
+
+    expect(router.url).toBe('/owner/user-settings');
+    expect(fixture.componentInstance.accountMenuOpen()).toBe(false);
+  });
+
+  it('navigates to the Owner Help Center from the top header help button', async () => {
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+
+    const help = fixture.nativeElement.querySelector('.help-btn') as HTMLButtonElement;
+
+    expect(help).not.toBeNull();
+    expect(help.getAttribute('aria-label')).toBe('Help Center');
+
+    help.click();
+    await fixture.whenStable();
+
+    expect(router.url).toBe('/owner/help');
+    expect(fixture.componentInstance.accountMenuOpen()).toBe(false);
+  });
+
+  it('asks for confirmation before logging out from the Owner gear menu', () => {
+    const auth = TestBed.inject(AuthService);
+    const logoutSpy = vi.spyOn(auth, 'logout');
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+
+    const gear = fixture.nativeElement.querySelector('.setting-btn') as HTMLButtonElement;
+    gear.click();
+    fixture.detectChanges();
+
+    const logout = fixture.nativeElement.querySelector('.account-menu-item.logout') as HTMLButtonElement;
+    logout.click();
+
+    expect(confirmSpy).toHaveBeenCalledWith('Are you sure you want to logout?');
+    expect(logoutSpy).toHaveBeenCalledTimes(1);
+    expect(fixture.componentInstance.accountMenuOpen()).toBe(false);
+
+    confirmSpy.mockRestore();
+    logoutSpy.mockRestore();
+  });
+
+  it('keeps the Owner session active when logout confirmation is cancelled', () => {
+    const auth = TestBed.inject(AuthService);
+    const logoutSpy = vi.spyOn(auth, 'logout');
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+
+    fixture.componentInstance.logout();
+
+    expect(confirmSpy).toHaveBeenCalledWith('Are you sure you want to logout?');
+    expect(logoutSpy).not.toHaveBeenCalled();
+
+    confirmSpy.mockRestore();
+    logoutSpy.mockRestore();
   });
 
   it('toggles Masters / Setup and nested groups open and closed', () => {
