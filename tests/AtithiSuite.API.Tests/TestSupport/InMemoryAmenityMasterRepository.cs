@@ -9,7 +9,7 @@ public sealed class InMemoryAmenityMasterRepository : IAmenityMasterRepository
 
     public InMemoryAmenityMasterRepository(TestDataStore store) => _store = store;
 
-    public Task<IReadOnlyList<AmenityCategory>> ListCategoriesAsync(string? search, string? sort, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<AmenityCategory>> ListCategoriesAsync(string? search, string? sort, string languageCode, CancellationToken cancellationToken = default)
     {
         IReadOnlyList<AmenityCategory> rows = _store.AmenityCategories
             .Where(row => !row.IsDeleted)
@@ -20,7 +20,7 @@ public sealed class InMemoryAmenityMasterRepository : IAmenityMasterRepository
         return Task.FromResult(rows);
     }
 
-    public Task<AmenityCategory?> GetCategoryAsync(int id, CancellationToken cancellationToken = default) =>
+    public Task<AmenityCategory?> GetCategoryAsync(int id, string languageCode, CancellationToken cancellationToken = default) =>
         Task.FromResult(_store.AmenityCategories.FirstOrDefault(row => row.Id == id && !row.IsDeleted));
 
     public Task<bool> CategoryCodeExistsAsync(string categoryCode, int? excludeId = null, CancellationToken cancellationToken = default) =>
@@ -34,10 +34,10 @@ public sealed class InMemoryAmenityMasterRepository : IAmenityMasterRepository
         return Task.FromResult(category.Id);
     }
 
-    public Task<bool> UpdateCategoryAsync(AmenityCategory category, CancellationToken cancellationToken = default) =>
+    public Task<bool> UpdateCategoryAsync(AmenityCategory category, string languageCode, CancellationToken cancellationToken = default) =>
         Task.FromResult(_store.AmenityCategories.Any(row => row.Id == category.Id && !row.IsDeleted));
 
-    public Task<IReadOnlyList<AmenityMasterAmenityRow>> ListAmenitiesAsync(AmenityMasterAmenityListQuery query, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<AmenityMasterAmenityRow>> ListAmenitiesAsync(AmenityMasterAmenityListQuery query, string languageCode, CancellationToken cancellationToken = default)
     {
         IReadOnlyList<AmenityMasterAmenityRow> rows = _store.Amenities
             .Where(row => !row.IsDeleted)
@@ -52,7 +52,7 @@ public sealed class InMemoryAmenityMasterRepository : IAmenityMasterRepository
         return Task.FromResult(rows);
     }
 
-    public Task<AmenityMasterAmenityRow?> GetAmenityAsync(int id, CancellationToken cancellationToken = default)
+    public Task<AmenityMasterAmenityRow?> GetAmenityAsync(int id, string languageCode, CancellationToken cancellationToken = default)
     {
         var amenity = _store.Amenities.FirstOrDefault(row => row.AmenityId == id && !row.IsDeleted);
         return Task.FromResult(amenity is null ? null : ToAmenityRow(amenity));
@@ -72,7 +72,7 @@ public sealed class InMemoryAmenityMasterRepository : IAmenityMasterRepository
         return Task.FromResult(amenity.AmenityId);
     }
 
-    public Task<bool> UpdateAmenityAsync(Amenity amenity, CancellationToken cancellationToken = default) =>
+    public Task<bool> UpdateAmenityAsync(Amenity amenity, string languageCode, CancellationToken cancellationToken = default) =>
         Task.FromResult(_store.Amenities.Any(row => row.AmenityId == amenity.AmenityId && !row.IsDeleted));
 
     public Task<bool> SoftDeleteAmenityAndAssignmentsAsync(int amenityId, DateTime modifiedOnUtc, Guid? modifiedBy, CancellationToken cancellationToken = default)
@@ -113,7 +113,7 @@ public sealed class InMemoryAmenityMasterRepository : IAmenityMasterRepository
     public Task<bool> RoomTypeExistsAsync(Guid roomTypeId, AmenityMasterAccessScope accessScope, CancellationToken cancellationToken = default) =>
         Task.FromResult(AccessibleRoomTypes(accessScope).Any(row => row.RoomTypeId == roomTypeId));
 
-    public Task<IReadOnlyList<AmenityMasterAssignedAmenityRow>> ListHotelAmenitiesAsync(Guid hotelId, string? search, string? sort, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<AmenityMasterAssignedAmenityRow>> ListHotelAmenitiesAsync(Guid hotelId, string? search, string? sort, string languageCode, CancellationToken cancellationToken = default)
     {
         IReadOnlyList<AmenityMasterAssignedAmenityRow> rows = _store.HotelAmenities
             .Where(row => row.HotelId == hotelId && !row.IsDeleted)
@@ -155,7 +155,7 @@ public sealed class InMemoryAmenityMasterRepository : IAmenityMasterRepository
         return Task.CompletedTask;
     }
 
-    public Task<IReadOnlyList<AmenityMasterAssignedAmenityRow>> ListRoomTypeAmenitiesAsync(Guid roomTypeId, string? search, string? sort, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<AmenityMasterAssignedAmenityRow>> ListRoomTypeAmenitiesAsync(Guid roomTypeId, string? search, string? sort, string languageCode, CancellationToken cancellationToken = default)
     {
         IReadOnlyList<AmenityMasterAssignedAmenityRow> rows = _store.RoomTypeAmenities
             .Where(row => row.RoomTypeId == roomTypeId && !row.IsDeleted)

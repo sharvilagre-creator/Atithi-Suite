@@ -73,8 +73,33 @@
   text-decoration: none;
 }
 
+.hotel-property-grid .amenity-row-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.hotel-default-badge {
+  display: inline-flex;
+  min-height: 24px;
+  align-items: center;
+  padding: 0 8px;
+  border: 1px solid #2f855a;
+  background: #f0fff4;
+  color: #276749;
+  font-family: Raleway, Arial, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.hotel-default-badge.action-badge {
+  min-width: 72px;
+  justify-content: center;
+}
+
 .legacy-empty-state,
-.legacy-error-state {
+.legacy-error-state,
+.legacy-success-state {
   margin: 0;
   padding: 42px;
   border: 1px solid var(--amenity-line);
@@ -87,6 +112,11 @@
 
 .legacy-error-state {
   color: #b00020;
+  font-weight: 700;
+}
+
+.legacy-success-state {
+  color: #276749;
   font-weight: 700;
 }
 

@@ -17,24 +17,25 @@ public sealed class AmenityMasterRepository : IAmenityMasterRepository
     public async Task<IReadOnlyList<AmenityCategory>> ListCategoriesAsync(
         string? search,
         string? sort,
+        string languageCode,
         CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
         var rows = await connection.QueryAsync<AmenityCategory>(new CommandDefinition(
             "dbo.sp_Amenities_AmenityCategories_List",
-            new { Search = search, Sort = sort },
+            new { Search = search, Sort = sort, LanguageCode = languageCode },
             commandType: CommandType.StoredProcedure,
             cancellationToken: cancellationToken));
 
         return rows.ToList();
     }
 
-    public async Task<AmenityCategory?> GetCategoryAsync(int id, CancellationToken cancellationToken = default)
+    public async Task<AmenityCategory?> GetCategoryAsync(int id, string languageCode, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
         return await connection.QuerySingleOrDefaultAsync<AmenityCategory>(new CommandDefinition(
             "dbo.sp_Amenities_AmenityCategories_Get",
-            new { Id = id },
+            new { Id = id, LanguageCode = languageCode },
             commandType: CommandType.StoredProcedure,
             cancellationToken: cancellationToken));
     }
@@ -59,12 +60,12 @@ public sealed class AmenityMasterRepository : IAmenityMasterRepository
             cancellationToken: cancellationToken));
     }
 
-    public async Task<bool> UpdateCategoryAsync(AmenityCategory category, CancellationToken cancellationToken = default)
+    public async Task<bool> UpdateCategoryAsync(AmenityCategory category, string languageCode, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
         var affected = await connection.QuerySingleAsync<int>(new CommandDefinition(
             "dbo.sp_Amenities_AmenityCategories_Update",
-            ToCategoryParameters(category),
+            ToCategoryParameters(category, languageCode),
             commandType: CommandType.StoredProcedure,
             cancellationToken: cancellationToken));
 
@@ -73,24 +74,33 @@ public sealed class AmenityMasterRepository : IAmenityMasterRepository
 
     public async Task<IReadOnlyList<AmenityMasterAmenityRow>> ListAmenitiesAsync(
         AmenityMasterAmenityListQuery query,
+        string languageCode,
         CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
         var rows = await connection.QueryAsync<AmenityMasterAmenityRow>(new CommandDefinition(
             "dbo.sp_Amenities_Amenities_List",
-            query,
+            new
+            {
+                query.CategoryId,
+                query.Level,
+                query.Status,
+                query.Search,
+                query.Sort,
+                LanguageCode = languageCode
+            },
             commandType: CommandType.StoredProcedure,
             cancellationToken: cancellationToken));
 
         return rows.ToList();
     }
 
-    public async Task<AmenityMasterAmenityRow?> GetAmenityAsync(int id, CancellationToken cancellationToken = default)
+    public async Task<AmenityMasterAmenityRow?> GetAmenityAsync(int id, string languageCode, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
         return await connection.QuerySingleOrDefaultAsync<AmenityMasterAmenityRow>(new CommandDefinition(
             "dbo.sp_Amenities_Amenities_Get",
-            new { AmenityId = id },
+            new { AmenityId = id, LanguageCode = languageCode },
             commandType: CommandType.StoredProcedure,
             cancellationToken: cancellationToken));
     }
@@ -125,12 +135,12 @@ public sealed class AmenityMasterRepository : IAmenityMasterRepository
             cancellationToken: cancellationToken));
     }
 
-    public async Task<bool> UpdateAmenityAsync(Amenity amenity, CancellationToken cancellationToken = default)
+    public async Task<bool> UpdateAmenityAsync(Amenity amenity, string languageCode, CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
         var affected = await connection.QuerySingleAsync<int>(new CommandDefinition(
             "dbo.sp_Amenities_Amenities_Update",
-            ToAmenityParameters(amenity),
+            ToAmenityParameters(amenity, languageCode),
             commandType: CommandType.StoredProcedure,
             cancellationToken: cancellationToken));
 
@@ -177,12 +187,13 @@ public sealed class AmenityMasterRepository : IAmenityMasterRepository
         Guid hotelId,
         string? search,
         string? sort,
+        string languageCode,
         CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
         var rows = await connection.QueryAsync<AmenityMasterAssignedAmenityRow>(new CommandDefinition(
             "dbo.sp_Amenities_HotelAssignments_List",
-            new { HotelId = hotelId, Search = search, Sort = sort },
+            new { HotelId = hotelId, Search = search, Sort = sort, LanguageCode = languageCode },
             commandType: CommandType.StoredProcedure,
             cancellationToken: cancellationToken));
 
@@ -214,12 +225,13 @@ public sealed class AmenityMasterRepository : IAmenityMasterRepository
         Guid roomTypeId,
         string? search,
         string? sort,
+        string languageCode,
         CancellationToken cancellationToken = default)
     {
         using var connection = _db.CreateConnection();
         var rows = await connection.QueryAsync<AmenityMasterAssignedAmenityRow>(new CommandDefinition(
             "dbo.sp_Amenities_RoomTypeAssignments_List",
-            new { RoomTypeId = roomTypeId, Search = search, Sort = sort },
+            new { RoomTypeId = roomTypeId, Search = search, Sort = sort, LanguageCode = languageCode },
             commandType: CommandType.StoredProcedure,
             cancellationToken: cancellationToken));
 
@@ -309,40 +321,46 @@ public sealed class AmenityMasterRepository : IAmenityMasterRepository
         return rows.ToList();
     }
 
-    private static object ToCategoryParameters(AmenityCategory category) => new
+    private static DynamicParameters ToCategoryParameters(AmenityCategory category, string? languageCode = null)
     {
-        category.Id,
-        category.CategoryCode,
-        category.CategoryName,
-        category.Description,
-        category.DisplayOrder,
-        category.Status,
-        category.CreatedBy,
-        category.CreatedOnUtc,
-        category.ModifiedBy,
-        category.ModifiedOnUtc,
-        category.IsDeleted
-    };
+        var parameters = new DynamicParameters();
+        if (!string.IsNullOrWhiteSpace(languageCode)) parameters.Add("LanguageCode", languageCode);
+        parameters.Add("Id", category.Id);
+        parameters.Add("CategoryCode", category.CategoryCode);
+        parameters.Add("CategoryName", category.CategoryName);
+        parameters.Add("Description", category.Description);
+        parameters.Add("DisplayOrder", category.DisplayOrder);
+        parameters.Add("Status", category.Status);
+        parameters.Add("CreatedBy", category.CreatedBy);
+        parameters.Add("CreatedOnUtc", category.CreatedOnUtc);
+        parameters.Add("ModifiedBy", category.ModifiedBy);
+        parameters.Add("ModifiedOnUtc", category.ModifiedOnUtc);
+        parameters.Add("IsDeleted", category.IsDeleted);
+        return parameters;
+    }
 
-    private static object ToAmenityParameters(Amenity amenity) => new
+    private static DynamicParameters ToAmenityParameters(Amenity amenity, string? languageCode = null)
     {
-        amenity.AmenityId,
-        amenity.AmenityCode,
-        amenity.Name,
-        amenity.AmenityCategoryId,
-        amenity.AmenityLevel,
-        amenity.Icon,
-        amenity.Description,
-        amenity.IsChargeable,
-        amenity.DefaultChargeAmount,
-        amenity.DisplayOrder,
-        amenity.Status,
-        amenity.CreatedBy,
-        amenity.CreatedOnUtc,
-        amenity.ModifiedBy,
-        amenity.ModifiedOnUtc,
-        amenity.IsDeleted
-    };
+        var parameters = new DynamicParameters();
+        if (!string.IsNullOrWhiteSpace(languageCode)) parameters.Add("LanguageCode", languageCode);
+        parameters.Add("AmenityId", amenity.AmenityId);
+        parameters.Add("AmenityCode", amenity.AmenityCode);
+        parameters.Add("Name", amenity.Name);
+        parameters.Add("AmenityCategoryId", amenity.AmenityCategoryId);
+        parameters.Add("AmenityLevel", amenity.AmenityLevel);
+        parameters.Add("Icon", amenity.Icon);
+        parameters.Add("Description", amenity.Description);
+        parameters.Add("IsChargeable", amenity.IsChargeable);
+        parameters.Add("DefaultChargeAmount", amenity.DefaultChargeAmount);
+        parameters.Add("DisplayOrder", amenity.DisplayOrder);
+        parameters.Add("Status", amenity.Status);
+        parameters.Add("CreatedBy", amenity.CreatedBy);
+        parameters.Add("CreatedOnUtc", amenity.CreatedOnUtc);
+        parameters.Add("ModifiedBy", amenity.ModifiedBy);
+        parameters.Add("ModifiedOnUtc", amenity.ModifiedOnUtc);
+        parameters.Add("IsDeleted", amenity.IsDeleted);
+        return parameters;
+    }
 
     private static DynamicParameters AccessParameters(AmenityMasterAccessScope accessScope, object? values = null)
     {

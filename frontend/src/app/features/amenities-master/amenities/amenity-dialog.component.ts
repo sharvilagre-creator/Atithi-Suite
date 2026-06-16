@@ -1,38 +1,45 @@
 import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import type { AmenityCategoryRow, AmenityForm, AmenityLevel, AmenityRow, AmenityStatus } from '../../../core/models/amenity.model';
+import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 
 @Component({
   selector: 'app-amenity-dialog',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, TranslatePipe],
   template: `
     <section class="amenity-modal-backdrop" role="presentation" (click)="cancel.emit()">
-      <section class="amenity-modal amenity-edit-modal" role="dialog" aria-modal="true" [attr.aria-label]="amenity ? 'Edit Amenity' : 'Add Amenity'" (click)="$event.stopPropagation()">
-        <h2 class="amenity-modal-title">{{ amenity ? 'Edit Amenity' : 'Add Amenity' }}</h2>
+      <section
+        class="amenity-modal amenity-edit-modal"
+        role="dialog"
+        aria-modal="true"
+        [attr.aria-label]="(amenity ? 'amenitiesMaster.editAmenity' : 'amenitiesMaster.addAmenity') | t"
+        (click)="$event.stopPropagation()"
+      >
+        <h2 class="amenity-modal-title">{{ (amenity ? 'amenitiesMaster.editAmenity' : 'amenitiesMaster.addAmenity') | t }}</h2>
         <form [formGroup]="form" (ngSubmit)="submit()" class="amenity-dialog-form">
           <section class="amenity-modal-body">
             <section class="dialog-grid">
               <label class="amenity-field">
-                <span>Amenity Code</span>
+                <span>{{ 'amenitiesMaster.amenityCode' | t }}</span>
                 <input class="amenity-input" formControlName="amenityCode" maxlength="50" />
                 @if (form.controls.amenityCode.touched && form.controls.amenityCode.invalid) {
-                  <small class="amenity-error">Code is required</small>
+                  <small class="amenity-error">{{ 'amenitiesMaster.validation.codeRequired' | t }}</small>
                 }
               </label>
 
               <label class="amenity-field">
-                <span>Name</span>
+                <span>{{ 'amenitiesMaster.name' | t }}</span>
                 <input class="amenity-input" formControlName="name" maxlength="150" />
                 @if (form.controls.name.touched && form.controls.name.invalid) {
-                  <small class="amenity-error">Name is required</small>
+                  <small class="amenity-error">{{ 'amenitiesMaster.validation.nameRequired' | t }}</small>
                 }
               </label>
 
               <label class="amenity-field">
-                <span>Category</span>
+                <span>{{ 'amenitiesMaster.category' | t }}</span>
                 <select class="amenity-select" formControlName="amenityCategoryId">
-                  <option [ngValue]="null">No category</option>
+                  <option [ngValue]="null">{{ 'amenitiesMaster.noCategory' | t }}</option>
                   @for (category of categories; track category.id) {
                     <option [ngValue]="category.id">{{ category.categoryName }}</option>
                   }
@@ -40,58 +47,58 @@ import type { AmenityCategoryRow, AmenityForm, AmenityLevel, AmenityRow, Amenity
               </label>
 
               <label class="amenity-field">
-                <span>Level</span>
+                <span>{{ 'amenitiesMaster.level' | t }}</span>
                 <select class="amenity-select" formControlName="amenityLevel">
-                  <option value="Hotel">Hotel</option>
-                  <option value="RoomType">Room Type</option>
-                  <option value="Both">Both</option>
+                  <option value="Hotel">{{ 'amenitiesMaster.level.hotel' | t }}</option>
+                  <option value="RoomType">{{ 'amenitiesMaster.level.roomType' | t }}</option>
+                  <option value="Both">{{ 'amenitiesMaster.level.both' | t }}</option>
                 </select>
               </label>
 
               <label class="amenity-field">
-                <span>Icon</span>
+                <span>{{ 'amenitiesMaster.icon' | t }}</span>
                 <input class="amenity-input" formControlName="icon" maxlength="80" />
               </label>
 
               <label class="amenity-field">
-                <span>Display Order</span>
+                <span>{{ 'common.displayOrder' | t }}</span>
                 <input class="amenity-input" type="number" min="0" formControlName="displayOrder" />
                 @if (form.controls.displayOrder.touched && form.controls.displayOrder.invalid) {
-                  <small class="amenity-error">Display order must be 0 or more</small>
+                  <small class="amenity-error">{{ 'amenitiesMaster.validation.displayOrderMin' | t }}</small>
                 }
               </label>
 
               <label class="amenity-check-label">
                 <input type="checkbox" formControlName="isChargeable" />
-                <span>Chargeable by default</span>
+                <span>{{ 'amenitiesMaster.chargeableByDefault' | t }}</span>
               </label>
 
               <label class="amenity-field">
-                <span>Default Charge</span>
+                <span>{{ 'amenitiesMaster.defaultCharge' | t }}</span>
                 <input class="amenity-input" type="number" min="0" formControlName="defaultChargeAmount" />
                 @if (form.controls.defaultChargeAmount.touched && form.controls.defaultChargeAmount.invalid) {
-                  <small class="amenity-error">Charge must be 0 or more</small>
+                  <small class="amenity-error">{{ 'amenitiesMaster.validation.chargeMin' | t }}</small>
                 }
               </label>
 
               <label class="amenity-field">
-                <span>Status</span>
+                <span>{{ 'common.status' | t }}</span>
                 <select class="amenity-select" formControlName="status">
-                  <option value="Active">Active</option>
-                  <option value="Inactive">Inactive</option>
+                  <option value="Active">{{ 'amenitiesMaster.status.active' | t }}</option>
+                  <option value="Inactive">{{ 'amenitiesMaster.status.inactive' | t }}</option>
                 </select>
               </label>
 
               <label class="amenity-field span-2">
-                <span>Description</span>
+                <span>{{ 'common.description' | t }}</span>
                 <textarea class="amenity-input" formControlName="description" rows="3"></textarea>
               </label>
             </section>
           </section>
 
           <footer class="amenity-modal-actions">
-            <button class="amenity-cancel-button" type="button" (click)="cancel.emit()">Cancel</button>
-            <button class="amenity-primary-button" type="submit">Save</button>
+            <button class="amenity-cancel-button" type="button" (click)="cancel.emit()">{{ 'common.cancel' | t }}</button>
+            <button class="amenity-primary-button" type="submit">{{ 'common.save' | t }}</button>
           </footer>
         </form>
       </section>

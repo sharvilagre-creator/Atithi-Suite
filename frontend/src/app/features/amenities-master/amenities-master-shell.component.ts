@@ -14,7 +14,7 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
       </section>
 
       <section class="legacy-client-panel amenities-master-panel">
-        <nav class="amenities-master-tabs" aria-label="Amenities Master">
+        <nav class="amenities-master-tabs" [attr.aria-label]="'amenitiesMaster.title' | t">
           @for (item of navItems; track item.path) {
             <a [routerLink]="item.path" routerLinkActive="active">{{ item.labelKey | t }}</a>
           }

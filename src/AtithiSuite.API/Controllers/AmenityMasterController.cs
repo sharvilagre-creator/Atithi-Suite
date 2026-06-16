@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using AtithiSuite.Application.DTOs.Localization;
 using AtithiSuite.Application.Services.Localization;
@@ -39,7 +40,7 @@ public class AmenityMasterController : ControllerBase
     [HttpGet("amenity-categories")]
     public async Task<IActionResult> GetAmenityCategories([FromQuery] ListQueryRequest query)
     {
-        var categories = (await _repo.ListCategoriesAsync(query.Search, query.Sort)).Select(ToDto).ToList();
+        var categories = (await _repo.ListCategoriesAsync(query.Search, query.Sort, CurrentLanguageCode())).Select(ToDto).ToList();
         return Ok(ToListOrPaged(categories, query));
     }
 
@@ -74,7 +75,8 @@ public class AmenityMasterController : ControllerBase
     [HttpPut("amenity-categories/{id:int}")]
     public async Task<IActionResult> UpdateAmenityCategory(int id, [FromBody] UpdateAmenityCategoryRequest request)
     {
-        var category = await _repo.GetCategoryAsync(id);
+        var languageCode = CurrentLanguageCode();
+        var category = await _repo.GetCategoryAsync(id, languageCode);
         if (category is null) return NotFound();
 
         var validation = ValidateAmenityCategoryRequest(request);
@@ -92,7 +94,7 @@ public class AmenityMasterController : ControllerBase
         category.ModifiedBy = CurrentUserId;
         category.ModifiedOnUtc = DateTime.UtcNow;
 
-        await _repo.UpdateCategoryAsync(category);
+        await _repo.UpdateCategoryAsync(category, languageCode);
         return NoContent();
     }
 
@@ -108,7 +110,8 @@ public class AmenityMasterController : ControllerBase
             string.IsNullOrWhiteSpace(level) ? null : NormalizeAmenityLevel(level),
             string.IsNullOrWhiteSpace(status) ? null : NormalizeStatus(status),
             listQuery.Search,
-            listQuery.Sort));
+            listQuery.Sort),
+            CurrentLanguageCode());
         return Ok(ToListOrPaged(rows.Select(ToDto).ToList(), listQuery));
     }
 
@@ -141,14 +144,15 @@ public class AmenityMasterController : ControllerBase
         };
 
         amenity.AmenityId = await _repo.CreateAmenityAsync(amenity);
-        var created = await _repo.GetAmenityAsync(amenity.AmenityId);
+        var created = await _repo.GetAmenityAsync(amenity.AmenityId, CurrentLanguageCode());
         return CreatedAtAction(nameof(GetAmenities), new { id = amenity.AmenityId }, ToDto(created ?? ToRow(amenity)));
     }
 
     [HttpPut("amenities/{id:int}")]
     public async Task<IActionResult> UpdateAmenity(int id, [FromBody] UpdateAmenityRequest request)
     {
-        var existing = await _repo.GetAmenityAsync(id);
+        var languageCode = CurrentLanguageCode();
+        var existing = await _repo.GetAmenityAsync(id, languageCode);
         if (existing is null) return NotFound();
         var amenity = ToEntity(existing);
 
@@ -186,14 +190,14 @@ public class AmenityMasterController : ControllerBase
         amenity.ModifiedBy = CurrentUserId;
         amenity.ModifiedOnUtc = DateTime.UtcNow;
 
-        await _repo.UpdateAmenityAsync(amenity);
+        await _repo.UpdateAmenityAsync(amenity, languageCode);
         return NoContent();
     }
 
     [HttpDelete("amenities/{id:int}")]
     public async Task<IActionResult> DeleteAmenity(int id)
     {
-        var amenity = await _repo.GetAmenityAsync(id);
+        var amenity = await _repo.GetAmenityAsync(id, LocalizationService.DefaultLanguageCode);
         if (amenity is null) return NotFound();
 
         await _repo.SoftDeleteAmenityAndAssignmentsAsync(id, DateTime.UtcNow, CurrentUserId);
@@ -222,7 +226,7 @@ public class AmenityMasterController : ControllerBase
         var hotelExists = await _repo.HotelExistsAsync(hotelId, AccessScope());
         if (!hotelExists) return NotFound();
 
-        var rows = await _repo.ListHotelAmenitiesAsync(hotelId, query.Search, query.Sort);
+        var rows = await _repo.ListHotelAmenitiesAsync(hotelId, query.Search, query.Sort, CurrentLanguageCode());
         return Ok(ToListOrPaged(rows.Select(ToDto).ToList(), query));
     }
 
@@ -247,7 +251,7 @@ public class AmenityMasterController : ControllerBase
         var roomTypeExists = await _repo.RoomTypeExistsAsync(roomTypeId, AccessScope());
         if (!roomTypeExists) return NotFound();
 
-        var rows = await _repo.ListRoomTypeAmenitiesAsync(roomTypeId, query.Search, query.Sort);
+        var rows = await _repo.ListRoomTypeAmenitiesAsync(roomTypeId, query.Search, query.Sort, CurrentLanguageCode());
         return Ok(ToListOrPaged(rows.Select(ToDto).ToList(), query));
     }
 
@@ -289,6 +293,11 @@ public class AmenityMasterController : ControllerBase
 
     private AmenityMasterAccessScope AccessScope() =>
         new(CurrentUserId, CanManageAll, CurrentHotelAccessClaimIds());
+
+    private static string CurrentLanguageCode() =>
+        string.Equals(CultureInfo.CurrentUICulture.Name, LocalizationService.MarathiLanguageCode, StringComparison.OrdinalIgnoreCase)
+            ? LocalizationService.MarathiLanguageCode
+            : LocalizationService.DefaultLanguageCode;
 
     private Guid[] CurrentHotelAccessClaimIds() =>
         User.Claims

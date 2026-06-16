@@ -456,6 +456,7 @@ public sealed class RoomStatusHistoryListResult
 public sealed class RoomAmenityListCommand
 {
     public Guid RoomId { get; set; }
+    public string LanguageCode { get; set; } = "en-IN";
     public string? Search { get; set; }
     public string? Sort { get; set; }
     public int Page { get; set; } = 1;

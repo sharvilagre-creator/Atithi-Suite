@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { finalize, type Observable } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { HotelPropertyService } from '../../../core/services/hotel-property.service';
 import { TranslationService } from '../../../core/services/translation.service';
@@ -48,9 +49,13 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-ma
         <p class="legacy-empty-state">{{ 'hotelList.loadingHotels' | t }}</p>
       } @else if (error()) {
         <p class="legacy-error-state">{{ error() }}</p>
+      } @else if (success()) {
+        <p class="legacy-success-state">{{ success() }}</p>
       } @else if (hotels().length === 0) {
         <p class="legacy-empty-state">{{ 'hotelList.noHotelsFound' | t }}</p>
-      } @else {
+      }
+
+      @if (!loading() && !error() && hotels().length > 0) {
         <section class="amenity-table-wrap">
           <section class="amenity-table-scroll hotel-table-scroll">
             <table class="amenity-grid hotel-property-grid">
@@ -82,20 +87,51 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-ma
                     <td>{{ hotel.primaryEmail || '-' }}</td>
                     <td>{{ hotel.defaultCurrencyCode }}</td>
                     <td>{{ hotelStatusTranslationKey(hotel.status) | t }}</td>
-                    <td>{{ hotel.isDefaultHotel ? ('common.yes' | t) : ('common.no' | t) }}</td>
+                    <td>
+                      @if (hotel.isDefaultHotel) {
+                        <span class="hotel-default-badge">{{ 'hotelList.defaultBadge' | t }}</span>
+                      } @else {
+                        {{ 'common.no' | t }}
+                      }
+                    </td>
                     <td>{{ hotel.createdOnUtc | date: 'dd-MMM-yyyy' }}</td>
                     <td class="amenity-actions">
                       @if (canEditHotel()) {
                         <a class="amenity-row-action edit-icon-action" [routerLink]="[hotel.hotelId, 'edit']">{{ 'common.edit' | t }}</a>
                       }
                       @if (canManageLifecycle()) {
-                        <button class="amenity-row-action warn" type="button" (click)="toggleStatus(hotel)">
+                        <button
+                          class="amenity-row-action warn"
+                          type="button"
+                          [disabled]="isRowBusy(hotel)"
+                          [attr.aria-busy]="isRowBusy(hotel)"
+                          (click)="toggleStatus(hotel)"
+                        >
                           {{ hotel.status === 'Active' ? ('hotelList.inactivate' | t) : ('hotelList.activate' | t) }}
                         </button>
-                        <button class="amenity-row-action" type="button" (click)="setDefault(hotel)">{{ 'hotelList.setDefault' | t }}</button>
+                        @if (hotel.isDefaultHotel) {
+                          <span class="hotel-default-badge action-badge">{{ 'hotelList.defaultBadge' | t }}</span>
+                        } @else {
+                          <button
+                            class="amenity-row-action"
+                            type="button"
+                            [disabled]="!canSetDefault(hotel) || isRowBusy(hotel)"
+                            [title]="setDefaultTitle(hotel)"
+                            (click)="setDefault(hotel)"
+                          >
+                            {{ 'hotelList.setDefault' | t }}
+                          </button>
+                        }
                       }
                       @if (canDeleteHotel()) {
-                        <button class="amenity-row-action warn delete-icon-action" type="button" (click)="deleteHotel(hotel)">{{ 'common.delete' | t }}</button>
+                        <button
+                          class="amenity-row-action warn delete-icon-action"
+                          type="button"
+                          [disabled]="isRowBusy(hotel)"
+                          (click)="deleteHotel(hotel)"
+                        >
+                          {{ 'common.delete' | t }}
+                        </button>
                       }
                     </td>
                   </tr>
@@ -123,6 +159,8 @@ export class HotelListComponent {
   readonly hotels = signal<HotelPropertyListItem[]>([]);
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
+  readonly success = signal<string | null>(null);
+  readonly busyHotelId = signal<string | null>(null);
   readonly totalCount = signal(0);
   readonly hasRows = computed(() => this.hotels().length > 0);
   readonly canCreateHotel = computed(() => this.auth.hasPermission('hotel.create'));
@@ -147,9 +185,12 @@ export class HotelListComponent {
     this.load();
   }
 
-  load() {
+  load(preserveSuccess = false) {
     this.loading.set(true);
     this.error.set(null);
+    if (!preserveSuccess) {
+      this.success.set(null);
+    }
     this.hotelsApi
       .listHotels({ search: this.search, status: this.status, page: this.page, size: this.size })
       .subscribe({
@@ -178,29 +219,59 @@ export class HotelListComponent {
   }
 
   toggleStatus(hotel: HotelPropertyListItem) {
-    if (!this.canManageLifecycle()) return;
+    if (!this.canManageLifecycle() || this.isRowBusy(hotel)) return;
+    if (hotel.status === 'Active' && hotel.isDefaultHotel && this.hasOtherActiveHotel(hotel)) {
+      this.error.set(this.t(
+        'hotelList.defaultInactivateBlocked',
+        'Set another active hotel as default before inactivating this hotel.'
+      ));
+      this.success.set(null);
+      return;
+    }
+
+    const activating = hotel.status !== 'Active';
     const request =
-      hotel.status === 'Active'
-        ? this.hotelsApi.inactivateHotel(hotel.hotelId)
-        : this.hotelsApi.activateHotel(hotel.hotelId);
-    request.subscribe({ next: () => this.load(), error: () => this.error.set(this.t('hotelList.statusUpdateFailed', 'Status update failed.')) });
+      activating
+        ? this.hotelsApi.activateHotel(hotel.hotelId)
+        : this.hotelsApi.inactivateHotel(hotel.hotelId);
+    const successMessage = activating
+      ? this.t('hotelList.activateSucceeded', 'Hotel activated.')
+      : this.t('hotelList.inactivateSucceeded', 'Hotel inactivated.');
+    this.runRowAction(hotel, request, successMessage, this.t('hotelList.statusUpdateFailed', 'Status update failed.'));
   }
 
   setDefault(hotel: HotelPropertyListItem) {
-    if (!this.canManageLifecycle()) return;
-    this.hotelsApi.setDefaultHotel(hotel.hotelId).subscribe({
-      next: () => this.load(),
-      error: () => this.error.set(this.t('hotelList.defaultUpdateFailed', 'Default hotel update failed.')),
-    });
+    if (!this.canManageLifecycle() || this.isRowBusy(hotel)) return;
+    if (!this.canSetDefault(hotel)) {
+      this.error.set(this.t('hotelList.defaultRequiresActive', 'Activate hotel before setting as default.'));
+      this.success.set(null);
+      return;
+    }
+
+    const confirmed = window.confirm(this.t(
+      'hotelList.setDefaultConfirm',
+      'Set {name} as the default hotel? This will clear the previous default hotel in this scope.',
+      { name: hotel.hotelName }
+    ));
+    if (!confirmed) return;
+
+    this.runRowAction(
+      hotel,
+      this.hotelsApi.setDefaultHotel(hotel.hotelId),
+      this.t('hotelList.defaultUpdateSucceeded', 'Default hotel updated.'),
+      this.t('hotelList.defaultUpdateFailed', 'Default hotel update failed.')
+    );
   }
 
   deleteHotel(hotel: HotelPropertyListItem) {
-    if (!this.canDeleteHotel()) return;
+    if (!this.canDeleteHotel() || this.isRowBusy(hotel)) return;
     if (!window.confirm(this.t('common.deleteConfirm', 'Delete {name}?', { name: hotel.hotelName }))) return;
-    this.hotelsApi.deleteHotel(hotel.hotelId).subscribe({
-      next: () => this.load(),
-      error: () => this.error.set(this.t('hotelList.deleteFailed', 'Hotel delete failed.')),
-    });
+    this.runRowAction(
+      hotel,
+      this.hotelsApi.deleteHotel(hotel.hotelId),
+      this.t('hotelList.deleteSucceeded', 'Hotel deleted.'),
+      this.t('hotelList.deleteFailed', 'Hotel delete failed.')
+    );
   }
 
   hotelStatusTranslationKey(status: string) {
@@ -211,5 +282,47 @@ export class HotelListComponent {
 
   private t(key: string, fallback: string, params?: Record<string, string | number>) {
     return this.translations.translateOrDefault(key, fallback, params);
+  }
+
+  canSetDefault(hotel: HotelPropertyListItem) {
+    return hotel.status === 'Active' && !hotel.isDefaultHotel;
+  }
+
+  isRowBusy(hotel: HotelPropertyListItem) {
+    return this.busyHotelId() === hotel.hotelId;
+  }
+
+  setDefaultTitle(hotel: HotelPropertyListItem) {
+    if (hotel.isDefaultHotel) return this.t('hotelList.alreadyDefault', 'Already the default hotel.');
+    if (hotel.status !== 'Active') return this.t('hotelList.defaultRequiresActive', 'Activate hotel before setting as default.');
+    return this.t('hotelList.setDefault', 'Set as Default');
+  }
+
+  private hasOtherActiveHotel(hotel: HotelPropertyListItem) {
+    return this.hotels().some(row => row.hotelId !== hotel.hotelId && row.status === 'Active');
+  }
+
+  private runRowAction(hotel: HotelPropertyListItem, request: Observable<void>, successMessage: string, errorMessage: string) {
+    this.error.set(null);
+    this.success.set(null);
+    this.busyHotelId.set(hotel.hotelId);
+    request
+      .pipe(finalize(() => this.busyHotelId.set(null)))
+      .subscribe({
+        next: () => {
+          this.success.set(successMessage);
+          this.load(true);
+        },
+        error: error => this.error.set(this.errorMessage(error, errorMessage)),
+      });
+  }
+
+  private errorMessage(error: unknown, fallback: string) {
+    if (typeof error === 'object' && error !== null && 'error' in error) {
+      const body = (error as { error?: { message?: string } }).error;
+      if (body?.message) return body.message;
+    }
+
+    return fallback;
   }
 }

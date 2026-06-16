@@ -1442,6 +1442,7 @@ public class RoomSetupService : IRoomSetupService
         var result = await _roomSetupRepository.ListRoomAmenitiesAsync(new RoomAmenityListCommand
         {
             RoomId = roomId,
+            LanguageCode = NormalizeLanguageCode(CultureInfo.CurrentUICulture.Name),
             Search = search,
             Sort = RoomSetupValidation.TrimToNull(query.Sort),
             Page = page,

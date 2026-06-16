@@ -2,7 +2,9 @@ import { Component, Input, OnDestroy, OnInit, computed, inject, signal } from '@
 import { ActivatedRoute, Router } from '@angular/router';
 import { EMPTY, Observable, Subject, expand, forkJoin, of, reduce, switchMap, takeUntil } from 'rxjs';
 import { AmenityMasterService } from '../../../core/services/amenity-master.service';
+import { TranslationService } from '../../../core/services/translation.service';
 import type { AmenityAssignmentRow, AmenityLevel, AmenityRow, ListQuery, PagedList, TargetSelector } from '../../../core/models/amenity.model';
+import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { parseListQuery, toQueryParams } from '../amenity-list-query';
 import { apiErrorMessage } from '../amenity-form-errors';
 import { AmenityEmptyStateComponent } from './amenity-empty-state.component';
@@ -15,14 +17,14 @@ type AssignmentMode = 'hotel' | 'roomType' | 'room';
 @Component({
   selector: 'app-amenity-assignment-screen',
   standalone: true,
-  imports: [AmenityEmptyStateComponent, AmenityAssignmentEditorComponent, AmenityPagerComponent, AmenityToastComponent],
+  imports: [TranslatePipe, AmenityEmptyStateComponent, AmenityAssignmentEditorComponent, AmenityPagerComponent, AmenityToastComponent],
   template: `
     <section class="amenity-panel">
       <header class="amenity-panel-toolbar">
         <label class="amenity-toolbar-field">
-          <span>{{ config.targetLabel }}</span>
+          <span>{{ config.targetLabelKey | t }}</span>
           <select class="amenity-select" [value]="selectedTargetId()" (change)="changeTarget(selectValue($event))">
-            <option value="">Select {{ config.targetLabel }}</option>
+            <option value="">{{ 'amenitiesMaster.selectTarget' | t: { target: targetLabel() } }}</option>
             @for (target of targets(); track target.id) {
               <option [value]="target.id">{{ target.parentLabel ? target.parentLabel + ' / ' : '' }}{{ target.label }}</option>
             }
@@ -30,12 +32,12 @@ type AssignmentMode = 'hotel' | 'roomType' | 'room';
         </label>
 
         <label class="amenity-toolbar-field">
-          <input class="amenity-input" #searchBox placeholder="Search assignments" [value]="query().search" (keyup.enter)="applySearch(searchBox.value)" />
+          <input class="amenity-input" #searchBox [placeholder]="'amenitiesMaster.searchAssignments' | t" [attr.aria-label]="'amenitiesMaster.searchAssignments' | t" [value]="query().search" (keyup.enter)="applySearch(searchBox.value)" />
         </label>
 
         <section class="toolbar-actions">
-          <button class="amenity-primary-button" type="button" (click)="applySearch(searchBox.value)">Search</button>
-          <button class="amenity-primary-button" type="button" [disabled]="!selectedTargetId() || saving()" (click)="save()">Save</button>
+          <button class="amenity-primary-button" type="button" (click)="applySearch(searchBox.value)">{{ 'common.search' | t }}</button>
+          <button class="amenity-primary-button" type="button" [disabled]="!selectedTargetId() || saving()" (click)="save()">{{ 'common.save' | t }}</button>
         </section>
       </header>
 
@@ -44,11 +46,11 @@ type AssignmentMode = 'hotel' | 'roomType' | 'room';
       }
 
       @if (!selectedTargetId()) {
-        <app-amenity-empty-state [title]="config.emptyTitle" [message]="config.emptyMessage" />
+        <app-amenity-empty-state [title]="config.emptyTitleKey | t" [message]="config.emptyMessageKey | t" />
       } @else if (loading()) {
-        <section class="amenity-loading"><span class="amenity-spinner" aria-label="Loading assignments"></span></section>
+        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="'amenitiesMaster.loadingAssignments' | t"></span></section>
       } @else if (error()) {
-        <app-amenity-empty-state title="Unable to load assignments" [message]="error()!" />
+        <app-amenity-empty-state [title]="'amenitiesMaster.unableToLoadAssignments' | t" [message]="error()!" />
       } @else {
         <section class="amenity-table-wrap">
           <section class="amenity-table-scroll">
@@ -79,6 +81,7 @@ export class AmenityAssignmentScreenComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly service = inject(AmenityMasterService);
+  private readonly translations = inject(TranslationService);
   private readonly destroy$ = new Subject<void>();
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -103,29 +106,29 @@ export class AmenityAssignmentScreenComponent implements OnInit, OnDestroy {
     if (this.mode === 'hotel') {
       return {
         targetParam: 'hotelId',
-        targetLabel: 'Hotel',
+        targetLabelKey: 'amenitiesMaster.target.hotel',
         amenityLevel: 'Hotel' as AmenityLevel,
-        emptyTitle: 'Select a hotel',
-        emptyMessage: 'Choose a hotel to manage property-level amenity assignments.',
+        emptyTitleKey: 'amenitiesMaster.empty.selectHotel.title',
+        emptyMessageKey: 'amenitiesMaster.empty.selectHotel.message',
       };
     }
 
     if (this.mode === 'roomType') {
       return {
         targetParam: 'roomTypeId',
-        targetLabel: 'Room Type',
+        targetLabelKey: 'amenitiesMaster.target.roomType',
         amenityLevel: 'RoomType' as AmenityLevel,
-        emptyTitle: 'Select a room type',
-        emptyMessage: 'Choose a room type to manage room-type amenity assignments.',
+        emptyTitleKey: 'amenitiesMaster.empty.selectRoomType.title',
+        emptyMessageKey: 'amenitiesMaster.empty.selectRoomType.message',
       };
     }
 
     return {
       targetParam: 'roomId',
-      targetLabel: 'Room',
+      targetLabelKey: 'amenitiesMaster.target.room',
       amenityLevel: 'RoomType' as AmenityLevel,
-      emptyTitle: 'Select a room',
-      emptyMessage: 'Choose a room to manage room-specific amenity assignments.',
+      emptyTitleKey: 'amenitiesMaster.empty.selectRoom.title',
+      emptyMessageKey: 'amenitiesMaster.empty.selectRoom.message',
     };
   }
 
@@ -156,7 +159,7 @@ export class AmenityAssignmentScreenComponent implements OnInit, OnDestroy {
           this.loading.set(false);
         },
         error: err => {
-          this.error.set(apiErrorMessage(err, 'Assignments could not be loaded.'));
+          this.error.set(apiErrorMessage(err, this.t('amenitiesMaster.assignmentsLoadFailed')));
           this.loading.set(false);
         },
       });
@@ -191,7 +194,7 @@ export class AmenityAssignmentScreenComponent implements OnInit, OnDestroy {
     const payloadRows = this.rows().filter(row => row.isAvailable);
     const validation = assignmentValidationMessage(payloadRows);
     if (validation) {
-      this.showToast(validation, 'error', 4200);
+      this.showToast(this.t(validation), 'error', 4200);
       return;
     }
 
@@ -199,14 +202,18 @@ export class AmenityAssignmentScreenComponent implements OnInit, OnDestroy {
     this.saveAssignments(targetId, { amenities: toAssignmentRequest(payloadRows) }).subscribe({
       next: () => {
         this.saving.set(false);
-        this.showToast('Amenity assignments saved.');
+        this.showToast(this.t('amenitiesMaster.assignmentsSaved'));
         this.navigate({ ...this.query(), page: 1 }, targetId);
       },
       error: err => {
         this.saving.set(false);
-        this.showToast(apiErrorMessage(err, 'Assignments could not be saved.'), 'error', 5200);
+        this.showToast(apiErrorMessage(err, this.t('amenitiesMaster.assignmentsSaveFailed')), 'error', 5200);
       },
     });
+  }
+
+  targetLabel() {
+    return this.t(this.config.targetLabelKey);
   }
 
   dismissToast() {
@@ -219,6 +226,10 @@ export class AmenityAssignmentScreenComponent implements OnInit, OnDestroy {
     this.toast.set({ message, type });
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => this.toast.set(null), duration);
+  }
+
+  private t(key: string, params?: Record<string, string | number>) {
+    return this.translations.translate(key, params);
   }
 
   private loadTargets() {

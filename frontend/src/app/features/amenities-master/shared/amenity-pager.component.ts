@@ -12,6 +12,7 @@ import {
   SimpleChanges,
   inject,
 } from '@angular/core';
+import { TranslationService } from '../../../core/services/translation.service';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { AmenityExportFormat, exportDomTable } from './table-export';
 
@@ -48,10 +49,12 @@ export interface AmenityPageEvent {
 })
 export class AmenityPagerComponent implements AfterViewInit, AfterViewChecked, OnChanges, OnDestroy {
   private readonly elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly translations = inject(TranslationService);
   private setupTimer: number | null = null;
   private serialNumberSignature = '';
   private exportHost: HTMLSpanElement | null = null;
   private exportButton: HTMLButtonElement | null = null;
+  private exportButtonText: HTMLSpanElement | null = null;
   private exportPopover: HTMLSpanElement | null = null;
   private exportMenuOpen = false;
   private readonly exportUnlisteners: Array<() => void> = [];
@@ -89,6 +92,7 @@ export class AmenityPagerComponent implements AfterViewInit, AfterViewChecked, O
   }
 
   ngAfterViewChecked() {
+    this.updateToolbarExportLabels();
     this.scheduleSerialNumberRefreshIfNeeded();
   }
 
@@ -187,13 +191,13 @@ export class AmenityPagerComponent implements AfterViewInit, AfterViewChecked, O
     button.type = 'button';
     button.setAttribute('aria-haspopup', 'menu');
     button.setAttribute('aria-expanded', 'false');
-    button.setAttribute('aria-label', 'Export');
+    button.setAttribute('aria-label', this.t('common.export'));
 
     const icon = document.createElement('span');
     icon.className = 'amenity-export-icon';
     icon.setAttribute('aria-hidden', 'true');
     const text = document.createElement('span');
-    text.textContent = 'Export';
+    text.textContent = this.t('common.export');
     const arrow = document.createElement('span');
     arrow.className = 'amenity-export-arrow';
     arrow.setAttribute('aria-hidden', 'true');
@@ -208,7 +212,8 @@ export class AmenityPagerComponent implements AfterViewInit, AfterViewChecked, O
       const item = document.createElement('button');
       item.type = 'button';
       item.setAttribute('role', 'menuitem');
-      item.textContent = `Export to ${format}`;
+      item.dataset['format'] = format;
+      item.textContent = this.t('amenitiesMaster.exportTo', { format });
       const onClick = (event: MouseEvent) => {
         event.stopPropagation();
         this.exportTable(format);
@@ -235,7 +240,17 @@ export class AmenityPagerComponent implements AfterViewInit, AfterViewChecked, O
     host.append(button, popover);
     this.exportHost = host;
     this.exportButton = button;
+    this.exportButtonText = text;
     this.exportPopover = popover;
+  }
+
+  private updateToolbarExportLabels() {
+    if (this.exportButton) this.exportButton.setAttribute('aria-label', this.t('common.export'));
+    if (this.exportButtonText) this.exportButtonText.textContent = this.t('common.export');
+    this.exportPopover?.querySelectorAll('button[data-format]').forEach(item => {
+      const format = item.getAttribute('data-format') ?? '';
+      item.textContent = this.t('amenitiesMaster.exportTo', { format });
+    });
   }
 
   private toggleExportMenu(event: MouseEvent) {
@@ -268,6 +283,7 @@ export class AmenityPagerComponent implements AfterViewInit, AfterViewChecked, O
     while (this.exportUnlisteners.length) this.exportUnlisteners.pop()?.();
     this.exportHost = null;
     this.exportButton = null;
+    this.exportButtonText = null;
     this.exportPopover = null;
   }
 
@@ -410,6 +426,8 @@ export class AmenityPagerComponent implements AfterViewInit, AfterViewChecked, O
     if (!headerRow) return;
 
     const serialHeader = this.serialCell(headerRow.cells) ?? this.createSerialHeaderCell();
+    serialHeader.textContent = this.t('common.srNo');
+    serialHeader.setAttribute('aria-label', this.t('common.serialNumber'));
     if (headerRow.firstElementChild !== serialHeader) {
       headerRow.insertBefore(serialHeader, headerRow.firstElementChild);
     }
@@ -437,6 +455,7 @@ export class AmenityPagerComponent implements AfterViewInit, AfterViewChecked, O
         cell = this.createSerialBodyCell();
       }
 
+      cell.setAttribute('data-label', this.t('common.srNo'));
       if (row.firstElementChild !== cell) {
         row.insertBefore(cell, row.firstElementChild);
       }
@@ -459,8 +478,8 @@ export class AmenityPagerComponent implements AfterViewInit, AfterViewChecked, O
     const cell = document.createElement('th');
     cell.className = 'amenity-sr-no-cell';
     cell.scope = 'col';
-    cell.textContent = 'Sr.No';
-    cell.setAttribute('aria-label', 'Serial number');
+    cell.textContent = this.t('common.srNo');
+    cell.setAttribute('aria-label', this.t('common.serialNumber'));
     cell.style.width = '64px';
     return cell;
   }
@@ -468,7 +487,7 @@ export class AmenityPagerComponent implements AfterViewInit, AfterViewChecked, O
   private createSerialBodyCell() {
     const cell = document.createElement('td');
     cell.className = 'amenity-sr-no-cell';
-    cell.setAttribute('data-label', 'Sr.No');
+    cell.setAttribute('data-label', this.t('common.srNo'));
     cell.style.width = '64px';
     return cell;
   }
@@ -547,6 +566,10 @@ export class AmenityPagerComponent implements AfterViewInit, AfterViewChecked, O
     const tables = Array.from(scope.querySelectorAll('table')) as HTMLTableElement[];
     const previousTables = tables.filter(table => Boolean(table.compareDocumentPosition(host) & Node.DOCUMENT_POSITION_FOLLOWING));
     return previousTables.length ? previousTables[previousTables.length - 1] : null;
+  }
+
+  private t(key: string, params?: Record<string, string | number>) {
+    return this.translations.translate(key, params);
   }
 }
 
