@@ -103,6 +103,8 @@ public sealed class InMemoryHotelPropertyManagementRepository : IHotelPropertyMa
     {
         var hotel = AccessibleHotels(accessScope).FirstOrDefault(row => row.HotelId == hotelId);
         if (hotel is null) return Task.FromResult(false);
+        if (!hotel.IsActive || !Same(hotel.Status, "Active") || hotel.IsDeleted) return Task.FromResult(false);
+
         foreach (var row in AccessibleHotels(accessScope))
         {
             row.IsDefaultHotel = row.HotelId == hotelId;
@@ -120,6 +122,10 @@ public sealed class InMemoryHotelPropertyManagementRepository : IHotelPropertyMa
         hotel.Status = status;
         hotel.IsActive = isActive;
         hotel.IsDeleted = isDeleted;
+        if (!isActive || isDeleted || !Same(status, "Active"))
+        {
+            hotel.IsDefaultHotel = false;
+        }
         hotel.ModifiedBy = currentUserId;
         hotel.ModifiedOnUtc = DateTime.UtcNow;
         hotel.DeletedBy = isDeleted ? currentUserId : null;

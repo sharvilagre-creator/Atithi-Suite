@@ -86,6 +86,16 @@ public sealed class HotelPropertyConflictException : Exception
     public string Field { get; }
 }
 
+public sealed class HotelPropertyValidationException : Exception
+{
+    public HotelPropertyValidationException(string field, string message) : base(message)
+    {
+        Errors = new Dictionary<string, string[]> { [field] = [message] };
+    }
+
+    public Dictionary<string, string[]> Errors { get; }
+}
+
 public sealed class HotelPropertyManagementService : IHotelPropertyManagementService
 {
     private readonly IHotelPropertyManagementRepository _repo;
@@ -317,11 +327,40 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
     public Task<bool> ActivateAsync(Guid hotelId, Guid currentUserId, bool canManageAll, CancellationToken cancellationToken = default) =>
         SetStatusAsync(hotelId, currentUserId, canManageAll, "Active", isActive: true, isDeleted: false, cancellationToken);
 
-    public Task<bool> InactivateAsync(Guid hotelId, Guid currentUserId, bool canManageAll, CancellationToken cancellationToken = default) =>
-        SetStatusAsync(hotelId, currentUserId, canManageAll, "Inactive", isActive: false, isDeleted: false, cancellationToken);
+    public async Task<bool> InactivateAsync(Guid hotelId, Guid currentUserId, bool canManageAll, CancellationToken cancellationToken = default)
+    {
+        var hotel = await FindManageableHotelAsync(hotelId, currentUserId, canManageAll, cancellationToken);
+        if (hotel is null)
+        {
+            return false;
+        }
+
+        if (hotel.IsDefaultHotel && await OtherActiveHotelExistsAsync(hotelId, currentUserId, canManageAll, cancellationToken))
+        {
+            throw new HotelPropertyValidationException("isDefaultHotel", "Set another active hotel as default before inactivating this hotel.");
+        }
+
+        return await SetStatusAsync(hotelId, currentUserId, canManageAll, "Inactive", isActive: false, isDeleted: false, cancellationToken);
+    }
 
     public async Task<bool> SetDefaultAsync(Guid hotelId, Guid currentUserId, bool canManageAll, CancellationToken cancellationToken = default)
     {
+        var hotel = await FindManageableHotelAsync(hotelId, currentUserId, canManageAll, cancellationToken);
+        if (hotel is null)
+        {
+            return false;
+        }
+
+        if (!string.Equals(hotel.Status, "Active", StringComparison.OrdinalIgnoreCase) || !hotel.IsActive || hotel.IsDeleted)
+        {
+            throw new HotelPropertyValidationException("status", "Only active hotels can be set as default.");
+        }
+
+        if (hotel.IsDefaultHotel)
+        {
+            return true;
+        }
+
         return await _repo.SetHotelDefaultAsync(hotelId, currentUserId, AccessScope(currentUserId, canManageAll), cancellationToken);
     }
 
@@ -385,6 +424,24 @@ public sealed class HotelPropertyManagementService : IHotelPropertyManagementSer
     private async Task ClearOtherDefaultsAsync(Hotel hotel, Guid currentUserId, bool canManageAll, CancellationToken cancellationToken)
     {
         await _repo.ClearOtherDefaultHotelsAsync(hotel.HotelId, currentUserId, AccessScope(currentUserId, canManageAll), cancellationToken);
+    }
+
+    private async Task<bool> OtherActiveHotelExistsAsync(Guid hotelId, Guid currentUserId, bool canManageAll, CancellationToken cancellationToken)
+    {
+        var result = await _repo.ListHotelsAsync(new PropertySetupHotelListQuery(
+            Search: null,
+            OwnerId: null,
+            PropertyTypeId: null,
+            City: null,
+            Status: "Active",
+            IsDefaultHotel: null,
+            StarRating: null,
+            Sort: null,
+            Page: 1,
+            Size: 2,
+            AccessScope: AccessScope(currentUserId, canManageAll)), cancellationToken);
+
+        return result.Items.Any(hotel => hotel.HotelId != hotelId);
     }
 
     private static HotelPropertyListItemDto ToListItem(Hotel h, IReadOnlyDictionary<int, string> propertyTypes)

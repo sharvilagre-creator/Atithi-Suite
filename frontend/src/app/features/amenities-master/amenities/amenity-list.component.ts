@@ -2,7 +2,9 @@ import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subject, forkJoin, switchMap, takeUntil } from 'rxjs';
 import { AmenityMasterService } from '../../../core/services/amenity-master.service';
+import { TranslationService } from '../../../core/services/translation.service';
 import type { AmenityCategoryRow, AmenityForm, AmenityLevel, AmenityRow, ListQuery } from '../../../core/models/amenity.model';
+import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { AmenityEmptyStateComponent } from '../shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../shared/amenity-pager.component';
 import { AmenityToastComponent, type AmenityToastType } from '../shared/amenity-toast.component';
@@ -15,25 +17,25 @@ type SortDirection = 'asc' | 'desc';
 @Component({
   selector: 'app-amenity-list',
   standalone: true,
-  imports: [AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent, AmenityDialogComponent],
+  imports: [TranslatePipe, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent, AmenityDialogComponent],
   template: `
     <section class="amenity-panel">
       <header class="amenity-panel-toolbar">
         <label class="amenity-toolbar-field">
-          <input class="amenity-input" #searchBox placeholder="Search amenities" [value]="query().search" (keyup.enter)="applySearch(searchBox.value)" />
+          <input class="amenity-input" #searchBox [placeholder]="'amenitiesMaster.searchAmenities' | t" [attr.aria-label]="'amenitiesMaster.searchAmenities' | t" [value]="query().search" (keyup.enter)="applySearch(searchBox.value)" />
         </label>
         <label class="amenity-toolbar-field">
-          <span>Level</span>
+          <span>{{ 'amenitiesMaster.level' | t }}</span>
           <select class="amenity-select" [value]="levelFilter()" (change)="changeLevel($event)">
-            <option value="">All</option>
-            <option value="Hotel">Hotel</option>
-            <option value="RoomType">Room Type</option>
-            <option value="Both">Both</option>
+            <option value="">{{ 'amenitiesMaster.allLevels' | t }}</option>
+            <option value="Hotel">{{ 'amenitiesMaster.level.hotel' | t }}</option>
+            <option value="RoomType">{{ 'amenitiesMaster.level.roomType' | t }}</option>
+            <option value="Both">{{ 'amenitiesMaster.level.both' | t }}</option>
           </select>
         </label>
         <section class="toolbar-actions">
-          <button class="amenity-primary-button" type="button" (click)="applySearch(searchBox.value)">Search</button>
-          <button class="amenity-primary-button" type="button" (click)="openDialog()">Add Amenity</button>
+          <button class="amenity-primary-button" type="button" (click)="applySearch(searchBox.value)">{{ 'common.search' | t }}</button>
+          <button class="amenity-primary-button" type="button" (click)="openDialog()">{{ 'amenitiesMaster.addAmenity' | t }}</button>
         </section>
       </header>
 
@@ -42,11 +44,11 @@ type SortDirection = 'asc' | 'desc';
       }
 
       @if (loading()) {
-        <section class="amenity-loading"><span class="amenity-spinner" aria-label="Loading amenities"></span></section>
+        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="'amenitiesMaster.loadingAmenities' | t"></span></section>
       } @else if (error()) {
-        <app-amenity-empty-state title="Unable to load amenities" [message]="error()!" />
+        <app-amenity-empty-state [title]="'amenitiesMaster.unableToLoadAmenities' | t" [message]="error()!" />
       } @else if (rows().length === 0) {
-        <app-amenity-empty-state title="No amenities found" message="Add an amenity or adjust the filters." />
+        <app-amenity-empty-state [title]="'amenitiesMaster.noAmenitiesFound' | t" [message]="'amenitiesMaster.emptyAmenities' | t" />
       } @else {
         <section class="amenity-table-wrap">
           <section class="amenity-table-scroll">
@@ -61,7 +63,7 @@ type SortDirection = 'asc' | 'desc';
                       type="button"
                       (click)="changeSort('amenityCode')"
                     >
-                      Code
+                      {{ 'amenitiesMaster.code' | t }}
                     </button>
                   </th>
                   <th scope="col" class="col-name" [attr.aria-sort]="ariaSort('name')">
@@ -72,7 +74,7 @@ type SortDirection = 'asc' | 'desc';
                       type="button"
                       (click)="changeSort('name')"
                     >
-                      Name
+                      {{ 'amenitiesMaster.name' | t }}
                     </button>
                   </th>
                   <th scope="col" class="col-category" [attr.aria-sort]="ariaSort('category')">
@@ -83,7 +85,7 @@ type SortDirection = 'asc' | 'desc';
                       type="button"
                       (click)="changeSort('category')"
                     >
-                      Category
+                      {{ 'amenitiesMaster.category' | t }}
                     </button>
                   </th>
                   <th scope="col" class="col-level" [attr.aria-sort]="ariaSort('amenityLevel')">
@@ -94,10 +96,10 @@ type SortDirection = 'asc' | 'desc';
                       type="button"
                       (click)="changeSort('amenityLevel')"
                     >
-                      Level
+                      {{ 'amenitiesMaster.level' | t }}
                     </button>
                   </th>
-                  <th scope="col" class="col-charge">Charge</th>
+                  <th scope="col" class="col-charge">{{ 'amenitiesMaster.charge' | t }}</th>
                   <th scope="col" class="col-order" [attr.aria-sort]="ariaSort('displayOrder')">
                     <button
                       class="amenity-sort-button"
@@ -106,7 +108,7 @@ type SortDirection = 'asc' | 'desc';
                       type="button"
                       (click)="changeSort('displayOrder')"
                     >
-                      Order
+                      {{ 'amenitiesMaster.order' | t }}
                     </button>
                   </th>
                   <th scope="col" class="col-status" [attr.aria-sort]="ariaSort('status')">
@@ -117,10 +119,10 @@ type SortDirection = 'asc' | 'desc';
                       type="button"
                       (click)="changeSort('status')"
                     >
-                      Status
+                      {{ 'common.status' | t }}
                     </button>
                   </th>
-                  <th scope="col" class="col-actions">Actions</th>
+                  <th scope="col" class="col-actions">{{ 'common.actions' | t }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -129,13 +131,13 @@ type SortDirection = 'asc' | 'desc';
                     <td>{{ row.amenityCode }}</td>
                     <td>{{ row.name }}</td>
                     <td>{{ row.amenityCategoryName || '-' }}</td>
-                    <td>{{ row.amenityLevel }}</td>
-                    <td>{{ row.isChargeable ? (row.defaultChargeAmount ?? 0) : 'Free' }}</td>
+                    <td>{{ levelKey(row.amenityLevel) | t }}</td>
+                    <td>{{ row.isChargeable ? (row.defaultChargeAmount ?? 0) : ('amenitiesMaster.free' | t) }}</td>
                     <td>{{ row.displayOrder }}</td>
-                    <td>{{ row.status }}</td>
+                    <td>{{ statusKey(row.status) | t }}</td>
                     <td class="amenity-actions">
-                      <button class="amenity-row-action edit-icon-action" type="button" (click)="openDialog(row)">Edit</button>
-                      <button class="amenity-row-action warn delete-icon-action" type="button" (click)="deleteAmenity(row)">Delete</button>
+                      <button class="amenity-row-action edit-icon-action" type="button" (click)="openDialog(row)">{{ 'common.edit' | t }}</button>
+                      <button class="amenity-row-action warn delete-icon-action" type="button" (click)="deleteAmenity(row)">{{ 'common.delete' | t }}</button>
                     </td>
                   </tr>
                 }
@@ -162,6 +164,7 @@ export class AmenityListComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly service = inject(AmenityMasterService);
+  private readonly translations = inject(TranslationService);
   private readonly destroy$ = new Subject<void>();
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -201,7 +204,7 @@ export class AmenityListComponent implements OnInit, OnDestroy {
           this.loading.set(false);
         },
         error: err => {
-          this.error.set(apiErrorMessage(err, 'Amenities could not be loaded.'));
+          this.error.set(apiErrorMessage(err, this.t('amenitiesMaster.amenitiesLoadFailed')));
           this.loading.set(false);
         },
       });
@@ -250,6 +253,16 @@ export class AmenityListComponent implements OnInit, OnDestroy {
     return 'none';
   }
 
+  levelKey(level: string) {
+    if (level === 'Hotel') return 'amenitiesMaster.level.hotel';
+    if (level === 'RoomType') return 'amenitiesMaster.level.roomType';
+    return 'amenitiesMaster.level.both';
+  }
+
+  statusKey(status: string) {
+    return status === 'Inactive' ? 'amenitiesMaster.status.inactive' : 'amenitiesMaster.status.active';
+  }
+
   openDialog(amenity?: AmenityRow) {
     this.editingAmenity.set(amenity ?? null);
     this.dialogOpen.set(true);
@@ -268,7 +281,7 @@ export class AmenityListComponent implements OnInit, OnDestroy {
           this.closeDialog();
           this.afterSave();
         },
-        error: (err: unknown) => this.showToast(apiErrorMessage(err, 'Amenity could not be saved.'), 'error', 4200),
+        error: (err: unknown) => this.showToast(apiErrorMessage(err, this.t('amenitiesMaster.amenitySaveFailed')), 'error', 4200),
       });
       return;
     }
@@ -278,23 +291,23 @@ export class AmenityListComponent implements OnInit, OnDestroy {
         this.closeDialog();
         this.afterSave();
       },
-      error: (err: unknown) => this.showToast(apiErrorMessage(err, 'Amenity could not be saved.'), 'error', 4200),
+      error: (err: unknown) => this.showToast(apiErrorMessage(err, this.t('amenitiesMaster.amenitySaveFailed')), 'error', 4200),
     });
   }
 
   private afterSave() {
-    this.showToast('Amenity saved.');
+    this.showToast(this.t('amenitiesMaster.amenitySaved'));
     this.reload();
   }
 
   deleteAmenity(amenity: AmenityRow) {
-    if (!window.confirm(`Delete ${amenity.name}?`)) return;
+    if (!window.confirm(this.t('amenitiesMaster.deleteAmenityConfirm', { name: amenity.name }))) return;
     this.service.deleteAmenity(amenity.amenityId).subscribe({
       next: () => {
-        this.showToast('Amenity deleted.');
+        this.showToast(this.t('amenitiesMaster.amenityDeleted'));
         this.reload();
       },
-      error: err => this.showToast(apiErrorMessage(err, 'Amenity could not be deleted.'), 'error', 4200),
+      error: err => this.showToast(apiErrorMessage(err, this.t('amenitiesMaster.amenityDeleteFailed')), 'error', 4200),
     });
   }
 
@@ -319,5 +332,9 @@ export class AmenityListComponent implements OnInit, OnDestroy {
       relativeTo: this.route,
       queryParams: toQueryParams(query, extra),
     });
+  }
+
+  private t(key: string, params?: Record<string, string | number>) {
+    return this.translations.translate(key, params);
   }
 }

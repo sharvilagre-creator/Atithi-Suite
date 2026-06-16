@@ -524,6 +524,7 @@ public sealed class RoomSetupRepository : IRoomSetupRepository
         var rows = (await QueryAsync<RoomAmenityRow>("dbo.sp_RoomSetup_RoomAmenities_List", new
         {
             command.RoomId,
+            command.LanguageCode,
             command.Search,
             command.Sort,
             command.Page,

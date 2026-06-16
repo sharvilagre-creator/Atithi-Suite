@@ -678,6 +678,8 @@ BEGIN
     FROM dbo.Hotels h
     WHERE h.HotelId = @HotelId
       AND ISNULL(h.IsDeleted, 0) = 0
+      AND h.Status = N'Active'
+      AND h.IsActive = 1
       AND (@CanViewAll = 1 OR h.OwnerId = @CurrentUserId OR EXISTS
           (SELECT 1 FROM dbo.HotelStaffAssignments a WHERE a.HotelId = h.HotelId AND a.UserId = @CurrentUserId AND a.CanAccessHotel = 1 AND a.Status = N'Active'));
     SELECT @@ROWCOUNT;
@@ -699,6 +701,7 @@ BEGIN
     SET Status = @Status,
         IsActive = @IsActive,
         IsDeleted = @IsDeleted,
+        IsDefaultHotel = CASE WHEN @IsActive = 0 OR @IsDeleted = 1 OR @Status <> N'Active' THEN 0 ELSE IsDefaultHotel END,
         ModifiedBy = @CurrentUserId,
         ModifiedOnUtc = @ModifiedOnUtc,
         DeletedBy = CASE WHEN @IsDeleted = 1 THEN @CurrentUserId ELSE DeletedBy END,

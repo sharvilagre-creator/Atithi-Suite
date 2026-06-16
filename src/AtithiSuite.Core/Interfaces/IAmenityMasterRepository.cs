@@ -4,26 +4,26 @@ namespace AtithiSuite.Core.Interfaces;
 
 public interface IAmenityMasterRepository
 {
-    Task<IReadOnlyList<AmenityCategory>> ListCategoriesAsync(string? search, string? sort, CancellationToken cancellationToken = default);
-    Task<AmenityCategory?> GetCategoryAsync(int id, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<AmenityCategory>> ListCategoriesAsync(string? search, string? sort, string languageCode, CancellationToken cancellationToken = default);
+    Task<AmenityCategory?> GetCategoryAsync(int id, string languageCode, CancellationToken cancellationToken = default);
     Task<bool> CategoryCodeExistsAsync(string categoryCode, int? excludeId = null, CancellationToken cancellationToken = default);
     Task<int> CreateCategoryAsync(AmenityCategory category, CancellationToken cancellationToken = default);
-    Task<bool> UpdateCategoryAsync(AmenityCategory category, CancellationToken cancellationToken = default);
+    Task<bool> UpdateCategoryAsync(AmenityCategory category, string languageCode, CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyList<AmenityMasterAmenityRow>> ListAmenitiesAsync(AmenityMasterAmenityListQuery query, CancellationToken cancellationToken = default);
-    Task<AmenityMasterAmenityRow?> GetAmenityAsync(int id, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<AmenityMasterAmenityRow>> ListAmenitiesAsync(AmenityMasterAmenityListQuery query, string languageCode, CancellationToken cancellationToken = default);
+    Task<AmenityMasterAmenityRow?> GetAmenityAsync(int id, string languageCode, CancellationToken cancellationToken = default);
     Task<bool> AmenityCodeExistsAsync(string amenityCode, int? excludeId = null, CancellationToken cancellationToken = default);
     Task<bool> ActiveCategoryExistsAsync(int categoryId, CancellationToken cancellationToken = default);
     Task<int> CreateAmenityAsync(Amenity amenity, CancellationToken cancellationToken = default);
-    Task<bool> UpdateAmenityAsync(Amenity amenity, CancellationToken cancellationToken = default);
+    Task<bool> UpdateAmenityAsync(Amenity amenity, string languageCode, CancellationToken cancellationToken = default);
     Task<bool> SoftDeleteAmenityAndAssignmentsAsync(int amenityId, DateTime modifiedOnUtc, Guid? modifiedBy, CancellationToken cancellationToken = default);
 
     Task<bool> HotelExistsAsync(Guid hotelId, AmenityMasterAccessScope accessScope, CancellationToken cancellationToken = default);
     Task<bool> RoomTypeExistsAsync(Guid roomTypeId, AmenityMasterAccessScope accessScope, CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyList<AmenityMasterAssignedAmenityRow>> ListHotelAmenitiesAsync(Guid hotelId, string? search, string? sort, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<AmenityMasterAssignedAmenityRow>> ListHotelAmenitiesAsync(Guid hotelId, string? search, string? sort, string languageCode, CancellationToken cancellationToken = default);
     Task ReplaceHotelAmenitiesAsync(Guid hotelId, IReadOnlyList<AmenityMasterAssignmentWriteRow> assignments, DateTime modifiedOnUtc, Guid? actorUserId, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<AmenityMasterAssignedAmenityRow>> ListRoomTypeAmenitiesAsync(Guid roomTypeId, string? search, string? sort, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<AmenityMasterAssignedAmenityRow>> ListRoomTypeAmenitiesAsync(Guid roomTypeId, string? search, string? sort, string languageCode, CancellationToken cancellationToken = default);
     Task ReplaceRoomTypeAmenitiesAsync(Guid roomTypeId, IReadOnlyList<AmenityMasterAssignmentWriteRow> assignments, DateTime modifiedOnUtc, Guid? actorUserId, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<AmenityMasterAmenityValidationRow>> ListActiveAmenitiesForAssignmentAsync(IReadOnlyCollection<int> amenityIds, CancellationToken cancellationToken = default);

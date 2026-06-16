@@ -1,24 +1,25 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import type { AmenityAssignmentRequest, AmenityAssignmentRow, AmenityRow, AmenityStatus } from '../../../core/models/amenity.model';
+import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 
 @Component({
   selector: 'app-amenity-assignment-editor',
   standalone: true,
-  imports: [],
+  imports: [TranslatePipe],
   template: `
     <section class="assignment-editor">
       <table class="amenity-grid amenity-assignment-grid">
         <thead>
           <tr>
-            <th scope="col" class="col-assignment-amenity">Amenity</th>
-            <th scope="col" class="col-flag">Available</th>
-            <th scope="col" class="col-flag">Free</th>
-            <th scope="col" class="col-charge">Charge</th>
-            <th scope="col" class="col-description">Description</th>
-            <th scope="col" class="col-order">Order</th>
-            <th scope="col" class="col-status">Status</th>
+            <th scope="col" class="col-assignment-amenity">{{ 'amenitiesMaster.amenity' | t }}</th>
+            <th scope="col" class="col-flag">{{ 'amenitiesMaster.available' | t }}</th>
+            <th scope="col" class="col-flag">{{ 'amenitiesMaster.free' | t }}</th>
+            <th scope="col" class="col-charge">{{ 'amenitiesMaster.charge' | t }}</th>
+            <th scope="col" class="col-description">{{ 'common.description' | t }}</th>
+            <th scope="col" class="col-order">{{ 'amenitiesMaster.order' | t }}</th>
+            <th scope="col" class="col-status">{{ 'common.status' | t }}</th>
             @if (showActions) {
-              <th scope="col" class="col-actions">Actions</th>
+              <th scope="col" class="col-actions">{{ 'common.actions' | t }}</th>
             }
           </tr>
         </thead>
@@ -28,16 +29,16 @@ import type { AmenityAssignmentRequest, AmenityAssignmentRow, AmenityRow, Amenit
               <td>
                 @if (lockAmenity) {
                   <section class="amenity-assignment-name">
-                    <strong>{{ row.name || row.amenityName || 'Amenity' }}</strong>
+                    <strong>{{ row.name || row.amenityName || ('amenitiesMaster.amenity' | t) }}</strong>
                     @if (row.amenityCode || row.amenityCategoryName) {
                       <span>{{ row.amenityCode }}{{ row.amenityCode && row.amenityCategoryName ? ' - ' : '' }}{{ row.amenityCategoryName }}</span>
                     }
                   </section>
                 } @else {
                   <label class="amenity-table-field">
-                    <span>Amenity</span>
+                    <span>{{ 'amenitiesMaster.amenity' | t }}</span>
                     <select class="amenity-select" [value]="row.amenityId" (change)="patch(index, { amenityId: numberValue($event) ?? 0 })">
-                      <option [value]="0">Select</option>
+                      <option [value]="0">{{ 'amenitiesMaster.select' | t }}</option>
                       @for (amenity of amenities; track amenity.amenityId) {
                         <option [value]="amenity.amenityId">{{ amenity.name }}</option>
                       }
@@ -46,20 +47,20 @@ import type { AmenityAssignmentRequest, AmenityAssignmentRow, AmenityRow, Amenit
                 }
               </td>
               <td class="amenity-check-cell">
-                <input class="amenity-checkbox" type="checkbox" aria-label="Available" [checked]="row.isAvailable" (change)="patch(index, { isAvailable: checkedValue($event) })" />
+                <input class="amenity-checkbox" type="checkbox" [attr.aria-label]="'amenitiesMaster.available' | t" [checked]="row.isAvailable" (change)="patch(index, { isAvailable: checkedValue($event) })" />
               </td>
               <td class="amenity-check-cell">
                 <input
                   class="amenity-checkbox"
                   type="checkbox"
-                  aria-label="Free"
+                  [attr.aria-label]="'amenitiesMaster.free' | t"
                   [checked]="row.isFree"
                   (change)="patch(index, { isFree: checkedValue($event), chargeAmount: checkedValue($event) ? null : row.chargeAmount })"
                 />
               </td>
               <td>
                 <label class="amenity-table-field">
-                  <span>Charge</span>
+                  <span>{{ 'amenitiesMaster.charge' | t }}</span>
                   <input
                     class="amenity-input"
                     type="number"
@@ -72,28 +73,28 @@ import type { AmenityAssignmentRequest, AmenityAssignmentRow, AmenityRow, Amenit
               </td>
               <td>
                 <label class="amenity-table-field">
-                  <span>Description</span>
+                  <span>{{ 'common.description' | t }}</span>
                   <input class="amenity-input" [value]="row.description ?? ''" (change)="patch(index, { description: textValue($event) })" />
                 </label>
               </td>
               <td>
                 <label class="amenity-table-field">
-                  <span>Order</span>
+                  <span>{{ 'amenitiesMaster.order' | t }}</span>
                   <input class="amenity-input" type="number" min="0" [value]="row.displayOrder ?? index + 1" (change)="patch(index, { displayOrder: numberValue($event) ?? 0 })" />
                 </label>
               </td>
               <td>
                 <label class="amenity-table-field">
-                  <span>Status</span>
+                  <span>{{ 'common.status' | t }}</span>
                   <select class="amenity-select" [value]="row.status" (change)="patch(index, { status: statusValue($event) })">
-                    <option value="Active">Active</option>
-                    <option value="Inactive">Inactive</option>
+                    <option value="Active">{{ 'amenitiesMaster.status.active' | t }}</option>
+                    <option value="Inactive">{{ 'amenitiesMaster.status.inactive' | t }}</option>
                   </select>
                 </label>
               </td>
               @if (showActions) {
                 <td class="amenity-actions">
-                  <button class="amenity-row-action warn" type="button" (click)="remove(index)">Remove</button>
+                  <button class="amenity-row-action warn" type="button" (click)="remove(index)">{{ 'amenitiesMaster.remove' | t }}</button>
                 </td>
               }
             </tr>
@@ -102,7 +103,7 @@ import type { AmenityAssignmentRequest, AmenityAssignmentRow, AmenityRow, Amenit
       </table>
 
       @if (allowAdd) {
-        <button class="amenity-secondary-button" type="button" (click)="add()">Add Amenity</button>
+        <button class="amenity-secondary-button" type="button" (click)="add()">{{ 'amenitiesMaster.addAmenity' | t }}</button>
       }
     </section>
   `,
@@ -215,9 +216,9 @@ export function toAssignmentRequest(rows: AmenityAssignmentRow[]): AmenityAssign
 export function assignmentValidationMessage(rows: AmenityAssignmentRow[]): string | null {
   const selected = rows.filter(row => row.amenityId > 0);
   const duplicate = selected.find((row, index) => selected.findIndex(other => other.amenityId === row.amenityId) !== index);
-  if (duplicate) return 'Duplicate amenity assignments are not allowed.';
+  if (duplicate) return 'amenitiesMaster.validation.duplicateAssignments';
   if (selected.some(row => !row.isFree && (row.chargeAmount == null || row.chargeAmount < 0))) {
-    return 'Paid assignments require a charge amount of 0 or more.';
+    return 'amenitiesMaster.validation.paidAssignmentCharge';
   }
   return null;
 }

@@ -89,32 +89,60 @@ public sealed class PropertyHotelsController : ControllerBase
     [RequirePermission(ProductionPermissions.HotelLifecycleManage)]
     public async Task<IActionResult> Activate(Guid hotelId, CancellationToken cancellationToken)
     {
-        var updated = await _hotels.ActivateAsync(hotelId, CurrentUserId, CanManageAll, cancellationToken);
-        return updated ? NoContent() : NotFound();
+        try
+        {
+            var updated = await _hotels.ActivateAsync(hotelId, CurrentUserId, CanManageAll, cancellationToken);
+            return updated ? NoContent() : NotFound();
+        }
+        catch (HotelPropertyValidationException ex)
+        {
+            return BadRequest(ToError(ex));
+        }
     }
 
     [HttpPost("hotels/{hotelId:guid}/inactivate")]
     [RequirePermission(ProductionPermissions.HotelLifecycleManage)]
     public async Task<IActionResult> Inactivate(Guid hotelId, CancellationToken cancellationToken)
     {
-        var updated = await _hotels.InactivateAsync(hotelId, CurrentUserId, CanManageAll, cancellationToken);
-        return updated ? NoContent() : NotFound();
+        try
+        {
+            var updated = await _hotels.InactivateAsync(hotelId, CurrentUserId, CanManageAll, cancellationToken);
+            return updated ? NoContent() : NotFound();
+        }
+        catch (HotelPropertyValidationException ex)
+        {
+            return BadRequest(ToError(ex));
+        }
     }
 
     [HttpPost("hotels/{hotelId:guid}/set-default")]
     [RequirePermission(ProductionPermissions.HotelLifecycleManage)]
     public async Task<IActionResult> SetDefault(Guid hotelId, CancellationToken cancellationToken)
     {
-        var updated = await _hotels.SetDefaultAsync(hotelId, CurrentUserId, CanManageAll, cancellationToken);
-        return updated ? NoContent() : NotFound();
+        try
+        {
+            var updated = await _hotels.SetDefaultAsync(hotelId, CurrentUserId, CanManageAll, cancellationToken);
+            return updated ? NoContent() : NotFound();
+        }
+        catch (HotelPropertyValidationException ex)
+        {
+            return BadRequest(ToError(ex));
+        }
     }
 
     [HttpDelete("hotels/{hotelId:guid}")]
     [RequirePermission(ProductionPermissions.HotelDelete)]
     public async Task<IActionResult> SoftDelete(Guid hotelId, CancellationToken cancellationToken)
     {
-        var updated = await _hotels.SoftDeleteAsync(hotelId, CurrentUserId, CanManageAll, cancellationToken);
-        return updated ? NoContent() : NotFound();
+        try
+        {
+            var updated = await _hotels.SoftDeleteAsync(hotelId, CurrentUserId, CanManageAll, cancellationToken);
+            return updated ? NoContent() : NotFound();
+        }
+        catch (HotelPropertyValidationException ex)
+        {
+            return BadRequest(ToError(ex));
+        }
     }
 
     [HttpGet("/api/v1/hotels/{hotelId:guid}/content-translations")]
@@ -303,5 +331,11 @@ public sealed class PropertyHotelsController : ControllerBase
     {
         Message = ex.Message,
         Errors = new Dictionary<string, string[]> { [ex.Field] = [ex.Message] }
+    };
+
+    private static HotelPropertyErrorResponse ToError(HotelPropertyValidationException ex) => new()
+    {
+        Message = ex.Message,
+        Errors = ex.Errors
     };
 }
