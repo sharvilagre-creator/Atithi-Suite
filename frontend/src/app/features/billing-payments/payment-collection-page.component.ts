@@ -1,11 +1,18 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import type { BookingPaymentDueItem, PaymentReceipt, PaymentSummary } from '../../core/models/booking-payment.model';
 import type { RateInventoryLookup } from '../../core/models/rate-inventory.model';
 import { BookingPaymentService } from '../../core/services/booking-payment.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { TranslationService } from '../../core/services/translation.service';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterOption,
+  type ShellTopFilterValues,
+} from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import { CollectPaymentDialogComponent } from './collect-payment-dialog.component';
@@ -18,24 +25,6 @@ import { PaymentReceiptDialogComponent } from './payment-receipt-dialog.componen
   template: `
     <section class="amenity-panel payment-collection-panel">
       <header class="amenity-panel-toolbar payment-collection-toolbar">
-        <label class="amenity-toolbar-field">
-          <span>{{ t('master.hotel', 'Hotel') }}</span>
-          <select [(ngModel)]="hotelId" (ngModelChange)="hotelChanged($event)" [disabled]="loadingLookups">
-            <option value="">{{ t('master.selectHotel', 'Select hotel') }}</option>
-            @for (hotel of hotels; track hotel.id) {
-              <option [value]="hotel.id">{{ hotel.name }}{{ hotel.code ? ' (' + hotel.code + ')' : '' }}</option>
-            }
-          </select>
-        </label>
-        <label class="amenity-toolbar-field">
-          <span>{{ t('common.status', 'Status') }}</span>
-          <select [(ngModel)]="paymentStatus">
-            <option value="">{{ t('billingPayments.allPaymentStatus', 'All payment status') }}</option>
-            <option value="Unpaid">{{ statusLabel('Unpaid', 'payment') }}</option>
-            <option value="PartiallyPaid">{{ statusLabel('PartiallyPaid', 'payment') }}</option>
-            <option value="RefundDue">{{ statusLabel('RefundDue', 'payment') }}</option>
-          </select>
-        </label>
         <label class="amenity-toolbar-field">
           <input class="amenity-input" [(ngModel)]="search" [placeholder]="t('frontOffice.common.searchBookingGuestMobile', 'Booking, guest, mobile')" (keyup.enter)="applySearch()" />
         </label>
@@ -83,6 +72,7 @@ import { PaymentReceiptDialogComponent } from './payment-receipt-dialog.componen
       @if (selectedSummary) {
         <app-collect-payment-dialog
           [summary]="selectedSummary"
+          [defaultAmount]="defaultPaymentAmount"
           (close)="selectedSummary = null"
           (completed)="paymentCompleted($event.paymentId)">
         </app-collect-payment-dialog>
@@ -109,21 +99,25 @@ import { PaymentReceiptDialogComponent } from './payment-receipt-dialog.componen
       font-family: Raleway, Arial, sans-serif;
       align-content: start;
     }
-    .payment-collection-toolbar { grid-template-columns: minmax(180px, 260px) minmax(180px, 230px) minmax(260px, 35%) auto; }
+    .payment-collection-toolbar { grid-template-columns: minmax(280px, 1fr) auto; }
+    .payment-collection-toolbar .amenity-toolbar-field { max-width: 520px; }
     .payment-collection-toolbar select { width: 100%; height: 38px; padding: 0 34px 0 10px; border: 1px solid #a9a9a9; border-radius: 0; background: #fff; color: #111827; font-family: Raleway, Arial, sans-serif; font-size: 13px; outline: 0; }
     .payment-collection-panel .amenity-primary-button { border-bottom: 3px solid #b98422; background: #062c55; color: #fff; }
     .payment-collection-panel .amenity-table-wrap { align-self: start; }
     .payment-collection-table-scroll { overflow-x: auto; overflow-y: auto; background: var(--atithi-list-table-row-background-color); }
     .payment-collection-grid { min-width: 1240px; }
     .payment-collection-grid .amenity-actions { display: flex; gap: 8px; white-space: nowrap; }
-    @media (max-width: 1280px) { .payment-collection-toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (max-width: 720px) { .payment-collection-toolbar { grid-template-columns: 1fr; } }
   `],
 })
-export class PaymentCollectionPageComponent implements OnInit {
+export class PaymentCollectionPageComponent implements OnInit, OnDestroy {
   private readonly api = inject(BookingPaymentService);
   private readonly rateInventoryApi = inject(RateInventoryService);
+  private readonly route = inject(ActivatedRoute);
   private readonly translations = inject(TranslationService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
+  private readonly directBookingId = this.route.snapshot.paramMap.get('bookingId') || this.route.snapshot.queryParamMap.get('bookingId') || '';
 
   hotels: RateInventoryLookup[] = [];
   hotelId = '';
@@ -134,12 +128,23 @@ export class PaymentCollectionPageComponent implements OnInit {
   pageSize = 8;
   totalCount = 0;
   selectedSummary: PaymentSummary | null = null;
+  defaultPaymentAmount: number | null = null;
   receipt: PaymentReceipt | null = null;
   loadingLookups = false;
   errorMessage = '';
 
   ngOnInit() {
+    this.defaultPaymentAmount = positiveNumber(this.route.snapshot.queryParamMap.get('amount'));
+    if (this.directBookingId) {
+      this.search = this.directBookingId;
+      this.openBookingPayment(this.directBookingId, this.defaultPaymentAmount);
+    }
+    this.registerShellFilters();
     this.loadHotels();
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
   }
 
   load() {
@@ -174,6 +179,7 @@ export class PaymentCollectionPageComponent implements OnInit {
     this.hotelId = hotelId || '';
     this.rows = [];
     this.page = 1;
+    this.registerShellFilters();
     if (this.hotelId) {
       this.load();
     } else {
@@ -182,8 +188,15 @@ export class PaymentCollectionPageComponent implements OnInit {
   }
 
   open(row: BookingPaymentDueItem) {
+    this.openBookingPayment(row.bookingId);
+  }
+
+  private openBookingPayment(bookingId: string, defaultAmount: number | null = null) {
+    const normalizedBookingId = bookingId.trim();
+    if (!normalizedBookingId) return;
     this.errorMessage = '';
-    this.api.summary(row.bookingId).subscribe({
+    this.defaultPaymentAmount = defaultAmount;
+    this.api.summary(normalizedBookingId).subscribe({
       next: summary => this.selectedSummary = summary,
       error: error => this.errorMessage = apiMessage(error, this.t('billingPayments.paymentCollection.openError', 'Unable to open payment collection.')),
     });
@@ -220,6 +233,7 @@ export class PaymentCollectionPageComponent implements OnInit {
       next: hotels => {
         this.hotels = hotels;
         this.hotelId = hotels[0]?.id ?? '';
+        this.registerShellFilters();
         if (this.hotelId) this.load();
         else this.errorMessage = this.t('billingPayments.noActiveHotels', 'No active hotels are available.');
       },
@@ -231,6 +245,73 @@ export class PaymentCollectionPageComponent implements OnInit {
       },
     });
   }
+
+  private registerShellFilters(): void {
+    const config = this.paymentCollectionShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private paymentCollectionShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'billing-payments-payment-collection',
+      title: this.t('billingPayments.filtersTitle', 'Billing and payment filters'),
+      fields: [
+        {
+          id: 'hotelId',
+          label: this.t('master.hotel', 'Hotel'),
+          type: 'select',
+          options: this.hotelOptions(),
+          width: 'lg',
+        },
+        {
+          id: 'paymentStatus',
+          label: this.t('common.status', 'Status'),
+          type: 'select',
+          options: this.paymentStatusOptions(),
+        },
+      ],
+      values: this.shellFilterValues(),
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private shellFilterValues(): ShellTopFilterValues {
+    return {
+      hotelId: this.hotelId,
+      paymentStatus: this.paymentStatus,
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    this.hotelId = values['hotelId'] || '';
+    this.paymentStatus = values['paymentStatus'] || '';
+    this.rows = [];
+    this.page = 1;
+    this.registerShellFilters();
+    this.load();
+  }
+
+  private hotelOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('master.selectHotel', 'Select hotel'), value: '' },
+      ...this.hotels.map(hotel => ({ label: `${hotel.name}${hotel.code ? ' (' + hotel.code + ')' : ''}`, value: hotel.id })),
+    ];
+  }
+
+  private paymentStatusOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('billingPayments.allPaymentStatus', 'All payment status'), value: '' },
+      { label: this.statusLabel('Unpaid', 'payment'), value: 'Unpaid' },
+      { label: this.statusLabel('PartiallyPaid', 'payment'), value: 'PartiallyPaid' },
+      { label: this.statusLabel('RefundDue', 'payment'), value: 'RefundDue' },
+    ];
+  }
 }
 
 function apiMessage(error: unknown, fallback: string) {
@@ -240,4 +321,9 @@ function apiMessage(error: unknown, fallback: string) {
 
 function enumKey(value: string) {
   return value ? value.charAt(0).toLowerCase() + value.slice(1) : value;
+}
+
+function positiveNumber(value: string | null) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }

@@ -24,8 +24,11 @@ public sealed class RoomMoveOptionsResult
     public Guid? GuestId { get; set; }
     public string GuestName { get; set; } = string.Empty;
     public string BookingStatus { get; set; } = string.Empty;
+    public DateTime CheckInDate { get; set; }
+    public DateTime CheckoutDate { get; set; }
     public byte[]? RowVersion { get; set; }
     public CurrentRoomMoveAssignmentResult CurrentAssignment { get; set; } = new();
+    public IReadOnlyList<CurrentRoomMoveAssignmentResult> CurrentAssignments { get; set; } = Array.Empty<CurrentRoomMoveAssignmentResult>();
     public IReadOnlyList<RoomMoveAvailableRoomResult> AvailableRooms { get; set; } = Array.Empty<RoomMoveAvailableRoomResult>();
 }
 

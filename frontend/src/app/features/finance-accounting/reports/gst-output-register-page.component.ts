@@ -1,11 +1,19 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../../core/auth/auth.service';
 import type { UserHotel } from '../../../core/models/auth.model';
 import type { TaxLedgerEntry } from '../../../core/models/finance.model';
 import { FinanceReportsService } from '../../../core/services/finance-reports.service';
 import { financeHotelOptions, financeHotelRequiredMessage, selectFinanceHotelId } from '../finance-hotel-options';
+import {
+  FINANCE_FILTER_TITLE,
+  ShellTopFilterDrawerService,
+  financeHotelFilterOptions,
+  upsertFinanceShellFilters,
+  type ShellTopFilterConfig,
+  type ShellTopFilterValues,
+} from '../finance-shell-filter-options';
 
 @Component({
   selector: 'app-gst-output-register-page',
@@ -20,24 +28,7 @@ import { financeHotelOptions, financeHotelRequiredMessage, selectFinanceHotelId 
         </section>
       </header>
 
-      <header class="finance-toolbar">
-        <label class="finance-field">
-          <span>Hotel</span>
-          <select [(ngModel)]="hotelId" (ngModelChange)="changeHotel($event)" [disabled]="!hotels.length">
-            <option value="">Select hotel</option>
-            @for (hotel of hotels; track hotel.hotelId) {
-              <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
-            }
-          </select>
-        </label>
-        <label class="finance-field">
-          <span>From</span>
-          <input type="date" [(ngModel)]="fromDate" />
-        </label>
-        <label class="finance-field">
-          <span>To</span>
-          <input type="date" [(ngModel)]="toDate" />
-        </label>
+      <header class="finance-toolbar finance-toolbar-actions-only">
         <section class="finance-actions">
           <button type="button" class="finance-button" (click)="load()">Apply</button>
         </section>
@@ -84,9 +75,11 @@ import { financeHotelOptions, financeHotelRequiredMessage, selectFinanceHotelId 
   `,
   styleUrls: ['./gst-output-register-page.component.scss'],
 })
-export class GstOutputRegisterPageComponent implements OnInit {
+export class GstOutputRegisterPageComponent implements OnInit, OnDestroy {
   private readonly service = inject(FinanceReportsService);
   private readonly auth = inject(AuthService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
 
   hotels: UserHotel[] = [];
   hotelId = '';
@@ -101,7 +94,12 @@ export class GstOutputRegisterPageComponent implements OnInit {
 
   ngOnInit() {
     this.loadHotelOptions();
+    this.registerShellFilters();
     this.load();
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
   }
 
   load() {
@@ -130,6 +128,7 @@ export class GstOutputRegisterPageComponent implements OnInit {
 
   changeHotel(hotelId: string) {
     this.hotelId = hotelId;
+    this.registerShellFilters();
     this.load();
   }
 
@@ -137,6 +136,60 @@ export class GstOutputRegisterPageComponent implements OnInit {
     const user = this.auth.currentUser();
     this.hotels = financeHotelOptions(user);
     this.hotelId = selectFinanceHotelId(user, this.hotelId);
+  }
+
+  private registerShellFilters(): void {
+    this.unregisterShellFilters = upsertFinanceShellFilters(
+      this.shellFilters,
+      this.unregisterShellFilters,
+      this.gstOutputShellFilterConfig()
+    );
+  }
+
+  private gstOutputShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'finance-accounting-gst-output-register',
+      title: FINANCE_FILTER_TITLE,
+      fields: [
+        {
+          id: 'hotelId',
+          label: 'Hotel',
+          type: 'select',
+          options: financeHotelFilterOptions(this.hotels),
+          disabled: !this.hotels.length,
+          width: 'lg',
+        },
+        {
+          id: 'fromDate',
+          label: 'From',
+          type: 'date',
+          width: 'sm',
+          defaultValue: firstOfMonth(),
+        },
+        {
+          id: 'toDate',
+          label: 'To',
+          type: 'date',
+          width: 'sm',
+          defaultValue: today(),
+        },
+      ],
+      values: {
+        hotelId: this.hotelId,
+        fromDate: this.fromDate,
+        toDate: this.toDate,
+      },
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    this.hotelId = values['hotelId'] ?? '';
+    this.fromDate = values['fromDate'] ?? '';
+    this.toDate = values['toDate'] ?? '';
+    this.registerShellFilters();
+    this.load();
   }
 }
 

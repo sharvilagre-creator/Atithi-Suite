@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
 import { SourceChannelService } from '../../core/services/source-channel.service';
+import { ShellTopFilterDrawerService } from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { BookingSourcePageComponent } from './booking-source-page.component';
 import { SourceChannelUnsavedChangesService } from './source-channel-unsaved-changes.service';
 
@@ -15,6 +16,7 @@ describe('BookingSourcePageComponent', () => {
       imports: [BookingSourcePageComponent],
       providers: [
         { provide: SourceChannelService, useValue: service },
+        ShellTopFilterDrawerService,
         { provide: ActivatedRoute, useValue: routeStub() },
         { provide: Router, useValue: { navigate: vi.fn() } },
       ],
@@ -22,6 +24,24 @@ describe('BookingSourcePageComponent', () => {
 
     fixture = TestBed.createComponent(BookingSourcePageComponent);
     fixture.detectChanges();
+  });
+
+  it('moves booking source filters except search into the top drawer', () => {
+    const shellFilters = TestBed.inject(ShellTopFilterDrawerService);
+
+    expect(fixture.nativeElement.querySelector('input[type="search"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelectorAll('header.source-channel-toolbar select').length).toBe(0);
+    expect(shellFilters.fields().map(field => field.id)).toEqual(['sourceType', 'status']);
+
+    shellFilters.setFilter('sourceType', 'Website');
+    shellFilters.setFilter('status', 'Inactive');
+    shellFilters.applyFilters();
+
+    expect(service['listBookingSources']).toHaveBeenLastCalledWith(expect.objectContaining({
+      page: 1,
+      sourceType: 'Website',
+      status: 'Inactive',
+    }));
   });
 
   it('renders requested grid columns', () => {

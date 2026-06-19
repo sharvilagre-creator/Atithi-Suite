@@ -1,10 +1,16 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { GuestFolioService } from '../../core/services/guest-folio.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { TranslationService } from '../../core/services/translation.service';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterOption,
+  type ShellTopFilterValues,
+} from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import type { GuestFolioListItem } from '../../core/models/guest-folio.model';
@@ -19,25 +25,6 @@ import type { RateInventoryLookup } from '../../core/models/rate-inventory.model
       <header class="amenity-panel-toolbar folio-toolbar">
         <label class="amenity-toolbar-field">
           <input class="amenity-input" name="bookingNumber" [(ngModel)]="bookingNumber" [placeholder]="t('billingPayments.guestFolio.searchBookingNumber', 'Search booking number')" (keyup.enter)="applySearch()" />
-        </label>
-        <label class="amenity-toolbar-field">
-          <span>{{ t('master.hotel', 'Hotel') }}</span>
-          <select name="hotelId" [(ngModel)]="hotelId" (ngModelChange)="hotelChanged($event)" required>
-            <option value="">{{ t('master.selectHotel', 'Select hotel') }}</option>
-            <option *ngFor="let hotel of hotels" [value]="hotel.id">{{ hotel.name }}</option>
-          </select>
-        </label>
-        <label class="amenity-toolbar-field">
-          <span>{{ t('frontOffice.common.guest', 'Guest') }}</span>
-          <input class="amenity-input" name="guestName" [(ngModel)]="guestName" [placeholder]="t('billingPayments.guestFolio.guestName', 'Guest name')" />
-        </label>
-        <label class="amenity-toolbar-field">
-          <span>{{ t('common.status', 'Status') }}</span>
-          <select name="folioStatus" [(ngModel)]="folioStatus">
-            <option value="">{{ t('common.all', 'All') }}</option>
-            <option value="Open">{{ statusLabel('Open', 'invoice') }}</option>
-            <option value="Closed">{{ statusLabel('Closed', 'invoice') }}</option>
-          </select>
         </label>
         <section class="toolbar-actions">
           <button class="amenity-primary-button" type="button" (click)="applySearch()">{{ t('common.search', 'Search') }}</button>
@@ -116,12 +103,13 @@ import type { RateInventoryLookup } from '../../core/models/rate-inventory.model
       font-family: Raleway, Arial, sans-serif;
     }
     .folio-toolbar {
-      grid-template-columns: minmax(260px, 1.55fr) minmax(190px, .75fr) minmax(170px, .7fr) minmax(150px, .55fr) auto;
+      grid-template-columns: minmax(280px, 1fr) auto;
       align-items: end;
       padding: 12px;
       border: 1px solid var(--atithi-list-table-border-color, #b9cfdf);
       background: #fff;
     }
+    .folio-toolbar .amenity-toolbar-field { max-width: 520px; }
     .folio-toolbar select {
       width: 100%;
       height: 38px;
@@ -140,14 +128,15 @@ import type { RateInventoryLookup } from '../../core/models/rate-inventory.model
     .billing-grid { min-width: 1320px; }
     .billing-grid strong { display: block; font-weight: 700; }
     .billing-grid .amenity-actions { display: flex; gap: 8px; white-space: nowrap; }
-    @media (max-width: 1280px) { .folio-toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (max-width: 720px) { .folio-toolbar { grid-template-columns: 1fr; } }
   `],
 })
-export class GuestFolioListPageComponent implements OnInit {
+export class GuestFolioListPageComponent implements OnInit, OnDestroy {
   private readonly folios = inject(GuestFolioService);
   private readonly rateInventory = inject(RateInventoryService);
   private readonly translations = inject(TranslationService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
 
   hotels: RateInventoryLookup[] = [];
   hotelId = '';
@@ -162,10 +151,12 @@ export class GuestFolioListPageComponent implements OnInit {
   emptyMessage = this.t('billingPayments.loadingHotels', 'Loading hotels...');
 
   ngOnInit() {
+    this.registerShellFilters();
     this.rateInventory.listHotels().subscribe({
       next: hotels => {
         this.hotels = hotels;
         this.hotelId = hotels[0]?.id ?? '';
+        this.registerShellFilters();
         this.emptyMessage = this.hotelId
           ? this.t('billingPayments.guestFolio.noCheckedInFolios', 'No checked-in guest folios found.')
           : this.t('billingPayments.noHotelsFound', 'No hotels found.');
@@ -176,6 +167,10 @@ export class GuestFolioListPageComponent implements OnInit {
         this.emptyMessage = this.t('billingPayments.hotelLookupFailed', 'Hotel lookup failed.');
       },
     });
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
   }
 
   load() {
@@ -214,6 +209,7 @@ export class GuestFolioListPageComponent implements OnInit {
   hotelChanged(hotelId: string) {
     this.hotelId = hotelId || '';
     this.page = 1;
+    this.registerShellFilters();
     this.load();
   }
 
@@ -233,6 +229,80 @@ export class GuestFolioListPageComponent implements OnInit {
 
   t(key: string, fallback: string, params?: Record<string, string | number>) {
     return this.translations.translateOrDefault(key, fallback, params);
+  }
+
+  private registerShellFilters(): void {
+    const config = this.guestFolioShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private guestFolioShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'billing-payments-guest-folios',
+      title: this.t('billingPayments.filtersTitle', 'Billing and payment filters'),
+      fields: [
+        {
+          id: 'hotelId',
+          label: this.t('master.hotel', 'Hotel'),
+          type: 'select',
+          options: this.hotelOptions(),
+          width: 'lg',
+        },
+        {
+          id: 'guestName',
+          label: this.t('frontOffice.common.guest', 'Guest'),
+          type: 'text',
+          placeholder: this.t('billingPayments.guestFolio.guestName', 'Guest name'),
+          width: 'lg',
+        },
+        {
+          id: 'folioStatus',
+          label: this.t('common.status', 'Status'),
+          type: 'select',
+          options: this.folioStatusOptions(),
+        },
+      ],
+      values: this.shellFilterValues(),
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private shellFilterValues(): ShellTopFilterValues {
+    return {
+      hotelId: this.hotelId,
+      guestName: this.guestName,
+      folioStatus: this.folioStatus,
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    this.hotelId = values['hotelId'] || '';
+    this.guestName = values['guestName'] || '';
+    this.folioStatus = values['folioStatus'] || '';
+    this.page = 1;
+    this.registerShellFilters();
+    this.load();
+  }
+
+  private hotelOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('master.selectHotel', 'Select hotel'), value: '' },
+      ...this.hotels.map(hotel => ({ label: hotel.name, value: hotel.id })),
+    ];
+  }
+
+  private folioStatusOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('common.all', 'All'), value: '' },
+      { label: this.statusLabel('Open', 'invoice'), value: 'Open' },
+      { label: this.statusLabel('Closed', 'invoice'), value: 'Closed' },
+    ];
   }
 }
 

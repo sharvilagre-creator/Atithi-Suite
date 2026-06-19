@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import type { HotelPropertyListItem } from '../../core/models/hotel-property.model';
@@ -13,6 +13,12 @@ import {
 import { HotelPropertyService } from '../../core/services/hotel-property.service';
 import { HousekeepingMaintenanceService } from '../../core/services/housekeeping-maintenance.service';
 import { TranslationService } from '../../core/services/translation.service';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterOption,
+  type ShellTopFilterValues,
+} from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
@@ -48,41 +54,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
         <section class="hm-alert">{{ errorMessage }}</section>
       }
 
-      <section class="hm-toolbar">
-        <label>
-          <span>{{ 'master.hotel' | t }}</span>
-          <select [ngModel]="hotelId" (ngModelChange)="changeHotel($event)">
-            <option value="">{{ 'master.selectHotel' | t }}</option>
-            @for (hotel of hotels; track hotel.hotelId) {
-              <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
-            }
-          </select>
-        </label>
-        <label>
-          <span>{{ 'housekeeping.taskDate' | t }}</span>
-          <input type="date" [(ngModel)]="date" />
-        </label>
-        <label>
-          <span>{{ 'roomMaster.occupancy' | t }}</span>
-          <select [(ngModel)]="occupancyStatus">
-            <option value="">{{ 'common.all' | t }}</option>
-            @for (status of occupancyStatuses; track status) { <option [value]="status">{{ statusTranslationKey('occupancy', status) | t }}</option> }
-          </select>
-        </label>
-        <label>
-          <span>{{ 'roomMaster.housekeeping' | t }}</span>
-          <select [(ngModel)]="housekeepingStatus">
-            <option value="">{{ 'common.all' | t }}</option>
-            @for (status of housekeepingStatuses; track status) { <option [value]="status">{{ statusTranslationKey('housekeeping', status) | t }}</option> }
-          </select>
-        </label>
-        <label>
-          <span>{{ 'roomMaster.maintenance' | t }}</span>
-          <select [(ngModel)]="maintenanceStatus">
-            <option value="">{{ 'common.all' | t }}</option>
-            @for (status of maintenanceStatuses; track status) { <option [value]="status">{{ statusTranslationKey('maintenance', status) | t }}</option> }
-          </select>
-        </label>
+      <section class="hm-toolbar hm-toolbar-actions-only">
         <button class="hm-primary" type="button" (click)="applyFilters()" [disabled]="!hotelId || loading">
           {{ loading ? ('common.refreshing' | t) : ('common.refresh' | t) }}
         </button>
@@ -94,19 +66,6 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
             <span>{{ card.labelKey | t }}</span>
             <strong>{{ card.value }}</strong>
           </article>
-        }
-      </section>
-
-      <section class="hm-quick-filters" aria-label="Housekeeping quick filters">
-        @for (filter of quickFilters; track filter.value) {
-          <button
-            type="button"
-            class="hm-filter-chip"
-            [class.active]="quickFilter === filter.value"
-            (click)="applyQuickFilter(filter.value)"
-          >
-            {{ filter.label }}
-          </button>
         }
       </section>
 
@@ -233,6 +192,8 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
     .hm-heading-metrics span, .hm-summary-card span { color: #61728a; font-size: 12px; font-weight: 800; }
     .hm-heading-metrics strong, .hm-summary-card strong { color: #09223d; font-size: 26px; line-height: 1; }
     .hm-toolbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; align-items: end; min-width: 0; padding: 12px; border: 1px solid #c8d3df; background: #fff; }
+    .hm-toolbar-actions-only { grid-template-columns: auto; justify-content: end; }
+    .hm-toolbar-actions-only .hm-primary { width: auto; min-width: 140px; }
     label { display: grid; min-width: 0; gap: 5px; color: #435872; font-size: 12px; font-weight: 800; }
     input, select { width: 100%; min-width: 0; height: 38px; box-sizing: border-box; border: 1px solid #b9c7d6; background: #fff; color: #10243a; padding: 0 10px; font: inherit; }
     input:focus, select:focus { outline: 2px solid #95c3d5; outline-offset: 1px; }
@@ -300,15 +261,18 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
       .hm-heading, .hm-toolbar { padding: 12px; }
       .hm-heading h1 { font-size: 20px; }
       .hm-heading-metrics, .hm-toolbar, .hm-summary { grid-template-columns: 1fr; }
+      .hm-toolbar-actions-only { justify-content: stretch; }
       .hm-board > header { align-items: stretch; flex-direction: column; }
       .hm-actions { grid-template-columns: 1fr 1fr; }
     }
   `],
 })
-export class HousekeepingDashboardPageComponent implements OnInit {
+export class HousekeepingDashboardPageComponent implements OnInit, OnDestroy {
   private readonly hotelsApi = inject(HotelPropertyService);
   private readonly service = inject(HousekeepingMaintenanceService);
   private readonly translations = inject(TranslationService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
   readonly occupancyStatuses = OCCUPANCY_STATUSES;
   readonly housekeepingStatuses = HOUSEKEEPING_STATUSES;
   readonly maintenanceStatuses = MAINTENANCE_STATUSES;
@@ -397,24 +361,31 @@ export class HousekeepingDashboardPageComponent implements OnInit {
   }
 
   ngOnInit() {
+    this.registerShellFilters();
     this.loadHotels();
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
   }
 
   changeHotel(hotelId: string) {
     this.hotelId = hotelId;
     this.resetPagination();
+    this.registerShellFilters();
     if (hotelId) this.load();
   }
 
   applyFilters() {
-    this.quickFilter = 'all';
     this.resetPagination();
+    this.registerShellFilters();
     this.load();
   }
 
   applyQuickFilter(filter: typeof this.quickFilter) {
     this.quickFilter = filter;
     this.resetPagination();
+    this.registerShellFilters();
   }
 
   private loadHotels() {
@@ -423,7 +394,10 @@ export class HousekeepingDashboardPageComponent implements OnInit {
         this.hotels = response.items ?? [];
         if (!this.hotelId && this.hotels.length > 0) {
           this.hotelId = this.hotels.find(hotel => hotel.isDefaultHotel)?.hotelId ?? this.hotels[0].hotelId;
+          this.registerShellFilters();
           this.load();
+        } else {
+          this.registerShellFilters();
         }
       },
       error: () => {
@@ -433,7 +407,11 @@ export class HousekeepingDashboardPageComponent implements OnInit {
   }
 
   load() {
-    if (!this.hotelId) return;
+    if (!this.hotelId) {
+      this.summary = {};
+      this.rows = [];
+      return;
+    }
     this.loading = true;
     this.errorMessage = '';
     this.service.dashboard(this.hotelId, {
@@ -501,5 +479,106 @@ export class HousekeepingDashboardPageComponent implements OnInit {
 
   private resetPagination() {
     this.page = 1;
+  }
+
+  private registerShellFilters(): void {
+    const config = this.dashboardShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private dashboardShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'housekeeping-dashboard',
+      title: this.t('housekeeping.filtersTitle', 'Housekeeping filters'),
+      fields: [
+        {
+          id: 'hotelId',
+          label: this.t('master.hotel', 'Hotel'),
+          type: 'select',
+          options: this.hotelOptions(),
+          width: 'lg',
+        },
+        {
+          id: 'date',
+          label: this.t('housekeeping.taskDate', 'Date'),
+          type: 'date',
+          width: 'sm',
+        },
+        {
+          id: 'occupancyStatus',
+          label: this.t('roomMaster.occupancy', 'Occupancy'),
+          type: 'select',
+          options: this.statusOptions('occupancy', this.occupancyStatuses),
+        },
+        {
+          id: 'housekeepingStatus',
+          label: this.t('roomMaster.housekeeping', 'Housekeeping'),
+          type: 'select',
+          options: this.statusOptions('housekeeping', this.housekeepingStatuses),
+        },
+        {
+          id: 'maintenanceStatus',
+          label: this.t('roomMaster.maintenance', 'Maintenance'),
+          type: 'select',
+          options: this.statusOptions('maintenance', this.maintenanceStatuses),
+        },
+        {
+          id: 'quickFilter',
+          label: this.t('housekeeping.quickFilter', 'Quick filter'),
+          type: 'select',
+          options: this.quickFilterOptions(),
+          countAsActive: false,
+        },
+      ],
+      values: this.shellFilterValues(),
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private shellFilterValues(): ShellTopFilterValues {
+    return {
+      hotelId: this.hotelId,
+      date: this.date,
+      occupancyStatus: this.occupancyStatus,
+      housekeepingStatus: this.housekeepingStatus,
+      maintenanceStatus: this.maintenanceStatus,
+      quickFilter: this.quickFilter,
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    this.hotelId = values['hotelId'] || '';
+    this.date = values['date'] || '';
+    this.occupancyStatus = values['occupancyStatus'] || '';
+    this.housekeepingStatus = values['housekeepingStatus'] || '';
+    this.maintenanceStatus = values['maintenanceStatus'] || '';
+    this.quickFilter = (values['quickFilter'] as typeof this.quickFilter) || 'all';
+    this.resetPagination();
+    this.registerShellFilters();
+    this.load();
+  }
+
+  private hotelOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('master.selectHotel', 'Select hotel'), value: '' },
+      ...this.hotels.map(hotel => ({ label: hotel.hotelName, value: hotel.hotelId })),
+    ];
+  }
+
+  private statusOptions(group: string, statuses: readonly string[]): ShellTopFilterOption[] {
+    return [
+      { label: this.t('common.all', 'All'), value: '' },
+      ...statuses.map(status => ({ label: this.t(this.statusTranslationKey(group, status), status), value: status })),
+    ];
+  }
+
+  private quickFilterOptions(): ShellTopFilterOption[] {
+    return this.quickFilters.map(filter => ({ label: filter.label, value: filter.value }));
   }
 }

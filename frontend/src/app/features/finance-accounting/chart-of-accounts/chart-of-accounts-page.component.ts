@@ -1,11 +1,20 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../../core/auth/auth.service';
 import type { UserHotel } from '../../../core/models/auth.model';
 import type { AccountGroup, ChartOfAccount, SaveChartOfAccountRequest } from '../../../core/models/finance.model';
 import { FinanceSetupService } from '../../../core/services/finance-setup.service';
 import { financeHotelOptions, financeHotelRequiredMessage, selectFinanceHotelId } from '../finance-hotel-options';
+import {
+  FINANCE_FILTER_TITLE,
+  ShellTopFilterDrawerService,
+  financeHotelFilterOptions,
+  financeSelectOptions,
+  upsertFinanceShellFilters,
+  type ShellTopFilterConfig,
+  type ShellTopFilterValues,
+} from '../finance-shell-filter-options';
 
 @Component({
   selector: 'app-chart-of-accounts-page',
@@ -27,38 +36,9 @@ import { financeHotelOptions, financeHotelRequiredMessage, selectFinanceHotelId 
         <article class="finance-kpi"><span>Control</span><strong>{{ controlAccounts }}</strong></article>
       </section>
 
-      <div class="finance-toolbar">
-        <label class="finance-field">
-          <span>Hotel</span>
-          <select [(ngModel)]="hotelId" (ngModelChange)="changeHotel($event)" [disabled]="!hotels.length">
-            <option value="">Select hotel</option>
-            @for (hotel of hotels; track hotel.hotelId) {
-              <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
-            }
-          </select>
-        </label>
-        <label class="finance-field">
-          <span>Type</span>
-          <select [(ngModel)]="accountType" (change)="loadAccounts()">
-            <option value="">All</option>
-            <option value="Asset">Asset</option>
-            <option value="Liability">Liability</option>
-            <option value="Equity">Equity</option>
-            <option value="Income">Income</option>
-            <option value="Expense">Expense</option>
-          </select>
-        </label>
-        <label class="finance-field">
-          <span>Status</span>
-          <select [(ngModel)]="status" (change)="loadAccounts()">
-            <option value="">All</option>
-            <option value="Active">Active</option>
-            <option value="Inactive">Inactive</option>
-          </select>
-        </label>
+      <div class="finance-toolbar finance-toolbar-actions-only">
         <section class="finance-actions">
           <button type="button" class="finance-button" (click)="loadAccounts()">Refresh</button>
-          <button type="button" class="finance-button secondary" (click)="clearFilters()">Clear</button>
         </section>
       </div>
 
@@ -170,9 +150,11 @@ import { financeHotelOptions, financeHotelRequiredMessage, selectFinanceHotelId 
   `,
   styleUrls: ['./chart-of-accounts-page.component.scss'],
 })
-export class ChartOfAccountsPageComponent implements OnInit {
+export class ChartOfAccountsPageComponent implements OnInit, OnDestroy {
   private readonly service = inject(FinanceSetupService);
   private readonly auth = inject(AuthService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
 
   hotels: UserHotel[] = [];
   hotelId = '';
@@ -197,6 +179,7 @@ export class ChartOfAccountsPageComponent implements OnInit {
 
   ngOnInit() {
     this.loadHotelOptions();
+    this.registerShellFilters();
     this.service.accountGroups().subscribe({
       next: groups => {
         this.groups = groups;
@@ -205,6 +188,10 @@ export class ChartOfAccountsPageComponent implements OnInit {
       error: error => this.errorMessage = readError(error),
     });
     this.loadAccounts();
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
   }
 
   loadAccounts() {
@@ -276,12 +263,14 @@ export class ChartOfAccountsPageComponent implements OnInit {
   clearFilters() {
     this.accountType = '';
     this.status = 'Active';
+    this.registerShellFilters();
     this.loadAccounts();
   }
 
   changeHotel(hotelId: string) {
     this.hotelId = hotelId;
     this.resetForm();
+    this.registerShellFilters();
     this.loadAccounts();
   }
 
@@ -300,6 +289,63 @@ export class ChartOfAccountsPageComponent implements OnInit {
     const user = this.auth.currentUser();
     this.hotels = financeHotelOptions(user);
     this.hotelId = selectFinanceHotelId(user, this.hotelId);
+  }
+
+  private registerShellFilters(): void {
+    this.unregisterShellFilters = upsertFinanceShellFilters(
+      this.shellFilters,
+      this.unregisterShellFilters,
+      this.chartOfAccountsShellFilterConfig()
+    );
+  }
+
+  private chartOfAccountsShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'finance-accounting-chart-of-accounts',
+      title: FINANCE_FILTER_TITLE,
+      fields: [
+        {
+          id: 'hotelId',
+          label: 'Hotel',
+          type: 'select',
+          options: financeHotelFilterOptions(this.hotels),
+          disabled: !this.hotels.length,
+          width: 'lg',
+        },
+        {
+          id: 'accountType',
+          label: 'Type',
+          type: 'select',
+          options: financeSelectOptions('All types', ['Asset', 'Liability', 'Equity', 'Income', 'Expense']),
+        },
+        {
+          id: 'status',
+          label: 'Status',
+          type: 'select',
+          options: financeSelectOptions('All statuses', ['Active', 'Inactive']),
+          defaultValue: 'Active',
+        },
+      ],
+      values: {
+        hotelId: this.hotelId,
+        accountType: this.accountType,
+        status: this.status,
+      },
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    const previousHotelId = this.hotelId;
+    this.hotelId = values['hotelId'] ?? '';
+    this.accountType = values['accountType'] ?? '';
+    this.status = values['status'] ?? 'Active';
+    if (this.hotelId !== previousHotelId) {
+      this.resetForm();
+    }
+    this.registerShellFilters();
+    this.loadAccounts();
   }
 
   private blankForm(): SaveChartOfAccountRequest {

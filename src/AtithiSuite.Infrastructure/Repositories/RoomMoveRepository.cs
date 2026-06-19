@@ -34,6 +34,7 @@ public sealed class RoomMoveRepository : IRoomMoveRepository
             throw new RoomMoveRepositoryException("Room move is allowed only for checked-in bookings.", isConflict: true);
         }
 
+        var currentAssignments = await LoadCurrentAssignmentsAsync(connection, null, query.BookingId, cancellationToken);
         var rooms = await LoadAvailableRoomsAsync(connection, null, current, query, cancellationToken);
 
         return new RoomMoveOptionsResult
@@ -44,20 +45,11 @@ public sealed class RoomMoveRepository : IRoomMoveRepository
             GuestId = current.GuestId,
             GuestName = current.GuestName,
             BookingStatus = current.BookingStatus,
+            CheckInDate = current.CheckInDate,
+            CheckoutDate = current.CheckoutDate,
             RowVersion = current.RowVersion,
-            CurrentAssignment = new CurrentRoomMoveAssignmentResult
-            {
-                AssignmentId = current.AssignmentId,
-                BookingRoomLineId = current.BookingRoomLineId,
-                RoomId = current.RoomId,
-                RoomNumber = current.RoomNumber,
-                RoomTypeId = current.RoomTypeId,
-                RoomTypeName = current.RoomTypeName,
-                FloorName = current.FloorName,
-                RatePlanId = current.RatePlanId,
-                RatePlanName = current.RatePlanName,
-                AssignmentStatus = current.AssignmentStatus
-            },
+            CurrentAssignment = MapCurrentAssignment(current),
+            CurrentAssignments = currentAssignments.Select(MapCurrentAssignment).ToList(),
             AvailableRooms = rooms.Select(room => MapAvailableRoom(room, current.RoomId)).ToList()
         };
     }
@@ -123,6 +115,16 @@ public sealed class RoomMoveRepository : IRoomMoveRepository
             }
 
             var movedOnUtc = command.MoveDateTimeUtc == default ? DateTime.UtcNow : command.MoveDateTimeUtc;
+            if (movedOnUtc > DateTime.UtcNow.AddMinutes(1))
+            {
+                throw new RoomMoveRepositoryException("Move date cannot be in the future.", isConflict: true);
+            }
+
+            if (movedOnUtc.Date < booking.CheckInDate.Date || movedOnUtc.Date > booking.CheckoutDate.Date)
+            {
+                throw new RoomMoveRepositoryException("Move date must be within the current stay.", isConflict: true);
+            }
+
             var moveDate = DateOnly.FromDateTime(movedOnUtc);
             var oldRoomStatusAfter = command.MarkOldRoomDirty ? "Vacant/Dirty" : $"Vacant/{current.HousekeepingStatus}";
             var newRoomStatusAfter = $"Occupied/{newRoom.HousekeepingStatus}";
@@ -383,6 +385,71 @@ public sealed class RoomMoveRepository : IRoomMoveRepository
         }
 
         return row;
+    }
+
+    private static async Task<IReadOnlyList<CurrentAssignmentSqlRow>> LoadCurrentAssignmentsAsync(IDbConnection connection, IDbTransaction? transaction, Guid bookingId, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT
+                b.BookingId,
+                ISNULL(b.BookingNumber, '') AS BookingNumber,
+                b.HotelId,
+                b.BookingStatus,
+                b.CheckInDate,
+                b.CheckoutDate,
+                b.RowVersion,
+                bra.Id AS AssignmentId,
+                bra.BookingRoomLineId,
+                bra.GuestId,
+                bra.RoomId,
+                r.RoomNumber,
+                r.RoomTypeId,
+                ISNULL(rt.RoomTypeName, '') AS RoomTypeName,
+                f.FloorName,
+                COALESCE(brl.RatePlanId, CAST(NULL AS uniqueidentifier)) AS RatePlanId,
+                rp.RatePlanName,
+                bra.AssignmentStatus,
+                ISNULL(r.OccupancyStatus, 'Occupied') AS OccupancyStatus,
+                ISNULL(r.HousekeepingStatus, 'Clean') AS HousekeepingStatus,
+                ISNULL(r.MaintenanceStatus, 'None') AS MaintenanceStatus,
+                ISNULL(r.OperationalStatus, 'Active') AS OperationalStatus,
+                ISNULL(r.IsAvailableForBooking, 1) AS IsAvailableForBooking,
+                COALESCE(bra.GuestId, pg.GuestId) AS EffectiveGuestId,
+                LTRIM(RTRIM(CONCAT(ISNULL(pg.FirstName, ''), ' ', ISNULL(pg.LastName, '')))) AS GuestName
+            FROM dbo.Bookings b
+            INNER JOIN dbo.BookingRoomAssignments bra ON bra.BookingId = b.BookingId
+            INNER JOIN dbo.Rooms r ON r.RoomId = bra.RoomId
+            INNER JOIN dbo.RoomTypes rt ON rt.RoomTypeId = r.RoomTypeId
+            LEFT JOIN dbo.BookingRoomLines brl ON brl.BookingId = b.BookingId AND COALESCE(brl.Id, brl.BookingRoomLineId) = bra.BookingRoomLineId
+            LEFT JOIN dbo.RatePlans rp ON rp.Id = brl.RatePlanId
+            LEFT JOIN dbo.Floors f ON f.Id = r.FloorId
+            OUTER APPLY
+            (
+                SELECT TOP (1) g.GuestId, g.FirstName, g.LastName
+                FROM dbo.BookingGuests bg
+                INNER JOIN dbo.Guests g ON g.GuestId = bg.GuestId
+                WHERE bg.BookingId = b.BookingId
+                  AND (ISNULL(bg.IsPrimaryGuest, 0) = 1 OR ISNULL(bg.IsPrimary, 0) = 1 OR bg.GuestId = bra.GuestId)
+                ORDER BY CASE WHEN bg.GuestId = bra.GuestId THEN 0 ELSE 1 END, ISNULL(bg.IsPrimaryGuest, bg.IsPrimary) DESC
+            ) pg
+            WHERE b.BookingId = @BookingId
+              AND ISNULL(b.IsDeleted, 0) = 0
+              AND bra.AssignmentStatus IN ('Active','CheckedIn')
+            ORDER BY CASE WHEN bra.AssignmentStatus = 'CheckedIn' THEN 0 ELSE 1 END, bra.AssignedOnUtc DESC
+            """;
+
+        var rows = (await connection.QueryAsync<CurrentAssignmentSqlRow>(new CommandDefinition(
+            sql,
+            new { BookingId = bookingId },
+            transaction,
+            cancellationToken: cancellationToken))).ToList();
+
+        foreach (var row in rows)
+        {
+            row.GuestId = row.GuestId ?? row.EffectiveGuestId;
+        }
+
+        return rows;
     }
 
     private static async Task<IReadOnlyList<RoomSqlRow>> LoadAvailableRoomsAsync(IDbConnection connection, IDbTransaction? transaction, CurrentAssignmentSqlRow current, RoomMoveOptionsQueryCore query, CancellationToken cancellationToken)
@@ -670,6 +737,20 @@ public sealed class RoomMoveRepository : IRoomMoveRepository
         insertColumns.Add(column);
         values.Add(value);
     }
+
+    private static CurrentRoomMoveAssignmentResult MapCurrentAssignment(CurrentAssignmentSqlRow current) => new()
+    {
+        AssignmentId = current.AssignmentId,
+        BookingRoomLineId = current.BookingRoomLineId,
+        RoomId = current.RoomId,
+        RoomNumber = current.RoomNumber,
+        RoomTypeId = current.RoomTypeId,
+        RoomTypeName = current.RoomTypeName,
+        FloorName = current.FloorName,
+        RatePlanId = current.RatePlanId,
+        RatePlanName = current.RatePlanName,
+        AssignmentStatus = current.AssignmentStatus
+    };
 
     private static RoomMoveAvailableRoomResult MapAvailableRoom(RoomSqlRow room, Guid currentRoomId)
     {

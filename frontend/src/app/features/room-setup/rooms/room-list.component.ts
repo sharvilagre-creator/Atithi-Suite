@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { forkJoin, type Observable } from 'rxjs';
@@ -20,6 +20,12 @@ import { AmenityEmptyStateComponent } from '../../amenities-master/shared/amenit
 import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-master/shared/amenity-pager.component';
 import { AmenityToastComponent, type AmenityToastType } from '../../amenities-master/shared/amenity-toast.component';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterOption,
+  type ShellTopFilterValues,
+} from '../../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { RoomStatusDialogComponent } from '../room-status/room-status-dialog.component';
 import { roomSetupErrorMessage } from '../room-setup-form-errors';
 
@@ -56,94 +62,11 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
             (keyup.enter)="load()"
           />
         </label>
-        <label class="amenity-toolbar-field">
-          <span>{{ 'master.hotel' | t }}</span>
-          <select [ngModel]="hotelFilter()" (ngModelChange)="changeHotelFilter($event)">
-            <option value="">{{ 'master.allHotels' | t }}</option>
-            @for (hotel of hotels(); track hotel.hotelId) {
-              <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
-            }
-          </select>
-        </label>
-        <label class="amenity-toolbar-field">
-          <span>{{ 'roomMaster.building' | t }}</span>
-          <select [ngModel]="buildingFilter()" (ngModelChange)="changeBuildingFilter($event)">
-            <option [ngValue]="0">{{ 'roomMaster.allBuildings' | t }}</option>
-            @for (building of filterBuildings(); track building.id) {
-              <option [ngValue]="building.id">{{ building.buildingName }}</option>
-            }
-          </select>
-        </label>
-        <label class="amenity-toolbar-field">
-          <span>{{ 'roomMaster.floor' | t }}</span>
-          <select [ngModel]="floorFilter()" (ngModelChange)="floorFilter.set($event); resetListPage()">
-            <option [ngValue]="0">{{ 'roomMaster.allFloors' | t }}</option>
-            @for (floor of filterFloors(); track floor.id) {
-              <option [ngValue]="floor.id">{{ floor.floorName }}</option>
-            }
-          </select>
-        </label>
         <section class="toolbar-actions">
           <button class="amenity-primary-button" type="button" (click)="load()">{{ 'common.search' | t }}</button>
           <button class="amenity-primary-button" type="button" [disabled]="loading()" (click)="openDialog()">{{ 'roomMaster.addRoom' | t }}</button>
         </section>
       </header>
-
-      <section class="room-secondary-filters">
-        <label class="amenity-toolbar-field">
-          <span>{{ 'master.roomType' | t }}</span>
-          <select [ngModel]="roomTypeFilter()" (ngModelChange)="roomTypeFilter.set($event); resetListPage()">
-            <option value="">{{ 'master.allRoomTypes' | t }}</option>
-            @for (roomType of filterRoomTypes(); track roomType.roomTypeId) {
-              <option [value]="roomType.roomTypeId">{{ roomType.roomTypeName }}</option>
-            }
-          </select>
-        </label>
-        <label class="amenity-toolbar-field">
-          <span>{{ 'roomMaster.occupancy' | t }}</span>
-          <select [ngModel]="occupancyFilter()" (ngModelChange)="occupancyFilter.set($event); resetListPage()">
-            <option value="">{{ 'roomMaster.allOccupancy' | t }}</option>
-            @for (status of occupancyStatuses; track status) {
-              <option [value]="status">{{ statusTranslationKey('occupancy', status) | t }}</option>
-            }
-          </select>
-        </label>
-        <label class="amenity-toolbar-field">
-          <span>{{ 'roomMaster.housekeeping' | t }}</span>
-          <select [ngModel]="housekeepingFilter()" (ngModelChange)="housekeepingFilter.set($event); resetListPage()">
-            <option value="">{{ 'roomMaster.allHousekeeping' | t }}</option>
-            @for (status of housekeepingStatuses; track status) {
-              <option [value]="status">{{ statusTranslationKey('housekeeping', status) | t }}</option>
-            }
-          </select>
-        </label>
-        <label class="amenity-toolbar-field">
-          <span>{{ 'roomMaster.maintenance' | t }}</span>
-          <select [ngModel]="maintenanceFilter()" (ngModelChange)="maintenanceFilter.set($event); resetListPage()">
-            <option value="">{{ 'roomMaster.allMaintenance' | t }}</option>
-            @for (status of maintenanceStatuses; track status) {
-              <option [value]="status">{{ statusTranslationKey('maintenance', status) | t }}</option>
-            }
-          </select>
-        </label>
-        <label class="amenity-toolbar-field">
-          <span>{{ 'roomMaster.operational' | t }}</span>
-          <select [ngModel]="operationalFilter()" (ngModelChange)="operationalFilter.set($event); resetListPage()">
-            <option value="">{{ 'roomMaster.allOperational' | t }}</option>
-            @for (status of operationalStatuses; track status) {
-              <option [value]="status">{{ statusTranslationKey('operational', status) | t }}</option>
-            }
-          </select>
-        </label>
-        <label class="amenity-toolbar-field">
-          <span>{{ 'roomMaster.booking' | t }}</span>
-          <select [ngModel]="availableFilter()" (ngModelChange)="availableFilter.set($event); resetListPage()">
-            <option value="">{{ 'roomMaster.allBooking' | t }}</option>
-            <option value="yes">{{ 'roomMaster.available' | t }}</option>
-            <option value="no">{{ 'roomMaster.notAvailable' | t }}</option>
-          </select>
-        </label>
-      </section>
 
       @if (toast(); as currentToast) {
         <app-amenity-toast [message]="currentToast.message" [type]="currentToast.type" (close)="dismissToast()" />
@@ -403,12 +326,14 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
     </section>
   `,
 })
-export class RoomListComponent {
+export class RoomListComponent implements OnDestroy {
   private readonly hotelsApi = inject(HotelPropertyService);
   private readonly roomApi = inject(RoomApiService);
   private readonly translations = inject(TranslationService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private unregisterShellFilters: (() => void) | null = null;
 
   readonly occupancyStatuses = OCCUPANCY_STATUSES;
   readonly housekeepingStatuses = HOUSEKEEPING_STATUSES;
@@ -485,7 +410,15 @@ export class RoomListComponent {
   });
 
   constructor() {
+    this.registerShellFilters();
     this.load();
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
+    if (this.toastTimer) {
+      clearTimeout(this.toastTimer);
+    }
   }
 
   load() {
@@ -503,6 +436,7 @@ export class RoomListComponent {
         this.roomViewTypes.set(result.viewTypes.items);
         if (result.hotels.items.length === 0) {
           this.resetHotelScopedData();
+          this.registerShellFilters();
           this.loading.set(false);
           return;
         }
@@ -534,6 +468,7 @@ export class RoomListComponent {
             this.roomTypesByHotel.set(roomTypes);
             this.rows.set(this.sortRows(rows));
             this.ensureDraftHotel();
+            this.registerShellFilters();
             this.loading.set(false);
           },
           error: () => {
@@ -555,12 +490,14 @@ export class RoomListComponent {
     this.floorFilter.set(0);
     this.roomTypeFilter.set('');
     this.resetListPage();
+    this.registerShellFilters();
   }
 
   changeBuildingFilter(buildingId: number) {
     this.buildingFilter.set(Number(buildingId) || 0);
     this.floorFilter.set(0);
     this.resetListPage();
+    this.registerShellFilters();
   }
 
   changePage(event: AmenityPageEvent) {
@@ -764,6 +701,7 @@ export class RoomListComponent {
         this.roomTypesByHotel.set(roomTypes);
         this.rows.set(this.sortRows(rows));
         this.ensureDraftHotel();
+        this.registerShellFilters();
         this.loading.set(false);
       },
       error: () => {
@@ -897,6 +835,156 @@ export class RoomListComponent {
     return allowed.find(status => status === value) ?? allowed[0];
   }
 
+  private registerShellFilters(): void {
+    const config = this.roomShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private roomShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'room-setup-rooms',
+      title: this.t('roomMaster.filtersTitle', 'Room filters'),
+      fields: [
+        {
+          id: 'hotelId',
+          label: this.t('master.hotel', 'Hotel'),
+          type: 'select',
+          options: this.hotelOptions(),
+          width: 'lg',
+        },
+        {
+          id: 'buildingId',
+          label: this.t('roomMaster.building', 'Building'),
+          type: 'select',
+          options: this.buildingOptions(),
+        },
+        {
+          id: 'floorId',
+          label: this.t('roomMaster.floor', 'Floor'),
+          type: 'select',
+          options: this.floorOptions(),
+        },
+        {
+          id: 'roomTypeId',
+          label: this.t('master.roomType', 'Room Type'),
+          type: 'select',
+          options: this.roomTypeOptions(),
+          width: 'lg',
+        },
+        {
+          id: 'occupancyStatus',
+          label: this.t('roomMaster.occupancy', 'Occupancy'),
+          type: 'select',
+          options: this.statusOptions('occupancy', this.occupancyStatuses, this.t('roomMaster.allOccupancy', 'All occupancy')),
+        },
+        {
+          id: 'housekeepingStatus',
+          label: this.t('roomMaster.housekeeping', 'Housekeeping'),
+          type: 'select',
+          options: this.statusOptions('housekeeping', this.housekeepingStatuses, this.t('roomMaster.allHousekeeping', 'All housekeeping')),
+        },
+        {
+          id: 'maintenanceStatus',
+          label: this.t('roomMaster.maintenance', 'Maintenance'),
+          type: 'select',
+          options: this.statusOptions('maintenance', this.maintenanceStatuses, this.t('roomMaster.allMaintenance', 'All maintenance')),
+        },
+        {
+          id: 'operationalStatus',
+          label: this.t('roomMaster.operational', 'Operational'),
+          type: 'select',
+          options: this.statusOptions('operational', this.operationalStatuses, this.t('roomMaster.allOperational', 'All operational')),
+        },
+        {
+          id: 'isAvailableForBooking',
+          label: this.t('roomMaster.booking', 'Booking'),
+          type: 'select',
+          options: [
+            { label: this.t('roomMaster.allBooking', 'All booking'), value: '' },
+            { label: this.t('roomMaster.available', 'Available'), value: 'yes' },
+            { label: this.t('roomMaster.notAvailable', 'Not available'), value: 'no' },
+          ],
+        },
+      ],
+      values: this.shellFilterValues(),
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private shellFilterValues(): ShellTopFilterValues {
+    return {
+      hotelId: this.hotelFilter(),
+      buildingId: this.buildingFilter() ? String(this.buildingFilter()) : '',
+      floorId: this.floorFilter() ? String(this.floorFilter()) : '',
+      roomTypeId: this.roomTypeFilter(),
+      occupancyStatus: this.occupancyFilter(),
+      housekeepingStatus: this.housekeepingFilter(),
+      maintenanceStatus: this.maintenanceFilter(),
+      operationalStatus: this.operationalFilter(),
+      isAvailableForBooking: this.availableFilter(),
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    const nextHotelId = values['hotelId'] || '';
+    const hotelChanged = nextHotelId !== this.hotelFilter();
+    const nextBuildingId = hotelChanged ? 0 : numberFilter(values['buildingId']);
+    const buildingChanged = nextBuildingId !== this.buildingFilter();
+
+    this.hotelFilter.set(nextHotelId);
+    this.buildingFilter.set(nextBuildingId);
+    this.floorFilter.set(hotelChanged || buildingChanged ? 0 : numberFilter(values['floorId']));
+    this.roomTypeFilter.set(hotelChanged ? '' : values['roomTypeId'] || '');
+    this.occupancyFilter.set(values['occupancyStatus'] || '');
+    this.housekeepingFilter.set(values['housekeepingStatus'] || '');
+    this.maintenanceFilter.set(values['maintenanceStatus'] || '');
+    this.operationalFilter.set(values['operationalStatus'] || '');
+    this.availableFilter.set(values['isAvailableForBooking'] || '');
+    this.resetListPage();
+    this.registerShellFilters();
+  }
+
+  private hotelOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('master.allHotels', 'All hotels'), value: '' },
+      ...this.hotels().map(hotel => ({ label: hotel.hotelName, value: hotel.hotelId })),
+    ];
+  }
+
+  private buildingOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('roomMaster.allBuildings', 'All buildings'), value: '' },
+      ...this.filterBuildings().map(building => ({ label: building.buildingName, value: String(building.id) })),
+    ];
+  }
+
+  private floorOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('roomMaster.allFloors', 'All floors'), value: '' },
+      ...this.filterFloors().map(floor => ({ label: floor.floorName, value: String(floor.id) })),
+    ];
+  }
+
+  private roomTypeOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('master.allRoomTypes', 'All room types'), value: '' },
+      ...this.filterRoomTypes().map(roomType => ({ label: roomType.roomTypeName, value: roomType.roomTypeId })),
+    ];
+  }
+
+  private statusOptions(group: string, statuses: string[], allLabel: string): ShellTopFilterOption[] {
+    return [
+      { label: allLabel, value: '' },
+      ...statuses.map(status => ({ label: this.t(this.statusTranslationKey(group, status), status), value: status })),
+    ];
+  }
+
   statusTranslationKey(group: string, status: string) {
     return `roomStatus.${group}.${status}`;
   }
@@ -925,4 +1013,8 @@ export class RoomListComponent {
 function nullableNumber(value: number | string | null | undefined) {
   if (value === null || value === undefined || String(value) === '') return null;
   return Number(value);
+}
+
+function numberFilter(value: string | undefined) {
+  return Number(value || 0) || 0;
 }

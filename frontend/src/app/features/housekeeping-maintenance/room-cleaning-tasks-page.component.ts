@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import type { HotelPropertyListItem } from '../../core/models/hotel-property.model';
@@ -16,6 +16,12 @@ import { HotelPropertyService } from '../../core/services/hotel-property.service
 import { HousekeepingMaintenanceService } from '../../core/services/housekeeping-maintenance.service';
 import { RoomApiService } from '../../core/services/room-api.service';
 import { TranslationService } from '../../core/services/translation.service';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterOption,
+  type ShellTopFilterValues,
+} from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
@@ -55,55 +61,8 @@ type ReCleaningAssignmentMode = 'same' | 'other' | 'unassigned';
 
       <section class="hm-toolbar">
         <label>
-          <span>{{ 'master.hotel' | t }}</span>
-          <select [ngModel]="hotelId" (ngModelChange)="changeHotel($event)">
-            <option value="">{{ 'master.selectHotel' | t }}</option>
-            @for (hotel of hotels; track hotel.hotelId) {
-              <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
-            }
-          </select>
-        </label>
-        <label>
-          <span>{{ 'housekeeping.room' | t }}</span>
-          <select [(ngModel)]="roomId">
-            <option value="">{{ 'housekeeping.allRooms' | t }}</option>
-            @for (room of rooms; track room.roomId) {
-              <option [value]="room.roomId">{{ room.roomNumber }} - {{ room.roomTypeName }}</option>
-            }
-          </select>
-        </label>
-        <label>
-          <span>{{ 'housekeeping.taskDate' | t }}</span>
-          <input type="date" [(ngModel)]="taskDate" [disabled]="overdueOnly" />
-        </label>
-        <label>
-          <span>{{ 'housekeeping.taskType' | t }}</span>
-          <select [(ngModel)]="taskType">
-            <option value="">{{ 'common.all' | t }}</option>
-            @for (type of taskTypes; track type) { <option [value]="type">{{ taskTypeLabel(type) }}</option> }
-          </select>
-        </label>
-        <label>
-          <span>{{ 'common.status' | t }}</span>
-          <select [(ngModel)]="taskStatus">
-            <option value="">{{ 'common.all' | t }}</option>
-            @for (status of taskStatuses; track status) { <option [value]="status">{{ statusLabel(status) }}</option> }
-          </select>
-        </label>
-        <label>
-          <span>{{ 'housekeeping.priority' | t }}</span>
-          <select [(ngModel)]="priority">
-            <option value="">{{ 'common.all' | t }}</option>
-            @for (item of priorities; track item) { <option [value]="item">{{ priorityLabel(item) }}</option> }
-          </select>
-        </label>
-        <label>
           <span>{{ 'common.search' | t }}</span>
           <input [(ngModel)]="search" [placeholder]="'housekeeping.searchRoomOrTask' | t" />
-        </label>
-        <label class="hm-checkbox">
-          <span>{{ 'housekeeping.overdueOnly' | t }}</span>
-          <input type="checkbox" [ngModel]="overdueOnly" (ngModelChange)="setOverdueOnly($event)" />
         </label>
         <button class="hm-primary" type="button" (click)="applyFilters()" [disabled]="!hotelId || loading">
           {{ loading ? ('common.searching' | t) : ('common.search' | t) }}
@@ -630,7 +589,8 @@ type ReCleaningAssignmentMode = 'same' | 'other' | 'unassigned';
     .hm-heading-metrics article, .hm-summary article { display: grid; align-content: space-between; min-height: 82px; padding: 13px; border: 1px solid #cbd6e2; background: #f9fbfd; }
     .hm-heading-metrics span, .hm-summary span { color: #61728a; font-size: 12px; font-weight: 900; }
     .hm-heading-metrics strong, .hm-summary strong { color: #09223d; font-size: 26px; line-height: 1; }
-    .hm-toolbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; align-items: end; min-width: 0; padding: 12px; border: 1px solid #c8d3df; background: #fff; }
+    .hm-toolbar { display: grid; grid-template-columns: minmax(280px, 1fr) auto; gap: 10px; align-items: end; min-width: 0; padding: 12px; border: 1px solid #c8d3df; background: #fff; }
+    .hm-toolbar label { max-width: 560px; }
     label { display: grid; min-width: 0; gap: 5px; color: #435872; font-size: 12px; font-weight: 900; }
     input, select { width: 100%; min-width: 0; height: 38px; box-sizing: border-box; border: 1px solid #b9c7d6; background: #fff; color: #10243a; padding: 0 10px; font: inherit; }
     .hm-checkbox { display: flex; min-height: 38px; align-items: center; gap: 9px; align-self: end; }
@@ -751,7 +711,7 @@ type ReCleaningAssignmentMode = 'same' | 'other' | 'unassigned';
       .hm-summary { grid-template-columns: repeat(3, minmax(150px, 1fr)); }
     }
     @media (max-width: 1180px) {
-      .hm-toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .hm-toolbar { grid-template-columns: minmax(280px, 1fr) auto; }
       .hm-table-wrap { max-height: none; }
     }
     @media (max-width: 900px) {
@@ -761,7 +721,7 @@ type ReCleaningAssignmentMode = 'same' | 'other' | 'unassigned';
       .hm-heading-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .hm-heading-metrics article, .hm-summary article { min-height: 68px; padding: 10px; }
       .hm-heading-metrics strong, .hm-summary strong { font-size: 23px; }
-      .hm-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .hm-toolbar { grid-template-columns: minmax(240px, 1fr) auto; }
       input, select, .hm-primary { height: 44px; }
       .hm-checkbox { min-height: 44px; }
       .hm-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -793,6 +753,7 @@ type ReCleaningAssignmentMode = 'same' | 'other' | 'unassigned';
       .hm-heading-metrics span { font-size: 10px; line-height: 1.2; }
       .hm-heading-metrics strong { font-size: 21px; }
       .hm-toolbar { grid-template-columns: 1fr; gap: 9px; }
+      .hm-toolbar label { max-width: none; }
       .hm-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
       .hm-summary article { min-height: 62px; padding: 9px; }
       .hm-summary span { font-size: 11px; line-height: 1.25; }
@@ -816,13 +777,15 @@ type ReCleaningAssignmentMode = 'same' | 'other' | 'unassigned';
     }
   `],
 })
-export class RoomCleaningTasksPageComponent implements OnInit {
+export class RoomCleaningTasksPageComponent implements OnInit, OnDestroy {
   private readonly hotelsApi = inject(HotelPropertyService);
   private readonly roomApi = inject(RoomApiService);
   private readonly service = inject(HousekeepingMaintenanceService);
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly translations = inject(TranslationService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
   readonly taskTypes = HOUSEKEEPING_TASK_TYPES;
   readonly taskStatuses = HOUSEKEEPING_TASK_STATUSES;
   readonly priorities = TASK_PRIORITIES;
@@ -1040,7 +1003,12 @@ export class RoomCleaningTasksPageComponent implements OnInit {
     this.search = params.get('search') ?? '';
     this.overdueOnly = params.get('overdueOnly') === 'true' || params.get('overdue') === 'true';
     if (this.overdueOnly) this.taskDate = '';
+    this.registerShellFilters();
     this.loadHotels();
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
   }
 
   changeHotel(hotelId: string) {
@@ -1048,6 +1016,7 @@ export class RoomCleaningTasksPageComponent implements OnInit {
     this.roomId = '';
     this.rooms = [];
     this.resetPagination();
+    this.registerShellFilters();
     if (hotelId) {
       this.loadRooms();
       this.load();
@@ -1056,6 +1025,7 @@ export class RoomCleaningTasksPageComponent implements OnInit {
 
   applyFilters() {
     this.resetPagination();
+    this.registerShellFilters();
     this.load();
   }
 
@@ -1067,7 +1037,10 @@ export class RoomCleaningTasksPageComponent implements OnInit {
         this.hotelId = this.hotels.find(hotel => hotel.isDefaultHotel)?.hotelId ?? this.hotels[0].hotelId;
       }
       if (this.hotelId) {
+        this.registerShellFilters();
         this.loadRooms(true);
+      } else {
+        this.registerShellFilters();
       }
       return;
     }
@@ -1079,7 +1052,10 @@ export class RoomCleaningTasksPageComponent implements OnInit {
           this.hotelId = this.hotels.find(hotel => hotel.isDefaultHotel)?.hotelId ?? this.hotels[0].hotelId;
         }
         if (this.hotelId) {
+          this.registerShellFilters();
           this.loadRooms(true);
+        } else {
+          this.registerShellFilters();
         }
       },
       error: () => {
@@ -1093,6 +1069,7 @@ export class RoomCleaningTasksPageComponent implements OnInit {
     this.roomApi.listRooms(this.hotelId, { page: 1, size: 500, sort: 'displayOrder:asc' }).subscribe({
       next: response => {
         this.rooms = response.items ?? [];
+        this.registerShellFilters();
         if (loadTasks) this.load();
       },
       error: () => {
@@ -1107,7 +1084,10 @@ export class RoomCleaningTasksPageComponent implements OnInit {
   }
 
   load() {
-    if (!this.hotelId) return;
+    if (!this.hotelId) {
+      this.rows = [];
+      return;
+    }
     this.loading = true;
     this.errorMessage = '';
     this.service.tasks(this.hotelId, {
@@ -1187,6 +1167,7 @@ export class RoomCleaningTasksPageComponent implements OnInit {
     } else if (!this.taskDate) {
       this.taskDate = new Date().toISOString().slice(0, 10);
     }
+    this.registerShellFilters();
   }
 
   fail(task: HousekeepingTask) {
@@ -1455,6 +1436,146 @@ export class RoomCleaningTasksPageComponent implements OnInit {
 
   private resetPagination() {
     this.page = 1;
+  }
+
+  private registerShellFilters(): void {
+    const config = this.tasksShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private tasksShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'housekeeping-room-cleaning-tasks',
+      title: this.t('housekeeping.filtersTitle', 'Housekeeping filters'),
+      fields: [
+        {
+          id: 'hotelId',
+          label: this.t('master.hotel', 'Hotel'),
+          type: 'select',
+          options: this.hotelOptions(),
+          width: 'lg',
+        },
+        {
+          id: 'roomId',
+          label: this.t('housekeeping.room', 'Room'),
+          type: 'select',
+          options: this.roomOptions(),
+          width: 'lg',
+          disabled: !this.hotelId || !this.rooms.length,
+        },
+        {
+          id: 'taskDate',
+          label: this.t('housekeeping.taskDate', 'Task Date'),
+          type: 'date',
+          width: 'sm',
+          disabled: this.overdueOnly,
+        },
+        {
+          id: 'taskType',
+          label: this.t('housekeeping.taskType', 'Task Type'),
+          type: 'select',
+          options: this.taskTypeOptions(),
+        },
+        {
+          id: 'taskStatus',
+          label: this.t('common.status', 'Status'),
+          type: 'select',
+          options: this.taskStatusOptions(),
+        },
+        {
+          id: 'priority',
+          label: this.t('housekeeping.priority', 'Priority'),
+          type: 'select',
+          options: this.priorityOptions(),
+        },
+        {
+          id: 'overdueOnly',
+          label: this.t('housekeeping.overdueOnly', 'Overdue only'),
+          type: 'select',
+          options: [
+            { label: this.t('housekeeping.allDueDates', 'All due dates'), value: '' },
+            { label: this.t('housekeeping.overdueOnly', 'Overdue only'), value: 'true' },
+          ],
+        },
+      ],
+      values: this.shellFilterValues(),
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private shellFilterValues(): ShellTopFilterValues {
+    return {
+      hotelId: this.hotelId,
+      roomId: this.roomId,
+      taskDate: this.taskDate,
+      taskType: this.taskType,
+      taskStatus: this.taskStatus,
+      priority: this.priority,
+      overdueOnly: this.overdueOnly ? 'true' : '',
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    const previousHotelId = this.hotelId;
+    this.hotelId = values['hotelId'] || '';
+    this.roomId = values['roomId'] || '';
+    this.taskDate = values['taskDate'] || '';
+    this.taskType = values['taskType'] || '';
+    this.taskStatus = values['taskStatus'] || '';
+    this.priority = values['priority'] || '';
+    this.setOverdueOnly(values['overdueOnly'] === 'true');
+    this.resetPagination();
+    if (this.hotelId !== previousHotelId) {
+      this.rooms = [];
+      this.registerShellFilters();
+      if (this.hotelId) this.loadRooms(true);
+      else this.load();
+      return;
+    }
+
+    this.registerShellFilters();
+    this.load();
+  }
+
+  private hotelOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('master.selectHotel', 'Select hotel'), value: '' },
+      ...this.hotels.map(hotel => ({ label: hotel.hotelName, value: hotel.hotelId })),
+    ];
+  }
+
+  private roomOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('housekeeping.allRooms', 'All rooms'), value: '' },
+      ...this.rooms.map(room => ({ label: `${room.roomNumber} - ${room.roomTypeName}`, value: room.roomId })),
+    ];
+  }
+
+  private taskTypeOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('common.all', 'All'), value: '' },
+      ...this.taskTypes.map(type => ({ label: this.taskTypeLabel(type), value: type })),
+    ];
+  }
+
+  private taskStatusOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('common.all', 'All'), value: '' },
+      ...this.taskStatuses.map(status => ({ label: this.statusLabel(status), value: status })),
+    ];
+  }
+
+  private priorityOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('common.all', 'All'), value: '' },
+      ...this.priorities.map(priority => ({ label: this.priorityLabel(priority), value: priority })),
+    ];
   }
 
   private accessibleHotelsFromSession(): HotelPropertyListItem[] {

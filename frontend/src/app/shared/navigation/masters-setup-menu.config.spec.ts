@@ -93,23 +93,27 @@ const EXPECTED_SETTINGS_ITEM_IDS = ['theme-master', 'system-administration', 'mi
 const EXPECTED_COMMUNICATION_ITEM_LABELS = [
   'Dashboard',
   'Templates',
+  'Inbox',
   'Reminders',
   'In-app Notifications',
   'Queue',
   'Logs',
   'Manual Send',
   'Provider Settings',
+  'Push Devices',
   'Rules',
 ];
 const EXPECTED_COMMUNICATION_ITEM_IDS = [
   'communication-dashboard',
   'notification-templates',
+  'notification-inbox',
   'notification-reminders',
   'in-app-notifications',
   'notification-queue',
   'notification-logs',
   'manual-send',
   'provider-settings',
+  'push-devices',
   'notification-rules',
 ];
 
@@ -122,8 +126,7 @@ const EXPECTED_OPERATION_ITEM_LABELS = [
   'Revenue',
   'Housekeeping',
   'Maintenance',
-  'Availability Search',
-  'Booking Quote / Price Calculation',
+  'Availability & Quote',
   'New Reservation',
   'Walk-in Booking',
   'Booking Planner',
@@ -154,6 +157,16 @@ const EXPECTED_OPERATION_ITEM_LABELS = [
   'Maintenance Requests',
   'Out of Service',
   'Room Status History',
+  'Linen Dashboard',
+  'Linen Items',
+  'Linen Locations',
+  'Linen Stock',
+  'Dirty Collections',
+  'Laundry Outwards',
+  'Laundry Inwards',
+  'Linen Issues',
+  'Damage & Loss',
+  'Linen Reports',
   'OTA Dashboard',
   'OTA Connections',
   'OTA Mappings',
@@ -465,9 +478,7 @@ describe('masters setup menu catalog', () => {
     expect(items.find(item => item.id === 'front-office-availability-search')?.route).toBe(
       '/admin/availability-search'
     );
-    expect(items.find(item => item.id === 'front-office-booking-quote-price-calculation')?.route).toBe(
-      '/admin/front-office-booking-quote-price-calculation'
-    );
+    expect(items.some(item => item.id === 'front-office-booking-quote-price-calculation')).toBe(false);
     expect(items.find(item => item.id === 'front-office-room-move')?.route).toBe('/admin/front-office/room-move');
     expect(items.find(item => item.id === 'front-office-departures')?.route).toBe(
       '/admin/front-office/departures'

@@ -18,15 +18,6 @@ import { ACTIVE_STATUSES, LinenRoutedPageBase, money, statusClass } from './line
           <span>Maintain categories, SKUs, replacement values, and reusable flags</span>
         </section>
         <section class="linen-heading-actions">
-          <label>
-            <span>Hotel</span>
-            <select [ngModel]="hotelId" (ngModelChange)="changeHotel($event)" [disabled]="!hotels.length">
-              <option value="">Select hotel</option>
-              @for (hotel of hotels; track hotel.hotelId) {
-                <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
-              }
-            </select>
-          </label>
           <button type="button" class="linen-button primary" (click)="load()" [disabled]="loading || !hotelId">Refresh</button>
         </section>
       </header>
@@ -129,7 +120,11 @@ export class LinenItemMasterPageComponent extends LinenRoutedPageBase {
   };
 
   override load() {
-    if (!this.hotelId) return;
+    if (!this.hotelId) {
+      this.categories = [];
+      this.items = [];
+      return;
+    }
     this.setBusy(this.service.categories(this.hotelId, { pageSize: 200 }), page => {
       this.categories = page.items;
     });
@@ -175,5 +170,10 @@ export class LinenItemMasterPageComponent extends LinenRoutedPageBase {
 
   badgeClass(status: string | null | undefined) {
     return statusClass(status);
+  }
+
+  protected override clearData() {
+    this.categories = [];
+    this.items = [];
   }
 }

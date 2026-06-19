@@ -53,6 +53,7 @@ describe('WalkInBookingPageComponent', () => {
       roomTypeId: 'room-type-1',
       checkInDate: '2026-05-13',
       checkoutDate: '2026-05-14',
+      extraBedCount: '1',
       preferredRoom: '101',
     });
 
@@ -64,6 +65,8 @@ describe('WalkInBookingPageComponent', () => {
     expect(component.request.checkoutDate).toBe('2026-05-14');
     expect(component.request.roomTypeId).toBe('room-type-1');
     expect(component.request.roomId).toBe('room-101');
+    expect(component.request.extraBedRequired).toBe(true);
+    expect(component.request.extraBedCount).toBe(1);
     expect(walkInService.checkAvailability).toHaveBeenCalledWith({
       hotelId: 'hotel-1',
       checkInDate: '2026-05-13',

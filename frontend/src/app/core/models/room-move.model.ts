@@ -12,8 +12,11 @@ export interface RoomMoveOptions {
   guestId?: string | null;
   guestName: string;
   bookingStatus: string;
+  checkInDate: string;
+  checkoutDate: string;
   rowVersion?: string | null;
   currentAssignment: CurrentRoomMoveAssignment;
+  currentAssignments: CurrentRoomMoveAssignment[];
   allowedReasons: string[];
   defaults: RoomMoveDefaults;
   pricingImpact: RoomMovePricingImpact;

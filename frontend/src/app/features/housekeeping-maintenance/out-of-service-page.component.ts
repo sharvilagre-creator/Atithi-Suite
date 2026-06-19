@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import type { HotelPropertyListItem } from '../../core/models/hotel-property.model';
@@ -9,6 +9,12 @@ import { HotelPropertyService } from '../../core/services/hotel-property.service
 import { HousekeepingMaintenanceService } from '../../core/services/housekeeping-maintenance.service';
 import { RoomApiService } from '../../core/services/room-api.service';
 import { TranslationService } from '../../core/services/translation.service';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterOption,
+  type ShellTopFilterValues,
+} from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
@@ -44,47 +50,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
         <section class="hm-alert">{{ errorMessage }}</section>
       }
 
-      <header class="hm-toolbar">
-        <label>
-          <span>{{ 'master.hotel' | t }}</span>
-          <select [ngModel]="hotelId" (ngModelChange)="changeHotel($event)">
-            <option value="">{{ 'master.selectHotel' | t }}</option>
-            @for (hotel of hotels; track hotel.hotelId) {
-              <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
-            }
-          </select>
-        </label>
-        <label>
-          <span>{{ 'housekeeping.room' | t }}</span>
-          <select [(ngModel)]="roomIdFilter">
-            <option value="">{{ 'housekeeping.allRooms' | t }}</option>
-            @for (room of rooms; track room.roomId) {
-              <option [value]="room.roomId">{{ room.roomNumber }} - {{ room.roomTypeName }}</option>
-            }
-          </select>
-        </label>
-        <label>
-          <span>{{ 'housekeeping.blockType' | t }}</span>
-          <select [(ngModel)]="blockType">
-            <option value="">{{ 'common.all' | t }}</option>
-            @for (type of blockTypes; track type) { <option [value]="type">{{ blockTypeLabel(type) }}</option> }
-          </select>
-        </label>
-        <label>
-          <span>{{ 'common.status' | t }}</span>
-          <select [(ngModel)]="blockStatus">
-            <option value="">{{ 'common.all' | t }}</option>
-            @for (status of blockStatuses; track status) { <option [value]="status">{{ blockStatusLabel(status) }}</option> }
-          </select>
-        </label>
-        <label>
-          <span>{{ 'common.from' | t }}</span>
-          <input type="date" [(ngModel)]="fromDate" />
-        </label>
-        <label>
-          <span>{{ 'common.to' | t }}</span>
-          <input type="date" [(ngModel)]="toDate" />
-        </label>
+      <header class="hm-toolbar hm-toolbar-actions-only">
         <button class="hm-primary" type="button" (click)="applyFilters()" [disabled]="!hotelId || loading">
           {{ loading ? ('common.searching' | t) : ('common.search' | t) }}
         </button>
@@ -256,6 +222,8 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
     .hm-heading-metrics span, .hm-summary span { color: #61728a; font-size: 12px; font-weight: 900; }
     .hm-heading-metrics strong, .hm-summary strong { color: #09223d; font-size: 26px; line-height: 1; }
     .hm-toolbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; align-items: end; min-width: 0; padding: 12px; border: 1px solid #c8d3df; background: #fff; }
+    .hm-toolbar-actions-only { grid-template-columns: auto; justify-content: end; }
+    .hm-toolbar-actions-only .hm-primary { width: auto; min-width: 140px; }
     label { display: grid; min-width: 0; gap: 5px; color: #435872; font-size: 12px; font-weight: 900; }
     input, select, textarea { width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid #b9c7d6; background: #fff; color: #10243a; padding: 0 10px; font: inherit; }
     input, select { height: 38px; }
@@ -339,6 +307,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
       .hm-heading, .hm-toolbar, .hm-form { padding: 12px; }
       .hm-heading h1 { font-size: 20px; }
       .hm-heading-metrics, .hm-toolbar, .hm-form, .hm-summary { grid-template-columns: 1fr; }
+      .hm-toolbar-actions-only { justify-content: stretch; }
       .hm-board > header { align-items: stretch; flex-direction: column; }
       .hm-board-links { flex-direction: column; }
       .hm-actions { grid-template-columns: 1fr 1fr; }
@@ -346,12 +315,14 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
     }
   `],
 })
-export class OutOfServicePageComponent implements OnInit {
+export class OutOfServicePageComponent implements OnInit, OnDestroy {
   private readonly hotelsApi = inject(HotelPropertyService);
   private readonly roomApi = inject(RoomApiService);
   private readonly service = inject(HousekeepingMaintenanceService);
   private readonly route = inject(ActivatedRoute);
   private readonly translations = inject(TranslationService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
   readonly blockTypes = ROOM_BLOCK_TYPES;
   readonly blockStatuses = ROOM_BLOCK_STATUSES;
   hotels: HotelPropertyListItem[] = [];
@@ -450,7 +421,12 @@ export class OutOfServicePageComponent implements OnInit {
     this.hotelId = this.route.snapshot.queryParamMap.get('hotelId') ?? '';
     this.roomIdFilter = this.route.snapshot.queryParamMap.get('roomId') ?? '';
     this.form.roomId = this.roomIdFilter;
+    this.registerShellFilters();
     this.loadHotels();
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
   }
 
   changeHotel(hotelId: string) {
@@ -459,6 +435,7 @@ export class OutOfServicePageComponent implements OnInit {
     this.form.roomId = '';
     this.rooms = [];
     this.resetPagination();
+    this.registerShellFilters();
     if (hotelId) {
       this.loadRooms();
       this.load();
@@ -467,6 +444,7 @@ export class OutOfServicePageComponent implements OnInit {
 
   applyFilters() {
     this.resetPagination();
+    this.registerShellFilters();
     this.load();
   }
 
@@ -477,6 +455,7 @@ export class OutOfServicePageComponent implements OnInit {
         if (!this.hotelId && this.hotels.length > 0) {
           this.hotelId = this.hotels.find(hotel => hotel.isDefaultHotel)?.hotelId ?? this.hotels[0].hotelId;
         }
+        this.registerShellFilters();
         if (this.hotelId) this.loadRooms(true);
       },
       error: () => {
@@ -491,6 +470,7 @@ export class OutOfServicePageComponent implements OnInit {
       next: response => {
         this.rooms = response.items ?? [];
         if (this.roomIdFilter && !this.form.roomId) this.form.roomId = this.roomIdFilter;
+        this.registerShellFilters();
         if (loadBlocks) this.load();
       },
       error: () => {
@@ -504,7 +484,10 @@ export class OutOfServicePageComponent implements OnInit {
   }
 
   load() {
-    if (!this.hotelId) return;
+    if (!this.hotelId) {
+      this.rows = [];
+      return;
+    }
     this.loading = true;
     this.errorMessage = '';
     this.service.roomBlocks(this.hotelId, {
@@ -574,5 +557,128 @@ export class OutOfServicePageComponent implements OnInit {
 
   private resetPagination() {
     this.page = 1;
+  }
+
+  private registerShellFilters(): void {
+    const config = this.blocksShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private blocksShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'housekeeping-out-of-service',
+      title: this.t('housekeeping.filtersTitle', 'Housekeeping filters'),
+      fields: [
+        {
+          id: 'hotelId',
+          label: this.t('master.hotel', 'Hotel'),
+          type: 'select',
+          options: this.hotelOptions(),
+          width: 'lg',
+        },
+        {
+          id: 'roomIdFilter',
+          label: this.t('housekeeping.room', 'Room'),
+          type: 'select',
+          options: this.roomOptions(),
+          width: 'lg',
+          disabled: !this.hotelId || !this.rooms.length,
+        },
+        {
+          id: 'blockType',
+          label: this.t('housekeeping.blockType', 'Block Type'),
+          type: 'select',
+          options: this.blockTypeOptions(),
+        },
+        {
+          id: 'blockStatus',
+          label: this.t('common.status', 'Status'),
+          type: 'select',
+          options: this.blockStatusOptions(),
+          defaultValue: 'Active',
+        },
+        {
+          id: 'fromDate',
+          label: this.t('common.from', 'From'),
+          type: 'date',
+          width: 'sm',
+        },
+        {
+          id: 'toDate',
+          label: this.t('common.to', 'To'),
+          type: 'date',
+          width: 'sm',
+        },
+      ],
+      values: this.shellFilterValues(),
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private shellFilterValues(): ShellTopFilterValues {
+    return {
+      hotelId: this.hotelId,
+      roomIdFilter: this.roomIdFilter,
+      blockType: this.blockType,
+      blockStatus: this.blockStatus,
+      fromDate: this.fromDate,
+      toDate: this.toDate,
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    const previousHotelId = this.hotelId;
+    this.hotelId = values['hotelId'] || '';
+    this.roomIdFilter = values['roomIdFilter'] || '';
+    this.form.roomId = this.roomIdFilter;
+    this.blockType = values['blockType'] || '';
+    this.blockStatus = values['blockStatus'] || '';
+    this.fromDate = values['fromDate'] || '';
+    this.toDate = values['toDate'] || '';
+    this.resetPagination();
+    if (this.hotelId !== previousHotelId) {
+      this.rooms = [];
+      this.registerShellFilters();
+      if (this.hotelId) this.loadRooms(true);
+      else this.load();
+      return;
+    }
+
+    this.registerShellFilters();
+    this.load();
+  }
+
+  private hotelOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('master.selectHotel', 'Select hotel'), value: '' },
+      ...this.hotels.map(hotel => ({ label: hotel.hotelName, value: hotel.hotelId })),
+    ];
+  }
+
+  private roomOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('housekeeping.allRooms', 'All rooms'), value: '' },
+      ...this.rooms.map(room => ({ label: `${room.roomNumber} - ${room.roomTypeName}`, value: room.roomId })),
+    ];
+  }
+
+  private blockTypeOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('common.all', 'All'), value: '' },
+      ...this.blockTypes.map(type => ({ label: this.blockTypeLabel(type), value: type })),
+    ];
+  }
+
+  private blockStatusOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('common.all', 'All'), value: '' },
+      ...this.blockStatuses.map(status => ({ label: this.blockStatusLabel(status), value: status })),
+    ];
   }
 }

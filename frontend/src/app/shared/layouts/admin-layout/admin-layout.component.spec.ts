@@ -67,8 +67,7 @@ const OPERATION_ITEM_LABELS = [
   'Revenue',
   'Housekeeping',
   'Maintenance',
-  'Availability Search',
-  'Booking Quote / Price Calculation',
+  'Availability & Quote',
   'New Reservation',
   'Walk-in Booking',
   'Booking Planner',
@@ -222,7 +221,7 @@ function frontDeskMenusFixture(): UserMenu[] {
       icon: 'accounts',
       displayOrder: 6,
       children: [
-        createUserMenu({ menuCode: 'ADMIN_FRONT_OFFICE_AVAILABILITY_SEARCH', menuName: 'Availability Search', routePath: '/admin/availability-search', icon: 'submenu-front-office-availability-search', displayOrder: 1 }),
+        createUserMenu({ menuCode: 'ADMIN_FRONT_OFFICE_AVAILABILITY_SEARCH', menuName: 'Availability & Quote', routePath: '/admin/availability-search', icon: 'submenu-front-office-availability-search', displayOrder: 1 }),
         createUserMenu({ menuCode: 'ADMIN_FRONT_OFFICE_BOOKING_LIST', menuName: 'Booking List', routePath: '/admin/front-office/bookings', icon: 'submenu-front-office-booking-list', displayOrder: 6 }),
       ],
     }),
@@ -405,7 +404,7 @@ describe('AdminLayoutComponent', () => {
     ) as HTMLAnchorElement;
     const bookingQuote = fixture.nativeElement.querySelector(
       '[data-menu-id="front-office-booking-quote-price-calculation"]'
-    ) as HTMLAnchorElement;
+    ) as HTMLAnchorElement | null;
     const roomMove = fixture.nativeElement.querySelector('[data-menu-id="front-office-room-move"]') as HTMLAnchorElement;
     const departures = fixture.nativeElement.querySelector('[data-menu-id="front-office-departures"]') as HTMLAnchorElement;
     const checkout = fixture.nativeElement.querySelector('[data-menu-id="front-office-checkout"]') as HTMLAnchorElement | null;
@@ -420,7 +419,7 @@ describe('AdminLayoutComponent', () => {
     const taxReport = fixture.nativeElement.querySelector('[data-menu-id="reports-tax-report"]') as HTMLAnchorElement;
 
     expect(newReservation.getAttribute('href')).toBe('/admin/front-office-new-reservation');
-    expect(bookingQuote.getAttribute('href')).toBe('/admin/front-office-booking-quote-price-calculation');
+    expect(bookingQuote).toBeNull();
     expect(roomMove.getAttribute('href')).toBe('/admin/front-office/room-move');
     expect(departures.getAttribute('href')).toBe('/admin/front-office/departures');
     expect(checkout).toBeNull();

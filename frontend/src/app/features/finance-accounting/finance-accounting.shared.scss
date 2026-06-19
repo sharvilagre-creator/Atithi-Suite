@@ -52,6 +52,28 @@
   padding: 14px;
 }
 
+.finance-toolbar-actions-only {
+  grid-template-columns: auto;
+  justify-content: end;
+}
+
+.finance-toolbar-actions-only .finance-actions {
+  justify-content: flex-end;
+}
+
+.finance-toolbar-actions-only .finance-button {
+  width: auto;
+  min-width: 120px;
+}
+
+.finance-toolbar-search {
+  grid-template-columns: minmax(280px, 1fr) auto;
+}
+
+.finance-toolbar-search .finance-field {
+  max-width: 560px;
+}
+
 .finance-form {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -370,6 +392,26 @@
 
   .finance-form {
     grid-template-columns: 1fr;
+  }
+
+  .finance-toolbar-actions-only,
+  .finance-toolbar-search {
+    grid-template-columns: 1fr;
+    justify-content: stretch;
+  }
+
+  .finance-toolbar-search .finance-field {
+    max-width: none;
+  }
+
+  .finance-toolbar-actions-only .finance-actions,
+  .finance-toolbar-search .finance-actions {
+    width: 100%;
+  }
+
+  .finance-toolbar-actions-only .finance-button,
+  .finance-toolbar-search .finance-button {
+    width: 100%;
   }
 
   .finance-table {

@@ -5,6 +5,12 @@ import { AmenityMasterService } from '../../../core/services/amenity-master.serv
 import { TranslationService } from '../../../core/services/translation.service';
 import type { AmenityAssignmentRow, AmenityLevel, AmenityRow, ListQuery, PagedList, TargetSelector } from '../../../core/models/amenity.model';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterOption,
+  type ShellTopFilterValues,
+} from '../../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { parseListQuery, toQueryParams } from '../amenity-list-query';
 import { apiErrorMessage } from '../amenity-form-errors';
 import { AmenityEmptyStateComponent } from './amenity-empty-state.component';
@@ -20,17 +26,7 @@ type AssignmentMode = 'hotel' | 'roomType' | 'room';
   imports: [TranslatePipe, AmenityEmptyStateComponent, AmenityAssignmentEditorComponent, AmenityPagerComponent, AmenityToastComponent],
   template: `
     <section class="amenity-panel">
-      <header class="amenity-panel-toolbar">
-        <label class="amenity-toolbar-field">
-          <span>{{ config.targetLabelKey | t }}</span>
-          <select class="amenity-select" [value]="selectedTargetId()" (change)="changeTarget(selectValue($event))">
-            <option value="">{{ 'amenitiesMaster.selectTarget' | t: { target: targetLabel() } }}</option>
-            @for (target of targets(); track target.id) {
-              <option [value]="target.id">{{ target.parentLabel ? target.parentLabel + ' / ' : '' }}{{ target.label }}</option>
-            }
-          </select>
-        </label>
-
+      <header class="amenity-panel-toolbar amenity-assignment-toolbar">
         <label class="amenity-toolbar-field">
           <input class="amenity-input" #searchBox [placeholder]="'amenitiesMaster.searchAssignments' | t" [attr.aria-label]="'amenitiesMaster.searchAssignments' | t" [value]="query().search" (keyup.enter)="applySearch(searchBox.value)" />
         </label>
@@ -74,6 +70,22 @@ type AssignmentMode = 'hotel' | 'roomType' | 'room';
       }
     </section>
   `,
+  styles: [`
+    .amenity-assignment-toolbar {
+      grid-template-columns: minmax(280px, 1fr) auto;
+      align-items: end;
+    }
+
+    .amenity-assignment-toolbar .amenity-toolbar-field {
+      max-width: 520px;
+    }
+
+    @media (max-width: 900px) {
+      .amenity-assignment-toolbar {
+        grid-template-columns: 1fr;
+      }
+    }
+  `],
 })
 export class AmenityAssignmentScreenComponent implements OnInit, OnDestroy {
   @Input({ required: true }) mode!: AssignmentMode;
@@ -82,7 +94,9 @@ export class AmenityAssignmentScreenComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly service = inject(AmenityMasterService);
   private readonly translations = inject(TranslationService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
   private readonly destroy$ = new Subject<void>();
+  private unregisterShellFilters: (() => void) | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly targets = signal<TargetSelector[]>([]);
@@ -141,6 +155,7 @@ export class AmenityAssignmentScreenComponent implements OnInit, OnDestroy {
           const targetId = params.get(this.config.targetParam) ?? '';
           this.query.set(query);
           this.selectedTargetId.set(targetId);
+          this.registerShellFilters();
           this.loading.set(Boolean(targetId));
           this.error.set(null);
 
@@ -156,6 +171,7 @@ export class AmenityAssignmentScreenComponent implements OnInit, OnDestroy {
           this.targets.set(result.targets);
           this.compatibleAmenities.set(result.amenities);
           this.rows.set(buildAssignmentRows(result.amenities, result.assignments));
+          this.registerShellFilters();
           this.loading.set(false);
         },
         error: err => {
@@ -166,6 +182,7 @@ export class AmenityAssignmentScreenComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.unregisterShellFilters?.();
     this.destroy$.next();
     this.destroy$.complete();
     if (this.toastTimer) clearTimeout(this.toastTimer);
@@ -173,10 +190,6 @@ export class AmenityAssignmentScreenComponent implements OnInit, OnDestroy {
 
   changeTarget(targetId: string) {
     this.navigate({ ...this.query(), page: 1 }, targetId);
-  }
-
-  selectValue(event: Event) {
-    return (event.target as HTMLSelectElement).value;
   }
 
   applySearch(search: string) {
@@ -228,8 +241,56 @@ export class AmenityAssignmentScreenComponent implements OnInit, OnDestroy {
     this.toastTimer = setTimeout(() => this.toast.set(null), duration);
   }
 
+  private registerShellFilters(): void {
+    const config = this.assignmentShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private assignmentShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: `amenities-master-${this.mode}-assignments`,
+      title: this.td('amenitiesMaster.filtersTitle', 'Amenity filters'),
+      fields: [
+        {
+          id: 'targetId',
+          label: this.targetLabel(),
+          type: 'select',
+          options: this.targetOptions(),
+          width: 'lg',
+        },
+      ],
+      values: { targetId: this.selectedTargetId() },
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private targetOptions(): ShellTopFilterOption[] {
+    const targetLabel = this.targetLabel();
+    return [
+      { label: this.t('amenitiesMaster.selectTarget', { target: targetLabel }), value: '' },
+      ...this.targets().map(target => ({
+        label: `${target.parentLabel ? `${target.parentLabel} / ` : ''}${target.label}`,
+        value: target.id,
+      })),
+    ];
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    this.changeTarget(values['targetId'] || '');
+  }
+
   private t(key: string, params?: Record<string, string | number>) {
     return this.translations.translate(key, params);
+  }
+
+  private td(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 
   private loadTargets() {

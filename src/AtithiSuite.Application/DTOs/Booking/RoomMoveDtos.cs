@@ -16,8 +16,11 @@ public sealed class RoomMoveOptionsDto
     public Guid? GuestId { get; set; }
     public string GuestName { get; set; } = string.Empty;
     public string BookingStatus { get; set; } = string.Empty;
+    public DateTime CheckInDate { get; set; }
+    public DateTime CheckoutDate { get; set; }
     public string? RowVersion { get; set; }
     public CurrentRoomMoveAssignmentDto CurrentAssignment { get; set; } = new();
+    public IReadOnlyList<CurrentRoomMoveAssignmentDto> CurrentAssignments { get; set; } = Array.Empty<CurrentRoomMoveAssignmentDto>();
     public IReadOnlyList<string> AllowedReasons { get; set; } = Array.Empty<string>();
     public RoomMoveDefaultsDto Defaults { get; set; } = new();
     public RoomMovePricingImpactDto PricingImpact { get; set; } = new();

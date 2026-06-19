@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { forkJoin, type Observable } from 'rxjs';
 import type {
@@ -22,6 +22,12 @@ import type { RateInventoryLookup } from '../../core/models/rate-inventory.model
 import { DemandCalendarService } from '../../core/services/demand-calendar.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { TranslationService } from '../../core/services/translation.service';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterOption,
+  type ShellTopFilterValues,
+} from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 
 type DemandCalendarTab = 'calendars' | 'dates' | 'mapping' | 'import' | 'seasons' | 'ranges' | 'rules';
 
@@ -32,27 +38,6 @@ type DemandCalendarTab = 'calendars' | 'dates' | 'mapping' | 'import' | 'seasons
   template: `
     <section class="demand-calendar-page">
       <header class="demand-toolbar">
-        <label>
-          <span>{{ t('master.hotel', 'Hotel') }}</span>
-          <select [(ngModel)]="hotelId" (ngModelChange)="hotelChanged()">
-            <option value="">{{ t('master.selectHotel', 'Select Hotel') }}</option>
-            @for (hotel of hotels; track hotel.id) {
-              <option [value]="hotel.id">{{ hotel.name }}</option>
-            }
-          </select>
-        </label>
-        <label>
-          <span>{{ t('rateInventory.year', 'Year') }}</span>
-          <input type="number" min="2000" max="2100" [(ngModel)]="year" (keyup.enter)="loadCalendars()" />
-        </label>
-        <label>
-          <span>{{ t('common.status', 'Status') }}</span>
-          <select [(ngModel)]="status" (ngModelChange)="loadCalendars()">
-            <option value="">{{ t('common.all', 'All') }}</option>
-            <option value="Active">Active</option>
-            <option value="Inactive">Inactive</option>
-          </select>
-        </label>
         <button type="button" class="amenity-primary-button" (click)="refreshAll()">{{ t('common.refresh', 'Refresh') }}</button>
       </header>
 
@@ -407,6 +392,10 @@ type DemandCalendarTab = 'calendars' | 'dates' | 'mapping' | 'import' | 'seasons
         flex-wrap: wrap;
       }
 
+      .demand-toolbar {
+        justify-content: flex-end;
+      }
+
       .demand-toolbar label,
       .demand-form label {
         display: grid;
@@ -618,10 +607,12 @@ type DemandCalendarTab = 'calendars' | 'dates' | 'mapping' | 'import' | 'seasons
     `,
   ],
 })
-export class HolidaySeasonCalendarPageComponent implements OnInit {
+export class HolidaySeasonCalendarPageComponent implements OnInit, OnDestroy {
   private readonly api = inject(DemandCalendarService);
   private readonly rateInventory = inject(RateInventoryService);
   private readonly translations = inject(TranslationService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
 
   readonly tabs: { key: DemandCalendarTab; label: string }[] = [
     { key: 'calendars', label: 'Holiday Calendars' },
@@ -675,6 +666,7 @@ export class HolidaySeasonCalendarPageComponent implements OnInit {
   rateRuleDraft: UpsertSeasonRateRuleRequest = this.emptyRateRuleDraft();
 
   ngOnInit(): void {
+    this.registerShellFilters();
     forkJoin({
       hotels: this.rateInventory.listHotels(),
       calendars: this.api.listHolidayCalendars({ year: this.year, status: this.status }),
@@ -686,6 +678,7 @@ export class HolidaySeasonCalendarPageComponent implements OnInit {
         this.selectedCalendarId = this.calendars[0]?.holidayCalendarId ?? '';
         this.calendarDraft = this.emptyCalendarDraft();
         this.seasonDraft = this.emptySeasonDraft();
+        this.registerShellFilters();
         this.loadRateLookups();
         this.loadSeasons();
         this.loadItems();
@@ -693,6 +686,10 @@ export class HolidaySeasonCalendarPageComponent implements OnInit {
       },
       error: () => this.error = 'Unable to load holiday calendar setup data.',
     });
+  }
+
+  ngOnDestroy(): void {
+    this.unregisterShellFilters?.();
   }
 
   refreshAll(): void {
@@ -812,6 +809,7 @@ export class HolidaySeasonCalendarPageComponent implements OnInit {
     this.resetSeasonDraft();
     this.resetRangeDraft();
     this.resetRateRuleDraft();
+    this.registerShellFilters();
     this.loadCalendars();
     this.loadMappings();
     this.loadRateLookups();
@@ -1209,6 +1207,88 @@ export class HolidaySeasonCalendarPageComponent implements OnInit {
     const minimum = rule.minimumStay ? `Min ${rule.minimumStay}` : 'No min';
     const maximum = rule.maximumStay ? `Max ${rule.maximumStay}` : 'No max';
     return `${minimum}, ${maximum}`;
+  }
+
+  private registerShellFilters(): void {
+    const config = this.holidayShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private holidayShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'rate-inventory-holiday-season-calendar',
+      title: this.t('rateInventory.filtersTitle', 'Rate and inventory filters'),
+      fields: [
+        {
+          id: 'hotelId',
+          label: this.t('master.hotel', 'Hotel'),
+          type: 'select',
+          options: this.hotelOptions(),
+          width: 'lg',
+        },
+        {
+          id: 'year',
+          label: this.t('rateInventory.year', 'Year'),
+          type: 'text',
+          width: 'sm',
+        },
+        {
+          id: 'status',
+          label: this.t('common.status', 'Status'),
+          type: 'select',
+          options: [
+            { label: this.t('common.all', 'All'), value: '' },
+            { label: 'Active', value: 'Active' },
+            { label: 'Inactive', value: 'Inactive' },
+          ],
+        },
+      ],
+      values: {
+        hotelId: this.hotelId,
+        year: String(this.year),
+        status: this.status,
+      },
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private hotelOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('master.selectHotel', 'Select Hotel'), value: '' },
+      ...this.hotels.map(hotel => ({ label: hotel.name, value: hotel.id })),
+    ];
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    const nextHotelId = values['hotelId'] || '';
+    const hotelChanged = nextHotelId !== this.hotelId;
+
+    this.hotelId = nextHotelId;
+    this.year = this.coerceYear(values['year']);
+    this.status = values['status'] || '';
+    this.registerShellFilters();
+
+    if (hotelChanged) {
+      this.hotelChanged();
+      return;
+    }
+
+    this.refreshAll();
+  }
+
+  private coerceYear(value: string | undefined): number {
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) {
+      return new Date().getFullYear();
+    }
+
+    return Math.min(2100, Math.max(2000, Math.trunc(parsed)));
   }
 
   restrictionLabel(rule: SeasonRateRule): string {

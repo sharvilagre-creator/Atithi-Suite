@@ -1,11 +1,20 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../../core/auth/auth.service';
 import type { UserHotel } from '../../../core/models/auth.model';
 import type { CashierShiftSession, OpenCashierShiftRequest } from '../../../core/models/finance.model';
 import { FinanceReportsService } from '../../../core/services/finance-reports.service';
 import { financeHotelOptions, financeHotelRequiredMessage, selectFinanceHotelId } from '../finance-hotel-options';
+import {
+  FINANCE_FILTER_TITLE,
+  ShellTopFilterDrawerService,
+  financeHotelFilterOptions,
+  financeSelectOptions,
+  upsertFinanceShellFilters,
+  type ShellTopFilterConfig,
+  type ShellTopFilterValues,
+} from '../finance-shell-filter-options';
 
 @Component({
   selector: 'app-cashier-closing-page',
@@ -27,26 +36,10 @@ import { financeHotelOptions, financeHotelRequiredMessage, selectFinanceHotelId 
         <article class="finance-kpi"><span>Variance</span><strong>{{ money(totalVariance) }}</strong></article>
       </section>
 
-      <header class="finance-toolbar">
-        <label class="finance-field">
-          <span>Hotel</span>
-          <select [(ngModel)]="hotelId" (ngModelChange)="changeHotel($event)" [disabled]="!hotels.length">
-            <option value="">Select hotel</option>
-            @for (hotel of hotels; track hotel.hotelId) {
-              <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
-            }
-          </select>
-        </label>
-        <label class="finance-field">
-          <span>Status</span>
-          <select [(ngModel)]="status" (change)="load()">
-            <option value="">All</option>
-            <option value="Open">Open</option>
-            <option value="Overdue">Overdue</option>
-            <option value="Closed">Closed</option>
-            <option value="Approved">Approved</option>
-          </select>
-        </label>
+      <header class="finance-toolbar finance-toolbar-actions-only">
+        <section class="finance-actions">
+          <button type="button" class="finance-button" (click)="load()">Refresh</button>
+        </section>
       </header>
 
       <form class="finance-form" (ngSubmit)="openShift()">
@@ -132,9 +125,11 @@ import { financeHotelOptions, financeHotelRequiredMessage, selectFinanceHotelId 
   `,
   styleUrls: ['./cashier-closing-page.component.scss'],
 })
-export class CashierClosingPageComponent implements OnInit {
+export class CashierClosingPageComponent implements OnInit, OnDestroy {
   private readonly service = inject(FinanceReportsService);
   private readonly auth = inject(AuthService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
 
   hotels: UserHotel[] = [];
   hotelId = '';
@@ -169,7 +164,12 @@ export class CashierClosingPageComponent implements OnInit {
   ngOnInit() {
     this.loadHotelOptions();
     this.openRequest.hotelId = this.hotelId;
+    this.registerShellFilters();
     this.load();
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
   }
 
   load() {
@@ -218,6 +218,7 @@ export class CashierClosingPageComponent implements OnInit {
     this.hotelId = hotelId;
     this.openRequest.hotelId = hotelId;
     this.selectedShiftId = '';
+    this.registerShellFilters();
     this.load();
   }
 
@@ -247,6 +248,55 @@ export class CashierClosingPageComponent implements OnInit {
     const user = this.auth.currentUser();
     this.hotels = financeHotelOptions(user);
     this.hotelId = selectFinanceHotelId(user, this.hotelId);
+  }
+
+  private registerShellFilters(): void {
+    this.unregisterShellFilters = upsertFinanceShellFilters(
+      this.shellFilters,
+      this.unregisterShellFilters,
+      this.cashierClosingShellFilterConfig()
+    );
+  }
+
+  private cashierClosingShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'finance-accounting-cashier-closing',
+      title: FINANCE_FILTER_TITLE,
+      fields: [
+        {
+          id: 'hotelId',
+          label: 'Hotel',
+          type: 'select',
+          options: financeHotelFilterOptions(this.hotels),
+          disabled: !this.hotels.length,
+          width: 'lg',
+        },
+        {
+          id: 'status',
+          label: 'Status',
+          type: 'select',
+          options: financeSelectOptions('All statuses', ['Open', 'Overdue', 'Closed', 'Approved']),
+        },
+      ],
+      values: {
+        hotelId: this.hotelId,
+        status: this.status,
+      },
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    const previousHotelId = this.hotelId;
+    this.hotelId = values['hotelId'] ?? '';
+    this.status = values['status'] ?? '';
+    this.openRequest.hotelId = this.hotelId;
+    if (this.hotelId !== previousHotelId) {
+      this.selectedShiftId = '';
+    }
+    this.registerShellFilters();
+    this.load();
   }
 }
 

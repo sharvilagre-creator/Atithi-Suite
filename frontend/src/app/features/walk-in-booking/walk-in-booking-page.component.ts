@@ -3003,6 +3003,8 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
     const ratePlanId = params.get('ratePlanId');
     const adults = Number(params.get('adults') || 0);
     const children = Number(params.get('children') || 0);
+    const extraBedParam = params.get('extraBedCount');
+    const extraBedCount = Number(extraBedParam || 0);
     const guestName = params.get('guestName');
     const mobileNumber = params.get('mobileNumber');
     const email = params.get('email');
@@ -3031,6 +3033,10 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
     }
     if (children >= 0) {
       this.request.children = children;
+    }
+    if (extraBedParam !== null && extraBedCount >= 0) {
+      this.request.extraBedRequired = extraBedCount > 0;
+      this.request.extraBedCount = extraBedCount;
     }
     if (guestName) {
       const [firstName, ...lastName] = guestName.trim().split(/\s+/);

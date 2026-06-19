@@ -1,11 +1,17 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import type { Observable } from 'rxjs';
 import type { PaymentMethodMaster, UpsertPaymentMethodRequest } from '../../core/models/billing-promotions.model';
 import { BillingPromotionsService } from '../../core/services/billing-promotions.service';
 import { TranslationService } from '../../core/services/translation.service';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterOption,
+  type ShellTopFilterValues,
+} from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
@@ -18,14 +24,6 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
       <header class="amenity-panel-toolbar billing-toolbar">
         <label class="amenity-toolbar-field">
           <input class="amenity-input" type="search" [(ngModel)]="search" [placeholder]="t('master.searchCodeOrName', 'Search code or name')" (keyup.enter)="applySearch()" />
-        </label>
-        <label class="amenity-toolbar-field">
-          <span>{{ t('common.status', 'Status') }}</span>
-          <select [(ngModel)]="status">
-            <option value="">{{ t('master.allStatus', 'All Status') }}</option>
-            <option value="Active">{{ displayValue('Active') }}</option>
-            <option value="Inactive">{{ displayValue('Inactive') }}</option>
-          </select>
         </label>
         <section class="toolbar-actions">
           <button class="amenity-primary-button" type="button" (click)="load()">{{ t('common.search', 'Search') }}</button>
@@ -101,7 +99,12 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
   styles: [
     `
       .billing-toolbar {
+        grid-template-columns: minmax(280px, 1fr) auto;
         align-items: end;
+        gap: 10px;
+      }
+      .billing-toolbar .amenity-toolbar-field {
+        max-width: 520px;
       }
       .billing-grid {
         min-width: 860px;
@@ -119,6 +122,9 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
         height: 18px;
       }
       @media (max-width: 760px) {
+        .billing-toolbar {
+          grid-template-columns: 1fr;
+        }
         .billing-form-grid {
           grid-template-columns: 1fr;
         }
@@ -126,9 +132,11 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
     `,
   ],
 })
-export class PaymentMethodPageComponent implements OnInit {
+export class PaymentMethodPageComponent implements OnInit, OnDestroy {
   private readonly api = inject(BillingPromotionsService);
   private readonly translations = inject(TranslationService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
 
   rows: PaymentMethodMaster[] = [];
   loading = false;
@@ -145,7 +153,12 @@ export class PaymentMethodPageComponent implements OnInit {
   draft: UpsertPaymentMethodRequest = this.emptyDraft();
 
   ngOnInit() {
+    this.registerShellFilters();
     this.load();
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
   }
 
   load() {
@@ -245,6 +258,55 @@ export class PaymentMethodPageComponent implements OnInit {
   private applyError(error: HttpErrorResponse) {
     this.saveError = error.error?.message ?? this.t('billingPromotions.savePaymentMethodError', 'Unable to save payment method.');
     this.fieldErrors = error.error?.errors ?? {};
+  }
+
+  private registerShellFilters(): void {
+    const config = this.paymentMethodShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private paymentMethodShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'billing-promotions-payment-methods',
+      title: this.t('billingPromotions.filtersTitle', 'Billing and promotion filters'),
+      fields: [
+        {
+          id: 'status',
+          label: this.t('common.status', 'Status'),
+          type: 'select',
+          options: this.statusOptions(),
+        },
+      ],
+      values: this.shellFilterValues(),
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private shellFilterValues(): ShellTopFilterValues {
+    return {
+      status: this.status,
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    this.status = values['status'] || '';
+    this.page = 1;
+    this.registerShellFilters();
+    this.load();
+  }
+
+  private statusOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('master.allStatus', 'All Status'), value: '' },
+      { label: this.displayValue('Active'), value: 'Active' },
+      { label: this.displayValue('Inactive'), value: 'Inactive' },
+    ];
   }
 
   private normalizedDraft(): UpsertPaymentMethodRequest {

@@ -1,4 +1,4 @@
-import { Directive, OnInit, inject } from '@angular/core';
+import { Directive, OnDestroy, OnInit, inject } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import type { Observable } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
@@ -13,6 +13,13 @@ import type {
   SaveLinenDocumentRequest,
 } from '../../core/models/linen-laundry.model';
 import { LinenLaundryService } from '../../core/services/linen-laundry.service';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterField,
+  type ShellTopFilterOption,
+  type ShellTopFilterValues,
+} from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 
 export const ACTIVE_STATUSES = ['Active', 'Inactive'] as const;
 export const DOCUMENT_STATUSES = ['', 'Draft', 'Submitted', 'Sent', 'PartiallyReceived', 'Received', 'Approved', 'Rejected', 'Posted', 'Cancelled'] as const;
@@ -130,20 +137,31 @@ export function emptyDocument(mode: LinenDocumentWorkflowConfig['lineMode']): Sa
 }
 
 @Directive()
-export abstract class LinenRoutedPageBase implements OnInit {
+export abstract class LinenRoutedPageBase implements OnInit, OnDestroy {
   route = inject(ActivatedRoute);
   service = inject(LinenLaundryService);
   auth = inject(AuthService);
+  protected readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
   hotels: UserHotel[] = [];
   hotelId = '';
   loading = false;
   errorMessage = '';
 
+  get selectedHotelName() {
+    return this.hotels.find(hotel => hotel.hotelId === this.hotelId)?.hotelName ?? 'Select hotel';
+  }
+
   ngOnInit() {
     const user = this.auth.currentUser();
     this.hotels = linenHotelOptions(user);
     this.hotelId = selectLinenHotelId(user, this.route.snapshot.queryParamMap.get('hotelId') ?? '');
+    this.registerShellFilters();
     this.load();
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
   }
 
   abstract load(): void;
@@ -151,7 +169,9 @@ export abstract class LinenRoutedPageBase implements OnInit {
   changeHotel(hotelId: string) {
     this.hotelId = hotelId;
     this.errorMessage = '';
+    this.registerShellFilters();
     if (hotelId) this.load();
+    else this.clearData();
   }
 
   setBusy<T>(source: Observable<T>, next: (value: T) => void) {
@@ -167,6 +187,75 @@ export abstract class LinenRoutedPageBase implements OnInit {
         this.loading = false;
       },
     });
+  }
+
+  protected registerShellFilters(): void {
+    const config = this.shellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  protected shellFilterScreenId(): string {
+    return `housekeeping-maintenance-${this.constructor.name}`;
+  }
+
+  protected shellFilterTitle(): string {
+    return 'Housekeeping filters';
+  }
+
+  protected extraShellFilterFields(): ShellTopFilterField[] {
+    return [];
+  }
+
+  protected extraShellFilterValues(): ShellTopFilterValues {
+    return {};
+  }
+
+  protected applyExtraShellFilters(_values: ShellTopFilterValues): void {}
+
+  protected clearData(): void {}
+
+  private shellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: this.shellFilterScreenId(),
+      title: this.shellFilterTitle(),
+      fields: [
+        {
+          id: 'hotelId',
+          label: 'Hotel',
+          type: 'select',
+          options: this.hotelOptions(),
+          width: 'lg',
+        },
+        ...this.extraShellFilterFields(),
+      ],
+      values: {
+        hotelId: this.hotelId,
+        ...this.extraShellFilterValues(),
+      },
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    this.hotelId = values['hotelId'] || '';
+    this.applyExtraShellFilters(values);
+    this.errorMessage = '';
+    this.registerShellFilters();
+    if (this.hotelId) this.load();
+    else this.clearData();
+  }
+
+  private hotelOptions(): ShellTopFilterOption[] {
+    return [
+      { label: 'Select hotel', value: '' },
+      ...this.hotels.map(hotel => ({ label: hotel.hotelName, value: hotel.hotelId })),
+    ];
   }
 }
 
@@ -185,7 +274,10 @@ export abstract class LinenDocumentWorkflowBase extends LinenRoutedPageBase {
   }
 
   override load() {
-    if (!this.hotelId) return;
+    if (!this.hotelId) {
+      this.rows = [];
+      return;
+    }
     this.setBusy(this.service.documents(this.hotelId, this.config.documentType, this.query), page => {
       this.rows = page.items;
     });
@@ -260,6 +352,64 @@ export abstract class LinenDocumentWorkflowBase extends LinenRoutedPageBase {
       this.load();
     });
   }
+
+  applySearch() {
+    this.query.pageNumber = 1;
+    this.load();
+  }
+
+  protected override shellFilterScreenId(): string {
+    return `housekeeping-maintenance-${this.config.documentType}`;
+  }
+
+  protected override extraShellFilterFields(): ShellTopFilterField[] {
+    return [
+      {
+        id: 'status',
+        label: 'Status',
+        type: 'select',
+        options: this.documentStatusOptions(),
+      },
+      {
+        id: 'fromDate',
+        label: 'From',
+        type: 'date',
+        width: 'sm',
+      },
+      {
+        id: 'toDate',
+        label: 'To',
+        type: 'date',
+        width: 'sm',
+      },
+    ];
+  }
+
+  protected override extraShellFilterValues(): ShellTopFilterValues {
+    return {
+      status: this.query.status ?? '',
+      fromDate: this.query.fromDate ?? '',
+      toDate: this.query.toDate ?? '',
+    };
+  }
+
+  protected override applyExtraShellFilters(values: ShellTopFilterValues): void {
+    this.query = {
+      ...this.query,
+      status: values['status'] || '',
+      fromDate: values['fromDate'] || undefined,
+      toDate: values['toDate'] || undefined,
+      pageNumber: 1,
+    };
+  }
+
+  protected override clearData(): void {
+    this.rows = [];
+  }
+
+  private documentStatusOptions(): ShellTopFilterOption[] {
+    return DOCUMENT_STATUSES.map(status => ({ label: status || 'All', value: status }));
+  }
 }
 
 export const LINEN_DOCUMENT_WORKFLOW_TEMPLATE = `
@@ -271,15 +421,6 @@ export const LINEN_DOCUMENT_WORKFLOW_TEMPLATE = `
         <span>{{ config.subtitle }}</span>
       </section>
       <section class="linen-heading-actions">
-        <label>
-          <span>Hotel</span>
-          <select [ngModel]="hotelId" (ngModelChange)="changeHotel($event)" [disabled]="!hotels.length">
-            <option value="">Select hotel</option>
-            @for (hotel of hotels; track hotel.hotelId) {
-              <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
-            }
-          </select>
-        </label>
         <button type="button" class="linen-button primary" (click)="load()" [disabled]="loading || !hotelId">Refresh</button>
       </section>
     </header>
@@ -291,23 +432,7 @@ export const LINEN_DOCUMENT_WORKFLOW_TEMPLATE = `
     <section class="linen-toolbar">
       <label>
         <span>Search</span>
-        <input [(ngModel)]="query.search" placeholder="Number or remarks" />
-      </label>
-      <label>
-        <span>Status</span>
-        <select [(ngModel)]="query.status">
-          @for (status of documentStatuses; track status) {
-            <option [value]="status">{{ status || 'All' }}</option>
-          }
-        </select>
-      </label>
-      <label>
-        <span>From</span>
-        <input type="date" [(ngModel)]="query.fromDate" />
-      </label>
-      <label>
-        <span>To</span>
-        <input type="date" [(ngModel)]="query.toDate" />
+        <input [(ngModel)]="query.search" placeholder="Number or remarks" (keyup.enter)="applySearch()" />
       </label>
     </section>
 

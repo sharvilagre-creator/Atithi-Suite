@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
 import { SourceChannelService } from '../../core/services/source-channel.service';
+import { ShellTopFilterDrawerService } from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { SourceChannelUnsavedChangesService } from './source-channel-unsaved-changes.service';
 import { TravelAgentPageComponent } from './travel-agent-page.component';
 
@@ -15,6 +16,7 @@ describe('TravelAgentPageComponent', () => {
       imports: [TravelAgentPageComponent],
       providers: [
         { provide: SourceChannelService, useValue: service },
+        ShellTopFilterDrawerService,
         { provide: ActivatedRoute, useValue: routeStub() },
         { provide: Router, useValue: { navigate: vi.fn() } },
       ],
@@ -22,6 +24,25 @@ describe('TravelAgentPageComponent', () => {
 
     fixture = TestBed.createComponent(TravelAgentPageComponent);
     fixture.detectChanges();
+  });
+
+  it('moves travel agent filters except search into the top drawer', () => {
+    const shellFilters = TestBed.inject(ShellTopFilterDrawerService);
+
+    expect(fixture.nativeElement.querySelector('input[type="search"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelectorAll('header.source-channel-toolbar select').length).toBe(0);
+    expect(shellFilters.fields().map(field => field.id)).toEqual(['hotelId', 'agentType', 'status']);
+
+    shellFilters.setFilter('hotelId', 'hotel-1');
+    shellFilters.setFilter('agentType', 'OTA');
+    shellFilters.setFilter('status', 'Blocked');
+    shellFilters.applyFilters();
+
+    expect(service['listTravelAgents']).toHaveBeenLastCalledWith('hotel-1', expect.objectContaining({
+      page: 1,
+      agentType: 'OTA',
+      status: 'Blocked',
+    }));
   });
 
   it('renders requested grid columns', () => {
@@ -41,13 +62,12 @@ describe('TravelAgentPageComponent', () => {
     ]);
   });
 
-  it('renders hotel selection, form fields, required indicators, and requested values', () => {
+  it('renders form fields, required indicators, and requested values', () => {
     fixture.componentInstance.openDialog();
     fixture.detectChanges();
     const text = fixture.nativeElement.textContent as string;
     const options = Array.from(fixture.nativeElement.querySelectorAll('option') as NodeListOf<HTMLElement>).map(item => item.textContent.trim());
 
-    expect(text).toContain('Hotel');
     expect(text).toContain('Agent Code *');
     expect(text).toContain('Agent Name *');
     expect(text).toContain('Agent Type *');

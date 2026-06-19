@@ -149,7 +149,7 @@ describe('HelpCenterPageComponent', () => {
 
   it('marks the selected topic and moves focus to its heading', async () => {
     const button = Array.from(fixture.nativeElement.querySelectorAll('.help-nav-group button'))
-      .find(item => (item as HTMLElement).textContent?.includes('Availability Search')) as HTMLButtonElement;
+      .find(item => (item as HTMLElement).textContent?.includes('Availability & Quote')) as HTMLButtonElement;
 
     button.click();
     fixture.detectChanges();
@@ -157,11 +157,11 @@ describe('HelpCenterPageComponent', () => {
     fixture.detectChanges();
 
     const activeButton = Array.from(fixture.nativeElement.querySelectorAll('.help-nav-group button'))
-      .find(item => (item as HTMLElement).textContent?.includes('Availability Search')) as HTMLButtonElement;
+      .find(item => (item as HTMLElement).textContent?.includes('Availability & Quote')) as HTMLButtonElement;
     const heading = fixture.nativeElement.querySelector('.help-topic h1') as HTMLHeadingElement;
 
     expect(activeButton.getAttribute('aria-current')).toBe('page');
-    expect(heading.textContent).toContain('Availability Search');
+    expect(heading.textContent).toContain('Availability & Quote');
     expect(heading.getAttribute('tabindex')).toBe('-1');
     expect(document.activeElement).toBe(heading);
   });

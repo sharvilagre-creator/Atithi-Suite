@@ -5,6 +5,12 @@ import { AmenityMasterService } from '../../../core/services/amenity-master.serv
 import { TranslationService } from '../../../core/services/translation.service';
 import type { AmenityCategoryRow, AmenityForm, AmenityLevel, AmenityRow, ListQuery } from '../../../core/models/amenity.model';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterOption,
+  type ShellTopFilterValues,
+} from '../../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { AmenityEmptyStateComponent } from '../shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../shared/amenity-pager.component';
 import { AmenityToastComponent, type AmenityToastType } from '../shared/amenity-toast.component';
@@ -20,18 +26,9 @@ type SortDirection = 'asc' | 'desc';
   imports: [TranslatePipe, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent, AmenityDialogComponent],
   template: `
     <section class="amenity-panel">
-      <header class="amenity-panel-toolbar">
+      <header class="amenity-panel-toolbar amenity-master-toolbar">
         <label class="amenity-toolbar-field">
           <input class="amenity-input" #searchBox [placeholder]="'amenitiesMaster.searchAmenities' | t" [attr.aria-label]="'amenitiesMaster.searchAmenities' | t" [value]="query().search" (keyup.enter)="applySearch(searchBox.value)" />
-        </label>
-        <label class="amenity-toolbar-field">
-          <span>{{ 'amenitiesMaster.level' | t }}</span>
-          <select class="amenity-select" [value]="levelFilter()" (change)="changeLevel($event)">
-            <option value="">{{ 'amenitiesMaster.allLevels' | t }}</option>
-            <option value="Hotel">{{ 'amenitiesMaster.level.hotel' | t }}</option>
-            <option value="RoomType">{{ 'amenitiesMaster.level.roomType' | t }}</option>
-            <option value="Both">{{ 'amenitiesMaster.level.both' | t }}</option>
-          </select>
         </label>
         <section class="toolbar-actions">
           <button class="amenity-primary-button" type="button" (click)="applySearch(searchBox.value)">{{ 'common.search' | t }}</button>
@@ -159,13 +156,31 @@ type SortDirection = 'asc' | 'desc';
       }
     </section>
   `,
+  styles: [`
+    .amenity-master-toolbar {
+      grid-template-columns: minmax(280px, 1fr) auto;
+      align-items: end;
+    }
+
+    .amenity-master-toolbar .amenity-toolbar-field {
+      max-width: 520px;
+    }
+
+    @media (max-width: 900px) {
+      .amenity-master-toolbar {
+        grid-template-columns: 1fr;
+      }
+    }
+  `],
 })
 export class AmenityListComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly service = inject(AmenityMasterService);
   private readonly translations = inject(TranslationService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
   private readonly destroy$ = new Subject<void>();
+  private unregisterShellFilters: (() => void) | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly rows = signal<AmenityRow[]>([]);
@@ -188,6 +203,7 @@ export class AmenityListComponent implements OnInit, OnDestroy {
           const level = (params.get('level') ?? '') as AmenityLevel | '';
           this.query.set(query);
           this.levelFilter.set(level);
+          this.registerShellFilters();
           this.loading.set(true);
           this.error.set(null);
           return forkJoin({
@@ -211,6 +227,7 @@ export class AmenityListComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.unregisterShellFilters?.();
     this.destroy$.next();
     this.destroy$.complete();
     if (this.toastTimer) clearTimeout(this.toastTimer);
@@ -222,10 +239,6 @@ export class AmenityListComponent implements OnInit, OnDestroy {
 
   applyLevel(level: AmenityLevel | '') {
     this.navigate({ ...this.query(), page: 1 }, { level: level || null });
-  }
-
-  changeLevel(event: Event) {
-    this.applyLevel((event.target as HTMLSelectElement).value as AmenityLevel | '');
   }
 
   changePage(event: AmenityPageEvent) {
@@ -327,6 +340,47 @@ export class AmenityListComponent implements OnInit, OnDestroy {
     this.navigate(this.query(), { level: this.levelFilter() || null });
   }
 
+  private registerShellFilters(): void {
+    const config = this.amenityShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private amenityShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'amenities-master-amenities',
+      title: this.td('amenitiesMaster.filtersTitle', 'Amenity filters'),
+      fields: [
+        {
+          id: 'level',
+          label: this.t('amenitiesMaster.level'),
+          type: 'select',
+          options: this.levelOptions(),
+        },
+      ],
+      values: { level: this.levelFilter() },
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private levelOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('amenitiesMaster.allLevels'), value: '' },
+      { label: this.t('amenitiesMaster.level.hotel'), value: 'Hotel' },
+      { label: this.t('amenitiesMaster.level.roomType'), value: 'RoomType' },
+      { label: this.t('amenitiesMaster.level.both'), value: 'Both' },
+    ];
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    this.applyLevel((values['level'] || '') as AmenityLevel | '');
+  }
+
   private navigate(query: ListQuery, extra: Record<string, string | null> = {}) {
     this.router.navigate([], {
       relativeTo: this.route,
@@ -336,5 +390,9 @@ export class AmenityListComponent implements OnInit, OnDestroy {
 
   private t(key: string, params?: Record<string, string | number>) {
     return this.translations.translate(key, params);
+  }
+
+  private td(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 }

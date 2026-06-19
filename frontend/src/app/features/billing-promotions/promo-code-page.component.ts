@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import type { Observable } from 'rxjs';
@@ -11,6 +11,12 @@ import type {
 } from '../../core/models/billing-promotions.model';
 import { BillingPromotionsService } from '../../core/services/billing-promotions.service';
 import { TranslationService } from '../../core/services/translation.service';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterOption,
+  type ShellTopFilterValues,
+} from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
@@ -23,27 +29,6 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
       <header class="amenity-panel-toolbar promo-toolbar">
         <label class="amenity-toolbar-field">
           <input class="amenity-input" type="search" [(ngModel)]="search" [placeholder]="t('billingPromotions.searchPromoCodeOrName', 'Search promo code or name')" (keyup.enter)="applySearch()" />
-        </label>
-        <label class="amenity-toolbar-field">
-          <span>{{ t('master.hotel', 'Hotel') }}</span>
-          <select [(ngModel)]="hotelId">
-            <option value="">{{ t('master.allHotels', 'All Hotels') }}</option>
-            <option *ngFor="let hotel of lookups.hotels" [value]="hotel.id">{{ hotel.name }}</option>
-          </select>
-        </label>
-        <label class="amenity-toolbar-field">
-          <span>{{ t('billingPromotions.discountType', 'Discount Type') }}</span>
-          <select [(ngModel)]="discountType">
-            <option value="">{{ t('billingPromotions.allTypes', 'All Types') }}</option>
-            <option *ngFor="let item of lookups.discountTypes" [value]="item">{{ displayValue(item) }}</option>
-          </select>
-        </label>
-        <label class="amenity-toolbar-field">
-          <span>{{ t('common.status', 'Status') }}</span>
-          <select [(ngModel)]="status">
-            <option value="">{{ t('master.allStatus', 'All Status') }}</option>
-            <option *ngFor="let item of lookups.statuses" [value]="item">{{ displayValue(item) }}</option>
-          </select>
         </label>
         <section class="toolbar-actions">
           <button class="amenity-primary-button" type="button" (click)="load()">{{ t('common.search', 'Search') }}</button>
@@ -139,7 +124,12 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
   styles: [
     `
       .promo-toolbar {
+        grid-template-columns: minmax(280px, 1fr) auto;
         align-items: end;
+        gap: 10px;
+      }
+      .promo-toolbar .amenity-toolbar-field {
+        max-width: 520px;
       }
       .promo-table-scroll {
         overflow: auto;
@@ -168,6 +158,9 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
         min-height: 92px;
       }
       @media (max-width: 980px) {
+        .promo-toolbar {
+          grid-template-columns: 1fr;
+        }
         .promo-form-grid {
           grid-template-columns: repeat(2, minmax(0, 1fr));
         }
@@ -183,9 +176,11 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
     `,
   ],
 })
-export class PromoCodePageComponent implements OnInit {
+export class PromoCodePageComponent implements OnInit, OnDestroy {
   private readonly api = inject(BillingPromotionsService);
   private readonly translations = inject(TranslationService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
 
   rows: PromoCodeMaster[] = [];
   lookups: BillingPromotionsLookups = {
@@ -211,10 +206,12 @@ export class PromoCodePageComponent implements OnInit {
   draft: UpsertPromoCodeRequest = this.emptyDraft();
 
   ngOnInit() {
+    this.registerShellFilters();
     this.api.getLookups().subscribe({
       next: lookups => {
         this.lookups = lookups;
         this.draft = this.emptyDraft();
+        this.registerShellFilters();
         this.load();
       },
       error: () => {
@@ -222,6 +219,10 @@ export class PromoCodePageComponent implements OnInit {
         this.load();
       },
     });
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
   }
 
   load() {
@@ -373,6 +374,86 @@ export class PromoCodePageComponent implements OnInit {
   private applyError(error: HttpErrorResponse) {
     this.saveError = error.error?.message ?? this.t('billingPromotions.savePromoCodeError', 'Unable to save promo code.');
     this.fieldErrors = error.error?.errors ?? {};
+  }
+
+  private registerShellFilters(): void {
+    const config = this.promoCodeShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private promoCodeShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'billing-promotions-promo-codes',
+      title: this.t('billingPromotions.filtersTitle', 'Billing and promotion filters'),
+      fields: [
+        {
+          id: 'hotelId',
+          label: this.t('master.hotel', 'Hotel'),
+          type: 'select',
+          options: this.hotelOptions(),
+          width: 'lg',
+        },
+        {
+          id: 'discountType',
+          label: this.t('billingPromotions.discountType', 'Discount Type'),
+          type: 'select',
+          options: this.discountTypeOptions(),
+          width: 'lg',
+        },
+        {
+          id: 'status',
+          label: this.t('common.status', 'Status'),
+          type: 'select',
+          options: this.statusOptions(),
+        },
+      ],
+      values: this.shellFilterValues(),
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private shellFilterValues(): ShellTopFilterValues {
+    return {
+      hotelId: this.hotelId,
+      discountType: this.discountType,
+      status: this.status,
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    this.hotelId = values['hotelId'] || '';
+    this.discountType = values['discountType'] || '';
+    this.status = values['status'] || '';
+    this.page = 1;
+    this.registerShellFilters();
+    this.load();
+  }
+
+  private hotelOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('master.allHotels', 'All Hotels'), value: '' },
+      ...this.lookups.hotels.map(hotel => ({ label: hotel.name, value: hotel.id })),
+    ];
+  }
+
+  private discountTypeOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('billingPromotions.allTypes', 'All Types'), value: '' },
+      ...this.lookups.discountTypes.map(type => ({ label: this.displayValue(type), value: type })),
+    ];
+  }
+
+  private statusOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('master.allStatus', 'All Status'), value: '' },
+      ...this.lookups.statuses.map(status => ({ label: this.displayValue(status), value: status })),
+    ];
   }
 
   private normalizedDraft(): UpsertPromoCodeRequest {

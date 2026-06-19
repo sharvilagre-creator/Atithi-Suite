@@ -18,15 +18,6 @@ import { LinenRoutedPageBase, emptyDocument, emptyDocumentLine, quantity, status
           <span>Review balances, ledger movement, and opening or corrective adjustments</span>
         </section>
         <section class="linen-heading-actions">
-          <label>
-            <span>Hotel</span>
-            <select [ngModel]="hotelId" (ngModelChange)="changeHotel($event)" [disabled]="!hotels.length">
-              <option value="">Select hotel</option>
-              @for (hotel of hotels; track hotel.hotelId) {
-                <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
-              }
-            </select>
-          </label>
           <button type="button" class="linen-button primary" (click)="load()" [disabled]="loading || !hotelId">Refresh</button>
         </section>
       </header>
@@ -36,10 +27,7 @@ import { LinenRoutedPageBase, emptyDocument, emptyDocumentLine, quantity, status
       }
 
       <section class="linen-toolbar">
-        <label><span>Search</span><input [(ngModel)]="search" /></label>
-        <label><span>Location ID</span><input [(ngModel)]="locationId" /></label>
-        <label><span>Condition</span><select [(ngModel)]="conditionStatus"><option value="">All</option><option>Clean</option><option>Dirty</option><option>InLaundry</option><option>Damaged</option><option>Lost</option><option>Discarded</option><option>UnderRepair</option></select></label>
-        <label class="linen-check"><input type="checkbox" [(ngModel)]="lowStockOnly" /> Low stock only</label>
+        <label><span>Search</span><input [(ngModel)]="search" (keyup.enter)="load()" /></label>
       </section>
 
       <section class="linen-workspace">
@@ -135,8 +123,17 @@ export class LinenStockBalancePageComponent extends LinenRoutedPageBase {
     remarks: 'Opening linen stock',
   };
 
+  override ngOnInit() {
+    this.lowStockOnly = this.route.snapshot.queryParamMap.get('lowStockOnly') === 'true';
+    super.ngOnInit();
+  }
+
   override load() {
-    if (!this.hotelId) return;
+    if (!this.hotelId) {
+      this.balances = [];
+      this.ledger = [];
+      return;
+    }
     this.setBusy(this.service.stockBalances(this.hotelId, { search: this.search, linenLocationId: this.locationId, conditionStatus: this.conditionStatus, lowStockOnly: this.lowStockOnly, pageSize: 200 }), page => {
       this.balances = page.items;
     });
@@ -174,5 +171,59 @@ export class LinenStockBalancePageComponent extends LinenRoutedPageBase {
 
   badgeClass(status: string | null | undefined) {
     return statusClass(status);
+  }
+
+  protected override extraShellFilterFields() {
+    return [
+      {
+        id: 'locationId',
+        label: 'Location ID',
+        type: 'text' as const,
+        width: 'lg' as const,
+      },
+      {
+        id: 'conditionStatus',
+        label: 'Condition',
+        type: 'select' as const,
+        options: [
+          { label: 'All', value: '' },
+          { label: 'Clean', value: 'Clean' },
+          { label: 'Dirty', value: 'Dirty' },
+          { label: 'InLaundry', value: 'InLaundry' },
+          { label: 'Damaged', value: 'Damaged' },
+          { label: 'Lost', value: 'Lost' },
+          { label: 'Discarded', value: 'Discarded' },
+          { label: 'UnderRepair', value: 'UnderRepair' },
+        ],
+      },
+      {
+        id: 'lowStockOnly',
+        label: 'Low stock',
+        type: 'select' as const,
+        options: [
+          { label: 'All stock', value: '' },
+          { label: 'Low stock only', value: 'true' },
+        ],
+      },
+    ];
+  }
+
+  protected override extraShellFilterValues() {
+    return {
+      locationId: this.locationId,
+      conditionStatus: this.conditionStatus,
+      lowStockOnly: this.lowStockOnly ? 'true' : '',
+    };
+  }
+
+  protected override applyExtraShellFilters(values: Record<string, string>) {
+    this.locationId = values['locationId'] || '';
+    this.conditionStatus = values['conditionStatus'] || '';
+    this.lowStockOnly = values['lowStockOnly'] === 'true';
+  }
+
+  protected override clearData() {
+    this.balances = [];
+    this.ledger = [];
   }
 }

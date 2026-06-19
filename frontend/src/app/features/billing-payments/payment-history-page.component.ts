@@ -1,11 +1,17 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { HotelPaymentHistoryItem, PaymentReceipt } from '../../core/models/booking-payment.model';
 import type { RateInventoryLookup } from '../../core/models/rate-inventory.model';
 import { BookingPaymentService } from '../../core/services/booking-payment.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { TranslationService } from '../../core/services/translation.service';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterOption,
+  type ShellTopFilterValues,
+} from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import { PaymentReceiptDialogComponent } from './payment-receipt-dialog.component';
@@ -18,27 +24,7 @@ import { PaymentReceiptDialogComponent } from './payment-receipt-dialog.componen
     <section class="amenity-panel payment-history-panel">
       <header class="amenity-panel-toolbar payment-history-toolbar">
         <label class="amenity-toolbar-field">
-          <span>{{ t('master.hotel', 'Hotel') }}</span>
-          <select [(ngModel)]="hotelId" (ngModelChange)="hotelChanged($event)" [disabled]="loadingLookups">
-            <option value="">{{ t('master.selectHotel', 'Select hotel') }}</option>
-            @for (hotel of hotels; track hotel.id) {
-              <option [value]="hotel.id">{{ hotel.name }}{{ hotel.code ? ' (' + hotel.code + ')' : '' }}</option>
-            }
-          </select>
-        </label>
-        <label class="amenity-toolbar-field">
           <input class="amenity-input" [(ngModel)]="receiptNumber" [placeholder]="t('billingPayments.receiptNo', 'Receipt no')" (keyup.enter)="applySearch()" />
-        </label>
-        <label class="amenity-toolbar-field">
-          <input class="amenity-input" [(ngModel)]="transactionReference" [placeholder]="t('billingPayments.reference', 'Reference')" (keyup.enter)="applySearch()" />
-        </label>
-        <label class="amenity-toolbar-field">
-          <span>{{ t('billingPayments.direction', 'Direction') }}</span>
-          <select [(ngModel)]="paymentDirection">
-            <option value="">{{ t('billingPayments.allDirections', 'All directions') }}</option>
-            <option value="In">{{ paymentDirectionLabel('In') }}</option>
-            <option value="Out">{{ paymentDirectionLabel('Out') }}</option>
-          </select>
         </label>
         <section class="toolbar-actions">
           <button type="button" class="amenity-primary-button" (click)="applySearch()" [disabled]="!hotelId">{{ t('common.search', 'Search') }}</button>
@@ -98,21 +84,23 @@ import { PaymentReceiptDialogComponent } from './payment-receipt-dialog.componen
       font-family: Raleway, Arial, sans-serif;
       align-content: start;
     }
-    .payment-history-toolbar { grid-template-columns: minmax(180px, 260px) minmax(220px, 30%) minmax(180px, 240px) minmax(150px, 190px) auto; }
+    .payment-history-toolbar { grid-template-columns: minmax(280px, 1fr) auto; }
+    .payment-history-toolbar .amenity-toolbar-field { max-width: 520px; }
     .payment-history-toolbar select { width: 100%; height: 38px; padding: 0 34px 0 10px; border: 1px solid #a9a9a9; border-radius: 0; background: #fff; color: #111827; font-family: Raleway, Arial, sans-serif; font-size: 13px; outline: 0; }
     .payment-history-panel .amenity-primary-button { border-bottom: 3px solid #b98422; background: #062c55; color: #fff; }
     .payment-history-panel .amenity-table-wrap { align-self: start; }
     .payment-history-table-scroll { overflow-x: auto; overflow-y: auto; background: var(--atithi-list-table-row-background-color); }
     .payment-history-grid { min-width: 1380px; }
     .payment-history-grid .amenity-actions { display: flex; gap: 8px; white-space: nowrap; }
-    @media (max-width: 1280px) { .payment-history-toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (max-width: 720px) { .payment-history-toolbar { grid-template-columns: 1fr; } }
   `],
 })
-export class PaymentHistoryPageComponent implements OnInit {
+export class PaymentHistoryPageComponent implements OnInit, OnDestroy {
   private readonly api = inject(BookingPaymentService);
   private readonly rateInventoryApi = inject(RateInventoryService);
   private readonly translations = inject(TranslationService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
 
   hotels: RateInventoryLookup[] = [];
   hotelId = '';
@@ -128,7 +116,12 @@ export class PaymentHistoryPageComponent implements OnInit {
   errorMessage = '';
 
   ngOnInit() {
+    this.registerShellFilters();
     this.loadHotels();
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
   }
 
   load() {
@@ -163,6 +156,7 @@ export class PaymentHistoryPageComponent implements OnInit {
     this.hotelId = hotelId || '';
     this.rows = [];
     this.page = 1;
+    this.registerShellFilters();
     if (this.hotelId) {
       this.load();
     } else {
@@ -216,6 +210,7 @@ export class PaymentHistoryPageComponent implements OnInit {
       next: hotels => {
         this.hotels = hotels;
         this.hotelId = hotels[0]?.id ?? '';
+        this.registerShellFilters();
         if (this.hotelId) this.load();
         else this.errorMessage = this.t('billingPayments.noActiveHotels', 'No active hotels are available.');
       },
@@ -226,6 +221,81 @@ export class PaymentHistoryPageComponent implements OnInit {
         this.loadingLookups = false;
       },
     });
+  }
+
+  private registerShellFilters(): void {
+    const config = this.paymentHistoryShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private paymentHistoryShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'billing-payments-payment-history',
+      title: this.t('billingPayments.filtersTitle', 'Billing and payment filters'),
+      fields: [
+        {
+          id: 'hotelId',
+          label: this.t('master.hotel', 'Hotel'),
+          type: 'select',
+          options: this.hotelOptions(),
+          width: 'lg',
+        },
+        {
+          id: 'transactionReference',
+          label: this.t('billingPayments.reference', 'Reference'),
+          type: 'text',
+          placeholder: this.t('billingPayments.reference', 'Reference'),
+          width: 'lg',
+        },
+        {
+          id: 'paymentDirection',
+          label: this.t('billingPayments.direction', 'Direction'),
+          type: 'select',
+          options: this.paymentDirectionOptions(),
+        },
+      ],
+      values: this.shellFilterValues(),
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private shellFilterValues(): ShellTopFilterValues {
+    return {
+      hotelId: this.hotelId,
+      transactionReference: this.transactionReference,
+      paymentDirection: this.paymentDirection,
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    this.hotelId = values['hotelId'] || '';
+    this.transactionReference = values['transactionReference'] || '';
+    this.paymentDirection = values['paymentDirection'] || '';
+    this.rows = [];
+    this.page = 1;
+    this.registerShellFilters();
+    this.load();
+  }
+
+  private hotelOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('master.selectHotel', 'Select hotel'), value: '' },
+      ...this.hotels.map(hotel => ({ label: `${hotel.name}${hotel.code ? ' (' + hotel.code + ')' : ''}`, value: hotel.id })),
+    ];
+  }
+
+  private paymentDirectionOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('billingPayments.allDirections', 'All directions'), value: '' },
+      { label: this.paymentDirectionLabel('In'), value: 'In' },
+      { label: this.paymentDirectionLabel('Out'), value: 'Out' },
+    ];
   }
 }
 

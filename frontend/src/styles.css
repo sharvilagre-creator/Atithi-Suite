@@ -8182,4 +8182,48 @@ app-booking-planner-page textarea {
     padding: 0 !important;
     overflow: visible !important;
   }
+
+  body.registration-card-print-mode * {
+    visibility: hidden !important;
+  }
+
+  body.registration-card-print-mode app-in-house-guests-page,
+  body.registration-card-print-mode app-in-house-guests-page .registration-print-backdrop,
+  body.registration-card-print-mode app-in-house-guests-page .registration-print-modal,
+  body.registration-card-print-mode app-in-house-guests-page .registration-card-print-area,
+  body.registration-card-print-mode app-in-house-guests-page .registration-card-print-area * {
+    visibility: visible !important;
+  }
+
+  body.registration-card-print-mode app-in-house-guests-page .registration-print-backdrop {
+    position: static !important;
+    display: block !important;
+    background: #fff !important;
+    padding: 0 !important;
+  }
+
+  body.registration-card-print-mode app-in-house-guests-page .registration-print-modal {
+    display: block !important;
+    width: 100% !important;
+    max-height: none !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+  }
+
+  body.registration-card-print-mode app-in-house-guests-page .registration-print-modal > header,
+  body.registration-card-print-mode app-in-house-guests-page .registration-modal-actions {
+    display: none !important;
+  }
+
+  body.registration-card-print-mode app-in-house-guests-page .registration-card-print-area {
+    position: absolute !important;
+    inset: 0 auto auto 0 !important;
+    display: block !important;
+    width: 100% !important;
+    margin: 0 !important;
+    border: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
 }

@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { InvoiceDetail, InvoiceListItem } from '../../core/models/checkout-invoice.model';
 import type { HotelBookingPolicySettingsRow } from '../../core/models/hotel-booking-policy-settings.model';
@@ -8,6 +8,12 @@ import { CheckoutInvoiceService } from '../../core/services/checkout-invoice.ser
 import { HotelBookingPolicySettingsService } from '../../core/services/hotel-booking-policy-settings.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { TranslationService } from '../../core/services/translation.service';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterOption,
+  type ShellTopFilterValues,
+} from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
@@ -44,45 +50,6 @@ type InvoiceAction = 'view' | 'print' | 'pdf';
 
       <section class="invoice-filter-card">
         <header class="amenity-panel-toolbar invoice-toolbar">
-          <label class="amenity-toolbar-field invoice-hotel-field">
-            <span>{{ t('master.hotel', 'Hotel') }}</span>
-            <select class="amenity-select" name="hotelId" [(ngModel)]="hotelId" (ngModelChange)="hotelChanged($event)">
-              <option value="">{{ t('master.selectHotel', 'Select hotel') }}</option>
-              @for (hotel of hotels; track hotel.id) {
-                <option [value]="hotel.id">{{ hotel.name }}</option>
-              }
-            </select>
-          </label>
-          <label class="amenity-toolbar-field">
-            <span>{{ t('common.from', 'From') }}</span>
-            <input class="amenity-input" name="fromDate" type="date" [(ngModel)]="fromDate" />
-          </label>
-          <label class="amenity-toolbar-field">
-            <span>{{ t('common.to', 'To') }}</span>
-            <input class="amenity-input" name="toDate" type="date" [(ngModel)]="toDate" />
-          </label>
-          <label class="amenity-toolbar-field">
-            <span>{{ t('common.status', 'Status') }}</span>
-            <select class="amenity-select" name="invoiceStatus" [(ngModel)]="invoiceStatus">
-              <option value="">{{ t('common.all', 'All') }}</option>
-              <option value="Issued">{{ statusLabel('Issued', 'invoice') }}</option>
-              <option value="Paid">{{ statusLabel('Paid', 'invoice') }}</option>
-              <option value="PartiallyPaid">{{ statusLabel('PartiallyPaid', 'invoice') }}</option>
-              <option value="Cancelled">{{ statusLabel('Cancelled', 'invoice') }}</option>
-              <option value="Voided">{{ statusLabel('Voided', 'invoice') }}</option>
-            </select>
-          </label>
-          <label class="amenity-toolbar-field">
-            <span>{{ t('frontOffice.checkout.billingTo', 'Billing To') }}</span>
-            <select class="amenity-select" name="billingTo" [(ngModel)]="billingTo">
-              <option value="">{{ t('common.all', 'All') }}</option>
-              <option value="Guest">{{ billingToLabel('Guest') }}</option>
-              <option value="Corporate">{{ billingToLabel('Corporate') }}</option>
-              <option value="TravelAgent">{{ billingToLabel('TravelAgent') }}</option>
-              <option value="OTA">{{ billingToLabel('OTA') }}</option>
-              <option value="Company">{{ billingToLabel('Company') }}</option>
-            </select>
-          </label>
           <label class="amenity-toolbar-field invoice-search-field">
             <span>{{ t('common.search', 'Search') }}</span>
             <input class="amenity-input" name="search" [(ngModel)]="search" [placeholder]="t('billingPayments.invoice.searchPlaceholder', 'Invoice, booking, guest, mobile, tax no.')" (keyup.enter)="applySearch()" />
@@ -439,10 +406,13 @@ type InvoiceAction = 'view' | 'print' | 'pdf';
       padding: 12px;
     }
     .invoice-toolbar {
-      grid-template-columns: minmax(220px, 1.25fr) 140px 140px minmax(140px, 0.7fr) minmax(145px, 0.75fr) minmax(260px, 1.35fr) auto;
+      grid-template-columns: minmax(280px, 1fr) auto;
       align-items: end;
       gap: 10px;
       padding: 0;
+    }
+    .invoice-search-field {
+      max-width: 560px;
     }
     .invoice-list-panel .amenity-toolbar-field {
       color: #475569;
@@ -877,11 +847,7 @@ type InvoiceAction = 'view' | 'print' | 'pdf';
     }
     @media (max-width: 1280px) {
       .invoice-toolbar {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-      }
-      .invoice-search-field,
-      .invoice-toolbar .toolbar-actions {
-        grid-column: span 3;
+        grid-template-columns: minmax(280px, 1fr) auto;
       }
     }
     @media (max-width: 760px) {
@@ -960,11 +926,12 @@ type InvoiceAction = 'view' | 'print' | 'pdf';
     }
   `],
 })
-export class InvoiceListPageComponent implements OnInit {
+export class InvoiceListPageComponent implements OnInit, OnDestroy {
   private readonly invoiceApi = inject(CheckoutInvoiceService);
   private readonly policyApi = inject(HotelBookingPolicySettingsService);
   private readonly rateInventoryApi = inject(RateInventoryService);
   private readonly translations = inject(TranslationService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
 
   hotels: RateInventoryLookup[] = [];
   hotelId = '';
@@ -987,18 +954,25 @@ export class InvoiceListPageComponent implements OnInit {
   invoicePreviewTitle = '';
   invoiceActionLoadingId = '';
   selectedInvoicePolicyText = '';
+  private unregisterShellFilters: (() => void) | null = null;
   private readonly invoiceDetailCache = new Map<string, InvoiceDetail>();
   private readonly hotelPolicyCache = new Map<string, string>();
 
   ngOnInit() {
+    this.registerShellFilters();
     this.rateInventoryApi.listHotels().subscribe({
       next: hotels => {
         this.hotels = hotels;
         this.hotelId = hotels[0]?.id ?? '';
+        this.registerShellFilters();
         if (this.hotelId) this.load();
       },
       error: () => this.errorMessage = this.t('frontOffice.common.hotelsLoadFailed', 'Unable to load hotels.'),
     });
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
   }
 
   load() {
@@ -1039,6 +1013,7 @@ export class InvoiceListPageComponent implements OnInit {
   hotelChanged(hotelId: string) {
     this.hotelId = hotelId || '';
     this.page = 1;
+    this.registerShellFilters();
     this.load();
   }
 
@@ -1143,6 +1118,7 @@ export class InvoiceListPageComponent implements OnInit {
     this.billingTo = '';
     this.search = '';
     this.page = 1;
+    this.registerShellFilters();
     this.load();
   }
 
@@ -1210,6 +1186,111 @@ export class InvoiceListPageComponent implements OnInit {
       this.invoiceActionLoadingId = '';
       this.runRequestedAction(action);
     });
+  }
+
+  private registerShellFilters(): void {
+    const config = this.invoiceShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private invoiceShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'billing-payments-invoices',
+      title: this.t('billingPayments.filtersTitle', 'Billing and payment filters'),
+      fields: [
+        {
+          id: 'hotelId',
+          label: this.t('master.hotel', 'Hotel'),
+          type: 'select',
+          options: this.hotelOptions(),
+          width: 'lg',
+        },
+        {
+          id: 'fromDate',
+          label: this.t('common.from', 'From'),
+          type: 'date',
+          width: 'sm',
+          defaultValue: firstDayOfMonth(),
+        },
+        {
+          id: 'toDate',
+          label: this.t('common.to', 'To'),
+          type: 'date',
+          width: 'sm',
+          defaultValue: toDateInput(new Date()),
+        },
+        {
+          id: 'invoiceStatus',
+          label: this.t('common.status', 'Status'),
+          type: 'select',
+          options: this.invoiceStatusOptions(),
+        },
+        {
+          id: 'billingTo',
+          label: this.t('frontOffice.checkout.billingTo', 'Billing To'),
+          type: 'select',
+          options: this.billingToOptions(),
+        },
+      ],
+      values: this.shellFilterValues(),
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private shellFilterValues(): ShellTopFilterValues {
+    return {
+      hotelId: this.hotelId,
+      fromDate: this.fromDate,
+      toDate: this.toDate,
+      invoiceStatus: this.invoiceStatus,
+      billingTo: this.billingTo,
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    this.hotelId = values['hotelId'] || '';
+    this.fromDate = values['fromDate'] || '';
+    this.toDate = values['toDate'] || '';
+    this.invoiceStatus = values['invoiceStatus'] || '';
+    this.billingTo = values['billingTo'] || '';
+    this.page = 1;
+    this.registerShellFilters();
+    this.load();
+  }
+
+  private hotelOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('master.selectHotel', 'Select hotel'), value: '' },
+      ...this.hotels.map(hotel => ({ label: hotel.name, value: hotel.id })),
+    ];
+  }
+
+  private invoiceStatusOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('common.all', 'All'), value: '' },
+      { label: this.statusLabel('Issued', 'invoice'), value: 'Issued' },
+      { label: this.statusLabel('Paid', 'invoice'), value: 'Paid' },
+      { label: this.statusLabel('PartiallyPaid', 'invoice'), value: 'PartiallyPaid' },
+      { label: this.statusLabel('Cancelled', 'invoice'), value: 'Cancelled' },
+      { label: this.statusLabel('Voided', 'invoice'), value: 'Voided' },
+    ];
+  }
+
+  private billingToOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('common.all', 'All'), value: '' },
+      { label: this.billingToLabel('Guest'), value: 'Guest' },
+      { label: this.billingToLabel('Corporate'), value: 'Corporate' },
+      { label: this.billingToLabel('TravelAgent'), value: 'TravelAgent' },
+      { label: this.billingToLabel('OTA'), value: 'OTA' },
+      { label: this.billingToLabel('Company'), value: 'Company' },
+    ];
   }
 
   private loadInvoicePolicy(invoice: InvoiceDetail, done: () => void) {
