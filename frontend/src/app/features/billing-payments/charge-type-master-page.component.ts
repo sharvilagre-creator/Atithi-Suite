@@ -1,9 +1,15 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { GuestFolioService } from '../../core/services/guest-folio.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { TranslationService } from '../../core/services/translation.service';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterOption,
+  type ShellTopFilterValues,
+} from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import type { ChargeCategory, ChargeType, UpsertChargeTypeRequest } from '../../core/models/guest-folio.model';
@@ -18,13 +24,6 @@ import type { RateInventoryLookup } from '../../core/models/rate-inventory.model
       <header class="amenity-panel-toolbar charge-toolbar">
         <label class="amenity-toolbar-field">
           <input class="amenity-input" name="chargeSearch" [(ngModel)]="search" [placeholder]="t('master.searchCodeOrName', 'Search code or name')" (keyup.enter)="applySearch()" />
-        </label>
-        <label class="amenity-toolbar-field">
-          <span>{{ t('master.hotel', 'Hotel') }}</span>
-          <select name="hotelId" [(ngModel)]="hotelId" (ngModelChange)="applySearch()" required>
-            <option value="">{{ t('master.selectHotel', 'Select hotel') }}</option>
-            <option *ngFor="let hotel of hotels" [value]="hotel.id">{{ hotel.name }}</option>
-          </select>
         </label>
         <section class="toolbar-actions">
           <button class="amenity-primary-button" type="button" (click)="applySearch()">{{ t('common.search', 'Search') }}</button>
@@ -141,7 +140,8 @@ import type { RateInventoryLookup } from '../../core/models/rate-inventory.model
       font-family: Raleway, Arial, sans-serif;
       align-content: start;
     }
-    .charge-toolbar { grid-template-columns: minmax(260px, 30%) minmax(180px, 260px) auto; }
+    .charge-toolbar { grid-template-columns: minmax(280px, 1fr) auto; }
+    .charge-toolbar .amenity-toolbar-field { max-width: 520px; }
     .charge-toolbar select, .charge-type-modal select { width: 100%; height: 38px; padding: 0 34px 0 10px; border: 1px solid #a9a9a9; border-radius: 0; background: #fff; color: #111827; font-family: Raleway, Arial, sans-serif; font-size: 13px; outline: 0; }
     .charge-type-panel .amenity-primary-button { border-bottom: 3px solid #b98422; background: #062c55; color: #fff; }
     .charge-type-panel .amenity-table-wrap { align-self: start; }
@@ -155,15 +155,16 @@ import type { RateInventoryLookup } from '../../core/models/rate-inventory.model
     .charge-type-grid .amenity-actions { display: flex; gap: 8px; white-space: nowrap; }
     .amenity-field b { color: #b00020; }
     .span-3 { grid-column: 1 / -1; }
-    @media (max-width: 1280px) { .charge-toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (max-width: 900px) { .charge-type-modal-body, .charge-check-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 720px) { .charge-toolbar, .charge-type-modal-body, .charge-check-grid { grid-template-columns: 1fr; } }
   `],
 })
-export class ChargeTypeMasterPageComponent implements OnInit {
+export class ChargeTypeMasterPageComponent implements OnInit, OnDestroy {
   private readonly folioService = inject(GuestFolioService);
   private readonly rateInventory = inject(RateInventoryService);
   private readonly translations = inject(TranslationService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
 
   readonly categories: ChargeCategory[] = ['Room', 'FoodAndBeverage', 'Laundry', 'MiniBar', 'Transport', 'Spa', 'Parking', 'Damage', 'Service', 'Adjustment', 'Other'];
   hotels: RateInventoryLookup[] = [];
@@ -180,10 +181,12 @@ export class ChargeTypeMasterPageComponent implements OnInit {
   draft: UpsertChargeTypeRequest = this.createDraft();
 
   ngOnInit() {
+    this.registerShellFilters();
     this.rateInventory.listHotels().subscribe({
       next: hotels => {
         this.hotels = hotels;
         this.hotelId = hotels[0]?.id ?? '';
+        this.registerShellFilters();
         this.emptyMessage = this.hotelId
           ? this.t('billingPayments.chargeTypeMaster.noRowsMessage', 'No charge types found.')
           : this.t('billingPayments.noHotelsFound', 'No hotels found.');
@@ -196,8 +199,16 @@ export class ChargeTypeMasterPageComponent implements OnInit {
     });
   }
 
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
+  }
+
   load() {
-    if (!this.hotelId.trim()) return;
+    if (!this.hotelId.trim()) {
+      this.items = [];
+      this.totalCount = 0;
+      return;
+    }
     this.errorMessage = '';
     this.folioService.chargeTypes(this.hotelId.trim(), { search: this.search, page: this.page, pageSize: this.pageSize }).subscribe({
       next: response => {
@@ -300,6 +311,55 @@ export class ChargeTypeMasterPageComponent implements OnInit {
 
   t(key: string, fallback: string, params?: Record<string, string | number>) {
     return this.translations.translateOrDefault(key, fallback, params);
+  }
+
+  private registerShellFilters(): void {
+    const config = this.chargeTypeShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private chargeTypeShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'billing-payments-charge-types',
+      title: this.t('billingPayments.filtersTitle', 'Billing and payment filters'),
+      fields: [
+        {
+          id: 'hotelId',
+          label: this.t('master.hotel', 'Hotel'),
+          type: 'select',
+          options: this.hotelOptions(),
+          width: 'lg',
+        },
+      ],
+      values: this.shellFilterValues(),
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private shellFilterValues(): ShellTopFilterValues {
+    return {
+      hotelId: this.hotelId,
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    this.hotelId = values['hotelId'] || '';
+    this.page = 1;
+    this.registerShellFilters();
+    this.load();
+  }
+
+  private hotelOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('master.selectHotel', 'Select hotel'), value: '' },
+      ...this.hotels.map(hotel => ({ label: hotel.name, value: hotel.id })),
+    ];
   }
 
   private createDraft(): UpsertChargeTypeRequest {

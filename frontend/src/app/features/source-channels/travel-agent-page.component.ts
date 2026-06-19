@@ -6,6 +6,12 @@ import { ActivatedRoute, Router } from '@angular/router';
 import type { SourceChannelLookups, TravelAgent, UpsertTravelAgentRequest } from '../../core/models/source-channel.model';
 import { SourceChannelService } from '../../core/services/source-channel.service';
 import { TranslationService } from '../../core/services/translation.service';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterOption,
+  type ShellTopFilterValues,
+} from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import { SourceChannelUnsavedChangesService } from './source-channel-unsaved-changes.service';
@@ -16,32 +22,9 @@ import { SourceChannelUnsavedChangesService } from './source-channel-unsaved-cha
   imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent],
   template: `
     <section class="amenity-panel">
-      <header class="amenity-panel-toolbar">
+      <header class="amenity-panel-toolbar source-channel-toolbar">
         <label class="amenity-toolbar-field">
           <input class="amenity-input" type="search" [(ngModel)]="search" [placeholder]="t('master.searchCodeOrName', 'Search code or name')" (keyup.enter)="load()" />
-        </label>
-        <label class="amenity-toolbar-field">
-          <span>{{ t('master.hotel', 'Hotel') }}</span>
-          <select [(ngModel)]="hotelId" (ngModelChange)="changeHotel($event)">
-            <option value="">{{ t('master.selectHotel', 'Select Hotel') }}</option>
-            <option *ngFor="let hotel of lookups.hotels" [value]="hotel.id">{{ hotel.name }}</option>
-          </select>
-        </label>
-        <label class="amenity-toolbar-field">
-          <span>{{ t('sourceChannels.agentType', 'Agent Type') }}</span>
-          <select [(ngModel)]="agentType">
-            <option value="">{{ t('sourceChannels.allAgentTypes', 'All Agent Types') }}</option>
-            <option *ngFor="let type of lookups.agentTypes" [value]="type">{{ displayValue(type) }}</option>
-          </select>
-        </label>
-        <label class="amenity-toolbar-field">
-          <span>{{ t('common.status', 'Status') }}</span>
-          <select [(ngModel)]="status">
-            <option value="">{{ t('master.allStatus', 'All Status') }}</option>
-            <option value="Active">{{ displayValue('Active') }}</option>
-            <option value="Inactive">{{ displayValue('Inactive') }}</option>
-            <option value="Blocked">{{ displayValue('Blocked') }}</option>
-          </select>
         </label>
         <section class="toolbar-actions">
           <button class="amenity-primary-button" type="button" (click)="load()">{{ t('common.search', 'Search') }}</button>
@@ -128,6 +111,25 @@ import { SourceChannelUnsavedChangesService } from './source-channel-unsaved-cha
       }
     </section>
   `,
+  styles: [
+    `
+      .source-channel-toolbar {
+        grid-template-columns: minmax(280px, 1fr) auto;
+        align-items: end;
+        gap: 10px;
+      }
+
+      .source-channel-toolbar .amenity-toolbar-field {
+        max-width: 520px;
+      }
+
+      @media (max-width: 900px) {
+        .source-channel-toolbar {
+          grid-template-columns: 1fr;
+        }
+      }
+    `,
+  ],
 })
 export class TravelAgentPageComponent implements OnInit, OnDestroy {
   private readonly service = inject(SourceChannelService);
@@ -135,6 +137,8 @@ export class TravelAgentPageComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly unsavedChanges = inject(SourceChannelUnsavedChangesService);
   private readonly translations = inject(TranslationService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
 
   rows: TravelAgent[] = [];
   lookups: SourceChannelLookups = { sourceTypes: [], agentTypes: [], commissionTypes: [], statuses: ['Active', 'Inactive'], hotels: [] };
@@ -156,10 +160,12 @@ export class TravelAgentPageComponent implements OnInit, OnDestroy {
 
   ngOnInit() {
     this.applyQueryState();
+    this.registerShellFilters();
     this.service.getLookups().subscribe({
       next: lookups => {
         this.lookups = lookups;
         this.hotelId = this.hotelId || lookups.hotels[0]?.id || '';
+        this.registerShellFilters();
         this.load();
       },
       error: () => (this.error = this.t('master.lookupLoadError', 'Unable to load lookup values.')),
@@ -167,6 +173,7 @@ export class TravelAgentPageComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.unregisterShellFilters?.();
     this.unsavedChanges.clear();
   }
 
@@ -202,6 +209,7 @@ export class TravelAgentPageComponent implements OnInit, OnDestroy {
   changeHotel(hotelId: string) {
     this.hotelId = hotelId;
     this.page = 1;
+    this.registerShellFilters();
     this.load();
   }
 
@@ -320,6 +328,87 @@ export class TravelAgentPageComponent implements OnInit, OnDestroy {
 
   private syncUnsavedState() {
     this.unsavedChanges.setDirty(this.hasUnsavedChanges());
+  }
+
+  private registerShellFilters(): void {
+    const config = this.travelAgentShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private travelAgentShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'source-channels-travel-agents',
+      title: this.t('sourceChannels.filtersTitle', 'Source channel filters'),
+      fields: [
+        {
+          id: 'hotelId',
+          label: this.t('master.hotel', 'Hotel'),
+          type: 'select',
+          options: this.hotelOptions(),
+          width: 'lg',
+        },
+        {
+          id: 'agentType',
+          label: this.t('sourceChannels.agentType', 'Agent Type'),
+          type: 'select',
+          options: this.agentTypeOptions(),
+          width: 'lg',
+        },
+        {
+          id: 'status',
+          label: this.t('common.status', 'Status'),
+          type: 'select',
+          options: this.statusOptions(),
+        },
+      ],
+      values: this.shellFilterValues(),
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private shellFilterValues(): ShellTopFilterValues {
+    return {
+      hotelId: this.hotelId,
+      agentType: this.agentType,
+      status: this.status,
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    this.hotelId = values['hotelId'] || '';
+    this.agentType = values['agentType'] || '';
+    this.status = values['status'] || '';
+    this.page = 1;
+    this.registerShellFilters();
+    this.load();
+  }
+
+  private hotelOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('master.selectHotel', 'Select Hotel'), value: '' },
+      ...this.lookups.hotels.map(hotel => ({ label: hotel.name, value: hotel.id })),
+    ];
+  }
+
+  private agentTypeOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('sourceChannels.allAgentTypes', 'All Agent Types'), value: '' },
+      ...this.lookups.agentTypes.map(type => ({ label: this.displayValue(type), value: type })),
+    ];
+  }
+
+  private statusOptions(): ShellTopFilterOption[] {
+    const statuses = [...new Set([...this.lookups.statuses, 'Blocked'])];
+    return [
+      { label: this.t('master.allStatus', 'All Status'), value: '' },
+      ...statuses.map(status => ({ label: this.displayValue(status), value: status })),
+    ];
   }
 
   private toPositiveNumber(value: string | null, fallback: number) {

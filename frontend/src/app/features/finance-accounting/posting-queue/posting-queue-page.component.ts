@@ -1,11 +1,20 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../../core/auth/auth.service';
 import type { UserHotel } from '../../../core/models/auth.model';
 import type { PostingQueueItem, SourcePostingRequest } from '../../../core/models/finance.model';
 import { FinancePostingService } from '../../../core/services/finance-posting.service';
 import { financeHotelOptions, financeHotelRequiredMessage, selectFinanceHotelId } from '../finance-hotel-options';
+import {
+  FINANCE_FILTER_TITLE,
+  ShellTopFilterDrawerService,
+  financeHotelFilterOptions,
+  financeSelectOptions,
+  upsertFinanceShellFilters,
+  type ShellTopFilterConfig,
+  type ShellTopFilterValues,
+} from '../finance-shell-filter-options';
 
 @Component({
   selector: 'app-posting-queue-page',
@@ -27,30 +36,14 @@ import { financeHotelOptions, financeHotelRequiredMessage, selectFinanceHotelId 
         <article class="finance-kpi"><span>Failed</span><strong>{{ failedItems }}</strong></article>
       </section>
 
-      <header class="finance-toolbar">
-        <label class="finance-field">
-          <span>Hotel</span>
-          <select [(ngModel)]="hotelId" (ngModelChange)="changeHotel($event)" [disabled]="!hotels.length">
-            <option value="">Select hotel</option>
-            @for (hotel of hotels; track hotel.hotelId) {
-              <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
-            }
-          </select>
-        </label>
-        <label class="finance-field">
-          <span>Status</span>
-          <select [(ngModel)]="queueStatus" (change)="load()">
-            <option value="">All</option>
-            <option value="Pending">Pending</option>
-            <option value="Processing">Processing</option>
-            <option value="Posted">Posted</option>
-            <option value="Failed">Failed</option>
-          </select>
-        </label>
+      <header class="finance-toolbar finance-toolbar-search">
         <label class="finance-field">
           <span>Event</span>
           <input [(ngModel)]="eventCode" (keyup.enter)="load()" />
         </label>
+        <section class="finance-actions">
+          <button type="button" class="finance-button" (click)="load()" [disabled]="!hotelId">Search</button>
+        </section>
       </header>
 
       <form class="finance-form" (ngSubmit)="queueSource()">
@@ -118,9 +111,11 @@ import { financeHotelOptions, financeHotelRequiredMessage, selectFinanceHotelId 
   `,
   styleUrls: ['./posting-queue-page.component.scss'],
 })
-export class PostingQueuePageComponent implements OnInit {
+export class PostingQueuePageComponent implements OnInit, OnDestroy {
   private readonly service = inject(FinancePostingService);
   private readonly auth = inject(AuthService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
 
   hotels: UserHotel[] = [];
   hotelId = '';
@@ -144,7 +139,12 @@ export class PostingQueuePageComponent implements OnInit {
 
   ngOnInit() {
     this.loadHotelOptions();
+    this.registerShellFilters();
     this.load();
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
   }
 
   load() {
@@ -190,6 +190,7 @@ export class PostingQueuePageComponent implements OnInit {
   changeHotel(hotelId: string) {
     this.hotelId = hotelId;
     this.source.hotelId = hotelId;
+    this.registerShellFilters();
     this.load();
   }
 
@@ -198,6 +199,51 @@ export class PostingQueuePageComponent implements OnInit {
     this.hotels = financeHotelOptions(user);
     this.hotelId = selectFinanceHotelId(user, this.hotelId);
     this.source.hotelId = this.hotelId;
+  }
+
+  private registerShellFilters(): void {
+    this.unregisterShellFilters = upsertFinanceShellFilters(
+      this.shellFilters,
+      this.unregisterShellFilters,
+      this.postingQueueShellFilterConfig()
+    );
+  }
+
+  private postingQueueShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'finance-accounting-posting-queue',
+      title: FINANCE_FILTER_TITLE,
+      fields: [
+        {
+          id: 'hotelId',
+          label: 'Hotel',
+          type: 'select',
+          options: financeHotelFilterOptions(this.hotels),
+          disabled: !this.hotels.length,
+          width: 'lg',
+        },
+        {
+          id: 'queueStatus',
+          label: 'Status',
+          type: 'select',
+          options: financeSelectOptions('All statuses', ['Pending', 'Processing', 'Posted', 'Failed']),
+        },
+      ],
+      values: {
+        hotelId: this.hotelId,
+        queueStatus: this.queueStatus,
+      },
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    this.hotelId = values['hotelId'] ?? '';
+    this.queueStatus = values['queueStatus'] ?? '';
+    this.source.hotelId = this.hotelId;
+    this.registerShellFilters();
+    this.load();
   }
 
   private blankSource(): SourcePostingRequest {

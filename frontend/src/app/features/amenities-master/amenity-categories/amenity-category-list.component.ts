@@ -5,6 +5,10 @@ import { AmenityMasterService } from '../../../core/services/amenity-master.serv
 import { TranslationService } from '../../../core/services/translation.service';
 import type { AmenityCategoryForm, AmenityCategoryRow, ListQuery } from '../../../core/models/amenity.model';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+} from '../../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { AmenityEmptyStateComponent } from '../shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../shared/amenity-pager.component';
 import { AmenityToastComponent, type AmenityToastType } from '../shared/amenity-toast.component';
@@ -20,7 +24,7 @@ type SortDirection = 'asc' | 'desc';
   imports: [TranslatePipe, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent, AmenityCategoryDialogComponent],
   template: `
     <section class="amenity-panel">
-      <header class="amenity-panel-toolbar">
+      <header class="amenity-panel-toolbar amenity-category-toolbar">
         <label class="amenity-toolbar-field">
           <input class="amenity-input" #searchBox [placeholder]="'amenitiesMaster.searchCategories' | t" [attr.aria-label]="'amenitiesMaster.searchCategories' | t" [value]="query().search" (keyup.enter)="applySearch(searchBox.value)" />
         </label>
@@ -125,13 +129,31 @@ type SortDirection = 'asc' | 'desc';
       }
     </section>
   `,
+  styles: [`
+    .amenity-category-toolbar {
+      grid-template-columns: minmax(280px, 1fr) auto;
+      align-items: end;
+    }
+
+    .amenity-category-toolbar .amenity-toolbar-field {
+      max-width: 520px;
+    }
+
+    @media (max-width: 900px) {
+      .amenity-category-toolbar {
+        grid-template-columns: 1fr;
+      }
+    }
+  `],
 })
 export class AmenityCategoryListComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly service = inject(AmenityMasterService);
   private readonly translations = inject(TranslationService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
   private readonly destroy$ = new Subject<void>();
+  private unregisterShellFilters: (() => void) | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly rows = signal<AmenityCategoryRow[]>([]);
@@ -144,6 +166,7 @@ export class AmenityCategoryListComponent implements OnInit, OnDestroy {
   readonly toast = signal<{ message: string; type: AmenityToastType } | null>(null);
 
   ngOnInit() {
+    this.registerShellFilters();
     this.route.queryParamMap
       .pipe(
         takeUntil(this.destroy$),
@@ -169,6 +192,7 @@ export class AmenityCategoryListComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.unregisterShellFilters?.();
     this.destroy$.next();
     this.destroy$.complete();
     if (this.toastTimer) clearTimeout(this.toastTimer);
@@ -255,6 +279,21 @@ export class AmenityCategoryListComponent implements OnInit, OnDestroy {
 
   private reload() {
     this.navigate(this.query());
+  }
+
+  private registerShellFilters(): void {
+    const config: ShellTopFilterConfig = {
+      screenId: 'amenities-master-categories',
+      title: this.translations.translateOrDefault('amenitiesMaster.filtersTitle', 'Amenity filters'),
+      fields: [],
+      values: {},
+    };
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
   }
 
   private navigate(query: ListQuery) {

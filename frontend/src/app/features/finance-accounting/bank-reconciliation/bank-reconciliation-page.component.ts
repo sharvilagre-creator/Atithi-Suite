@@ -1,11 +1,20 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../../core/auth/auth.service';
 import type { UserHotel } from '../../../core/models/auth.model';
 import type { BankReconciliationImportRequest, BankReconciliationLine, CashBankLedgerEntry } from '../../../core/models/finance.model';
 import { FinanceReconciliationService } from '../../../core/services/finance-reconciliation.service';
 import { financeHotelOptions, financeHotelRequiredMessage, selectFinanceHotelId } from '../finance-hotel-options';
+import {
+  FINANCE_FILTER_TITLE,
+  ShellTopFilterDrawerService,
+  financeHotelFilterOptions,
+  financeMappedOptions,
+  upsertFinanceShellFilters,
+  type ShellTopFilterConfig,
+  type ShellTopFilterValues,
+} from '../finance-shell-filter-options';
 
 @Component({
   selector: 'app-bank-reconciliation-page',
@@ -28,30 +37,10 @@ import { financeHotelOptions, financeHotelRequiredMessage, selectFinanceHotelId 
         <article class="finance-kpi"><span>Candidates</span><strong>{{ candidates.length }}</strong></article>
       </section>
 
-      <header class="finance-toolbar">
-        <label class="finance-field">
-          <span>Hotel</span>
-          <select [(ngModel)]="hotelId" (ngModelChange)="changeHotel($event)" [disabled]="!hotels.length">
-            <option value="">Select hotel</option>
-            @for (hotel of hotels; track hotel.hotelId) {
-              <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
-            }
-          </select>
-        </label>
-        <label class="finance-field">
-          <span>Bank Account ID</span>
-          <input [(ngModel)]="bankAccountId" (keyup.enter)="load()" />
-        </label>
-        <label class="finance-field">
-          <span>Status</span>
-          <select [(ngModel)]="matchStatus" (change)="load()">
-            <option value="">All</option>
-            <option value="Unmatched">Unmatched</option>
-            <option value="Matched">Matched</option>
-            <option value="ManuallyMatched">ManuallyMatched</option>
-            <option value="Ignored">Ignored</option>
-          </select>
-        </label>
+      <header class="finance-toolbar finance-toolbar-actions-only">
+        <section class="finance-actions">
+          <button type="button" class="finance-button" (click)="load()">Refresh</button>
+        </section>
       </header>
 
       <form class="finance-form" (ngSubmit)="importLine()">
@@ -155,9 +144,11 @@ import { financeHotelOptions, financeHotelRequiredMessage, selectFinanceHotelId 
   `,
   styleUrls: ['./bank-reconciliation-page.component.scss'],
 })
-export class BankReconciliationPageComponent implements OnInit {
+export class BankReconciliationPageComponent implements OnInit, OnDestroy {
   private readonly service = inject(FinanceReconciliationService);
   private readonly auth = inject(AuthService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
 
   hotels: UserHotel[] = [];
   hotelId = '';
@@ -185,7 +176,12 @@ export class BankReconciliationPageComponent implements OnInit {
 
   ngOnInit() {
     this.loadHotelOptions();
+    this.registerShellFilters();
     this.load();
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
   }
 
   load() {
@@ -252,6 +248,7 @@ export class BankReconciliationPageComponent implements OnInit {
     this.candidates = [];
     this.selectedLineId = '';
     this.cashBankLedgerEntryId = '';
+    this.registerShellFilters();
     this.load();
   }
 
@@ -271,6 +268,72 @@ export class BankReconciliationPageComponent implements OnInit {
     const user = this.auth.currentUser();
     this.hotels = financeHotelOptions(user);
     this.hotelId = selectFinanceHotelId(user, this.hotelId);
+  }
+
+  private registerShellFilters(): void {
+    this.unregisterShellFilters = upsertFinanceShellFilters(
+      this.shellFilters,
+      this.unregisterShellFilters,
+      this.bankReconciliationShellFilterConfig()
+    );
+  }
+
+  private bankReconciliationShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'finance-accounting-bank-reconciliation',
+      title: FINANCE_FILTER_TITLE,
+      fields: [
+        {
+          id: 'hotelId',
+          label: 'Hotel',
+          type: 'select',
+          options: financeHotelFilterOptions(this.hotels),
+          disabled: !this.hotels.length,
+          width: 'lg',
+        },
+        {
+          id: 'bankAccountId',
+          label: 'Bank Account ID',
+          type: 'text',
+          placeholder: 'Bank Account ID',
+          width: 'lg',
+        },
+        {
+          id: 'matchStatus',
+          label: 'Status',
+          type: 'select',
+          options: financeMappedOptions('All statuses', [
+            ['Unmatched', 'Unmatched'],
+            ['Matched', 'Matched'],
+            ['Manually Matched', 'ManuallyMatched'],
+            ['Ignored', 'Ignored'],
+          ]),
+          defaultValue: 'Unmatched',
+        },
+      ],
+      values: {
+        hotelId: this.hotelId,
+        bankAccountId: this.bankAccountId,
+        matchStatus: this.matchStatus,
+      },
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    const previousHotelId = this.hotelId;
+    this.hotelId = values['hotelId'] ?? '';
+    this.bankAccountId = this.hotelId !== previousHotelId ? '' : (values['bankAccountId'] ?? '');
+    this.matchStatus = values['matchStatus'] ?? 'Unmatched';
+    if (this.hotelId !== previousHotelId) {
+      this.rows = [];
+      this.candidates = [];
+      this.selectedLineId = '';
+      this.cashBankLedgerEntryId = '';
+    }
+    this.registerShellFilters();
+    this.load();
   }
 }
 

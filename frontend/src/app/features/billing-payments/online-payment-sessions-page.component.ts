@@ -1,9 +1,15 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import type { PaymentSession } from '../../core/models/payment-gateway.model';
 import { PaymentGatewayService } from '../../core/services/payment-gateway.service';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterOption,
+  type ShellTopFilterValues,
+} from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
@@ -23,22 +29,6 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
 
       <header class="gateway-toolbar">
         <label><span>Booking Number</span><input [(ngModel)]="filters.bookingNumber" placeholder="BK-2026-000101" (keyup.enter)="search()" /></label>
-        <label><span>Provider</span><select [(ngModel)]="filters.providerCode">
-          <option value="">All Providers</option>
-          <option value="RAZORPAY">Razorpay</option>
-          <option value="STRIPE">Stripe</option>
-          <option value="CASHFREE">Cashfree</option>
-          <option value="PAYU">PayU</option>
-        </select></label>
-        <label><span>Status</span><select [(ngModel)]="filters.paymentSessionStatus">
-          <option value="">All Statuses</option>
-          @for (status of statuses; track status) {
-            <option [value]="status">{{ status }}</option>
-          }
-        </select></label>
-        <label><span>Gateway Order Id</span><input [(ngModel)]="filters.gatewayOrderId" placeholder="order_xxxxx" (keyup.enter)="search()" /></label>
-        <label><span>Gateway Payment Id</span><input [(ngModel)]="filters.gatewayPaymentId" placeholder="pay_xxxxx" (keyup.enter)="search()" /></label>
-        <label><span>Customer Mobile</span><input [(ngModel)]="filters.customerMobile" placeholder="+919876543210" (keyup.enter)="search()" /></label>
         <button type="button" class="primary" (click)="search()">Search</button>
       </header>
 
@@ -93,9 +83,11 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
   `,
   styleUrl: './online-payment-sessions-page.component.scss',
 })
-export class OnlinePaymentSessionsPageComponent implements OnInit {
+export class OnlinePaymentSessionsPageComponent implements OnInit, OnDestroy {
   private readonly api = inject(PaymentGatewayService);
   private readonly route = inject(ActivatedRoute, { optional: true });
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
   readonly statuses = ['Created', 'Initiated', 'Authorized', 'Paid', 'Failed', 'Cancelled', 'Expired', 'Refunded'];
   filters = { bookingNumber: '', providerCode: '', paymentSessionStatus: '', gatewayOrderId: '', gatewayPaymentId: '', customerMobile: '' };
   rows: PaymentSession[] = [];
@@ -107,7 +99,12 @@ export class OnlinePaymentSessionsPageComponent implements OnInit {
 
   ngOnInit() {
     this.applyQueryFilters();
+    this.registerShellFilters();
     this.load();
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
   }
 
   search() {
@@ -153,6 +150,99 @@ export class OnlinePaymentSessionsPageComponent implements OnInit {
     this.filters.bookingNumber = params.get('bookingNumber') || this.filters.bookingNumber;
     this.filters.gatewayOrderId = params.get('gatewayOrderId') || this.filters.gatewayOrderId;
     this.filters.gatewayPaymentId = params.get('gatewayPaymentId') || this.filters.gatewayPaymentId;
+  }
+
+  private registerShellFilters(): void {
+    const config = this.paymentSessionShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private paymentSessionShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'billing-payments-online-payment-sessions',
+      title: 'Online payment session filters',
+      fields: [
+        {
+          id: 'providerCode',
+          label: 'Provider',
+          type: 'select',
+          options: this.providerOptions(),
+        },
+        {
+          id: 'paymentSessionStatus',
+          label: 'Status',
+          type: 'select',
+          options: this.statusOptions(),
+        },
+        {
+          id: 'gatewayOrderId',
+          label: 'Gateway Order Id',
+          type: 'text',
+          placeholder: 'order_xxxxx',
+          width: 'lg',
+        },
+        {
+          id: 'gatewayPaymentId',
+          label: 'Gateway Payment Id',
+          type: 'text',
+          placeholder: 'pay_xxxxx',
+          width: 'lg',
+        },
+        {
+          id: 'customerMobile',
+          label: 'Customer Mobile',
+          type: 'text',
+          placeholder: '+919876543210',
+          width: 'lg',
+        },
+      ],
+      values: this.shellFilterValues(),
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private shellFilterValues(): ShellTopFilterValues {
+    return {
+      providerCode: this.filters.providerCode,
+      paymentSessionStatus: this.filters.paymentSessionStatus,
+      gatewayOrderId: this.filters.gatewayOrderId,
+      gatewayPaymentId: this.filters.gatewayPaymentId,
+      customerMobile: this.filters.customerMobile,
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    this.filters.providerCode = values['providerCode'] || '';
+    this.filters.paymentSessionStatus = values['paymentSessionStatus'] || '';
+    this.filters.gatewayOrderId = values['gatewayOrderId'] || '';
+    this.filters.gatewayPaymentId = values['gatewayPaymentId'] || '';
+    this.filters.customerMobile = values['customerMobile'] || '';
+    this.page = 1;
+    this.registerShellFilters();
+    this.load();
+  }
+
+  private providerOptions(): ShellTopFilterOption[] {
+    return [
+      { label: 'All Providers', value: '' },
+      { label: 'Razorpay', value: 'RAZORPAY' },
+      { label: 'Stripe', value: 'STRIPE' },
+      { label: 'Cashfree', value: 'CASHFREE' },
+      { label: 'PayU', value: 'PAYU' },
+    ];
+  }
+
+  private statusOptions(): ShellTopFilterOption[] {
+    return [
+      { label: 'All Statuses', value: '' },
+      ...this.statuses.map(status => ({ label: status, value: status })),
+    ];
   }
 }
 

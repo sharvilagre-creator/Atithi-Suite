@@ -154,7 +154,17 @@ export class PostExtraChargePageComponent implements OnInit {
   errorMessage = '';
 
   ngOnInit() {
-    this.bookingId = this.route.snapshot.queryParamMap.get('bookingId') ?? '';
+    const params = this.route.snapshot.queryParamMap;
+    this.bookingId = params.get('bookingId') ?? '';
+    const unitAmount = positiveNumber(params.get('unitAmount') ?? params.get('amount'));
+    const remarks = params.get('remarks')?.trim() ?? '';
+    const description = params.get('description')?.trim() ?? '';
+    const chargeSource = params.get('chargeSource');
+    if (unitAmount !== null) this.unitAmount = unitAmount;
+    if (description || remarks) this.description = description || remarks;
+    this.remarks = remarks;
+    this.sourceReferenceNumber = params.get('sourceReferenceNumber')?.trim() ?? '';
+    if (isChargeSource(chargeSource)) this.chargeSource = chargeSource;
     if (this.bookingId) this.loadFolio();
   }
 
@@ -211,4 +221,20 @@ export class PostExtraChargePageComponent implements OnInit {
 
 function enumKey(value: string) {
   return value ? value.charAt(0).toLowerCase() + value.slice(1) : value;
+}
+
+function positiveNumber(value: string | null) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+function isChargeSource(value: string | null): value is ChargeSource {
+  return value === 'Manual'
+    || value === 'Laundry'
+    || value === 'Restaurant'
+    || value === 'MiniBar'
+    || value === 'RoomService'
+    || value === 'Spa'
+    || value === 'Transport'
+    || value === 'System';
 }

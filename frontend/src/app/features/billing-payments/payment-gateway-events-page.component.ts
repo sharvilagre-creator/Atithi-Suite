@@ -1,9 +1,15 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import type { PaymentGatewayEvent } from '../../core/models/payment-gateway.model';
 import { PaymentGatewayService } from '../../core/services/payment-gateway.service';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterOption,
+  type ShellTopFilterValues,
+} from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
@@ -22,24 +28,6 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
       </header>
 
       <header class="gateway-toolbar">
-        <label><span>Provider</span><select [(ngModel)]="filters.providerCode">
-          <option value="">All Providers</option>
-          <option value="RAZORPAY">Razorpay</option>
-          <option value="STRIPE">Stripe</option>
-          <option value="CASHFREE">Cashfree</option>
-          <option value="PAYU">PayU</option>
-        </select></label>
-        <label><span>Event Type</span><input [(ngModel)]="filters.eventType" placeholder="payment.captured" (keyup.enter)="search()" /></label>
-        <label><span>Processing Status</span><select [(ngModel)]="filters.processingStatus">
-          <option value="">All Processing</option>
-          @for (status of statuses; track status) {
-            <option [value]="status">{{ status }}</option>
-          }
-        </select></label>
-        <label><span>Received From</span><input type="date" [(ngModel)]="filters.dateFrom" /></label>
-        <label><span>Received To</span><input type="date" [(ngModel)]="filters.dateTo" /></label>
-        <label><span>Gateway Order Id</span><input [(ngModel)]="filters.gatewayOrderId" placeholder="order_xxxxx" (keyup.enter)="search()" /></label>
-        <label><span>Gateway Payment Id</span><input [(ngModel)]="filters.gatewayPaymentId" placeholder="pay_xxxxx" (keyup.enter)="search()" /></label>
         <label><span>Booking Number</span><input [(ngModel)]="filters.bookingNumber" placeholder="BK-2026-000101" (keyup.enter)="search()" /></label>
         <section class="toolbar-actions">
           <button type="button" class="primary" (click)="search()">Search</button>
@@ -121,9 +109,11 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
   `,
   styleUrl: './payment-gateway-events-page.component.scss',
 })
-export class PaymentGatewayEventsPageComponent implements OnInit {
+export class PaymentGatewayEventsPageComponent implements OnInit, OnDestroy {
   private readonly api = inject(PaymentGatewayService);
   private readonly router = inject(Router);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
   readonly statuses = ['Received', 'Verified', 'Processed', 'Ignored', 'Failed', 'Duplicate'];
   filters = emptyFilters();
   rows: PaymentGatewayEvent[] = [];
@@ -135,7 +125,12 @@ export class PaymentGatewayEventsPageComponent implements OnInit {
   errorMessage = '';
 
   ngOnInit() {
+    this.registerShellFilters();
     this.load();
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
   }
 
   search() {
@@ -145,6 +140,7 @@ export class PaymentGatewayEventsPageComponent implements OnInit {
 
   clearFilters() {
     this.filters = emptyFilters();
+    this.registerShellFilters();
     this.search();
   }
 
@@ -200,6 +196,115 @@ export class PaymentGatewayEventsPageComponent implements OnInit {
     } catch {
       return value;
     }
+  }
+
+  private registerShellFilters(): void {
+    const config = this.gatewayEventShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private gatewayEventShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'billing-payments-payment-gateway-events',
+      title: 'Payment gateway event filters',
+      fields: [
+        {
+          id: 'providerCode',
+          label: 'Provider',
+          type: 'select',
+          options: this.providerOptions(),
+        },
+        {
+          id: 'eventType',
+          label: 'Event Type',
+          type: 'text',
+          placeholder: 'payment.captured',
+          width: 'lg',
+        },
+        {
+          id: 'processingStatus',
+          label: 'Processing Status',
+          type: 'select',
+          options: this.processingStatusOptions(),
+        },
+        {
+          id: 'dateFrom',
+          label: 'Received From',
+          type: 'date',
+          width: 'sm',
+        },
+        {
+          id: 'dateTo',
+          label: 'Received To',
+          type: 'date',
+          width: 'sm',
+        },
+        {
+          id: 'gatewayOrderId',
+          label: 'Gateway Order Id',
+          type: 'text',
+          placeholder: 'order_xxxxx',
+          width: 'lg',
+        },
+        {
+          id: 'gatewayPaymentId',
+          label: 'Gateway Payment Id',
+          type: 'text',
+          placeholder: 'pay_xxxxx',
+          width: 'lg',
+        },
+      ],
+      values: this.shellFilterValues(),
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private shellFilterValues(): ShellTopFilterValues {
+    return {
+      providerCode: this.filters.providerCode,
+      eventType: this.filters.eventType,
+      processingStatus: this.filters.processingStatus,
+      dateFrom: this.filters.dateFrom,
+      dateTo: this.filters.dateTo,
+      gatewayOrderId: this.filters.gatewayOrderId,
+      gatewayPaymentId: this.filters.gatewayPaymentId,
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    this.filters.providerCode = values['providerCode'] || '';
+    this.filters.eventType = values['eventType'] || '';
+    this.filters.processingStatus = values['processingStatus'] || '';
+    this.filters.dateFrom = values['dateFrom'] || '';
+    this.filters.dateTo = values['dateTo'] || '';
+    this.filters.gatewayOrderId = values['gatewayOrderId'] || '';
+    this.filters.gatewayPaymentId = values['gatewayPaymentId'] || '';
+    this.page = 1;
+    this.registerShellFilters();
+    this.load();
+  }
+
+  private providerOptions(): ShellTopFilterOption[] {
+    return [
+      { label: 'All Providers', value: '' },
+      { label: 'Razorpay', value: 'RAZORPAY' },
+      { label: 'Stripe', value: 'STRIPE' },
+      { label: 'Cashfree', value: 'CASHFREE' },
+      { label: 'PayU', value: 'PAYU' },
+    ];
+  }
+
+  private processingStatusOptions(): ShellTopFilterOption[] {
+    return [
+      { label: 'All Processing', value: '' },
+      ...this.statuses.map(status => ({ label: status, value: status })),
+    ];
   }
 }
 

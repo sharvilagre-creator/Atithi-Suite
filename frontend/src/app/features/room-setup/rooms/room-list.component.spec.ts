@@ -3,6 +3,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { of } from 'rxjs';
 import { HotelPropertyService } from '../../../core/services/hotel-property.service';
 import { RoomApiService } from '../../../core/services/room-api.service';
+import { ShellTopFilterDrawerService } from '../../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { RoomListComponent } from './room-list.component';
 
 describe('RoomListComponent', () => {
@@ -15,6 +16,7 @@ describe('RoomListComponent', () => {
     await TestBed.configureTestingModule({
       imports: [RoomListComponent],
       providers: [
+        ShellTopFilterDrawerService,
         { provide: RoomApiService, useValue: api },
         { provide: HotelPropertyService, useValue: { listHotels: spy(() => of(page([hotel]))) } },
         { provide: ActivatedRoute, useValue: {} },
@@ -25,6 +27,31 @@ describe('RoomListComponent', () => {
     fixture = TestBed.createComponent(RoomListComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('moves all room filters except search into the top drawer', () => {
+    const shellFilters = TestBed.inject(ShellTopFilterDrawerService);
+
+    expect(fixture.nativeElement.querySelector('input[type="search"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.room-secondary-filters')).toBeNull();
+    expect(fixture.nativeElement.querySelectorAll('header.room-toolbar select').length).toBe(0);
+    expect(shellFilters.fields().map(field => field.id)).toEqual([
+      'hotelId',
+      'buildingId',
+      'floorId',
+      'roomTypeId',
+      'occupancyStatus',
+      'housekeepingStatus',
+      'maintenanceStatus',
+      'operationalStatus',
+      'isAvailableForBooking',
+    ]);
+
+    shellFilters.setFilter('occupancyStatus', 'Vacant');
+    shellFilters.setFilter('isAvailableForBooking', 'yes');
+    shellFilters.applyFilters();
+
+    expect(component.filteredRows().map(row => row.roomNumber)).toEqual(['101']);
   });
 
   it('filters rooms by search and status selectors', () => {

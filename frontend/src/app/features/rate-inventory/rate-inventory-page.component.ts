@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { Component, DestroyRef, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -22,6 +22,13 @@ import type {
 } from '../../core/models/rate-inventory.model';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { TranslationService } from '../../core/services/translation.service';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterField,
+  type ShellTopFilterOption,
+  type ShellTopFilterValues,
+} from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
@@ -44,66 +51,6 @@ type RateInventoryRow = MealPlan | CancellationPolicy | RatePlan | TaxProfile | 
       <header class="amenity-panel-toolbar rate-toolbar">
         <label class="amenity-toolbar-field">
           <input class="amenity-input" type="search" [(ngModel)]="search" [placeholder]="searchPlaceholder()" (keyup.enter)="applySearch()" />
-        </label>
-
-        @if (needsHotelFilter()) {
-          <label class="amenity-toolbar-field">
-            <span>{{ t('master.hotel', 'Hotel') }}</span>
-            <select [(ngModel)]="hotelId" (ngModelChange)="hotelChanged()">
-              <option value="">{{ t('master.allHotels', 'All Hotels') }}</option>
-              @for (hotel of hotels; track hotel.id) {
-                <option [value]="hotel.id">{{ hotel.name }}</option>
-              }
-            </select>
-          </label>
-        }
-
-        @if (isCalendar()) {
-          <label class="amenity-toolbar-field">
-            <span>{{ t('master.roomType', 'Room Type') }}</span>
-            <select [(ngModel)]="roomTypeId">
-              <option value="">{{ t('master.allRoomTypes', 'All Room Types') }}</option>
-              @for (roomType of filteredRoomTypes(); track roomType.id) {
-                <option [value]="roomType.id">{{ roomType.name }}</option>
-              }
-            </select>
-          </label>
-          @if (kind === 'room-rate-calendar') {
-            <label class="amenity-toolbar-field">
-              <span>{{ t('master.ratePlan', 'Rate Plan') }}</span>
-              <select [(ngModel)]="ratePlanId">
-                <option value="">{{ t('master.allRatePlans', 'All Rate Plans') }}</option>
-                @for (ratePlan of filteredRatePlans(); track ratePlan.id) {
-                  <option [value]="ratePlan.id">{{ ratePlan.name }}</option>
-                }
-              </select>
-            </label>
-          }
-          <label class="amenity-toolbar-field">
-            <span>{{ t('common.from', 'From') }}</span>
-            <input class="amenity-input" type="date" [(ngModel)]="fromDate" />
-          </label>
-          <label class="amenity-toolbar-field">
-            <span>{{ t('common.to', 'To') }}</span>
-            <input class="amenity-input" type="date" [(ngModel)]="toDate" />
-          </label>
-          <label class="amenity-toolbar-field">
-            <span>{{ t('master.stopSell', 'Stop Sell') }}</span>
-            <select [(ngModel)]="stopSell">
-              <option value="">{{ t('common.all', 'All') }}</option>
-              <option value="true">{{ t('common.yes', 'Yes') }}</option>
-              <option value="false">{{ t('common.no', 'No') }}</option>
-            </select>
-          </label>
-        }
-
-        <label class="amenity-toolbar-field">
-          <span>{{ t('common.status', 'Status') }}</span>
-          <select [(ngModel)]="status">
-            <option value="">{{ t('master.allStatus', 'All Status') }}</option>
-            <option value="Active">{{ displayValue('Active') }}</option>
-            <option value="Inactive">{{ displayValue('Inactive') }}</option>
-          </select>
         </label>
 
         <section class="toolbar-actions">
@@ -296,8 +243,12 @@ type RateInventoryRow = MealPlan | CancellationPolicy | RatePlan | TaxProfile | 
   styles: [
     `
       .rate-toolbar {
+        grid-template-columns: minmax(280px, 1fr) auto;
         align-items: end;
         gap: 10px;
+      }
+      .rate-toolbar .amenity-toolbar-field {
+        max-width: 520px;
       }
       .rate-table-scroll {
         overflow: auto;
@@ -321,6 +272,9 @@ type RateInventoryRow = MealPlan | CancellationPolicy | RatePlan | TaxProfile | 
         height: 18px;
       }
       @media (max-width: 900px) {
+        .rate-toolbar {
+          grid-template-columns: 1fr;
+        }
         .rate-form-grid {
           grid-template-columns: 1fr;
         }
@@ -331,11 +285,13 @@ type RateInventoryRow = MealPlan | CancellationPolicy | RatePlan | TaxProfile | 
     `,
   ],
 })
-export class RateInventoryPageComponent implements OnInit {
+export class RateInventoryPageComponent implements OnInit, OnDestroy {
   private readonly api = inject(RateInventoryService);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   private readonly translations = inject(TranslationService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
 
   readonly chargeTypes = ['None', 'FixedAmount', 'Percentage', 'OneNight', 'FullAmount', 'AdvanceAmount'];
   readonly taxTypes = ['GST', 'VAT', 'SalesTax', 'ServiceTax', 'CityTax', 'TourismTax', 'Other'];
@@ -370,9 +326,14 @@ export class RateInventoryPageComponent implements OnInit {
     this.route.data.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(data => {
       this.kind = (data['kind'] as RateInventoryPageKind | undefined) ?? 'meal-plans';
       this.resetFilters();
+      this.registerShellFilters();
       this.loadLookups();
       this.load();
     });
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
   }
 
   load() {
@@ -418,6 +379,7 @@ export class RateInventoryPageComponent implements OnInit {
       this.mealPlans = result.mealPlans;
       this.cancellationPolicies = result.cancellationPolicies;
       this.noShowPolicies = result.noShowPolicies;
+      this.registerShellFilters();
     });
   }
 
@@ -477,6 +439,7 @@ export class RateInventoryPageComponent implements OnInit {
   hotelChanged() {
     this.roomTypeId = '';
     this.ratePlanId = '';
+    this.registerShellFilters();
   }
 
   draftHotelChanged() {
@@ -669,6 +632,148 @@ export class RateInventoryPageComponent implements OnInit {
       case 'room-inventory-calendar':
         return this.api.deleteRoomInventory(id);
     }
+  }
+
+  private registerShellFilters(): void {
+    const config = this.rateShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private rateShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: `rate-inventory-${this.kind}`,
+      title: this.t('rateInventory.filtersTitle', 'Rate and inventory filters'),
+      fields: this.rateFilterFields(),
+      values: this.shellFilterValues(),
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private rateFilterFields(): ShellTopFilterField[] {
+    const fields: ShellTopFilterField[] = [];
+
+    if (this.needsHotelFilter()) {
+      fields.push({
+        id: 'hotelId',
+        label: this.t('master.hotel', 'Hotel'),
+        type: 'select',
+        options: this.hotelOptions(),
+        width: 'lg',
+      });
+    }
+
+    if (this.isCalendar()) {
+      fields.push({
+        id: 'roomTypeId',
+        label: this.t('master.roomType', 'Room Type'),
+        type: 'select',
+        options: this.roomTypeOptions(),
+        width: 'lg',
+      });
+
+      if (this.kind === 'room-rate-calendar') {
+        fields.push({
+          id: 'ratePlanId',
+          label: this.t('master.ratePlan', 'Rate Plan'),
+          type: 'select',
+          options: this.ratePlanOptions(),
+          width: 'lg',
+        });
+      }
+
+      fields.push(
+        {
+          id: 'fromDate',
+          label: this.t('common.from', 'From'),
+          type: 'date',
+          width: 'sm',
+        },
+        {
+          id: 'toDate',
+          label: this.t('common.to', 'To'),
+          type: 'date',
+          width: 'sm',
+        },
+        {
+          id: 'stopSell',
+          label: this.t('master.stopSell', 'Stop Sell'),
+          type: 'select',
+          options: [
+            { label: this.t('common.all', 'All'), value: '' },
+            { label: this.t('common.yes', 'Yes'), value: 'true' },
+            { label: this.t('common.no', 'No'), value: 'false' },
+          ],
+        }
+      );
+    }
+
+    fields.push({
+      id: 'status',
+      label: this.t('common.status', 'Status'),
+      type: 'select',
+      options: [
+        { label: this.t('master.allStatus', 'All Status'), value: '' },
+        { label: this.displayValue('Active'), value: 'Active' },
+        { label: this.displayValue('Inactive'), value: 'Inactive' },
+      ],
+    });
+
+    return fields;
+  }
+
+  private shellFilterValues(): ShellTopFilterValues {
+    return {
+      hotelId: this.hotelId,
+      roomTypeId: this.roomTypeId,
+      ratePlanId: this.ratePlanId,
+      fromDate: this.fromDate,
+      toDate: this.toDate,
+      stopSell: this.stopSell,
+      status: this.status,
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    const nextHotelId = this.needsHotelFilter() ? values['hotelId'] || '' : '';
+    const hotelChanged = nextHotelId !== this.hotelId;
+
+    this.hotelId = nextHotelId;
+    this.roomTypeId = this.isCalendar() && !hotelChanged ? values['roomTypeId'] || '' : '';
+    this.ratePlanId = this.kind === 'room-rate-calendar' && !hotelChanged ? values['ratePlanId'] || '' : '';
+    this.fromDate = this.isCalendar() ? values['fromDate'] || '' : '';
+    this.toDate = this.isCalendar() ? values['toDate'] || '' : '';
+    this.stopSell = this.isCalendar() ? values['stopSell'] || '' : '';
+    this.status = values['status'] || '';
+    this.page = 1;
+    this.registerShellFilters();
+    this.load();
+  }
+
+  private hotelOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('master.allHotels', 'All Hotels'), value: '' },
+      ...this.hotels.map(hotel => ({ label: hotel.name, value: hotel.id })),
+    ];
+  }
+
+  private roomTypeOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('master.allRoomTypes', 'All Room Types'), value: '' },
+      ...this.filteredRoomTypes().map(roomType => ({ label: roomType.name, value: roomType.id })),
+    ];
+  }
+
+  private ratePlanOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('master.allRatePlans', 'All Rate Plans'), value: '' },
+      ...this.filteredRatePlans().map(ratePlan => ({ label: ratePlan.name, value: ratePlan.id })),
+    ];
   }
 
   private emptyDraft() {

@@ -622,20 +622,11 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
     items: [
       {
         id: 'front-office-availability-search',
-        label: 'Availability Search',
+        label: 'Availability & Quote',
         sequence: 1,
-        purpose: 'Search room availability by stay dates, guests, and room needs',
+        purpose: 'Search availability, calculate the quote, and continue to reservation or walk-in',
         routePath: 'availability-search',
         permissions: P.bookingView,
-        availability: 'available',
-      },
-      {
-        id: 'front-office-booking-quote-price-calculation',
-        label: 'Booking Quote / Price Calculation',
-        sequence: 2,
-        purpose: 'Calculate booking quote and price before creating a reservation',
-        routePath: 'front-office-booking-quote-price-calculation',
-        permissions: P.bookingCreate,
         availability: 'available',
       },
       {

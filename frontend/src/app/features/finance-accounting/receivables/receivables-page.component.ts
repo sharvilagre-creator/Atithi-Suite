@@ -1,11 +1,20 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../../core/auth/auth.service';
 import type { UserHotel } from '../../../core/models/auth.model';
 import type { ReceivableAgeingBucket, ReceivableEntry } from '../../../core/models/finance.model';
 import { FinanceReportsService } from '../../../core/services/finance-reports.service';
 import { financeHotelOptions, financeHotelRequiredMessage, selectFinanceHotelId } from '../finance-hotel-options';
+import {
+  FINANCE_FILTER_TITLE,
+  ShellTopFilterDrawerService,
+  financeHotelFilterOptions,
+  financeMappedOptions,
+  upsertFinanceShellFilters,
+  type ShellTopFilterConfig,
+  type ShellTopFilterValues,
+} from '../finance-shell-filter-options';
 
 @Component({
   selector: 'app-receivables-page',
@@ -28,39 +37,7 @@ import { financeHotelOptions, financeHotelRequiredMessage, selectFinanceHotelId 
         <article class="finance-kpi"><span>Balance</span><strong>{{ money(totalBalance) }}</strong></article>
       </section>
 
-      <header class="finance-toolbar">
-        <label class="finance-field">
-          <span>Hotel</span>
-          <select [(ngModel)]="hotelId" (ngModelChange)="changeHotel($event)" [disabled]="!hotels.length">
-            <option value="">Select hotel</option>
-            @for (hotel of hotels; track hotel.hotelId) {
-              <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
-            }
-          </select>
-        </label>
-        <label class="finance-field">
-          <span>Party Type</span>
-          <select [(ngModel)]="partyType" (change)="load()">
-            <option value="">All</option>
-            <option value="Guest">Guest</option>
-            <option value="Corporate">Corporate</option>
-            <option value="OTA">OTA</option>
-            <option value="TravelAgent">Travel Agent</option>
-          </select>
-        </label>
-        <label class="finance-field">
-          <span>Status</span>
-          <select [(ngModel)]="status" (change)="load()">
-            <option value="">All</option>
-            <option value="Open">Open</option>
-            <option value="PartiallySettled">Partially Settled</option>
-            <option value="Settled">Closed</option>
-          </select>
-        </label>
-        <label class="finance-field">
-          <span>As Of</span>
-          <input type="date" [(ngModel)]="asOfDate" />
-        </label>
+      <header class="finance-toolbar finance-toolbar-actions-only">
         <section class="finance-actions">
           <button type="button" class="finance-button" (click)="load()">Apply</button>
         </section>
@@ -105,9 +82,11 @@ import { financeHotelOptions, financeHotelRequiredMessage, selectFinanceHotelId 
   `,
   styleUrls: ['./receivables-page.component.scss'],
 })
-export class ReceivablesPageComponent implements OnInit {
+export class ReceivablesPageComponent implements OnInit, OnDestroy {
   private readonly service = inject(FinanceReportsService);
   private readonly auth = inject(AuthService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
 
   hotels: UserHotel[] = [];
   hotelId = '';
@@ -132,7 +111,12 @@ export class ReceivablesPageComponent implements OnInit {
 
   ngOnInit() {
     this.loadHotelOptions();
+    this.registerShellFilters();
     this.load();
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
   }
 
   load() {
@@ -171,6 +155,7 @@ export class ReceivablesPageComponent implements OnInit {
 
   changeHotel(hotelId: string) {
     this.hotelId = hotelId;
+    this.registerShellFilters();
     this.load();
   }
 
@@ -178,6 +163,77 @@ export class ReceivablesPageComponent implements OnInit {
     const user = this.auth.currentUser();
     this.hotels = financeHotelOptions(user);
     this.hotelId = selectFinanceHotelId(user, this.hotelId);
+  }
+
+  private registerShellFilters(): void {
+    this.unregisterShellFilters = upsertFinanceShellFilters(
+      this.shellFilters,
+      this.unregisterShellFilters,
+      this.receivablesShellFilterConfig()
+    );
+  }
+
+  private receivablesShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'finance-accounting-receivables',
+      title: FINANCE_FILTER_TITLE,
+      fields: [
+        {
+          id: 'hotelId',
+          label: 'Hotel',
+          type: 'select',
+          options: financeHotelFilterOptions(this.hotels),
+          disabled: !this.hotels.length,
+          width: 'lg',
+        },
+        {
+          id: 'partyType',
+          label: 'Party Type',
+          type: 'select',
+          options: financeMappedOptions('All parties', [
+            ['Guest', 'Guest'],
+            ['Corporate', 'Corporate'],
+            ['OTA', 'OTA'],
+            ['Travel Agent', 'TravelAgent'],
+          ]),
+        },
+        {
+          id: 'status',
+          label: 'Status',
+          type: 'select',
+          options: financeMappedOptions('All statuses', [
+            ['Open', 'Open'],
+            ['Partially Settled', 'PartiallySettled'],
+            ['Closed', 'Settled'],
+          ]),
+          defaultValue: 'Open',
+        },
+        {
+          id: 'asOfDate',
+          label: 'As Of',
+          type: 'date',
+          width: 'sm',
+          defaultValue: today(),
+        },
+      ],
+      values: {
+        hotelId: this.hotelId,
+        partyType: this.partyType,
+        status: this.status,
+        asOfDate: this.asOfDate,
+      },
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    this.hotelId = values['hotelId'] ?? '';
+    this.partyType = values['partyType'] ?? '';
+    this.status = values['status'] ?? 'Open';
+    this.asOfDate = values['asOfDate'] ?? '';
+    this.registerShellFilters();
+    this.load();
   }
 }
 

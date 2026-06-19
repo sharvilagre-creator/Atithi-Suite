@@ -1,11 +1,19 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { Observable } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import type { UserHotel } from '../../../core/models/auth.model';
 import { FinanceReportsService } from '../../../core/services/finance-reports.service';
 import { financeHotelOptions, financeHotelRequiredMessage, selectFinanceHotelId } from '../finance-hotel-options';
+import {
+  FINANCE_FILTER_TITLE,
+  ShellTopFilterDrawerService,
+  financeHotelFilterOptions,
+  upsertFinanceShellFilters,
+  type ShellTopFilterConfig,
+  type ShellTopFilterValues,
+} from '../finance-shell-filter-options';
 
 type ReportCode = 'trial-balance' | 'general-ledger' | 'profit-loss' | 'balance-sheet' | 'cash-book' | 'bank-book' | 'day-book';
 
@@ -29,40 +37,7 @@ type ReportCode = 'trial-balance' | 'general-ledger' | 'profit-loss' | 'balance-
         <article class="finance-kpi"><span>Period</span><strong>{{ fromDate }} to {{ toDate }}</strong></article>
       </section>
 
-      <header class="finance-toolbar">
-        <label class="finance-field">
-          <span>Report</span>
-          <select [(ngModel)]="reportCode" (change)="load()">
-            <option value="trial-balance">Trial Balance</option>
-            <option value="general-ledger">General Ledger</option>
-            <option value="profit-loss">Profit And Loss</option>
-            <option value="balance-sheet">Balance Sheet</option>
-            <option value="cash-book">Cash Book</option>
-            <option value="bank-book">Bank Book</option>
-            <option value="day-book">Day Book</option>
-          </select>
-        </label>
-        <label class="finance-field">
-          <span>Hotel</span>
-          <select [(ngModel)]="hotelId" (ngModelChange)="changeHotel($event)" [disabled]="!hotels.length">
-            <option value="">Select hotel</option>
-            @for (hotel of hotels; track hotel.hotelId) {
-              <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
-            }
-          </select>
-        </label>
-        <label class="finance-field">
-          <span>Account ID</span>
-          <input [(ngModel)]="accountId" (keyup.enter)="load()" />
-        </label>
-        <label class="finance-field">
-          <span>From</span>
-          <input type="date" [(ngModel)]="fromDate" />
-        </label>
-        <label class="finance-field">
-          <span>To / As Of</span>
-          <input type="date" [(ngModel)]="toDate" />
-        </label>
+      <header class="finance-toolbar finance-toolbar-actions-only">
         <section class="finance-actions">
           <button type="button" class="finance-button" (click)="load()">Apply</button>
         </section>
@@ -105,9 +80,11 @@ type ReportCode = 'trial-balance' | 'general-ledger' | 'profit-loss' | 'balance-
   `,
   styleUrls: ['./finance-reports-page.component.scss'],
 })
-export class FinanceReportsPageComponent implements OnInit {
+export class FinanceReportsPageComponent implements OnInit, OnDestroy {
   private readonly service = inject(FinanceReportsService);
   private readonly auth = inject(AuthService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
 
   hotels: UserHotel[] = [];
   reportCode: ReportCode = 'trial-balance';
@@ -128,7 +105,12 @@ export class FinanceReportsPageComponent implements OnInit {
 
   ngOnInit() {
     this.loadHotelOptions();
+    this.registerShellFilters();
     this.load();
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
   }
 
   load() {
@@ -168,6 +150,7 @@ export class FinanceReportsPageComponent implements OnInit {
   changeHotel(hotelId: string) {
     this.hotelId = hotelId;
     this.accountId = '';
+    this.registerShellFilters();
     this.load();
   }
 
@@ -175,6 +158,87 @@ export class FinanceReportsPageComponent implements OnInit {
     const user = this.auth.currentUser();
     this.hotels = financeHotelOptions(user);
     this.hotelId = selectFinanceHotelId(user, this.hotelId);
+  }
+
+  private registerShellFilters(): void {
+    this.unregisterShellFilters = upsertFinanceShellFilters(
+      this.shellFilters,
+      this.unregisterShellFilters,
+      this.financeReportsShellFilterConfig()
+    );
+  }
+
+  private financeReportsShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'finance-accounting-reports',
+      title: FINANCE_FILTER_TITLE,
+      fields: [
+        {
+          id: 'reportCode',
+          label: 'Report',
+          type: 'select',
+          options: [
+            { label: 'Trial Balance', value: 'trial-balance' },
+            { label: 'General Ledger', value: 'general-ledger' },
+            { label: 'Profit And Loss', value: 'profit-loss' },
+            { label: 'Balance Sheet', value: 'balance-sheet' },
+            { label: 'Cash Book', value: 'cash-book' },
+            { label: 'Bank Book', value: 'bank-book' },
+            { label: 'Day Book', value: 'day-book' },
+          ],
+          defaultValue: 'trial-balance',
+        },
+        {
+          id: 'hotelId',
+          label: 'Hotel',
+          type: 'select',
+          options: financeHotelFilterOptions(this.hotels),
+          disabled: !this.hotels.length,
+          width: 'lg',
+        },
+        {
+          id: 'accountId',
+          label: 'Account ID',
+          type: 'text',
+          placeholder: 'Account ID',
+          width: 'lg',
+        },
+        {
+          id: 'fromDate',
+          label: 'From',
+          type: 'date',
+          width: 'sm',
+          defaultValue: firstOfMonth(),
+        },
+        {
+          id: 'toDate',
+          label: 'To / As Of',
+          type: 'date',
+          width: 'sm',
+          defaultValue: today(),
+        },
+      ],
+      values: {
+        reportCode: this.reportCode,
+        hotelId: this.hotelId,
+        accountId: this.accountId,
+        fromDate: this.fromDate,
+        toDate: this.toDate,
+      },
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    const previousHotelId = this.hotelId;
+    this.reportCode = (values['reportCode'] || 'trial-balance') as ReportCode;
+    this.hotelId = values['hotelId'] ?? '';
+    this.accountId = this.hotelId !== previousHotelId ? '' : (values['accountId'] ?? '');
+    this.fromDate = values['fromDate'] ?? '';
+    this.toDate = values['toDate'] ?? '';
+    this.registerShellFilters();
+    this.load();
   }
 }
 

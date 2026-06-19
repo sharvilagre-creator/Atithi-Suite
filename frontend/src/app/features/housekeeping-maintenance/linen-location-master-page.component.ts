@@ -20,15 +20,6 @@ const LOCATION_TYPES = ['MainStore', 'FloorPantry', 'Room', 'HousekeepingCart', 
           <span>Manage stock stores, pantries, carts, rooms, vendors, and par levels</span>
         </section>
         <section class="linen-heading-actions">
-          <label>
-            <span>Hotel</span>
-            <select [ngModel]="hotelId" (ngModelChange)="changeHotel($event)" [disabled]="!hotels.length">
-              <option value="">Select hotel</option>
-              @for (hotel of hotels; track hotel.hotelId) {
-                <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
-              }
-            </select>
-          </label>
           <button type="button" class="linen-button primary" (click)="load()" [disabled]="loading || !hotelId">Refresh</button>
         </section>
       </header>
@@ -70,7 +61,6 @@ const LOCATION_TYPES = ['MainStore', 'FloorPantry', 'Room', 'HousekeepingCart', 
           <h2>Locations</h2>
           <section class="linen-heading-actions">
             <label><span>Search</span><input [(ngModel)]="search" (keyup.enter)="load()" /></label>
-            <label><span>Type</span><select [(ngModel)]="locationType"><option value="">All</option>@for (type of locationTypes; track type) { <option [value]="type">{{ type }}</option> }</select></label>
           </section>
         </header>
         <section class="linen-table-wrap">
@@ -108,7 +98,10 @@ export class LinenLocationMasterPageComponent extends LinenRoutedPageBase {
   parForm: SaveLinenParLevelRequest = { linenLocationId: '', linenItemId: '', minimumStockQty: 0, maximumStockQty: null, reorderQty: null, status: 'Active' };
 
   override load() {
-    if (!this.hotelId) return;
+    if (!this.hotelId) {
+      this.locations = [];
+      return;
+    }
     this.setBusy(this.service.locations(this.hotelId, { search: this.search, locationType: this.locationType, pageSize: 200 }), page => {
       this.locations = page.items;
     });
@@ -135,5 +128,33 @@ export class LinenLocationMasterPageComponent extends LinenRoutedPageBase {
 
   badgeClass(status: string | null | undefined) {
     return statusClass(status);
+  }
+
+  protected override extraShellFilterFields() {
+    return [
+      {
+        id: 'locationType',
+        label: 'Type',
+        type: 'select' as const,
+        options: [
+          { label: 'All', value: '' },
+          ...this.locationTypes.map(type => ({ label: type, value: type })),
+        ],
+      },
+    ];
+  }
+
+  protected override extraShellFilterValues() {
+    return {
+      locationType: this.locationType,
+    };
+  }
+
+  protected override applyExtraShellFilters(values: Record<string, string>) {
+    this.locationType = values['locationType'] || '';
+  }
+
+  protected override clearData() {
+    this.locations = [];
   }
 }

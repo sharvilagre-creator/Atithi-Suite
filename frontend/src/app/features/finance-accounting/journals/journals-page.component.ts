@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../../core/auth/auth.service';
 import type { UserHotel } from '../../../core/models/auth.model';
@@ -7,6 +7,14 @@ import type { ChartOfAccount, JournalEntry, ManualJournalRequest } from '../../.
 import { FinancePostingService } from '../../../core/services/finance-posting.service';
 import { FinanceSetupService } from '../../../core/services/finance-setup.service';
 import { financeHotelOptions, financeHotelRequiredMessage, selectFinanceHotelId } from '../finance-hotel-options';
+import {
+  FINANCE_FILTER_TITLE,
+  ShellTopFilterDrawerService,
+  financeHotelFilterOptions,
+  upsertFinanceShellFilters,
+  type ShellTopFilterConfig,
+  type ShellTopFilterValues,
+} from '../finance-shell-filter-options';
 
 @Component({
   selector: 'app-journals-page',
@@ -28,24 +36,7 @@ import { financeHotelOptions, financeHotelRequiredMessage, selectFinanceHotelId 
         <article class="finance-kpi"><span>Total Credit</span><strong>{{ money(totalCredit) }}</strong></article>
       </section>
 
-      <header class="finance-toolbar">
-        <label class="finance-field">
-          <span>Hotel</span>
-          <select [(ngModel)]="hotelId" (ngModelChange)="changeHotel($event)" [disabled]="!hotels.length">
-            <option value="">Select hotel</option>
-            @for (hotel of hotels; track hotel.hotelId) {
-              <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
-            }
-          </select>
-        </label>
-        <label class="finance-field">
-          <span>From</span>
-          <input type="date" [(ngModel)]="fromDate" />
-        </label>
-        <label class="finance-field">
-          <span>To</span>
-          <input type="date" [(ngModel)]="toDate" />
-        </label>
+      <header class="finance-toolbar finance-toolbar-actions-only">
         <section class="finance-actions">
           <button type="button" class="finance-button" (click)="load()">Apply</button>
         </section>
@@ -142,10 +133,12 @@ import { financeHotelOptions, financeHotelRequiredMessage, selectFinanceHotelId 
   `,
   styleUrls: ['./journals-page.component.scss'],
 })
-export class JournalsPageComponent implements OnInit {
+export class JournalsPageComponent implements OnInit, OnDestroy {
   private readonly posting = inject(FinancePostingService);
   private readonly setup = inject(FinanceSetupService);
   private readonly auth = inject(AuthService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
 
   hotels: UserHotel[] = [];
   hotelId = '';
@@ -180,7 +173,12 @@ export class JournalsPageComponent implements OnInit {
 
   ngOnInit() {
     this.loadHotelOptions();
+    this.registerShellFilters();
     this.load();
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
   }
 
   load() {
@@ -257,6 +255,7 @@ export class JournalsPageComponent implements OnInit {
     this.debitAccountId = '';
     this.creditAccountId = '';
     this.selected = null;
+    this.registerShellFilters();
     this.load();
   }
 
@@ -264,6 +263,66 @@ export class JournalsPageComponent implements OnInit {
     const user = this.auth.currentUser();
     this.hotels = financeHotelOptions(user);
     this.hotelId = selectFinanceHotelId(user, this.hotelId);
+  }
+
+  private registerShellFilters(): void {
+    this.unregisterShellFilters = upsertFinanceShellFilters(
+      this.shellFilters,
+      this.unregisterShellFilters,
+      this.journalsShellFilterConfig()
+    );
+  }
+
+  private journalsShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'finance-accounting-journals',
+      title: FINANCE_FILTER_TITLE,
+      fields: [
+        {
+          id: 'hotelId',
+          label: 'Hotel',
+          type: 'select',
+          options: financeHotelFilterOptions(this.hotels),
+          disabled: !this.hotels.length,
+          width: 'lg',
+        },
+        {
+          id: 'fromDate',
+          label: 'From',
+          type: 'date',
+          width: 'sm',
+          defaultValue: firstOfMonth(),
+        },
+        {
+          id: 'toDate',
+          label: 'To',
+          type: 'date',
+          width: 'sm',
+          defaultValue: today(),
+        },
+      ],
+      values: {
+        hotelId: this.hotelId,
+        fromDate: this.fromDate,
+        toDate: this.toDate,
+      },
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    const previousHotelId = this.hotelId;
+    this.hotelId = values['hotelId'] ?? '';
+    this.fromDate = values['fromDate'] ?? '';
+    this.toDate = values['toDate'] ?? '';
+    if (this.hotelId !== previousHotelId) {
+      this.debitAccountId = '';
+      this.creditAccountId = '';
+      this.selected = null;
+    }
+    this.registerShellFilters();
+    this.load();
   }
 }
 

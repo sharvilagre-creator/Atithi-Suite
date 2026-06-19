@@ -1,11 +1,17 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { PaymentReceipt, RefundDueBooking } from '../../core/models/booking-payment.model';
 import type { RateInventoryLookup } from '../../core/models/rate-inventory.model';
 import { BookingPaymentService } from '../../core/services/booking-payment.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { TranslationService } from '../../core/services/translation.service';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterOption,
+  type ShellTopFilterValues,
+} from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import { PaymentReceiptDialogComponent } from './payment-receipt-dialog.component';
@@ -18,15 +24,6 @@ import { ProcessRefundDialogComponent } from './process-refund-dialog.component'
   template: `
     <section class="amenity-panel refund-due-panel">
       <header class="amenity-panel-toolbar refund-due-toolbar">
-        <label class="amenity-toolbar-field">
-          <span>{{ t('master.hotel', 'Hotel') }}</span>
-          <select [(ngModel)]="hotelId" (ngModelChange)="hotelChanged($event)" [disabled]="loadingLookups">
-            <option value="">{{ t('master.selectHotel', 'Select hotel') }}</option>
-            @for (hotel of hotels; track hotel.id) {
-              <option [value]="hotel.id">{{ hotel.name }}{{ hotel.code ? ' (' + hotel.code + ')' : '' }}</option>
-            }
-          </select>
-        </label>
         <label class="amenity-toolbar-field">
           <input class="amenity-input" [(ngModel)]="search" [placeholder]="t('frontOffice.common.searchBookingGuestMobile', 'Booking, guest, mobile')" (keyup.enter)="applySearch()" />
         </label>
@@ -97,7 +94,8 @@ import { ProcessRefundDialogComponent } from './process-refund-dialog.component'
       font-family: Raleway, Arial, sans-serif;
       align-content: start;
     }
-    .refund-due-toolbar { grid-template-columns: minmax(180px, 260px) minmax(260px, 35%) auto; }
+    .refund-due-toolbar { grid-template-columns: minmax(280px, 1fr) auto; }
+    .refund-due-toolbar .amenity-toolbar-field { max-width: 520px; }
     .refund-due-toolbar select { width: 100%; height: 38px; padding: 0 34px 0 10px; border: 1px solid #a9a9a9; border-radius: 0; background: #fff; color: #111827; font-family: Raleway, Arial, sans-serif; font-size: 13px; outline: 0; }
     .refund-due-panel .amenity-primary-button { border-bottom: 3px solid #b98422; background: #062c55; color: #fff; }
     .refund-due-panel .amenity-table-wrap { align-self: start; }
@@ -105,14 +103,15 @@ import { ProcessRefundDialogComponent } from './process-refund-dialog.component'
     .refund-due-table-scroll { overflow-x: auto; overflow-y: auto; background: var(--atithi-list-table-row-background-color); }
     .refund-due-grid { min-width: 1120px; }
     .refund-due-grid .amenity-actions { display: flex; gap: 8px; white-space: nowrap; }
-    @media (max-width: 1280px) { .refund-due-toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (max-width: 720px) { .refund-due-toolbar { grid-template-columns: 1fr; } }
   `],
 })
-export class RefundDuePageComponent implements OnInit {
+export class RefundDuePageComponent implements OnInit, OnDestroy {
   private readonly api = inject(BookingPaymentService);
   private readonly rateInventoryApi = inject(RateInventoryService);
   private readonly translations = inject(TranslationService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
 
   hotels: RateInventoryLookup[] = [];
   hotelId = '';
@@ -128,7 +127,12 @@ export class RefundDuePageComponent implements OnInit {
   noticeMessage = '';
 
   ngOnInit() {
+    this.registerShellFilters();
     this.loadHotels();
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
   }
 
   load() {
@@ -163,6 +167,7 @@ export class RefundDuePageComponent implements OnInit {
     this.hotelId = hotelId || '';
     this.rows = [];
     this.page = 1;
+    this.registerShellFilters();
     if (this.hotelId) {
       this.load();
     } else {
@@ -211,6 +216,7 @@ export class RefundDuePageComponent implements OnInit {
       next: hotels => {
         this.hotels = hotels;
         this.hotelId = hotels[0]?.id ?? '';
+        this.registerShellFilters();
         if (this.hotelId) this.load();
         else this.errorMessage = this.t('billingPayments.noActiveHotels', 'No active hotels are available.');
       },
@@ -221,6 +227,56 @@ export class RefundDuePageComponent implements OnInit {
         this.loadingLookups = false;
       },
     });
+  }
+
+  private registerShellFilters(): void {
+    const config = this.refundDueShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private refundDueShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'billing-payments-refunds-due',
+      title: this.t('billingPayments.filtersTitle', 'Billing and payment filters'),
+      fields: [
+        {
+          id: 'hotelId',
+          label: this.t('master.hotel', 'Hotel'),
+          type: 'select',
+          options: this.hotelOptions(),
+          width: 'lg',
+        },
+      ],
+      values: this.shellFilterValues(),
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private shellFilterValues(): ShellTopFilterValues {
+    return {
+      hotelId: this.hotelId,
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    this.hotelId = values['hotelId'] || '';
+    this.rows = [];
+    this.page = 1;
+    this.registerShellFilters();
+    this.load();
+  }
+
+  private hotelOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('master.selectHotel', 'Select hotel'), value: '' },
+      ...this.hotels.map(hotel => ({ label: `${hotel.name}${hotel.code ? ' (' + hotel.code + ')' : ''}`, value: hotel.id })),
+    ];
   }
 }
 

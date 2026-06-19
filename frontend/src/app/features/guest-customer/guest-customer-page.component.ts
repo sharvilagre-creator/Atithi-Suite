@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { Component, DestroyRef, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -20,6 +20,13 @@ import type {
 } from '../../core/models/guest-customer.model';
 import { GuestCustomerService } from '../../core/services/guest-customer.service';
 import { TranslationService } from '../../core/services/translation.service';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterField,
+  type ShellTopFilterOption,
+  type ShellTopFilterValues,
+} from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
@@ -41,47 +48,6 @@ type GuestCustomerRow = CustomerType | GuestType | GuestCategory | DocumentType 
       <header class="amenity-panel-toolbar guest-toolbar">
         <label class="amenity-toolbar-field">
           <input class="amenity-input" type="search" [(ngModel)]="search" [placeholder]="searchPlaceholder()" (keyup.enter)="applySearch()" />
-        </label>
-
-        @if (kind === 'corporate-customers') {
-          <label class="amenity-toolbar-field">
-            <span>{{ t('guestCustomer.companyName', 'Company Name') }}</span>
-            <input class="amenity-input" [(ngModel)]="companyName" />
-          </label>
-          <label class="amenity-toolbar-field">
-            <span>{{ t('guestCustomer.corporateCode', 'Corporate Code') }}</span>
-            <input class="amenity-input" [(ngModel)]="corporateCode" />
-          </label>
-          <label class="amenity-toolbar-field">
-            <span>{{ t('guestCustomer.contractRatePlan', 'Contract Rate Plan') }}</span>
-            <select [(ngModel)]="contractRatePlanId">
-              <option value="">{{ t('master.allRatePlans', 'All Rate Plans') }}</option>
-              @for (ratePlan of filteredRatePlans(hotelId); track ratePlan.id) {
-                <option [value]="ratePlan.id">{{ ratePlan.name }}</option>
-              }
-            </select>
-          </label>
-          <label class="amenity-toolbar-field">
-            <span>{{ t('master.hotel', 'Hotel') }}</span>
-            <select [(ngModel)]="hotelId" (ngModelChange)="contractRatePlanId = ''">
-              <option value="">{{ t('master.allHotels', 'All Hotels') }}</option>
-              @for (hotel of hotels; track hotel.id) {
-                <option [value]="hotel.id">{{ hotel.name }}</option>
-              }
-            </select>
-          </label>
-        }
-
-        <label class="amenity-toolbar-field">
-          <span>{{ t('common.status', 'Status') }}</span>
-          <select [(ngModel)]="status">
-            <option value="">{{ t('master.allStatus', 'All Status') }}</option>
-            <option value="Active">{{ displayValue('Active') }}</option>
-            <option value="Inactive">{{ displayValue('Inactive') }}</option>
-            @if (kind === 'corporate-customers') {
-              <option value="Blocked">{{ displayValue('Blocked') }}</option>
-            }
-          </select>
         </label>
 
         <section class="toolbar-actions">
@@ -222,8 +188,12 @@ type GuestCustomerRow = CustomerType | GuestType | GuestCategory | DocumentType 
   styles: [
     `
       .guest-toolbar {
+        grid-template-columns: minmax(280px, 1fr) auto;
         align-items: end;
         gap: 10px;
+      }
+      .guest-toolbar .amenity-toolbar-field {
+        max-width: 520px;
       }
       .guest-table-scroll {
         overflow: auto;
@@ -247,6 +217,9 @@ type GuestCustomerRow = CustomerType | GuestType | GuestCategory | DocumentType 
         height: 18px;
       }
       @media (max-width: 900px) {
+        .guest-toolbar {
+          grid-template-columns: 1fr;
+        }
         .guest-form-grid {
           grid-template-columns: 1fr;
         }
@@ -257,11 +230,13 @@ type GuestCustomerRow = CustomerType | GuestType | GuestCategory | DocumentType 
     `,
   ],
 })
-export class GuestCustomerPageComponent implements OnInit {
+export class GuestCustomerPageComponent implements OnInit, OnDestroy {
   private readonly api = inject(GuestCustomerService);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   private readonly translations = inject(TranslationService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
 
   kind: GuestCustomerPageKind = 'customer-types';
   rows: GuestCustomerRow[] = [];
@@ -286,9 +261,14 @@ export class GuestCustomerPageComponent implements OnInit {
     this.route.data.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(data => {
       this.kind = (data['kind'] as GuestCustomerPageKind | undefined) ?? 'customer-types';
       this.resetFilters();
+      this.registerShellFilters();
       this.loadLookups();
       this.load();
     });
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
   }
 
   load() {
@@ -315,6 +295,7 @@ export class GuestCustomerPageComponent implements OnInit {
     }).subscribe(result => {
       this.hotels = result.hotels;
       this.ratePlans = result.ratePlans;
+      this.registerShellFilters();
     });
   }
 
@@ -520,6 +501,122 @@ export class GuestCustomerPageComponent implements OnInit {
       case 'corporate-customers':
         return this.api.deleteCorporateCustomer(id);
     }
+  }
+
+  private registerShellFilters(): void {
+    const config = this.guestCustomerShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private guestCustomerShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: `guest-customer-${this.kind}`,
+      title: this.t('guestCustomer.filtersTitle', 'Guest and customer filters'),
+      fields: this.guestCustomerFilterFields(),
+      values: this.shellFilterValues(),
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private guestCustomerFilterFields(): ShellTopFilterField[] {
+    const fields: ShellTopFilterField[] = [];
+
+    if (this.kind === 'corporate-customers') {
+      fields.push(
+        {
+          id: 'companyName',
+          label: this.t('guestCustomer.companyName', 'Company Name'),
+          type: 'text',
+          width: 'lg',
+        },
+        {
+          id: 'corporateCode',
+          label: this.t('guestCustomer.corporateCode', 'Corporate Code'),
+          type: 'text',
+        },
+        {
+          id: 'hotelId',
+          label: this.t('master.hotel', 'Hotel'),
+          type: 'select',
+          options: this.hotelOptions(),
+          width: 'lg',
+        },
+        {
+          id: 'contractRatePlanId',
+          label: this.t('guestCustomer.contractRatePlan', 'Contract Rate Plan'),
+          type: 'select',
+          options: this.ratePlanOptions(),
+          width: 'lg',
+        }
+      );
+    }
+
+    fields.push({
+      id: 'status',
+      label: this.t('common.status', 'Status'),
+      type: 'select',
+      options: this.statusOptions(),
+    });
+
+    return fields;
+  }
+
+  private shellFilterValues(): ShellTopFilterValues {
+    return {
+      companyName: this.companyName,
+      corporateCode: this.corporateCode,
+      hotelId: this.hotelId,
+      contractRatePlanId: this.contractRatePlanId,
+      status: this.status,
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    this.companyName = this.kind === 'corporate-customers' ? values['companyName'] || '' : '';
+    this.corporateCode = this.kind === 'corporate-customers' ? values['corporateCode'] || '' : '';
+
+    const nextHotelId = this.kind === 'corporate-customers' ? values['hotelId'] || '' : '';
+    const hotelChanged = nextHotelId !== this.hotelId;
+    this.hotelId = nextHotelId;
+    this.contractRatePlanId = this.kind === 'corporate-customers' && !hotelChanged ? values['contractRatePlanId'] || '' : '';
+    this.status = values['status'] || '';
+    this.page = 1;
+    this.registerShellFilters();
+    this.load();
+  }
+
+  private hotelOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('master.allHotels', 'All Hotels'), value: '' },
+      ...this.hotels.map(hotel => ({ label: hotel.name, value: hotel.id })),
+    ];
+  }
+
+  private ratePlanOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('master.allRatePlans', 'All Rate Plans'), value: '' },
+      ...this.filteredRatePlans(this.hotelId).map(ratePlan => ({ label: ratePlan.name, value: ratePlan.id })),
+    ];
+  }
+
+  private statusOptions(): ShellTopFilterOption[] {
+    const options: ShellTopFilterOption[] = [
+      { label: this.t('master.allStatus', 'All Status'), value: '' },
+      { label: this.displayValue('Active'), value: 'Active' },
+      { label: this.displayValue('Inactive'), value: 'Inactive' },
+    ];
+
+    if (this.kind === 'corporate-customers') {
+      options.push({ label: this.displayValue('Blocked'), value: 'Blocked' });
+    }
+
+    return options;
   }
 
   private emptyDraft() {

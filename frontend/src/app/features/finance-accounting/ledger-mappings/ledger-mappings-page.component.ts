@@ -1,11 +1,20 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../../core/auth/auth.service';
 import type { UserHotel } from '../../../core/models/auth.model';
 import type { ChartOfAccount, LedgerMapping, LedgerMappingType, SaveLedgerMappingRequest } from '../../../core/models/finance.model';
 import { FinanceSetupService } from '../../../core/services/finance-setup.service';
 import { financeHotelOptions, financeHotelRequiredMessage, selectFinanceHotelId } from '../finance-hotel-options';
+import {
+  FINANCE_FILTER_TITLE,
+  ShellTopFilterDrawerService,
+  financeHotelFilterOptions,
+  financeSelectOptions,
+  upsertFinanceShellFilters,
+  type ShellTopFilterConfig,
+  type ShellTopFilterValues,
+} from '../finance-shell-filter-options';
 
 const MAPPING_TYPES: LedgerMappingType[] = ['Revenue', 'Tax', 'Payment', 'Receivable', 'Discount', 'Refund', 'Advance', 'Deposit', 'Clearing'];
 
@@ -29,36 +38,9 @@ const MAPPING_TYPES: LedgerMappingType[] = ['Revenue', 'Tax', 'Payment', 'Receiv
         <article class="finance-kpi"><span>Active</span><strong>{{ activeMappings }}</strong></article>
       </section>
 
-      <div class="finance-toolbar">
-        <label class="finance-field">
-          <span>Hotel</span>
-          <select [(ngModel)]="hotelId" (ngModelChange)="changeHotel($event)" [disabled]="!hotels.length">
-            <option value="">Select hotel</option>
-            @for (hotel of hotels; track hotel.hotelId) {
-              <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
-            }
-          </select>
-        </label>
-        <label class="finance-field">
-          <span>Type</span>
-          <select [(ngModel)]="mappingType" (change)="load()">
-            <option value="">All</option>
-            @for (type of mappingTypes; track type) {
-              <option [value]="type">{{ type }}</option>
-            }
-          </select>
-        </label>
-        <label class="finance-field">
-          <span>Status</span>
-          <select [(ngModel)]="status" (change)="load()">
-            <option value="">All</option>
-            <option value="Active">Active</option>
-            <option value="Inactive">Inactive</option>
-          </select>
-        </label>
+      <div class="finance-toolbar finance-toolbar-actions-only">
         <section class="finance-actions">
           <button type="button" class="finance-button" (click)="load()">Refresh</button>
-          <button type="button" class="finance-button secondary" (click)="clearFilters()">Clear</button>
         </section>
       </div>
 
@@ -159,9 +141,11 @@ const MAPPING_TYPES: LedgerMappingType[] = ['Revenue', 'Tax', 'Payment', 'Receiv
   `,
   styleUrls: ['./ledger-mappings-page.component.scss'],
 })
-export class LedgerMappingsPageComponent implements OnInit {
+export class LedgerMappingsPageComponent implements OnInit, OnDestroy {
   private readonly service = inject(FinanceSetupService);
   private readonly auth = inject(AuthService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
 
   readonly mappingTypes = MAPPING_TYPES;
   hotels: UserHotel[] = [];
@@ -185,7 +169,12 @@ export class LedgerMappingsPageComponent implements OnInit {
 
   ngOnInit() {
     this.loadHotelOptions();
+    this.registerShellFilters();
     this.load();
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
   }
 
   load() {
@@ -263,6 +252,7 @@ export class LedgerMappingsPageComponent implements OnInit {
   clearFilters() {
     this.mappingType = '';
     this.status = 'Active';
+    this.registerShellFilters();
     this.load();
   }
 
@@ -270,6 +260,7 @@ export class LedgerMappingsPageComponent implements OnInit {
     this.hotelId = hotelId;
     this.accounts = [];
     this.resetForm();
+    this.registerShellFilters();
     this.load();
   }
 
@@ -300,6 +291,64 @@ export class LedgerMappingsPageComponent implements OnInit {
     const user = this.auth.currentUser();
     this.hotels = financeHotelOptions(user);
     this.hotelId = selectFinanceHotelId(user, this.hotelId);
+  }
+
+  private registerShellFilters(): void {
+    this.unregisterShellFilters = upsertFinanceShellFilters(
+      this.shellFilters,
+      this.unregisterShellFilters,
+      this.ledgerMappingsShellFilterConfig()
+    );
+  }
+
+  private ledgerMappingsShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'finance-accounting-ledger-mappings',
+      title: FINANCE_FILTER_TITLE,
+      fields: [
+        {
+          id: 'hotelId',
+          label: 'Hotel',
+          type: 'select',
+          options: financeHotelFilterOptions(this.hotels),
+          disabled: !this.hotels.length,
+          width: 'lg',
+        },
+        {
+          id: 'mappingType',
+          label: 'Type',
+          type: 'select',
+          options: financeSelectOptions('All types', this.mappingTypes),
+        },
+        {
+          id: 'status',
+          label: 'Status',
+          type: 'select',
+          options: financeSelectOptions('All statuses', ['Active', 'Inactive']),
+          defaultValue: 'Active',
+        },
+      ],
+      values: {
+        hotelId: this.hotelId,
+        mappingType: this.mappingType,
+        status: this.status,
+      },
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    const previousHotelId = this.hotelId;
+    this.hotelId = values['hotelId'] ?? '';
+    this.mappingType = values['mappingType'] ?? '';
+    this.status = values['status'] ?? 'Active';
+    if (this.hotelId !== previousHotelId) {
+      this.accounts = [];
+      this.resetForm();
+    }
+    this.registerShellFilters();
+    this.load();
   }
 
   private resetForm() {

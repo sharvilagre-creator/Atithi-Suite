@@ -1,8 +1,16 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { AccountGroup, SaveAccountGroupRequest } from '../../../core/models/finance.model';
 import { FinanceSetupService } from '../../../core/services/finance-setup.service';
+import {
+  FINANCE_FILTER_TITLE,
+  ShellTopFilterDrawerService,
+  financeSelectOptions,
+  upsertFinanceShellFilters,
+  type ShellTopFilterConfig,
+  type ShellTopFilterValues,
+} from '../finance-shell-filter-options';
 
 @Component({
   selector: 'app-account-groups-page',
@@ -24,29 +32,9 @@ import { FinanceSetupService } from '../../../core/services/finance-setup.servic
         <article class="finance-kpi"><span>Classes</span><strong>{{ accountClassCount }}</strong></article>
       </section>
 
-      <div class="finance-toolbar">
-        <label class="finance-field">
-          <span>Class</span>
-          <select [(ngModel)]="classFilter">
-            <option value="">All</option>
-            <option value="Asset">Asset</option>
-            <option value="Liability">Liability</option>
-            <option value="Equity">Equity</option>
-            <option value="Income">Income</option>
-            <option value="Expense">Expense</option>
-          </select>
-        </label>
-        <label class="finance-field">
-          <span>Status</span>
-          <select [(ngModel)]="statusFilter">
-            <option value="">All</option>
-            <option value="Active">Active</option>
-            <option value="Inactive">Inactive</option>
-          </select>
-        </label>
+      <div class="finance-toolbar finance-toolbar-actions-only">
         <section class="finance-actions">
           <button type="button" class="finance-button" (click)="load()">Refresh</button>
-          <button type="button" class="finance-button secondary" (click)="clearFilters()">Clear</button>
         </section>
       </div>
 
@@ -141,8 +129,10 @@ import { FinanceSetupService } from '../../../core/services/finance-setup.servic
   `,
   styleUrls: ['./account-groups-page.component.scss'],
 })
-export class AccountGroupsPageComponent implements OnInit {
+export class AccountGroupsPageComponent implements OnInit, OnDestroy {
   private readonly service = inject(FinanceSetupService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
 
   groups: AccountGroup[] = [];
   classFilter = '';
@@ -161,7 +151,12 @@ export class AccountGroupsPageComponent implements OnInit {
   }
 
   ngOnInit() {
+    this.registerShellFilters();
     this.load();
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
   }
 
   load() {
@@ -209,6 +204,7 @@ export class AccountGroupsPageComponent implements OnInit {
   clearFilters() {
     this.classFilter = '';
     this.statusFilter = 'Active';
+    this.registerShellFilters();
   }
 
   save() {
@@ -235,6 +231,48 @@ export class AccountGroupsPageComponent implements OnInit {
 
   private resetForm() {
     this.form = this.blankForm();
+  }
+
+  private registerShellFilters(): void {
+    this.unregisterShellFilters = upsertFinanceShellFilters(
+      this.shellFilters,
+      this.unregisterShellFilters,
+      this.accountGroupsShellFilterConfig()
+    );
+  }
+
+  private accountGroupsShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'finance-accounting-account-groups',
+      title: FINANCE_FILTER_TITLE,
+      fields: [
+        {
+          id: 'classFilter',
+          label: 'Class',
+          type: 'select',
+          options: financeSelectOptions('All classes', ['Asset', 'Liability', 'Equity', 'Income', 'Expense']),
+        },
+        {
+          id: 'statusFilter',
+          label: 'Status',
+          type: 'select',
+          options: financeSelectOptions('All statuses', ['Active', 'Inactive']),
+          defaultValue: 'Active',
+        },
+      ],
+      values: {
+        classFilter: this.classFilter,
+        statusFilter: this.statusFilter,
+      },
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    this.classFilter = values['classFilter'] ?? '';
+    this.statusFilter = values['statusFilter'] ?? 'Active';
+    this.registerShellFilters();
   }
 
   private blankForm(): SaveAccountGroupRequest {

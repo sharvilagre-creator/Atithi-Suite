@@ -25,15 +25,6 @@ const REPORT_TYPES = [
           <span>Operational stock, laundry, cost, and damage/loss summaries</span>
         </section>
         <section class="linen-heading-actions">
-          <label>
-            <span>Hotel</span>
-            <select [ngModel]="hotelId" (ngModelChange)="changeHotel($event)" [disabled]="!hotels.length">
-              <option value="">Select hotel</option>
-              @for (hotel of hotels; track hotel.hotelId) {
-                <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
-              }
-            </select>
-          </label>
           <button type="button" class="linen-button primary" (click)="load()" [disabled]="loading || !hotelId">Run</button>
         </section>
       </header>
@@ -41,14 +32,6 @@ const REPORT_TYPES = [
       @if (errorMessage) {
         <section class="linen-alert">{{ errorMessage }}</section>
       }
-
-      <section class="linen-toolbar">
-        <label><span>Report</span><select [(ngModel)]="reportType">@for (report of reportTypes; track report.value) { <option [value]="report.value">{{ report.label }}</option> }</select></label>
-        <label><span>From</span><input type="date" [(ngModel)]="fromDate" /></label>
-        <label><span>To</span><input type="date" [(ngModel)]="toDate" /></label>
-        <label><span>Item ID</span><input [(ngModel)]="linenItemId" /></label>
-        <label><span>Location ID</span><input [(ngModel)]="linenLocationId" /></label>
-      </section>
 
       <section class="linen-summary">
         <article><span>Rows</span><strong>{{ rows.length }}</strong></article>
@@ -90,7 +73,10 @@ export class LinenReportsPageComponent extends LinenRoutedPageBase {
   rows: LinenReportRow[] = [];
 
   override load() {
-    if (!this.hotelId) return;
+    if (!this.hotelId) {
+      this.rows = [];
+      return;
+    }
     this.setBusy(this.service.report(this.hotelId, this.reportType, {
       fromDate: this.fromDate,
       toDate: this.toDate,
@@ -124,5 +110,62 @@ export class LinenReportsPageComponent extends LinenRoutedPageBase {
 
   formatMoney(value: number | null | undefined) {
     return money(value);
+  }
+
+  protected override extraShellFilterFields() {
+    return [
+      {
+        id: 'reportType',
+        label: 'Report',
+        type: 'select' as const,
+        options: this.reportTypes.map(report => ({ label: report.label, value: report.value })),
+      },
+      {
+        id: 'fromDate',
+        label: 'From',
+        type: 'date' as const,
+        width: 'sm' as const,
+      },
+      {
+        id: 'toDate',
+        label: 'To',
+        type: 'date' as const,
+        width: 'sm' as const,
+      },
+      {
+        id: 'linenItemId',
+        label: 'Item ID',
+        type: 'text' as const,
+        width: 'lg' as const,
+      },
+      {
+        id: 'linenLocationId',
+        label: 'Location ID',
+        type: 'text' as const,
+        width: 'lg' as const,
+      },
+    ];
+  }
+
+  protected override extraShellFilterValues() {
+    return {
+      reportType: this.reportType,
+      fromDate: this.fromDate,
+      toDate: this.toDate,
+      linenItemId: this.linenItemId,
+      linenLocationId: this.linenLocationId,
+    };
+  }
+
+  protected override applyExtraShellFilters(values: Record<string, string>) {
+    this.reportType = values['reportType'] || 'stock-summary';
+    this.fromDate = values['fromDate'] || todayInput();
+    this.toDate = values['toDate'] || todayInput();
+    this.linenItemId = values['linenItemId'] || '';
+    this.linenLocationId = values['linenLocationId'] || '';
+  }
+
+  protected override clearData() {
+    this.rows = [];
   }
 }

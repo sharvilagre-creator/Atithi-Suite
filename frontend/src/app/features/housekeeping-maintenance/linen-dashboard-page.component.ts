@@ -16,19 +16,9 @@ import { LinenRoutedPageBase, money, quantity, statusClass, todayInput } from '.
         <section>
           <p>Housekeeping & Maintenance</p>
           <h1>Linen Dashboard</h1>
-          <span>Stock posture, low-stock exceptions, and pending laundry movement</span>
+          <span>{{ selectedHotelName }} | Stock posture, low-stock exceptions, and pending laundry movement</span>
         </section>
         <section class="linen-heading-actions">
-          <label>
-            <span>Hotel</span>
-            <select [ngModel]="hotelId" (ngModelChange)="changeHotel($event)" [disabled]="!hotels.length">
-              <option value="">Select hotel</option>
-              @for (hotel of hotels; track hotel.hotelId) {
-                <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
-              }
-            </select>
-          </label>
-          <label><span>Business Date</span><input type="date" [(ngModel)]="businessDate" /></label>
           <button type="button" class="linen-button primary" (click)="load()" [disabled]="loading || !hotelId">Refresh</button>
         </section>
       </header>
@@ -104,10 +94,42 @@ export class LinenDashboardPageComponent extends LinenRoutedPageBase {
   dashboard: LinenDashboardResponse | null = null;
 
   override load() {
-    if (!this.hotelId) return;
+    if (!this.hotelId) {
+      this.dashboard = null;
+      return;
+    }
     this.setBusy(this.service.dashboard(this.hotelId, { businessDate: this.businessDate }), dashboard => {
       this.dashboard = dashboard;
     });
+  }
+
+  protected override shellFilterScreenId() {
+    return 'housekeeping-maintenance-linen-dashboard';
+  }
+
+  protected override extraShellFilterFields() {
+    return [
+      {
+        id: 'businessDate',
+        label: 'Business Date',
+        type: 'date' as const,
+        width: 'sm' as const,
+      },
+    ];
+  }
+
+  protected override extraShellFilterValues() {
+    return {
+      businessDate: this.businessDate,
+    };
+  }
+
+  protected override applyExtraShellFilters(values: Record<string, string>) {
+    this.businessDate = values['businessDate'] || todayInput();
+  }
+
+  protected override clearData() {
+    this.dashboard = null;
   }
 
   get summaryCards() {

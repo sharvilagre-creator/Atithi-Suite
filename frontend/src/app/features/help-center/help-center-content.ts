@@ -97,7 +97,7 @@ export const ROLE_QUICK_STARTS: readonly RoleQuickStart[] = [
 ] as const;
 
 export const WORKFLOWS: readonly HelpWorkflow[] = [
-  { name: 'Reservation to Checkout', steps: ['Availability Search', 'Booking Quote', 'New Reservation', 'Payment Collection', 'Room Assignment', 'Check-in', 'Guest Folio', 'Checkout', 'Invoice', 'Housekeeping Task'] },
+  { name: 'Reservation to Checkout', steps: ['Availability & Quote', 'New Reservation', 'Payment Collection', 'Room Assignment', 'Check-in', 'Guest Folio', 'Checkout', 'Invoice', 'Housekeeping Task'] },
   { name: 'OTA Booking', steps: ['OTA booking received', 'Raw payload stored', 'PMS booking created', 'Inventory updated', 'Front desk notified', 'Booking appears in Room Rack', 'Guest checked in', 'Checkout invoice generated', 'OTA settlement reconciled'] },
   { name: 'Housekeeping and Linen', steps: ['Guest checkout', 'Room dirty', 'Dirty linen collected', 'Laundry outward', 'Laundry inward', 'Clean stock updated', 'Clean linen issued', 'Room ready'] },
   { name: 'POS Post to Room', steps: ['Restaurant bill created', 'Post to Room selected', 'Booking and folio validated', 'Charge added to guest folio', 'Included in checkout invoice'] },
@@ -214,7 +214,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     summary: 'Availability, quote, reservations, walk-ins, booking list, cancellation, check-in, folio, and checkout.',
     purpose: 'Front Office covers the full guest stay from room search to invoice.',
     users: ['Front Desk Staff', 'Reservation Staff', 'Cashier / Accountant', 'Manager'],
-    screens: ['Availability Search', 'Booking Quote', 'New Reservation', 'Walk-in Booking', 'Booking List', 'Cancellation / No-show', 'Payment Collection', 'Room Assignment', 'Check-in', 'Guest Folio', 'Checkout / Invoice'],
+    screens: ['Availability & Quote', 'New Reservation', 'Walk-in Booking', 'Booking List', 'Cancellation / No-show', 'Payment Collection', 'Room Assignment', 'Check-in', 'Guest Folio', 'Checkout / Invoice'],
     fields: ['Hotel', 'Check-in date', 'Checkout date', 'Adults', 'Children', 'Rooms', 'Room type', 'Rate plan', 'Promo code', 'Booking source', 'Guest details', 'Payment option', 'Special request'],
     actions: ['Search availability', 'Generate quote', 'Create booking', 'Collect payment', 'Assign room', 'Check in', 'Post charge', 'Cancel booking', 'Mark no-show', 'Generate invoice'],
     steps: ['Search availability for the stay dates and guest count.', 'Generate or review the backend booking quote.', 'Capture customer, guest, source, payment, and special request details.', 'Assign a ready room and verify guest documents at check-in.', 'Review folio balance and generate invoice at checkout.'],
@@ -225,14 +225,14 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
   {
     id: 'availability-search',
     group: 'Front Office',
-    title: 'Availability Search',
-    summary: 'Find available rooms for date range, occupancy, room type, and rate filters.',
-    purpose: 'Availability Search helps staff confirm whether a stay can be sold before quoting or creating a reservation.',
+    title: 'Availability & Quote',
+    summary: 'Find available rooms and calculate the quote for date range, occupancy, room type, and rate filters.',
+    purpose: 'Availability & Quote helps staff confirm whether a stay can be sold, calculate the server quote, and continue to either a reservation or walk-in booking.',
     users: ['Front Desk Staff', 'Reservation Staff', 'Manager'],
     whenToUse: ['Before creating a new booking.', 'When a guest asks for room options, price, or alternate dates.'],
     beforeStart: ['Confirm the correct hotel is selected.', 'Know the check-in and checkout dates.', 'Know the room count and guest count.'],
     fields: ['Hotel', 'Check-in date', 'Checkout date', 'Adults', 'Children', 'Rooms', 'Room type', 'Rate plan'],
-    steps: ['Enter stay dates and guest count.', 'Apply room type or rate filters if required.', 'Review available room types and prices.', 'Continue to quote or reservation when the guest confirms.'],
+    steps: ['Enter stay dates and guest count.', 'Apply room type or rate filters if required.', 'Review available room types and prices.', 'Select an option to calculate the quote inline.', 'Choose New Reservation or Walk-in Booking when the guest confirms.'],
     rules: ['Availability is rechecked during booking confirmation.', 'Rates and taxes are calculated by the backend.'],
     commonMistakes: ['Using today as checkout date for a same-day booking.', 'Searching the wrong hotel when the user has multi-property access.'],
     errors: ['No room available', 'Rate missing', 'Inventory missing', 'Invalid stay dates'],

@@ -1,11 +1,19 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../../core/auth/auth.service';
 import type { UserHotel } from '../../../core/models/auth.model';
 import type { ChartOfAccount, PostingRule, SavePostingRuleRequest } from '../../../core/models/finance.model';
 import { FinanceSetupService } from '../../../core/services/finance-setup.service';
 import { financeHotelOptions, financeHotelRequiredMessage, selectFinanceHotelId } from '../finance-hotel-options';
+import {
+  FINANCE_FILTER_TITLE,
+  ShellTopFilterDrawerService,
+  financeHotelFilterOptions,
+  upsertFinanceShellFilters,
+  type ShellTopFilterConfig,
+  type ShellTopFilterValues,
+} from '../finance-shell-filter-options';
 
 @Component({
   selector: 'app-posting-rules-page',
@@ -43,16 +51,7 @@ import { financeHotelOptions, financeHotelRequiredMessage, selectFinanceHotelId 
         </article>
       </section>
 
-      <header class="finance-toolbar posting-filter-bar">
-        <label class="finance-field">
-          <span>Hotel</span>
-          <select [(ngModel)]="hotelId" (ngModelChange)="changeHotel($event)" [disabled]="!hotels.length">
-            <option value="">Select hotel</option>
-            @for (hotel of hotels; track hotel.hotelId) {
-              <option [value]="hotel.hotelId">{{ hotel.hotelName }}</option>
-            }
-          </select>
-        </label>
+      <header class="finance-toolbar finance-toolbar-search posting-filter-bar">
         <label class="finance-field">
           <span>Event</span>
           <input [(ngModel)]="eventCode" (keyup.enter)="load()" placeholder="INVOICE_POSTED" />
@@ -186,9 +185,11 @@ import { financeHotelOptions, financeHotelRequiredMessage, selectFinanceHotelId 
   `,
   styleUrls: ['./posting-rules-page.component.scss'],
 })
-export class PostingRulesPageComponent implements OnInit {
+export class PostingRulesPageComponent implements OnInit, OnDestroy {
   private readonly service = inject(FinanceSetupService);
   private readonly auth = inject(AuthService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private unregisterShellFilters: (() => void) | null = null;
 
   hotels: UserHotel[] = [];
   hotelId = '';
@@ -213,7 +214,12 @@ export class PostingRulesPageComponent implements OnInit {
 
   ngOnInit() {
     this.loadHotelOptions();
+    this.registerShellFilters();
     this.load();
+  }
+
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
   }
 
   load() {
@@ -298,6 +304,7 @@ export class PostingRulesPageComponent implements OnInit {
     this.debitAccountId = '';
     this.creditAccountId = '';
     this.testMessage = '';
+    this.registerShellFilters();
     this.load();
   }
 
@@ -316,6 +323,49 @@ export class PostingRulesPageComponent implements OnInit {
     const user = this.auth.currentUser();
     this.hotels = financeHotelOptions(user);
     this.hotelId = selectFinanceHotelId(user, this.hotelId);
+  }
+
+  private registerShellFilters(): void {
+    this.unregisterShellFilters = upsertFinanceShellFilters(
+      this.shellFilters,
+      this.unregisterShellFilters,
+      this.postingRulesShellFilterConfig()
+    );
+  }
+
+  private postingRulesShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'finance-accounting-posting-rules',
+      title: FINANCE_FILTER_TITLE,
+      fields: [
+        {
+          id: 'hotelId',
+          label: 'Hotel',
+          type: 'select',
+          options: financeHotelFilterOptions(this.hotels),
+          disabled: !this.hotels.length,
+          width: 'lg',
+        },
+      ],
+      values: {
+        hotelId: this.hotelId,
+      },
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    const hotelId = values['hotelId'] ?? '';
+    if (hotelId !== this.hotelId) {
+      this.selectedRuleId = '';
+      this.debitAccountId = '';
+      this.creditAccountId = '';
+      this.testMessage = '';
+    }
+    this.hotelId = hotelId;
+    this.registerShellFilters();
+    this.load();
   }
 
   private ensureAccountSelections(reset = false) {

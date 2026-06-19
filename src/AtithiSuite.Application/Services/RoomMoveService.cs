@@ -212,19 +212,11 @@ public sealed class RoomMoveService : IRoomMoveService
         GuestId = result.GuestId,
         GuestName = result.GuestName,
         BookingStatus = result.BookingStatus,
+        CheckInDate = result.CheckInDate,
+        CheckoutDate = result.CheckoutDate,
         RowVersion = EncodeRowVersion(result.RowVersion),
-        CurrentAssignment = new CurrentRoomMoveAssignmentDto
-        {
-            AssignmentId = result.CurrentAssignment.AssignmentId,
-            RoomId = result.CurrentAssignment.RoomId,
-            RoomNumber = result.CurrentAssignment.RoomNumber,
-            RoomTypeId = result.CurrentAssignment.RoomTypeId,
-            RoomTypeName = result.CurrentAssignment.RoomTypeName,
-            FloorName = result.CurrentAssignment.FloorName,
-            RatePlanId = result.CurrentAssignment.RatePlanId,
-            RatePlanName = result.CurrentAssignment.RatePlanName,
-            AssignmentStatus = result.CurrentAssignment.AssignmentStatus
-        },
+        CurrentAssignment = MapAssignment(result.CurrentAssignment),
+        CurrentAssignments = result.CurrentAssignments.Select(MapAssignment).ToList(),
         AllowedReasons = Reasons,
         Defaults = new RoomMoveDefaultsDto { MoveDateTimeUtc = DateTime.UtcNow },
         PricingImpact = new RoomMovePricingImpactDto(),
@@ -246,6 +238,19 @@ public sealed class RoomMoveService : IRoomMoveService
             IsEligible = room.IsEligible,
             BlockedReason = room.BlockedReason
         }).ToList()
+    };
+
+    private static CurrentRoomMoveAssignmentDto MapAssignment(CurrentRoomMoveAssignmentResult assignment) => new()
+    {
+        AssignmentId = assignment.AssignmentId,
+        RoomId = assignment.RoomId,
+        RoomNumber = assignment.RoomNumber,
+        RoomTypeId = assignment.RoomTypeId,
+        RoomTypeName = assignment.RoomTypeName,
+        FloorName = assignment.FloorName,
+        RatePlanId = assignment.RatePlanId,
+        RatePlanName = assignment.RatePlanName,
+        AssignmentStatus = assignment.AssignmentStatus
     };
 
     private static RoomMoveResultDto MapResult(RoomMoveCommandResult result) => new()
