@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { forkJoin } from 'rxjs';
@@ -16,6 +16,11 @@ import { BookingPaymentService } from '../../core/services/booking-payment.servi
 import { CheckInService } from '../../core/services/check-in.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { TranslationService } from '../../core/services/translation.service';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterValues,
+} from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent } from '../amenities-master/shared/amenity-pager.component';
 import { CollectPaymentDialogComponent } from '../billing-payments/collect-payment-dialog.component';
@@ -30,59 +35,21 @@ type ArrivalMode = 'check-in' | 'assignment';
   template: `
     <section class="ops-page">
       <header class="ops-header">
-        <div>
+        <div class="ops-heading">
           <h1>{{ pageTitle() }}</h1>
-          <p>{{ pageSubtitle() }}</p>
+          <p>{{ headerSummary() }}</p>
         </div>
         <div class="ops-counts">
-          <span>{{ arrivals.length }} {{ t('frontOffice.common.bookings', 'bookings') }}</span>
-          <strong>{{ readyCount() }} {{ t('frontOffice.common.ready', 'ready') }}</strong>
+          <div>
+            <span>{{ t('frontOffice.common.visible', 'Visible') }}</span>
+            <strong>{{ arrivals.length }}</strong>
+          </div>
+          <div>
+            <span>{{ t('frontOffice.common.ready', 'Ready') }}</span>
+            <strong>{{ readyCount() }}</strong>
+          </div>
         </div>
       </header>
-
-      <section class="ops-filters" [attr.aria-label]="t('frontOffice.arrivals.filters', 'Arrival filters')">
-        <label>
-          <span>{{ t('master.hotel', 'Hotel') }}</span>
-          <select [(ngModel)]="filters.hotelId" name="hotelId" (ngModelChange)="loadArrivals()">
-            <option value="">{{ t('master.allHotels', 'All hotels') }}</option>
-            @for (hotel of hotels; track hotel.id) {
-              <option [value]="hotel.id">{{ hotel.name }}</option>
-            }
-          </select>
-        </label>
-
-        <label>
-          <span>{{ mode === 'assignment' ? t('frontOffice.dateType.stay', 'Stay Date') : t('frontOffice.common.arrivalDate', 'Arrival Date') }}</span>
-          <input type="date" [(ngModel)]="filters.date" name="date" (ngModelChange)="loadArrivals()" />
-        </label>
-
-        <label>
-          <span>{{ t('common.status', 'Status') }}</span>
-          <select [(ngModel)]="filters.status" name="status" (ngModelChange)="loadArrivals()">
-            <option value="">{{ t('frontOffice.common.operationalStatuses', 'Operational statuses') }}</option>
-            <option value="PendingPayment">{{ t('status.booking.pendingPayment', 'Pending Payment') }}</option>
-            <option value="Hold">{{ t('status.booking.hold', 'Hold') }}</option>
-            <option value="Confirmed">{{ t('status.booking.confirmed', 'Confirmed') }}</option>
-            <option value="CheckedIn">{{ t('status.booking.checkedIn', 'Checked In') }}</option>
-          </select>
-        </label>
-
-        <label>
-          <span>{{ t('common.search', 'Search') }}</span>
-          <input
-            type="search"
-            [(ngModel)]="filters.search"
-            name="search"
-            [placeholder]="t('frontOffice.common.searchBookingGuestMobile', 'Booking, guest, mobile')"
-            (keyup.enter)="loadArrivals()"
-          />
-        </label>
-
-        <div class="filter-actions">
-          <button type="button" class="secondary-btn" (click)="resetFilters()">{{ t('frontOffice.common.reset', 'Reset') }}</button>
-          <button type="button" class="primary-btn" (click)="loadArrivals()" [disabled]="loading">{{ t('common.search', 'Search') }}</button>
-        </div>
-      </section>
 
       @if (errorMessage) {
         <section class="ops-alert error">{{ errorMessage }}</section>
@@ -346,41 +313,50 @@ type ArrivalMode = 'check-in' | 'assignment';
       gap: 16px;
       min-width: 0;
     }
+    .ops-heading {
+      display: grid;
+      gap: 6px;
+      min-width: 0;
+    }
     .ops-header h1 {
       margin: 0;
       color: #031c38;
-      font-size: 22px;
-      font-weight: 800;
+      font-size: 24px;
+      font-weight: 700;
       line-height: 1.1;
-      text-transform: uppercase;
+      text-transform: none;
     }
     .ops-header p {
-      margin: 6px 0 0;
-      color: #5f6b7a;
+      margin: 0;
+      color: #52657a;
       font-size: 13px;
+      font-weight: 700;
     }
     .ops-counts {
-      display: flex;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(110px, 1fr));
       gap: 8px;
-      align-items: center;
-      font-size: 12px;
-      color: #4b5d73;
+      align-items: stretch;
+      min-width: min(100%, 260px);
     }
-    .ops-counts strong,
-    .ops-counts span {
+    .ops-counts div {
       border: 1px solid #cbd5e1;
       background: #fff;
-      padding: 7px 10px;
+      padding: 8px 10px;
     }
-    .ops-filters {
-      display: grid;
-      grid-template-columns: minmax(220px, 1.4fr) 160px 170px minmax(220px, 1fr) auto;
-      gap: 10px;
-      align-items: end;
-      border: 1px solid #cbd5e1;
-      background: #f8fafc;
-      padding: 12px;
-      min-width: 0;
+    .ops-counts span {
+      display: block;
+      color: #64748b;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+    .ops-counts strong {
+      display: block;
+      margin-top: 4px;
+      color: #0f172a;
+      font-size: 16px;
+      font-weight: 800;
     }
     label {
       display: grid;
@@ -788,30 +764,20 @@ type ArrivalMode = 'check-in' | 'assignment';
         box-shadow: none;
       }
     }
-    @media (max-width: 900px) {
-      .ops-filters {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-      .filter-actions {
-        justify-content: flex-start;
-      }
-    }
     @media (max-width: 640px) {
       .ops-page {
         padding: 14px 10px 76px;
       }
-      .ops-header,
-      .ops-filters {
-        grid-template-columns: 1fr;
+      .ops-header {
         display: grid;
+        grid-template-columns: 1fr;
       }
       .ops-counts {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
       .ops-counts span,
-      .ops-counts strong,
-      .filter-actions button {
+      .ops-counts strong {
         width: 100%;
         text-align: center;
       }
@@ -925,11 +891,12 @@ type ArrivalMode = 'check-in' | 'assignment';
     }
   `],
 })
-export class FrontOfficeArrivalsPageComponent implements OnInit {
+export class FrontOfficeArrivalsPageComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly checkInApi = inject(CheckInService);
   private readonly paymentApi = inject(BookingPaymentService);
   private readonly rateInventoryApi = inject(RateInventoryService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
   private readonly translations = inject(TranslationService);
 
   mode: ArrivalMode = 'check-in';
@@ -947,6 +914,7 @@ export class FrontOfficeArrivalsPageComponent implements OnInit {
   selectedSummary: PaymentSummary | null = null;
   receipt: PaymentReceipt | null = null;
   lastCompletedCheckIn: CheckInResponse | null = null;
+  private unregisterShellFilters: (() => void) | null = null;
   filters = {
     hotelId: '',
     date: toDateInput(new Date()),
@@ -967,6 +935,10 @@ export class FrontOfficeArrivalsPageComponent implements OnInit {
     });
   }
 
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
+  }
+
   pageTitle() {
     return this.mode === 'assignment'
       ? this.t('frontOffice.arrivals.assignmentTitle', 'Room Assignment')
@@ -979,6 +951,12 @@ export class FrontOfficeArrivalsPageComponent implements OnInit {
       : this.t('frontOffice.arrivals.checkInSubtitle', 'Review arrivals, verify room readiness, and complete guest check-in.');
   }
 
+  headerSummary() {
+    return this.mode === 'assignment'
+      ? this.t('frontOffice.arrivals.assignmentSummary', 'Manage room assignment readiness for expected stays.')
+      : this.t('frontOffice.arrivals.checkInSummary', 'Manage arrival readiness, guest verification, and live check-in.')
+  }
+
   loadInitialData() {
     this.loading = true;
     forkJoin({
@@ -988,6 +966,7 @@ export class FrontOfficeArrivalsPageComponent implements OnInit {
       next: result => {
         this.hotels = result.hotels;
         this.arrivals = result.arrivals;
+        this.registerShellFilters();
         this.loading = false;
       },
       error: error => {
@@ -1006,6 +985,7 @@ export class FrontOfficeArrivalsPageComponent implements OnInit {
     this.checkInApi.arrivals({ ...this.filters, mode: this.mode }).subscribe({
       next: arrivals => {
         this.arrivals = arrivals;
+        this.registerShellFilters();
         this.loading = false;
         if (this.selectedBooking && !arrivals.some(item => item.bookingId === this.selectedBooking?.bookingId)) {
           this.clearSelection();
@@ -1226,6 +1206,86 @@ export class FrontOfficeArrivalsPageComponent implements OnInit {
 
   t(key: string, fallback: string) {
     return this.translations.translateOrDefault(key, fallback);
+  }
+
+  private registerShellFilters() {
+    const config = this.arrivalShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private arrivalShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: `front-office-arrivals-${this.mode}`,
+      title: this.pageTitle(),
+      summaryText: this.t('frontOffice.arrivals.filterSummary', 'Hotel, date, booking status, and search'),
+      fields: [
+        {
+          id: 'hotelId',
+          label: this.t('master.hotel', 'Hotel'),
+          type: 'select',
+          defaultValue: '',
+          countAsActive: false,
+          width: 'lg',
+          options: [
+            { label: this.t('master.allHotels', 'All hotels'), value: '' },
+            ...this.hotels.map(hotel => ({ label: hotel.name, value: hotel.id })),
+          ],
+        },
+        {
+          id: 'date',
+          label: this.mode === 'assignment'
+            ? this.t('frontOffice.dateType.stay', 'Stay Date')
+            : this.t('frontOffice.common.arrivalDate', 'Arrival Date'),
+          type: 'date',
+          defaultValue: toDateInput(new Date()),
+          countAsActive: false,
+        },
+        {
+          id: 'status',
+          label: this.t('common.status', 'Status'),
+          type: 'select',
+          defaultValue: this.mode === 'assignment' ? '' : 'Confirmed',
+          options: [
+            { label: this.t('frontOffice.common.operationalStatuses', 'Operational statuses'), value: '' },
+            { label: this.t('status.booking.pendingPayment', 'Pending Payment'), value: 'PendingPayment' },
+            { label: this.t('status.booking.hold', 'Hold'), value: 'Hold' },
+            { label: this.t('status.booking.confirmed', 'Confirmed'), value: 'Confirmed' },
+            { label: this.t('status.booking.checkedIn', 'Checked In'), value: 'CheckedIn' },
+          ],
+        },
+        {
+          id: 'search',
+          label: this.t('common.search', 'Search'),
+          type: 'search',
+          placeholder: this.t('frontOffice.common.searchBookingGuestMobile', 'Booking, guest, mobile'),
+          defaultValue: '',
+          width: 'lg',
+        },
+      ],
+      values: {
+        hotelId: this.filters.hotelId,
+        date: this.filters.date,
+        status: this.filters.status,
+        search: this.filters.search,
+      },
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues) {
+    this.filters = {
+      hotelId: values['hotelId'] || '',
+      date: values['date'] || toDateInput(new Date()),
+      status: values['status'] ?? (this.mode === 'assignment' ? '' : 'Confirmed'),
+      search: values['search'] || '',
+    };
+    this.loadArrivals();
   }
 
   private clearMessages() {

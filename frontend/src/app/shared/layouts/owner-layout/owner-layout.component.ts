@@ -12,6 +12,7 @@ import {
 import { NotificationBellComponent } from '../../components/notification-bell/notification-bell.component';
 import { ShellTopFilterDrawerComponent } from '../../components/shell-top-filter-drawer/shell-top-filter-drawer.component';
 import { buildPortalLeftMenuItems } from '../../navigation/backend-navigation-menu';
+import { resolveCurrentHotelName } from '../../../core/auth/hotel-context.util';
 
 @Component({
   selector: 'app-owner-layout',
@@ -19,7 +20,7 @@ import { buildPortalLeftMenuItems } from '../../navigation/backend-navigation-me
   imports: [RouterOutlet, LeftMenuComponent, NotificationBellComponent, ShellTopFilterDrawerComponent],
   template: `
     <section
-      class="hotel-erp-page"
+      class="hotel-erp-page pms-page pms-shell"
       [class.left-menu-expanded]="navExpanded()"
       [class.left-menu-rail-hidden]="navRailHidden()"
       [style.--legacy-sidebar-width]="menuWidth()"
@@ -27,24 +28,55 @@ import { buildPortalLeftMenuItems } from '../../navigation/backend-navigation-me
     >
       <section class="container">
         <section class="fullwidth bodyContainer">
-          <section class="blueHeading-bg">
+          <section class="blueHeading-bg pms-shell-topbar">
             <span class="compact-topbar-brand">
               <img src="/assets/hotelerp/images/logo.png" alt="" aria-hidden="true" />
               <strong>Atithi suite</strong>
             </span>
-            <section class="floatRight">
-              <app-notification-bell />
-              <span class="header-user-chip" aria-label="Signed in user">
-                <span class="header-user-icon" aria-hidden="true"></span>
-                <span class="header-user-name">{{ headerUserName() }}</span>
+            @if (currentHotelName()) {
+              <span
+                class="pms-topbar-hotel"
+                [attr.aria-label]="text('layout.currentHotel', 'Current hotel') + ': ' + currentHotelName()"
+                [title]="currentHotelName()"
+              >
+                <span class="pms-topbar-hotel-label">{{ text('layout.hotel', 'Hotel') }}</span>
+                <strong class="pms-topbar-hotel-name">{{ currentHotelName() }}</strong>
               </span>
+            }
+            <section class="floatRight pms-shell-topbar-actions">
+              <app-notification-bell />
               <button
                 type="button"
-                class="help-btn"
+                class="pms-header-action pms-header-action--recent"
+                [attr.aria-label]="text('layout.recentActivity', 'Recent Activity')"
+                [title]="text('layout.recentActivity', 'Recent Activity')"
+              >
+                <span class="pms-header-icon pms-header-icon--recent" aria-hidden="true"></span>
+                <span>{{ text('layout.recentActivity', 'Recent Activity') }}</span>
+              </button>
+              <button
+                type="button"
+                class="help-btn pms-header-action pms-header-action--help"
                 [attr.aria-label]="text('layout.helpCenter', 'Help Center')"
                 [title]="text('layout.helpCenter', 'Help Center')"
                 (click)="openHelpCenter()"
-              ></button>
+              >
+                <span class="pms-header-icon pms-header-icon--help" aria-hidden="true"></span>
+                <span>{{ text('layout.help', 'Help') }}</span>
+              </button>
+              <button
+                type="button"
+                class="pms-header-action pms-header-action--new-tab"
+                [attr.aria-label]="text('layout.newTab', 'New tab')"
+                [title]="text('layout.newTab', 'New tab')"
+                (click)="openNewTab()"
+              >
+                <span class="pms-header-icon pms-header-icon--plus" aria-hidden="true"></span>
+                <span>{{ text('layout.newTab', 'New tab') }}</span>
+              </button>
+              <span class="header-user-chip" aria-label="Signed in user">
+                <span class="header-user-name">{{ headerUserName() }}</span>
+              </span>
               <section class="account-menu">
                 <button
                   type="button"
@@ -54,7 +86,9 @@ import { buildPortalLeftMenuItems } from '../../navigation/backend-navigation-me
                   aria-haspopup="menu"
                   (click)="toggleAccountMenu()"
                   (keydown.escape)="closeAccountMenu()"
-                ></button>
+                >
+                  {{ headerUserInitials() }}
+                </button>
                 @if (accountMenuOpen()) {
                   <section class="account-menu-panel" role="menu" (keydown.escape)="closeAccountMenu()">
                     <button type="button" class="account-menu-item user-settings" role="menuitem" (click)="openUserSettings()">
@@ -69,10 +103,13 @@ import { buildPortalLeftMenuItems } from '../../navigation/backend-navigation-me
                 }
               </section>
             </section>
+            <nav class="pms-shell-tab-strip" aria-label="Open module">
+              <span class="pms-shell-tab">{{ text('nav.front-office', 'Front Office') }}</span>
+            </nav>
           </section>
           <app-shell-top-filter-drawer (openChange)="onFilterDrawerOpenChange($event)" />
-          <section class="fullwidth mainTable-container">
-            <section class="mainTable-left">
+          <section class="fullwidth mainTable-container pms-shell-main">
+            <section class="mainTable-left pms-shell-nav">
               <app-left-menu
                 productName="Atithi suite"
                 logoSrc="/assets/hotelerp/images/logo.png"
@@ -118,6 +155,7 @@ export class OwnerLayoutComponent {
   readonly leftMenuItems = computed(() =>
     this.localizeMenuItems(buildPortalLeftMenuItems(this.auth.currentUser()?.menus, 'owner'))
   );
+  readonly currentHotelName = computed(() => resolveCurrentHotelName(this.auth.currentUser()));
   readonly topLevelMenuIds = computed(() => this.leftMenuItems().map(menu => menu.id));
 
   get mastersMenu(): LeftMenuItem {
@@ -230,6 +268,18 @@ export class OwnerLayoutComponent {
     return firstLastName || fullName || (storedName && !this.isEmailLike(storedName) ? storedName : 'Owner User');
   }
 
+  headerUserInitials() {
+    const name = this.headerUserName();
+    const initials = name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map(part => part[0]?.toUpperCase())
+      .join('');
+
+    return initials || 'OU';
+  }
+
   menuWidth() {
     return '60px';
   }
@@ -258,6 +308,10 @@ export class OwnerLayoutComponent {
   openHelpCenter() {
     this.closeAccountMenu();
     this.router.navigate(['/owner/help']);
+  }
+
+  openNewTab() {
+    window.open(this.router.url, '_blank', 'noopener');
   }
 
   private activePath() {

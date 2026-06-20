@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import type { PaymentReceipt, PaymentSummary } from '../../core/models/booking-payment.model';
@@ -10,6 +10,11 @@ import { CheckoutInvoiceService } from '../../core/services/checkout-invoice.ser
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { RoomApiService } from '../../core/services/room-api.service';
 import { TranslationService } from '../../core/services/translation.service';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterValues,
+} from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import { CollectPaymentDialogComponent } from '../billing-payments/collect-payment-dialog.component';
@@ -28,46 +33,22 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
     PaymentReceiptDialogComponent,
   ],
   template: `
-    <section class="amenity-panel departure-panel">
-      <header class="amenity-panel-toolbar departure-toolbar">
-        <label class="amenity-toolbar-field">
-          <span>{{ t('master.hotel', 'Hotel') }}</span>
-          <select class="amenity-select" name="hotelId" [(ngModel)]="hotelId" (ngModelChange)="filterChanged()">
-            <option value="">{{ t('master.selectHotel', 'Select hotel') }}</option>
-            @for (hotel of hotels; track hotel.id) {
-              <option [value]="hotel.id">{{ hotel.name }}</option>
-            }
-          </select>
-        </label>
-        <label class="amenity-toolbar-field">
-          <span>{{ t('frontOffice.departures.departureDate', 'Departure Date') }}</span>
-          <input class="amenity-input" name="departureDate" type="date" [(ngModel)]="departureDate" (ngModelChange)="filterChanged()" />
-        </label>
-        <label class="amenity-toolbar-field">
-          <span>{{ t('payment.status', 'Payment Status') }}</span>
-          <select class="amenity-select" name="paymentStatus" [(ngModel)]="paymentStatus">
-            <option value="">{{ t('common.all', 'All') }}</option>
-            <option value="Paid">{{ t('status.payment.paid', 'Paid') }}</option>
-            <option value="PartiallyPaid">{{ t('status.payment.partiallyPaid', 'Partially Paid') }}</option>
-            <option value="Unpaid">{{ t('status.payment.unpaid', 'Unpaid') }}</option>
-            <option value="RefundDue">{{ t('status.payment.refundDue', 'Refund Due') }}</option>
-          </select>
-        </label>
-        <label class="amenity-toolbar-field">
-          <span>{{ t('frontOffice.common.balance', 'Balance') }}</span>
-          <select class="amenity-select" name="balanceStatus" [(ngModel)]="balanceStatus">
-            <option value="">{{ t('common.all', 'All') }}</option>
-            <option value="Due">{{ t('frontOffice.common.pendingBalance', 'Pending Balance') }}</option>
-            <option value="Ready">{{ t('frontOffice.departures.readyForCheckout', 'Ready for Checkout') }}</option>
-          </select>
-        </label>
-        <label class="amenity-toolbar-field">
-          <span>{{ t('common.search', 'Search') }}</span>
-          <input class="amenity-input" name="search" [(ngModel)]="search" [placeholder]="t('frontOffice.departures.searchPlaceholder', 'Booking, guest, mobile, room')" (keyup.enter)="applySearch()" />
-        </label>
-        <section class="toolbar-actions">
-          <button class="amenity-primary-button" type="button" (click)="applySearch()" [disabled]="!hotelId || loading">{{ t('common.search', 'Search') }}</button>
-        </section>
+    <section class="ops-page departure-panel">
+      <header class="ops-header">
+        <div class="ops-heading">
+          <h1>{{ t('frontOffice.departures.title', 'Departures') }}</h1>
+          <p>{{ headerSummary() }}</p>
+        </div>
+        <div class="ops-counts">
+          <div>
+            <span>{{ t('frontOffice.common.visible', 'Visible') }}</span>
+            <strong>{{ rows.length }}</strong>
+          </div>
+          <div>
+            <span>{{ t('frontOffice.common.total', 'Total') }}</span>
+            <strong>{{ totalCount }}</strong>
+          </div>
+        </div>
       </header>
 
       <section class="quick-row" [attr.aria-label]="t('frontOffice.departures.quickFilters', 'Departure quick filters')">
@@ -164,6 +145,7 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
   `,
   styles: [`
     .departure-panel {
+      display: grid;
       align-content: start;
       gap: 14px;
       min-height: calc(100vh - 158px);
@@ -173,32 +155,52 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
       color: #0f1f33;
       font-family: Raleway, Arial, sans-serif;
     }
-    .departure-toolbar {
-      grid-template-columns: minmax(190px, 1.2fr) 150px 160px 160px minmax(220px, 1fr) auto;
-      align-items: end;
-      border: 1px solid #cbd5e1;
-      background: #f8fafc;
-      padding: 12px;
+    .ops-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
     }
-    .departure-panel .amenity-toolbar-field {
-      color: #475569;
+    .ops-heading {
+      display: grid;
+      gap: 6px;
+      min-width: 0;
+    }
+    .ops-heading h1 {
+      margin: 0;
+      color: #102a43;
+      font-size: 24px;
       font-weight: 700;
     }
-    .departure-panel .amenity-input,
-    .departure-panel .amenity-select {
-      height: 38px;
-      border-color: #b7c2d0;
-      color: #0f172a;
+    .ops-heading p {
+      margin: 0;
+      color: #64748b;
+      font-weight: 700;
     }
-    .departure-panel .amenity-primary-button {
-      min-height: 34px;
-      height: 34px;
-      border: 0;
-      border-bottom: 3px solid #d9a441;
-      background: #062c55;
-      color: #fff;
+    .ops-counts {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(140px, 1fr));
+      gap: 10px;
+      min-width: min(100%, 320px);
+    }
+    .ops-counts div {
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      padding: 10px;
+    }
+    .ops-counts span {
+      display: block;
+      color: #64748b;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .ops-counts strong {
+      display: block;
+      margin-top: 4px;
+      color: #0f172a;
+      font-size: 16px;
       font-weight: 800;
-      line-height: 31px;
     }
     .quick-row {
       display: flex;
@@ -267,22 +269,29 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
       color: #b00020;
     }
     .amount-due { color: #991b1b !important; font-weight: 800; }
-    @media (max-width: 1280px) { .departure-toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 1280px) {
+      .ops-counts {
+        min-width: 0;
+      }
+    }
     @media (max-width: 760px) {
       .departure-panel { padding: 14px 10px; }
-      .departure-toolbar, .departure-summary { grid-template-columns: 1fr; }
-      .toolbar-actions { justify-content: stretch; }
-      .toolbar-actions .amenity-primary-button,
+      .ops-header { display: grid; }
+      .departure-summary { grid-template-columns: 1fr; }
+      .ops-counts {
+        grid-template-columns: 1fr;
+      }
       .quick-row .amenity-row-action { width: 100%; }
     }
   `],
 })
-export class DeparturesPageComponent implements OnInit {
+export class DeparturesPageComponent implements OnInit, OnDestroy {
   private readonly checkoutApi = inject(CheckoutInvoiceService);
   private readonly paymentApi = inject(BookingPaymentService);
   private readonly rateInventoryApi = inject(RateInventoryService);
   private readonly roomApi = inject(RoomApiService);
   private readonly translations = inject(TranslationService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
 
   hotels: RateInventoryLookup[] = [];
   hotelId = '';
@@ -300,22 +309,34 @@ export class DeparturesPageComponent implements OnInit {
   errorMessage = '';
   selectedSummary: PaymentSummary | null = null;
   receipt: PaymentReceipt | null = null;
+  private unregisterShellFilters: (() => void) | null = null;
 
   ngOnInit() {
+    this.registerShellFilters();
     this.rateInventoryApi.listHotels().subscribe({
       next: hotels => {
         this.hotels = hotels;
         this.hotelId = hotels[0]?.id ?? '';
+        this.registerShellFilters();
         if (this.hotelId) this.load();
       },
       error: () => this.errorMessage = this.t('frontOffice.common.hotelsLoadFailed', 'Unable to load hotels.'),
     });
   }
 
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
+  }
+
+  headerSummary() {
+    return this.t('frontOffice.departures.subtitle', 'Review due checkouts, settle balances, and complete departures.');
+  }
+
   load() {
     if (!this.hotelId) {
       this.rows = [];
       this.totalCount = 0;
+      this.registerShellFilters();
       return;
     }
 
@@ -335,11 +356,13 @@ export class DeparturesPageComponent implements OnInit {
         this.rows = response.items;
         this.totalCount = response.totalCount ?? response.items.length;
         this.loading = false;
+        this.registerShellFilters();
         this.enrichMissingBedTypes(response.items);
       },
       error: error => {
         this.errorMessage = apiMessage(error, this.t('frontOffice.departures.loadFailed', 'Unable to load departures.'));
         this.loading = false;
+        this.registerShellFilters();
       },
     });
   }
@@ -440,6 +463,109 @@ export class DeparturesPageComponent implements OnInit {
         // The departures API remains the source of truth; this lookup only fills display text for older running API builds.
       },
     });
+  }
+
+  private registerShellFilters() {
+    const config = this.departureShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private departureShellFilterConfig(): ShellTopFilterConfig {
+    const defaultHotelId = this.hotels[0]?.id ?? '';
+    return {
+      screenId: 'front-office-departures',
+      title: this.t('frontOffice.departures.title', 'Departures'),
+      summaryText: this.t('frontOffice.departures.filterSummary', 'Hotel, departure date, booking status, balance, payment, and search'),
+      fields: [
+        {
+          id: 'hotelId',
+          label: this.t('master.hotel', 'Hotel'),
+          type: 'select',
+          defaultValue: defaultHotelId,
+          countAsActive: false,
+          width: 'lg',
+          options: [
+            { label: this.t('master.selectHotel', 'Select hotel'), value: '' },
+            ...this.hotels.map(hotel => ({ label: hotel.name, value: hotel.id })),
+          ],
+        },
+        {
+          id: 'departureDate',
+          label: this.t('frontOffice.departures.departureDate', 'Departure Date'),
+          type: 'date',
+          defaultValue: toDateInput(new Date()),
+          countAsActive: false,
+        },
+        {
+          id: 'bookingStatus',
+          label: this.t('common.status', 'Status'),
+          type: 'select',
+          defaultValue: 'CheckedIn',
+          options: [
+            { label: this.t('frontOffice.departures.checkedInOnly', 'Checked-in only'), value: 'CheckedIn' },
+            { label: this.t('frontOffice.departures.alreadyCheckedOut', 'Already Checked Out'), value: 'CheckedOut' },
+          ],
+        },
+        {
+          id: 'paymentStatus',
+          label: this.t('payment.status', 'Payment Status'),
+          type: 'select',
+          defaultValue: '',
+          options: [
+            { label: this.t('common.all', 'All'), value: '' },
+            { label: this.t('status.payment.paid', 'Paid'), value: 'Paid' },
+            { label: this.t('status.payment.partiallyPaid', 'Partially Paid'), value: 'PartiallyPaid' },
+            { label: this.t('status.payment.unpaid', 'Unpaid'), value: 'Unpaid' },
+            { label: this.t('status.payment.refundDue', 'Refund Due'), value: 'RefundDue' },
+          ],
+        },
+        {
+          id: 'balanceStatus',
+          label: this.t('frontOffice.common.balance', 'Balance'),
+          type: 'select',
+          defaultValue: '',
+          options: [
+            { label: this.t('common.all', 'All'), value: '' },
+            { label: this.t('frontOffice.common.pendingBalance', 'Pending Balance'), value: 'Due' },
+            { label: this.t('frontOffice.departures.readyForCheckout', 'Ready for Checkout'), value: 'Ready' },
+          ],
+        },
+        {
+          id: 'search',
+          label: this.t('common.search', 'Search'),
+          type: 'search',
+          defaultValue: '',
+          width: 'lg',
+          placeholder: this.t('frontOffice.departures.searchPlaceholder', 'Booking, guest, mobile, room'),
+        },
+      ],
+      values: {
+        hotelId: this.hotelId,
+        departureDate: this.departureDate,
+        bookingStatus: this.bookingStatus,
+        paymentStatus: this.paymentStatus,
+        balanceStatus: this.balanceStatus,
+        search: this.search,
+      },
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues) {
+    this.hotelId = values['hotelId'] || this.hotels[0]?.id || '';
+    this.departureDate = values['departureDate'] || toDateInput(new Date());
+    this.bookingStatus = values['bookingStatus'] || 'CheckedIn';
+    this.paymentStatus = values['paymentStatus'] || '';
+    this.balanceStatus = values['balanceStatus'] || '';
+    this.search = values['search'] || '';
+    this.page = 1;
+    this.load();
   }
 
   money(value: number, currencyCode = 'INR') {

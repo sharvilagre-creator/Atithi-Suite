@@ -292,7 +292,10 @@ describe('AdminLayoutComponent', () => {
                 'report.housekeeping.view',
                 'user.view',
               ],
-              hotels: [],
+              hotels: [
+                { hotelId: 'hotel-1', hotelName: 'Sai Dwarka Ashirwad', isPrimaryHotel: true, canAccessHotel: true },
+              ],
+              selectedHotelId: 'hotel-1',
               menus: adminMenusFixture(),
               accessToken: 'token',
             }),
@@ -313,6 +316,120 @@ describe('AdminLayoutComponent', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('.mainHeader')).toBeNull();
+  });
+
+  it('uses the PMS shell classes on the Admin layout surface', () => {
+    const fixture = TestBed.createComponent(AdminLayoutComponent);
+    fixture.detectChanges();
+
+    const shell = fixture.nativeElement.querySelector('.hotel-erp-page') as HTMLElement;
+    const topbar = fixture.nativeElement.querySelector('.blueHeading-bg') as HTMLElement;
+    const main = fixture.nativeElement.querySelector('.mainTable-container') as HTMLElement;
+
+    expect(shell.classList).toContain('pms-page');
+    expect(shell.classList).toContain('pms-shell');
+    expect(topbar.classList).toContain('pms-shell-topbar');
+    expect(main.classList).toContain('pms-shell-main');
+  });
+
+  it('shows the signed-in hotel in the top header band', () => {
+    const fixture = TestBed.createComponent(AdminLayoutComponent);
+    fixture.detectChanges();
+
+    const hotelName = fixture.nativeElement.querySelector('.pms-topbar-hotel-name') as HTMLElement;
+
+    expect(hotelName).not.toBeNull();
+    expect(hotelName.textContent?.trim()).toBe('Sai Dwarka Ashirwad');
+  });
+
+  it('falls back to the default hotel for super admins when no selected hotel is set', () => {
+    TestBed.overrideProvider(AuthService, {
+      useValue: {
+        currentUser: () => ({
+          userId: 'admin-user',
+          email: 'admin@example.com',
+          name: 'Admin User',
+          role: 'Admin',
+          roles: ['Admin'],
+          roleCodes: ['SUPER_ADMIN'],
+          userType: 'SuperAdmin',
+          permissions: ['booking.view'],
+          hotels: [
+            { hotelId: 'hotel-9', hotelName: 'Atithi Central', isPrimaryHotel: true, canAccessHotel: false },
+            { hotelId: 'hotel-3', hotelName: 'Lake View Residency', isPrimaryHotel: false, canAccessHotel: false },
+          ],
+          menus: adminMenusFixture(),
+          accessToken: 'token',
+        }),
+        hasAnyPermission: () => true,
+        isAuthenticated: () => false,
+        isCustomer: () => false,
+        accessToken: () => 'token',
+        logout: vi.fn(() => of(null)),
+      },
+    });
+
+    const fixture = TestBed.createComponent(AdminLayoutComponent);
+    fixture.detectChanges();
+
+    const hotelName = fixture.nativeElement.querySelector('.pms-topbar-hotel-name') as HTMLElement;
+
+    expect(hotelName).not.toBeNull();
+    expect(hotelName.textContent?.trim()).toBe('Atithi Central');
+  });
+
+  it('prefers the selected hotel name when the selected hotel is outside the session hotel list', () => {
+    TestBed.overrideProvider(AuthService, {
+      useValue: {
+        currentUser: () => ({
+          userId: 'admin-user',
+          email: 'admin@example.com',
+          name: 'Admin User',
+          role: 'Admin',
+          roles: ['Admin'],
+          roleCodes: ['SUPER_ADMIN'],
+          userType: 'SuperAdmin',
+          permissions: ['booking.view'],
+          selectedHotelId: 'hotel-99',
+          selectedHotelName: 'Skyline Crown Suites',
+          hotels: [
+            { hotelId: 'hotel-1', hotelName: 'Sai Dwarka Ashirwad', isPrimaryHotel: true, canAccessHotel: true },
+          ],
+          menus: adminMenusFixture(),
+          accessToken: 'token',
+        }),
+        hasAnyPermission: () => true,
+        isAuthenticated: () => false,
+        isCustomer: () => false,
+        accessToken: () => 'token',
+        logout: vi.fn(() => of(null)),
+      },
+    });
+
+    const fixture = TestBed.createComponent(AdminLayoutComponent);
+    fixture.detectChanges();
+
+    const hotelName = fixture.nativeElement.querySelector('.pms-topbar-hotel-name') as HTMLElement;
+
+    expect(hotelName).not.toBeNull();
+    expect(hotelName.textContent?.trim()).toBe('Skyline Crown Suites');
+  });
+
+  it('opens the booking list from the Front Office shell tab', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/admin/help');
+    const fixture = TestBed.createComponent(AdminLayoutComponent);
+    fixture.detectChanges();
+
+    const frontOfficeTab = fixture.nativeElement.querySelector('.pms-shell-tab') as HTMLButtonElement;
+    expect(frontOfficeTab).not.toBeNull();
+    expect(frontOfficeTab.textContent?.trim()).toBe('Front Office');
+    expect(frontOfficeTab.getAttribute('aria-label')).toBe('Open booking list');
+
+    frontOfficeTab.click();
+    await fixture.whenStable();
+
+    expect(router.url).toBe('/admin/front-office/bookings');
   });
 
   it('renders Masters / Setup and the revised submenu groups', () => {

@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import type { InHouseGuest } from '../../core/models/check-in.model';
@@ -9,6 +9,11 @@ import { CheckInService } from '../../core/services/check-in.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { RoomMoveService } from '../../core/services/room-move.service';
 import { TranslationService } from '../../core/services/translation.service';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterValues,
+} from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
@@ -19,7 +24,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
   template: `
     <section class="ops-page">
       <header class="ops-header">
-        <div>
+        <div class="ops-heading">
           <h1>{{ t('frontOffice.roomMove.title', 'Room Move') }}</h1>
           <p>{{ t('frontOffice.roomMove.subtitle', 'Move a checked-in guest from one physical room to another.') }}</p>
         </div>
@@ -51,48 +56,16 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
               <p>{{ t('frontOffice.roomMove.selectGuestMessage', 'Choose a checked-in guest, then confirm the new room.') }}</p>
             </div>
             <div class="ops-counts">
-              <span>{{ inHouseGuests.length }} {{ t('frontOffice.common.visible', 'visible') }}</span>
-              <strong>{{ inHouseTotalCount }} {{ t('frontOffice.common.total', 'total') }}</strong>
+              <div>
+                <span>{{ t('frontOffice.common.visible', 'Visible') }}</span>
+                <strong>{{ inHouseGuests.length }}</strong>
+              </div>
+              <div>
+                <span>{{ t('frontOffice.common.total', 'Total') }}</span>
+                <strong>{{ inHouseTotalCount }}</strong>
+              </div>
             </div>
           </header>
-
-          <div class="guest-filters">
-            <label>
-              <span>{{ t('master.hotel', 'Hotel') }}</span>
-              <select [(ngModel)]="hotelId" name="hotelId" (ngModelChange)="filterInHouseGuests()">
-                <option value="">{{ t('master.selectHotel', 'Select hotel') }}</option>
-                @for (hotel of hotels; track hotel.id) {
-                  <option [value]="hotel.id">{{ hotel.name }}</option>
-                }
-              </select>
-            </label>
-            <label>
-              <span>{{ t('frontOffice.common.date', 'Date') }}</span>
-              <input type="date" [(ngModel)]="inHouseDate" name="inHouseDate" (ngModelChange)="filterInHouseGuests()" />
-            </label>
-            <label class="wide-filter">
-              <span>{{ t('frontOffice.roomMove.guestSearch', 'Guest search') }}</span>
-              <input
-                type="search"
-                [(ngModel)]="guestSearch"
-                name="guestSearch"
-                [placeholder]="t('frontOffice.common.searchBookingGuestMobile', 'Booking, guest, mobile')"
-                (keyup.enter)="filterInHouseGuests()"
-              />
-            </label>
-            <label>
-              <span>{{ t('frontOffice.roomMove.bookingId', 'Booking Id') }}</span>
-              <input [(ngModel)]="bookingId" name="bookingId" [placeholder]="t('frontOffice.roomMove.bookingGuid', 'Booking guid')" (keyup.enter)="load()" />
-            </label>
-            <div class="filter-actions">
-              <button type="button" class="secondary-btn" (click)="filterInHouseGuests()" [disabled]="guestLoading || !hotelId">
-                {{ t('frontOffice.roomMove.findGuests', 'Find Guests') }}
-              </button>
-              <button type="button" class="primary-btn" (click)="load()" [disabled]="loading || !bookingId">
-                {{ loading ? t('common.loading', 'Loading...') : t('frontOffice.roomMove.loadBooking', 'Load Booking') }}
-              </button>
-            </div>
-          </div>
 
           @if (guestLoading) {
             <p class="muted">{{ t('frontOffice.inHouse.loading', 'Loading in-house guests...') }}</p>
@@ -423,6 +396,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
   styles: [`
     .ops-page { display: grid; gap: 1rem; padding: 1rem; color: #172033; }
     .ops-header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; align-items: start; }
+    .ops-heading { display: grid; gap: .35rem; min-width: 0; }
     h1, h2 { margin: 0; }
     .ops-header h1 { font-size: 1.55rem; }
     .ops-header p, .muted { color: #5b6475; margin: .25rem 0 0; }
@@ -436,8 +410,11 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
     .guest-picker, .room-panel, .confirm-panel, .history { display: grid; gap: .85rem; }
     .guest-picker header, .selected-stay header, .room-panel header, .confirm-panel header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; align-items: start; }
     .guest-picker header p { margin: .2rem 0 0; color: #5b6475; }
-    .ops-counts { display: flex; gap: .75rem; align-items: center; color: #5b6475; }
-    .guest-filters, .room-filters, .actions, .amounts { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
+    .ops-counts { display: grid; grid-template-columns: repeat(2, minmax(8.5rem, 1fr)); gap: .75rem; min-width: min(100%, 19rem); }
+    .ops-counts div { border: 1px solid #d9dee8; border-radius: 8px; background: #fff; padding: .7rem .8rem; }
+    .ops-counts span { display: block; color: #5b6475; font-size: .78rem; font-weight: 700; }
+    .ops-counts strong { display: block; margin-top: .2rem; color: #172033; font-size: 1.15rem; }
+    .room-filters, .actions, .amounts { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
     .filter-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; }
     label { display: grid; gap: .3rem; min-width: 12rem; font-size: .82rem; color: #5b6475; }
     label.wide, label.wide-filter { min-width: min(100%, 20rem); }
@@ -490,19 +467,20 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
     @media (max-width: 1160px) { .move-workbench { grid-template-columns: 1fr; } }
     @media (max-width: 720px) {
       .ops-page { padding: .75rem; }
-      .workflow-steps, .filter-actions, .guest-filters, .room-filters, .actions, .amounts { align-items: stretch; }
+      .workflow-steps, .filter-actions, .room-filters, .actions, .amounts { align-items: stretch; }
+      .ops-counts, .price-summary { grid-template-columns: 1fr; }
       label, label.wide, label.wide-filter, .filter-actions, .actions button { width: 100%; }
-      .price-summary { grid-template-columns: 1fr; }
     }
   `],
 })
-export class RoomMovePageComponent implements OnInit {
+export class RoomMovePageComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly checkInService = inject(CheckInService);
   private readonly rateInventory = inject(RateInventoryService);
   private readonly roomMove = inject(RoomMoveService);
   private readonly translations = inject(TranslationService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
 
   hotels: RateInventoryLookup[] = [];
   inHouseGuests: InHouseGuest[] = [];
@@ -536,8 +514,10 @@ export class RoomMovePageComponent implements OnInit {
   submitting = false;
   errorMessage = '';
   successMessage = '';
+  private unregisterShellFilters: (() => void) | null = null;
 
   ngOnInit() {
+    this.registerShellFilters();
     this.bookingId = this.route.snapshot.queryParamMap.get('bookingId') ?? '';
     this.selectedAssignmentId = this.route.snapshot.queryParamMap.get('currentRoomAssignmentId')
       ?? this.route.snapshot.queryParamMap.get('assignmentId')
@@ -546,11 +526,18 @@ export class RoomMovePageComponent implements OnInit {
     this.loadHotels();
   }
 
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
+  }
+
   loadHotels() {
     this.rateInventory.listHotels().subscribe({
       next: hotels => {
         this.hotels = hotels;
-        this.hotelId = hotels[0]?.id ?? '';
+        if (!this.hotelId) {
+          this.hotelId = hotels[0]?.id ?? '';
+        }
+        this.registerShellFilters();
         if (!this.bookingId) this.loadInHouseGuests();
       },
       error: () => {
@@ -563,6 +550,7 @@ export class RoomMovePageComponent implements OnInit {
     if (!this.hotelId) {
       this.inHouseGuests = [];
       this.inHouseTotalCount = 0;
+      this.registerShellFilters();
       return;
     }
 
@@ -578,10 +566,12 @@ export class RoomMovePageComponent implements OnInit {
         this.inHouseGuests = response.items;
         this.inHouseTotalCount = response.totalCount;
         this.guestLoading = false;
+        this.registerShellFilters();
       },
       error: () => {
         this.errorMessage = this.t('frontOffice.inHouse.loadFailed', 'Unable to load in-house guests.');
         this.guestLoading = false;
+        this.registerShellFilters();
       },
     });
   }
@@ -606,7 +596,10 @@ export class RoomMovePageComponent implements OnInit {
   }
 
   load(config: { preserveSuccess?: boolean } = {}) {
-    if (!this.bookingId) return;
+    if (!this.bookingId) {
+      this.registerShellFilters();
+      return;
+    }
     this.loading = true;
     this.errorMessage = '';
     if (!config.preserveSuccess) {
@@ -641,11 +634,13 @@ export class RoomMovePageComponent implements OnInit {
         this.chargeAmount = loadedOptions.pricingImpact.chargeAmount;
         this.refundAmount = loadedOptions.pricingImpact.refundAmount;
         this.loading = false;
+        this.registerShellFilters();
         this.loadHistory();
       },
       error: error => {
         this.errorMessage = apiMessage(error, this.t('frontOffice.roomMove.optionsLoadFailed', 'Unable to load room move options.'));
         this.loading = false;
+        this.registerShellFilters();
       },
     });
   }
@@ -869,6 +864,108 @@ export class RoomMovePageComponent implements OnInit {
     }
 
     return warnings;
+  }
+
+  private registerShellFilters() {
+    const config = this.roomMoveShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private roomMoveShellFilterConfig(): ShellTopFilterConfig {
+    const defaultHotelId = this.hotels[0]?.id ?? '';
+    return {
+      screenId: 'front-office-room-move',
+      title: this.t('frontOffice.roomMove.title', 'Room Move'),
+      summaryText: this.t('frontOffice.roomMove.filterSummary', 'Hotel, date, guest search, and booking id'),
+      fields: [
+        {
+          id: 'hotelId',
+          label: this.t('master.hotel', 'Hotel'),
+          type: 'select',
+          defaultValue: defaultHotelId,
+          countAsActive: false,
+          width: 'lg',
+          options: [
+            { label: this.t('master.selectHotel', 'Select hotel'), value: '' },
+            ...this.hotels.map(hotel => ({ label: hotel.name, value: hotel.id })),
+          ],
+        },
+        {
+          id: 'inHouseDate',
+          label: this.t('frontOffice.common.date', 'Date'),
+          type: 'date',
+          defaultValue: new Date().toISOString().slice(0, 10),
+          countAsActive: false,
+        },
+        {
+          id: 'guestSearch',
+          label: this.t('frontOffice.roomMove.guestSearch', 'Guest search'),
+          type: 'search',
+          defaultValue: '',
+          width: 'lg',
+          placeholder: this.t('frontOffice.common.searchBookingGuestMobile', 'Booking, guest, mobile'),
+        },
+        {
+          id: 'bookingId',
+          label: this.t('frontOffice.roomMove.bookingId', 'Booking Id'),
+          type: 'text',
+          defaultValue: '',
+          width: 'lg',
+          placeholder: this.t('frontOffice.roomMove.bookingGuid', 'Booking guid'),
+        },
+      ],
+      values: {
+        hotelId: this.hotelId,
+        inHouseDate: this.inHouseDate,
+        guestSearch: this.guestSearch,
+        bookingId: this.bookingId,
+      },
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues) {
+    const previousBookingId = this.bookingId;
+    const nextHotelId = values['hotelId'] || this.hotels[0]?.id || '';
+    const nextInHouseDate = values['inHouseDate'] || new Date().toISOString().slice(0, 10);
+    const nextGuestSearch = values['guestSearch'] || '';
+    const nextBookingId = values['bookingId'] || '';
+    const guestLookupChanged =
+      nextHotelId !== this.hotelId
+      || nextInHouseDate !== this.inHouseDate
+      || nextGuestSearch !== this.guestSearch;
+
+    this.hotelId = nextHotelId;
+    this.inHouseDate = nextInHouseDate;
+    this.guestSearch = nextGuestSearch;
+    this.bookingId = nextBookingId;
+    this.inHousePage = 1;
+
+    if (nextBookingId) {
+      if (nextBookingId !== previousBookingId) {
+        this.selectedAssignmentId = '';
+      }
+      this.load();
+      return;
+    }
+
+    if (this.options || previousBookingId) {
+      this.clearSelection();
+      return;
+    }
+
+    if (guestLookupChanged) {
+      this.loadInHouseGuests();
+      return;
+    }
+
+    this.registerShellFilters();
   }
 
   labelStatus(value?: string | null) {

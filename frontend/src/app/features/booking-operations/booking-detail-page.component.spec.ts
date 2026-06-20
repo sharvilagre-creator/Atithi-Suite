@@ -4,9 +4,49 @@ import { of } from 'rxjs';
 import type { BookingOperationsDetail } from '../../core/models/booking-operations.model';
 import { BookingOperationsService } from '../../core/services/booking-operations.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { ShellTabStripService } from '../../shared/components/shell-tab-strip.service';
 import { BookingDetailPageComponent } from './booking-detail-page.component';
 
 describe('BookingDetailPageComponent', () => {
+  it('publishes booking detail tabs into the shell tab strip above a simple PMS ribbon', async () => {
+    const { fixture, shellTabStrip } = await setup();
+
+    expect(shellTabStrip.tabs().map(tab => tab.label)).toEqual([
+      'Notes',
+      'Customer',
+      'Guests',
+      'Stay & Rooms',
+      'Price & Policy',
+      'Payment Option',
+      'Summary',
+      'Folio / Charges',
+      'Documents',
+      'Status History',
+      'Audit',
+    ]);
+    const ribbon = fixture.nativeElement.querySelector('.detail-ribbon') as HTMLElement;
+    expect(ribbon).not.toBeNull();
+    expect([...fixture.nativeElement.querySelectorAll('.detail-ribbon-title')].map((label: HTMLElement) => label.textContent?.trim())[0]).toBe('Booking');
+    expect([...fixture.nativeElement.querySelectorAll('.detail-ribbon-label')].map((label: HTMLElement) => label.textContent?.trim())).toEqual(['Edit', 'Exit']);
+
+    const collapseButton = ribbon.querySelector('.detail-ribbon-toggle') as HTMLButtonElement;
+    expect(collapseButton.getAttribute('aria-expanded')).toBe('true');
+
+    collapseButton.click();
+    fixture.detectChanges();
+
+    expect(ribbon.classList).toContain('detail-ribbon--collapsed');
+    expect(collapseButton.getAttribute('aria-expanded')).toBe('false');
+    expect(collapseButton.getAttribute('aria-label')).toBe('Expand ribbon');
+
+    collapseButton.click();
+    fixture.detectChanges();
+
+    expect(ribbon.classList).not.toContain('detail-ribbon--collapsed');
+    expect(collapseButton.getAttribute('aria-expanded')).toBe('true');
+    expect(collapseButton.getAttribute('aria-label')).toBe('Collapse ribbon');
+  });
+
   it('loads planner modification history in the audit trail tab', async () => {
     const { fixture, bookingApi } = await setup({ tab: 'audit' });
     const component = fixture.componentInstance;
@@ -24,10 +64,59 @@ describe('BookingDetailPageComponent', () => {
     expect(text).toContain('Guest extended stay');
     expect(text).toContain('Admin AtithiSuite');
   });
+
+  it('opens the cancellation dialog when loaded through the cancel route', async () => {
+    const { fixture } = await setup({}, '/admin/front-office/bookings/booking-1/cancel');
+
+    expect(fixture.componentInstance.showCancelDialog).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('Cancel Booking');
+  });
+
+  it('keeps detail tabs and list navigation in the route context', async () => {
+    const { fixture, router, shellTabStrip } = await setup({
+      returnPath: '/admin/front-office/bookings',
+      hotelId: 'hotel-1',
+      search: 'BK-1001',
+      pageNumber: '2',
+      pageSize: '50',
+      listIds: 'booking-0,booking-1,booking-2',
+    });
+
+    const paymentsTab = shellTabStrip.tabs().find(item => item.label === 'Payment Option');
+    paymentsTab?.select();
+    fixture.detectChanges();
+
+    expect(router.navigate).toHaveBeenCalledWith([], expect.objectContaining({
+      queryParams: { tab: 'payments' },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    }));
+
+    const customerTab = shellTabStrip.tabs().find(item => item.label === 'Customer');
+    customerTab?.select();
+    fixture.detectChanges();
+
+    (fixture.nativeElement.querySelector('button[aria-label="Edit"]') as HTMLButtonElement).click();
+    expect(router.navigate).toHaveBeenCalledWith(['/admin/front-office/bookings', 'booking-1', 'edit'], expect.objectContaining({
+      queryParams: expect.objectContaining({ tab: 'customer', highlightBookingId: 'booking-1' }),
+    }));
+
+    (fixture.nativeElement.querySelector('button[aria-label="Exit"]') as HTMLButtonElement).click();
+    expect(router.navigate).toHaveBeenCalledWith(['/admin/front-office/bookings'], {
+      queryParams: expect.objectContaining({
+        hotelId: 'hotel-1',
+        search: 'BK-1001',
+        pageNumber: '2',
+        pageSize: '50',
+        highlightBookingId: 'booking-1',
+      }),
+    });
+  });
 });
 
-async function setup(queryParams: Record<string, string> = {}) {
+async function setup(queryParams: Record<string, string> = {}, routerUrl = '/admin/front-office/bookings/booking-1/view') {
   TestBed.resetTestingModule();
+  const router = { navigate: vi.fn(), url: routerUrl };
   const bookingApi = {
     detail: vi.fn(() => of(detail())),
     modificationHistory: vi.fn(() => of([
@@ -50,7 +139,7 @@ async function setup(queryParams: Record<string, string> = {}) {
     imports: [BookingDetailPageComponent],
     providers: [
       { provide: BookingOperationsService, useValue: bookingApi },
-      { provide: Router, useValue: { navigate: vi.fn() } },
+      { provide: Router, useValue: router },
       {
         provide: ActivatedRoute,
         useValue: {
@@ -69,7 +158,9 @@ async function setup(queryParams: Record<string, string> = {}) {
   await fixture.whenStable();
   fixture.detectChanges();
 
-  return { fixture, bookingApi };
+  const shellTabStrip = TestBed.inject(ShellTabStripService);
+
+  return { fixture, bookingApi, router, shellTabStrip };
 }
 
 function detail(): BookingOperationsDetail {

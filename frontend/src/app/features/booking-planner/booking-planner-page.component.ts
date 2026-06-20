@@ -303,7 +303,6 @@ interface RackMergeDialog {
     >
       <header class="page-header">
         <div class="page-title-block">
-          <span class="eyebrow">{{ t('frontOffice.title', 'Front Office') }}</span>
           <h1
             class="planner-title-tooltip"
             tabindex="0"
@@ -2286,15 +2285,6 @@ interface RackMergeDialog {
     .planner-title-tooltip:focus-visible {
       border-radius: 5px;
       box-shadow: 0 0 0 3px rgba(30, 91, 143, 0.16);
-    }
-
-    .eyebrow {
-      display: inline-flex;
-      color: #58677d;
-      font-size: 0.77rem;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
     }
 
     h1,

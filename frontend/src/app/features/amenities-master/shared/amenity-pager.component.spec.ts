@@ -11,6 +11,8 @@ class FakeTranslationService {
       'common.previous': 'Previous',
       'common.next': 'Next',
       'common.pageNavigation': 'Page navigation',
+      'common.srNo': 'Sr.No',
+      'common.serialNumber': 'Serial number',
     } as Record<string, string>)[key] ?? key;
   }
 }

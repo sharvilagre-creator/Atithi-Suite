@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import type { NoShowCandidate, NoShowQuoteResponse } from '../../core/models/booking-lifecycle.model';
 import type { RateInventoryLookup } from '../../core/models/rate-inventory.model';
 import { BookingLifecycleService } from '../../core/services/booking-lifecycle.service';
@@ -219,6 +219,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
 export class NoShowPendingPageComponent implements OnInit {
   private readonly lifecycleApi = inject(BookingLifecycleService);
   private readonly rateInventoryApi = inject(RateInventoryService);
+  private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly translations = inject(TranslationService);
 
@@ -238,6 +239,7 @@ export class NoShowPendingPageComponent implements OnInit {
   modalLoading = false;
   modalMessage = '';
   modalError = false;
+  private requestedBookingId = '';
 
   get pageCount() {
     return Math.max(1, Math.ceil(this.items.length / this.pageSize));
@@ -253,11 +255,16 @@ export class NoShowPendingPageComponent implements OnInit {
   }
 
   ngOnInit() {
+    const params = this.route.snapshot.queryParamMap;
+    const requestedHotelId = params.get('hotelId') || '';
+    this.requestedBookingId = params.get('bookingId') || '';
+    this.selectedDate = params.get('date') || this.selectedDate;
+
     this.loadingLookups = true;
     this.rateInventoryApi.listHotels().subscribe({
       next: hotels => {
         this.hotels = hotels;
-        this.hotelId = hotels[0]?.id ?? '';
+        this.hotelId = requestedHotelId || hotels[0]?.id || '';
         if (this.hotelId) this.load();
       },
       error: () => {
@@ -282,6 +289,7 @@ export class NoShowPendingPageComponent implements OnInit {
     this.lifecycleApi.noShowCandidates(this.hotelId, this.selectedDate).subscribe({
       next: response => {
         this.items = response.items;
+        this.openRequestedBooking();
         this.loading = false;
       },
       error: error => {
@@ -374,6 +382,18 @@ export class NoShowPendingPageComponent implements OnInit {
 
   private resetPagination() {
     this.page = 1;
+  }
+
+  private openRequestedBooking() {
+    if (!this.requestedBookingId) {
+      return;
+    }
+
+    const requested = this.items.find(booking => booking.bookingId === this.requestedBookingId);
+    if (requested) {
+      this.openNoShow(requested);
+      this.requestedBookingId = '';
+    }
   }
 }
 

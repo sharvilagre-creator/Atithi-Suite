@@ -1,0 +1,560 @@
+import { Component } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
+import { of, throwError } from 'rxjs';
+import type { BookingOperationsPagedResponse } from '../../core/models/booking-operations.model';
+import { BookingOperationsService } from '../../core/services/booking-operations.service';
+import { GuestCustomerService } from '../../core/services/guest-customer.service';
+import { RateInventoryService } from '../../core/services/rate-inventory.service';
+import { SourceChannelService } from '../../core/services/source-channel.service';
+import { TranslationService } from '../../core/services/translation.service';
+import { BookingListPageComponent } from './booking-list-page.component';
+
+@Component({
+  standalone: true,
+  template: '',
+})
+class TestRouteComponent {}
+
+class FakeTranslationService {
+  translate(key: string) {
+    return key;
+  }
+
+  translateOrDefault(_key: string | undefined, fallback: string) {
+    return fallback;
+  }
+}
+
+const bookingResponse: BookingOperationsPagedResponse = {
+  items: [
+    {
+      bookingId: 'booking-1',
+      bookingNumber: 'BK-1001',
+      primaryGuestName: 'Asha Mehta',
+      mobileNumber: '9999999999',
+      hotelId: 'hotel-1',
+      hotelName: 'Atithi Test Hotel',
+      checkInDate: '2026-06-20',
+      checkoutDate: '2026-06-22',
+      totalNights: 2,
+      roomSummary: '101',
+      roomTypeSummary: 'Deluxe',
+      rooms: 1,
+      adults: 2,
+      children: 0,
+      infants: 0,
+      grandTotalAmount: 10000,
+      paidAmount: 4000,
+      balanceAmount: 6000,
+      refundDueAmount: 0,
+      bookingSourceId: 1,
+      bookingSourceName: 'Direct',
+      bookingType: 'WalkIn',
+      bookingStatus: 'Confirmed',
+      paymentStatus: 'PartiallyPaid',
+      createdOnUtc: '2026-06-19T10:00:00Z',
+      rowVersion: 'rv1',
+    },
+  ],
+  summary: {
+    totalBookings: 1,
+    confirmed: 1,
+    checkedIn: 0,
+    cancelled: 0,
+    noShow: 0,
+    unpaid: 0,
+    partiallyPaid: 1,
+    totalRevenue: 10000,
+    totalPaid: 4000,
+    totalBalance: 6000,
+  },
+  pageNumber: 1,
+  pageSize: 20,
+  totalRecords: 1,
+};
+
+describe('BookingListPageComponent', () => {
+  let fixture: ComponentFixture<BookingListPageComponent>;
+  let bookingApi: { list: ReturnType<typeof vi.fn> };
+  let listCalls: Array<{ hotelId: string; query: Record<string, unknown> }>;
+
+  beforeEach(async () => {
+    listCalls = [];
+    bookingApi = {
+      list: vi.fn((hotelId: string, query: Record<string, unknown>) => {
+        listCalls.push({ hotelId, query: { ...query } });
+        return of({
+          ...bookingResponse,
+          pageNumber: Number(query['pageNumber'] ?? bookingResponse.pageNumber),
+          pageSize: Number(query['pageSize'] ?? bookingResponse.pageSize),
+        });
+      }),
+    };
+
+    await TestBed.configureTestingModule({
+      imports: [BookingListPageComponent],
+      providers: [
+        provideRouter([
+          { path: 'admin/front-office/bookings/:bookingId/view', component: TestRouteComponent },
+          { path: 'admin/front-office/bookings/:bookingId/edit', component: TestRouteComponent },
+          { path: 'admin/front-office/bookings/:bookingId/cancel', component: TestRouteComponent },
+          { path: 'admin/front-office/bookings/:bookingId/payment', component: TestRouteComponent },
+          { path: 'admin/front-office/bookings/:bookingId/check-in', component: TestRouteComponent },
+          { path: 'admin/front-office/bookings/:bookingId/checkout', component: TestRouteComponent },
+          { path: 'admin/billing/folios/:bookingId', component: TestRouteComponent },
+          { path: 'admin/billing/post-charges', component: TestRouteComponent },
+          { path: 'admin/front-office/bookings/planner', component: TestRouteComponent },
+          { path: 'admin/front-office/arrivals', component: TestRouteComponent },
+          { path: 'admin/front-office/in-house-guests', component: TestRouteComponent },
+          { path: 'admin/front-office/departures', component: TestRouteComponent },
+          { path: 'admin/front-office/room-assignment', component: TestRouteComponent },
+          { path: 'admin/front-office/room-move', component: TestRouteComponent },
+          { path: 'admin/front-office/no-show-pending', component: TestRouteComponent },
+          { path: 'admin/front-office-new-reservation', component: TestRouteComponent },
+          { path: 'admin/front-office/walk-in', component: TestRouteComponent },
+        ]),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: {
+              queryParamMap: convertToParamMap({ hotelId: 'hotel-1' }),
+            },
+          },
+        },
+        { provide: TranslationService, useClass: FakeTranslationService },
+        { provide: BookingOperationsService, useValue: bookingApi },
+        {
+          provide: RateInventoryService,
+          useValue: {
+            listHotels: vi.fn(() => of([{ id: 'hotel-1', name: 'Atithi Test Hotel' }])),
+            listRoomTypeLookups: vi.fn(() => of([{ id: 'room-type-1', name: 'Deluxe' }])),
+          },
+        },
+        {
+          provide: SourceChannelService,
+          useValue: {
+            listBookingSources: vi.fn(() => of({ items: [{ id: 1, bookingSourceName: 'Direct' }] })),
+          },
+        },
+        {
+          provide: GuestCustomerService,
+          useValue: {
+            listCustomerTypes: vi.fn(() => of({ items: [{ id: 1, customerTypeName: 'Retail' }] })),
+          },
+        },
+      ],
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(BookingListPageComponent);
+  });
+
+  it('renders the booking list with reference ribbon, search, grid, table, and pager classes', () => {
+    fixture.detectChanges();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.ops-page')?.classList).toContain('pms-page');
+    expect(fixture.nativeElement.querySelector('.booking-ribbon')?.classList).toContain('pms-command-ribbon');
+    expect(fixture.nativeElement.querySelector('.search-box')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.table-wrap')?.classList).toContain('pms-grid-wrap');
+    expect(fixture.nativeElement.querySelector('table')?.classList).toContain('pms-table');
+    expect(fixture.nativeElement.querySelector('.booking-pager')?.classList).toContain('pms-pager');
+    expect([...fixture.nativeElement.querySelectorAll('.front-office-tab-strip button')].map((cell: HTMLElement) => cell.textContent?.trim())).toEqual([
+      'Bookings',
+      'Planner',
+      'Arrivals',
+      'In-house',
+      'Departures',
+      'Room Assignment',
+      'Walk-in',
+    ]);
+    expect([...fixture.nativeElement.querySelectorAll('.ribbon-label')].map((cell: HTMLElement) => cell.textContent?.trim())).toEqual([
+      'Open',
+      'Add',
+      'Quick Filter',
+      'Check-in',
+      'Checkout',
+      'Room Move',
+      'Payment Option',
+      'Folio / Charges',
+      'Post Charge',
+      'Cancel',
+      'No-show',
+      'Audit',
+      'Refresh',
+      'Print Voucher',
+      'Send Confirmation',
+      'Excel',
+    ]);
+    expect(fixture.nativeElement.querySelector('button[aria-label="Notes"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('button[aria-label="Customer"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('button[aria-label="Guests"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.add-menu')).toBeNull();
+    expect((fixture.nativeElement.querySelector('button[aria-label="Print Voucher"]') as HTMLButtonElement).disabled).toBe(true);
+    expect((fixture.nativeElement.querySelector('button[aria-label="Send Confirmation"]') as HTMLButtonElement).disabled).toBe(true);
+    expect([...fixture.nativeElement.querySelectorAll('thead th')].map((cell: HTMLElement) => cell.textContent?.trim())).toEqual([
+      'Booking No',
+      'Guest',
+      'Room',
+      'Mobile',
+      'Payment',
+      'State',
+      'Start Date',
+      'End Date',
+    ]);
+  });
+
+  it('keeps selected row state available in the reference grid', () => {
+    fixture.detectChanges();
+    fixture.detectChanges();
+
+    const row = fixture.nativeElement.querySelector('tbody tr') as HTMLTableRowElement;
+    const bookingCell = row.querySelector('td') as HTMLTableCellElement;
+
+    expect(bookingCell.textContent).toContain('BK-1001');
+    expect(row.classList).toContain('selected');
+    expect(row.getAttribute('aria-selected')).toBe('true');
+
+    fixture.componentInstance.quickView = null;
+    fixture.detectChanges();
+    row.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(row.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('toggles booking grid sort direction from column headers', () => {
+    fixture.detectChanges();
+    fixture.detectChanges();
+
+    const headers = [...fixture.nativeElement.querySelectorAll('thead th')] as HTMLElement[];
+    const bookingNoHeader = headers[0];
+    const bookingNoButton = bookingNoHeader.querySelector('button') as HTMLButtonElement;
+
+    expect(bookingNoHeader.classList).toContain('sort-none');
+    expect(bookingNoHeader.getAttribute('aria-sort')).toBe('none');
+    expect(bookingNoButton.getAttribute('aria-label')).toBe('Sort Booking No ascending');
+
+    fixture.componentInstance.filters.pageNumber = 3;
+    bookingNoButton.click();
+    fixture.detectChanges();
+
+    expect(listCalls.at(-1)).toEqual({
+      hotelId: 'hotel-1',
+      query: expect.objectContaining({ sortBy: 'BookingNumber', sortDirection: 'asc', pageNumber: 1 }),
+    });
+    expect(bookingNoHeader.classList).toContain('sort-asc');
+    expect(bookingNoHeader.getAttribute('aria-sort')).toBe('ascending');
+    expect(bookingNoButton.getAttribute('aria-label')).toBe('Sort Booking No descending');
+
+    bookingNoButton.click();
+    fixture.detectChanges();
+
+    expect(listCalls.at(-1)).toEqual({
+      hotelId: 'hotel-1',
+      query: expect.objectContaining({ sortBy: 'BookingNumber', sortDirection: 'desc', pageNumber: 1 }),
+    });
+    expect(bookingNoHeader.classList).toContain('sort-desc');
+    expect(bookingNoHeader.getAttribute('aria-sort')).toBe('descending');
+    expect(bookingNoButton.getAttribute('aria-label')).toBe('Sort Booking No ascending');
+
+    const roomHeader = headers[2];
+    const roomButton = roomHeader.querySelector('button') as HTMLButtonElement;
+    roomButton.click();
+    fixture.detectChanges();
+
+    expect(listCalls.at(-1)).toEqual({
+      hotelId: 'hotel-1',
+      query: expect.objectContaining({ sortBy: 'RoomTypeSummary', sortDirection: 'asc', pageNumber: 1 }),
+    });
+    expect(bookingNoHeader.classList).toContain('sort-none');
+    expect(roomHeader.classList).toContain('sort-asc');
+    expect(roomHeader.getAttribute('aria-sort')).toBe('ascending');
+  });
+
+  it('closes ribbon dropdowns when clicking outside the active menu', () => {
+    fixture.detectChanges();
+    fixture.detectChanges();
+
+    const quickTrigger = fixture.nativeElement.querySelector('button[aria-label="Quick Filter"]') as HTMLButtonElement;
+    quickTrigger.click();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.quickFilterMenuOpen).toBe(true);
+    expect(fixture.nativeElement.querySelector('.quick-filter-menu')).not.toBeNull();
+
+    (fixture.nativeElement.querySelector('.quick-filter-option') as HTMLElement).click();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.quickFilterMenuOpen).toBe(true);
+
+    (fixture.nativeElement.querySelector('.search-box') as HTMLElement).click();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.quickFilterMenuOpen).toBe(false);
+    expect(fixture.nativeElement.querySelector('.quick-filter-menu')).toBeNull();
+
+    const addTrigger = fixture.nativeElement.querySelector('button[aria-label="Add Booking"]') as HTMLButtonElement;
+    addTrigger.click();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.addMenuOpen).toBe(true);
+
+    (fixture.nativeElement.querySelector('.search-box') as HTMLElement).click();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.addMenuOpen).toBe(false);
+    expect(fixture.nativeElement.querySelector('.add-menu')).toBeNull();
+  });
+
+  it('switches the reference ribbon between large and compact button modes from the ribbon button', () => {
+    fixture.detectChanges();
+    fixture.detectChanges();
+
+    const ribbon = fixture.nativeElement.querySelector('.booking-ribbon') as HTMLElement;
+    const collapseButton = ribbon.querySelector('.ribbon-toggle') as HTMLButtonElement;
+
+    expect(collapseButton).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.collapse-row')).toBeNull();
+    expect(ribbon.querySelectorAll('.ribbon-command').length).toBeGreaterThan(0);
+    expect(ribbon.classList).not.toContain('booking-ribbon--collapsed');
+    expect(collapseButton.getAttribute('aria-expanded')).toBe('true');
+
+    collapseButton.click();
+    fixture.detectChanges();
+
+    expect(ribbon.classList).toContain('booking-ribbon--collapsed');
+    expect(collapseButton.getAttribute('aria-expanded')).toBe('false');
+
+    collapseButton.click();
+    fixture.detectChanges();
+
+    expect(ribbon.classList).not.toContain('booking-ribbon--collapsed');
+    expect(collapseButton.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('applies multiple quick filters from the ribbon dropdown', () => {
+    fixture.detectChanges();
+    fixture.detectChanges();
+
+    const trigger = fixture.nativeElement.querySelector('button[aria-label="Quick Filter"]') as HTMLButtonElement;
+    trigger.click();
+    fixture.detectChanges();
+
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect([...fixture.nativeElement.querySelectorAll('.quick-filter-option')].map((cell: HTMLElement) => cell.textContent?.trim())).toEqual([
+      'Today',
+      'Tomorrow',
+      'This Week',
+      'This Month',
+      'Arrivals Today',
+      'Departures Today',
+      'In-house Today',
+      'Unpaid',
+      'Hold Bookings',
+      'Pending Payment',
+      'Cancelled',
+      'No-show',
+    ]);
+
+    setQuickFilterOption('This Month', true);
+    setQuickFilterOption('Unpaid', true);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.quick-filter-badge')?.textContent?.trim()).toBe('2');
+
+    (fixture.nativeElement.querySelector('.quick-filter-apply') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    expect(listCalls.at(-1)).toEqual({
+      hotelId: 'hotel-1',
+      query: expect.objectContaining({
+        dateType: 'CheckIn',
+        paymentStatus: 'Unpaid',
+        pageNumber: 1,
+      }),
+    });
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(fixture.nativeElement.querySelector('.active-filter-strip')?.textContent).toContain('This Month');
+    expect(fixture.nativeElement.querySelector('.active-filter-strip')?.textContent).toContain('Unpaid');
+
+    function setQuickFilterOption(label: string, checked: boolean) {
+      const option = [...fixture.nativeElement.querySelectorAll('.quick-filter-option')]
+        .find((item: HTMLElement) => item.textContent?.trim() === label) as HTMLLabelElement;
+      const input = option.querySelector('input') as HTMLInputElement;
+      input.checked = checked;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  });
+
+  it('exports filtered bookings from the Excel ribbon command', async () => {
+    const originalCreateObjectUrl = URL.createObjectURL;
+    const originalRevokeObjectUrl = URL.revokeObjectURL;
+    const createObjectUrl = vi.fn((_blob: Blob) => 'blob:booking-export');
+    const revokeObjectUrl = vi.fn();
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createObjectUrl });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeObjectUrl });
+    bookingApi.list.mockImplementation((hotelId: string, query: Record<string, unknown>) => {
+      listCalls.push({ hotelId, query: { ...query } });
+      const pageNumber = Number(query['pageNumber'] ?? 1);
+      return of({
+        ...bookingResponse,
+        items: [
+          {
+            ...bookingResponse.items[0],
+            bookingId: `booking-${pageNumber}`,
+            bookingNumber: pageNumber === 1 ? 'BK-1001' : 'BK-1002',
+            primaryGuestName: pageNumber === 1 ? 'Asha Mehta' : 'Neha Rao',
+          },
+        ],
+        pageNumber,
+        pageSize: Number(query['pageSize'] ?? 20),
+        totalRecords: 501,
+      });
+    });
+
+    try {
+      fixture.detectChanges();
+      fixture.detectChanges();
+
+      const excelButton = fixture.nativeElement.querySelector('button[aria-label="Excel"]') as HTMLButtonElement;
+      expect(excelButton.disabled).toBe(false);
+
+      excelButton.click();
+
+      expect(listCalls).toContainEqual({ hotelId: 'hotel-1', query: expect.objectContaining({ pageNumber: 1, pageSize: 500 }) });
+      expect(listCalls).toContainEqual({ hotelId: 'hotel-1', query: expect.objectContaining({ pageNumber: 2, pageSize: 500 }) });
+      expect(anchorClick).toHaveBeenCalled();
+      expect(revokeObjectUrl).toHaveBeenCalledWith('blob:booking-export');
+
+      const blob = createObjectUrl.mock.calls[0][0] as Blob;
+      const html = await blob.text();
+      expect(html).toContain('<th>Guest</th>');
+      expect(html).toContain('<th>Room</th>');
+      expect(html).toContain('<td>BK-1001</td>');
+      expect(html).toContain('<td>BK-1002</td>');
+      expect(html).toContain('<td>Neha Rao</td>');
+    } finally {
+      Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: originalCreateObjectUrl });
+      Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: originalRevokeObjectUrl });
+      anchorClick.mockRestore();
+    }
+  });
+
+  it('preserves search, sort, pagination, and route actions', async () => {
+    const router = TestBed.inject(Router);
+    fixture.detectChanges();
+    fixture.detectChanges();
+
+    fixture.componentInstance.filters.search = 'BK-1001';
+    fixture.componentInstance.search();
+    expect(listCalls.at(-1)).toEqual({ hotelId: 'hotel-1', query: expect.objectContaining({ search: 'BK-1001', pageNumber: 1 }) });
+
+    fixture.componentInstance.sort('BookingNumber');
+    expect(listCalls.at(-1)).toEqual({ hotelId: 'hotel-1', query: expect.objectContaining({ sortBy: 'BookingNumber', sortDirection: 'asc', pageNumber: 1 }) });
+
+    fixture.componentInstance.sort('BookingNumber');
+    expect(listCalls.at(-1)).toEqual({ hotelId: 'hotel-1', query: expect.objectContaining({ sortBy: 'BookingNumber', sortDirection: 'desc', pageNumber: 1 }) });
+
+    fixture.componentInstance.sort('MobileNumber');
+    expect(listCalls.at(-1)).toEqual({ hotelId: 'hotel-1', query: expect.objectContaining({ sortBy: 'MobileNumber', sortDirection: 'asc', pageNumber: 1 }) });
+
+    fixture.componentInstance.changePage({ pageIndex: 1, pageSize: 50 });
+    expect(listCalls.at(-1)).toEqual({ hotelId: 'hotel-1', query: expect.objectContaining({ pageNumber: 2, pageSize: 50 }) });
+
+    fixture.componentInstance.openSelected();
+    await fixture.whenStable();
+    expect(router.url).toContain('/admin/front-office/bookings/booking-1/view');
+    expect(router.url).toContain('returnPath=%2Fadmin%2Ffront-office%2Fbookings');
+
+    fixture.componentInstance.view(bookingResponse.items[0]);
+    await fixture.whenStable();
+    expect(router.url).toContain('/admin/front-office/bookings/booking-1/view');
+    expect(router.url).toContain('returnPath=%2Fadmin%2Ffront-office%2Fbookings');
+    expect(router.url).toContain('search=BK-1001');
+    expect(router.url).toContain('pageNumber=2');
+    expect(router.url).toContain('pageSize=50');
+    expect(router.url).toContain('listIds=booking-1');
+
+    fixture.componentInstance.cancel(bookingResponse.items[0]);
+    await fixture.whenStable();
+    expect(router.url).toContain('/admin/front-office/bookings/booking-1/cancel');
+    expect(router.url).toContain('returnPath=%2Fadmin%2Ffront-office%2Fbookings');
+
+    fixture.componentInstance.checkIn(bookingResponse.items[0]);
+    await fixture.whenStable();
+    expect(router.url).toContain('/admin/front-office/bookings/booking-1/check-in');
+    expect(router.url).toContain('returnPath=%2Fadmin%2Ffront-office%2Fbookings');
+
+    const checkedInBooking = { ...bookingResponse.items[0], bookingStatus: 'CheckedIn' };
+    fixture.componentInstance.checkout(checkedInBooking);
+    await fixture.whenStable();
+    expect(router.url).toContain('/admin/front-office/bookings/booking-1/checkout');
+    expect(router.url).toContain('returnPath=%2Fadmin%2Ffront-office%2Fbookings');
+
+    fixture.componentInstance.roomMove(checkedInBooking);
+    await fixture.whenStable();
+    expect(router.url).toBe('/admin/front-office/room-move?bookingId=booking-1&hotelId=hotel-1');
+
+    fixture.componentInstance.openPaymentOption(bookingResponse.items[0]);
+    await fixture.whenStable();
+    expect(router.url).toContain('/admin/front-office/bookings/booking-1/payment');
+    expect(router.url).toContain('amount=6000');
+    expect(router.url).toContain('returnPath=%2Fadmin%2Ffront-office%2Fbookings');
+
+    fixture.componentInstance.openFolioCharges(bookingResponse.items[0]);
+    await fixture.whenStable();
+    expect(router.url).toContain('/admin/billing/folios/booking-1');
+    expect(router.url).toContain('returnPath=%2Fadmin%2Ffront-office%2Fbookings');
+
+    fixture.componentInstance.postCharge(bookingResponse.items[0]);
+    await fixture.whenStable();
+    expect(router.url).toContain('/admin/billing/post-charges');
+    expect(router.url).toContain('bookingId=booking-1');
+
+    fixture.componentInstance.markNoShow(bookingResponse.items[0]);
+    await fixture.whenStable();
+    expect(router.url).toBe('/admin/front-office/no-show-pending?bookingId=booking-1&date=2026-06-20&hotelId=hotel-1');
+
+    await router.navigate(['/admin/front-office/bookings/booking-1/view']);
+    fixture.detectChanges();
+    const auditButton = fixture.nativeElement.querySelector('button[aria-label="Audit"]') as HTMLButtonElement;
+    auditButton.click();
+    await fixture.whenStable();
+    expect(router.url).toContain('/admin/front-office/bookings/booking-1/view');
+    expect(router.url).toContain('tab=audit');
+
+    const addButton = fixture.nativeElement.querySelector('button[aria-label="Add Booking"]') as HTMLButtonElement;
+    addButton.click();
+    fixture.detectChanges();
+    let addOptions = [...fixture.nativeElement.querySelectorAll('.add-menu-option')] as HTMLButtonElement[];
+    expect(addOptions.map(option => option.textContent?.trim())).toEqual(['New Reservation', 'Walk-in Booking']);
+
+    addOptions[0].click();
+    await fixture.whenStable();
+    expect(router.url).toBe('/admin/front-office-new-reservation?hotelId=hotel-1');
+    expect(fixture.componentInstance.addMenuOpen).toBe(false);
+
+    addButton.click();
+    fixture.detectChanges();
+    addOptions = [...fixture.nativeElement.querySelectorAll('.add-menu-option')] as HTMLButtonElement[];
+    addOptions[1].click();
+    await fixture.whenStable();
+    expect(router.url).toBe('/admin/front-office/walk-in?hotelId=hotel-1');
+    expect(fixture.componentInstance.addMenuOpen).toBe(false);
+
+    fixture.componentInstance.goWalkIn();
+    await fixture.whenStable();
+    expect(router.url).toBe('/admin/front-office/walk-in?hotelId=hotel-1');
+  });
+
+  it('shows an error state when loading bookings fails', () => {
+    bookingApi.list.mockReturnValueOnce(throwError(() => ({ error: { message: 'No booking service' } })));
+
+    fixture.detectChanges();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('No booking service');
+  });
+});

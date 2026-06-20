@@ -13,6 +13,7 @@ export interface AuthState {
   hotels: UserHotel[];
   menus: UserMenu[];
   selectedHotelId?: string;
+  selectedHotelName?: string;
   accessToken: string;
   accessTokenExpiresAt?: number | null;
 }

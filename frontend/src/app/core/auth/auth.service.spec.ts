@@ -55,6 +55,32 @@ describe('AuthService', () => {
     expect(service.hasPermission('payment.refund')).toBe(true);
     expect(service.canAccessHotel('hotel-1')).toBe(true);
     expect(service.defaultAuthenticatedUrl()).toBe('/admin/dashboard');
+    expect(service.currentHotelName()).toBe('Atithi Grand');
+  });
+
+  it('updates the selected hotel context for the active session', () => {
+    service.currentUser.set({
+      userId: 'admin-user',
+      name: 'Admin User',
+      role: 'Admin',
+      roles: ['Admin'],
+      roleCodes: ['SUPER_ADMIN'],
+      userType: 'SuperAdmin',
+      permissions: [],
+      hotels: [
+        { hotelId: 'hotel-1', hotelName: 'Atithi Grand', canAccessHotel: true, isPrimaryHotel: true },
+      ],
+      menus: [],
+      selectedHotelId: 'hotel-1',
+      selectedHotelName: 'Atithi Grand',
+      accessToken: 'staff-token',
+    });
+
+    service.setSelectedHotelContext('hotel-7', 'Blue Harbor Residency');
+
+    expect(service.currentUser()?.selectedHotelId).toBe('hotel-7');
+    expect(service.currentUser()?.selectedHotelName).toBe('Blue Harbor Residency');
+    expect(service.currentHotelName()).toBe('Blue Harbor Residency');
   });
 
   it('uses the saved landing page key and ignores a stale cached route', () => {

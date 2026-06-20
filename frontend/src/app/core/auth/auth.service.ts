@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { Observable, Subscription } from 'rxjs';
 import { finalize, map, shareReplay, tap } from 'rxjs/operators';
 import { unwrapCustomerEnvelope } from '../services/customer-booking-api.service';
+import { resolveCurrentHotelName } from './hotel-context.util';
 import type {
   AuthState,
   LoginRequest,
@@ -38,6 +39,7 @@ export class AuthService {
   readonly isAdmin = computed(() => this.hasPortalRole('Admin'));
   readonly isCustomer = computed(() => this.currentUser()?.userType === 'Customer' || this.hasRoleCode('CUSTOMER'));
   readonly accessToken = computed(() => this.currentUser()?.accessToken ?? null);
+  readonly currentHotelName = computed(() => resolveCurrentHotelName(this.currentUser()));
 
   login(body: LoginRequest) {
     return this.http.post<AuthResponse>('/api/v1/auth/staff/login', body, { withCredentials: true }).pipe(
@@ -96,7 +98,7 @@ export class AuthService {
       map(unwrapCustomerEnvelope),
       tap(res => this.currentUser.update(current => {
         if (!current) return current;
-        return this.toAuthState({ accessToken: current.accessToken, user: this.mergeMeUser(res) });
+        return this.preserveSelectedHotelContext(current, this.toAuthState({ accessToken: current.accessToken, user: this.mergeMeUser(res) }));
       }))
     );
   }
@@ -201,6 +203,28 @@ export class AuthService {
     return this.currentUser()?.hotels.some(hotel => hotel.hotelId === hotelId && hotel.canAccessHotel) ?? false;
   }
 
+  setSelectedHotelContext(hotelId: string, hotelName?: string) {
+    const nextHotelId = hotelId.trim();
+    if (!nextHotelId) return;
+
+    this.currentUser.update(current => {
+      if (!current) return current;
+
+      const matchedHotel = current.hotels.find(hotel => hotel.hotelId === nextHotelId);
+      const nextHotelName = matchedHotel?.hotelName?.trim() || hotelName?.trim() || current.selectedHotelName?.trim() || '';
+
+      if (current.selectedHotelId === nextHotelId && current.selectedHotelName === nextHotelName) {
+        return current;
+      }
+
+      return {
+        ...current,
+        selectedHotelId: nextHotelId,
+        selectedHotelName: nextHotelName,
+      };
+    });
+  }
+
   private toAuthState(res: AuthResponse): AuthState {
     const user = res.user;
     const roles = user.roles ?? [];
@@ -227,6 +251,7 @@ export class AuthService {
       hotels,
       menus,
       selectedHotelId: primaryHotel?.hotelId,
+      selectedHotelName: primaryHotel?.hotelName,
       accessToken: res.accessToken,
       accessTokenExpiresAt: this.readAccessTokenExpiresAt(res.accessToken),
     };
@@ -234,7 +259,7 @@ export class AuthService {
 
   private mergeAuthState(current: AuthState | null, res: RefreshTokenResponse) {
     if (res.user) {
-      return this.toAuthState({ accessToken: res.accessToken, user: res.user });
+      return this.preserveSelectedHotelContext(current, this.toAuthState({ accessToken: res.accessToken, user: res.user }));
     }
 
     return current
@@ -262,6 +287,31 @@ export class AuthService {
     if (roleCodes.some(code => code !== 'CUSTOMER')) return 'Admin';
 
     return roles[0] ?? 'Customer';
+  }
+
+  private preserveSelectedHotelContext(current: AuthState | null, next: AuthState): AuthState {
+    const selectedHotelId = current?.selectedHotelId?.trim();
+    if (!selectedHotelId) return next;
+
+    const selectedHotel = next.hotels.find(hotel => hotel.hotelId === selectedHotelId);
+    if (selectedHotel) {
+      return {
+        ...next,
+        selectedHotelId: selectedHotel.hotelId,
+        selectedHotelName: selectedHotel.hotelName,
+      };
+    }
+
+    const selectedHotelName = current?.selectedHotelName?.trim();
+    if (selectedHotelName) {
+      return {
+        ...next,
+        selectedHotelId,
+        selectedHotelName,
+      };
+    }
+
+    return next;
   }
 
   private setAuthState(state: AuthState | null) {

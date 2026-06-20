@@ -848,6 +848,9 @@ WHERE b.BookingId = @BookingId AND b.IsDeleted = 0;
     {
         "bookingnumber" => "BookingNumber",
         "primaryguestname" => "PrimaryGuestName",
+        "roomsummary" => "RoomSummary",
+        "roomtypesummary" => "RoomTypeSummary",
+        "mobilenumber" => "MobileNumber",
         "checkindate" => "CheckInDate",
         "checkoutdate" => "CheckoutDate",
         "bookingstatus" => "BookingStatus",
