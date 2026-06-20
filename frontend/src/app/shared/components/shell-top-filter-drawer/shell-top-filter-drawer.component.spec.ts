@@ -1,11 +1,14 @@
 import { TestBed } from '@angular/core/testing';
+import { AuthService } from '../../../core/auth/auth.service';
 import { ShellTopFilterDrawerComponent } from './shell-top-filter-drawer.component';
 import { ShellTopFilterDrawerService } from './shell-top-filter-drawer.service';
 
 describe('ShellTopFilterDrawerComponent', () => {
   it('renders screen registered fields and applies dynamic values', async () => {
+    const auth = { setSelectedHotelContext: vi.fn() };
     await TestBed.configureTestingModule({
       imports: [ShellTopFilterDrawerComponent],
+      providers: [{ provide: AuthService, useValue: auth }],
     }).compileComponents();
 
     const service = TestBed.inject(ShellTopFilterDrawerService);
@@ -45,6 +48,7 @@ describe('ShellTopFilterDrawerComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Booking Planner Filters');
     expect(fields).toHaveLength(2);
     expect(hotel.value).toBe('hotel-1');
+    expect(auth.setSelectedHotelContext).toHaveBeenCalledWith('hotel-1', 'Sunshine Grand Hotel');
 
     hotel.value = '';
     hotel.dispatchEvent(new Event('change'));
@@ -56,6 +60,7 @@ describe('ShellTopFilterDrawerComponent', () => {
   it('hides the drawer trigger when a screen registers no filters', async () => {
     await TestBed.configureTestingModule({
       imports: [ShellTopFilterDrawerComponent],
+      providers: [{ provide: AuthService, useValue: { setSelectedHotelContext: vi.fn() } }],
     }).compileComponents();
 
     const service = TestBed.inject(ShellTopFilterDrawerService);
@@ -75,6 +80,7 @@ describe('ShellTopFilterDrawerComponent', () => {
   it('closes the drawer state when the active screen changes to no filters', async () => {
     await TestBed.configureTestingModule({
       imports: [ShellTopFilterDrawerComponent],
+      providers: [{ provide: AuthService, useValue: { setSelectedHotelContext: vi.fn() } }],
     }).compileComponents();
 
     const service = TestBed.inject(ShellTopFilterDrawerService);
@@ -111,6 +117,7 @@ describe('ShellTopFilterDrawerComponent', () => {
   it('applies filters when the drawer is closed from the filter tab', async () => {
     await TestBed.configureTestingModule({
       imports: [ShellTopFilterDrawerComponent],
+      providers: [{ provide: AuthService, useValue: { setSelectedHotelContext: vi.fn() } }],
     }).compileComponents();
 
     const service = TestBed.inject(ShellTopFilterDrawerService);
@@ -142,9 +149,60 @@ describe('ShellTopFilterDrawerComponent', () => {
     expect(fixture.componentInstance.open()).toBe(false);
   });
 
+  it('shows applied filter count and active state only after filters are applied', async () => {
+    await TestBed.configureTestingModule({
+      imports: [ShellTopFilterDrawerComponent],
+      providers: [{ provide: AuthService, useValue: { setSelectedHotelContext: vi.fn() } }],
+    }).compileComponents();
+
+    const service = TestBed.inject(ShellTopFilterDrawerService);
+    const apply = vi.fn();
+    service.register({
+      screenId: 'booking-report',
+      fields: [
+        {
+          id: 'bookingStatus',
+          label: 'Booking Status',
+          type: 'select',
+          options: [
+            { label: 'All', value: '' },
+            { label: 'Confirmed', value: 'Confirmed' },
+          ],
+        },
+      ],
+      apply,
+    });
+
+    const fixture = TestBed.createComponent(ShellTopFilterDrawerComponent);
+    fixture.detectChanges();
+
+    let badge = fixture.nativeElement.querySelector('.top-filter-drawer__badge') as HTMLElement | null;
+    let tab = fixture.nativeElement.querySelector('.top-filter-drawer__tab') as HTMLButtonElement;
+    expect(badge).toBeNull();
+    expect(tab.classList.contains('top-filter-drawer__tab--active')).toBe(false);
+
+    service.setFilter('bookingStatus', 'Confirmed');
+    fixture.detectChanges();
+
+    badge = fixture.nativeElement.querySelector('.top-filter-drawer__badge') as HTMLElement | null;
+    tab = fixture.nativeElement.querySelector('.top-filter-drawer__tab') as HTMLButtonElement;
+    expect(badge).toBeNull();
+    expect(tab.classList.contains('top-filter-drawer__tab--active')).toBe(false);
+
+    fixture.componentInstance.applyFilters();
+    fixture.detectChanges();
+
+    badge = fixture.nativeElement.querySelector('.top-filter-drawer__badge') as HTMLElement | null;
+    tab = fixture.nativeElement.querySelector('.top-filter-drawer__tab') as HTMLButtonElement;
+    expect(apply).toHaveBeenCalledWith({ bookingStatus: 'Confirmed' });
+    expect(badge?.textContent?.trim()).toBe('1');
+    expect(tab.classList.contains('top-filter-drawer__tab--active')).toBe(true);
+  });
+
   it('applies filters and closes when clicking outside the open drawer', async () => {
     await TestBed.configureTestingModule({
       imports: [ShellTopFilterDrawerComponent],
+      providers: [{ provide: AuthService, useValue: { setSelectedHotelContext: vi.fn() } }],
     }).compileComponents();
 
     const service = TestBed.inject(ShellTopFilterDrawerService);
@@ -175,5 +233,40 @@ describe('ShellTopFilterDrawerComponent', () => {
 
     expect(apply).toHaveBeenCalledWith({ paymentStatus: 'Paid' });
     expect(fixture.componentInstance.open()).toBe(false);
+  });
+
+  it('syncs the top header hotel context when the hotel filter selection changes', async () => {
+    const auth = { setSelectedHotelContext: vi.fn() };
+    await TestBed.configureTestingModule({
+      imports: [ShellTopFilterDrawerComponent],
+      providers: [{ provide: AuthService, useValue: auth }],
+    }).compileComponents();
+
+    const service = TestBed.inject(ShellTopFilterDrawerService);
+    service.register({
+      screenId: 'front-office-bookings',
+      fields: [
+        {
+          id: 'hotelId',
+          label: 'Hotel',
+          type: 'select',
+          options: [
+            { label: 'Select Hotel', value: '' },
+            { label: 'Sai Dwarka Ashirwad', value: 'hotel-1' },
+            { label: 'Blue Harbor Residency', value: 'hotel-2' },
+          ],
+          defaultValue: 'hotel-1',
+        },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(ShellTopFilterDrawerComponent);
+    fixture.detectChanges();
+
+    const hotel = fixture.nativeElement.querySelector('#top-filter-drawer-hotelId') as HTMLSelectElement;
+    hotel.value = 'hotel-2';
+    hotel.dispatchEvent(new Event('change'));
+
+    expect(auth.setSelectedHotelContext).toHaveBeenLastCalledWith('hotel-2', 'Blue Harbor Residency');
   });
 });

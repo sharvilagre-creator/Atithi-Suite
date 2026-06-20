@@ -33,7 +33,18 @@ public sealed class BookingOperationsService : IBookingOperationsService
 
     private static readonly HashSet<string> SortFields = new(StringComparer.OrdinalIgnoreCase)
     {
-        "BookingNumber", "PrimaryGuestName", "CheckInDate", "CheckoutDate", "CreatedOnUtc", "BookingStatus", "PaymentStatus", "GrandTotalAmount", "BalanceAmount"
+        "BookingNumber",
+        "PrimaryGuestName",
+        "RoomSummary",
+        "RoomTypeSummary",
+        "MobileNumber",
+        "CheckInDate",
+        "CheckoutDate",
+        "CreatedOnUtc",
+        "BookingStatus",
+        "PaymentStatus",
+        "GrandTotalAmount",
+        "BalanceAmount"
     };
 
     private static readonly HashSet<string> BasicEditableStatuses = new(StringComparer.OrdinalIgnoreCase)

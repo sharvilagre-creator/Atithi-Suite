@@ -1,15 +1,15 @@
 :host {
-  --left-menu-rail-size: 60px;
-  --left-menu-toggle-size: 60px;
-  --left-menu-topbar-height: 40px;
-  --left-menu-border-color: var(--atithi-sidebar-border-color, var(--app-border-color, #d7dde4));
-  --left-menu-hover-bg: var(--atithi-sidebar-hover-background-color, color-mix(in srgb, var(--app-primary-color, #1f85bc) 12%, var(--app-surface-color, #fff)));
-  --left-menu-active-bg: var(--atithi-sidebar-active-background-color, color-mix(in srgb, var(--app-primary-color, #1f85bc) 18%, var(--app-surface-color, #fff)));
-  --left-menu-accent: var(--atithi-sidebar-accent-color, var(--app-primary-color, #1f85bc));
+  --left-menu-rail-size: 52px;
+  --left-menu-toggle-size: 52px;
+  --left-menu-topbar-height: var(--pms-header-main-height, 44px);
+  --left-menu-border-color: var(--atithi-sidebar-border-color, var(--pms-border, #b9c0c4));
+  --left-menu-hover-bg: var(--atithi-sidebar-hover-background-color, #eef7fb);
+  --left-menu-active-bg: var(--atithi-sidebar-active-background-color, #e6f3fa);
+  --left-menu-accent: var(--atithi-sidebar-accent-color, var(--pms-header-blue, #007ac3));
   display: block;
   width: 100%;
   height: 100%;
-  color: var(--atithi-sidebar-text-color, var(--app-sidebar-text, #1f2933));
+  color: var(--atithi-sidebar-text-color, var(--pms-text, #111));
   font-family: Arial, Helvetica, sans-serif;
   letter-spacing: 0;
   overflow: visible;
@@ -17,9 +17,9 @@
 
 .left-menu {
   display: grid;
-  grid-template-rows: var(--left-menu-topbar-height) minmax(0, 1fr);
+  grid-template-rows: var(--left-menu-topbar-height);
   width: var(--left-menu-rail-size);
-  height: 100%;
+  height: var(--left-menu-topbar-height);
   border-inline-end: 0;
   background: transparent;
   box-shadow: none;
@@ -31,14 +31,16 @@
 
 .left-menu-topbar {
   display: grid;
-  grid-template-columns: var(--left-menu-toggle-size) minmax(0, 1fr) 42px;
+  grid-template-columns: var(--left-menu-toggle-size);
   align-items: center;
   min-width: 0;
   width: var(--left-menu-rail-size);
   overflow: hidden;
+  min-height: var(--left-menu-topbar-height);
+  border-inline-end: 1px solid #cfd4d8;
   border-block-end: 0;
-  background: rgb(1, 82, 122);
-  color: var(--atithi-header-action-text-color, var(--app-header-text, #fff));
+  background: #fff;
+  color: #2e2e2e;
 }
 
 .left-menu-toggle,
@@ -61,25 +63,25 @@
 
 .left-menu-toggle span {
   display: block;
-  width: 22px;
-  height: 3px;
-  border-radius: 3px;
+  width: 21px;
+  height: 2px;
+  border-radius: 1px;
   background: currentColor;
 }
 
 .left-menu-toggle:hover,
 .left-menu-toggle:focus-visible {
-  background: rgb(40, 124, 172);
+  background: #f2f4f5;
 }
 
 .left-menu-toggle:focus-visible,
 .left-menu-theme:focus-visible {
-  outline: 2px solid var(--atithi-focus-ring-color, #00bbcb);
+  outline: 2px solid var(--pms-focus-ring, #0097c9);
   outline-offset: -2px;
 }
 
 .left-menu-brand {
-  display: flex;
+  display: none;
   align-items: center;
   min-width: 0;
   padding-inline: 12px 6px;
@@ -88,7 +90,7 @@
 .left-menu-brand strong {
   min-width: 0;
   overflow: hidden;
-  color: var(--atithi-header-font-color, var(--app-header-text, #fff));
+  color: #fff;
   font-size: 15px;
   font-weight: 700;
   line-height: 1.1;
@@ -97,6 +99,7 @@
 }
 
 .left-menu-theme {
+  display: none;
   opacity: 0.78;
   cursor: not-allowed;
 }
@@ -112,12 +115,13 @@
 }
 
 .left-menu-panel {
+  display: none;
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  background: var(--atithi-sidebar-background-color, var(--app-sidebar-bg, #fff));
-  border-inline-end: 1px solid var(--atithi-sidebar-border-color, #dbe5ec);
-  box-shadow: 2px 0 8px rgba(6, 44, 85, 0.09);
+  background: var(--atithi-sidebar-background-color, #fff);
+  border-inline-end: 1px solid var(--left-menu-border-color);
+  box-shadow: 1px 0 4px rgba(0, 0, 0, 0.12);
 }
 
 .left-menu-navigation {
@@ -132,6 +136,13 @@
   position: relative;
   z-index: 2;
   width: 265px;
+  height: 100%;
+}
+
+.left-menu.is-expanded .left-menu-panel,
+.left-menu.is-open .left-menu-panel,
+.left-menu.is-rail-revealed .left-menu-panel {
+  display: block;
 }
 
 .left-menu.is-collapsed .left-menu-topbar {
@@ -181,11 +192,11 @@
 
 @media (min-width: 1440px) {
   :host {
-    --left-menu-rail-size: 60px;
+    --left-menu-rail-size: 52px;
   }
 
   .left-menu-topbar {
-    grid-template-columns: var(--left-menu-toggle-size) minmax(0, 1fr) 40px;
+    grid-template-columns: var(--left-menu-toggle-size);
   }
 
   .left-menu-brand strong {
@@ -233,7 +244,7 @@
     height: 100dvh;
     border-inline-end: 1px solid var(--left-menu-border-color);
     border-block-end: 0;
-    box-shadow: 18px 0 48px color-mix(in srgb, var(--atithi-panel-shadow-color, #0f172a) 26%, transparent);
+    box-shadow: 18px 0 44px rgba(15, 23, 42, 0.26);
   }
 
   .left-menu.is-open .left-menu-panel {
@@ -245,7 +256,7 @@
     inset-inline-end: 0;
     border-inline-end: 0;
     border-inline-start: 1px solid var(--left-menu-border-color);
-    box-shadow: -18px 0 48px color-mix(in srgb, var(--atithi-panel-shadow-color, #0f172a) 26%, transparent);
+    box-shadow: -18px 0 44px rgba(15, 23, 42, 0.26);
   }
 }
 

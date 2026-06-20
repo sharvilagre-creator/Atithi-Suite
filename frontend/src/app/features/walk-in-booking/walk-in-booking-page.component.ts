@@ -138,12 +138,20 @@ interface IdProofPreview {
   status: 'Selected' | 'Uploading' | 'Uploaded';
 }
 
+type WalkInPageTransition = 'enter-down' | 'exit-up' | null;
+
+const WALK_IN_EXIT_ANIMATION_MS = 280;
+
 @Component({
   selector: 'app-walk-in-booking-page',
   standalone: true,
   imports: [CommonModule, FormsModule, CommonDrawerComponent],
   template: `
-    <section class="walk-in-page">
+    <section
+      class="walk-in-page"
+      [class.walk-in-page--enter-down]="pageTransition === 'enter-down'"
+      [class.walk-in-page--exit-up]="pageTransition === 'exit-up'"
+    >
       <header class="page-header">
         <div class="header-copy">
           <h1>{{ t('frontOffice.walkIn.title', 'Walk-in Booking') }}</h1>
@@ -725,6 +733,40 @@ interface IdProofPreview {
       color: var(--ink);
       background: #edf1f5;
       overflow: hidden;
+      will-change: transform, opacity;
+    }
+    .walk-in-page--enter-down {
+      animation: walkInSlideDown 420ms cubic-bezier(0.18, 0.9, 0.22, 1) both;
+    }
+    .walk-in-page--exit-up {
+      animation: walkInSlideUp 280ms cubic-bezier(0.4, 0, 0.2, 1) both;
+      pointer-events: none;
+    }
+    @keyframes walkInSlideDown {
+      from {
+        opacity: 0.2;
+        transform: translateY(-100%) scale(0.99);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+    @keyframes walkInSlideUp {
+      from {
+        opacity: 1;
+        transform: translateY(0);
+      }
+      to {
+        opacity: 0.2;
+        transform: translateY(-100%) scale(0.99);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .walk-in-page--enter-down,
+      .walk-in-page--exit-up {
+        animation: none;
+      }
     }
     .page-header, .section-block, .summary, .action-bar, .success-dialog {
       background: var(--surface);
@@ -1139,6 +1181,7 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
   errors: string[] = [];
   invalidFields = new Set<string>();
   summaryPanelOpen = false;
+  pageTransition: WalkInPageTransition = null;
   isLoading = false;
   availabilityLoading = false;
   availabilityChecked = false;
@@ -1146,6 +1189,7 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
   private availabilityRequestId = 0;
   private autoAvailabilityTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly autoAvailabilityDelayMs = 650;
+  private cancelNavigationTimer: ReturnType<typeof setTimeout> | null = null;
   alreadyAddedNoticeRoomId: string | null = null;
   private alreadyAddedNoticeTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly alreadyAddedNoticeMs = 2500;
@@ -1176,6 +1220,7 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
   private shouldLoadRackAvailability = false;
 
   ngOnInit(): void {
+    this.applyNavigationTransition();
     this.applyRackPrefill();
     this.registerShellFilters();
     this.loadLookups();
@@ -1183,9 +1228,23 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.unregisterShellFilters?.();
+    this.clearCancelNavigationTimer();
     this.clearAutoAvailabilityTimer();
     this.clearAlreadyAddedNotice();
     this.clearIdProofPreviewState();
+  }
+
+  private applyNavigationTransition(): void {
+    const routerWithNavigation = this.router as Router & {
+      getCurrentNavigation?: () => { extras?: { state?: Record<string, unknown> } } | null;
+    };
+    const navigationState = routerWithNavigation.getCurrentNavigation?.()?.extras?.state;
+    const historyState = (typeof window !== 'undefined' ? window.history.state : {}) as Record<string, unknown>;
+    const transition = navigationState?.['walkInTransition'] ?? historyState['walkInTransition'];
+
+    if (transition === 'drop-forward') {
+      this.pageTransition = 'enter-down';
+    }
   }
 
   hotelSelectionChanged(): void {
@@ -1650,9 +1709,29 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
   }
 
   cancel(): void {
+    if (this.pageTransition === 'exit-up') {
+      return;
+    }
+
+    this.pageTransition = 'exit-up';
+    this.clearCancelNavigationTimer();
+    this.cancelNavigationTimer = setTimeout(() => {
+      this.cancelNavigationTimer = null;
+      this.openBookingList();
+    }, WALK_IN_EXIT_ANIMATION_MS);
+  }
+
+  private openBookingList(): void {
     this.router.navigate(['/admin/front-office/bookings'], {
       queryParams: this.request.hotelId ? { hotelId: this.request.hotelId } : undefined,
     });
+  }
+
+  private clearCancelNavigationTimer(): void {
+    if (this.cancelNavigationTimer) {
+      clearTimeout(this.cancelNavigationTimer);
+      this.cancelNavigationTimer = null;
+    }
   }
 
   viewBooking(): void {

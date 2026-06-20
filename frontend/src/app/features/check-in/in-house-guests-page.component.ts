@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import type { InHouseGuest, RegistrationCard } from '../../core/models/check-in.model';
@@ -7,6 +7,11 @@ import type { RateInventoryLookup } from '../../core/models/rate-inventory.model
 import { CheckInService } from '../../core/services/check-in.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { TranslationService } from '../../core/services/translation.service';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterValues,
+} from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import { RegistrationCardDialogComponent } from './registration-card-dialog.component';
@@ -22,88 +27,21 @@ const REGISTRATION_CARD_PRINT_MODE = 'registration-card-print-mode';
   template: `
     <section class="ops-page">
       <header class="ops-header">
-        <div>
+        <div class="ops-heading">
           <h1>{{ t('frontOffice.inHouse.title', 'In-house Guests') }}</h1>
-          <p>{{ t('frontOffice.inHouse.subtitle', 'Guests currently staying in occupied rooms.') }}</p>
+          <p>{{ headerSummary() }}</p>
         </div>
         <div class="ops-counts">
-          <span>{{ guests.length }} {{ t('frontOffice.common.visible', 'visible') }}</span>
-          <strong>{{ totalCount }} {{ t('frontOffice.common.total', 'total') }}</strong>
+          <div>
+            <span>{{ t('frontOffice.common.visible', 'Visible') }}</span>
+            <strong>{{ visibleGuests().length }}</strong>
+          </div>
+          <div>
+            <span>{{ t('frontOffice.common.total', 'Total') }}</span>
+            <strong>{{ totalCount }}</strong>
+          </div>
         </div>
       </header>
-
-      <section class="ops-filters" [attr.aria-label]="t('frontOffice.inHouse.filters', 'In-house guest filters')">
-        <label>
-          <span>{{ t('master.hotel', 'Hotel') }}</span>
-          <select [(ngModel)]="hotelId" name="hotelId" (ngModelChange)="filterChanged()">
-            <option value="">{{ t('master.selectHotel', 'Select hotel') }}</option>
-            @for (hotel of hotels; track hotel.id) {
-              <option [value]="hotel.id">{{ hotel.name }}</option>
-            }
-          </select>
-        </label>
-
-        <label>
-          <span>{{ t('frontOffice.common.date', 'Date') }}</span>
-          <input type="date" [(ngModel)]="date" name="date" (ngModelChange)="filterChanged()" />
-        </label>
-
-        <label>
-          <span>{{ t('frontOffice.common.payment', 'Payment') }}</span>
-          <select [(ngModel)]="paymentStatus" name="paymentStatus" (ngModelChange)="filterChanged()">
-            <option value="">{{ t('common.all', 'All') }}</option>
-            <option value="Paid">{{ t('status.payment.paid', 'Paid') }}</option>
-            <option value="PartiallyPaid">{{ t('status.payment.partiallyPaid', 'Partially Paid') }}</option>
-            <option value="Unpaid">{{ t('status.payment.unpaid', 'Unpaid') }}</option>
-          </select>
-        </label>
-
-        <label>
-          <span>{{ t('master.roomType', 'Room Type') }}</span>
-          <select [(ngModel)]="roomTypeFilter" name="roomTypeFilter">
-            <option value="">{{ t('common.all', 'All') }}</option>
-            @for (roomType of roomTypeOptions(); track roomType) {
-              <option [value]="roomType">{{ roomType }}</option>
-            }
-          </select>
-        </label>
-
-        <label>
-          <span>{{ t('frontOffice.roomMove.currentFloor', 'Floor') }}</span>
-          <select [(ngModel)]="floorFilter" name="floorFilter">
-            <option value="">{{ t('common.all', 'All') }}</option>
-            @for (floor of floorOptions(); track floor) {
-              <option [value]="floor">{{ floor }}</option>
-            }
-          </select>
-        </label>
-
-        <label>
-          <span>{{ t('frontOffice.inHouse.attention', 'Attention') }}</span>
-          <select [(ngModel)]="attentionFilter" name="attentionFilter">
-            <option value="">{{ t('common.all', 'All') }}</option>
-            <option value="balanceDue">{{ t('frontOffice.inHouse.balanceDue', 'Balance Due') }}</option>
-            <option value="checkoutToday">{{ t('frontOffice.inHouse.checkoutToday', 'Checkout Today') }}</option>
-            <option value="roomMove">{{ t('frontOffice.common.roomMove', 'Room Move') }}</option>
-          </select>
-        </label>
-
-        <label>
-          <span>{{ t('common.search', 'Search') }}</span>
-          <input
-            type="search"
-            [(ngModel)]="search"
-            name="search"
-            [placeholder]="t('frontOffice.common.searchBookingGuestMobile', 'Booking, guest, mobile')"
-            (keyup.enter)="filterChanged()"
-          />
-        </label>
-
-        <div class="filter-actions">
-          <button type="button" class="secondary-btn" (click)="resetFilters()">{{ t('frontOffice.common.reset', 'Reset') }}</button>
-          <button type="button" class="primary-btn" (click)="filterChanged()" [disabled]="loading || !hotelId">{{ t('common.search', 'Search') }}</button>
-        </div>
-      </section>
 
       @if (errorMessage) {
         <div class="error-banner">{{ errorMessage }}</div>
@@ -419,11 +357,14 @@ const REGISTRATION_CARD_PRINT_MODE = 'registration-card-print-mode';
   `,
   styles: [`
     .ops-page { display: grid; gap: 1rem; padding: 1rem; color: #172033; }
-    .ops-header, .ops-filters { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1rem; }
+    .ops-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+    .ops-heading { display: grid; gap: .35rem; min-width: 0; }
     .ops-header h1 { margin: 0; font-size: 1.6rem; }
-    .ops-header p { margin: .25rem 0 0; color: #5b6475; }
-    .ops-counts { display: flex; gap: .75rem; align-items: center; }
-    .ops-filters { justify-content: flex-start; padding: .75rem; border: 1px solid #d9dee8; border-radius: 8px; background: #fff; }
+    .ops-header p { margin: 0; color: #5b6475; }
+    .ops-counts { display: grid; grid-template-columns: repeat(2, minmax(8.5rem, 1fr)); gap: .75rem; min-width: min(100%, 19rem); }
+    .ops-counts div { border: 1px solid #d9dee8; border-radius: 8px; background: #fff; padding: .7rem .8rem; }
+    .ops-counts span { display: block; color: #5b6475; font-size: .78rem; font-weight: 700; }
+    .ops-counts strong { display: block; margin-top: .2rem; font-size: 1.15rem; color: #172033; }
     label { display: grid; gap: .25rem; min-width: 12rem; font-size: .82rem; color: #5b6475; }
     input, select, textarea { min-height: 2.25rem; border: 1px solid #cbd3df; border-radius: 6px; padding: .35rem .55rem; color: #172033; background: #fff; }
     textarea { resize: vertical; }
@@ -510,11 +451,12 @@ const REGISTRATION_CARD_PRINT_MODE = 'registration-card-print-mode';
     }
   `],
 })
-export class InHouseGuestsPageComponent implements OnInit {
+export class InHouseGuestsPageComponent implements OnInit, OnDestroy {
   private readonly checkInService = inject(CheckInService);
   private readonly rateInventory = inject(RateInventoryService);
   private readonly router = inject(Router);
   private readonly translations = inject(TranslationService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
   readonly moreActions: InHouseAction[] = ['viewFolio', 'postCharge', 'collectPayment', 'roomMove', 'extendStay', 'checkout', 'printRegistration'];
 
   hotels: RateInventoryLookup[] = [];
@@ -541,12 +483,15 @@ export class InHouseGuestsPageComponent implements OnInit {
   extendCheckoutDate = '';
   extendAvailabilityChecked = false;
   registrationCard: RegistrationCard | null = null;
+  private unregisterShellFilters: (() => void) | null = null;
 
   ngOnInit() {
+    this.registerShellFilters();
     this.rateInventory.listHotels().subscribe({
       next: hotels => {
         this.hotels = hotels;
         this.hotelId = hotels[0]?.id ?? '';
+        this.registerShellFilters();
         this.loadGuests();
       },
       error: () => {
@@ -555,10 +500,19 @@ export class InHouseGuestsPageComponent implements OnInit {
     });
   }
 
+  ngOnDestroy() {
+    this.unregisterShellFilters?.();
+  }
+
+  headerSummary() {
+    return this.t('frontOffice.inHouse.subtitle', 'Guests currently staying in occupied rooms.');
+  }
+
   loadGuests() {
     if (!this.hotelId) {
       this.guests = [];
       this.totalCount = 0;
+      this.registerShellFilters();
       return;
     }
 
@@ -576,10 +530,12 @@ export class InHouseGuestsPageComponent implements OnInit {
         this.totalCount = response.totalCount;
         this.syncSelectedGuest();
         this.loading = false;
+        this.registerShellFilters();
       },
       error: () => {
         this.errorMessage = this.t('frontOffice.inHouse.loadFailed', 'Unable to load in-house guests.');
         this.loading = false;
+        this.registerShellFilters();
       },
     });
   }
@@ -627,6 +583,10 @@ export class InHouseGuestsPageComponent implements OnInit {
 
   setAttentionFilter(filter: AttentionFilter) {
     this.attentionFilter = this.attentionFilter === filter ? '' : filter;
+    if (this.selectedGuest && !this.visibleGuests().some(guest => guest.bookingId === this.selectedGuest?.bookingId)) {
+      this.closeStayDrawer();
+    }
+    this.registerShellFilters();
   }
 
   balanceDueCount() {
@@ -962,6 +922,144 @@ export class InHouseGuestsPageComponent implements OnInit {
 
   t(key: string, fallback: string) {
     return this.translations.translateOrDefault(key, fallback);
+  }
+
+  private registerShellFilters() {
+    const config = this.inHouseShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private inHouseShellFilterConfig(): ShellTopFilterConfig {
+    const defaultHotelId = this.hotels[0]?.id ?? '';
+    return {
+      screenId: 'front-office-in-house',
+      title: this.t('frontOffice.inHouse.title', 'In-house Guests'),
+      summaryText: this.t('frontOffice.inHouse.filterSummary', 'Hotel, date, payment, room, floor, attention, and search'),
+      fields: [
+        {
+          id: 'hotelId',
+          label: this.t('master.hotel', 'Hotel'),
+          type: 'select',
+          defaultValue: defaultHotelId,
+          countAsActive: false,
+          width: 'lg',
+          options: [
+            { label: this.t('master.selectHotel', 'Select hotel'), value: '' },
+            ...this.hotels.map(hotel => ({ label: hotel.name, value: hotel.id })),
+          ],
+        },
+        {
+          id: 'date',
+          label: this.t('frontOffice.common.date', 'Date'),
+          type: 'date',
+          defaultValue: new Date().toISOString().slice(0, 10),
+          countAsActive: false,
+        },
+        {
+          id: 'paymentStatus',
+          label: this.t('frontOffice.common.payment', 'Payment'),
+          type: 'select',
+          defaultValue: '',
+          options: [
+            { label: this.t('common.all', 'All'), value: '' },
+            { label: this.t('status.payment.paid', 'Paid'), value: 'Paid' },
+            { label: this.t('status.payment.partiallyPaid', 'Partially Paid'), value: 'PartiallyPaid' },
+            { label: this.t('status.payment.unpaid', 'Unpaid'), value: 'Unpaid' },
+          ],
+        },
+        {
+          id: 'roomTypeFilter',
+          label: this.t('master.roomType', 'Room Type'),
+          type: 'select',
+          defaultValue: '',
+          options: [
+            { label: this.t('common.all', 'All'), value: '' },
+            ...this.roomTypeOptions().map(roomType => ({ label: roomType, value: roomType })),
+          ],
+        },
+        {
+          id: 'floorFilter',
+          label: this.t('frontOffice.roomMove.currentFloor', 'Floor'),
+          type: 'select',
+          defaultValue: '',
+          options: [
+            { label: this.t('common.all', 'All'), value: '' },
+            ...this.floorOptions().map(floor => ({ label: floor, value: floor })),
+          ],
+        },
+        {
+          id: 'attentionFilter',
+          label: this.t('frontOffice.inHouse.attention', 'Attention'),
+          type: 'select',
+          defaultValue: '',
+          options: [
+            { label: this.t('common.all', 'All'), value: '' },
+            { label: this.t('frontOffice.inHouse.balanceDue', 'Balance Due'), value: 'balanceDue' },
+            { label: this.t('frontOffice.inHouse.checkoutToday', 'Checkout Today'), value: 'checkoutToday' },
+            { label: this.t('frontOffice.common.roomMove', 'Room Move'), value: 'roomMove' },
+          ],
+        },
+        {
+          id: 'search',
+          label: this.t('common.search', 'Search'),
+          type: 'search',
+          placeholder: this.t('frontOffice.common.searchBookingGuestMobile', 'Booking, guest, mobile'),
+          defaultValue: '',
+          width: 'lg',
+        },
+      ],
+      values: {
+        hotelId: this.hotelId,
+        date: this.date,
+        paymentStatus: this.paymentStatus,
+        roomTypeFilter: this.roomTypeFilter,
+        floorFilter: this.floorFilter,
+        attentionFilter: this.attentionFilter,
+        search: this.search,
+      },
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues) {
+    const nextHotelId = values['hotelId'] || this.hotels[0]?.id || '';
+    const nextDate = values['date'] || new Date().toISOString().slice(0, 10);
+    const nextPaymentStatus = values['paymentStatus'] || '';
+    const nextRoomTypeFilter = values['roomTypeFilter'] || '';
+    const nextFloorFilter = values['floorFilter'] || '';
+    const nextAttentionFilter = (values['attentionFilter'] as AttentionFilter | '') || '';
+    const nextSearch = values['search'] || '';
+    const requiresReload =
+      nextHotelId !== this.hotelId
+      || nextDate !== this.date
+      || nextPaymentStatus !== this.paymentStatus
+      || nextSearch !== this.search;
+
+    this.hotelId = nextHotelId;
+    this.date = nextDate;
+    this.paymentStatus = nextPaymentStatus;
+    this.roomTypeFilter = nextRoomTypeFilter;
+    this.floorFilter = nextFloorFilter;
+    this.attentionFilter = nextAttentionFilter;
+    this.search = nextSearch;
+    this.page = 1;
+
+    if (this.selectedGuest && !this.visibleGuests().some(guest => guest.bookingId === this.selectedGuest?.bookingId)) {
+      this.closeStayDrawer();
+    }
+
+    if (requiresReload) {
+      this.loadGuests();
+      return;
+    }
+
+    this.registerShellFilters();
   }
 
   private syncSelectedGuest() {

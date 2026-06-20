@@ -159,7 +159,16 @@ describe('OwnerLayoutComponent', () => {
         {
           provide: AuthService,
           useValue: {
-            currentUser: () => ({ email: 'owner@example.com', name: 'Owner User', menus: ownerMenusFixture(), permissions: [] }),
+            currentUser: () => ({
+              email: 'owner@example.com',
+              name: 'Owner User',
+              selectedHotelId: 'hotel-1',
+              hotels: [
+                { hotelId: 'hotel-1', hotelName: 'Sai Dwarka Ashirwad', isPrimaryHotel: true, canAccessHotel: true },
+              ],
+              menus: ownerMenusFixture(),
+              permissions: [],
+            }),
             isAuthenticated: () => false,
             isCustomer: () => false,
             accessToken: () => 'token',
@@ -176,6 +185,30 @@ describe('OwnerLayoutComponent', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('.mainHeader')).toBeNull();
+  });
+
+  it('uses the PMS shell classes on the Owner layout surface', () => {
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+
+    const shell = fixture.nativeElement.querySelector('.hotel-erp-page') as HTMLElement;
+    const topbar = fixture.nativeElement.querySelector('.blueHeading-bg') as HTMLElement;
+    const main = fixture.nativeElement.querySelector('.mainTable-container') as HTMLElement;
+
+    expect(shell.classList).toContain('pms-page');
+    expect(shell.classList).toContain('pms-shell');
+    expect(topbar.classList).toContain('pms-shell-topbar');
+    expect(main.classList).toContain('pms-shell-main');
+  });
+
+  it('shows the current hotel in the top header band', () => {
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+
+    const hotelName = fixture.nativeElement.querySelector('.pms-topbar-hotel-name') as HTMLElement;
+
+    expect(hotelName).not.toBeNull();
+    expect(hotelName.textContent?.trim()).toBe('Sai Dwarka Ashirwad');
   });
 
   it('renders Masters / Setup and the revised submenu groups', () => {

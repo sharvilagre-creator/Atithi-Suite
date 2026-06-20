@@ -23,16 +23,22 @@ import {
             <header class="top-filter-drawer__heading">
               <div class="top-filter-drawer__title">
                 <strong>{{ drawer.config().title || 'Filters' }}</strong>
-                <span>{{ drawer.fields().length }} fields</span>
+                <span>{{ drawer.config().summaryText || defaultSummaryText() }}</span>
               </div>
-              <div class="top-filter-drawer__actions">
-                <button type="button" class="top-filter-drawer__action top-filter-drawer__action--apply" (click)="applyFilters()">
-                  Apply
-                </button>
-                <button type="button" class="top-filter-drawer__action top-filter-drawer__action--clear" (click)="clearFilters()">
-                  Clear All
-                </button>
-              </div>
+              @if (hasActionButtons()) {
+                <div class="top-filter-drawer__actions">
+                  @if (hasApplyAction()) {
+                    <button type="button" class="top-filter-drawer__action top-filter-drawer__action--apply" (click)="applyFilters()">
+                      Apply
+                    </button>
+                  }
+                  @if (hasClearAction()) {
+                    <button type="button" class="top-filter-drawer__action top-filter-drawer__action--clear" (click)="clearFilters()">
+                      Clear All
+                    </button>
+                  }
+                </div>
+              }
             </header>
             <section class="top-filter-drawer__fields">
               @for (field of drawer.fields(); track field.id) {
@@ -63,7 +69,7 @@ import {
                       [placeholder]="field.placeholder || ''"
                       [disabled]="!!field.disabled"
                       (ngModelChange)="setFilter(field.id, $event)"
-                      (keyup.enter)="applyFilters()"
+                      (keyup.enter)="submitOnEnter()"
                     />
                   }
                 </label>
@@ -75,13 +81,16 @@ import {
         <button
           type="button"
           class="top-filter-drawer__tab"
+          [class.top-filter-drawer__tab--active]="hasAppliedFilters()"
           aria-controls="top-filter-drawer-body"
           [attr.aria-expanded]="open()"
-          title="Filter"
+          [title]="tabText()"
           (click)="toggleDrawer()"
         >
-          <span class="top-filter-drawer__badge">{{ drawer.activeFilterCount() }}</span>
-          <span class="top-filter-drawer__tab-text">Filter</span>
+          @if (showBadge()) {
+            <span class="top-filter-drawer__badge">{{ drawer.appliedFilterCount() }}</span>
+          }
+          <span class="top-filter-drawer__tab-text">{{ tabText() }}</span>
         </button>
       </section>
     }
@@ -97,7 +106,7 @@ import {
       .top-filter-drawer {
         --top-filter-panel-height: 210px;
         position: fixed;
-        top: var(--erp-topbar-height, 40px);
+        top: var(--erp-topbar-main-height, var(--erp-topbar-height, 40px));
         right: 0;
         left: 0;
         z-index: 605;
@@ -109,7 +118,7 @@ import {
       }
 
       .top-filter-drawer--open {
-        top: var(--erp-topbar-height, 40px);
+        top: var(--erp-topbar-main-height, var(--erp-topbar-height, 40px));
       }
 
       .top-filter-drawer__panel {
@@ -244,7 +253,7 @@ import {
       .top-filter-drawer__tab {
         position: absolute;
         z-index: 2;
-        top: calc(-1 * var(--erp-topbar-height, 40px) + 4px);
+        top: calc(-1 * var(--erp-topbar-main-height, var(--erp-topbar-height, 40px)) + 4px);
         left: 50%;
         display: inline-flex;
         height: 38px;
@@ -257,13 +266,17 @@ import {
         font: inherit;
         font-size: 14px;
         font-weight: 700;
-        background: #006400;
+        background: #0c74b3;
         border: 5px solid #fff;
         border-radius: 5px;
         box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15);
         transform: translateX(-50%);
         cursor: pointer;
         pointer-events: auto;
+      }
+
+      .top-filter-drawer__tab--active {
+        background: #198754;
       }
 
       .top-filter-drawer__tab:focus-visible {
@@ -281,7 +294,7 @@ import {
         height: 25px;
         align-items: center;
         justify-content: center;
-        color: #006400;
+        color: #198754;
         background: #fff;
         border-radius: 50%;
         font-weight: 700;
@@ -451,6 +464,41 @@ export class ShellTopFilterDrawerComponent {
 
   inputType(field: ShellTopFilterField): string {
     return field.type === 'date' ? 'date' : field.type === 'search' ? 'search' : 'text';
+  }
+
+  hasApplyAction(): boolean {
+    return typeof this.drawer.config().apply === 'function';
+  }
+
+  hasClearAction(): boolean {
+    return typeof this.drawer.config().clear === 'function';
+  }
+
+  hasActionButtons(): boolean {
+    return this.hasApplyAction() || this.hasClearAction();
+  }
+
+  defaultSummaryText(): string {
+    const count = this.drawer.fields().length;
+    return `${count} field${count === 1 ? '' : 's'}`;
+  }
+
+  submitOnEnter(): void {
+    if (this.hasApplyAction()) {
+      this.applyFilters();
+    }
+  }
+
+  showBadge(): boolean {
+    return this.drawer.appliedFilterCount() > 0;
+  }
+
+  tabText(): string {
+    return this.drawer.config().tabLabel || 'Filter';
+  }
+
+  hasAppliedFilters(): boolean {
+    return this.drawer.appliedFilterCount() > 0;
   }
 
   private setOpen(open: boolean): void {

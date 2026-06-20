@@ -10,8 +10,10 @@ import {
   type LeftMenuItem,
 } from '../../left-menu';
 import { NotificationBellComponent } from '../../components/notification-bell/notification-bell.component';
+import { ShellTabStripService } from '../../components/shell-tab-strip.service';
 import { ShellTopFilterDrawerComponent } from '../../components/shell-top-filter-drawer/shell-top-filter-drawer.component';
 import { buildPortalLeftMenuItems } from '../../navigation/backend-navigation-menu';
+import { resolveCurrentHotelName } from '../../../core/auth/hotel-context.util';
 
 @Component({
   selector: 'app-admin-layout',
@@ -19,7 +21,7 @@ import { buildPortalLeftMenuItems } from '../../navigation/backend-navigation-me
   imports: [RouterOutlet, LeftMenuComponent, NotificationBellComponent, ShellTopFilterDrawerComponent],
   template: `
     <section
-      class="hotel-erp-page"
+      class="hotel-erp-page pms-page pms-shell"
       [class.left-menu-expanded]="navExpanded()"
       [class.left-menu-rail-hidden]="navRailHidden()"
       [style.--legacy-sidebar-width]="menuWidth()"
@@ -27,24 +29,55 @@ import { buildPortalLeftMenuItems } from '../../navigation/backend-navigation-me
     >
       <section class="container">
         <section class="fullwidth bodyContainer">
-          <section class="blueHeading-bg">
+          <section class="blueHeading-bg pms-shell-topbar">
             <span class="compact-topbar-brand">
               <img src="/assets/hotelerp/images/logo.png" alt="" aria-hidden="true" />
               <strong>Atithi suite</strong>
             </span>
-            <section class="floatRight">
-              <app-notification-bell />
-              <span class="header-user-chip" aria-label="Signed in user">
-                <span class="header-user-icon" aria-hidden="true"></span>
-                <span class="header-user-name">{{ headerUserName() }}</span>
+            @if (currentHotelName()) {
+              <span
+                class="pms-topbar-hotel"
+                [attr.aria-label]="text('layout.currentHotel', 'Current hotel') + ': ' + currentHotelName()"
+                [title]="currentHotelName()"
+              >
+                <span class="pms-topbar-hotel-label">{{ text('layout.hotel', 'Hotel') }}</span>
+                <strong class="pms-topbar-hotel-name">{{ currentHotelName() }}</strong>
               </span>
+            }
+            <section class="floatRight pms-shell-topbar-actions">
+              <app-notification-bell />
               <button
                 type="button"
-                class="help-btn"
+                class="pms-header-action pms-header-action--recent"
+                [attr.aria-label]="text('layout.recentActivity', 'Recent Activity')"
+                [title]="text('layout.recentActivity', 'Recent Activity')"
+              >
+                <span class="pms-header-icon pms-header-icon--recent" aria-hidden="true"></span>
+                <span>{{ text('layout.recentActivity', 'Recent Activity') }}</span>
+              </button>
+              <button
+                type="button"
+                class="help-btn pms-header-action pms-header-action--help"
                 [attr.aria-label]="text('layout.helpCenter', 'Help Center')"
                 [title]="text('layout.helpCenter', 'Help Center')"
                 (click)="openHelpCenter()"
-              ></button>
+              >
+                <span class="pms-header-icon pms-header-icon--help" aria-hidden="true"></span>
+                <span>{{ text('layout.help', 'Help') }}</span>
+              </button>
+              <button
+                type="button"
+                class="pms-header-action pms-header-action--new-tab"
+                [attr.aria-label]="text('layout.newTab', 'New tab')"
+                [title]="text('layout.newTab', 'New tab')"
+                (click)="openNewTab()"
+              >
+                <span class="pms-header-icon pms-header-icon--plus" aria-hidden="true"></span>
+                <span>{{ text('layout.newTab', 'New tab') }}</span>
+              </button>
+              <span class="header-user-chip" aria-label="Signed in user">
+                <span class="header-user-name">{{ headerUserName() }}</span>
+              </span>
               <section class="account-menu">
                 <button
                   type="button"
@@ -54,7 +87,9 @@ import { buildPortalLeftMenuItems } from '../../navigation/backend-navigation-me
                   aria-haspopup="menu"
                   (click)="toggleAccountMenu()"
                   (keydown.escape)="closeAccountMenu()"
-                ></button>
+                >
+                  {{ headerUserInitials() }}
+                </button>
                 @if (accountMenuOpen()) {
                   <section class="account-menu-panel" role="menu" (keydown.escape)="closeAccountMenu()">
                     <button type="button" class="account-menu-item user-settings" role="menuitem" (click)="openUserSettings()">
@@ -69,10 +104,32 @@ import { buildPortalLeftMenuItems } from '../../navigation/backend-navigation-me
                 }
               </section>
             </section>
+            <nav class="pms-shell-tab-strip" aria-label="Open module">
+              <button
+                type="button"
+                class="pms-shell-tab"
+                aria-label="Open booking list"
+                title="Open booking list"
+                (click)="openFrontOfficeBookings()"
+              >
+                {{ text('nav.front-office', 'Front Office') }}
+              </button>
+              @for (tab of shellTabs(); track tab.id) {
+                <button
+                  type="button"
+                  class="pms-shell-context-tab"
+                  [class.active]="tab.active"
+                  [disabled]="tab.disabled"
+                  (click)="tab.select()"
+                >
+                  {{ tab.label }}
+                </button>
+              }
+            </nav>
           </section>
           <app-shell-top-filter-drawer (openChange)="onFilterDrawerOpenChange($event)" />
-          <section class="fullwidth mainTable-container">
-            <section class="mainTable-left">
+          <section class="fullwidth mainTable-container pms-shell-main">
+            <section class="mainTable-left pms-shell-nav">
               <app-left-menu
                 productName="Atithi suite"
                 logoSrc="/assets/hotelerp/images/logo.png"
@@ -105,7 +162,9 @@ import { buildPortalLeftMenuItems } from '../../navigation/backend-navigation-me
 export class AdminLayoutComponent {
   readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly shellTabStrip = inject(ShellTabStripService);
   private readonly translations = inject(TranslationService);
+  readonly shellTabs = this.shellTabStrip.tabs;
   readonly openedNodes = signal<readonly string[]>([]);
   readonly closedNodes = signal<readonly string[]>([]);
   readonly navOpen = signal(false);
@@ -118,6 +177,7 @@ export class AdminLayoutComponent {
   readonly leftMenuItems = computed(() =>
     this.localizeMenuItems(buildPortalLeftMenuItems(this.auth.currentUser()?.menus, 'admin'))
   );
+  readonly currentHotelName = computed(() => resolveCurrentHotelName(this.auth.currentUser()));
   readonly topLevelMenuIds = computed(() => this.leftMenuItems().map(menu => menu.id));
 
   get mastersMenu(): LeftMenuItem {
@@ -236,6 +296,18 @@ export class AdminLayoutComponent {
     return firstLastName || fullName || (storedName && !this.isEmailLike(storedName) ? storedName : 'Admin User');
   }
 
+  headerUserInitials() {
+    const name = this.headerUserName();
+    const initials = name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map(part => part[0]?.toUpperCase())
+      .join('');
+
+    return initials || 'AU';
+  }
+
   menuWidth() {
     return '60px';
   }
@@ -264,6 +336,15 @@ export class AdminLayoutComponent {
   openHelpCenter() {
     this.closeAccountMenu();
     this.router.navigate(['/admin/help']);
+  }
+
+  openFrontOfficeBookings() {
+    this.closeAccountMenu();
+    this.router.navigate(['/admin/front-office/bookings']);
+  }
+
+  openNewTab() {
+    window.open(this.router.url, '_blank', 'noopener');
   }
 
   private activePath() {
