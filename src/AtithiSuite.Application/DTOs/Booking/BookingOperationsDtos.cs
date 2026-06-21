@@ -41,10 +41,15 @@ public sealed class BookingOperationsListRow
     public int TotalNights { get; set; }
     public string RoomSummary { get; set; } = string.Empty;
     public string RoomTypeSummary { get; set; } = string.Empty;
+    public string RoomNumberSummary { get; set; } = string.Empty;
+    public string BedTypeSummary { get; set; } = string.Empty;
     public int Rooms { get; set; }
     public int Adults { get; set; }
     public int Children { get; set; }
     public int Infants { get; set; }
+    public decimal RoomChargesAmount { get; set; }
+    public decimal ExtraChargesAmount { get; set; }
+    public decimal TaxAmount { get; set; }
     public decimal GrandTotalAmount { get; set; }
     public decimal PaidAmount { get; set; }
     public decimal BalanceAmount { get; set; }

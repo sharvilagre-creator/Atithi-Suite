@@ -335,6 +335,7 @@ public sealed class GuestFolioService : IGuestFolioService
         HotelId = record.HotelId,
         HotelName = record.HotelName,
         GuestName = record.GuestName,
+        GuestAddress = record.GuestAddress,
         MobileNumber = record.MobileNumber,
         RoomNumber = record.RoomNumber,
         RoomTypeName = record.RoomTypeName,

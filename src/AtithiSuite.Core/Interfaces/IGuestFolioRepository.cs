@@ -116,6 +116,7 @@ public sealed class GuestFolioDetailRecord
     public Guid HotelId { get; set; }
     public string HotelName { get; set; } = string.Empty;
     public string GuestName { get; set; } = string.Empty;
+    public string? GuestAddress { get; set; }
     public string? MobileNumber { get; set; }
     public string? RoomNumber { get; set; }
     public string? RoomTypeName { get; set; }

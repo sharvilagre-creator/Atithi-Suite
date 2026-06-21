@@ -50,10 +50,15 @@ public class BookingOperationsListRecord
     public int TotalNights { get; set; }
     public string RoomSummary { get; set; } = string.Empty;
     public string RoomTypeSummary { get; set; } = string.Empty;
+    public string RoomNumberSummary { get; set; } = string.Empty;
+    public string BedTypeSummary { get; set; } = string.Empty;
     public int Rooms { get; set; }
     public int Adults { get; set; }
     public int Children { get; set; }
     public int Infants { get; set; }
+    public decimal RoomChargesAmount { get; set; }
+    public decimal ExtraChargesAmount { get; set; }
+    public decimal TaxAmount { get; set; }
     public decimal GrandTotalAmount { get; set; }
     public decimal PaidAmount { get; set; }
     public decimal BalanceAmount { get; set; }
@@ -101,7 +106,6 @@ public sealed class BookingOperationsHeaderRecord : BookingOperationsListRecord
 {
     public decimal SubtotalAmount { get; set; }
     public decimal DiscountAmount { get; set; }
-    public decimal TaxAmount { get; set; }
     public string CurrencyCode { get; set; } = "INR";
     public TimeOnly? ExpectedArrivalTime { get; set; }
     public string? Remarks { get; set; }

@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { combineLatest, of, Subscription } from 'rxjs';
+import { combineLatest, Observable, of, Subscription } from 'rxjs';
 import type { RateInventoryLookup } from '../../core/models/rate-inventory.model';
 import type {
   BookingSourceBreakdown,
@@ -391,6 +391,7 @@ export class ReportsDashboardPageComponent implements OnInit, OnDestroy {
   private readonly language = inject(LanguageService);
   private readonly translations = inject(TranslationService);
   private readonly subscriptions = new Subscription();
+  private dashboardRequest?: Subscription;
 
   hotels: RateInventoryLookup[] = [];
   hotelId = '';
@@ -504,6 +505,7 @@ export class ReportsDashboardPageComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.dashboardRequest?.unsubscribe();
     this.subscriptions.unsubscribe();
   }
 
@@ -515,6 +517,7 @@ export class ReportsDashboardPageComponent implements OnInit, OnDestroy {
 
   load() {
     if (!this.hotelId) return;
+    this.dashboardRequest?.unsubscribe();
     this.loading = true;
     this.errorMessage = '';
     const next = {
@@ -528,17 +531,19 @@ export class ReportsDashboardPageComponent implements OnInit, OnDestroy {
       },
     };
 
+    let request: Observable<DashboardResponse>;
     if (this.dashboardType === 'management') {
-      this.api.managementDashboard(this.hotelId, this.rangeQuery()).subscribe(next);
+      request = this.api.managementDashboard(this.hotelId, this.rangeQuery());
     } else if (this.dashboardType === 'revenue') {
-      this.api.revenueDashboard(this.hotelId, { ...this.rangeQuery(), groupBy: this.groupBy }).subscribe(next);
+      request = this.api.revenueDashboard(this.hotelId, { ...this.rangeQuery(), groupBy: this.groupBy });
     } else if (this.dashboardType === 'housekeeping') {
-      this.api.housekeepingSummary(this.hotelId, { businessDate: this.businessDate }).subscribe(next);
+      request = this.api.housekeepingSummary(this.hotelId, { businessDate: this.businessDate });
     } else if (this.dashboardType === 'maintenance') {
-      this.api.maintenanceSummary(this.hotelId, { businessDate: this.businessDate }).subscribe(next);
+      request = this.api.maintenanceSummary(this.hotelId, { businessDate: this.businessDate });
     } else {
-      this.api.frontDeskDashboard(this.hotelId, { businessDate: this.businessDate }).subscribe(next);
+      request = this.api.frontDeskDashboard(this.hotelId, { businessDate: this.businessDate });
     }
+    this.dashboardRequest = request.subscribe(next);
   }
 
   exportSummary() {

@@ -471,6 +471,7 @@ public sealed class GuestFolioRepository : IGuestFolioRepository
                 b.HotelId,
                 h.HotelName,
                 LTRIM(RTRIM(CONCAT(ISNULL(g.FirstName, ''), ' ', ISNULL(g.LastName, '')))) AS GuestName,
+                g.AddressLine AS GuestAddress,
                 COALESCE(g.MobileNumber, g.Phone) AS MobileNumber,
                 rooms.RoomNumber,
                 rooms.RoomTypeName,
@@ -510,6 +511,7 @@ public sealed class GuestFolioRepository : IGuestFolioRepository
             HotelId = header.HotelId,
             HotelName = header.HotelName,
             GuestName = header.GuestName,
+            GuestAddress = header.GuestAddress,
             MobileNumber = header.MobileNumber,
             RoomNumber = header.RoomNumber,
             RoomTypeName = header.RoomTypeName,
@@ -779,6 +781,7 @@ public sealed class GuestFolioRepository : IGuestFolioRepository
         public Guid HotelId { get; set; }
         public string HotelName { get; set; } = string.Empty;
         public string GuestName { get; set; } = string.Empty;
+        public string? GuestAddress { get; set; }
         public string? MobileNumber { get; set; }
         public string? RoomNumber { get; set; }
         public string? RoomTypeName { get; set; }

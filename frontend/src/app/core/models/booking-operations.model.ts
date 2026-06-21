@@ -59,10 +59,15 @@ export interface BookingOperationsListRow {
   totalNights: number;
   roomSummary: string;
   roomTypeSummary: string;
+  roomNumberSummary?: string | null;
+  bedTypeSummary?: string | null;
   rooms: number;
   adults: number;
   children: number;
   infants: number;
+  roomChargesAmount?: number | null;
+  extraChargesAmount?: number | null;
+  taxAmount?: number | null;
   grandTotalAmount: number;
   paidAmount: number;
   balanceAmount: number;

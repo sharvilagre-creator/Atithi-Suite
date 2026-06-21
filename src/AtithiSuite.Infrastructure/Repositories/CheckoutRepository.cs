@@ -107,7 +107,7 @@ public sealed class CheckoutRepository : ICheckoutRepository
                     COALESCE(g.MobileNumber, g.Phone) AS MobileNumber,
                     g.Email AS GuestEmail,
                     c.Email AS CustomerEmail,
-                    gf.BillingEmail AS BillingEmail,
+                    COALESCE(NULLIF(c.Email, ''), NULLIF(g.Email, '')) AS BillingEmail,
                     ISNULL(rooms.RoomNumbers, '') AS RoomNumber,
                     ISNULL(rooms.RoomTypeNames, '') AS RoomTypeName,
                     ISNULL(rooms.BedTypeNames, '') AS BedTypeName,

@@ -2,10 +2,18 @@ import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { of, throwError } from 'rxjs';
+import { AuthService } from '../../core/auth/auth.service';
+import type { PaymentReceipt, PaymentSummary } from '../../core/models/booking-payment.model';
 import type { BookingOperationsPagedResponse } from '../../core/models/booking-operations.model';
+import type { ChargeType, GuestFolioDetail } from '../../core/models/guest-folio.model';
+import type { RoomMoveOptions } from '../../core/models/room-move.model';
 import { BookingOperationsService } from '../../core/services/booking-operations.service';
+import { BookingPaymentService } from '../../core/services/booking-payment.service';
+import { BillingPromotionsService } from '../../core/services/billing-promotions.service';
 import { GuestCustomerService } from '../../core/services/guest-customer.service';
+import { GuestFolioService } from '../../core/services/guest-folio.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
+import { RoomMoveService } from '../../core/services/room-move.service';
 import { SourceChannelService } from '../../core/services/source-channel.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { BookingListPageComponent } from './booking-list-page.component';
@@ -17,6 +25,10 @@ import { BookingListPageComponent } from './booking-list-page.component';
 class TestRouteComponent {}
 
 class FakeTranslationService {
+  activeLanguage() {
+    return 'en-IN';
+  }
+
   translate(key: string) {
     return key;
   }
@@ -40,10 +52,15 @@ const bookingResponse: BookingOperationsPagedResponse = {
       totalNights: 2,
       roomSummary: '101',
       roomTypeSummary: 'Deluxe',
+      roomNumberSummary: '101',
+      bedTypeSummary: 'King Bed',
       rooms: 1,
       adults: 2,
       children: 0,
       infants: 0,
+      roomChargesAmount: 9800,
+      extraChargesAmount: 200,
+      taxAmount: 0,
       grandTotalAmount: 10000,
       paidAmount: 4000,
       balanceAmount: 6000,
@@ -77,6 +94,11 @@ const bookingResponse: BookingOperationsPagedResponse = {
 describe('BookingListPageComponent', () => {
   let fixture: ComponentFixture<BookingListPageComponent>;
   let bookingApi: { list: ReturnType<typeof vi.fn> };
+  let paymentApi: { summary: ReturnType<typeof vi.fn>; receipt: ReturnType<typeof vi.fn>; collectPayment: ReturnType<typeof vi.fn> };
+  let billingApi: { listPaymentMethods: ReturnType<typeof vi.fn> };
+  let folioApi: { folio: ReturnType<typeof vi.fn>; chargeTypes: ReturnType<typeof vi.fn>; postCharge: ReturnType<typeof vi.fn> };
+  let roomMoveApi: { roomMoveOptions: ReturnType<typeof vi.fn>; moveRoom: ReturnType<typeof vi.fn> };
+  let auth: { hasAnyPermission: ReturnType<typeof vi.fn> };
   let listCalls: Array<{ hotelId: string; query: Record<string, unknown> }>;
 
   beforeEach(async () => {
@@ -89,6 +111,77 @@ describe('BookingListPageComponent', () => {
           pageNumber: Number(query['pageNumber'] ?? bookingResponse.pageNumber),
           pageSize: Number(query['pageSize'] ?? bookingResponse.pageSize),
         });
+      }),
+    };
+    paymentApi = {
+      summary: vi.fn(() => of(paymentSummary())),
+      receipt: vi.fn(() => of(paymentReceipt())),
+      collectPayment: vi.fn(() => of({
+        success: true,
+        message: 'Payment collected',
+        data: {
+          paymentId: 'payment-1',
+          receiptNumber: 'RCPT-1',
+          bookingNumber: 'BK-1001',
+          paidAmount: 6000,
+          balanceAmount: 0,
+          refundDueAmount: 0,
+          paymentStatus: 'Paid',
+          rowVersion: 'rv2',
+        },
+      })),
+    };
+    billingApi = {
+      listPaymentMethods: vi.fn(() => of({
+        items: [
+          { id: 1, paymentMethodCode: 'CASH', paymentMethodName: 'Cash', requiresReferenceNumber: false, isOnline: false, displayOrder: 1, status: 'Active' },
+        ],
+        totalCount: 1,
+        page: 1,
+        pageSize: 100,
+      })),
+    };
+    folioApi = {
+      folio: vi.fn(() => of(guestFolio())),
+      chargeTypes: vi.fn(() => of({ hotelId: 'hotel-1', items: [chargeType()], totalCount: 1 })),
+      postCharge: vi.fn(() => of({
+        success: true,
+        message: 'Charge posted',
+        data: {
+          chargeId: 'charge-1',
+          grossAmount: 1200,
+          taxAmount: 0,
+          netAmount: 1200,
+          folioBalance: 7200,
+          folioRowVersion: 'folio-rv2',
+        },
+      })),
+    };
+    roomMoveApi = {
+      roomMoveOptions: vi.fn(() => of(roomMoveOptions())),
+      moveRoom: vi.fn(() => of({
+        success: true,
+        message: 'Room moved successfully.',
+        data: {
+          roomMoveHistoryId: 'move-1',
+          bookingId: 'booking-1',
+          bookingNumber: 'BK-1001',
+          bookingStatus: 'CheckedIn',
+          oldRoomNumber: '101',
+          newRoomNumber: '102',
+          oldAssignmentStatus: 'MovedOut',
+          newAssignmentStatus: 'CheckedIn',
+          oldRoomStatusAfterMove: 'Dirty',
+          newRoomStatusAfterMove: 'Occupied',
+          movedOnUtc: '2026-06-21T08:00:00Z',
+          rowVersion: 'rv2',
+        },
+      })),
+    };
+    auth = {
+      hasAnyPermission: vi.fn((permissions: string | readonly string[]) => {
+        const values = Array.isArray(permissions) ? permissions : [permissions];
+        return values.some(permission => ['booking.view', 'booking.edit'].includes(permission));
       }),
     };
 
@@ -123,7 +216,12 @@ describe('BookingListPageComponent', () => {
           },
         },
         { provide: TranslationService, useClass: FakeTranslationService },
+        { provide: AuthService, useValue: auth },
         { provide: BookingOperationsService, useValue: bookingApi },
+        { provide: BookingPaymentService, useValue: paymentApi },
+        { provide: BillingPromotionsService, useValue: billingApi },
+        { provide: GuestFolioService, useValue: folioApi },
+        { provide: RoomMoveService, useValue: roomMoveApi },
         {
           provide: RateInventoryService,
           useValue: {
@@ -156,6 +254,7 @@ describe('BookingListPageComponent', () => {
     expect(fixture.nativeElement.querySelector('.ops-page')?.classList).toContain('pms-page');
     expect(fixture.nativeElement.querySelector('.booking-ribbon')?.classList).toContain('pms-command-ribbon');
     expect(fixture.nativeElement.querySelector('.search-box')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.scroll-columns .worksheet-title')?.textContent?.trim()).toBe('Booking List');
     expect(fixture.nativeElement.querySelector('.table-wrap')?.classList).toContain('pms-grid-wrap');
     expect(fixture.nativeElement.querySelector('table')?.classList).toContain('pms-table');
     expect(fixture.nativeElement.querySelector('.booking-pager')?.classList).toContain('pms-pager');
@@ -169,19 +268,20 @@ describe('BookingListPageComponent', () => {
       'Walk-in',
     ]);
     expect([...fixture.nativeElement.querySelectorAll('.ribbon-label')].map((cell: HTMLElement) => cell.textContent?.trim())).toEqual([
-      'Open',
+      'Edit',
       'Add',
       'Quick Filter',
       'Check-in',
       'Checkout',
       'Room Move',
-      'Payment Option',
-      'Folio / Charges',
+      'Payment',
+      'Charges',
       'Post Charge',
       'Cancel',
       'No-show',
       'Audit',
       'Refresh',
+      'Planner',
       'Print Voucher',
       'Send Confirmation',
       'Excel',
@@ -195,13 +295,37 @@ describe('BookingListPageComponent', () => {
     expect([...fixture.nativeElement.querySelectorAll('thead th')].map((cell: HTMLElement) => cell.textContent?.trim())).toEqual([
       'Booking No',
       'Guest',
-      'Room',
       'Mobile',
-      'Payment',
+      'Stay',
+      'Room No',
+      'Room',
+      'Bed Type',
+      'Total',
+      'Room Charges',
+      'Extra Charges',
+      'Tax',
+      'Balance',
       'State',
-      'Start Date',
-      'End Date',
+      'Check-in',
+      'Checkout',
     ]);
+  });
+
+  it('scrolls booking list columns from the title row buttons', () => {
+    fixture.detectChanges();
+    fixture.detectChanges();
+
+    const wrap = fixture.nativeElement.querySelector('.table-wrap') as HTMLElement;
+    const buttons = [...fixture.nativeElement.querySelectorAll('.scroll-columns .scroll-button')] as HTMLButtonElement[];
+    const scrollBy = vi.fn();
+    Object.defineProperty(wrap, 'clientWidth', { configurable: true, value: 800 });
+    Object.defineProperty(wrap, 'scrollBy', { configurable: true, value: scrollBy });
+
+    buttons[1].click();
+    expect(scrollBy).toHaveBeenCalledWith({ left: 576, behavior: 'smooth' });
+
+    buttons[0].click();
+    expect(scrollBy).toHaveBeenLastCalledWith({ left: -576, behavior: 'smooth' });
   });
 
   it('keeps selected row state available in the reference grid', () => {
@@ -221,6 +345,42 @@ describe('BookingListPageComponent', () => {
     fixture.detectChanges();
 
     expect(row.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('opens booking rows in edit mode from double-click and keyboard Enter', async () => {
+    const router = TestBed.inject(Router);
+    fixture.detectChanges();
+    fixture.detectChanges();
+
+    const row = fixture.nativeElement.querySelector('tbody tr') as HTMLTableRowElement;
+
+    row.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await fixture.whenStable();
+    expect(router.url).toContain('/admin/front-office/bookings/booking-1/edit');
+
+    await router.navigate(['/admin/front-office/bookings', 'booking-1', 'view']);
+    row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await fixture.whenStable();
+    expect(router.url).toContain('/admin/front-office/bookings/booking-1/edit');
+  });
+
+  it('falls back to read-only detail when the user lacks booking edit permission', async () => {
+    auth.hasAnyPermission.mockImplementation((permissions: string | readonly string[]) => {
+      const values = Array.isArray(permissions) ? permissions : [permissions];
+      return values.includes('booking.view');
+    });
+    const router = TestBed.inject(Router);
+    fixture.detectChanges();
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement.querySelector('button[aria-label="Open"]') as HTMLButtonElement).textContent).toContain('Open');
+
+    fixture.componentInstance.openSelected();
+    await fixture.whenStable();
+
+    expect(router.url).toContain('/admin/front-office/bookings/booking-1/view');
+    expect(router.url).toContain('readOnlyReason=missingEditPermission');
+    expect(router.url).toContain('returnPath=%2Fadmin%2Ffront-office%2Fbookings');
   });
 
   it('toggles booking grid sort direction from column headers', () => {
@@ -258,7 +418,7 @@ describe('BookingListPageComponent', () => {
     expect(bookingNoHeader.getAttribute('aria-sort')).toBe('descending');
     expect(bookingNoButton.getAttribute('aria-label')).toBe('Sort Booking No ascending');
 
-    const roomHeader = headers[2];
+    const roomHeader = headers.find(header => header.textContent?.trim() === 'Room') as HTMLTableCellElement;
     const roomButton = roomHeader.querySelector('button') as HTMLButtonElement;
     roomButton.click();
     fixture.detectChanges();
@@ -465,7 +625,7 @@ describe('BookingListPageComponent', () => {
 
     fixture.componentInstance.openSelected();
     await fixture.whenStable();
-    expect(router.url).toContain('/admin/front-office/bookings/booking-1/view');
+    expect(router.url).toContain('/admin/front-office/bookings/booking-1/edit');
     expect(router.url).toContain('returnPath=%2Fadmin%2Ffront-office%2Fbookings');
 
     fixture.componentInstance.view(bookingResponse.items[0]);
@@ -495,27 +655,91 @@ describe('BookingListPageComponent', () => {
 
     fixture.componentInstance.roomMove(checkedInBooking);
     await fixture.whenStable();
-    expect(router.url).toBe('/admin/front-office/room-move?bookingId=booking-1&hotelId=hotel-1');
+    fixture.detectChanges();
+    expect(router.url).not.toContain('/admin/front-office/room-move');
+    expect(fixture.componentInstance.roomMoveBookingId).toBe('booking-1');
+    expect(roomMoveApi.roomMoveOptions).toHaveBeenCalledWith('booking-1', expect.objectContaining({ currentRoomAssignmentId: null }));
+    expect(fixture.nativeElement.querySelector('app-room-move-drawer')).not.toBeNull();
 
+    const beforePaymentUrl = router.url;
     fixture.componentInstance.openPaymentOption(bookingResponse.items[0]);
     await fixture.whenStable();
-    expect(router.url).toContain('/admin/front-office/bookings/booking-1/payment');
-    expect(router.url).toContain('amount=6000');
-    expect(router.url).toContain('returnPath=%2Fadmin%2Ffront-office%2Fbookings');
+    fixture.detectChanges();
+    expect(router.url).toBe(beforePaymentUrl);
+    expect(paymentApi.summary).toHaveBeenCalledWith('booking-1');
+    expect(fixture.componentInstance.defaultPaymentAmount).toBe(6000);
+    expect(fixture.componentInstance.selectedPaymentSummary?.bookingId).toBe('booking-1');
+    expect(fixture.nativeElement.querySelector('app-collect-payment-dialog')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.common-drawer--expanded')).not.toBeNull();
 
+    fixture.componentInstance.paymentCollected({
+      paymentId: 'payment-1',
+      receiptNumber: 'RCPT-1',
+      bookingNumber: 'BK-1001',
+      paidAmount: 6000,
+      balanceAmount: 0,
+      refundDueAmount: 0,
+      paymentStatus: 'Paid',
+      rowVersion: 'rv2',
+    });
+    expect(fixture.componentInstance.selectedPaymentSummary).toBeNull();
+    expect(paymentApi.receipt).toHaveBeenCalledWith('payment-1');
+    expect(listCalls.at(-1)).toEqual({ hotelId: 'hotel-1', query: expect.objectContaining({ pageNumber: 2, pageSize: 50 }) });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.receipt-dialog')).not.toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('Payment collected successfully.');
+    expect(fixture.nativeElement.textContent).toContain('RCPT-1');
+    fixture.componentInstance.paymentReceipt = null;
+
+    const beforeChargesUrl = router.url;
     fixture.componentInstance.openFolioCharges(bookingResponse.items[0]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(router.url).toBe(beforeChargesUrl);
+    expect(fixture.componentInstance.chargesBookingId).toBe('booking-1');
+    expect(folioApi.folio).toHaveBeenCalledWith('booking-1');
+    expect(fixture.nativeElement.querySelector('app-charges-drawer')).not.toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('Room Charges');
+
+    fixture.componentInstance.collectPaymentFromCharges('booking-1');
+    await fixture.whenStable();
+    expect(fixture.componentInstance.chargesBookingId).toBe('');
+    expect(paymentApi.summary).toHaveBeenLastCalledWith('booking-1');
+    expect(fixture.componentInstance.selectedPaymentSummary?.bookingId).toBe('booking-1');
+    fixture.componentInstance.closeCollectPayment();
+
+    fixture.componentInstance.chargesBookingId = 'booking-1';
+    fixture.componentInstance.postChargeFromCharges('booking-1');
+    expect(fixture.componentInstance.chargesBookingId).toBe('');
+    expect(fixture.componentInstance.postChargeBookingId).toBe('booking-1');
+    fixture.componentInstance.closePostChargeDrawer();
+
+    fixture.componentInstance.chargesBookingId = 'booking-1';
+    fixture.componentInstance.openFullFolioFromCharges('booking-1');
     await fixture.whenStable();
     expect(router.url).toContain('/admin/billing/folios/booking-1');
     expect(router.url).toContain('returnPath=%2Fadmin%2Ffront-office%2Fbookings');
 
+    const beforePostChargeUrl = router.url;
     fixture.componentInstance.postCharge(bookingResponse.items[0]);
     await fixture.whenStable();
-    expect(router.url).toContain('/admin/billing/post-charges');
-    expect(router.url).toContain('bookingId=booking-1');
+    fixture.detectChanges();
+    expect(router.url).toBe(beforePostChargeUrl);
+    expect(fixture.componentInstance.postChargeBookingId).toBe('booking-1');
+    expect(folioApi.folio).toHaveBeenCalledWith('booking-1');
+    expect(folioApi.chargeTypes).toHaveBeenCalledWith('hotel-1', { status: 'Active' });
+    expect(fixture.nativeElement.querySelector('app-post-charge-drawer')).not.toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('Post Charge');
 
     fixture.componentInstance.markNoShow(bookingResponse.items[0]);
     await fixture.whenStable();
     expect(router.url).toBe('/admin/front-office/no-show-pending?bookingId=booking-1&date=2026-06-20&hotelId=hotel-1');
+
+    const plannerButton = fixture.nativeElement.querySelector('button[aria-label="Open Planner"]') as HTMLButtonElement;
+    plannerButton.click();
+    expect(fixture.componentInstance.screenLoadingMessage).toBe('Please wait ... screen is loading');
+    await fixture.whenStable();
+    expect(router.url).toContain('/admin/front-office/bookings/planner?hotelId=hotel-1&date=');
 
     await router.navigate(['/admin/front-office/bookings/booking-1/view']);
     fixture.detectChanges();
@@ -558,3 +782,153 @@ describe('BookingListPageComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('No booking service');
   });
 });
+
+function paymentSummary(): PaymentSummary {
+  return {
+    bookingId: 'booking-1',
+    bookingNumber: 'BK-1001',
+    hotelId: 'hotel-1',
+    hotelName: 'Atithi Test Hotel',
+    guestName: 'Asha Mehta',
+    mobileNumber: '9999999999',
+    checkInDate: '2026-06-20',
+    checkoutDate: '2026-06-22',
+    bookingStatus: 'Confirmed',
+    paymentStatus: 'PartiallyPaid',
+    currencyCode: 'INR',
+    grandTotalAmount: 10000,
+    paidAmount: 4000,
+    balanceAmount: 6000,
+    refundDueAmount: 0,
+    rowVersion: 'rv1',
+  };
+}
+
+function paymentReceipt(): PaymentReceipt {
+  return {
+    paymentId: 'payment-1',
+    receiptNumber: 'RCPT-1',
+    receiptType: 'Payment',
+    bookingNumber: 'BK-1001',
+    guestName: 'Asha Mehta',
+    hotelName: 'Atithi Test Hotel',
+    amount: 6000,
+    currencyCode: 'INR',
+    paymentType: 'BalancePayment',
+    paymentDirection: 'In',
+    paymentMode: 'Cash',
+    paymentMethodName: 'Cash',
+    paidOnUtc: '2026-06-21T10:00:00Z',
+    isTaxInvoice: false,
+  };
+}
+
+function guestFolio(): GuestFolioDetail {
+  return {
+    bookingId: 'booking-1',
+    bookingNumber: 'BK-1001',
+    folioId: 'folio-1',
+    folioNumber: 'FOL-1001',
+    folioStatus: 'Open',
+    hotelId: 'hotel-1',
+    hotelName: 'Atithi Test Hotel',
+    guestName: 'Asha Mehta',
+    mobileNumber: '9999999999',
+    roomNumber: '101',
+    roomTypeName: 'Deluxe',
+    checkInDate: '2026-06-20',
+    checkoutDate: '2026-06-22',
+    bookingStatus: 'Confirmed',
+    paymentStatus: 'PartiallyPaid',
+    currencyCode: 'INR',
+    rowVersion: 'folio-rv1',
+    summary: {
+      roomCharges: 10000,
+      extraCharges: 0,
+      taxAmount: 0,
+      discountAmount: 0,
+      totalCharges: 10000,
+      payments: 4000,
+      balance: 6000,
+    },
+    roomCharges: [],
+    charges: [],
+    payments: [],
+  };
+}
+
+function chargeType(): ChargeType {
+  return {
+    id: 10,
+    chargeTypeCode: 'LAUNDRY',
+    chargeTypeName: 'Laundry',
+    chargeCategory: 'Laundry',
+    defaultRate: 1200,
+    isTaxable: false,
+    allowManualRate: true,
+    requiresQuantity: true,
+    isRefundable: false,
+    displayOrder: 1,
+    status: 'Active',
+  };
+}
+
+function roomMoveOptions(): RoomMoveOptions {
+  return {
+    bookingId: 'booking-1',
+    bookingNumber: 'BK-1001',
+    hotelId: 'hotel-1',
+    guestId: 'guest-1',
+    guestName: 'Asha Mehta',
+    bookingStatus: 'CheckedIn',
+    checkInDate: '2026-06-20',
+    checkoutDate: '2026-06-22',
+    rowVersion: 'rv1',
+    currentAssignment: {
+      assignmentId: 'assignment-1',
+      roomId: 'room-101',
+      roomNumber: '101',
+      roomTypeId: 'room-type-1',
+      roomTypeName: 'Deluxe',
+      floorName: '1',
+      ratePlanId: null,
+      ratePlanName: null,
+      assignmentStatus: 'CheckedIn',
+    },
+    currentAssignments: [],
+    allowedReasons: ['Guest request', 'Maintenance'],
+    defaults: {
+      moveDateTimeUtc: '2026-06-21T08:00:00Z',
+      markOldRoomDirty: true,
+      notifyHousekeeping: true,
+      createMaintenanceRequest: false,
+      sameRoomTypeOnly: true,
+    },
+    pricingImpact: {
+      rateDifferenceAmount: 0,
+      chargeAmount: 0,
+      refundAmount: 0,
+      currencyCode: 'INR',
+      postingMode: 'Manual',
+    },
+    availableRooms: [
+      {
+        roomId: 'room-102',
+        roomNumber: '102',
+        roomTypeId: 'room-type-1',
+        roomTypeName: 'Deluxe',
+        floorName: '1',
+        buildingName: 'Main',
+        bedTypeName: 'King Bed',
+        viewTypeName: 'City',
+        occupancyStatus: 'Vacant',
+        housekeepingStatus: 'Clean',
+        maintenanceStatus: 'None',
+        operationalStatus: 'Operational',
+        isAvailableForBooking: true,
+        isEligible: true,
+        blockedReason: null,
+      },
+    ],
+  };
+}

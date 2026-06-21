@@ -173,6 +173,7 @@ DECLARE @RoomRows TABLE
     RoomTypeId uniqueidentifier NOT NULL,
     RoomNumber nvarchar(20) NOT NULL,
     DisplayName nvarchar(100) NOT NULL,
+    BedTypeCode nvarchar(30) NOT NULL,
     AreaSqFt decimal(18, 2) NOT NULL,
     DisplayOrder int NOT NULL,
     ImageUrl nvarchar(1000) NOT NULL
@@ -189,6 +190,7 @@ SELECT
     rt.RoomTypeId,
     CASE rt.Code WHEN N'DLX' THEN N'501' WHEN N'PRM' THEN N'601' WHEN N'OVS' THEN N'701' ELSE N'801' END,
     rt.Name,
+    CASE rt.Code WHEN N'PRM' THEN N'KING_SOFA' ELSE N'KING' END,
     CASE rt.Code WHEN N'DLX' THEN 260 WHEN N'PRM' THEN 330 WHEN N'OVS' THEN 580 ELSE 920 END,
     rt.DisplayOrder,
     rt.ImageUrl
@@ -204,12 +206,25 @@ INSERT INTO dbo.Rooms
 )
 SELECT
     r.RoomId, r.RoomTypeId, r.RoomNumber, NULL, 1, @HotelId, NULL, NULL,
-    r.DisplayName, r.DisplayName, rt.Description, NULL, NULL,
+    r.DisplayName, r.DisplayName, rt.Description, bt.Id, NULL,
     r.AreaSqFt, 0, 1, 1, N'Vacant', N'Clean', N'None', N'Active', 1,
     1, r.DisplayOrder, N'Public customer website seed room', @CreatedBy, SYSUTCDATETIME(), 0
 FROM @RoomRows r
 INNER JOIN @RoomTypes rt ON rt.RoomTypeId = r.RoomTypeId
+INNER JOIN dbo.BedTypes bt ON bt.BedTypeCode = r.BedTypeCode AND ISNULL(bt.IsDeleted, 0) = 0
 WHERE NOT EXISTS (SELECT 1 FROM dbo.Rooms existing WHERE existing.RoomId = r.RoomId);
+
+UPDATE room
+SET
+    BedTypeId = bt.Id,
+    ModifiedBy = @CreatedBy,
+    ModifiedOnUtc = SYSUTCDATETIME()
+FROM dbo.Rooms room
+INNER JOIN @RoomRows seededRoom ON seededRoom.RoomId = room.RoomId
+INNER JOIN dbo.BedTypes bt ON bt.BedTypeCode = seededRoom.BedTypeCode AND ISNULL(bt.IsDeleted, 0) = 0
+WHERE room.HotelId = @HotelId
+  AND room.BedTypeId IS NULL
+  AND ISNULL(room.IsDeleted, 0) = 0;
 
 IF NOT EXISTS (SELECT 1 FROM dbo.HotelMediaAssets WHERE Id = 'bbbbbbbb-0000-0000-0000-000000000301')
 BEGIN
