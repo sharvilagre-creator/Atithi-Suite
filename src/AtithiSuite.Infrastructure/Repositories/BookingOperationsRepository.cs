@@ -28,9 +28,9 @@ WITH Filtered AS (
     FROM dbo.Bookings b
     LEFT JOIN dbo.Customers c ON c.CustomerId = b.CustomerId
     LEFT JOIN dbo.Guests pg ON pg.GuestId = b.PrimaryGuestId
-    LEFT JOIN dbo.BookingGuests bg ON bg.BookingId = b.BookingId AND bg.Status <> 'Cancelled'
+    LEFT JOIN dbo.BookingGuests bg ON bg.BookingId = b.BookingId AND ISNULL(bg.Status, 'Active') <> 'Cancelled'
     LEFT JOIN dbo.Guests g ON g.GuestId = bg.GuestId
-    LEFT JOIN dbo.BookingRoomLines brlf ON brlf.BookingId = b.BookingId AND brlf.LineStatus <> 'Cancelled'
+    LEFT JOIN dbo.BookingRoomLines brlf ON brlf.BookingId = b.BookingId AND ISNULL(brlf.LineStatus, 'Active') <> 'Cancelled'
     WHERE {whereClause}
 )
 SELECT COUNT(1) FROM Filtered;
@@ -40,33 +40,44 @@ WITH Filtered AS (
     FROM dbo.Bookings b
     LEFT JOIN dbo.Customers c ON c.CustomerId = b.CustomerId
     LEFT JOIN dbo.Guests pg ON pg.GuestId = b.PrimaryGuestId
-    LEFT JOIN dbo.BookingGuests bg ON bg.BookingId = b.BookingId AND bg.Status <> 'Cancelled'
+    LEFT JOIN dbo.BookingGuests bg ON bg.BookingId = b.BookingId AND ISNULL(bg.Status, 'Active') <> 'Cancelled'
     LEFT JOIN dbo.Guests g ON g.GuestId = bg.GuestId
-    LEFT JOIN dbo.BookingRoomLines brlf ON brlf.BookingId = b.BookingId AND brlf.LineStatus <> 'Cancelled'
+    LEFT JOIN dbo.BookingRoomLines brlf ON brlf.BookingId = b.BookingId AND ISNULL(brlf.LineStatus, 'Active') <> 'Cancelled'
     WHERE {whereClause}
+),
+SummaryRows AS (
+    SELECT
+        b.BookingId,
+        b.BookingStatus,
+        b.PaymentStatus,
+        amounts.GrandTotalAmount,
+        amounts.PaidAmount,
+        amounts.BalanceAmount
+    FROM dbo.Bookings b
+    INNER JOIN Filtered f ON f.BookingId = b.BookingId
+    {BookingListAmountApplySql()}
 )
 SELECT
     COUNT(1) AS TotalBookings,
-    SUM(CASE WHEN b.BookingStatus = 'Confirmed' THEN 1 ELSE 0 END) AS Confirmed,
-    SUM(CASE WHEN b.BookingStatus = 'CheckedIn' THEN 1 ELSE 0 END) AS CheckedIn,
-    SUM(CASE WHEN b.BookingStatus = 'Cancelled' THEN 1 ELSE 0 END) AS Cancelled,
-    SUM(CASE WHEN b.BookingStatus = 'NoShow' THEN 1 ELSE 0 END) AS NoShow,
-    SUM(CASE WHEN b.PaymentStatus = 'Unpaid' THEN 1 ELSE 0 END) AS Unpaid,
-    SUM(CASE WHEN b.PaymentStatus = 'PartiallyPaid' THEN 1 ELSE 0 END) AS PartiallyPaid,
-    COALESCE(SUM(b.GrandTotalAmount), 0) AS TotalRevenue,
-    COALESCE(SUM(b.PaidAmount), 0) AS TotalPaid,
-    COALESCE(SUM(b.BalanceAmount), 0) AS TotalBalance
-FROM dbo.Bookings b
-INNER JOIN Filtered f ON f.BookingId = b.BookingId;
+    SUM(CASE WHEN BookingStatus = 'Confirmed' THEN 1 ELSE 0 END) AS Confirmed,
+    SUM(CASE WHEN BookingStatus = 'CheckedIn' THEN 1 ELSE 0 END) AS CheckedIn,
+    SUM(CASE WHEN BookingStatus = 'Cancelled' THEN 1 ELSE 0 END) AS Cancelled,
+    SUM(CASE WHEN BookingStatus = 'NoShow' THEN 1 ELSE 0 END) AS NoShow,
+    SUM(CASE WHEN PaymentStatus = 'Unpaid' THEN 1 ELSE 0 END) AS Unpaid,
+    SUM(CASE WHEN PaymentStatus = 'PartiallyPaid' THEN 1 ELSE 0 END) AS PartiallyPaid,
+    COALESCE(SUM(GrandTotalAmount), 0) AS TotalRevenue,
+    COALESCE(SUM(PaidAmount), 0) AS TotalPaid,
+    COALESCE(SUM(BalanceAmount), 0) AS TotalBalance
+FROM SummaryRows;
 
 WITH Filtered AS (
     SELECT DISTINCT b.BookingId
     FROM dbo.Bookings b
     LEFT JOIN dbo.Customers c ON c.CustomerId = b.CustomerId
     LEFT JOIN dbo.Guests pg ON pg.GuestId = b.PrimaryGuestId
-    LEFT JOIN dbo.BookingGuests bg ON bg.BookingId = b.BookingId AND bg.Status <> 'Cancelled'
+    LEFT JOIN dbo.BookingGuests bg ON bg.BookingId = b.BookingId AND ISNULL(bg.Status, 'Active') <> 'Cancelled'
     LEFT JOIN dbo.Guests g ON g.GuestId = bg.GuestId
-    LEFT JOIN dbo.BookingRoomLines brlf ON brlf.BookingId = b.BookingId AND brlf.LineStatus <> 'Cancelled'
+    LEFT JOIN dbo.BookingRoomLines brlf ON brlf.BookingId = b.BookingId AND ISNULL(brlf.LineStatus, 'Active') <> 'Cancelled'
     WHERE {whereClause}
 ),
 Rows AS (
@@ -83,13 +94,18 @@ Rows AS (
         DATEDIFF(DAY, b.CheckInDate, b.CheckoutDate) AS TotalNights,
         COALESCE(roomSummary.RoomSummary, CONCAT(b.TotalRooms, ' room(s)')) AS RoomSummary,
         COALESCE(roomSummary.RoomTypeSummary, '') AS RoomTypeSummary,
+        COALESCE(NULLIF(assignedRooms.RoomNumberSummary, ''), NULLIF(lineRooms.RoomNumberSummary, ''), '') AS RoomNumberSummary,
+        COALESCE(NULLIF(assignedRooms.BedTypeSummary, ''), NULLIF(lineRooms.BedTypeSummary, ''), NULLIF(roomTypeBeds.BedTypeSummary, ''), '') AS BedTypeSummary,
         b.TotalRooms AS Rooms,
         b.Adults,
         b.Children,
         b.Infants,
-        b.GrandTotalAmount,
-        b.PaidAmount,
-        b.BalanceAmount,
+        amounts.RoomChargesAmount,
+        amounts.ExtraChargesAmount,
+        amounts.TaxAmount,
+        amounts.GrandTotalAmount,
+        amounts.PaidAmount,
+        amounts.BalanceAmount,
         b.RefundDueAmount,
         b.BookingSourceId,
         bs.BookingSourceName,
@@ -112,8 +128,46 @@ Rows AS (
             STRING_AGG(COALESCE(brl.RoomTypeNameSnapshot, rt.RoomTypeName, 'Room'), ', ') AS RoomTypeSummary
         FROM dbo.BookingRoomLines brl
         LEFT JOIN dbo.RoomTypes rt ON rt.RoomTypeId = brl.RoomTypeId
-        WHERE brl.BookingId = b.BookingId AND brl.LineStatus <> 'Cancelled'
+        WHERE brl.BookingId = b.BookingId AND ISNULL(brl.LineStatus, 'Active') <> 'Cancelled'
     ) roomSummary
+    OUTER APPLY (
+        SELECT
+            STRING_AGG(RoomNumber, ', ') AS RoomNumberSummary,
+            STRING_AGG(BedTypeName, ', ') AS BedTypeSummary
+        FROM (
+            SELECT DISTINCT r.RoomNumber, bt.BedTypeName
+            FROM dbo.BookingRoomAssignments bra
+            INNER JOIN dbo.Rooms r ON r.RoomId = bra.RoomId
+            LEFT JOIN dbo.BedTypes bt ON bt.Id = r.BedTypeId AND ISNULL(bt.IsDeleted, 0) = 0
+            WHERE bra.BookingId = b.BookingId
+              AND ISNULL(bra.AssignmentStatus, '') NOT IN ('Cancelled', 'Released', 'Changed')
+        ) assigned
+    ) assignedRooms
+    OUTER APPLY (
+        SELECT
+            STRING_AGG(RoomNumber, ', ') AS RoomNumberSummary,
+            STRING_AGG(BedTypeName, ', ') AS BedTypeSummary
+        FROM (
+            SELECT DISTINCT r.RoomNumber, bt.BedTypeName
+            FROM dbo.BookingRoomLines brl
+            INNER JOIN dbo.Rooms r ON r.RoomId = brl.RoomId
+            LEFT JOIN dbo.BedTypes bt ON bt.Id = r.BedTypeId AND ISNULL(bt.IsDeleted, 0) = 0
+            WHERE brl.BookingId = b.BookingId
+              AND brl.RoomId IS NOT NULL
+              AND ISNULL(brl.LineStatus, 'Active') <> 'Cancelled'
+        ) lineRoom
+    ) lineRooms
+    OUTER APPLY (
+        SELECT STRING_AGG(BedTypeName, ', ') AS BedTypeSummary
+        FROM (
+            SELECT DISTINCT bt.BedTypeName
+            FROM dbo.BookingRoomLines brl
+            INNER JOIN dbo.Rooms r ON r.RoomTypeId = brl.RoomTypeId AND r.HotelId = b.HotelId AND ISNULL(r.IsDeleted, 0) = 0
+            INNER JOIN dbo.BedTypes bt ON bt.Id = r.BedTypeId AND ISNULL(bt.IsDeleted, 0) = 0
+            WHERE brl.BookingId = b.BookingId AND ISNULL(brl.LineStatus, 'Active') <> 'Cancelled'
+        ) beds
+    ) roomTypeBeds
+    {BookingListAmountApplySql()}
 )
 SELECT *
 FROM Rows
@@ -191,7 +245,7 @@ OUTER APPLY (
         STRING_AGG(COALESCE(brl.RoomTypeNameSnapshot, rt.RoomTypeName, 'Room'), ', ') AS RoomTypeSummary
     FROM dbo.BookingRoomLines brl
     LEFT JOIN dbo.RoomTypes rt ON rt.RoomTypeId = brl.RoomTypeId
-    WHERE brl.BookingId = b.BookingId AND brl.LineStatus <> 'Cancelled'
+    WHERE brl.BookingId = b.BookingId AND ISNULL(brl.LineStatus, 'Active') <> 'Cancelled'
 ) roomSummary
 OUTER APPLY (
     SELECT TOP (1)
@@ -231,7 +285,7 @@ SELECT TOP (1)
     bg.IdentityVerified
 FROM dbo.BookingGuests bg
 INNER JOIN dbo.Guests g ON g.GuestId = bg.GuestId
-WHERE bg.BookingId = @BookingId AND bg.IsPrimaryGuest = 1 AND bg.Status <> 'Cancelled';
+WHERE bg.BookingId = @BookingId AND bg.IsPrimaryGuest = 1 AND ISNULL(bg.Status, 'Active') <> 'Cancelled';
 
 SELECT
     bg.Id AS BookingGuestId,
@@ -778,7 +832,7 @@ OUTER APPLY (
     SELECT STRING_AGG(CONCAT(CAST(brl.NumberOfRooms AS nvarchar(10)), ' ', COALESCE(brl.RoomTypeNameSnapshot, rt.RoomTypeName, 'Room')), ', ') AS RoomSummary
     FROM dbo.BookingRoomLines brl
     LEFT JOIN dbo.RoomTypes rt ON rt.RoomTypeId = brl.RoomTypeId
-    WHERE brl.BookingId = b.BookingId AND brl.LineStatus <> 'Cancelled'
+    WHERE brl.BookingId = b.BookingId AND ISNULL(brl.LineStatus, 'Active') <> 'Cancelled'
 ) roomSummary
 WHERE b.BookingId = @BookingId AND b.IsDeleted = 0;
 """;
@@ -786,6 +840,78 @@ WHERE b.BookingId = @BookingId AND b.IsDeleted = 0;
         return await connection.QuerySingleOrDefaultAsync<BookingOperationsModificationQuoteRecord>(
             new CommandDefinition(sql, new { BookingId = bookingId }, cancellationToken: cancellationToken));
     }
+
+    private static string BookingListAmountApplySql() =>
+        """
+    OUTER APPLY (
+        SELECT TOP (1)
+            gf.TotalRoomChargeAmount,
+            gf.TotalExtraChargeAmount,
+            gf.TotalTaxAmount,
+            gf.TotalChargeAmount,
+            gf.TotalPaymentAmount,
+            gf.BalanceAmount
+        FROM dbo.GuestFolios gf
+        WHERE gf.BookingId = b.BookingId AND gf.FolioType = 'Main'
+        ORDER BY CASE WHEN gf.FolioStatus = 'Open' THEN 0 ELSE 1 END, gf.OpenedOnUtc DESC
+    ) folio
+    OUTER APPLY (
+        SELECT
+            SUM(ISNULL(bdr.TotalAmount, 0)) AS RoomChargesAmount,
+            SUM(ISNULL(bdr.TaxAmount, 0)) AS TaxAmount
+        FROM dbo.BookingDailyRates bdr
+        WHERE bdr.BookingId = b.BookingId
+    ) dailyRateTotals
+    OUTER APPLY (
+        SELECT
+            SUM(ISNULL(brl.LineTotalAmount, 0)) AS RoomChargesAmount,
+            SUM(ISNULL(brl.TaxAmount, 0)) AS TaxAmount
+        FROM dbo.BookingRoomLines brl
+        WHERE brl.BookingId = b.BookingId AND ISNULL(brl.LineStatus, 'Active') <> 'Cancelled'
+    ) roomLineTotals
+    OUTER APPLY (
+        SELECT
+            SUM(ISNULL(fc.NetAmount, 0)) AS ExtraChargesAmount,
+            SUM(ISNULL(fc.TaxAmount, 0)) AS TaxAmount
+        FROM dbo.FolioCharges fc
+        INNER JOIN dbo.GuestFolios gf ON gf.FolioId = fc.FolioId
+        WHERE gf.BookingId = b.BookingId
+          AND gf.FolioType = 'Main'
+          AND fc.ChargeStatus = 'Posted'
+    ) folioChargeTotals
+    OUTER APPLY (
+        SELECT
+            COUNT(1) AS PaymentCount,
+            SUM(CASE WHEN ISNULL(bp.PaymentDirection, 'In') = 'Out' THEN -COALESCE(bp.PaymentAmount, bp.Amount, 0) ELSE COALESCE(bp.PaymentAmount, bp.Amount, 0) END) AS PaidAmount
+        FROM dbo.BookingPayments bp
+        WHERE bp.BookingId = b.BookingId AND bp.PaymentStatus = 'Success'
+    ) paymentTotals
+    CROSS APPLY (
+        SELECT
+            RoomChargesAmount = COALESCE(NULLIF(folio.TotalRoomChargeAmount, 0), NULLIF(dailyRateTotals.RoomChargesAmount, 0), NULLIF(roomLineTotals.RoomChargesAmount, 0), NULLIF(b.SubTotalAmount, 0), NULLIF(b.GrandTotalAmount, 0), 0),
+            ExtraChargesAmount = COALESCE(NULLIF(folio.TotalExtraChargeAmount, 0), NULLIF(folioChargeTotals.ExtraChargesAmount, 0), 0),
+            TaxAmount = COALESCE(NULLIF(folio.TotalTaxAmount, 0), NULLIF(ISNULL(dailyRateTotals.TaxAmount, 0) + ISNULL(folioChargeTotals.TaxAmount, 0), 0), NULLIF(roomLineTotals.TaxAmount, 0), b.TaxAmount, 0),
+            PaidAmount = CASE
+                WHEN paymentTotals.PaymentCount > 0 THEN ISNULL(paymentTotals.PaidAmount, 0)
+                ELSE COALESCE(NULLIF(folio.TotalPaymentAmount, 0), b.PaidAmount, 0)
+            END
+    ) amountBase
+    CROSS APPLY (
+        SELECT GrandTotalAmount = COALESCE(NULLIF(folio.TotalChargeAmount, 0), NULLIF(amountBase.RoomChargesAmount + amountBase.ExtraChargesAmount, 0), NULLIF(b.GrandTotalAmount, 0), 0)
+    ) amountTotal
+    CROSS APPLY (
+        SELECT
+            RoomChargesAmount = amountBase.RoomChargesAmount,
+            ExtraChargesAmount = amountBase.ExtraChargesAmount,
+            TaxAmount = amountBase.TaxAmount,
+            GrandTotalAmount = amountTotal.GrandTotalAmount,
+            PaidAmount = amountBase.PaidAmount,
+            BalanceAmount = CASE
+                WHEN amountTotal.GrandTotalAmount - amountBase.PaidAmount > 0 THEN amountTotal.GrandTotalAmount - amountBase.PaidAmount
+                ELSE 0
+            END
+    ) amounts
+""";
 
     private static DynamicParameters BuildListParameters(BookingOperationsListCommand command)
     {
@@ -850,11 +976,16 @@ WHERE b.BookingId = @BookingId AND b.IsDeleted = 0;
         "primaryguestname" => "PrimaryGuestName",
         "roomsummary" => "RoomSummary",
         "roomtypesummary" => "RoomTypeSummary",
+        "roomnumbersummary" => "RoomNumberSummary",
+        "bedtypesummary" => "BedTypeSummary",
         "mobilenumber" => "MobileNumber",
         "checkindate" => "CheckInDate",
         "checkoutdate" => "CheckoutDate",
         "bookingstatus" => "BookingStatus",
         "paymentstatus" => "PaymentStatus",
+        "roomchargesamount" => "RoomChargesAmount",
+        "extrachargesamount" => "ExtraChargesAmount",
+        "taxamount" => "TaxAmount",
         "grandtotalamount" => "GrandTotalAmount",
         "balanceamount" => "BalanceAmount",
         _ => "CreatedOnUtc"

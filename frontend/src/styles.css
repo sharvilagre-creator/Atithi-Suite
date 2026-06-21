@@ -8158,7 +8158,7 @@ app-booking-planner-page textarea {
   --pms-header-main-height: 44px;
   --pms-topbar-height: 76px;
   --pms-tabbar-height: 32px;
-  --pms-ribbon-height: 104px;
+  --pms-ribbon-height: 98px;
   --pms-focus-ring: #0097c9;
   --pms-control-height: 28px;
   --pms-font-family: Arial, Helvetica, sans-serif;
@@ -8919,7 +8919,7 @@ app-booking-planner-page textarea {
 
 @media (max-width: 1279px) and (min-width: 1024px) {
   .pms-command-ribbon {
-    min-height: 88px;
+    min-height: 84px;
   }
 
   .pms-form-grid {

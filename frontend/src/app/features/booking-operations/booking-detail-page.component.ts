@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
+import { AuthService } from '../../core/auth/auth.service';
 import type { BookingOperationsDetail } from '../../core/models/booking-operations.model';
 import type { PaymentReceipt, PaymentSummary } from '../../core/models/booking-payment.model';
 import type { BookingPlannerModificationHistoryItem } from '../../core/models/booking-planner.model';
@@ -51,6 +52,9 @@ const LIST_CONTEXT_QUERY_KEYS = [
       } @else if (errorMessage) {
         <section class="alert error">{{ errorMessage }}</section>
       } @else if (detail) {
+        @if (noticeMessage) {
+          <section class="alert notice">{{ noticeMessage }}</section>
+        }
         <section
           id="booking-detail-ribbon"
           class="detail-ribbon pms-command-ribbon"
@@ -408,9 +412,9 @@ const LIST_CONTEXT_QUERY_KEYS = [
     .detail-ribbon {
       position: relative;
       z-index: 4;
-      height: 104px;
-      min-height: 104px;
-      flex: 0 0 104px;
+      height: 98px;
+      min-height: 98px;
+      flex: 0 0 98px;
       overflow: visible;
       border-bottom: 1px solid #aab1b5;
       background: #fff;
@@ -436,8 +440,8 @@ const LIST_CONTEXT_QUERY_KEYS = [
       display: flex;
       min-width: 70px;
       height: 100%;
-      gap: 5px;
-      padding: 6px 5px 18px;
+      gap: 4px;
+      padding: 5px 4px 16px;
       border-right: 1px solid #c9c9c9;
       background: #fff;
     }
@@ -475,7 +479,7 @@ const LIST_CONTEXT_QUERY_KEYS = [
       left: 0;
       overflow: hidden;
       color: #005a7f;
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 700;
       line-height: 1;
       text-align: center;
@@ -489,8 +493,8 @@ const LIST_CONTEXT_QUERY_KEYS = [
 
     .detail-ribbon-command {
       display: flex;
-      width: 52px;
-      height: 72px;
+      width: 50px;
+      height: 68px;
       flex-direction: column;
       align-items: center;
       justify-content: flex-start;
@@ -519,8 +523,8 @@ const LIST_CONTEXT_QUERY_KEYS = [
 
     .detail-ribbon-icon {
       display: grid;
-      width: 34px;
-      height: 34px;
+      width: 32px;
+      height: 32px;
       margin-bottom: 4px;
       place-items: center;
       border: 1px solid #b8d6e5;
@@ -536,8 +540,8 @@ const LIST_CONTEXT_QUERY_KEYS = [
     }
 
     .detail-ribbon-icon svg {
-      width: 27px;
-      height: 27px;
+      width: 25px;
+      height: 25px;
       overflow: visible;
       fill: none;
       stroke: #147fb3;
@@ -547,8 +551,8 @@ const LIST_CONTEXT_QUERY_KEYS = [
     }
 
     .detail-ribbon-icon img {
-      width: 27px;
-      height: 27px;
+      width: 25px;
+      height: 25px;
       display: block;
     }
 
@@ -587,7 +591,7 @@ const LIST_CONTEXT_QUERY_KEYS = [
       color: #000;
       font-size: 9px;
       font-weight: 700;
-      line-height: 14px;
+      line-height: 13px;
       overflow-wrap: anywhere;
       text-align: center;
     }
@@ -879,6 +883,12 @@ const LIST_CONTEXT_QUERY_KEYS = [
       font-weight: 800;
     }
 
+    .alert.notice {
+      border-color: #b8c0c5;
+      background: #f7fbfd;
+      color: #005a8f;
+    }
+
     .muted {
       color: #64748b;
     }
@@ -990,6 +1000,7 @@ const LIST_CONTEXT_QUERY_KEYS = [
 export class BookingDetailPageComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
   private readonly bookingApi = inject(BookingOperationsService);
   private readonly paymentApi = inject(BookingPaymentService);
   private readonly shellFilters = inject(ShellTopFilterDrawerService);
@@ -999,6 +1010,7 @@ export class BookingDetailPageComponent implements OnInit, OnDestroy {
   detail: BookingOperationsDetail | null = null;
   loading = true;
   errorMessage = '';
+  noticeMessage = '';
   activeTab: DetailTab = 'notes';
   ribbonCollapsed = false;
   showCancelDialog = false;
@@ -1035,6 +1047,9 @@ export class BookingDetailPageComponent implements OnInit, OnDestroy {
     const requestedTab = this.route.snapshot.queryParamMap.get('tab');
     if (isDetailTab(requestedTab)) {
       this.activeTab = requestedTab;
+    }
+    if (this.route.snapshot.queryParamMap.get('readOnlyReason') === 'missingEditPermission' && !this.auth.hasAnyPermission('booking.edit')) {
+      this.noticeMessage = this.t('frontOffice.bookingDetail.openedReadOnlyNoEditPermission', 'Opened read-only. You do not have edit permission.');
     }
     this.registerShellTabs();
 
@@ -1088,6 +1103,10 @@ export class BookingDetailPageComponent implements OnInit, OnDestroy {
   }
 
   canOpenEdit() {
+    if (!this.auth.hasAnyPermission('booking.edit')) {
+      return false;
+    }
+
     const permissions = this.detail?.permissions;
     return Boolean(permissions?.canEdit || permissions?.canEditNotes || permissions?.canModifyCustomer || permissions?.canEditGuestIdentity || permissions?.canModifyGuest);
   }
@@ -1282,7 +1301,7 @@ export class BookingDetailPageComponent implements OnInit, OnDestroy {
   }
 
   edit() {
-    if (!this.detail) return;
+    if (!this.detail || !this.canOpenEdit()) return;
     this.router.navigate(['/admin/front-office/bookings', this.detail.booking.bookingId, 'edit'], {
       queryParams: this.detailContextQueryParams({
         highlightBookingId: this.detail.booking.bookingId,

@@ -7,6 +7,7 @@ import { BookingPaymentService } from '../../core/services/booking-payment.servi
 import { GuestCustomerService } from '../../core/services/guest-customer.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { WalkInBookingService } from '../../core/services/walk-in-booking.service';
+import { HeaderOperationNotificationService } from '../../shared/components/header-operation-notification.service';
 import { ShellTabStripService } from '../../shared/components/shell-tab-strip.service';
 import { BookingEditPageComponent } from './booking-edit-page.component';
 
@@ -28,7 +29,7 @@ describe('BookingEditPageComponent', () => {
     expect(fixture.nativeElement.querySelector('.tabs')).toBeNull();
 
     const labels = [...fixture.nativeElement.querySelectorAll('.edit-ribbon-label')].map((label: HTMLElement) => label.textContent?.trim());
-    expect(labels).toEqual(['Save Changes', 'Exit']);
+    expect(labels).toEqual(['Save', 'Exit']);
 
     const collapseButton = ribbon.querySelector('.edit-ribbon-toggle') as HTMLButtonElement;
     expect(collapseButton.getAttribute('aria-expanded')).toBe('true');
@@ -106,6 +107,31 @@ describe('BookingEditPageComponent', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/admin/front-office/bookings'], {
       queryParams: expect.objectContaining({ highlightBookingId: 'booking-1' }),
     });
+  });
+
+  it('publishes save confirmations to the shared header notification and auto-dismisses them', async () => {
+    const { fixture, bookingApi } = await setup();
+    const headerNotifications = TestBed.inject(HeaderOperationNotificationService);
+    vi.useFakeTimers();
+
+    try {
+      (fixture.nativeElement.querySelector('button[aria-label="Save"]') as HTMLButtonElement).click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(bookingApi.updateBasic).toHaveBeenCalledWith('booking-1', expect.anything());
+      expect(headerNotifications.notification()).toEqual(expect.objectContaining({
+        message: 'Booking changes saved.',
+        type: 'success',
+      }));
+      expect(fixture.nativeElement.querySelector('.alert.success')).toBeNull();
+
+      vi.advanceTimersByTime(3500);
+      expect(headerNotifications.notification()).toBeNull();
+    } finally {
+      headerNotifications.clear();
+      vi.useRealTimers();
+    }
   });
 });
 

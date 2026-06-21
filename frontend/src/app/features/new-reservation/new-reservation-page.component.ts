@@ -1527,9 +1527,9 @@ function enumKey(value: string) {
         z-index: 5;
         display: block;
         grid-area: ribbon;
-        height: 104px;
-        min-height: 104px;
-        flex: 0 0 104px;
+        height: 98px;
+        min-height: 98px;
+        flex: 0 0 98px;
         overflow: visible;
         border: 0;
         border-bottom: 1px solid #aab1b5;
@@ -1549,8 +1549,8 @@ function enumKey(value: string) {
         display: flex;
         min-width: 70px;
         height: 100%;
-        gap: 5px;
-        padding: 6px 5px 18px;
+        gap: 4px;
+        padding: 5px 4px 16px;
         border-right: 1px solid #c9c9c9;
         background: #fff;
       }
@@ -1561,7 +1561,7 @@ function enumKey(value: string) {
         bottom: 5px;
         left: 0;
         color: #005a7f;
-        font-size: 11px;
+        font-size: 10px;
         font-weight: 700;
         line-height: 1;
         text-align: center;
@@ -1569,8 +1569,8 @@ function enumKey(value: string) {
 
       .reservation-ribbon-command {
         display: flex;
-        width: 50px;
-        height: 72px;
+        width: 48px;
+        height: 68px;
         flex-direction: column;
         align-items: center;
         justify-content: flex-start;
@@ -1583,7 +1583,7 @@ function enumKey(value: string) {
       }
 
       .reservation-ribbon-command-wide {
-        width: 60px;
+        width: 58px;
       }
 
       .reservation-ribbon-command:hover:not(:disabled),
@@ -1602,8 +1602,8 @@ function enumKey(value: string) {
         position: relative;
         display: grid;
         place-items: center;
-        width: 34px;
-        height: 34px;
+        width: 32px;
+        height: 32px;
         margin-bottom: 4px;
         border: 1px solid #b8d6e5;
         border-radius: 3px;
@@ -1614,8 +1614,8 @@ function enumKey(value: string) {
       .reservation-ribbon-icon img {
         position: relative;
         z-index: 1;
-        width: 27px;
-        height: 27px;
+        width: 25px;
+        height: 25px;
         display: block;
       }
 
@@ -1627,7 +1627,7 @@ function enumKey(value: string) {
         color: #000;
         font-size: 9px;
         font-weight: 700;
-        line-height: 14px;
+        line-height: 13px;
         text-align: center;
         overflow-wrap: anywhere;
       }

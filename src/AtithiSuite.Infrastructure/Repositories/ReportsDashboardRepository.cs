@@ -15,128 +15,163 @@ public sealed class ReportsDashboardRepository : IReportsDashboardRepository
 
     public async Task<ManagementDashboardResult> GetManagementDashboardAsync(DashboardDateRangeCommand command, CancellationToken cancellationToken = default)
     {
-        using var connection = _db.CreateConnection();
-        var demandScope = await ResolveDemandCalendarScopeAsync(
-            connection,
-            command.HotelId,
-            command.FromDate,
-            command.ToDate,
-            command.OverlayType,
-            command.DemandLevel,
-            includeWarnings: true,
-            cancellationToken);
-
-        using var multi = await connection.QueryMultipleAsync(new CommandDefinition(
-            "dbo.sp_Dashboard_Management",
-            new { command.HotelId, command.LanguageCode, command.FromDate, command.ToDate },
-            commandType: CommandType.StoredProcedure,
-            cancellationToken: cancellationToken));
-
-        var result = new ManagementDashboardResult
+        try
         {
-            HotelId = command.HotelId,
-            FromDate = command.FromDate,
-            ToDate = command.ToDate,
-            Summary = await multi.ReadSingleOrDefaultAsync<ManagementDashboardSummaryResult>() ?? new ManagementDashboardSummaryResult(),
-            RevenueTrend = (await multi.ReadAsync<RevenueTrendResult>()).ToList(),
-            OccupancyTrend = (await multi.ReadAsync<OccupancyTrendResult>()).ToList(),
-            BookingSourceBreakdown = (await multi.ReadAsync<BookingSourceBreakdownResult>()).ToList(),
-            RoomTypePerformance = (await multi.ReadAsync<RoomTypePerformanceResult>()).ToList(),
-            DemandWarnings = demandScope.Warnings
-        };
+            using var connection = _db.CreateConnection();
+            var demandScope = await ResolveDemandCalendarScopeAsync(
+                connection,
+                command.HotelId,
+                command.FromDate,
+                command.ToDate,
+                command.OverlayType,
+                command.DemandLevel,
+                includeWarnings: true,
+                cancellationToken);
 
-        if (HasDemandCalendarFilter(command))
-        {
-            ApplyDemandCalendarFilter(result, demandScope);
+            using var multi = await connection.QueryMultipleAsync(new CommandDefinition(
+                "dbo.sp_Dashboard_Management",
+                new { command.HotelId, command.LanguageCode, command.FromDate, command.ToDate },
+                commandType: CommandType.StoredProcedure,
+                cancellationToken: cancellationToken));
+
+            var result = new ManagementDashboardResult
+            {
+                HotelId = command.HotelId,
+                FromDate = command.FromDate,
+                ToDate = command.ToDate,
+                Summary = await multi.ReadSingleOrDefaultAsync<ManagementDashboardSummaryResult>() ?? new ManagementDashboardSummaryResult(),
+                RevenueTrend = (await multi.ReadAsync<RevenueTrendResult>()).ToList(),
+                OccupancyTrend = (await multi.ReadAsync<OccupancyTrendResult>()).ToList(),
+                BookingSourceBreakdown = (await multi.ReadAsync<BookingSourceBreakdownResult>()).ToList(),
+                RoomTypePerformance = (await multi.ReadAsync<RoomTypePerformanceResult>()).ToList(),
+                DemandWarnings = demandScope.Warnings
+            };
+
+            if (HasDemandCalendarFilter(command))
+            {
+                ApplyDemandCalendarFilter(result, demandScope);
+            }
+
+            return result;
         }
-
-        return result;
+        catch (SqlException ex) when (IsSqlCancellation(ex, cancellationToken))
+        {
+            throw DashboardCancelled(ex, cancellationToken);
+        }
     }
 
     public async Task<FrontDeskDashboardResult> GetFrontDeskDashboardAsync(FrontDeskDashboardCommand command, CancellationToken cancellationToken = default)
     {
-        using var connection = _db.CreateConnection();
-        using var multi = await connection.QueryMultipleAsync(new CommandDefinition(
-            "dbo.sp_Dashboard_FrontDesk",
-            new { command.HotelId, command.LanguageCode, command.BusinessDate },
-            commandType: CommandType.StoredProcedure,
-            cancellationToken: cancellationToken));
-
-        return new FrontDeskDashboardResult
+        try
         {
-            HotelId = command.HotelId,
-            BusinessDate = command.BusinessDate,
-            Summary = await multi.ReadSingleOrDefaultAsync<FrontDeskDashboardSummaryResult>() ?? new FrontDeskDashboardSummaryResult(),
-            Arrivals = (await multi.ReadAsync<DashboardPanelItemResult>()).ToList(),
-            Departures = (await multi.ReadAsync<DashboardPanelItemResult>()).ToList(),
-            InHouseGuests = (await multi.ReadAsync<DashboardPanelItemResult>()).ToList(),
-            DirtyRooms = (await multi.ReadAsync<DashboardPanelItemResult>()).ToList(),
-            PendingPayments = (await multi.ReadAsync<DashboardPanelItemResult>()).ToList(),
-            MaintenanceAlerts = (await multi.ReadAsync<DashboardPanelItemResult>()).ToList()
-        };
+            using var connection = _db.CreateConnection();
+            using var multi = await connection.QueryMultipleAsync(new CommandDefinition(
+                "dbo.sp_Dashboard_FrontDesk",
+                new { command.HotelId, command.LanguageCode, command.BusinessDate },
+                commandType: CommandType.StoredProcedure,
+                cancellationToken: cancellationToken));
+
+            return new FrontDeskDashboardResult
+            {
+                HotelId = command.HotelId,
+                BusinessDate = command.BusinessDate,
+                Summary = await multi.ReadSingleOrDefaultAsync<FrontDeskDashboardSummaryResult>() ?? new FrontDeskDashboardSummaryResult(),
+                Arrivals = (await multi.ReadAsync<DashboardPanelItemResult>()).ToList(),
+                Departures = (await multi.ReadAsync<DashboardPanelItemResult>()).ToList(),
+                InHouseGuests = (await multi.ReadAsync<DashboardPanelItemResult>()).ToList(),
+                DirtyRooms = (await multi.ReadAsync<DashboardPanelItemResult>()).ToList(),
+                PendingPayments = (await multi.ReadAsync<DashboardPanelItemResult>()).ToList(),
+                MaintenanceAlerts = (await multi.ReadAsync<DashboardPanelItemResult>()).ToList()
+            };
+        }
+        catch (SqlException ex) when (IsSqlCancellation(ex, cancellationToken))
+        {
+            throw DashboardCancelled(ex, cancellationToken);
+        }
     }
 
     public async Task<RevenueDashboardResult> GetRevenueDashboardAsync(DashboardDateRangeCommand command, CancellationToken cancellationToken = default)
     {
-        using var connection = _db.CreateConnection();
-        var demandScope = await ResolveDemandCalendarScopeAsync(
-            connection,
-            command.HotelId,
-            command.FromDate,
-            command.ToDate,
-            command.OverlayType,
-            command.DemandLevel,
-            includeWarnings: true,
-            cancellationToken);
-
-        using var multi = await connection.QueryMultipleAsync(new CommandDefinition(
-            "dbo.sp_Dashboard_Revenue",
-            new { command.HotelId, command.LanguageCode, command.FromDate, command.ToDate, command.GroupBy },
-            commandType: CommandType.StoredProcedure,
-            cancellationToken: cancellationToken));
-
-        var result = new RevenueDashboardResult
+        try
         {
-            HotelId = command.HotelId,
-            FromDate = command.FromDate,
-            ToDate = command.ToDate,
-            GroupBy = command.GroupBy,
-            Summary = await multi.ReadSingleOrDefaultAsync<RevenueDashboardSummaryResult>() ?? new RevenueDashboardSummaryResult(),
-            RevenueTrend = (await multi.ReadAsync<RevenueTrendResult>()).ToList(),
-            PaymentMethodSplit = (await multi.ReadAsync<PaymentMethodSplitResult>()).ToList(),
-            DemandWarnings = demandScope.Warnings
-        };
+            using var connection = _db.CreateConnection();
+            var demandScope = await ResolveDemandCalendarScopeAsync(
+                connection,
+                command.HotelId,
+                command.FromDate,
+                command.ToDate,
+                command.OverlayType,
+                command.DemandLevel,
+                includeWarnings: true,
+                cancellationToken);
 
-        if (HasDemandCalendarFilter(command))
-        {
-            ApplyDemandCalendarFilter(result, demandScope);
+            using var multi = await connection.QueryMultipleAsync(new CommandDefinition(
+                "dbo.sp_Dashboard_Revenue",
+                new { command.HotelId, command.LanguageCode, command.FromDate, command.ToDate, command.GroupBy },
+                commandType: CommandType.StoredProcedure,
+                cancellationToken: cancellationToken));
+
+            var result = new RevenueDashboardResult
+            {
+                HotelId = command.HotelId,
+                FromDate = command.FromDate,
+                ToDate = command.ToDate,
+                GroupBy = command.GroupBy,
+                Summary = await multi.ReadSingleOrDefaultAsync<RevenueDashboardSummaryResult>() ?? new RevenueDashboardSummaryResult(),
+                RevenueTrend = (await multi.ReadAsync<RevenueTrendResult>()).ToList(),
+                PaymentMethodSplit = (await multi.ReadAsync<PaymentMethodSplitResult>()).ToList(),
+                DemandWarnings = demandScope.Warnings
+            };
+
+            if (HasDemandCalendarFilter(command))
+            {
+                ApplyDemandCalendarFilter(result, demandScope);
+            }
+
+            return result;
         }
-
-        return result;
+        catch (SqlException ex) when (IsSqlCancellation(ex, cancellationToken))
+        {
+            throw DashboardCancelled(ex, cancellationToken);
+        }
     }
 
     public async Task<ReportsHousekeepingDashboardSummaryResult> GetHousekeepingSummaryAsync(FrontDeskDashboardCommand command, CancellationToken cancellationToken = default)
     {
-        using var connection = _db.CreateConnection();
-        var result = await connection.QuerySingleOrDefaultAsync<ReportsHousekeepingDashboardSummaryResult>(new CommandDefinition(
-            "dbo.sp_Dashboard_HousekeepingSummary",
-            new { command.HotelId, command.BusinessDate },
-            commandType: CommandType.StoredProcedure,
-            cancellationToken: cancellationToken));
+        try
+        {
+            using var connection = _db.CreateConnection();
+            var result = await connection.QuerySingleOrDefaultAsync<ReportsHousekeepingDashboardSummaryResult>(new CommandDefinition(
+                "dbo.sp_Dashboard_HousekeepingSummary",
+                new { command.HotelId, command.BusinessDate },
+                commandType: CommandType.StoredProcedure,
+                cancellationToken: cancellationToken));
 
-        return result ?? new ReportsHousekeepingDashboardSummaryResult { HotelId = command.HotelId, BusinessDate = command.BusinessDate };
+            return result ?? new ReportsHousekeepingDashboardSummaryResult { HotelId = command.HotelId, BusinessDate = command.BusinessDate };
+        }
+        catch (SqlException ex) when (IsSqlCancellation(ex, cancellationToken))
+        {
+            throw DashboardCancelled(ex, cancellationToken);
+        }
     }
 
     public async Task<MaintenanceDashboardSummaryResult> GetMaintenanceSummaryAsync(FrontDeskDashboardCommand command, CancellationToken cancellationToken = default)
     {
-        using var connection = _db.CreateConnection();
-        var result = await connection.QuerySingleOrDefaultAsync<MaintenanceDashboardSummaryResult>(new CommandDefinition(
-            "dbo.sp_Dashboard_MaintenanceSummary",
-            new { command.HotelId, command.BusinessDate },
-            commandType: CommandType.StoredProcedure,
-            cancellationToken: cancellationToken));
+        try
+        {
+            using var connection = _db.CreateConnection();
+            var result = await connection.QuerySingleOrDefaultAsync<MaintenanceDashboardSummaryResult>(new CommandDefinition(
+                "dbo.sp_Dashboard_MaintenanceSummary",
+                new { command.HotelId, command.BusinessDate },
+                commandType: CommandType.StoredProcedure,
+                cancellationToken: cancellationToken));
 
-        return result ?? new MaintenanceDashboardSummaryResult { HotelId = command.HotelId, BusinessDate = command.BusinessDate };
+            return result ?? new MaintenanceDashboardSummaryResult { HotelId = command.HotelId, BusinessDate = command.BusinessDate };
+        }
+        catch (SqlException ex) when (IsSqlCancellation(ex, cancellationToken))
+        {
+            throw DashboardCancelled(ex, cancellationToken);
+        }
     }
 
     public async Task<ReportAggregationRunResult> AggregateDailyHotelStatisticsAsync(ReportAggregationCommand command, CancellationToken cancellationToken = default)
@@ -645,6 +680,9 @@ public sealed class ReportsDashboardRepository : IReportsDashboardRepository
 
         return false;
     }
+
+    private static OperationCanceledException DashboardCancelled(SqlException exception, CancellationToken cancellationToken) =>
+        new("Dashboard execution was cancelled.", exception, cancellationToken);
 
     private static bool IsOperationCancelledMessage(string message) =>
         message.Contains("Operation cancelled by user", StringComparison.OrdinalIgnoreCase) ||

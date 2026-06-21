@@ -1,18 +1,27 @@
 import { CommonModule } from '@angular/common';
-import { Component, HostListener, OnDestroy, OnInit, inject } from '@angular/core';
+import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, ParamMap, Router } from '@angular/router';
 import { catchError, forkJoin, map, of } from 'rxjs';
+import { AuthService } from '../../core/auth/auth.service';
+import type { CollectPaymentResponse, PaymentReceipt, PaymentSummary } from '../../core/models/booking-payment.model';
+import type { PostFolioChargeResponse } from '../../core/models/guest-folio.model';
 import type { BookingOperationsListQuery, BookingOperationsListRow, BookingOperationsPagedResponse } from '../../core/models/booking-operations.model';
 import type { CustomerType } from '../../core/models/guest-customer.model';
 import type { RateInventoryLookup } from '../../core/models/rate-inventory.model';
 import type { BookingSource } from '../../core/models/source-channel.model';
 import { BookingOperationsService } from '../../core/services/booking-operations.service';
+import { BookingPaymentService } from '../../core/services/booking-payment.service';
 import { GuestCustomerService } from '../../core/services/guest-customer.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { SourceChannelService } from '../../core/services/source-channel.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { exportAmenityTable, type AmenityExportPayload } from '../amenities-master/shared/table-export';
+import { ChargesDrawerComponent } from '../billing-payments/charges-drawer.component';
+import { CollectPaymentDialogComponent } from '../billing-payments/collect-payment-dialog.component';
+import { PaymentReceiptDialogComponent } from '../billing-payments/payment-receipt-dialog.component';
+import { PostChargeDrawerComponent } from '../billing-payments/post-charge-drawer.component';
+import { RoomMoveDrawerComponent } from '../check-in/room-move-drawer.component';
 import {
   ShellTopFilterDrawerService,
   type ShellTopFilterValues,
@@ -52,7 +61,7 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
 @Component({
   selector: 'app-booking-list-page',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, ChargesDrawerComponent, CollectPaymentDialogComponent, PaymentReceiptDialogComponent, PostChargeDrawerComponent, RoomMoveDrawerComponent],
   template: `
     <section class="ops-page pms-page booking-reference-page">
       <nav class="front-office-tab-strip" aria-label="Front office screens">
@@ -73,11 +82,11 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
       >
         <section class="ribbon-inner">
           <section class="ribbon-group ribbon-group-edit">
-            <button type="button" class="ribbon-command" aria-label="Open" [disabled]="!quickView" (click)="openSelected()">
+            <button type="button" class="ribbon-command" [attr.aria-label]="openBookingCommandLabel()" [disabled]="!quickView" (click)="openSelected()">
               <span class="ribbon-icon ribbon-icon-open" aria-hidden="true">
                 <img src="assets/hotelerp/shell%20tabs%20icon/open.svg" alt="" />
               </span>
-              <span class="ribbon-label">Open</span>
+              <span class="ribbon-label">{{ openBookingCommandLabel() }}</span>
             </button>
             <span class="ribbon-group-title">Edit</span>
           </section>
@@ -164,13 +173,13 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
           <section class="ribbon-group ribbon-group-operations">
             <button type="button" class="ribbon-command" aria-label="Check-in" [disabled]="!quickView || !canCheckIn(quickView)" (click)="checkInSelected()">
               <span class="ribbon-icon ribbon-icon-checkin" aria-hidden="true">
-                <img src="assets/hotelerp/shell%20tabs%20icon/cb-check.svg" alt="" />
+                <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/check-in.svg" alt="" />
               </span>
               <span class="ribbon-label">Check-in</span>
             </button>
             <button type="button" class="ribbon-command" aria-label="Checkout" [disabled]="!quickView || !canCheckout(quickView)" (click)="checkoutSelected()">
               <span class="ribbon-icon ribbon-icon-checkout" aria-hidden="true">
-                <img src="assets/hotelerp/shell%20tabs%20icon/export.svg" alt="" />
+                <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/check-out.svg" alt="" />
               </span>
               <span class="ribbon-label">Checkout</span>
             </button>
@@ -191,38 +200,21 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
           </section>
 
           <section class="ribbon-group ribbon-group-payment-folio">
-            <button type="button" class="ribbon-command ribbon-command-wide" aria-label="Payment Option" [disabled]="!quickView" (click)="paymentOptionSelected()">
+            <button type="button" class="ribbon-command ribbon-command-wide" aria-label="Payment" [disabled]="!quickView || paymentDialogLoading" (click)="paymentOptionSelected()">
               <span class="ribbon-icon ribbon-icon-payment" aria-hidden="true">
-                <svg viewBox="0 0 32 32">
-                  <path class="icon-fill icon-fill-green" d="M8 7h16v18H8z"></path>
-                  <path d="M8 7h16v18H8z"></path>
-                  <path class="icon-accent" d="M12 12h8"></path>
-                  <path class="icon-accent" d="M12 17h8"></path>
-                  <path d="M15 12c4 0 4 5 0 5"></path>
-                </svg>
+                <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/payment-options.svg" alt="" />
               </span>
-              <span class="ribbon-label">Payment Option</span>
+              <span class="ribbon-label">Payment</span>
             </button>
-            <button type="button" class="ribbon-command ribbon-command-wide" aria-label="Folio / Charges" [disabled]="!quickView" (click)="folioChargesSelected()">
+            <button type="button" class="ribbon-command ribbon-command-wide" aria-label="Charges" [disabled]="!quickView" (click)="folioChargesSelected()">
               <span class="ribbon-icon ribbon-icon-folio" aria-hidden="true">
-                <svg viewBox="0 0 32 32">
-                  <path class="icon-fill" d="M8 6h16v20H8z"></path>
-                  <path d="M8 6h16v20H8z"></path>
-                  <path d="M12 12h8"></path>
-                  <path d="M12 17h8"></path>
-                  <path d="M12 22h5"></path>
-                </svg>
+                <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/charges.svg" alt="" />
               </span>
-              <span class="ribbon-label">Folio / Charges</span>
+              <span class="ribbon-label">Charges</span>
             </button>
             <button type="button" class="ribbon-command" aria-label="Post Charge" [disabled]="!quickView" (click)="postChargeSelected()">
               <span class="ribbon-icon ribbon-icon-post-charge" aria-hidden="true">
-                <svg viewBox="0 0 32 32">
-                  <path class="icon-fill" d="M8 7h16v18H8z"></path>
-                  <path d="M8 7h16v18H8z"></path>
-                  <path class="icon-accent" d="M16 12v9"></path>
-                  <path class="icon-accent" d="M11.5 16.5h9"></path>
-                </svg>
+                <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/post-charges.svg" alt="" />
               </span>
               <span class="ribbon-label">Post Charge</span>
             </button>
@@ -232,11 +224,7 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
           <section class="ribbon-group ribbon-group-admin">
             <button type="button" class="ribbon-command" aria-label="Cancel" [disabled]="!quickView || !canCancel(quickView)" (click)="cancelSelected()">
               <span class="ribbon-icon ribbon-icon-delete" aria-hidden="true">
-                <svg viewBox="0 0 32 32">
-                  <circle class="icon-fill icon-fill-danger" cx="16" cy="16" r="12"></circle>
-                  <path class="icon-danger" d="m11 11 10 10"></path>
-                  <path class="icon-danger" d="m21 11-10 10"></path>
-                </svg>
+                <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/travel_cancel.svg" alt="" />
               </span>
               <span class="ribbon-label">Cancel</span>
             </button>
@@ -253,27 +241,27 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
             </button>
             <button type="button" class="ribbon-command" aria-label="Audit" [disabled]="!quickView" (click)="auditSelected()">
               <span class="ribbon-icon ribbon-icon-audit" aria-hidden="true">
-                <svg viewBox="0 0 32 32">
-                  <path class="icon-fill" d="M8 6h16v20H8z"></path>
-                  <path d="M8 6h16v20H8z"></path>
-                  <path d="M12 12h8"></path>
-                  <path d="M12 17h5"></path>
-                  <path class="icon-accent" d="M19 22l2 2 4-5"></path>
-                </svg>
+                <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/audit.svg" alt="" />
               </span>
               <span class="ribbon-label">Audit</span>
             </button>
             <button type="button" class="ribbon-command" aria-label="Refresh" (click)="load()" [disabled]="loading || !hotelId">
               <span class="ribbon-icon ribbon-icon-refresh" aria-hidden="true">
-                <svg viewBox="0 0 32 32">
-                  <path class="icon-fill" d="M16 5a11 11 0 1 0 10 15"></path>
-                  <path d="M25 9v7h-7"></path>
-                  <path d="M25 16a9 9 0 1 0-2.6 6.4"></path>
-                </svg>
+                <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/refresh_data.svg" alt="" />
               </span>
               <span class="ribbon-label">Refresh</span>
             </button>
             <span class="ribbon-group-title">Admin</span>
+          </section>
+
+          <section class="ribbon-group ribbon-group-planner">
+            <button type="button" class="ribbon-command" aria-label="Open Planner" (click)="openPlannerFromRibbon()">
+              <span class="ribbon-icon ribbon-icon-planner" aria-hidden="true">
+                <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/calendar.svg" alt="" />
+              </span>
+              <span class="ribbon-label">Planner</span>
+            </button>
+            <span class="ribbon-group-title">Planner</span>
           </section>
 
           <section class="ribbon-group ribbon-group-documents">
@@ -367,17 +355,36 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
         </section>
 
         <section class="grid-shell">
-          <section class="table-wrap pms-grid-wrap">
+          <section class="scroll-columns" aria-label="Booking list column controls">
+            <button type="button" class="scroll-button" (click)="scrollBookingColumns('left')">
+              <span class="scroll-icon" aria-hidden="true">&laquo;</span>
+              <span class="scroll-text">Scroll Columns</span>
+            </button>
+            <div class="worksheet-title">Booking List</div>
+            <button type="button" class="scroll-button" (click)="scrollBookingColumns('right')">
+              <span class="scroll-text">Scroll Columns</span>
+              <span class="scroll-icon" aria-hidden="true">&raquo;</span>
+            </button>
+          </section>
+
+          <section class="table-wrap pms-grid-wrap" #bookingTableWrap>
             <table class="pms-table booking-grid">
               <colgroup>
-                <col class="col-title" />
-                <col class="col-guest" />
-                <col class="col-room" />
-                <col class="col-mobile" />
-                <col class="col-payment" />
-                <col class="col-state" />
-                <col class="col-start" />
-                <col class="col-end" />
+                <col style="width: 150px" />
+                <col style="width: 152px" />
+                <col style="width: 152px" />
+                <col style="width: 150px" />
+                <col style="width: 110px" />
+                <col style="width: 150px" />
+                <col style="width: 150px" />
+                <col style="width: 115px" />
+                <col style="width: 115px" />
+                <col style="width: 115px" />
+                <col style="width: 115px" />
+                <col style="width: 115px" />
+                <col style="width: 200px" />
+                <col style="width: 150px" />
+                <col style="width: 150px" />
               </colgroup>
               <thead>
                 <tr>
@@ -387,40 +394,61 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
                   <th [class]="sortHeaderClass('PrimaryGuestName')" [attr.aria-sort]="ariaSort('PrimaryGuestName')">
                     <button type="button" (click)="sort('PrimaryGuestName')" [attr.aria-label]="sortLabel('Guest', 'PrimaryGuestName')">Guest</button>
                   </th>
-                  <th [class]="sortHeaderClass('RoomTypeSummary')" [attr.aria-sort]="ariaSort('RoomTypeSummary')">
-                    <button type="button" (click)="sort('RoomTypeSummary')" [attr.aria-label]="sortLabel('Room', 'RoomTypeSummary')">Room</button>
-                  </th>
                   <th [class]="sortHeaderClass('MobileNumber')" [attr.aria-sort]="ariaSort('MobileNumber')">
                     <button type="button" (click)="sort('MobileNumber')" [attr.aria-label]="sortLabel('Mobile', 'MobileNumber')">Mobile</button>
                   </th>
-                  <th [class]="sortHeaderClass('PaymentStatus')" [attr.aria-sort]="ariaSort('PaymentStatus')">
-                    <button type="button" (click)="sort('PaymentStatus')" [attr.aria-label]="sortLabel('Payment', 'PaymentStatus')">Payment</button>
+                  <th [class]="sortHeaderClass('CheckInDate')" [attr.aria-sort]="ariaSort('CheckInDate')">
+                    <button type="button" (click)="sort('CheckInDate')" [attr.aria-label]="sortLabel('Stay', 'CheckInDate')">Stay</button>
+                  </th>
+                  <th [class]="sortHeaderClass('RoomNumberSummary')" [attr.aria-sort]="ariaSort('RoomNumberSummary')">
+                    <button type="button" (click)="sort('RoomNumberSummary')" [attr.aria-label]="sortLabel('Room No', 'RoomNumberSummary')">Room No</button>
+                  </th>
+                  <th [class]="sortHeaderClass('RoomTypeSummary')" [attr.aria-sort]="ariaSort('RoomTypeSummary')">
+                    <button type="button" (click)="sort('RoomTypeSummary')" [attr.aria-label]="sortLabel('Room', 'RoomTypeSummary')">Room</button>
+                  </th>
+                  <th [class]="sortHeaderClass('BedTypeSummary')" [attr.aria-sort]="ariaSort('BedTypeSummary')">
+                    <button type="button" (click)="sort('BedTypeSummary')" [attr.aria-label]="sortLabel('Bed Type', 'BedTypeSummary')">Bed Type</button>
+                  </th>
+                  <th [class]="'amount ' + sortHeaderClass('GrandTotalAmount')" [attr.aria-sort]="ariaSort('GrandTotalAmount')">
+                    <button type="button" (click)="sort('GrandTotalAmount')" [attr.aria-label]="sortLabel('Total', 'GrandTotalAmount')">Total</button>
+                  </th>
+                  <th [class]="'amount ' + sortHeaderClass('RoomChargesAmount')" [attr.aria-sort]="ariaSort('RoomChargesAmount')">
+                    <button type="button" (click)="sort('RoomChargesAmount')" [attr.aria-label]="sortLabel('Room Charges', 'RoomChargesAmount')">Room Charges</button>
+                  </th>
+                  <th [class]="'amount ' + sortHeaderClass('ExtraChargesAmount')" [attr.aria-sort]="ariaSort('ExtraChargesAmount')">
+                    <button type="button" (click)="sort('ExtraChargesAmount')" [attr.aria-label]="sortLabel('Extra Charges', 'ExtraChargesAmount')">Extra Charges</button>
+                  </th>
+                  <th [class]="'amount ' + sortHeaderClass('TaxAmount')" [attr.aria-sort]="ariaSort('TaxAmount')">
+                    <button type="button" (click)="sort('TaxAmount')" [attr.aria-label]="sortLabel('Tax', 'TaxAmount')">Tax</button>
+                  </th>
+                  <th [class]="'amount ' + sortHeaderClass('BalanceAmount')" [attr.aria-sort]="ariaSort('BalanceAmount')">
+                    <button type="button" (click)="sort('BalanceAmount')" [attr.aria-label]="sortLabel('Balance', 'BalanceAmount')">Balance</button>
                   </th>
                   <th [class]="sortHeaderClass('BookingStatus')" [attr.aria-sort]="ariaSort('BookingStatus')">
                     <button type="button" (click)="sort('BookingStatus')" [attr.aria-label]="sortLabel('State', 'BookingStatus')">State</button>
                   </th>
                   <th [class]="sortHeaderClass('CheckInDate')" [attr.aria-sort]="ariaSort('CheckInDate')">
-                    <button type="button" (click)="sort('CheckInDate')" [attr.aria-label]="sortLabel('Start Date', 'CheckInDate')">Start Date</button>
+                    <button type="button" (click)="sort('CheckInDate')" [attr.aria-label]="sortLabel('Check-in', 'CheckInDate')">Check-in</button>
                   </th>
                   <th [class]="sortHeaderClass('CheckoutDate')" [attr.aria-sort]="ariaSort('CheckoutDate')">
-                    <button type="button" (click)="sort('CheckoutDate')" [attr.aria-label]="sortLabel('End Date', 'CheckoutDate')">End Date</button>
+                    <button type="button" (click)="sort('CheckoutDate')" [attr.aria-label]="sortLabel('Checkout', 'CheckoutDate')">Checkout</button>
                   </th>
                 </tr>
               </thead>
               <tbody>
                 @if (loading) {
                   <tr class="status-row">
-                    <td colspan="8">{{ t('common.loading', 'Loading') }}</td>
+                    <td colspan="15">{{ t('common.loading', 'Loading') }}</td>
                   </tr>
                 } @else if (!response.items.length) {
                   <tr class="status-row">
-                    <td colspan="8">{{ t('frontOffice.bookingList.emptyTitle', 'No bookings found') }}</td>
+                    <td colspan="15">{{ t('frontOffice.bookingList.emptyTitle', 'No bookings found') }}</td>
                   </tr>
                 } @else {
                   @for (booking of response.items; track booking.bookingId) {
                     <tr
                       (click)="openQuickView(booking)"
-                      (dblclick)="view(booking)"
+                      (dblclick)="openBooking(booking)"
                       (keydown.enter)="openBookingFromKeyboard($event, booking)"
                       (keydown.space)="openQuickViewFromKeyboard($event, booking)"
                       (keydown.arrowUp)="moveQuickViewFromKeyboard($event, booking, -1)"
@@ -433,9 +461,16 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
                     >
                       <td [title]="booking.bookingNumber">{{ booking.bookingNumber }}</td>
                       <td [title]="booking.primaryGuestName || '--'">{{ booking.primaryGuestName || '--' }}</td>
-                      <td [title]="booking.roomTypeSummary || booking.roomSummary || '--'">{{ booking.roomTypeSummary || booking.roomSummary || '--' }}</td>
                       <td [title]="booking.mobileNumber || '--'">{{ booking.mobileNumber || '--' }}</td>
-                      <td [title]="paymentTitle(booking)">{{ label(booking.paymentStatus) }}</td>
+                      <td [title]="stayDetails(booking)">{{ stayDetails(booking) }}</td>
+                      <td [title]="booking.roomNumberSummary || '--'">{{ booking.roomNumberSummary || '--' }}</td>
+                      <td [title]="booking.roomTypeSummary || booking.roomSummary || '--'">{{ booking.roomTypeSummary || booking.roomSummary || '--' }}</td>
+                      <td [title]="booking.bedTypeSummary || '--'">{{ booking.bedTypeSummary || '--' }}</td>
+                      <td class="amount" [title]="money(booking.grandTotalAmount)">{{ money(booking.grandTotalAmount) }}</td>
+                      <td class="amount" [title]="money(booking.roomChargesAmount ?? 0)">{{ money(booking.roomChargesAmount ?? 0) }}</td>
+                      <td class="amount" [title]="money(booking.extraChargesAmount ?? 0)">{{ money(booking.extraChargesAmount ?? 0) }}</td>
+                      <td class="amount" [title]="money(booking.taxAmount ?? 0)">{{ money(booking.taxAmount ?? 0) }}</td>
+                      <td class="amount" [title]="money(booking.balanceAmount)">{{ money(booking.balanceAmount) }}</td>
                       <td [title]="label(booking.bookingStatus)">{{ label(booking.bookingStatus) }}</td>
                       <td [title]="booking.checkInDate">{{ booking.checkInDate }}</td>
                       <td [title]="booking.checkoutDate">{{ booking.checkoutDate }}</td>
@@ -473,6 +508,60 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
           </nav>
         </section>
       </section>
+
+      @if (selectedPaymentSummary) {
+        <app-collect-payment-dialog
+          presentation="drawer"
+          [summary]="selectedPaymentSummary"
+          [defaultAmount]="defaultPaymentAmount"
+          (close)="closeCollectPayment()"
+          (completed)="paymentCollected($event)">
+        </app-collect-payment-dialog>
+      }
+
+      @if (paymentReceipt) {
+        <app-payment-receipt-dialog [receipt]="paymentReceipt" (close)="paymentReceipt = null"></app-payment-receipt-dialog>
+      }
+
+      @if (chargesBookingId) {
+        <app-charges-drawer
+          [bookingId]="chargesBookingId"
+          (close)="closeChargesDrawer()"
+          (collectPayment)="collectPaymentFromCharges($event)"
+          (postCharge)="postChargeFromCharges($event)"
+          (openFullFolio)="openFullFolioFromCharges($event)">
+        </app-charges-drawer>
+      }
+
+      @if (postChargeBookingId) {
+        <app-post-charge-drawer
+          [bookingId]="postChargeBookingId"
+          (close)="closePostChargeDrawer()"
+          (completed)="postChargeCompleted($event)">
+        </app-post-charge-drawer>
+      }
+
+      @if (roomMoveBookingId) {
+        <app-room-move-drawer
+          [bookingId]="roomMoveBookingId"
+          (close)="closeRoomMoveDrawer()"
+          (completed)="roomMoveCompleted()">
+        </app-room-move-drawer>
+      }
+
+      @if (screenLoadingMessage) {
+        <section class="screen-loader" role="status" aria-live="polite" aria-busy="true">
+          <div class="screen-loader-panel">
+            <div class="screen-loader-mark" aria-hidden="true">
+              <span></span>
+              <span></span>
+              <span></span>
+            </div>
+            <strong>{{ screenLoadingMessage }}</strong>
+            <small>{{ t('frontOffice.common.screenLoadingSubtext', 'Preparing your screen and data.') }}</small>
+          </div>
+        </section>
+      }
     </section>
   `,
   styles: [`
@@ -498,6 +587,89 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
       background: #f4f4f4;
       color: #111;
       overflow: hidden;
+    }
+
+    .screen-loader {
+      position: fixed;
+      inset: 0;
+      z-index: 900;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: rgba(244, 244, 244, 0.76);
+      backdrop-filter: blur(3px);
+    }
+
+    .screen-loader-panel {
+      display: grid;
+      width: min(360px, calc(100vw - 48px));
+      justify-items: center;
+      gap: 10px;
+      border: 1px solid #b8c0c5;
+      border-top: 4px solid #007ac3;
+      border-radius: 6px;
+      background: #fff;
+      box-shadow: 0 18px 42px rgba(15, 31, 51, 0.24);
+      padding: 26px 24px 22px;
+      color: #111;
+      text-align: center;
+    }
+
+    .screen-loader-mark {
+      display: inline-flex;
+      align-items: end;
+      justify-content: center;
+      gap: 5px;
+      width: 54px;
+      height: 38px;
+      margin-bottom: 2px;
+    }
+
+    .screen-loader-mark span {
+      display: block;
+      width: 10px;
+      border: 1px solid #005a8f;
+      border-radius: 2px 2px 0 0;
+      background: linear-gradient(180deg, #dff2fa 0%, #007ac3 100%);
+      animation: screen-loader-rise 840ms ease-in-out infinite;
+    }
+
+    .screen-loader-mark span:nth-child(1) {
+      height: 20px;
+    }
+
+    .screen-loader-mark span:nth-child(2) {
+      height: 31px;
+      animation-delay: 120ms;
+    }
+
+    .screen-loader-mark span:nth-child(3) {
+      height: 24px;
+      animation-delay: 240ms;
+    }
+
+    .screen-loader-panel strong {
+      color: #005a8f;
+      font-size: 15px;
+      font-weight: 850;
+    }
+
+    .screen-loader-panel small {
+      color: #5d6b7d;
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    @keyframes screen-loader-rise {
+      0%, 100% {
+        transform: scaleY(0.72);
+        opacity: 0.64;
+      }
+
+      48% {
+        transform: scaleY(1);
+        opacity: 1;
+      }
     }
 
     button,
@@ -550,9 +722,9 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
       position: relative;
       z-index: 5;
       display: block;
-      height: 104px;
-      min-height: 104px;
-      flex: 0 0 104px;
+      height: 98px;
+      min-height: 98px;
+      flex: 0 0 98px;
       overflow: visible;
       border: 0;
       border-bottom: 1px solid #aab1b5;
@@ -625,8 +797,8 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
       display: flex;
       min-width: 70px;
       height: 100%;
-      gap: 5px;
-      padding: 6px 5px 18px;
+      gap: 4px;
+      padding: 5px 4px 16px;
       border-right: 1px solid #c9c9c9;
       background: #fff;
     }
@@ -645,6 +817,10 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
 
     .ribbon-group-admin {
       min-width: 225px;
+    }
+
+    .ribbon-group-planner {
+      min-width: 60px;
     }
 
     .ribbon-group-operations {
@@ -669,7 +845,7 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
       bottom: 5px;
       left: 0;
       color: #005a7f;
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 700;
       line-height: 1;
       text-align: center;
@@ -689,6 +865,7 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
     .booking-ribbon--collapsed .ribbon-group-operations,
     .booking-ribbon--collapsed .ribbon-group-payment-folio,
     .booking-ribbon--collapsed .ribbon-group-admin,
+    .booking-ribbon--collapsed .ribbon-group-planner,
     .booking-ribbon--collapsed .ribbon-group-documents,
     .booking-ribbon--collapsed .ribbon-group-export {
       min-width: auto;
@@ -700,8 +877,8 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
 
     .ribbon-command {
       display: flex;
-      width: 50px;
-      height: 72px;
+      width: 48px;
+      height: 68px;
       flex-direction: column;
       align-items: center;
       justify-content: flex-start;
@@ -714,7 +891,7 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
     }
 
     .ribbon-command-wide {
-      width: 60px;
+      width: 58px;
     }
 
     .booking-ribbon--collapsed .ribbon-command {
@@ -735,8 +912,8 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
     .ribbon-icon {
       position: relative;
       display: block;
-      width: 34px;
-      height: 34px;
+      width: 32px;
+      height: 32px;
       margin-bottom: 4px;
       border: 1px solid #bfc7cc;
       background:
@@ -786,15 +963,6 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
       content: "";
     }
 
-    .ribbon-icon-refresh::before {
-      position: absolute;
-      inset: 7px;
-      border: 3px solid #2d86b7;
-      border-left-color: transparent;
-      border-radius: 50%;
-      content: "";
-    }
-
     .ribbon-icon-excel::before {
       position: absolute;
       inset: 7px 9px;
@@ -808,6 +976,7 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
     }
 
     .ribbon-icon-open,
+    .ribbon-icon-planner,
     .ribbon-icon-add,
     .ribbon-icon-filter,
     .ribbon-icon-checkin,
@@ -843,8 +1012,8 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
     .ribbon-icon svg {
       position: relative;
       z-index: 1;
-      width: 27px;
-      height: 27px;
+      width: 25px;
+      height: 25px;
       overflow: visible;
       fill: none;
       stroke: #147fb3;
@@ -856,8 +1025,8 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
     .ribbon-icon img {
       position: relative;
       z-index: 1;
-      width: 27px;
-      height: 27px;
+      width: 25px;
+      height: 25px;
       display: block;
     }
 
@@ -906,7 +1075,7 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
       color: #000;
       font-size: 9px;
       font-weight: 700;
-      line-height: 14px;
+      line-height: 13px;
       text-align: center;
       overflow-wrap: anywhere;
     }
@@ -930,8 +1099,8 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
 
     .add-menu {
       position: absolute;
-      top: 82px;
-      left: 5px;
+      top: 76px;
+      left: 4px;
       z-index: 31;
       width: 218px;
       overflow: visible;
@@ -963,10 +1132,10 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
     .add-menu-option {
       display: flex;
       width: 100%;
-      min-height: 44px;
+      min-height: 36px;
       align-items: center;
-      gap: 10px;
-      padding: 6px 10px;
+      gap: 8px;
+      padding: 5px 8px;
       border: 0;
       border-bottom: 1px solid #d9e4ea;
       background: transparent;
@@ -994,9 +1163,9 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
 
     .add-menu-option-icon {
       display: grid;
-      width: 30px;
-      height: 30px;
-      flex: 0 0 30px;
+      width: 26px;
+      height: 26px;
+      flex: 0 0 26px;
       place-items: center;
       border: 1px solid #b8d6e5;
       border-radius: 3px;
@@ -1005,17 +1174,17 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
     }
 
     .add-menu-option-icon img {
-      width: 23px;
-      height: 23px;
+      width: 20px;
+      height: 20px;
       display: block;
     }
 
     .add-menu-option-label {
       overflow: hidden;
       color: #0e263d;
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 800;
-      line-height: 16px;
+      line-height: 15px;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
@@ -1024,15 +1193,15 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
       position: absolute;
       top: 0;
       right: 6px;
-      min-width: 15px;
-      height: 15px;
-      padding: 0 4px;
+      min-width: 13px;
+      height: 13px;
+      padding: 0 3px;
       border-radius: 999px;
       background: #0078b7;
       color: #fff;
-      font-size: 10px;
+      font-size: 9px;
       font-weight: 800;
-      line-height: 15px;
+      line-height: 13px;
       text-align: center;
     }
 
@@ -1043,10 +1212,10 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
 
     .quick-filter-menu {
       position: absolute;
-      top: 82px;
+      top: 76px;
       left: 4px;
       z-index: 32;
-      width: 286px;
+      width: 250px;
       overflow: visible;
       border: 1px solid #7fa9bf;
       border-top: 3px solid #0078b7;
@@ -1075,19 +1244,19 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
 
     .quick-filter-options {
       display: grid;
-      max-height: 286px;
+      max-height: 244px;
       overflow-y: auto;
-      padding: 6px;
-      gap: 3px;
+      padding: 5px;
+      gap: 2px;
     }
 
     .quick-filter-option {
       position: relative;
       display: flex;
-      min-height: 34px;
+      min-height: 28px;
       align-items: center;
-      gap: 10px;
-      padding: 5px 8px;
+      gap: 8px;
+      padding: 3px 6px;
       border: 1px solid transparent;
       border-radius: 3px;
       color: #0e263d;
@@ -1118,8 +1287,8 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
 
     .quick-filter-check {
       display: grid;
-      width: 22px;
-      height: 22px;
+      width: 18px;
+      height: 18px;
       flex: 0 0 auto;
       place-items: center;
       border: 1px solid #9eb1bb;
@@ -1134,16 +1303,16 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
     }
 
     .quick-filter-check img {
-      width: 22px;
-      height: 22px;
+      width: 16px;
+      height: 16px;
       display: block;
     }
 
     .quick-filter-text {
       overflow: hidden;
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 800;
-      line-height: 16px;
+      line-height: 15px;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
@@ -1151,24 +1320,24 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
     .quick-filter-actions {
       display: flex;
       justify-content: flex-end;
-      gap: 5px;
-      padding: 7px;
+      gap: 4px;
+      padding: 5px;
       border-top: 1px solid #c7d7df;
       background: linear-gradient(180deg, #f4f8fb 0%, #e9eff3 100%);
     }
 
     .quick-filter-actions button {
-      height: 27px;
-      min-width: 66px;
-      padding: 0 11px;
+      height: 24px;
+      min-width: 58px;
+      padding: 0 9px;
       border: 1px solid #9eb1bb;
       border-radius: 2px;
       background: linear-gradient(#fff, #eef2f4);
       color: #005a7f;
       cursor: pointer;
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 800;
-      line-height: 25px;
+      line-height: 22px;
     }
 
     .quick-filter-actions button:disabled {
@@ -1335,6 +1504,70 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
       padding: 0 4px;
     }
 
+    .scroll-columns {
+      display: flex;
+      height: 38px;
+      flex: 0 0 38px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 5px;
+      border-bottom: 1px solid #aeb4b8;
+      background: #f7f7f7;
+    }
+
+    .scroll-button {
+      display: inline-flex;
+      width: 124px;
+      height: 32px;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 0 9px;
+      border: 1px solid #8cc7eb;
+      border-radius: 4px;
+      background: #e8f5fc;
+      color: #005f92;
+      cursor: pointer;
+      font: inherit;
+      font-weight: 700;
+      line-height: 1;
+      white-space: nowrap;
+    }
+
+    .scroll-button:hover,
+    .scroll-button:focus-visible {
+      border-color: #4ba5d8;
+      background: #d9f0fb;
+      outline: 2px solid #bfe6f8;
+      outline-offset: 1px;
+    }
+
+    .scroll-icon {
+      display: inline-flex;
+      align-items: center;
+      color: #0088c9;
+      font-size: 25px;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    .scroll-text {
+      display: inline-flex;
+      align-items: center;
+      font-size: 11px;
+      line-height: 1;
+    }
+
+    .worksheet-title {
+      flex: 1 1 auto;
+      min-width: 0;
+      color: #005a8f;
+      font-size: 16px;
+      font-weight: 500;
+      text-align: center;
+    }
+
     .table-wrap {
       min-height: 0;
       flex: 1 1 auto;
@@ -1346,7 +1579,7 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
 
     .booking-grid {
       width: 100%;
-      min-width: 1180px;
+      min-width: 2089px;
       border-collapse: collapse;
       table-layout: fixed;
       background: #fff;
@@ -1354,47 +1587,44 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
       font-size: 11px;
     }
 
-    .col-title {
-      width: 16%;
-    }
-
-    .col-guest {
-      width: 23%;
-    }
-
-    .col-room {
-      width: 18%;
-    }
-
-    .col-mobile {
-      width: 12%;
-    }
-
-    .col-payment {
-      width: 10%;
-    }
-
-    .col-state {
-      width: 10%;
-    }
-
-    .col-start,
-    .col-end {
-      width: 5.5%;
-    }
-
     thead th {
       position: static;
-      height: 32px;
-      padding: 0 7px;
-      border-right: 1px solid #c7c7c7;
-      border-bottom: 1px solid #c7c7c7;
-      background: #f4f4f4;
+      height: 38px;
+      padding: 0 10px;
+      border-right: 1px solid #bfc3c6;
+      border-bottom: 1px solid #bfc3c6;
+      background: #f7f7f7;
       color: #111;
       font-weight: 700;
       text-align: left;
       vertical-align: middle;
       white-space: nowrap;
+    }
+
+    .booking-grid thead th:nth-child(1),
+    .booking-grid thead th:nth-child(2),
+    .booking-grid tbody tr:not(.status-row) td:nth-child(1),
+    .booking-grid tbody tr:not(.status-row) td:nth-child(2) {
+      position: sticky;
+      z-index: 3;
+      background: inherit;
+    }
+
+    .booking-grid thead th:nth-child(1),
+    .booking-grid tbody tr:not(.status-row) td:nth-child(1) {
+      left: 0;
+    }
+
+    .booking-grid thead th:nth-child(2),
+    .booking-grid tbody tr:not(.status-row) td:nth-child(2) {
+      left: 150px;
+      box-shadow: 1px 0 0 #aeb4b8;
+    }
+
+    .booking-grid thead th:nth-child(1),
+    .booking-grid thead th:nth-child(2) {
+      z-index: 5;
+      background: #f7f7f7;
     }
 
     thead th:last-child,
@@ -1412,6 +1642,16 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
       color: inherit;
       cursor: pointer;
       font-weight: 700;
+    }
+
+    th.amount,
+    td.amount {
+      text-align: right;
+    }
+
+    th.amount button {
+      margin-left: auto;
+      text-align: right;
     }
 
     .sort::before {
@@ -1448,13 +1688,22 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
     }
 
     tbody tr {
-      height: 28px;
+      height: 34px;
       background: #fff;
       cursor: pointer;
     }
 
     tbody tr:nth-child(even) {
       background: #f3f3f3;
+    }
+
+    tbody tr:hover:not(.selected):not([aria-selected="true"]):not(.status-row) {
+      background: #eaf6fd;
+    }
+
+    tbody tr:not(.selected):not([aria-selected="true"]):hover td:nth-child(1),
+    tbody tr:not(.selected):not([aria-selected="true"]):hover td:nth-child(2) {
+      background: #eaf6fd;
     }
 
     tbody tr.selected,
@@ -1467,22 +1716,33 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
       background: #fff7d6;
     }
 
+    tbody tr.highlight-created:not(.selected) td:nth-child(1),
+    tbody tr.highlight-created:not(.selected) td:nth-child(2) {
+      background: #fff7d6;
+    }
+
     tbody tr:focus-visible {
       outline: 2px solid #0097c9;
       outline-offset: -2px;
     }
 
     tbody td {
-      height: 28px;
-      padding: 0 7px;
+      height: 34px;
+      padding: 0 10px;
       overflow: hidden;
-      border-right: 1px solid #c7c7c7;
-      border-bottom: 1px solid #c7c7c7;
-      color: inherit;
-      font-weight: 700;
+      border-right: 1px solid #bfc3c6;
+      border-bottom: 1px solid #bfc3c6;
+      color: #111;
+      font-weight: 400;
       text-overflow: ellipsis;
       vertical-align: middle;
       white-space: nowrap;
+    }
+
+    tbody tr.selected td,
+    tbody tr[aria-selected="true"] td {
+      background: #2d86b7;
+      color: #fff;
     }
 
     .status-row {
@@ -1615,7 +1875,7 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
 
     @media (max-width: 1100px) {
       .ribbon-command {
-        width: 48px;
+        width: 46px;
       }
 
       .search-box {
@@ -1625,7 +1885,9 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
   `],
 })
 export class BookingListPageComponent implements OnInit, OnDestroy {
+  private readonly auth = inject(AuthService);
   private readonly bookingApi = inject(BookingOperationsService);
+  private readonly paymentApi = inject(BookingPaymentService);
   private readonly guestCustomerApi = inject(GuestCustomerService);
   private readonly rateInventoryApi = inject(RateInventoryService);
   private readonly route = inject(ActivatedRoute);
@@ -1634,6 +1896,8 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
   private readonly sourceChannelApi = inject(SourceChannelService);
   private readonly translations = inject(TranslationService);
   private unregisterShellFilters: (() => void) | null = null;
+
+  @ViewChild('bookingTableWrap') private bookingTableWrap?: ElementRef<HTMLElement>;
 
   readonly bookingStatuses = ['Draft', 'PendingPayment', 'Hold', 'Confirmed', 'Cancelled', 'CheckedIn', 'CheckedOut', 'NoShow', 'Failed', 'Expired'];
   readonly paymentStatuses = ['Unpaid', 'PartiallyPaid', 'Paid', 'RefundDue', 'Refunded', 'Failed'];
@@ -1664,13 +1928,24 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
   loadingLookups = false;
   loadingRoomTypes = false;
   exporting = false;
+  paymentDialogLoading = false;
   errorMessage = '';
   highlightedBookingId = '';
   ribbonCollapsed = false;
   addMenuOpen = false;
   quickFilterMenuOpen = false;
   selectedQuickFilters = new Set<QuickFilter>();
+  selectedPaymentSummary: PaymentSummary | null = null;
+  defaultPaymentAmount: number | null = null;
+  paymentReceipt: PaymentReceipt | null = null;
+  chargesBookingId = '';
+  postChargeBookingId = '';
+  roomMoveBookingId = '';
+  screenLoadingMessage = '';
   private quickFilterSelectionOrder: QuickFilter[] = [];
+  private paymentSummaryRequestId = 0;
+  private paymentReceiptRequestId = 0;
+  private screenLoaderTimer: number | null = null;
 
   ngOnInit() {
     const params = this.route.snapshot.queryParamMap;
@@ -1700,6 +1975,9 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     this.unregisterShellFilters?.();
+    if (this.screenLoaderTimer !== null) {
+      window.clearTimeout(this.screenLoaderTimer);
+    }
   }
 
   search() {
@@ -2036,8 +2314,14 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
 
   openSelected() {
     if (this.quickView) {
-      this.view(this.quickView);
+      this.openBooking(this.quickView);
     }
+  }
+
+  openBookingCommandLabel() {
+    return this.canEditBookings()
+      ? this.t('common.edit', 'Edit')
+      : this.t('common.open', 'Open');
   }
 
   cancelSelected() {
@@ -2145,6 +2429,29 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
       : `${payment} | Balance ${this.money(booking.balanceAmount)}`;
   }
 
+  scrollBookingColumns(direction: 'left' | 'right') {
+    const target = this.bookingTableWrap?.nativeElement;
+    if (!target) {
+      return;
+    }
+
+    const distance = Math.max(320, Math.floor(target.clientWidth * 0.72));
+    target.scrollBy({
+      left: direction === 'left' ? -distance : distance,
+      behavior: 'smooth',
+    });
+  }
+
+  stayDetails(booking: BookingOperationsListRow) {
+    const nights = Number(booking.totalNights || 0);
+    const rooms = Number(booking.rooms || 0);
+    const adults = Number(booking.adults || 0);
+    const children = Number(booking.children || 0);
+    const infants = Number(booking.infants || 0);
+    const guests = infants > 0 ? `${adults}A/${children}C/${infants}I` : `${adults}A/${children}C`;
+    return `${nights} ${nights === 1 ? 'night' : 'nights'} | ${rooms} ${rooms === 1 ? 'room' : 'rooms'} | ${guests}`;
+  }
+
   openQuickViewFromKeyboard(event: Event, booking: BookingOperationsListRow) {
     const target = event.target as HTMLElement | null;
     if (target && target !== event.currentTarget && target.closest('button, a, input, select, textarea')) {
@@ -2162,7 +2469,7 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
     }
 
     event.preventDefault();
-    this.view(booking);
+    this.openBooking(booking);
   }
 
   moveQuickViewFromKeyboard(event: Event, booking: BookingOperationsListRow, direction: -1 | 1) {
@@ -2185,9 +2492,18 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
     return !!this.highlightedBookingId && booking.bookingId === this.highlightedBookingId;
   }
 
-  view(booking: BookingOperationsListRow) {
+  openBooking(booking: BookingOperationsListRow) {
+    if (this.canEditBookings()) {
+      this.edit(booking);
+      return;
+    }
+
+    this.view(booking, { readOnlyReason: 'missingEditPermission' });
+  }
+
+  view(booking: BookingOperationsListRow, extra: Record<string, string> = {}) {
     this.router.navigate(['/admin/front-office/bookings', booking.bookingId, 'view'], {
-      queryParams: this.detailNavigationQueryParams(booking),
+      queryParams: this.detailNavigationQueryParams(booking, extra),
     });
   }
 
@@ -2203,24 +2519,107 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
     });
   }
 
+  private canEditBookings() {
+    return this.auth.hasAnyPermission('booking.edit');
+  }
+
   openPaymentOption(booking: BookingOperationsListRow) {
-    this.router.navigate(['/admin/front-office/bookings', booking.bookingId, 'payment'], {
-      queryParams: this.detailNavigationQueryParams(booking, {
-        amount: booking.balanceAmount > 0 ? String(booking.balanceAmount) : '',
-      }),
+    this.openCollectPaymentForBookingId(booking.bookingId, booking.balanceAmount > 0 ? booking.balanceAmount : null);
+  }
+
+  openCollectPaymentForBookingId(bookingId: string, defaultAmount: number | null = null) {
+    this.addMenuOpen = false;
+    this.quickFilterMenuOpen = false;
+    this.errorMessage = '';
+    this.paymentDialogLoading = true;
+    this.selectedPaymentSummary = null;
+    this.defaultPaymentAmount = defaultAmount;
+    const requestId = ++this.paymentSummaryRequestId;
+    this.paymentApi.summary(bookingId).subscribe({
+      next: summary => {
+        if (requestId !== this.paymentSummaryRequestId) {
+          return;
+        }
+        this.selectedPaymentSummary = summary;
+        this.paymentDialogLoading = false;
+      },
+      error: error => {
+        if (requestId !== this.paymentSummaryRequestId) {
+          return;
+        }
+        this.paymentDialogLoading = false;
+        this.errorMessage = apiMessage(error, this.t('billingPayments.paymentCollection.openError', 'Unable to open payment collection.'));
+      },
+    });
+  }
+
+  closeCollectPayment() {
+    this.paymentSummaryRequestId++;
+    this.paymentDialogLoading = false;
+    this.selectedPaymentSummary = null;
+    this.defaultPaymentAmount = null;
+  }
+
+  paymentCollected(result: CollectPaymentResponse) {
+    this.closeCollectPayment();
+    this.load();
+    const requestId = ++this.paymentReceiptRequestId;
+    this.paymentApi.receipt(result.paymentId).subscribe({
+      next: receipt => {
+        if (requestId === this.paymentReceiptRequestId) {
+          this.paymentReceipt = receipt;
+        }
+      },
+      error: error => {
+        if (requestId === this.paymentReceiptRequestId) {
+          this.errorMessage = apiMessage(error, this.t('billingPayments.paymentCollection.receiptLoadError', 'Payment collected, but receipt could not be loaded.'));
+        }
+      },
     });
   }
 
   openFolioCharges(booking: BookingOperationsListRow) {
-    this.router.navigate(['/admin/billing/folios', booking.bookingId], {
-      queryParams: this.detailNavigationQueryParams(booking),
+    this.addMenuOpen = false;
+    this.quickFilterMenuOpen = false;
+    this.errorMessage = '';
+    this.chargesBookingId = booking.bookingId;
+  }
+
+  closeChargesDrawer() {
+    this.chargesBookingId = '';
+  }
+
+  collectPaymentFromCharges(bookingId: string) {
+    this.closeChargesDrawer();
+    this.openCollectPaymentForBookingId(bookingId);
+  }
+
+  postChargeFromCharges(bookingId: string) {
+    this.closeChargesDrawer();
+    this.postChargeBookingId = bookingId;
+  }
+
+  openFullFolioFromCharges(bookingId: string) {
+    const booking = this.bookingById(bookingId);
+    this.closeChargesDrawer();
+    this.router.navigate(['/admin/billing/folios', bookingId], {
+      queryParams: booking ? this.detailNavigationQueryParams(booking) : (this.hotelId ? { hotelId: this.hotelId } : undefined),
     });
   }
 
   postCharge(booking: BookingOperationsListRow) {
-    this.router.navigate(['/admin/billing/post-charges'], {
-      queryParams: this.detailNavigationQueryParams(booking, { bookingId: booking.bookingId }),
-    });
+    this.addMenuOpen = false;
+    this.quickFilterMenuOpen = false;
+    this.errorMessage = '';
+    this.postChargeBookingId = booking.bookingId;
+  }
+
+  closePostChargeDrawer() {
+    this.postChargeBookingId = '';
+  }
+
+  postChargeCompleted(_result: PostFolioChargeResponse) {
+    this.load();
   }
 
   cancel(booking: BookingOperationsListRow) {
@@ -2242,12 +2641,18 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
   }
 
   roomMove(booking: BookingOperationsListRow) {
-    this.router.navigate(['/admin/front-office/room-move'], {
-      queryParams: {
-        bookingId: booking.bookingId,
-        hotelId: this.hotelId || booking.hotelId,
-      },
-    });
+    this.addMenuOpen = false;
+    this.quickFilterMenuOpen = false;
+    this.errorMessage = '';
+    this.roomMoveBookingId = booking.bookingId;
+  }
+
+  closeRoomMoveDrawer() {
+    this.roomMoveBookingId = '';
+  }
+
+  roomMoveCompleted() {
+    this.load();
   }
 
   markNoShow(booking: BookingOperationsListRow) {
@@ -2295,17 +2700,37 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
     return url.includes('/front-office/walk-in');
   }
 
+  showScreenLoader(message = this.t('frontOffice.common.screenLoading', 'Please wait ... screen is loading')) {
+    this.screenLoadingMessage = message;
+    if (this.screenLoaderTimer !== null) {
+      window.clearTimeout(this.screenLoaderTimer);
+    }
+    this.screenLoaderTimer = window.setTimeout(() => {
+      this.screenLoadingMessage = '';
+      this.screenLoaderTimer = null;
+    }, 1800);
+  }
+
   goBookings() {
     this.router.navigate(['/admin/front-office/bookings'], { queryParams: this.hotelId ? { hotelId: this.hotelId } : undefined });
   }
 
-  goPlanner() {
+  goPlanner(showLoader = true) {
+    if (showLoader) {
+      this.showScreenLoader();
+    }
     this.router.navigate(['/admin/front-office/bookings/planner'], {
       queryParams: {
         ...(this.hotelId ? { hotelId: this.hotelId } : {}),
         date: this.filters.fromDate,
       },
     });
+  }
+
+  openPlannerFromRibbon() {
+    this.addMenuOpen = false;
+    this.quickFilterMenuOpen = false;
+    this.goPlanner();
   }
 
   goArrivals() {
@@ -2402,13 +2827,20 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
     const payload: AmenityExportPayload = {
       title: this.pageTitle(),
       fileBaseName: `booking-list-${this.filters.fromDate}-to-${this.filters.toDate}`,
-      headers: ['Booking No', 'Guest', 'Room', 'Mobile', 'Payment', 'State', 'Start Date', 'End Date'],
+      headers: ['Booking No', 'Guest', 'Mobile', 'Stay', 'Room No', 'Room', 'Bed Type', 'Total', 'Room Charges', 'Extra Charges', 'Tax', 'Balance', 'State', 'Check-in', 'Checkout'],
       rows: bookings.map(booking => [
         booking.bookingNumber,
         booking.primaryGuestName || '',
-        booking.roomTypeSummary || booking.roomSummary || '',
         booking.mobileNumber || '',
-        this.label(booking.paymentStatus),
+        this.stayDetails(booking),
+        booking.roomNumberSummary || '',
+        booking.roomTypeSummary || booking.roomSummary || '',
+        booking.bedTypeSummary || '',
+        this.money(booking.grandTotalAmount),
+        this.money(booking.roomChargesAmount ?? 0),
+        this.money(booking.extraChargesAmount ?? 0),
+        this.money(booking.taxAmount ?? 0),
+        this.money(booking.balanceAmount),
         this.label(booking.bookingStatus),
         booking.checkInDate,
         booking.checkoutDate,
@@ -2464,6 +2896,14 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
       listIds: this.response.items.map(item => item.bookingId).join(','),
       ...extra,
     });
+  }
+
+  private bookingById(bookingId: string) {
+    if (this.quickView?.bookingId === bookingId) {
+      return this.quickView;
+    }
+
+    return this.response.items.find(booking => booking.bookingId === bookingId) ?? null;
   }
 
   private listQueryParams() {

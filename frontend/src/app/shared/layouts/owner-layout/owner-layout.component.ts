@@ -10,6 +10,7 @@ import {
   type LeftMenuItem,
 } from '../../left-menu';
 import { NotificationBellComponent } from '../../components/notification-bell/notification-bell.component';
+import { HeaderOperationNotificationComponent } from '../../components/header-operation-notification.component';
 import { ShellTopFilterDrawerComponent } from '../../components/shell-top-filter-drawer/shell-top-filter-drawer.component';
 import { buildPortalLeftMenuItems } from '../../navigation/backend-navigation-menu';
 import { resolveCurrentHotelName } from '../../../core/auth/hotel-context.util';
@@ -17,7 +18,7 @@ import { resolveCurrentHotelName } from '../../../core/auth/hotel-context.util';
 @Component({
   selector: 'app-owner-layout',
   standalone: true,
-  imports: [RouterOutlet, LeftMenuComponent, NotificationBellComponent, ShellTopFilterDrawerComponent],
+  imports: [RouterOutlet, LeftMenuComponent, HeaderOperationNotificationComponent, NotificationBellComponent, ShellTopFilterDrawerComponent],
   template: `
     <section
       class="hotel-erp-page pms-page pms-shell"
@@ -43,6 +44,7 @@ import { resolveCurrentHotelName } from '../../../core/auth/hotel-context.util';
                 <strong class="pms-topbar-hotel-name">{{ currentHotelName() }}</strong>
               </span>
             }
+            <app-header-operation-notification />
             <section class="floatRight pms-shell-topbar-actions">
               <app-notification-bell />
               <button

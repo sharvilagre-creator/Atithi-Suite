@@ -95,6 +95,7 @@ export interface GuestFolioDetail {
   hotelId: string;
   hotelName: string;
   guestName: string;
+  guestAddress?: string | null;
   mobileNumber?: string | null;
   roomNumber?: string | null;
   roomTypeName?: string | null;

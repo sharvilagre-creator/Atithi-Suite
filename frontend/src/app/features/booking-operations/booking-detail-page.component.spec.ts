@@ -1,8 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
+import { AuthService } from '../../core/auth/auth.service';
 import type { BookingOperationsDetail } from '../../core/models/booking-operations.model';
 import { BookingOperationsService } from '../../core/services/booking-operations.service';
+import { BookingPaymentService } from '../../core/services/booking-payment.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { ShellTabStripService } from '../../shared/components/shell-tab-strip.service';
 import { BookingDetailPageComponent } from './booking-detail-page.component';
@@ -72,6 +74,23 @@ describe('BookingDetailPageComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Cancel Booking');
   });
 
+  it('shows a read-only notice and disables edit when opened without booking edit permission', async () => {
+    const { fixture, router } = await setup(
+      { readOnlyReason: 'missingEditPermission' },
+      '/admin/front-office/bookings/booking-1/view',
+      false
+    );
+
+    const text = fixture.nativeElement.textContent as string;
+    const editButton = fixture.nativeElement.querySelector('button[aria-label="Edit"]') as HTMLButtonElement;
+
+    expect(text).toContain('Opened read-only. You do not have edit permission.');
+    expect(editButton.disabled).toBe(true);
+
+    fixture.componentInstance.edit();
+    expect(router.navigate).not.toHaveBeenCalledWith(['/admin/front-office/bookings', 'booking-1', 'edit'], expect.anything());
+  });
+
   it('keeps detail tabs and list navigation in the route context', async () => {
     const { fixture, router, shellTabStrip } = await setup({
       returnPath: '/admin/front-office/bookings',
@@ -114,9 +133,15 @@ describe('BookingDetailPageComponent', () => {
   });
 });
 
-async function setup(queryParams: Record<string, string> = {}, routerUrl = '/admin/front-office/bookings/booking-1/view') {
+async function setup(queryParams: Record<string, string> = {}, routerUrl = '/admin/front-office/bookings/booking-1/view', hasBookingEdit = true) {
   TestBed.resetTestingModule();
   const router = { navigate: vi.fn(), url: routerUrl };
+  const auth = {
+    hasAnyPermission: vi.fn((permissions: string | readonly string[]) => {
+      const values = Array.isArray(permissions) ? permissions : [permissions];
+      return values.some(permission => permission === 'booking.view' || (permission === 'booking.edit' && hasBookingEdit));
+    }),
+  };
   const bookingApi = {
     detail: vi.fn(() => of(detail())),
     modificationHistory: vi.fn(() => of([
@@ -138,7 +163,15 @@ async function setup(queryParams: Record<string, string> = {}, routerUrl = '/adm
   await TestBed.configureTestingModule({
     imports: [BookingDetailPageComponent],
     providers: [
+      { provide: AuthService, useValue: auth },
       { provide: BookingOperationsService, useValue: bookingApi },
+      {
+        provide: BookingPaymentService,
+        useValue: {
+          summary: vi.fn(),
+          receipt: vi.fn(),
+        },
+      },
       { provide: Router, useValue: router },
       {
         provide: ActivatedRoute,

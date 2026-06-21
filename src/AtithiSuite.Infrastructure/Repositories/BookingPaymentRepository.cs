@@ -536,7 +536,10 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
         await TableColumnsAsync(connection, "Guests", cancellationToken, transaction),
         await TableColumnsAsync(connection, "Hotels", cancellationToken, transaction),
         await TableColumnsAsync(connection, "PaymentMethods", cancellationToken, transaction),
-        await TableColumnsAsync(connection, "BookingStatusHistories", cancellationToken, transaction));
+        await TableColumnsAsync(connection, "BookingStatusHistories", cancellationToken, transaction),
+        await TableColumnsAsync(connection, "GuestFolios", cancellationToken, transaction),
+        await TableColumnsAsync(connection, "FolioCharges", cancellationToken, transaction),
+        await TableColumnsAsync(connection, "BookingDailyRates", cancellationToken, transaction));
 
     private static async Task InsertPaymentAsync(IDbConnection connection, IDbTransaction transaction, InsertPaymentArgs args, CancellationToken cancellationToken)
     {
@@ -908,10 +911,98 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
         if (schema.CustomerColumns.Count > 0) builder.Append("LEFT JOIN dbo.Customers c ON c.CustomerId = b.CustomerId ");
         if (schema.BookingColumns.Contains("PrimaryGuestId") && schema.GuestColumns.Count > 0) builder.Append("LEFT JOIN dbo.Guests pg ON pg.GuestId = b.PrimaryGuestId ");
         if (schema.HotelColumns.Count > 0) builder.Append("LEFT JOIN dbo.Hotels h ON h.HotelId = b.HotelId ");
+        if (SupportsFolioTotals(schema))
+        {
+            builder.AppendLine("""
+OUTER APPLY (
+    SELECT TOP (1)
+        gf.TotalChargeAmount,
+        gf.TotalPaymentAmount,
+        gf.BalanceAmount
+    FROM dbo.GuestFolios gf
+    WHERE gf.BookingId = b.BookingId AND gf.FolioType = 'Main'
+    ORDER BY CASE WHEN gf.FolioStatus = 'Open' THEN 0 ELSE 1 END, gf.OpenedOnUtc DESC
+) folio
+""");
+        }
+
+        if (SupportsDailyRateTotals(schema))
+        {
+            builder.AppendLine("""
+OUTER APPLY (
+    SELECT SUM(ISNULL(bdr.TotalAmount, 0)) AS RoomChargesAmount
+    FROM dbo.BookingDailyRates bdr
+    WHERE bdr.BookingId = b.BookingId
+) dailyRateTotals
+""");
+        }
+
+        if (SupportsFolioChargeTotals(schema))
+        {
+            builder.AppendLine("""
+OUTER APPLY (
+    SELECT SUM(ISNULL(fc.NetAmount, 0)) AS ExtraChargesAmount
+    FROM dbo.FolioCharges fc
+    INNER JOIN dbo.GuestFolios fcx ON fcx.FolioId = fc.FolioId
+    WHERE fcx.BookingId = b.BookingId
+      AND fcx.FolioType = 'Main'
+      AND fc.ChargeStatus = 'Posted'
+) folioChargeTotals
+""");
+        }
+
+        if (SupportsPaymentTotals(schema))
+        {
+            var amountColumn = PaymentColumnName(schema);
+            var paymentAmount = schema.PaymentColumns.Contains("PaymentDirection")
+                ? $"CASE WHEN ISNULL(bp.PaymentDirection, 'In') = 'Out' THEN -COALESCE({amountColumn}, 0) ELSE COALESCE({amountColumn}, 0) END"
+                : $"COALESCE({amountColumn}, 0)";
+            builder.AppendLine($"""
+OUTER APPLY (
+    SELECT
+        COUNT(1) AS PaymentCount,
+        SUM({paymentAmount}) AS PaidAmount
+    FROM dbo.BookingPayments bp
+    WHERE bp.BookingId = b.BookingId AND bp.PaymentStatus = 'Success'
+) paymentTotals
+""");
+        }
+
         return builder.ToString();
     }
 
     private static string GrandTotalExpression(PaymentSchema schema)
+    {
+        var bookingTotal = BookingGrandTotalExpression(schema);
+        var parts = new List<string>();
+        if (SupportsFolioTotals(schema)) parts.Add("NULLIF(folio.TotalChargeAmount, 0)");
+        if (SupportsDailyRateTotals(schema) || SupportsFolioChargeTotals(schema))
+        {
+            var roomCharges = SupportsDailyRateTotals(schema) ? "ISNULL(dailyRateTotals.RoomChargesAmount, 0)" : "0";
+            var extraCharges = SupportsFolioChargeTotals(schema) ? "ISNULL(folioChargeTotals.ExtraChargesAmount, 0)" : "0";
+            parts.Add($"NULLIF({roomCharges} + {extraCharges}, 0)");
+        }
+
+        parts.Add($"NULLIF({bookingTotal}, 0)");
+        parts.Add("0");
+        return $"COALESCE({string.Join(", ", parts)})";
+    }
+
+    private static string PaidExpression(PaymentSchema schema)
+    {
+        var bookingPaid = BookingPaidExpression(schema);
+        var storedPaid = SupportsFolioTotals(schema)
+            ? $"COALESCE(NULLIF(folio.TotalPaymentAmount, 0), {bookingPaid})"
+            : bookingPaid;
+        return SupportsPaymentTotals(schema)
+            ? $"CASE WHEN paymentTotals.PaymentCount > 0 THEN ISNULL(paymentTotals.PaidAmount, 0) ELSE {storedPaid} END"
+            : storedPaid;
+    }
+
+    private static string BalanceExpression(PaymentSchema schema) =>
+        $"CASE WHEN {GrandTotalExpression(schema)} > {PaidExpression(schema)} THEN {GrandTotalExpression(schema)} - {PaidExpression(schema)} ELSE 0 END";
+
+    private static string BookingGrandTotalExpression(PaymentSchema schema)
     {
         if (schema.BookingColumns.Contains("GrandTotalAmount") && schema.BookingColumns.Contains("TotalAmount")) return "COALESCE(b.GrandTotalAmount, b.TotalAmount, 0)";
         if (schema.BookingColumns.Contains("GrandTotalAmount")) return "ISNULL(b.GrandTotalAmount, 0)";
@@ -919,7 +1010,7 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
         return "CAST(0 AS decimal(18,2))";
     }
 
-    private static string PaidExpression(PaymentSchema schema)
+    private static string BookingPaidExpression(PaymentSchema schema)
     {
         if (schema.BookingColumns.Contains("PaidAmount") && schema.BookingColumns.Contains("AmountPaid")) return "COALESCE(b.PaidAmount, b.AmountPaid, 0)";
         if (schema.BookingColumns.Contains("PaidAmount")) return "ISNULL(b.PaidAmount, 0)";
@@ -927,11 +1018,34 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
         return "CAST(0 AS decimal(18,2))";
     }
 
-    private static string BalanceExpression(PaymentSchema schema)
-    {
-        if (schema.BookingColumns.Contains("BalanceAmount")) return "ISNULL(b.BalanceAmount, 0)";
-        return $"CASE WHEN {GrandTotalExpression(schema)} > {PaidExpression(schema)} THEN {GrandTotalExpression(schema)} - {PaidExpression(schema)} ELSE 0 END";
-    }
+    private static string PaymentColumnName(PaymentSchema schema) =>
+        schema.PaymentColumns.Contains("PaymentAmount") ? "bp.PaymentAmount" : "bp.Amount";
+
+    private static bool SupportsFolioTotals(PaymentSchema schema) =>
+        schema.GuestFolioColumns.Contains("BookingId") &&
+        schema.GuestFolioColumns.Contains("FolioType") &&
+        schema.GuestFolioColumns.Contains("FolioStatus") &&
+        schema.GuestFolioColumns.Contains("OpenedOnUtc") &&
+        schema.GuestFolioColumns.Contains("TotalChargeAmount") &&
+        schema.GuestFolioColumns.Contains("TotalPaymentAmount") &&
+        schema.GuestFolioColumns.Contains("BalanceAmount");
+
+    private static bool SupportsFolioChargeTotals(PaymentSchema schema) =>
+        schema.GuestFolioColumns.Contains("FolioId") &&
+        schema.GuestFolioColumns.Contains("BookingId") &&
+        schema.GuestFolioColumns.Contains("FolioType") &&
+        schema.FolioChargeColumns.Contains("FolioId") &&
+        schema.FolioChargeColumns.Contains("NetAmount") &&
+        schema.FolioChargeColumns.Contains("ChargeStatus");
+
+    private static bool SupportsDailyRateTotals(PaymentSchema schema) =>
+        schema.BookingDailyRateColumns.Contains("BookingId") &&
+        schema.BookingDailyRateColumns.Contains("TotalAmount");
+
+    private static bool SupportsPaymentTotals(PaymentSchema schema) =>
+        schema.PaymentColumns.Contains("BookingId") &&
+        schema.PaymentColumns.Contains("PaymentStatus") &&
+        (schema.PaymentColumns.Contains("PaymentAmount") || schema.PaymentColumns.Contains("Amount"));
 
     private static string RefundDueExpression(PaymentSchema schema) =>
         schema.BookingColumns.Contains("RefundDueAmount") ? "ISNULL(b.RefundDueAmount, 0)" : "CAST(0 AS decimal(18,2))";
@@ -1289,5 +1403,8 @@ public sealed class BookingPaymentRepository : IBookingPaymentRepository
         HashSet<string> GuestColumns,
         HashSet<string> HotelColumns,
         HashSet<string> PaymentMethodColumns,
-        HashSet<string> StatusHistoryColumns);
+        HashSet<string> StatusHistoryColumns,
+        HashSet<string> GuestFolioColumns,
+        HashSet<string> FolioChargeColumns,
+        HashSet<string> BookingDailyRateColumns);
 }

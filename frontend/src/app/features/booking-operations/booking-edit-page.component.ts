@@ -18,6 +18,7 @@ import { BookingPaymentService } from '../../core/services/booking-payment.servi
 import { GuestCustomerService } from '../../core/services/guest-customer.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { WalkInBookingService } from '../../core/services/walk-in-booking.service';
+import { HeaderOperationNotificationService } from '../../shared/components/header-operation-notification.service';
 import {
   ShellTopFilterDrawerService,
   type ShellTopFilterConfig,
@@ -76,11 +77,11 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
         >
           <section class="edit-ribbon-inner">
             <section class="edit-ribbon-group edit-ribbon-group-save">
-              <button type="button" class="edit-ribbon-command" aria-label="Save Changes" (click)="saveCurrentTab()" [disabled]="saving || !canSaveCurrentTab()">
+              <button type="button" class="edit-ribbon-command" aria-label="Save" (click)="saveCurrentTab()" [disabled]="saving || !canSaveCurrentTab()">
                 <span class="edit-ribbon-icon" aria-hidden="true">
-                  <svg viewBox="0 0 32 32"><path class="icon-fill icon-fill-green" d="M7 6h18v20H7z"></path><path d="M7 6h18v20H7z"></path><path d="M11 6v7h10V6"></path><path class="icon-accent" d="m11 21 3 3 7-8"></path></svg>
+                  <img src="assets/hotelerp/shell%20tabs%20icon/save.svg" alt="" />
                 </span>
-                <span class="edit-ribbon-label">{{ t('frontOffice.bookingEdit.saveChanges', 'Save Changes') }}</span>
+                <span class="edit-ribbon-label">{{ t('common.save', 'Save') }}</span>
               </button>
               <span class="edit-ribbon-title">{{ t('frontOffice.bookingEdit.editMode', 'Edit') }}</span>
             </section>
@@ -123,10 +124,6 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
         @if (errorMessage) {
           <section class="alert error">{{ errorMessage }}</section>
         }
-        @if (successMessage) {
-          <section class="alert success">{{ successMessage }}</section>
-        }
-
         @if (selectedPaymentSummary) {
           <app-collect-payment-dialog
             [summary]="selectedPaymentSummary"
@@ -397,9 +394,9 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
     .edit-ribbon {
       position: relative;
       z-index: 4;
-      height: 104px;
-      min-height: 104px;
-      flex: 0 0 104px;
+      height: 98px;
+      min-height: 98px;
+      flex: 0 0 98px;
       overflow: visible;
       border-bottom: 1px solid #aab1b5;
       background: #fff;
@@ -425,8 +422,8 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
       display: flex;
       min-width: 70px;
       height: 100%;
-      gap: 5px;
-      padding: 6px 5px 18px;
+      gap: 4px;
+      padding: 5px 4px 16px;
       border-right: 1px solid #c9c9c9;
       background: #fff;
     }
@@ -456,7 +453,7 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
       left: 0;
       overflow: hidden;
       color: #005a7f;
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 700;
       line-height: 1;
       text-align: center;
@@ -470,8 +467,8 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
 
     .edit-ribbon-command {
       display: flex;
-      width: 52px;
-      height: 72px;
+      width: 50px;
+      height: 68px;
       flex-direction: column;
       align-items: center;
       justify-content: flex-start;
@@ -492,7 +489,7 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
     }
 
     .edit-ribbon-command-wide {
-      width: 64px;
+      width: 60px;
     }
 
     .edit-ribbon--collapsed .edit-ribbon-command-wide {
@@ -508,8 +505,8 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
 
     .edit-ribbon-icon {
       display: grid;
-      width: 34px;
-      height: 34px;
+      width: 32px;
+      height: 32px;
       margin-bottom: 4px;
       place-items: center;
       border: 1px solid #b8d6e5;
@@ -525,8 +522,8 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
     }
 
     .edit-ribbon-icon svg {
-      width: 27px;
-      height: 27px;
+      width: 25px;
+      height: 25px;
       overflow: visible;
       fill: none;
       stroke: #147fb3;
@@ -536,8 +533,8 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
     }
 
     .edit-ribbon-icon img {
-      width: 27px;
-      height: 27px;
+      width: 25px;
+      height: 25px;
       display: block;
     }
 
@@ -576,7 +573,7 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
       color: #000;
       font-size: 9px;
       font-weight: 700;
-      line-height: 14px;
+      line-height: 13px;
       overflow-wrap: anywhere;
       text-align: center;
     }
@@ -710,6 +707,7 @@ export class BookingEditPageComponent implements OnInit, OnDestroy {
   private readonly shellFilters = inject(ShellTopFilterDrawerService);
   private readonly shellTabStrip = inject(ShellTabStripService);
   private readonly translations = inject(TranslationService);
+  private readonly headerNotifications = inject(HeaderOperationNotificationService);
 
   detail: BookingOperationsDetail | null = null;
   basic: BookingBasicEditRequest = { rowVersion: '' };
@@ -722,7 +720,6 @@ export class BookingEditPageComponent implements OnInit, OnDestroy {
   loading = true;
   saving = false;
   errorMessage = '';
-  successMessage = '';
   activeTab: EditTab = 'notes';
   ribbonCollapsed = false;
   private unregisterShellFilters: (() => void) | null = null;
@@ -783,12 +780,12 @@ export class BookingEditPageComponent implements OnInit, OnDestroy {
   saveBasic() {
     if (!this.detail || !this.canEditNotes()) return;
     this.errorMessage = '';
-    this.successMessage = '';
+    this.headerNotifications.clear();
     this.saving = true;
     this.bookingApi.updateBasic(this.detail.booking.bookingId, this.basic).subscribe({
       next: detail => {
         this.setDetail(detail);
-        this.successMessage = this.t('frontOffice.bookingEdit.saved', 'Booking changes saved.');
+        this.headerNotifications.success(this.t('frontOffice.bookingEdit.saved', 'Booking changes saved.'));
         this.saving = false;
       },
       error: error => {
@@ -844,12 +841,12 @@ export class BookingEditPageComponent implements OnInit, OnDestroy {
   saveCustomer() {
     if (!this.detail || !this.canEditCustomer()) return;
     this.errorMessage = '';
-    this.successMessage = '';
+    this.headerNotifications.clear();
     this.saving = true;
     this.bookingApi.updateCustomer(this.detail.booking.bookingId, this.customer).subscribe({
       next: detail => {
         this.setDetail(detail);
-        this.successMessage = this.t('frontOffice.bookingEdit.customerSaved', 'Customer details saved.');
+        this.headerNotifications.success(this.t('frontOffice.bookingEdit.customerSaved', 'Customer details saved.'));
         this.saving = false;
       },
       error: error => {
@@ -862,12 +859,12 @@ export class BookingEditPageComponent implements OnInit, OnDestroy {
   saveGuests() {
     if (!this.detail || !this.canEditGuests()) return;
     this.errorMessage = '';
-    this.successMessage = '';
+    this.headerNotifications.clear();
     this.saving = true;
     this.bookingApi.updateGuests(this.detail.booking.bookingId, this.guestEdit).subscribe({
       next: detail => {
         this.setDetail(detail);
-        this.successMessage = this.t('frontOffice.bookingEdit.guestsSaved', 'Guest and identity details saved.');
+        this.headerNotifications.success(this.t('frontOffice.bookingEdit.guestsSaved', 'Guest and identity details saved.'));
         this.saving = false;
       },
       error: error => {
