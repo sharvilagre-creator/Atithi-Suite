@@ -10,13 +10,14 @@ import {
   type ShellTopFilterOption,
   type ShellTopFilterValues,
 } from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
+import { PmsScrollColumnsComponent } from '../../shared/components/pms-scroll-columns/pms-scroll-columns.component';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
 @Component({
   selector: 'app-payment-gateway-events-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, PmsScrollColumnsComponent],
   template: `
     <section class="gateway-page">
       <header class="gateway-page-header">
@@ -41,6 +42,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
         <app-amenity-empty-state title="No gateway events found" message="Webhook events will appear here after delivery." />
       } @else {
         <section class="app-list-table-wrap gateway-table-wrap">
+          <app-pms-scroll-columns title="Payment Gateway Events" />
           <table class="app-list-table gateway-grid">
             <thead>
               <tr>
@@ -79,7 +81,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
               }
             </tbody>
           </table>
-          <app-amenity-pager [length]="totalCount" [pageIndex]="page - 1" [pageSize]="pageSize" [pageSizeOptions]="[10, 25, 50]" (page)="pageChanged($event)" />
+          <app-amenity-pager [length]="totalCount" [pageIndex]="page - 1" [pageSize]="pageSize" [pageSizeOptions]="[10, 25, 50]" [showScrollActions]="false" (page)="pageChanged($event)" />
         </section>
       }
 

@@ -13,6 +13,10 @@ public sealed class UserSettingsSqlScriptTests
         Assert.Contains("IF OBJECT_ID('dbo.PendingContactVerifications', 'U') IS NULL", sql, StringComparison.Ordinal);
         Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_UserSettings_Profile_Get", sql, StringComparison.Ordinal);
         Assert.Contains("CREATE OR ALTER PROCEDURE dbo.sp_UserSettings_ContactVerification_Verify", sql, StringComparison.Ordinal);
+        Assert.Contains("RowsPerPage INT NOT NULL", sql, StringComparison.Ordinal);
+        Assert.Contains("CK_UserDisplayPreferences_RowsPerPage", sql, StringComparison.Ordinal);
+        Assert.Contains("DefaultHotelIdsJson NVARCHAR(MAX) NULL", sql, StringComparison.Ordinal);
+        Assert.Contains("CK_UserDisplayPreferences_DefaultHotelIdsJson", sql, StringComparison.Ordinal);
         Assert.Contains("CREATE UNIQUE INDEX IX_PendingContactVerifications_Active", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("DROP TABLE dbo.Users", sql, StringComparison.OrdinalIgnoreCase);
     }

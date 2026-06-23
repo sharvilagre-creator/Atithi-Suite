@@ -1,5 +1,6 @@
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ListPreferencesService } from '../../../core/services/list-preferences.service';
 import { TranslationService } from '../../../core/services/translation.service';
 import { AmenityPagerComponent } from './amenity-pager.component';
 
@@ -8,12 +9,20 @@ class FakeTranslationService {
     return ({
       'common.tablePagination': 'Table pagination',
       'common.of': 'of',
+      'common.page': 'Page',
+      'common.rows': 'Rows',
       'common.previous': 'Previous',
       'common.next': 'Next',
       'common.pageNavigation': 'Page navigation',
       'common.srNo': 'Sr.No',
       'common.serialNumber': 'Serial number',
     } as Record<string, string>)[key] ?? key;
+  }
+
+  translateOrDefault(key: string | undefined, fallback: string) {
+    if (!key) return fallback;
+    const translated = this.translate(key);
+    return translated === key ? fallback : translated;
   }
 }
 
@@ -66,12 +75,17 @@ describe('AmenityPagerComponent', () => {
   let fixture: ComponentFixture<PagerHostComponent>;
 
   beforeEach(async () => {
+    localStorage.clear();
     await TestBed.configureTestingModule({
       imports: [PagerHostComponent],
       providers: [{ provide: TranslationService, useClass: FakeTranslationService }],
     }).compileComponents();
 
     fixture = TestBed.createComponent(PagerHostComponent);
+  });
+
+  afterEach(() => {
+    localStorage.clear();
   });
 
   it('adds a Sr.No column with page-aware row numbers', async () => {
@@ -128,6 +142,19 @@ describe('AmenityPagerComponent', () => {
 
     expect(firstHeader.textContent?.trim()).toBe('Sr.No');
     expect(firstBodyCells).toEqual(['3', '4']);
+  });
+
+  it('applies the saved rows-per-page preference to the host pager', async () => {
+    TestBed.inject(ListPreferencesService).setRowsPerPage(5);
+
+    fixture.detectChanges();
+    await settlePager();
+    fixture.detectChanges();
+
+    const options = cellText('option');
+
+    expect(fixture.componentInstance.pageSize).toBe(5);
+    expect(options).toContain('5');
   });
 
   function cellText(selector: string) {

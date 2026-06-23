@@ -9,6 +9,7 @@ import {
   defaultLandingPageStorageKey,
   UserSettingsService,
 } from './user-settings.service';
+import { ROWS_PER_PAGE_STORAGE_KEY } from './list-preferences.service';
 
 describe('UserSettingsService', () => {
   let service: UserSettingsService;
@@ -25,7 +26,7 @@ describe('UserSettingsService', () => {
         UserSettingsService,
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: AuthService, useValue: { currentUser: () => ({ userId: 'user-1' }) } },
+        { provide: AuthService, useValue: { currentUser: () => ({ userId: 'user-1' }), applyHotelScope: vi.fn() } },
         { provide: LanguageService, useValue: languageService },
       ],
     });
@@ -51,6 +52,7 @@ describe('UserSettingsService', () => {
 
     expect(languageService.setLanguage).toHaveBeenCalledWith('mr-IN');
     expect(document.documentElement.dataset['atithiTheme']).toBe('dark');
+    expect(localStorage.getItem(ROWS_PER_PAGE_STORAGE_KEY)).toBe('10');
     expect(localStorage.getItem(defaultLandingPageStorageKey('user-1'))).toBe('AdminDashboard');
     expect(localStorage.getItem(defaultLandingPageRouteStorageKey('user-1'))).toBe('/admin/dashboard');
   });
@@ -101,13 +103,25 @@ describe('UserSettingsService', () => {
     expect(languageService.setLanguage).toHaveBeenCalledWith('mr-IN');
     expect(document.documentElement.dataset['atithiTheme']).toBeUndefined();
 
-    service.savePreferences({ languageCode: 'en-IN', dateFormat: 'yyyy-MM-dd', timeFormat: '24-hour', theme: 'Light', defaultLandingPage: 'AdminDashboard', rowVersion: 'rv' }).subscribe();
+    service.savePreferences({
+      languageCode: 'en-IN',
+      dateFormat: 'yyyy-MM-dd',
+      timeFormat: '24-hour',
+      theme: 'Light',
+      defaultLandingPage: 'AdminDashboard',
+      rowsPerPage: 25,
+      defaultHotelIds: ['hotel-1'],
+      rowVersion: 'rv',
+    }).subscribe();
     const saveReq = http.expectOne('/api/v1/user-settings/preferences');
     expect(saveReq.request.method).toBe('PUT');
     expect(saveReq.request.body.timeFormat).toBe('24-hour');
-    saveReq.flush({ ...preferenceFixture(), languageCode: 'en-IN', theme: 'Light' });
+    expect(saveReq.request.body.rowsPerPage).toBe(25);
+    expect(saveReq.request.body.defaultHotelIds).toEqual(['hotel-1']);
+    saveReq.flush({ ...preferenceFixture(), languageCode: 'en-IN', theme: 'Light', rowsPerPage: 25 });
 
     expect(document.documentElement.dataset['atithiTheme']).toBe('light');
+    expect(localStorage.getItem(ROWS_PER_PAGE_STORAGE_KEY)).toBe('25');
   });
 
   it('clears saved landing page cache when no default landing page is selected', () => {
@@ -218,7 +232,13 @@ describe('UserSettingsService', () => {
       timeFormat: '12-hour',
       theme: 'Dark',
       defaultLandingPage: 'AdminDashboard',
+      rowsPerPage: 10,
+      defaultHotelIds: ['hotel-1'],
       rowVersion: 'rv-preferences',
+      hotelOptions: [
+        { hotelId: 'hotel-1', hotelName: 'Atithi Grand', isPrimaryHotel: true, canAccessHotel: true },
+        { hotelId: 'hotel-2', hotelName: 'Lake View', isPrimaryHotel: false, canAccessHotel: true },
+      ],
       landingPageOptions: [
         { key: 'AdminDashboard', label: 'Admin dashboard', route: '/admin/dashboard' },
       ],

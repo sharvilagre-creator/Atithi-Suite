@@ -78,7 +78,9 @@ describe('ReportWorkbenchPageComponent', () => {
     expect(text).toContain('BK-1001');
     expect(text).toContain('\u0928\u093f\u0936\u094d\u091a\u093f\u0924');
     const table = fixture.nativeElement.querySelector('table.report-workbench-grid') as HTMLTableElement;
-    expect(table.classList.contains('app-list-table')).toBe(true);
+    expect(table.classList.contains('pms-table')).toBe(true);
+    expect(fixture.nativeElement.querySelector('.scroll-columns .worksheet-title')?.textContent).toContain('Booking Report');
+    expect(fixture.nativeElement.querySelector('.rw-pager.pms-pager')).not.toBeNull();
   });
 
   it('moves booking report filters into the top filter drawer', () => {

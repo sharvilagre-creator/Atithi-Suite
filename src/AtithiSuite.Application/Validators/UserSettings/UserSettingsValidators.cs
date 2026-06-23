@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using AtithiSuite.Application.DTOs.UserSettings;
 using AtithiSuite.Application.Services.Localization;
@@ -168,6 +169,26 @@ public static partial class UserSettingsValidators
         var timeFormat = NormalizeChoice(request.TimeFormat, TimeFormats, "timeFormat", "Time format is invalid.", errors);
         var theme = NormalizeChoice(request.Theme, Themes, "theme", "Theme is invalid.", errors);
         var landingPage = NormalizeOptional(request.DefaultLandingPage);
+        var rowsPerPage = request.RowsPerPage;
+        if (rowsPerPage < 1 || rowsPerPage > 100)
+        {
+            errors["rowsPerPage"] = ["Rows per page must be between 1 and 100."];
+            rowsPerPage = 20;
+        }
+
+        var defaultHotelIds = NormalizeDefaultHotelIds(request.DefaultHotelIds);
+        var allowedHotelIds = AllowedHotelOptions(context)
+            .Select(option => option.HotelId)
+            .ToHashSet();
+        if (defaultHotelIds.Count > 0 && !CanConfigureDefaultHotels(context))
+        {
+            errors["defaultHotelIds"] = ["Default hotels can be changed only by super admin users."];
+        }
+        else if (defaultHotelIds.Any(hotelId => !allowedHotelIds.Contains(hotelId)))
+        {
+            errors["defaultHotelIds"] = ["Default hotels must be selected from assigned hotels."];
+        }
+
         if (landingPage is not null && AllowedLandingPages(context).All(option => !option.Key.Equals(landingPage, StringComparison.OrdinalIgnoreCase)))
         {
             errors["defaultLandingPage"] = ["Default landing page is not available for this user."];
@@ -183,10 +204,30 @@ public static partial class UserSettingsValidators
             TimeFormat = timeFormat,
             Theme = NormalizeTheme(theme),
             DefaultLandingPage = landingPage is null ? null : LandingPages.First(option => option.Key.Equals(landingPage, StringComparison.OrdinalIgnoreCase)).Key,
+            RowsPerPage = rowsPerPage,
+            DefaultHotelIdsJson = defaultHotelIds.Count > 0 ? JsonSerializer.Serialize(defaultHotelIds) : null,
             RowVersion = rowVersion,
             ActorUserId = userId
         };
     }
+
+    public static bool CanConfigureDefaultHotels(IdentityContextRecord context) =>
+        context.User.UserType.Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase) ||
+        context.Roles.Any(role => role.RoleCode.Equals("SUPER_ADMIN", StringComparison.OrdinalIgnoreCase));
+
+    public static IReadOnlyList<UserSettingsHotelOptionDto> AllowedHotelOptions(IdentityContextRecord context) =>
+        context.Hotels
+            .Where(hotel => hotel.CanAccessHotel)
+            .OrderByDescending(hotel => hotel.IsPrimaryHotel)
+            .ThenBy(hotel => hotel.HotelName)
+            .Select(hotel => new UserSettingsHotelOptionDto
+            {
+                HotelId = hotel.HotelId,
+                HotelName = hotel.HotelName,
+                IsPrimaryHotel = hotel.IsPrimaryHotel,
+                CanAccessHotel = hotel.CanAccessHotel
+            })
+            .ToList();
 
     public static IReadOnlyList<UserSettingsLandingPageOptionDto> AllowedLandingPages(IdentityContextRecord context)
     {
@@ -273,6 +314,13 @@ public static partial class UserSettingsValidators
     }
 
     private static string NormalizeRequired(string? value) => value?.Trim() ?? string.Empty;
+
+    private static IReadOnlyList<Guid> NormalizeDefaultHotelIds(IEnumerable<Guid>? hotelIds) =>
+        hotelIds?
+            .Where(hotelId => hotelId != Guid.Empty)
+            .Distinct()
+            .ToList()
+        ?? [];
 
     private static string NormalizeChoice(
         string? value,

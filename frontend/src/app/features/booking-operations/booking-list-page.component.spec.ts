@@ -274,17 +274,26 @@ describe('BookingListPageComponent', () => {
       'Check-in',
       'Checkout',
       'Room Move',
+      'Cancel',
+      'No-show',
       'Payment',
       'Charges',
       'Post Charge',
-      'Cancel',
-      'No-show',
       'Audit',
       'Refresh',
       'Planner',
       'Print Voucher',
       'Send Confirmation',
       'Excel',
+    ]);
+    expect([...fixture.nativeElement.querySelectorAll('.ribbon-group-title')].map((cell: HTMLElement) => cell.textContent?.trim())).toEqual([
+      'Booking',
+      'Filter',
+      'Operations',
+      'Payments',
+      'Tools',
+      'Documents',
+      'Export',
     ]);
     expect(fixture.nativeElement.querySelector('button[aria-label="Notes"]')).toBeNull();
     expect(fixture.nativeElement.querySelector('button[aria-label="Customer"]')).toBeNull();
@@ -436,7 +445,7 @@ describe('BookingListPageComponent', () => {
     fixture.detectChanges();
     fixture.detectChanges();
 
-    const quickTrigger = fixture.nativeElement.querySelector('button[aria-label="Quick Filter"]') as HTMLButtonElement;
+    const quickTrigger = fixture.nativeElement.querySelector('.quick-filter-trigger') as HTMLButtonElement;
     quickTrigger.click();
     fixture.detectChanges();
 
@@ -454,7 +463,7 @@ describe('BookingListPageComponent', () => {
     expect(fixture.componentInstance.quickFilterMenuOpen).toBe(false);
     expect(fixture.nativeElement.querySelector('.quick-filter-menu')).toBeNull();
 
-    const addTrigger = fixture.nativeElement.querySelector('button[aria-label="Add Booking"]') as HTMLButtonElement;
+    const addTrigger = fixture.nativeElement.querySelector('.add-menu-trigger') as HTMLButtonElement;
     addTrigger.click();
     fixture.detectChanges();
 
@@ -497,7 +506,7 @@ describe('BookingListPageComponent', () => {
     fixture.detectChanges();
     fixture.detectChanges();
 
-    const trigger = fixture.nativeElement.querySelector('button[aria-label="Quick Filter"]') as HTMLButtonElement;
+    const trigger = fixture.nativeElement.querySelector('.quick-filter-trigger') as HTMLButtonElement;
     trigger.click();
     fixture.detectChanges();
 
@@ -749,7 +758,7 @@ describe('BookingListPageComponent', () => {
     expect(router.url).toContain('/admin/front-office/bookings/booking-1/view');
     expect(router.url).toContain('tab=audit');
 
-    const addButton = fixture.nativeElement.querySelector('button[aria-label="Add Booking"]') as HTMLButtonElement;
+    const addButton = fixture.nativeElement.querySelector('.add-menu-trigger') as HTMLButtonElement;
     addButton.click();
     fixture.detectChanges();
     let addOptions = [...fixture.nativeElement.querySelectorAll('.add-menu-option')] as HTMLButtonElement[];

@@ -6,6 +6,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import type {
   ContactChangeRequestResponse,
   UpdateNotificationPreferenceGroupRequest,
+  UserSettingsHotelOption,
   UserSettingsLoginActivity,
   UserSettingsNotificationGroup,
   UserSettingsOverview,
@@ -296,6 +297,37 @@ interface TabItem {
                       }
                     </select>
                   </label>
+                  <label>
+                    <span>{{ t('settings.preferences.rowsPerPage', 'Rows per page') }}</span>
+                    <input type="number" formControlName="rowsPerPage" min="1" max="100" step="1" inputmode="numeric" />
+                  </label>
+                  @if (canConfigureDefaultHotels(model)) {
+                    <section class="hotel-scope-field">
+                      <span>{{ t('settings.preferences.defaultHotels', 'Default hotel') }}</span>
+                      <button type="button" class="hotel-scope-trigger" (click)="toggleHotelScopeDropdown()" [attr.aria-expanded]="hotelScopeOpen()">
+                        {{ defaultHotelSummary(model.preferences.hotelOptions) }}
+                      </button>
+                      @if (hotelScopeOpen()) {
+                        <section class="hotel-scope-menu">
+                          @if (model.preferences.hotelOptions.length > 0) {
+                            @for (hotel of model.preferences.hotelOptions; track hotel.hotelId) {
+                              <label class="hotel-scope-option">
+                                <input
+                                  type="checkbox"
+                                  [checked]="isDefaultHotelSelected(hotel.hotelId, model.preferences.hotelOptions)"
+                                  [disabled]="isOnlyDefaultHotelSelected(hotel.hotelId, model.preferences.hotelOptions)"
+                                  (change)="toggleDefaultHotel(hotel.hotelId, $any($event.target).checked, model.preferences.hotelOptions)"
+                                />
+                                <span>{{ hotel.hotelName }}</span>
+                              </label>
+                            }
+                          } @else {
+                            <p class="hotel-scope-empty">{{ t('settings.preferences.noAssignedHotels', 'No assigned hotels available') }}</p>
+                          }
+                        </section>
+                      }
+                    </section>
+                  }
                 </section>
               </form>
             }
@@ -427,6 +459,7 @@ export class UserSettingsPageComponent implements OnInit {
   readonly loginHistory = signal<UserSettingsLoginActivity[]>([]);
   readonly sessions = signal<UserSettingsSession[]>([]);
   readonly revokingSessionId = signal<string | null>(null);
+  readonly hotelScopeOpen = signal(false);
 
   readonly tabs: TabItem[] = [
     { id: 'profile', label: this.t('settings.tabs.profile', 'Profile') },
@@ -466,6 +499,8 @@ export class UserSettingsPageComponent implements OnInit {
     timeFormat: ['12-hour', Validators.required],
     theme: ['System', Validators.required],
     defaultLandingPage: [null as string | null],
+    rowsPerPage: [20, [Validators.required, Validators.min(1), Validators.max(100), Validators.pattern(/^[0-9]+$/)]],
+    defaultHotelIds: [[] as string[]],
   });
 
   readonly profileName = computed(() => this.settings()?.profile.fullName || this.auth.currentUser()?.name || 'User');
@@ -615,6 +650,8 @@ export class UserSettingsPageComponent implements OnInit {
       timeFormat: value.timeFormat ?? '12-hour',
       theme: value.theme ?? 'System',
       defaultLandingPage: value.defaultLandingPage,
+      rowsPerPage: Number(value.rowsPerPage) || 20,
+      defaultHotelIds: this.canConfigureDefaultHotels(model) ? value.defaultHotelIds ?? [] : [],
       rowVersion: model.preferences.rowVersion,
     }).pipe(finalize(() => this.savingPreferences.set(false))).subscribe({
       next: preferences => {
@@ -693,18 +730,83 @@ export class UserSettingsPageComponent implements OnInit {
     return this.translations.translateOrDefault(key, fallback);
   }
 
+  canConfigureDefaultHotels(model: UserSettingsOverview) {
+    return model.profile.userType?.toLowerCase() === 'superadmin' ||
+      model.profile.roleCodes.some(roleCode => roleCode.toUpperCase() === 'SUPER_ADMIN');
+  }
+
+  toggleHotelScopeDropdown() {
+    this.hotelScopeOpen.update(open => !open);
+  }
+
+  isDefaultHotelSelected(hotelId: string, hotelOptions: readonly UserSettingsHotelOption[]) {
+    return this.effectiveDefaultHotelIds(hotelOptions).includes(hotelId);
+  }
+
+  isOnlyDefaultHotelSelected(hotelId: string, hotelOptions: readonly UserSettingsHotelOption[]) {
+    const effective = this.effectiveDefaultHotelIds(hotelOptions);
+    return effective.length === 1 && effective.includes(hotelId);
+  }
+
+  toggleDefaultHotel(hotelId: string, selected: boolean, hotelOptions: readonly UserSettingsHotelOption[]) {
+    const optionIds = this.hotelOptionIds(hotelOptions);
+    const current = this.effectiveDefaultHotelIds(hotelOptions);
+    const next = selected
+      ? Array.from(new Set([...current, hotelId]))
+      : current.filter(value => value !== hotelId);
+
+    if (optionIds.length > 0 && next.length === 0) {
+      return;
+    }
+
+    this.preferencesForm.controls.defaultHotelIds.setValue(next.length === optionIds.length ? [] : next);
+    this.preferencesForm.controls.defaultHotelIds.markAsDirty();
+  }
+
+  defaultHotelSummary(hotelOptions: readonly UserSettingsHotelOption[]) {
+    const selectedIds = this.preferencesForm.controls.defaultHotelIds.value ?? [];
+    if (!selectedIds.length) {
+      return this.t('settings.preferences.allAssignedHotels', 'All assigned hotels');
+    }
+
+    const selectedNames = hotelOptions
+      .filter(hotel => selectedIds.includes(hotel.hotelId))
+      .map(hotel => hotel.hotelName);
+    if (selectedNames.length <= 2) {
+      return selectedNames.join(', ') || this.t('settings.preferences.allAssignedHotels', 'All assigned hotels');
+    }
+
+    return this.t('settings.preferences.selectedHotels', 'Selected hotels') + ` (${selectedNames.length})`;
+  }
+
   private patchForms(model: UserSettingsOverview) {
     this.profileForm.patchValue({
       fullName: model.profile.fullName,
       profileImageUrl: model.profile.profileImageUrl ?? '',
     });
+    const hotelOptionIds = new Set(model.preferences.hotelOptions.map(hotel => hotel.hotelId));
     this.preferencesForm.patchValue({
       languageCode: model.preferences.languageCode,
       dateFormat: model.preferences.dateFormat,
       timeFormat: model.preferences.timeFormat,
       theme: model.preferences.theme,
       defaultLandingPage: model.preferences.defaultLandingPage ?? null,
+      rowsPerPage: model.preferences.rowsPerPage,
+      defaultHotelIds: this.canConfigureDefaultHotels(model)
+        ? (model.preferences.defaultHotelIds ?? []).filter(hotelId => hotelOptionIds.has(hotelId))
+        : [],
     });
+  }
+
+  private effectiveDefaultHotelIds(hotelOptions: readonly UserSettingsHotelOption[]) {
+    const optionIds = this.hotelOptionIds(hotelOptions);
+    const selectedIds = (this.preferencesForm.controls.defaultHotelIds.value ?? [])
+      .filter(hotelId => optionIds.includes(hotelId));
+    return selectedIds.length > 0 ? selectedIds : optionIds;
+  }
+
+  private hotelOptionIds(hotelOptions: readonly UserSettingsHotelOption[]) {
+    return Array.from(new Set(hotelOptions.map(hotel => hotel.hotelId).filter(Boolean)));
   }
 
   private refreshSecurity() {

@@ -1,7 +1,8 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router, RouterOutlet } from '@angular/router';
 import { AuthService } from '../../../core/auth/auth.service';
 import { TranslationService } from '../../../core/services/translation.service';
+import { UserSettingsService } from '../../../core/services/user-settings.service';
 import {
   findActiveMenuPath,
   findMenuItemById,
@@ -161,11 +162,12 @@ import { resolveCurrentHotelName } from '../../../core/auth/hotel-context.util';
     </section>
   `,
 })
-export class AdminLayoutComponent {
+export class AdminLayoutComponent implements OnInit {
   readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly shellTabStrip = inject(ShellTabStripService);
   private readonly translations = inject(TranslationService);
+  private readonly userSettings = inject(UserSettingsService);
   readonly shellTabs = this.shellTabStrip.tabs;
   readonly openedNodes = signal<readonly string[]>([]);
   readonly closedNodes = signal<readonly string[]>([]);
@@ -181,6 +183,10 @@ export class AdminLayoutComponent {
   );
   readonly currentHotelName = computed(() => resolveCurrentHotelName(this.auth.currentUser()));
   readonly topLevelMenuIds = computed(() => this.leftMenuItems().map(menu => menu.id));
+
+  ngOnInit() {
+    this.userSettings.getPreferences().subscribe({ error: () => undefined });
+  }
 
   get mastersMenu(): LeftMenuItem {
     return this.menuItemById('masters-setup')!;

@@ -7,6 +7,7 @@ import { of } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import type { UserMenu } from '../../../core/models/auth.model';
 import { ThemeMasterService } from '../../../core/services/theme-master.service';
+import { UserSettingsService } from '../../../core/services/user-settings.service';
 import {
   buildAdminOperationMenus,
   buildCommunicationMenu,
@@ -304,6 +305,23 @@ describe('AdminLayoutComponent', () => {
             isCustomer: () => false,
             accessToken: () => 'token',
             logout: vi.fn(() => of(null)),
+          },
+        },
+        {
+          provide: UserSettingsService,
+          useValue: {
+            getPreferences: vi.fn(() => of({
+              languageCode: 'en-IN',
+              dateFormat: 'dd-MM-yyyy',
+              timeFormat: '12-hour',
+              theme: 'System',
+              defaultLandingPage: null,
+              rowsPerPage: 20,
+              defaultHotelIds: [],
+              hotelOptions: [],
+              landingPageOptions: [],
+              rowVersion: 'rv-preferences',
+            })),
           },
         },
         { provide: ThemeMasterService, useValue: themeMasterService },

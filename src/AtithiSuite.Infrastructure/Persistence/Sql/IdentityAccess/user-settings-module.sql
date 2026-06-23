@@ -14,6 +14,8 @@ BEGIN
         TimeFormat NVARCHAR(20) NOT NULL CONSTRAINT DF_UserDisplayPreferences_TimeFormat DEFAULT N'12-hour',
         Theme NVARCHAR(20) NOT NULL CONSTRAINT DF_UserDisplayPreferences_Theme DEFAULT N'System',
         DefaultLandingPage NVARCHAR(100) NULL,
+        RowsPerPage INT NOT NULL CONSTRAINT DF_UserDisplayPreferences_RowsPerPage DEFAULT 20,
+        DefaultHotelIdsJson NVARCHAR(MAX) NULL,
         CreatedOnUtc DATETIME2(7) NOT NULL CONSTRAINT DF_UserDisplayPreferences_CreatedOnUtc DEFAULT SYSUTCDATETIME(),
         ModifiedOnUtc DATETIME2(7) NULL,
         RowVersion ROWVERSION NOT NULL,
@@ -27,6 +29,14 @@ IF COL_LENGTH('dbo.UserDisplayPreferences', 'DefaultLandingPage') IS NULL
     ALTER TABLE dbo.UserDisplayPreferences ADD DefaultLandingPage NVARCHAR(100) NULL;
 GO
 
+IF COL_LENGTH('dbo.UserDisplayPreferences', 'RowsPerPage') IS NULL
+    ALTER TABLE dbo.UserDisplayPreferences ADD RowsPerPage INT NOT NULL CONSTRAINT DF_UserDisplayPreferences_RowsPerPage DEFAULT 20;
+GO
+
+IF COL_LENGTH('dbo.UserDisplayPreferences', 'DefaultHotelIdsJson') IS NULL
+    ALTER TABLE dbo.UserDisplayPreferences ADD DefaultHotelIdsJson NVARCHAR(MAX) NULL;
+GO
+
 IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_UserDisplayPreferences_DateFormat')
     ALTER TABLE dbo.UserDisplayPreferences ADD CONSTRAINT CK_UserDisplayPreferences_DateFormat CHECK (DateFormat IN (N'dd-MM-yyyy', N'yyyy-MM-dd', N'dd/MM/yyyy'));
 GO
@@ -37,6 +47,14 @@ GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_UserDisplayPreferences_Theme')
     ALTER TABLE dbo.UserDisplayPreferences ADD CONSTRAINT CK_UserDisplayPreferences_Theme CHECK (Theme IN (N'System', N'Light', N'Dark'));
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_UserDisplayPreferences_RowsPerPage')
+    ALTER TABLE dbo.UserDisplayPreferences ADD CONSTRAINT CK_UserDisplayPreferences_RowsPerPage CHECK (RowsPerPage BETWEEN 1 AND 100);
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_UserDisplayPreferences_DefaultHotelIdsJson')
+    ALTER TABLE dbo.UserDisplayPreferences ADD CONSTRAINT CK_UserDisplayPreferences_DefaultHotelIdsJson CHECK (DefaultHotelIdsJson IS NULL OR ISJSON(DefaultHotelIdsJson) = 1);
 GO
 
 IF OBJECT_ID('dbo.PendingContactVerifications', 'U') IS NULL
@@ -216,7 +234,7 @@ BEGIN
         VALUES (@UserId);
     END
 
-    SELECT TOP (1) UserDisplayPreferenceId, UserId, DateFormat, TimeFormat, Theme, DefaultLandingPage, CreatedOnUtc, ModifiedOnUtc, RowVersion
+    SELECT TOP (1) UserDisplayPreferenceId, UserId, DateFormat, TimeFormat, Theme, DefaultLandingPage, RowsPerPage, DefaultHotelIdsJson, CreatedOnUtc, ModifiedOnUtc, RowVersion
     FROM dbo.UserDisplayPreferences
     WHERE UserId = @UserId;
 END
@@ -228,11 +246,15 @@ CREATE OR ALTER PROCEDURE dbo.sp_UserSettings_DisplayPreference_Save
     @TimeFormat NVARCHAR(20),
     @Theme NVARCHAR(20),
     @DefaultLandingPage NVARCHAR(100) = NULL,
+    @RowsPerPage INT = 20,
+    @DefaultHotelIdsJson NVARCHAR(MAX) = NULL,
     @RowVersion VARBINARY(8) = NULL,
     @ActorUserId UNIQUEIDENTIFIER = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
+    SET @RowsPerPage = CASE WHEN @RowsPerPage BETWEEN 1 AND 100 THEN @RowsPerPage ELSE 20 END;
+    SET @DefaultHotelIdsJson = CASE WHEN ISJSON(@DefaultHotelIdsJson) = 1 THEN @DefaultHotelIdsJson ELSE NULL END;
 
     IF EXISTS (SELECT 1 FROM dbo.UserDisplayPreferences WHERE UserId = @UserId)
     BEGIN
@@ -244,13 +266,15 @@ BEGIN
             TimeFormat = @TimeFormat,
             Theme = @Theme,
             DefaultLandingPage = @DefaultLandingPage,
+            RowsPerPage = @RowsPerPage,
+            DefaultHotelIdsJson = @DefaultHotelIdsJson,
             ModifiedOnUtc = SYSUTCDATETIME()
         WHERE UserId = @UserId;
     END
     ELSE
     BEGIN
-        INSERT INTO dbo.UserDisplayPreferences (UserId, DateFormat, TimeFormat, Theme, DefaultLandingPage, ModifiedOnUtc)
-        VALUES (@UserId, @DateFormat, @TimeFormat, @Theme, @DefaultLandingPage, SYSUTCDATETIME());
+        INSERT INTO dbo.UserDisplayPreferences (UserId, DateFormat, TimeFormat, Theme, DefaultLandingPage, RowsPerPage, DefaultHotelIdsJson, ModifiedOnUtc)
+        VALUES (@UserId, @DateFormat, @TimeFormat, @Theme, @DefaultLandingPage, @RowsPerPage, @DefaultHotelIdsJson, SYSUTCDATETIME());
     END
 
     EXEC dbo.sp_IdentityAccess_Audit_Insert @ActorUserId, N'UserSettings.PreferencesUpdated', N'UserDisplayPreferences', @UserId, NULL, NULL, NULL, NULL, NULL, NULL;

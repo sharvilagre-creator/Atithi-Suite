@@ -12,12 +12,17 @@ import { TranslationService } from '../../core/services/translation.service';
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
-    <main class="missing-translation-dashboard">
+    <main class="mainTable-right pms-page missing-translation-dashboard">
       <header class="page-header">
-        <div>
+        <div class="page-header-copy">
           <p class="eyebrow">{{ t('localization.title', 'Localization') }}</p>
           <h1>{{ t('localization.missingTranslations.title', 'Missing Translations') }}</h1>
+          <p class="page-subtitle">{{ t('localization.missingTranslations.subtitle', 'Review untranslated labels captured from live PMS usage and clear the cache when values are refreshed.') }}</p>
         </div>
+        <strong class="page-count">{{ t('localization.recordsCount', '{count} records', { count: totalCount() }) }}</strong>
+      </header>
+
+      <section class="toolbar-card">
         <form class="cache-tools" (ngSubmit)="invalidateCache()">
           <label>
             <span>{{ t('localization.cacheScope', 'Cache Scope') }}</span>
@@ -33,9 +38,9 @@ import { TranslationService } from '../../core/services/translation.service';
               <option value="mr-IN">{{ t('localization.language.mr-IN', 'Marathi India') }}</option>
             </select>
           </label>
-          <button type="submit">{{ t('common.clear', 'Clear') }}</button>
+          <button class="secondary" type="submit">{{ t('localization.clearCache', 'Clear Cache') }}</button>
         </form>
-      </header>
+      </section>
 
       <section class="panel">
         <form class="filters" (ngSubmit)="load()">
@@ -63,12 +68,13 @@ import { TranslationService } from '../../core/services/translation.service';
         </form>
 
         <div class="summary">
-          <span>{{ t('localization.recordsCount', '{count} records', { count: totalCount() }) }}</span>
-          <span *ngIf="statusMessage()">{{ statusMessage() }}</span>
+          <span>{{ t('localization.missingTranslations.summary', 'Latest 50 requested translation gaps') }}</span>
+          <span *ngIf="statusMessage()" class="summary-status">{{ statusMessage() }}</span>
         </div>
 
-        <div class="table-wrap">
-          <table>
+        <div class="table-shell">
+          <div class="table-wrap">
+            <table class="list-table">
             <thead>
               <tr>
                 <th>{{ t('localization.language', 'Language') }}</th>
@@ -90,37 +96,271 @@ import { TranslationService } from '../../core/services/translation.service';
                 <td colspan="5" class="empty">{{ t('localization.noRecords', 'No records') }}</td>
               </tr>
             </tbody>
-          </table>
+            </table>
+          </div>
         </div>
       </section>
     </main>
   `,
   styles: [`
-    .missing-translation-dashboard { padding: 24px; color: #172033; }
-    .page-header { display: flex; align-items: end; justify-content: space-between; gap: 18px; margin-bottom: 20px; }
-    .eyebrow { margin: 0 0 4px; color: #5d667a; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0; }
-    h1 { margin: 0; font-size: 28px; line-height: 1.2; }
-    .panel { display: grid; gap: 14px; max-width: 1180px; border-top: 1px solid #e3e7ef; padding-top: 16px; }
-    .cache-tools, .filters { display: grid; align-items: end; gap: 12px; }
-    .cache-tools { grid-template-columns: minmax(160px, 220px) minmax(140px, 180px) auto; }
-    .filters { grid-template-columns: minmax(130px, 160px) minmax(150px, 1fr) minmax(150px, 1fr) minmax(180px, 1.4fr) auto; }
-    label { display: grid; gap: 6px; min-width: 0; color: #3d4658; font-size: 13px; font-weight: 650; }
-    input, select { width: 100%; min-width: 0; border: 1px solid #cbd2df; border-radius: 6px; padding: 10px 12px; background: #fff; color: #172033; font: inherit; }
-    button { min-height: 40px; border: 1px solid #0f766e; border-radius: 6px; padding: 0 14px; background: #0f766e; color: #fff; font-weight: 750; cursor: pointer; }
-    .summary { display: flex; justify-content: space-between; gap: 12px; color: #4b5567; font-size: 13px; font-weight: 700; }
-    .table-wrap { overflow-x: auto; border: 1px solid #e3e7ef; border-radius: 8px; }
-    table { width: 100%; border-collapse: collapse; min-width: 760px; }
-    th, td { border-bottom: 1px solid #e9edf4; padding: 11px 12px; text-align: left; vertical-align: top; }
-    th { background: #f8fafc; color: #3d4658; font-size: 12px; text-transform: uppercase; letter-spacing: 0; }
-    td { color: #172033; font-size: 14px; }
-    tr:last-child td { border-bottom: 0; }
-    .key { font-family: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace; font-size: 13px; overflow-wrap: anywhere; }
-    .empty { text-align: center; color: #697386; }
+    .missing-translation-dashboard {
+      min-height: calc(100vh - var(--erp-topbar-height, 60px));
+      padding: 12px 14px 24px;
+      background: #eef3f7;
+      color: #13263b;
+      font-family: Raleway, Arial, sans-serif;
+    }
+
+    .page-header,
+    .toolbar-card,
+    .panel {
+      border: 1px solid var(--atithi-list-table-border-color);
+      background: #fff;
+      box-shadow: 0 1px 2px rgba(18, 38, 63, 0.04);
+    }
+
+    .page-header {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 18px;
+      margin-bottom: 12px;
+      padding: 10px 12px;
+    }
+
+    .page-header-copy {
+      display: grid;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .eyebrow {
+      margin: 0;
+      color: #5d7385;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+    }
+
+    h1 {
+      margin: 0;
+      color: #0f172a;
+      font-size: 20px;
+      font-weight: 850;
+      line-height: 1.2;
+    }
+
+    .page-subtitle {
+      margin: 0;
+      color: #5f7384;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.35;
+    }
+
+    .page-count {
+      display: inline-flex;
+      align-items: center;
+      min-height: 30px;
+      border: 1px solid var(--atithi-list-table-border-color);
+      background: #f8fbfe;
+      color: #42596f;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 0 10px;
+      white-space: nowrap;
+    }
+
+    .toolbar-card {
+      margin-bottom: 12px;
+      padding: 12px;
+    }
+
+    .panel {
+      display: grid;
+      gap: 12px;
+      max-width: 100%;
+      padding: 12px;
+    }
+
+    .cache-tools,
+    .filters {
+      display: grid;
+      align-items: end;
+      gap: 12px;
+    }
+
+    .cache-tools {
+      grid-template-columns: minmax(180px, 240px) minmax(160px, 200px) auto;
+    }
+
+    .filters {
+      grid-template-columns: minmax(140px, 180px) minmax(180px, 1fr) minmax(180px, 1fr) minmax(220px, 1.4fr) auto;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--atithi-list-table-cell-border-color);
+    }
+
+    label {
+      display: grid;
+      gap: 6px;
+      min-width: 0;
+      color: #53687b;
+      font-size: 12px;
+      font-weight: 800;
+      line-height: 1.25;
+    }
+
+    input,
+    select {
+      width: 100%;
+      min-width: 0;
+      min-height: 32px;
+      border: 1px solid var(--atithi-list-table-border-color);
+      border-radius: 2px;
+      padding: 0 10px;
+      background: #fff;
+      color: #172033;
+      font: inherit;
+      font-size: 13px;
+    }
+
+    input:focus,
+    select:focus {
+      outline: 0;
+      border-color: var(--pms-header-blue);
+      box-shadow: 0 0 0 2px rgba(0, 122, 195, 0.12);
+    }
+
+    button {
+      min-height: 32px;
+      border: 1px solid #86aac3;
+      border-radius: 2px;
+      padding: 0 14px;
+      background: var(--pms-header-blue);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    button.secondary {
+      border-color: var(--atithi-list-table-border-color);
+      background: #fff;
+      color: #0b3c70;
+    }
+
+    .summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-width: 0;
+      border: 1px solid var(--atithi-list-table-cell-border-color);
+      background: #f8fbfe;
+      color: #4b5e70;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 8px 10px;
+    }
+
+    .summary-status {
+      color: #0b5f85;
+    }
+
+    .table-shell {
+      border: 1px solid var(--atithi-list-table-border-color);
+      border-top: 2px solid var(--atithi-list-table-accent-color);
+      background: var(--atithi-list-table-row-background-color);
+    }
+
+    .table-wrap {
+      overflow: auto;
+      max-height: min(64vh, 720px);
+      background: var(--atithi-list-table-row-background-color);
+    }
+
+    .list-table {
+      width: 100%;
+      min-width: 760px;
+      border-collapse: collapse;
+    }
+
+    th,
+    td {
+      border-bottom: 1px solid var(--atithi-list-table-cell-border-color);
+      border-right: 1px solid var(--atithi-list-table-cell-border-color);
+      padding: 10px 12px;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th:last-child,
+    td:last-child {
+      border-right: 0;
+    }
+
+    th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      background: var(--atithi-list-table-header-background-color);
+      color: var(--atithi-list-table-header-text-color);
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0;
+    }
+
+    td {
+      color: var(--atithi-list-table-cell-text-color);
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    tbody tr:nth-child(even) {
+      background: var(--atithi-list-table-row-alt-background-color);
+    }
+
+    tbody tr:hover {
+      background: var(--atithi-list-table-row-hover-background-color);
+    }
+
+    .key {
+      font-family: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace;
+      font-size: 12px;
+      overflow-wrap: anywhere;
+    }
+
+    .empty {
+      text-align: center;
+      color: #697386;
+    }
+
     @media (max-width: 820px) {
-      .missing-translation-dashboard { padding: 16px; }
-      .page-header { align-items: stretch; flex-direction: column; }
-      .cache-tools, .filters { grid-template-columns: 1fr; }
-      button { width: 100%; }
+      .missing-translation-dashboard {
+        padding: 12px;
+      }
+
+      .page-header {
+        align-items: stretch;
+        flex-direction: column;
+      }
+
+      .cache-tools,
+      .filters {
+        grid-template-columns: 1fr;
+      }
+
+      .summary {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      button {
+        width: 100%;
+      }
     }
   `],
 })

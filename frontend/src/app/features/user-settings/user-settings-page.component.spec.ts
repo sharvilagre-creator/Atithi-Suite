@@ -130,6 +130,8 @@ describe('UserSettingsPageComponent', () => {
       timeFormat: '24-hour',
       theme: 'Dark',
       defaultLandingPage: 'AdminDashboard',
+      rowsPerPage: 10,
+      defaultHotelIds: ['hotel-1'],
     });
 
     component.savePreferences();
@@ -140,8 +142,77 @@ describe('UserSettingsPageComponent', () => {
       timeFormat: '24-hour',
       theme: 'Dark',
       defaultLandingPage: 'AdminDashboard',
+      rowsPerPage: 10,
+      defaultHotelIds: ['hotel-1'],
       rowVersion: 'rv-preferences',
     });
+  });
+
+  it('does not submit default hotel ids for non-super-admin users', () => {
+    component.settings.update(current => current ? {
+      ...current,
+      profile: {
+        ...current.profile,
+        userType: 'Staff',
+        roleCodes: ['FRONT_DESK'],
+      },
+      preferences: {
+        ...current.preferences,
+        defaultHotelIds: ['hotel-1'],
+      },
+    } : current);
+    component.setActiveTab('preferences');
+    component.preferencesForm.patchValue({
+      languageCode: 'en-IN',
+      dateFormat: 'dd-MM-yyyy',
+      timeFormat: '12-hour',
+      theme: 'System',
+      rowsPerPage: 20,
+      defaultHotelIds: ['hotel-1'],
+    });
+
+    component.savePreferences();
+
+    expect(service.savePreferences).toHaveBeenCalledWith(expect.objectContaining({
+      defaultHotelIds: [],
+    }));
+  });
+
+  it('loads assigned hotels as the effective default when no hotel ids are saved', () => {
+    const hotels = overviewFixture().preferences.hotelOptions;
+    component.setActiveTab('preferences');
+    component.preferencesForm.controls.defaultHotelIds.setValue([]);
+
+    expect(component.defaultHotelSummary(hotels)).toBe('All assigned hotels');
+    expect(component.isDefaultHotelSelected('hotel-1', hotels)).toBe(true);
+    expect(component.isDefaultHotelSelected('hotel-2', hotels)).toBe(true);
+
+    component.toggleDefaultHotel('hotel-1', false, hotels);
+    expect(component.preferencesForm.controls.defaultHotelIds.value).toEqual(['hotel-2']);
+    expect(component.isOnlyDefaultHotelSelected('hotel-2', hotels)).toBe(true);
+
+    component.toggleDefaultHotel('hotel-2', false, hotels);
+    expect(component.preferencesForm.controls.defaultHotelIds.value).toEqual(['hotel-2']);
+  });
+
+  it('shows an explicit empty state when no assigned hotels are returned', () => {
+    component.settings.update(current => current ? {
+      ...current,
+      preferences: {
+        ...current.preferences,
+        defaultHotelIds: [],
+        hotelOptions: [],
+      },
+    } : current);
+    component.preferencesForm.controls.defaultHotelIds.setValue([]);
+    component.setActiveTab('preferences');
+    fixture.detectChanges();
+
+    const trigger = fixture.nativeElement.querySelector('.hotel-scope-trigger') as HTMLButtonElement;
+    trigger.click();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('No assigned hotels available');
   });
 
   it('saves notification toggles while preserving required group metadata', () => {
@@ -312,7 +383,13 @@ describe('UserSettingsPageComponent', () => {
         timeFormat: '12-hour',
         theme: 'System',
         defaultLandingPage: 'AdminDashboard',
+        rowsPerPage: 20,
+        defaultHotelIds: ['hotel-1'],
         rowVersion: 'rv-preferences',
+        hotelOptions: [
+          { hotelId: 'hotel-1', hotelName: 'Atithi Grand', isPrimaryHotel: true, canAccessHotel: true },
+          { hotelId: 'hotel-2', hotelName: 'Lake View', isPrimaryHotel: false, canAccessHotel: true },
+        ],
         landingPageOptions: [
           { key: 'AdminDashboard', label: 'Admin dashboard', route: '/admin/dashboard' },
         ],

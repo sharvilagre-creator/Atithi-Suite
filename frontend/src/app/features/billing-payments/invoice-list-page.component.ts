@@ -14,6 +14,7 @@ import {
   type ShellTopFilterOption,
   type ShellTopFilterValues,
 } from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
+import { PmsScrollColumnsComponent } from '../../shared/components/pms-scroll-columns/pms-scroll-columns.component';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
@@ -34,7 +35,7 @@ type InvoiceAction = 'view' | 'print' | 'pdf';
 @Component({
   selector: 'app-invoice-list-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, PmsScrollColumnsComponent],
   template: `
     <section class="amenity-panel invoice-list-panel">
       <header class="invoice-page-heading">
@@ -92,6 +93,7 @@ type InvoiceAction = 'view' | 'print' | 'pdf';
         </section>
 
         <section class="amenity-table-wrap invoice-table-wrap">
+          <app-pms-scroll-columns [title]="t('billingPayments.invoice.title', 'Invoices')" />
           <section class="invoice-table-scroll">
             <table class="amenity-grid invoice-grid">
               <thead>
@@ -176,6 +178,7 @@ type InvoiceAction = 'view' | 'print' | 'pdf';
             [pageSizeOptions]="[20, 50, 100]"
             [enableExport]="false"
             [enableDomSorting]="false"
+            [showScrollActions]="false"
             (page)="changePage($event)"
           />
         </section>

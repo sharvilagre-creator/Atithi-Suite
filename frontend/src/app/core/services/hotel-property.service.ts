@@ -1,5 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { map } from 'rxjs/operators';
+import { HotelScopePreferenceService } from './hotel-scope-preference.service';
 import type {
   CreateHotelWizardRequest,
   CreateHotelWizardResponse,
@@ -11,6 +13,7 @@ import type {
 @Injectable({ providedIn: 'root' })
 export class HotelPropertyService {
   private readonly http = inject(HttpClient);
+  private readonly hotelScope = inject(HotelScopePreferenceService);
   private readonly baseUrl = '/api/v1/property/hotels';
 
   listHotels(query: HotelPropertyListQuery = {}) {
@@ -25,7 +28,14 @@ export class HotelPropertyService {
       params = params.set(key, String(value));
     }
 
-    return this.http.get<HotelPropertyPagedResult>(this.baseUrl, { params });
+    return this.http.get<HotelPropertyPagedResult>(this.baseUrl, { params }).pipe(
+      map(result => {
+        const items = this.hotelScope.filterById(result.items, hotel => hotel.hotelId);
+        return items.length === result.items.length
+          ? result
+          : { ...result, items, totalCount: items.length };
+      })
+    );
   }
 
   createHotel(request: CreateHotelWizardRequest) {

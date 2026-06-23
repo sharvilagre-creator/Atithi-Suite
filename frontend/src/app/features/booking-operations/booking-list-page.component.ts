@@ -81,20 +81,16 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
         aria-label="Booking commands"
       >
         <section class="ribbon-inner">
-          <section class="ribbon-group ribbon-group-edit">
-            <button type="button" class="ribbon-command" [attr.aria-label]="openBookingCommandLabel()" [disabled]="!quickView" (click)="openSelected()">
+          <section class="ribbon-group ribbon-group-booking">
+            <button type="button" class="ribbon-command ribbon-command--primary" [attr.aria-label]="openBookingCommandLabel()" [disabled]="!quickView" (click)="openSelected()">
               <span class="ribbon-icon ribbon-icon-open" aria-hidden="true">
                 <img src="assets/hotelerp/shell%20tabs%20icon/open.svg" alt="" />
               </span>
               <span class="ribbon-label">{{ openBookingCommandLabel() }}</span>
             </button>
-            <span class="ribbon-group-title">Edit</span>
-          </section>
-
-          <section class="ribbon-group ribbon-group-add">
             <button
               type="button"
-              class="ribbon-command add-menu-trigger"
+              class="ribbon-command ribbon-command--accent add-menu-trigger"
               aria-label="Add Booking"
               aria-haspopup="menu"
               aria-controls="booking-add-menu"
@@ -122,13 +118,13 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
                 </button>
               </section>
             }
-            <span class="ribbon-group-title">Add</span>
+            <span class="ribbon-group-title">Booking</span>
           </section>
 
-          <section class="ribbon-group ribbon-group-quick-filter">
+          <section class="ribbon-group ribbon-group-filter">
             <button
               type="button"
-              class="ribbon-command ribbon-command-wide quick-filter-trigger"
+              class="ribbon-command ribbon-command-wide ribbon-command--primary quick-filter-trigger"
               aria-label="Quick Filter"
               [attr.aria-expanded]="quickFilterMenuOpen"
               (click)="toggleQuickFilterMenu()"
@@ -171,7 +167,7 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
           </section>
 
           <section class="ribbon-group ribbon-group-operations">
-            <button type="button" class="ribbon-command" aria-label="Check-in" [disabled]="!quickView || !canCheckIn(quickView)" (click)="checkInSelected()">
+            <button type="button" class="ribbon-command ribbon-command--success" aria-label="Check-in" [disabled]="!quickView || !canCheckIn(quickView)" (click)="checkInSelected()">
               <span class="ribbon-icon ribbon-icon-checkin" aria-hidden="true">
                 <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/check-in.svg" alt="" />
               </span>
@@ -196,10 +192,27 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
               </span>
               <span class="ribbon-label">Room Move</span>
             </button>
+            <button type="button" class="ribbon-command ribbon-command--danger" aria-label="Cancel" [disabled]="!quickView || !canCancel(quickView)" (click)="cancelSelected()">
+              <span class="ribbon-icon ribbon-icon-delete" aria-hidden="true">
+                <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/travel_cancel.svg" alt="" />
+              </span>
+              <span class="ribbon-label">Cancel</span>
+            </button>
+            <button type="button" class="ribbon-command ribbon-command--danger" aria-label="No-show" [disabled]="!quickView || !canMarkNoShow(quickView)" (click)="markSelectedNoShow()">
+              <span class="ribbon-icon ribbon-icon-finalize" aria-hidden="true">
+                <svg viewBox="0 0 32 32">
+                  <circle class="icon-fill" cx="14" cy="11" r="4"></circle>
+                  <path d="M14 15c-5 0-8 3-8 8v2h11"></path>
+                  <path class="icon-danger" d="M20 18h6"></path>
+                  <path class="icon-danger" d="M26 18c0 3-2 6-6 7"></path>
+                </svg>
+              </span>
+              <span class="ribbon-label">No-show</span>
+            </button>
             <span class="ribbon-group-title">Operations</span>
           </section>
 
-          <section class="ribbon-group ribbon-group-payment-folio">
+          <section class="ribbon-group ribbon-group-payments">
             <button type="button" class="ribbon-command ribbon-command-wide" aria-label="Payment" [disabled]="!quickView || paymentDialogLoading" (click)="paymentOptionSelected()">
               <span class="ribbon-icon ribbon-icon-payment" aria-hidden="true">
                 <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/payment-options.svg" alt="" />
@@ -221,51 +234,30 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
             <span class="ribbon-group-title">Payments</span>
           </section>
 
-          <section class="ribbon-group ribbon-group-admin">
-            <button type="button" class="ribbon-command" aria-label="Cancel" [disabled]="!quickView || !canCancel(quickView)" (click)="cancelSelected()">
-              <span class="ribbon-icon ribbon-icon-delete" aria-hidden="true">
-                <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/travel_cancel.svg" alt="" />
-              </span>
-              <span class="ribbon-label">Cancel</span>
-            </button>
-            <button type="button" class="ribbon-command" aria-label="No-show" [disabled]="!quickView || !canMarkNoShow(quickView)" (click)="markSelectedNoShow()">
-              <span class="ribbon-icon ribbon-icon-finalize" aria-hidden="true">
-                <svg viewBox="0 0 32 32">
-                  <circle class="icon-fill" cx="14" cy="11" r="4"></circle>
-                  <path d="M14 15c-5 0-8 3-8 8v2h11"></path>
-                  <path class="icon-danger" d="M20 18h6"></path>
-                  <path class="icon-danger" d="M26 18c0 3-2 6-6 7"></path>
-                </svg>
-              </span>
-              <span class="ribbon-label">No-show</span>
-            </button>
-            <button type="button" class="ribbon-command" aria-label="Audit" [disabled]="!quickView" (click)="auditSelected()">
+          <section class="ribbon-group ribbon-group-tools">
+            <button type="button" class="ribbon-command ribbon-command--secondary" aria-label="Audit" [disabled]="!quickView" (click)="auditSelected()">
               <span class="ribbon-icon ribbon-icon-audit" aria-hidden="true">
                 <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/audit.svg" alt="" />
               </span>
               <span class="ribbon-label">Audit</span>
             </button>
-            <button type="button" class="ribbon-command" aria-label="Refresh" (click)="load()" [disabled]="loading || !hotelId">
+            <button type="button" class="ribbon-command ribbon-command--secondary" aria-label="Refresh" (click)="load()" [disabled]="loading || !hotelId">
               <span class="ribbon-icon ribbon-icon-refresh" aria-hidden="true">
                 <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/refresh_data.svg" alt="" />
               </span>
               <span class="ribbon-label">Refresh</span>
             </button>
-            <span class="ribbon-group-title">Admin</span>
-          </section>
-
-          <section class="ribbon-group ribbon-group-planner">
-            <button type="button" class="ribbon-command" aria-label="Open Planner" (click)="openPlannerFromRibbon()">
+            <button type="button" class="ribbon-command ribbon-command--secondary" aria-label="Open Planner" (click)="openPlannerFromRibbon()">
               <span class="ribbon-icon ribbon-icon-planner" aria-hidden="true">
                 <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/calendar.svg" alt="" />
               </span>
               <span class="ribbon-label">Planner</span>
             </button>
-            <span class="ribbon-group-title">Planner</span>
+            <span class="ribbon-group-title">Tools</span>
           </section>
 
           <section class="ribbon-group ribbon-group-documents">
-            <button type="button" class="ribbon-command ribbon-command-wide" aria-label="Print Voucher" disabled>
+            <button type="button" class="ribbon-command ribbon-command-wide ribbon-command--secondary" aria-label="Print Voucher" disabled>
               <span class="ribbon-icon ribbon-icon-print" aria-hidden="true">
                 <svg viewBox="0 0 32 32">
                   <path class="icon-fill" d="M10 5h12v8H10z"></path>
@@ -278,7 +270,7 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
               </span>
               <span class="ribbon-label">Print Voucher</span>
             </button>
-            <button type="button" class="ribbon-command ribbon-command-wide" aria-label="Send Confirmation" disabled>
+            <button type="button" class="ribbon-command ribbon-command-wide ribbon-command--secondary" aria-label="Send Confirmation" disabled>
               <span class="ribbon-icon ribbon-icon-send" aria-hidden="true">
                 <svg viewBox="0 0 32 32">
                   <path class="icon-fill" d="M5 9h22v15H5z"></path>
@@ -296,7 +288,7 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
           <section class="ribbon-group ribbon-group-export">
             <button
               type="button"
-              class="ribbon-command"
+              class="ribbon-command ribbon-command--success"
               aria-label="Excel"
               [disabled]="exporting || loading || !hotelId || response.totalRecords === 0"
               (click)="exportBookings()"
@@ -722,22 +714,22 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
       position: relative;
       z-index: 5;
       display: block;
-      height: 98px;
-      min-height: 98px;
-      flex: 0 0 98px;
+      height: 104px;
+      min-height: 104px;
+      flex: 0 0 104px;
       overflow: visible;
       border: 0;
-      border-bottom: 1px solid #aab1b5;
-      background: #fff;
-      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.18);
-      transition: flex-basis 140ms ease, height 140ms ease, min-height 140ms ease;
+      border-bottom: 1px solid #bcc7cf;
+      background: linear-gradient(180deg, #ffffff 0%, #fbfdff 64%, #f4f8fb 100%);
+      box-shadow: 0 2px 6px rgba(15, 31, 51, 0.14);
+      transition: flex-basis 160ms ease, height 160ms ease, min-height 160ms ease;
     }
 
     .booking-ribbon--collapsed {
-      height: 52px;
-      min-height: 52px;
-      flex-basis: 52px;
-      border-bottom: 1px solid #aab1b5;
+      height: 54px;
+      min-height: 54px;
+      flex-basis: 54px;
+      border-bottom: 1px solid #bcc7cf;
       box-shadow: none;
     }
 
@@ -745,6 +737,7 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
       display: flex;
       height: 100%;
       min-width: 0;
+      padding-right: 22px;
     }
 
     .ribbon-toggle {
@@ -780,9 +773,9 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
     .booking-ribbon--collapsed .ribbon-toggle {
       top: 0;
       bottom: auto;
-      height: 51px;
-      border-left: 1px solid #c9c9c9;
-      background: #f7f7f7;
+      height: 53px;
+      border-left: 1px solid #d7e1e7;
+      background: linear-gradient(180deg, #fafcfd 0%, #f1f5f8 100%);
     }
 
     .ribbon-toggle:hover,
@@ -795,108 +788,120 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
     .ribbon-group {
       position: relative;
       display: flex;
-      min-width: 70px;
+      min-width: 72px;
       height: 100%;
-      gap: 4px;
-      padding: 5px 4px 16px;
-      border-right: 1px solid #c9c9c9;
-      background: #fff;
+      align-items: flex-start;
+      gap: 6px;
+      padding: 7px 8px 18px;
+      border-right: 1px solid #d8e0e6;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(248, 251, 253, 0.92) 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
     }
 
-    .ribbon-group-edit {
-      min-width: 60px;
+    .ribbon-group::before {
+      position: absolute;
+      top: 0;
+      right: 10px;
+      left: 10px;
+      height: 2px;
+      border-radius: 0 0 2px 2px;
+      background: linear-gradient(90deg, rgba(0, 122, 195, 0.18) 0%, rgba(0, 122, 195, 0.05) 100%);
+      content: "";
     }
 
-    .ribbon-group-add {
-      min-width: 60px;
+    .ribbon-group-booking {
+      min-width: 122px;
     }
 
-    .ribbon-group-quick-filter {
-      min-width: 70px;
-    }
-
-    .ribbon-group-admin {
-      min-width: 225px;
-    }
-
-    .ribbon-group-planner {
-      min-width: 60px;
+    .ribbon-group-filter {
+      min-width: 78px;
     }
 
     .ribbon-group-operations {
-      min-width: 170px;
+      min-width: 266px;
     }
 
-    .ribbon-group-payment-folio {
-      min-width: 185px;
+    .ribbon-group-payments {
+      min-width: 198px;
+    }
+
+    .ribbon-group-tools {
+      min-width: 176px;
     }
 
     .ribbon-group-documents {
-      min-width: 130px;
+      min-width: 146px;
     }
 
     .ribbon-group-export {
-      min-width: 60px;
+      min-width: 70px;
     }
 
     .ribbon-group-title {
       position: absolute;
       right: 0;
-      bottom: 5px;
+      bottom: 4px;
       left: 0;
-      color: #005a7f;
-      font-size: 10px;
-      font-weight: 700;
+      color: #0b5c8a;
+      font-size: 11px;
+      font-weight: 800;
       line-height: 1;
       text-align: center;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
     }
 
     .booking-ribbon--collapsed .ribbon-group {
       min-width: auto;
-      height: 51px;
+      height: 53px;
       align-items: center;
-      gap: 4px;
-      padding: 5px 6px;
+      gap: 5px;
+      padding: 5px 7px;
     }
 
-    .booking-ribbon--collapsed .ribbon-group-edit,
-    .booking-ribbon--collapsed .ribbon-group-add,
-    .booking-ribbon--collapsed .ribbon-group-quick-filter,
+    .booking-ribbon--collapsed .ribbon-group-booking,
+    .booking-ribbon--collapsed .ribbon-group-filter,
     .booking-ribbon--collapsed .ribbon-group-operations,
-    .booking-ribbon--collapsed .ribbon-group-payment-folio,
-    .booking-ribbon--collapsed .ribbon-group-admin,
-    .booking-ribbon--collapsed .ribbon-group-planner,
+    .booking-ribbon--collapsed .ribbon-group-payments,
+    .booking-ribbon--collapsed .ribbon-group-tools,
     .booking-ribbon--collapsed .ribbon-group-documents,
     .booking-ribbon--collapsed .ribbon-group-export {
       min-width: auto;
     }
 
+    .booking-ribbon--collapsed .ribbon-group::before,
     .booking-ribbon--collapsed .ribbon-group-title {
       display: none;
     }
 
     .ribbon-command {
       display: flex;
-      width: 48px;
-      height: 68px;
+      width: 52px;
+      height: 74px;
       flex-direction: column;
       align-items: center;
       justify-content: flex-start;
-      padding: 2px 0 0;
+      gap: 4px;
+      padding: 4px 2px 0;
       border: 1px solid transparent;
-      background: #fff;
-      color: #000;
+      border-radius: 6px;
+      background: transparent;
+      color: #102941;
       cursor: pointer;
       text-align: center;
+      transition:
+        background 120ms ease,
+        border-color 120ms ease,
+        box-shadow 120ms ease,
+        transform 120ms ease;
     }
 
     .ribbon-command-wide {
-      width: 58px;
+      width: 66px;
     }
 
     .booking-ribbon--collapsed .ribbon-command {
-      width: 44px;
-      height: 42px;
+      width: 46px;
+      height: 44px;
       justify-content: center;
       padding: 0;
       overflow: visible;
@@ -904,75 +909,33 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
 
     .ribbon-command:hover:not(:disabled),
     .ribbon-command:focus-visible {
-      border-color: #9cc5dc;
-      background: #e8f4fb;
+      border-color: #c7dde9;
+      background: linear-gradient(180deg, rgba(239, 247, 252, 0.98) 0%, rgba(225, 239, 248, 0.94) 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 3px rgba(15, 31, 51, 0.08);
       outline: none;
+      transform: translateY(-1px);
     }
 
     .ribbon-icon {
       position: relative;
       display: block;
-      width: 32px;
-      height: 32px;
-      margin-bottom: 4px;
-      border: 1px solid #bfc7cc;
+      width: 38px;
+      height: 38px;
+      margin-bottom: 2px;
+      border: 1px solid #ccdbe4;
+      border-radius: 8px;
       background:
-        linear-gradient(135deg, transparent 0 31%, #5db0db 31% 36%, transparent 36%),
-        #f9f9f9;
+        linear-gradient(180deg, #ffffff 0%, #f7fbfe 56%, #eaf3f8 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.95),
+        0 1px 2px rgba(15, 31, 51, 0.08);
     }
 
     .booking-ribbon--collapsed .ribbon-icon {
       margin: 0;
-      transform: scale(0.88);
-      transform-origin: center;
-    }
-
-    .ribbon-icon-delete::before,
-    .ribbon-icon-delete::after {
-      position: absolute;
-      top: 6px;
-      left: 15px;
-      width: 4px;
-      height: 22px;
-      background: #7d7d7d;
-      content: "";
-    }
-
-    .ribbon-icon-delete::before {
-      transform: rotate(45deg);
-    }
-
-    .ribbon-icon-delete::after {
-      transform: rotate(-45deg);
-    }
-
-    .ribbon-icon-finalize {
-      border: 0;
-      background: transparent;
-    }
-
-    .ribbon-icon-finalize::before {
-      position: absolute;
-      top: 3px;
-      left: 11px;
-      width: 12px;
-      height: 25px;
-      border-right: 5px solid #8c8c8c;
-      border-bottom: 5px solid #8c8c8c;
-      transform: rotate(45deg);
-      content: "";
-    }
-
-    .ribbon-icon-excel::before {
-      position: absolute;
-      inset: 7px 9px;
-      background: #217346;
-      color: #fff;
-      content: "X";
-      font-size: 14px;
-      font-weight: 700;
-      line-height: 20px;
-      text-align: center;
+      width: 36px;
+      height: 36px;
+      transform: none;
     }
 
     .ribbon-icon-open,
@@ -1012,11 +975,11 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
     .ribbon-icon svg {
       position: relative;
       z-index: 1;
-      width: 25px;
-      height: 25px;
+      width: 24px;
+      height: 24px;
       overflow: visible;
       fill: none;
-      stroke: #147fb3;
+      stroke: #1a78aa;
       stroke-linecap: round;
       stroke-linejoin: round;
       stroke-width: 2.1;
@@ -1025,8 +988,8 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
     .ribbon-icon img {
       position: relative;
       z-index: 1;
-      width: 25px;
-      height: 25px;
+      width: 24px;
+      height: 24px;
       display: block;
     }
 
@@ -1048,34 +1011,77 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
     }
 
     .ribbon-icon .icon-danger {
-      stroke: #8f9aa1;
+      stroke: #9d4646;
     }
 
     .ribbon-command:disabled {
-      opacity: 0.62;
+      opacity: 0.58;
+      transform: none;
     }
 
     .ribbon-command:disabled .ribbon-icon {
-      border-color: #d5dde1;
-      background: linear-gradient(180deg, #ffffff 0%, #f5f7f8 100%);
-      filter: saturate(0.28);
+      border-color: #dbe3e8;
+      background: linear-gradient(180deg, #ffffff 0%, #f4f7f9 100%);
+      filter: grayscale(0.18) saturate(0.35);
     }
 
     .ribbon-command:not(:disabled):hover .ribbon-icon,
     .ribbon-command:focus-visible .ribbon-icon {
-      border-color: #6eb5d8;
-      background: linear-gradient(180deg, #ffffff 0%, #eaf7fc 100%);
+      border-color: #8dbed8;
+      background: linear-gradient(180deg, #ffffff 0%, #eef8fd 52%, #dfeff8 100%);
+    }
+
+    .ribbon-command--primary .ribbon-icon {
+      border-color: #9fc6dc;
+      background: linear-gradient(180deg, #ffffff 0%, #eff8ff 54%, #dbeef9 100%);
+    }
+
+    .ribbon-command--primary .ribbon-label {
+      color: #0a5e8d;
+    }
+
+    .ribbon-command--accent .ribbon-icon,
+    .ribbon-command--success .ribbon-icon {
+      border-color: #b7d8c2;
+      background: linear-gradient(180deg, #ffffff 0%, #f3fbf5 54%, #e2f2e7 100%);
+    }
+
+    .ribbon-command--accent .ribbon-label,
+    .ribbon-command--success .ribbon-label {
+      color: #1c6e43;
+    }
+
+    .ribbon-command--danger .ribbon-icon {
+      border-color: #e1c5c1;
+      background: linear-gradient(180deg, #ffffff 0%, #fdf4f3 56%, #f5e7e4 100%);
+    }
+
+    .ribbon-command--danger .ribbon-label {
+      color: #8f4040;
+    }
+
+    .ribbon-command--danger .ribbon-icon svg {
+      stroke: #9d4646;
+    }
+
+    .ribbon-command--secondary .ribbon-icon {
+      border-color: #d3dde4;
+      background: linear-gradient(180deg, #ffffff 0%, #f7fafc 54%, #edf3f7 100%);
+    }
+
+    .ribbon-command--secondary .ribbon-label {
+      color: #36536a;
     }
 
     .ribbon-label {
       display: block;
       width: 100%;
-      height: 29px;
+      min-height: 24px;
       overflow: hidden;
-      color: #000;
-      font-size: 9px;
+      color: #112d46;
+      font-size: 10px;
       font-weight: 700;
-      line-height: 13px;
+      line-height: 12px;
       text-align: center;
       overflow-wrap: anywhere;
     }
@@ -1093,20 +1099,21 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
     }
 
     .add-menu-trigger[aria-expanded="true"] {
-      border-color: #67a9ce;
-      background: linear-gradient(180deg, #f8fcff 0%, #d9eff9 100%);
+      border-color: #9fc6dc;
+      background: linear-gradient(180deg, #f7fcff 0%, #e5f2f9 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95);
     }
 
     .add-menu {
       position: absolute;
-      top: 76px;
-      left: 4px;
+      top: 79px;
+      left: 8px;
       z-index: 31;
-      width: 218px;
+      width: 224px;
       overflow: visible;
-      border: 1px solid #7fa9bf;
-      border-top: 3px solid #0078b7;
-      border-radius: 3px;
+      border: 1px solid #95b5c7;
+      border-top: 3px solid #0a79b3;
+      border-radius: 6px;
       background: linear-gradient(180deg, #ffffff 0%, #f7fbfd 100%);
       box-shadow: 0 12px 24px rgba(15, 31, 51, 0.24), 0 2px 4px rgba(15, 31, 51, 0.18);
       color: #111;
@@ -1126,7 +1133,7 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
     }
 
     .booking-ribbon--collapsed .add-menu {
-      top: 51px;
+      top: 53px;
     }
 
     .add-menu-option {
@@ -1191,18 +1198,19 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
 
     .quick-filter-badge {
       position: absolute;
-      top: 0;
-      right: 6px;
-      min-width: 13px;
-      height: 13px;
-      padding: 0 3px;
+      top: 1px;
+      right: 4px;
+      min-width: 15px;
+      height: 15px;
+      padding: 0 4px;
       border-radius: 999px;
-      background: #0078b7;
+      background: #1f8b53;
       color: #fff;
       font-size: 9px;
       font-weight: 800;
-      line-height: 13px;
+      line-height: 15px;
       text-align: center;
+      box-shadow: 0 1px 2px rgba(15, 31, 51, 0.18);
     }
 
     .booking-ribbon--collapsed .quick-filter-badge {
@@ -1212,14 +1220,14 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
 
     .quick-filter-menu {
       position: absolute;
-      top: 76px;
-      left: 4px;
+      top: 79px;
+      left: 8px;
       z-index: 32;
-      width: 250px;
+      width: 264px;
       overflow: visible;
-      border: 1px solid #7fa9bf;
-      border-top: 3px solid #0078b7;
-      border-radius: 3px;
+      border: 1px solid #95b5c7;
+      border-top: 3px solid #0a79b3;
+      border-radius: 6px;
       background: linear-gradient(180deg, #ffffff 0%, #f7fbfd 100%);
       box-shadow: 0 12px 24px rgba(15, 31, 51, 0.24), 0 2px 4px rgba(15, 31, 51, 0.18);
       color: #111;
@@ -1239,7 +1247,7 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
     }
 
     .booking-ribbon--collapsed .quick-filter-menu {
-      top: 51px;
+      top: 53px;
     }
 
     .quick-filter-options {
@@ -2056,10 +2064,10 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
       return;
     }
 
-    if (!target.closest('.ribbon-group-add')) {
+    if (!target.closest('.ribbon-group-booking')) {
       this.addMenuOpen = false;
     }
-    if (!target.closest('.ribbon-group-quick-filter')) {
+    if (!target.closest('.ribbon-group-filter')) {
       this.quickFilterMenuOpen = false;
     }
   }

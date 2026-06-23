@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { Observable, Subscription } from 'rxjs';
 import { finalize, map, shareReplay, tap } from 'rxjs/operators';
 import { unwrapCustomerEnvelope } from '../services/customer-booking-api.service';
+import { HotelScopePreferenceService } from '../services/hotel-scope-preference.service';
 import { resolveCurrentHotelName } from './hotel-context.util';
 import type {
   AuthState,
@@ -19,14 +20,20 @@ import type {
   CustomerOtpVerifyRequest,
   MeResponse,
   RefreshTokenResponse,
+  UserHotel,
 } from '../models/auth.model';
+
+type HotelScopeOption = Pick<UserHotel, 'hotelId' | 'hotelName' | 'isPrimaryHotel' | 'canAccessHotel'>;
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
+  private readonly hotelScopePreference = inject(HotelScopePreferenceService);
   private readonly proactiveRefreshSkewMs = 5 * 60 * 1000;
   private readonly activeRefreshWindowMs = 10 * 60 * 1000;
+  private hotelScopeIds: string[] = [];
+  private hotelScopeOptions: HotelScopeOption[] = [];
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
   private refreshRequest$: Observable<RefreshTokenResponse> | null = null;
   private proactiveRefreshSubscription: Subscription | null = null;
@@ -98,7 +105,7 @@ export class AuthService {
       map(unwrapCustomerEnvelope),
       tap(res => this.currentUser.update(current => {
         if (!current) return current;
-        return this.preserveSelectedHotelContext(current, this.toAuthState({ accessToken: current.accessToken, user: this.mergeMeUser(res) }));
+        return this.applyStoredHotelScope(this.preserveSelectedHotelContext(current, this.toAuthState({ accessToken: current.accessToken, user: this.mergeMeUser(res) })));
       }))
     );
   }
@@ -225,6 +232,19 @@ export class AuthService {
     });
   }
 
+  applyHotelScope(defaultHotelIds: readonly string[] | null | undefined, hotelOptions: readonly HotelScopeOption[] = []) {
+    this.hotelScopeIds = normalizeHotelScopeIds(defaultHotelIds);
+    this.hotelScopeOptions = normalizeHotelScopeOptions(hotelOptions);
+    if (!this.hotelScopeIds.length && this.hotelScopeOptions.length === 0) {
+      return;
+    }
+
+    this.currentUser.update(current => {
+      if (!current) return current;
+      return this.applyStoredHotelScope(current);
+    });
+  }
+
   private toAuthState(res: AuthResponse): AuthState {
     const user = res.user;
     const roles = user.roles ?? [];
@@ -315,14 +335,41 @@ export class AuthService {
   }
 
   private setAuthState(state: AuthState | null) {
-    this.currentUser.set(state);
+    this.currentUser.set(state ? this.applyStoredHotelScope(state) : null);
     if (!state) {
+      this.hotelScopeIds = [];
+      this.hotelScopeOptions = [];
+      this.hotelScopePreference.clearScope();
       this.clearRefreshTimer();
       return;
     }
 
     this.registerActivityListeners();
     this.scheduleActiveRefresh(state);
+  }
+
+  private applyStoredHotelScope(state: AuthState): AuthState {
+    if (!this.hotelScopeIds.length && this.hotelScopeOptions.length === 0) {
+      return state;
+    }
+
+    const selectedIds = new Set(this.hotelScopeIds);
+    const fullHotelList = mergeHotelScopeOptions(state.hotels, this.hotelScopeOptions);
+    const scopedHotels = selectedIds.size
+      ? fullHotelList.filter(hotel => selectedIds.has(hotel.hotelId))
+      : fullHotelList;
+
+    if (!scopedHotels.length) {
+      return state;
+    }
+
+    const selectedHotel = scopedHotels.find(hotel => hotel.hotelId === state.selectedHotelId) ?? scopedHotels[0];
+    return {
+      ...state,
+      hotels: scopedHotels,
+      selectedHotelId: selectedHotel.hotelId,
+      selectedHotelName: selectedHotel.hotelName,
+    };
   }
 
   private scheduleActiveRefresh(state: AuthState) {
@@ -460,4 +507,44 @@ export class AuthService {
   private isBrowser() {
     return typeof window !== 'undefined' && typeof atob !== 'undefined';
   }
+}
+
+function mergeHotelScopeOptions(currentHotels: readonly UserHotel[], hotelOptions: readonly HotelScopeOption[]) {
+  if (!hotelOptions.length) {
+    return [...currentHotels];
+  }
+
+  const currentById = new Map(currentHotels.map(hotel => [hotel.hotelId, hotel]));
+  return hotelOptions.map(option => ({
+    ...(currentById.get(option.hotelId) ?? {}),
+    hotelId: option.hotelId,
+    hotelName: option.hotelName,
+    isPrimaryHotel: option.isPrimaryHotel,
+    canAccessHotel: option.canAccessHotel,
+  }) as UserHotel);
+}
+
+function normalizeHotelScopeIds(defaultHotelIds: readonly string[] | null | undefined) {
+  return Array.from(new Set((defaultHotelIds ?? [])
+    .map(hotelId => hotelId.trim())
+    .filter((hotelId): hotelId is string => !!hotelId)));
+}
+
+function normalizeHotelScopeOptions(hotelOptions: readonly HotelScopeOption[]) {
+  const seen = new Set<string>();
+  const normalized: HotelScopeOption[] = [];
+
+  for (const option of hotelOptions) {
+    const hotelId = option.hotelId?.trim();
+    if (!hotelId || seen.has(hotelId)) continue;
+    seen.add(hotelId);
+    normalized.push({
+      hotelId,
+      hotelName: option.hotelName?.trim() || hotelId,
+      isPrimaryHotel: !!option.isPrimaryHotel,
+      canAccessHotel: option.canAccessHotel !== false,
+    });
+  }
+
+  return normalized;
 }

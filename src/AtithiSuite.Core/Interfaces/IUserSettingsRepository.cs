@@ -67,6 +67,8 @@ public sealed class UserDisplayPreferenceRecord
     public string TimeFormat { get; set; } = "12-hour";
     public string Theme { get; set; } = "System";
     public string? DefaultLandingPage { get; set; }
+    public int RowsPerPage { get; set; } = 20;
+    public string? DefaultHotelIdsJson { get; set; }
     public DateTime CreatedOnUtc { get; set; }
     public DateTime? ModifiedOnUtc { get; set; }
     public byte[]? RowVersion { get; set; }
@@ -79,6 +81,8 @@ public sealed class UserDisplayPreferenceSaveCommand
     public string TimeFormat { get; set; } = "12-hour";
     public string Theme { get; set; } = "System";
     public string? DefaultLandingPage { get; set; }
+    public int RowsPerPage { get; set; } = 20;
+    public string? DefaultHotelIdsJson { get; set; }
     public byte[]? RowVersion { get; set; }
     public Guid? ActorUserId { get; set; }
 }

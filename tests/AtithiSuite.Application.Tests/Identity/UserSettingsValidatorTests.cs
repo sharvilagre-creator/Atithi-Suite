@@ -75,6 +75,87 @@ public sealed class UserSettingsValidatorTests
     }
 
     [Fact]
+    public void Preferences_validation_rejects_invalid_rows_per_page()
+    {
+        var context = new IdentityContextRecord
+        {
+            User = new IdentityUserRecord
+            {
+                UserId = Guid.NewGuid(),
+                UserType = "Staff",
+                FullName = "Front Desk"
+            },
+            Permissions = [],
+            Roles = []
+        };
+
+        var ex = Assert.Throws<UserSettingsValidationException>(() =>
+            UserSettingsValidators.ValidatePreferences(context.User.UserId, new UpdateUserDisplayPreferenceRequest
+            {
+                LanguageCode = "en-IN",
+                DateFormat = "dd-MM-yyyy",
+                TimeFormat = "24-hour",
+                Theme = "System",
+                RowsPerPage = 0
+            }, context));
+
+        Assert.Contains("rowsPerPage", ex.Errors.Keys);
+    }
+
+    [Fact]
+    public void Preferences_validation_allows_only_super_admin_default_hotel_selection()
+    {
+        var hotelId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        var context = new IdentityContextRecord
+        {
+            User = new IdentityUserRecord
+            {
+                UserId = Guid.NewGuid(),
+                UserType = "Staff",
+                FullName = "Front Desk"
+            },
+            Permissions = [],
+            Roles = [],
+            Hotels =
+            [
+                new IdentityHotelAccessRecord
+                {
+                    HotelId = hotelId,
+                    HotelName = "Atithi Grand",
+                    CanAccessHotel = true,
+                    IsPrimaryHotel = true
+                }
+            ]
+        };
+
+        var ex = Assert.Throws<UserSettingsValidationException>(() =>
+            UserSettingsValidators.ValidatePreferences(context.User.UserId, new UpdateUserDisplayPreferenceRequest
+            {
+                LanguageCode = "en-IN",
+                DateFormat = "dd-MM-yyyy",
+                TimeFormat = "24-hour",
+                Theme = "System",
+                RowsPerPage = 20,
+                DefaultHotelIds = [hotelId]
+            }, context));
+
+        Assert.Contains("defaultHotelIds", ex.Errors.Keys);
+
+        context.User.UserType = "SuperAdmin";
+        var allowed = UserSettingsValidators.ValidatePreferences(context.User.UserId, new UpdateUserDisplayPreferenceRequest
+        {
+            LanguageCode = "en-IN",
+            DateFormat = "dd-MM-yyyy",
+            TimeFormat = "24-hour",
+            Theme = "System",
+            RowsPerPage = 20,
+            DefaultHotelIds = [hotelId]
+        }, context);
+
+        Assert.Contains(hotelId.ToString(), allowed.DefaultHotelIdsJson);
+    }
+
+    [Fact]
     public void Required_notification_group_keeps_one_channel_enabled()
     {
         var ex = Assert.Throws<UserSettingsValidationException>(() =>

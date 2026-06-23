@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { combineLatest, Observable, of, Subscription } from 'rxjs';
@@ -23,6 +23,12 @@ import { LanguageService } from '../../core/services/language.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { ReportsDashboardService } from '../../core/services/reports-dashboard.service';
 import { TranslationService } from '../../core/services/translation.service';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterOption,
+  type ShellTopFilterValues,
+} from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 
 type DashboardResponse =
@@ -46,7 +52,7 @@ interface KpiCard {
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink, TranslatePipe],
   template: `
-    <section class="rd-page">
+    <section class="rd-page pms-page">
       <header class="rd-heading">
         <section class="rd-title">
           <p>{{ dashboardTypeLabel }}</p>
@@ -54,11 +60,21 @@ interface KpiCard {
           <section class="rd-meta">
             <span>{{ selectedHotelName }}</span>
             <span>{{ dateLabel }}</span>
+            @if (dashboardType === 'revenue') {
+              <span>{{ t('reports.filters.groupBy', 'Group By') }}: {{ groupByLabel }}</span>
+            }
+            @if (isRangeDashboard) {
+              <span>{{ t('reports.filters.overlayType', 'Demand Overlay') }}: {{ overlayType || t('reports.filters.allDemandDates', 'All demand dates') }}</span>
+              <span>{{ t('reports.filters.demandLevel', 'Demand Level') }}: {{ demandLevel || t('reports.filters.allDemandLevels', 'All demand levels') }}</span>
+            }
             <span>{{ t('reports.dashboard.kpiCount', '{count} KPIs', { count: kpiCards.length }) }}</span>
           </section>
         </section>
         <section class="rd-heading-actions">
           <a class="rd-secondary" routerLink="/admin/reports/booking-report">{{ 'reports.common.reports' | t }}</a>
+          <button class="rd-primary rd-heading-refresh" type="button" (click)="load()" [disabled]="!hotelId || loading">
+            {{ loading ? ('common.refreshing' | t) : ('common.refresh' | t) }}
+          </button>
           <button class="rd-secondary" type="button" (click)="exportSummary()" [disabled]="!dashboard">{{ 'reports.actions.exportSummary' | t }}</button>
         </section>
       </header>
@@ -66,66 +82,6 @@ interface KpiCard {
       @if (errorMessage) {
         <section class="rd-alert">{{ errorMessage }}</section>
       }
-
-      <section class="rd-toolbar" [attr.aria-label]="t('reports.dashboard.filters', 'Dashboard filters')">
-        <label>
-          <span>{{ 'reports.filters.hotel' | t }}</span>
-          <select [(ngModel)]="hotelId" (ngModelChange)="hotelChanged($event)">
-            <option value="">{{ 'reports.filters.selectHotel' | t }}</option>
-            @for (hotel of hotels; track hotel.id) {
-              <option [value]="hotel.id">{{ hotel.name }}</option>
-            }
-          </select>
-        </label>
-
-        @if (isRangeDashboard) {
-          <label>
-            <span>{{ 'reports.filters.fromDate' | t }}</span>
-            <input type="date" [(ngModel)]="fromDate" />
-          </label>
-          <label>
-            <span>{{ 'reports.filters.toDate' | t }}</span>
-            <input type="date" [(ngModel)]="toDate" />
-          </label>
-          @if (dashboardType === 'revenue') {
-            <label>
-              <span>{{ 'reports.filters.groupBy' | t }}</span>
-              <select [(ngModel)]="groupBy">
-                <option value="day">{{ 'reports.groupBy.day' | t }}</option>
-                <option value="week">{{ 'reports.groupBy.week' | t }}</option>
-                <option value="month">{{ 'reports.groupBy.month' | t }}</option>
-              </select>
-            </label>
-          }
-          <label>
-            <span>{{ t('reports.filters.overlayType', 'Demand Overlay') }}</span>
-            <select [(ngModel)]="overlayType">
-              <option value="">{{ t('reports.filters.allDemandDates', 'All demand dates') }}</option>
-              @for (option of overlayTypeOptions; track option.value) {
-                <option [value]="option.value">{{ option.label }}</option>
-              }
-            </select>
-          </label>
-          <label>
-            <span>{{ t('reports.filters.demandLevel', 'Demand Level') }}</span>
-            <select [(ngModel)]="demandLevel">
-              <option value="">{{ t('reports.filters.allDemandLevels', 'All demand levels') }}</option>
-              @for (option of demandLevelOptions; track option.value) {
-                <option [value]="option.value">{{ option.label }}</option>
-              }
-            </select>
-          </label>
-        } @else {
-          <label>
-            <span>{{ 'reports.filters.businessDate' | t }}</span>
-            <input type="date" [(ngModel)]="businessDate" />
-          </label>
-        }
-
-        <button class="rd-primary" type="button" (click)="load()" [disabled]="!hotelId || loading">
-          {{ loading ? ('common.refreshing' | t) : ('common.refresh' | t) }}
-        </button>
-      </section>
 
       <section class="rd-kpis">
         @for (card of kpiCards; track card.labelKey) {
@@ -217,10 +173,20 @@ interface KpiCard {
         }
 
         @if (roomTypePerformance.length) {
-          <article class="rd-panel wide">
-            <header><h2>{{ 'reports.dashboard.roomTypePerformance' | t }}</h2></header>
-            <section class="rd-table-wrap app-list-table-wrap">
-              <table class="app-list-table reports-dashboard-grid">
+          <article class="rd-panel wide rd-panel-table">
+            <section class="scroll-columns" aria-label="Room type performance column controls">
+              <button type="button" class="scroll-button" (click)="scrollRoomTypeColumns('left')">
+                <span class="scroll-icon" aria-hidden="true">&laquo;</span>
+                <span class="scroll-text">Scroll Columns</span>
+              </button>
+              <div class="worksheet-title">{{ 'reports.dashboard.roomTypePerformance' | t }}</div>
+              <button type="button" class="scroll-button" (click)="scrollRoomTypeColumns('right')">
+                <span class="scroll-text">Scroll Columns</span>
+                <span class="scroll-icon" aria-hidden="true">&raquo;</span>
+              </button>
+            </section>
+            <section class="rd-table-wrap pms-grid-wrap" #roomTypeTableWrap>
+              <table class="pms-table reports-dashboard-grid" [style.min-width.px]="920">
                 <thead>
                   <tr>
                     <th>{{ 'reports.dashboard.roomType' | t }}</th>
@@ -272,74 +238,88 @@ interface KpiCard {
     </section>
   `,
   styles: [`
-    :host { display: table-cell; width: auto; height: calc(100vh - 60px); min-width: 0; min-height: 0; vertical-align: top; background: #f3f7fb; }
-    .rd-page { display: grid; align-content: start; gap: 12px; width: 100%; height: calc(100vh - 60px); min-width: 0; min-height: 0; box-sizing: border-box; padding: clamp(10px, 1.4vw, 18px); padding-bottom: clamp(110px, 12vh, 150px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #91a5b9 #e6edf4; scrollbar-gutter: stable both-edges; scrollbar-width: thin; background: #f3f7fb; color: #14263b; font-family: Raleway, Arial, sans-serif; }
+    :host { display: block; width: auto; height: calc(100vh - 60px); min-width: 0; min-height: 0; background: #f4f4f4; }
+    .rd-page { display: grid; align-content: start; gap: 10px; width: 100%; height: calc(100vh - 60px); min-width: 0; min-height: 0; box-sizing: border-box; padding: 8px 10px 14px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #8da9b8 #edf2f5; scrollbar-gutter: stable both-edges; scrollbar-width: thin; background: #f4f4f4; color: #111; font: 12px/1.25 Arial, Helvetica, sans-serif; }
     .rd-page > * { min-width: 0; }
-    .rd-page::-webkit-scrollbar { width: 11px; height: 11px; }
-    .rd-page::-webkit-scrollbar-track { background: #e6edf4; }
-    .rd-page::-webkit-scrollbar-thumb { border: 2px solid #e6edf4; border-radius: 999px; background: #91a5b9; }
+    .rd-page::-webkit-scrollbar { width: 10px; height: 10px; }
+    .rd-page::-webkit-scrollbar-track { background: #edf2f5; }
+    .rd-page::-webkit-scrollbar-thumb { border: 2px solid #edf2f5; border-radius: 999px; background: #8da9b8; }
     .rd-page::-webkit-scrollbar-thumb:hover { background: #6f849a; }
-    .rd-heading { display: flex; justify-content: space-between; gap: 16px; align-items: center; padding: 16px 18px; border: 1px solid #c8d6e5; border-top: 3px solid #0b6770; background: #fff; box-shadow: 0 1px 2px rgba(18, 38, 63, .04); }
-    .rd-title { display: grid; gap: 5px; min-width: 0; }
+    .rd-heading { display: flex; justify-content: space-between; gap: 14px; align-items: center; padding: 10px 12px; border: 1px solid #b9c0c4; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); }
+    .rd-title { display: grid; gap: 4px; min-width: 0; }
     .rd-heading p, .rd-heading h1 { margin: 0; }
-    .rd-heading p { color: #0b6770; font-size: 11px; font-weight: 900; text-transform: uppercase; }
-    .rd-heading h1 { color: #102b4a; font-size: clamp(20px, 2vw, 28px); font-weight: 800; line-height: 1.15; }
-    .rd-meta { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
-    .rd-meta span { display: inline-flex; min-height: 24px; align-items: center; border: 1px solid #d4e0eb; background: #f8fbfd; color: #4b6178; padding: 2px 9px; font-size: 12px; font-weight: 800; }
+    .rd-heading p { color: #005a8f; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+    .rd-heading h1 { color: #0d2b45; font-size: clamp(20px, 2vw, 26px); font-weight: 700; line-height: 1.1; }
+    .rd-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .rd-meta span { display: inline-flex; min-height: 24px; align-items: center; border: 1px solid #cfd7dc; background: #f8fbfd; color: #4b5960; padding: 2px 8px; font-size: 11px; font-weight: 700; }
     .rd-heading-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
-    .rd-toolbar { display: grid; grid-template-columns: minmax(220px, 1.45fr) repeat(5, minmax(140px, .85fr)) minmax(140px, .7fr); gap: 10px; align-items: end; padding: 12px; border: 1px solid #c8d6e5; background: #fff; box-shadow: 0 1px 2px rgba(18, 38, 63, .03); }
-    label { display: grid; min-width: 0; gap: 5px; color: #435872; font-size: 11px; font-weight: 900; }
-    input, select { width: 100%; min-width: 0; height: 36px; box-sizing: border-box; border: 1px solid #bac8d8; background: #fff; color: #122338; padding: 0 10px; font: inherit; font-size: 12px; font-weight: 800; }
-    input:focus, select:focus { border-color: #0b6770; outline: 2px solid rgba(11, 103, 112, .14); outline-offset: 0; }
-    button, a { min-height: 36px; box-sizing: border-box; border: 1px solid #9daec2; background: #fff; color: #102b4a; padding: 8px 12px; font-size: 12px; font-weight: 900; text-align: center; text-decoration: none; white-space: nowrap; }
-    button:not(:disabled):hover, a:hover { border-color: #0b6770; background: #eaf5f7; }
-    button:disabled { opacity: .48; cursor: not-allowed; }
-    .rd-primary { width: 100%; height: 36px; border-color: #073b5c; background: #073b5c; color: #fff; }
-    .rd-primary:not(:disabled):hover { background: #052b43; color: #fff; }
+    .rd-heading-refresh { width: auto; min-width: 112px; }
+    .rd-toolbar { display: grid; grid-template-columns: minmax(220px, 1.45fr) repeat(5, minmax(140px, .85fr)) minmax(140px, .7fr); gap: 8px 10px; align-items: end; padding: 8px; border: 1px solid #b9c0c4; background: #f7f7f7; box-shadow: none; }
+    label { display: grid; min-width: 0; gap: 4px; color: #333; font-size: 11px; font-weight: 700; }
+    input, select { width: 100%; min-width: 0; min-height: 28px; box-sizing: border-box; border: 1px solid #b9c0c4; background: #fff; color: #111; padding: 4px 7px; font: 12px/1.25 Arial, Helvetica, sans-serif; }
+    input:focus, select:focus { border-color: #0097c9; outline: 2px solid rgba(0, 151, 201, 0.18); outline-offset: 0; }
+    button, a { min-height: 30px; box-sizing: border-box; border: 1px solid #9eb1bb; background: linear-gradient(#fff, #eef2f4); color: #005a7f; padding: 0 12px; font-size: 11px; font-weight: 700; text-align: center; text-decoration: none; white-space: nowrap; cursor: pointer; }
+    button:not(:disabled):hover, a:hover { border-color: #4ba5d8; background: #d9f0fb; }
+    button:disabled { opacity: .55; cursor: default; }
+    .rd-primary { width: 100%; border-color: #0078b7; background: #0078b7; color: #fff; }
+    .rd-primary:not(:disabled):hover { background: #096a9c; color: #fff; }
     .rd-secondary { min-width: 112px; }
-    .rd-alert { padding: 12px 14px; border: 1px solid #e2aaa8; background: #fff5f5; color: #8b2525; font-size: 13px; font-weight: 900; }
+    .rd-alert { padding: 8px 10px; border: 1px solid #e2aaa8; background: #fff5f5; color: #8b2525; font-size: 12px; font-weight: 700; }
     .rd-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; align-items: stretch; }
-    .rd-kpi { display: grid; align-content: space-between; min-height: 104px; padding: 14px 14px 13px; border: 1px solid #c8d6e5; border-top: 4px solid #64748b; background: #fff; box-shadow: 0 1px 2px rgba(18, 38, 63, .03); transition: transform .14s ease, box-shadow .14s ease, border-color .14s ease; }
-    .rd-kpi:hover { transform: translateY(-1px); box-shadow: 0 6px 14px rgba(18, 38, 63, .08); }
-    .rd-kpi span { color: #5e7188; font-size: 11px; font-weight: 900; text-transform: uppercase; }
-    .rd-kpi strong { color: #09233f; font-size: clamp(22px, 1.7vw, 30px); line-height: 1; font-variant-numeric: tabular-nums; }
-    .rd-kpi.money { border-top-color: #0f766e; }
+    .rd-kpi { display: grid; align-content: space-between; min-height: 92px; padding: 12px 13px; border: 1px solid #b9c0c4; border-top: 2px solid #64748b; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); transition: transform .14s ease, box-shadow .14s ease, border-color .14s ease; }
+    .rd-kpi:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.07); }
+    .rd-kpi span { color: #5e7188; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+    .rd-kpi strong { color: #09233f; font-size: clamp(21px, 1.6vw, 28px); line-height: 1; font-variant-numeric: tabular-nums; }
+    .rd-kpi.money { border-top-color: #0078b7; }
     .rd-kpi.warn { border-top-color: #d97706; }
     .rd-kpi.bad { border-top-color: #b91c1c; }
-    .rd-kpi.good { border-top-color: #15803d; }
+    .rd-kpi.good { border-top-color: #2f8f49; }
     .rd-warnings { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
-    .rd-warning { display: grid; gap: 8px; padding: 12px 13px; border: 1px solid #e4c58c; border-left: 4px solid #d97706; background: #fffaf0; box-shadow: 0 1px 2px rgba(18, 38, 63, .03); }
+    .rd-warning { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid #e4c58c; border-left: 3px solid #d97706; background: #fffaf0; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03); }
     .rd-warning.LowInventory { border-color: #efb1b1; border-left-color: #b91c1c; background: #fff5f5; }
     .rd-warning section { display: grid; gap: 3px; }
-    .rd-warning span { color: #7a4f10; font-size: 11px; font-weight: 900; text-transform: uppercase; }
-    .rd-warning strong { color: #14263b; font-size: 13px; font-weight: 900; line-height: 1.25; }
-    .rd-warning p { margin: 0; color: #435872; font-size: 12px; font-weight: 800; line-height: 1.4; }
+    .rd-warning span { color: #7a4f10; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+    .rd-warning strong { color: #14263b; font-size: 13px; font-weight: 700; line-height: 1.25; }
+    .rd-warning p { margin: 0; color: #435872; font-size: 12px; font-weight: 700; line-height: 1.4; }
     .rd-warning footer { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     .rd-warning footer span { border: 1px solid #e7d5b5; background: #fff; padding: 3px 7px; color: #5f4a22; }
     .rd-grid, .rd-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
-    .rd-panel { min-width: 0; border: 1px solid #c8d6e5; background: #fff; box-shadow: 0 1px 2px rgba(18, 38, 63, .03); }
+    .rd-panel { min-width: 0; border: 1px solid #b9c0c4; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05); }
     .rd-panel.wide { grid-column: 1 / -1; }
-    .rd-panel header { padding: 12px 13px; border-bottom: 1px solid #d9e2ec; background: #fbfdff; }
-    .rd-panel h2 { margin: 0; color: #173755; font-size: 15px; font-weight: 900; }
-    .rd-bars, .rd-list { display: grid; gap: 9px; padding: 12px; }
-    .rd-bar-row { display: grid; grid-template-columns: minmax(92px, 132px) minmax(120px, 1fr) minmax(88px, auto); gap: 10px; align-items: center; color: #425670; font-size: 12px; font-weight: 800; }
+    .rd-panel header { padding: 10px 12px; border-bottom: 1px solid #c7c7c7; background: #f7f7f7; }
+    .rd-panel h2 { margin: 0; color: #173755; font-size: 14px; font-weight: 700; }
+    .rd-bars, .rd-list { display: grid; gap: 8px; padding: 10px 12px; }
+    .rd-bar-row { display: grid; grid-template-columns: minmax(92px, 132px) minmax(120px, 1fr) minmax(88px, auto); gap: 10px; align-items: center; color: #425670; font-size: 12px; font-weight: 700; }
     .rd-bar-row div { height: 12px; overflow: hidden; background: #e4ebf2; }
-    .rd-bar-row i { display: block; height: 100%; background: #0f766e; }
-    .rd-bar-row i.occupancy { background: #2563eb; }
+    .rd-bar-row i { display: block; height: 100%; background: #0078b7; }
+    .rd-bar-row i.occupancy { background: #2f8f49; }
     .rd-bar-row strong { color: #10243a; text-align: right; font-variant-numeric: tabular-nums; }
-    .rd-list div { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 9px 0; border-bottom: 1px solid #e7edf4; }
+    .rd-list div { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid #e7edf4; }
     .rd-list div:last-child { border-bottom: 0; }
-    .rd-list span { color: #263e58; font-size: 13px; font-weight: 900; }
-    .rd-list em { display: block; margin-top: 2px; color: #6b7d91; font-size: 11px; font-style: normal; font-weight: 800; }
+    .rd-list span { color: #263e58; font-size: 13px; font-weight: 700; }
+    .rd-list em { display: block; margin-top: 2px; color: #6b7d91; font-size: 11px; font-style: normal; font-weight: 700; }
     .rd-list strong { color: #0f2a48; font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
-    .rd-table-wrap { width: 100%; max-width: 100%; max-height: none; overflow-x: auto; overflow-y: visible; -webkit-overflow-scrolling: touch; scrollbar-color: #91a5b9 #e6edf4; scrollbar-width: thin; background: var(--atithi-list-table-row-background-color, #fff); }
+    .rd-panel-table { overflow: hidden; }
+    .scroll-columns { display: flex; height: 38px; flex: 0 0 38px; align-items: center; justify-content: space-between; gap: 8px; padding: 0 5px; border-bottom: 1px solid #aeb4b8; background: #f7f7f7; }
+    .scroll-button { display: inline-flex; width: 124px; height: 32px; align-items: center; justify-content: center; gap: 5px; padding: 0 9px; border: 1px solid #8cc7eb; border-radius: 4px; background: #e8f5fc; color: #005f92; cursor: pointer; font: inherit; font-weight: 700; line-height: 1; white-space: nowrap; }
+    .scroll-button:hover, .scroll-button:focus-visible { border-color: #4ba5d8; background: #d9f0fb; outline: 2px solid #bfe6f8; outline-offset: 1px; }
+    .scroll-icon { display: inline-flex; align-items: center; color: #0088c9; font-size: 25px; font-weight: 700; line-height: 1; }
+    .scroll-text { display: inline-flex; align-items: center; font-size: 11px; line-height: 1; }
+    .worksheet-title { flex: 1 1 auto; min-width: 0; color: #005a8f; font-size: 16px; font-weight: 500; text-align: center; }
+    .rd-table-wrap { width: 100%; max-width: 100%; max-height: none; overflow-x: auto; overflow-y: visible; border: 0; border-radius: 0; background: #fff; scrollbar-color: #8da9b8 #edf2f5; scrollbar-width: thin; }
     .rd-table-wrap::-webkit-scrollbar { width: 10px; height: 10px; }
-    .rd-table-wrap::-webkit-scrollbar-track { background: #e6edf4; }
-    .rd-table-wrap::-webkit-scrollbar-thumb { border: 2px solid #e6edf4; border-radius: 999px; background: #91a5b9; }
+    .rd-table-wrap::-webkit-scrollbar-track { background: #edf2f5; }
+    .rd-table-wrap::-webkit-scrollbar-thumb { border: 2px solid #edf2f5; border-radius: 999px; background: #8da9b8; }
     .reports-dashboard-grid { min-width: 100%; }
+    .reports-dashboard-grid th { position: static; height: 38px; padding: 0 10px; border-right: 1px solid #bfc3c6; border-bottom: 1px solid #bfc3c6; background: #f7f7f7; color: #111; font-size: 11px; font-weight: 700; white-space: nowrap; }
+    .reports-dashboard-grid td { height: 34px; padding: 0 10px; border-right: 1px solid #c7c7c7; border-bottom: 1px solid #c7c7c7; color: #111; font-size: 11px; font-weight: 600; white-space: nowrap; }
+    .reports-dashboard-grid tbody tr:nth-child(even) { background: #f3f3f3; }
+    .reports-dashboard-grid tbody tr:hover { background: #eaf4fa; }
     .reports-dashboard-grid td:not(:first-child),
     .reports-dashboard-grid th:not(:first-child) { text-align: right; }
-    .rd-empty { margin: 0; padding: 10px 0; color: #65778a; font-size: 13px; font-weight: 800; }
+    .reports-dashboard-grid th:last-child,
+    .reports-dashboard-grid td:last-child { border-right: 0; }
+    .rd-empty { margin: 0; padding: 10px 0; color: #65778a; font-size: 12px; font-weight: 700; }
     @media (max-width: 1320px) {
       .rd-toolbar { grid-template-columns: repeat(3, minmax(160px, 1fr)); }
     }
@@ -350,19 +330,17 @@ interface KpiCard {
       .rd-toolbar, .rd-grid, .rd-panels { grid-template-columns: 1fr; }
       .rd-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
-    @media (max-width: 991px) {
-      :host { display: block; height: auto; }
-      .rd-page { height: auto; min-height: calc(100vh - 60px); overflow: visible; }
-    }
+    @media (max-width: 991px) { :host { height: auto; } .rd-page { height: auto; min-height: calc(100vh - 60px); overflow: visible; } }
     @media (max-width: 680px) {
+      .scroll-columns { display: none; }
       .rd-table-wrap { max-height: none; overflow: visible; padding: 10px; background: #f6f9fc; }
-      table, thead, tbody, tr, th, td { display: block; min-width: 0; width: 100%; }
-      thead { display: none; }
-      tbody { display: grid; gap: 10px; }
-      tbody tr { display: grid; border: 1px solid #d2dee9; background: #fff; }
-      td { display: flex; justify-content: space-between; gap: 12px; align-items: center; min-height: 34px; box-sizing: border-box; padding: 8px 10px; border-bottom: 1px solid #e7edf4; text-align: right; }
-      td::before { content: attr(data-label); color: #5f7187; font-size: 11px; font-weight: 900; text-align: left; }
-      td:last-child { border-bottom: 0; }
+      .reports-dashboard-grid, .reports-dashboard-grid thead, .reports-dashboard-grid tbody, .reports-dashboard-grid tr, .reports-dashboard-grid th, .reports-dashboard-grid td { display: block; min-width: 0; width: 100%; }
+      .reports-dashboard-grid thead { display: none; }
+      .reports-dashboard-grid tbody { display: grid; gap: 10px; }
+      .reports-dashboard-grid tbody tr { display: grid; border: 1px solid #d2dee9; background: #fff; }
+      .reports-dashboard-grid td { display: flex; justify-content: space-between; gap: 12px; align-items: center; min-height: 34px; box-sizing: border-box; padding: 8px 10px; border-right: 0; border-bottom: 1px solid #e7edf4; text-align: right; white-space: normal; }
+      .reports-dashboard-grid td::before { content: attr(data-label); color: #5f7187; font-size: 11px; font-weight: 700; text-align: left; }
+      .reports-dashboard-grid td:last-child { border-bottom: 0; }
     }
     @media (max-width: 560px) {
       .rd-page { padding: 8px; padding-bottom: 70px; }
@@ -376,7 +354,7 @@ interface KpiCard {
       .rd-bar-row strong { text-align: left; }
     }
     @media print {
-      .rd-toolbar, .rd-heading-actions { display: none; }
+      .rd-toolbar, .rd-heading-actions, .scroll-columns { display: none; }
       :host { display: block; height: auto; }
       .rd-page { height: auto; min-height: 0; overflow: visible; background: #fff; padding: 0; }
       .rd-panel, .rd-kpi, .rd-heading { break-inside: avoid; }
@@ -390,8 +368,11 @@ export class ReportsDashboardPageComponent implements OnInit, OnDestroy {
   private readonly api = inject(ReportsDashboardService);
   private readonly language = inject(LanguageService);
   private readonly translations = inject(TranslationService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
   private readonly subscriptions = new Subscription();
   private dashboardRequest?: Subscription;
+  private unregisterShellFilters: (() => void) | null = null;
+  @ViewChild('roomTypeTableWrap') private roomTypeTableWrap?: ElementRef<HTMLElement>;
 
   hotels: RateInventoryLookup[] = [];
   hotelId = '';
@@ -428,6 +409,10 @@ export class ReportsDashboardPageComponent implements OnInit, OnDestroy {
 
   get dateLabel() {
     return this.isRangeDashboard ? `${this.fromDate} to ${this.toDate}` : this.businessDate;
+  }
+
+  get groupByLabel() {
+    return this.t(`reports.groupBy.${this.groupBy}`, this.groupBy);
   }
 
   get kpiCards(): KpiCard[] {
@@ -499,6 +484,7 @@ export class ReportsDashboardPageComponent implements OnInit, OnDestroy {
     this.subscriptions.add(combineLatest([this.route.paramMap, this.route.data ?? of({})]).subscribe(([params, data]) => {
       const routeDataDashboardType = typeof data['dashboardType'] === 'string' ? data['dashboardType'] : null;
       this.dashboardType = normalizeDashboardType(params.get('dashboardType') ?? routeDataDashboardType);
+      this.registerShellFilters();
       if (this.hotelId) this.load();
     }));
     this.loadHotels();
@@ -506,6 +492,7 @@ export class ReportsDashboardPageComponent implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     this.dashboardRequest?.unsubscribe();
+    this.unregisterShellFilters?.();
     this.subscriptions.unsubscribe();
   }
 
@@ -550,6 +537,19 @@ export class ReportsDashboardPageComponent implements OnInit, OnDestroy {
     window.print();
   }
 
+  scrollRoomTypeColumns(direction: 'left' | 'right') {
+    const target = this.roomTypeTableWrap?.nativeElement;
+    if (!target) {
+      return;
+    }
+
+    const distance = Math.max(320, Math.floor(target.clientWidth * 0.72));
+    target.scrollBy({
+      left: direction === 'left' ? -distance : distance,
+      behavior: 'smooth',
+    });
+  }
+
   barWidth(value: number, max: number) {
     if (!max) return 0;
     return Math.max(4, Math.min(100, (value / max) * 100));
@@ -567,12 +567,144 @@ export class ReportsDashboardPageComponent implements OnInit, OnDestroy {
     this.hotelsApi.listHotels().subscribe({
       next: hotels => {
         this.hotels = hotels;
-        this.hotelId = hotels[0]?.id ?? '';
+        if (!this.hotelId || !hotels.some(hotel => hotel.id === this.hotelId)) {
+          this.hotelId = hotels[0]?.id ?? '';
+        }
+        this.registerShellFilters();
         if (this.hotelId) this.load();
         else this.errorMessage = this.t('reports.error.noHotels', 'No active hotels are available.');
       },
       error: error => this.errorMessage = apiMessage(error, this.t('reports.error.loadHotels', 'Unable to load hotels.')),
     });
+  }
+
+  private registerShellFilters() {
+    const config = this.dashboardShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private dashboardShellFilterConfig(): ShellTopFilterConfig {
+    const rangeFields = this.isRangeDashboard
+      ? [
+          {
+            id: 'fromDate',
+            label: this.t('reports.filters.fromDate', 'From Date'),
+            type: 'date' as const,
+            defaultValue: firstDayOfMonth(),
+            countAsActive: false,
+            width: 'sm' as const,
+          },
+          {
+            id: 'toDate',
+            label: this.t('reports.filters.toDate', 'To Date'),
+            type: 'date' as const,
+            defaultValue: today(),
+            countAsActive: false,
+            width: 'sm' as const,
+          },
+          ...(this.dashboardType === 'revenue'
+            ? [{
+                id: 'groupBy',
+                label: this.t('reports.filters.groupBy', 'Group By'),
+                type: 'select' as const,
+                options: this.groupByOptions(),
+                defaultValue: 'day',
+                countAsActive: false,
+                width: 'sm' as const,
+              }]
+            : []),
+          {
+            id: 'overlayType',
+            label: this.t('reports.filters.overlayType', 'Demand Overlay'),
+            type: 'select' as const,
+            options: [
+              { label: this.t('reports.filters.allDemandDates', 'All demand dates'), value: '' },
+              ...this.overlayTypeOptions,
+            ],
+          },
+          {
+            id: 'demandLevel',
+            label: this.t('reports.filters.demandLevel', 'Demand Level'),
+            type: 'select' as const,
+            options: [
+              { label: this.t('reports.filters.allDemandLevels', 'All demand levels'), value: '' },
+              ...this.demandLevelOptions,
+            ],
+          },
+        ]
+      : [{
+          id: 'businessDate',
+          label: this.t('reports.filters.businessDate', 'Business Date'),
+          type: 'date' as const,
+          defaultValue: today(),
+          countAsActive: false,
+          width: 'sm' as const,
+        }];
+
+    return {
+      screenId: 'reports-dashboard',
+      title: this.title,
+      fields: [
+        {
+          id: 'hotelId',
+          label: this.t('reports.filters.hotel', 'Hotel'),
+          type: 'select',
+          options: this.hotelOptions(),
+          defaultValue: this.hotelId || this.hotels[0]?.id || '',
+          countAsActive: false,
+          width: 'lg',
+        },
+        ...rangeFields,
+      ],
+      values: this.shellFilterValues(),
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private hotelOptions(): ShellTopFilterOption[] {
+    return this.hotels.map(hotel => ({ label: hotel.name, value: hotel.id }));
+  }
+
+  private groupByOptions(): ShellTopFilterOption[] {
+    return [
+      { label: this.t('reports.groupBy.day', 'Day'), value: 'day' },
+      { label: this.t('reports.groupBy.week', 'Week'), value: 'week' },
+      { label: this.t('reports.groupBy.month', 'Month'), value: 'month' },
+    ];
+  }
+
+  private shellFilterValues(): ShellTopFilterValues {
+    return {
+      hotelId: this.hotelId,
+      businessDate: this.businessDate,
+      fromDate: this.fromDate,
+      toDate: this.toDate,
+      groupBy: this.groupBy,
+      overlayType: this.overlayType,
+      demandLevel: this.demandLevel,
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues) {
+    this.hotelId = values['hotelId'] || this.hotelId || this.hotels[0]?.id || '';
+    this.businessDate = values['businessDate'] || today();
+    this.fromDate = values['fromDate'] || firstDayOfMonth();
+    this.toDate = values['toDate'] || today();
+    this.groupBy = values['groupBy'] || 'day';
+    this.overlayType = values['overlayType'] || '';
+    this.demandLevel = values['demandLevel'] || '';
+    this.dashboard = null;
+    this.registerShellFilters();
+
+    if (this.hotelId) {
+      this.load();
+    }
   }
 
   private rangeQuery() {

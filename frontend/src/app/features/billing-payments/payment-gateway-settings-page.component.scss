@@ -3,8 +3,8 @@
   gap: 12px;
   min-height: calc(100vh - 72px);
   padding: 12px 14px 18px;
-  background: #e5e7eb;
-  color: #111827;
+  background: #eef3f7;
+  color: #13263b;
   font-family: Raleway, Arial, sans-serif;
   align-content: start;
 }
@@ -12,8 +12,8 @@
 .settings-header,
 .settings-form,
 .settings-list {
-  border: 1px solid #c7ccd4;
-  background: #f8fafc;
+  border: 1px solid var(--pms-grid-border, #c7c7c7);
+  background: #fff;
 }
 
 .settings-header {
@@ -21,7 +21,7 @@
   justify-content: space-between;
   align-items: end;
   gap: 12px;
-  border-left: 4px solid #0f766e;
+  border-top: 2px solid var(--pms-header-blue, #007ac3);
   padding: 12px 14px;
 }
 
@@ -40,7 +40,7 @@ label,
 .settings-list > header span,
 label span,
 dt {
-  color: #475569;
+  color: #5f6b74;
   font-size: 11px;
   font-weight: 800;
 }
@@ -95,8 +95,8 @@ select {
 
 input:focus,
 select:focus {
-  border-color: #0f766e;
-  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.14);
+  border-color: var(--pms-header-blue, #007ac3);
+  box-shadow: 0 0 0 2px rgba(0, 122, 195, 0.12);
 }
 
 .settings-actions {
@@ -141,8 +141,8 @@ button {
 
 .primary-action {
   width: 100%;
-  border-color: #0f766e;
-  background: #0f766e;
+  border-color: #86aac3;
+  background: var(--pms-header-blue, #007ac3);
   color: #fff;
 }
 
@@ -165,7 +165,7 @@ button:disabled {
 }
 
 .settings-message {
-  color: #0f766e;
+  color: #16634a;
 }
 
 .settings-error {
@@ -196,7 +196,7 @@ button:disabled {
 }
 
 .default-card {
-  border-left-color: #0f766e;
+  border-left-color: var(--pms-header-blue, #007ac3);
 }
 
 .card-badges {
@@ -217,7 +217,7 @@ button:disabled {
 .setting-card header span.enabled-chip {
   border-color: #99d2c7;
   background: #e8f7f3;
-  color: #0f766e;
+  color: #16634a;
 }
 
 .setting-card header span.disabled-chip {

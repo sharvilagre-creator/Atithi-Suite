@@ -1,5 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { map } from 'rxjs/operators';
+import { HotelScopePreferenceService } from './hotel-scope-preference.service';
 import type {
   BookingSource,
   SourceChannelListQuery,
@@ -13,10 +15,16 @@ import type {
 @Injectable({ providedIn: 'root' })
 export class SourceChannelService {
   private readonly http = inject(HttpClient);
+  private readonly hotelScope = inject(HotelScopePreferenceService);
   private readonly baseUrl = '/api/v1';
 
   getLookups() {
-    return this.http.get<SourceChannelLookups>(`${this.baseUrl}/source-channels/lookups`);
+    return this.http.get<SourceChannelLookups>(`${this.baseUrl}/source-channels/lookups`).pipe(
+      map(lookups => ({
+        ...lookups,
+        hotels: this.hotelScope.filterById(lookups.hotels, hotel => hotel.id),
+      }))
+    );
   }
 
   listBookingSources(query: Partial<SourceChannelListQuery> = {}) {
