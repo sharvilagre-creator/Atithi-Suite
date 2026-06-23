@@ -24,6 +24,8 @@ internal static class UserSettingsRecordFactory
     public static readonly Guid UserId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     public static readonly Guid OtherUserId = Guid.Parse("22222222-2222-2222-2222-222222222222");
     public static readonly Guid SessionId = Guid.Parse("33333333-3333-3333-3333-333333333333");
+    public static readonly Guid HotelId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+    public static readonly Guid OtherHotelId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
 
     public static UserSettingsProfileRecord Profile() => new()
     {
@@ -61,6 +63,8 @@ internal static class UserSettingsRecordFactory
         TimeFormat = "24-hour",
         Theme = "System",
         DefaultLandingPage = "AdminDashboard",
+        RowsPerPage = 20,
+        DefaultHotelIdsJson = "[\"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa\"]",
         RowVersion = [5, 6, 7, 8]
     };
 }
@@ -101,6 +105,8 @@ internal sealed class RecordingUserSettingsRepository : IUserSettingsRepository
         Preference.TimeFormat = command.TimeFormat;
         Preference.Theme = command.Theme;
         Preference.DefaultLandingPage = command.DefaultLandingPage;
+        Preference.RowsPerPage = command.RowsPerPage;
+        Preference.DefaultHotelIdsJson = command.DefaultHotelIdsJson;
         return Task.FromResult(Preference);
     }
 

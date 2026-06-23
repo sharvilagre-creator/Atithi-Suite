@@ -8,10 +8,13 @@ import {
   Input,
   OnChanges,
   OnDestroy,
+  OnInit,
   Output,
   SimpleChanges,
+  effect,
   inject,
 } from '@angular/core';
+import { ListPreferencesService, normalizeRowsPerPage } from '../../../core/services/list-preferences.service';
 import { TranslationService } from '../../../core/services/translation.service';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { AmenityExportFormat, exportDomTable } from './table-export';
@@ -26,30 +29,70 @@ export interface AmenityPageEvent {
   standalone: true,
   imports: [TranslatePipe],
   template: `
-    <footer class="amenity-pager" [attr.aria-label]="'common.tablePagination' | t">
-      <span class="amenity-page-range">{{ 'common.showing' | t }} {{ startItem }} - {{ endItem }} {{ 'common.of' | t }} {{ length }}</span>
+    <footer class="amenity-pager pms-pager" [attr.aria-label]="'common.tablePagination' | t">
+      @if (showScrollActions) {
+        <section class="amenity-scroll-actions" [attr.aria-label]="label('common.scrollColumns', 'Scroll Columns')">
+          <button
+            class="amenity-scroll-button"
+            type="button"
+            [attr.aria-label]="label('common.scrollColumnsLeft', 'Scroll columns left')"
+            (click)="scrollColumns('left')"
+          >
+            <span class="amenity-scroll-icon" aria-hidden="true">&laquo;</span>
+            <span class="amenity-scroll-text">{{ label('common.scrollColumns', 'Scroll Columns') }}</span>
+          </button>
+          <button
+            class="amenity-scroll-button"
+            type="button"
+            [attr.aria-label]="label('common.scrollColumnsRight', 'Scroll columns right')"
+            (click)="scrollColumns('right')"
+          >
+            <span class="amenity-scroll-text">{{ label('common.scrollColumns', 'Scroll Columns') }}</span>
+            <span class="amenity-scroll-icon" aria-hidden="true">&raquo;</span>
+          </button>
+        </section>
+      }
+
+      <section class="amenity-page-summary">
+        <span>{{ label('common.page', 'Page') }}</span>
+        <input
+          class="amenity-page-current"
+          type="number"
+          min="1"
+          [max]="totalPages"
+          [value]="pageIndex + 1"
+          [attr.aria-label]="label('common.currentPage', 'Current page')"
+          (change)="goToPage(($any($event.target).value))"
+          (keyup.enter)="goToPage(($any($event.target).value))"
+        />
+        <span>{{ label('common.of', 'of') }} {{ totalPages }}</span>
+        <span class="amenity-page-total">{{ label('common.total', 'Total') }}: {{ length }}</span>
+      </section>
 
       <section class="amenity-pager-tools">
         <label class="amenity-page-size">
-          <span>{{ 'common.rows' | t }}</span>
+          <span>{{ label('common.rows', 'Rows') }}</span>
           <select [value]="pageSize" (change)="changePageSize($event)">
-            @for (option of pageSizeOptions; track option) {
+            @for (option of effectivePageSizeOptions; track option) {
               <option [value]="option">{{ option }}</option>
             }
           </select>
         </label>
 
         <section class="amenity-page-actions" [attr.aria-label]="'common.pageNavigation' | t">
-          <button class="amenity-page-button" type="button" [disabled]="!canPrevious" (click)="goPrevious()">{{ 'common.previous' | t }}</button>
-          <button class="amenity-page-button" type="button" [disabled]="!canNext" (click)="goNext()">{{ 'common.next' | t }}</button>
+          <button class="amenity-page-button amenity-page-nav amenity-page-first" type="button" [disabled]="!canPrevious" [attr.aria-label]="label('common.firstPage', 'First page')" (click)="goFirst()"></button>
+          <button class="amenity-page-button amenity-page-nav amenity-page-prev" type="button" [disabled]="!canPrevious" [attr.aria-label]="label('common.previous', 'Previous')" (click)="goPrevious()"></button>
+          <button class="amenity-page-button amenity-page-nav amenity-page-next" type="button" [disabled]="!canNext" [attr.aria-label]="label('common.next', 'Next')" (click)="goNext()"></button>
+          <button class="amenity-page-button amenity-page-nav amenity-page-last" type="button" [disabled]="!canNext" [attr.aria-label]="label('common.lastPage', 'Last page')" (click)="goLast()"></button>
         </section>
       </section>
     </footer>
   `,
 })
-export class AmenityPagerComponent implements AfterViewInit, AfterViewChecked, OnChanges, OnDestroy {
+export class AmenityPagerComponent implements AfterViewInit, AfterViewChecked, OnChanges, OnInit, OnDestroy {
   private readonly elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly translations = inject(TranslationService);
+  private readonly listPreferences = inject(ListPreferencesService);
   private setupTimer: number | null = null;
   private serialNumberSignature = '';
   private exportHost: HTMLSpanElement | null = null;
@@ -57,6 +100,8 @@ export class AmenityPagerComponent implements AfterViewInit, AfterViewChecked, O
   private exportButtonText: HTMLSpanElement | null = null;
   private exportPopover: HTMLSpanElement | null = null;
   private exportMenuOpen = false;
+  private initialized = false;
+  private appliedPreferredPageSize: number | null = null;
   private readonly exportUnlisteners: Array<() => void> = [];
 
   @Input() length = 0;
@@ -67,9 +112,29 @@ export class AmenityPagerComponent implements AfterViewInit, AfterViewChecked, O
   @Input() enableDomSorting = true;
   @Input() enableDomPagination = false;
   @Input() enableSerialNumber = true;
+  @Input() showScrollActions = true;
   @Input() exportTitle = 'Listing';
   @Input() exportFileName = 'listing';
   @Output() page = new EventEmitter<AmenityPageEvent>();
+
+  constructor() {
+    effect(() => {
+      const rowsPerPage = this.listPreferences.rowsPerPage();
+      if (this.initialized) this.queuePreferredPageSize(rowsPerPage);
+    });
+  }
+
+  get effectivePageSizeOptions() {
+    const options = [
+      this.pageSize,
+      this.listPreferences.rowsPerPage(),
+      ...this.pageSizeOptions,
+    ]
+      .map(option => normalizeRowsPerPage(option))
+      .filter((option): option is number => option !== null);
+
+    return Array.from(new Set(options)).sort((first, second) => first - second);
+  }
 
   get startItem() {
     return this.length === 0 ? 0 : this.pageIndex * this.pageSize + 1;
@@ -77,6 +142,10 @@ export class AmenityPagerComponent implements AfterViewInit, AfterViewChecked, O
 
   get endItem() {
     return Math.min(this.length, (this.pageIndex + 1) * this.pageSize);
+  }
+
+  get totalPages() {
+    return Math.max(1, Math.ceil(this.length / this.pageSize));
   }
 
   get canPrevious() {
@@ -89,6 +158,11 @@ export class AmenityPagerComponent implements AfterViewInit, AfterViewChecked, O
 
   ngAfterViewInit() {
     this.scheduleUiSetup();
+  }
+
+  ngOnInit() {
+    this.initialized = true;
+    this.queuePreferredPageSize(this.listPreferences.rowsPerPage());
   }
 
   ngAfterViewChecked() {
@@ -120,9 +194,24 @@ export class AmenityPagerComponent implements AfterViewInit, AfterViewChecked, O
     this.scheduleUiSetup();
   }
 
+  goFirst() {
+    if (!this.canPrevious) return;
+    this.pageIndex = 0;
+    this.page.emit({ pageIndex: 0, pageSize: this.pageSize });
+    this.scheduleUiSetup();
+  }
+
   goNext() {
     if (!this.canNext) return;
     const nextPageIndex = this.pageIndex + 1;
+    this.pageIndex = nextPageIndex;
+    this.page.emit({ pageIndex: nextPageIndex, pageSize: this.pageSize });
+    this.scheduleUiSetup();
+  }
+
+  goLast() {
+    if (!this.canNext) return;
+    const nextPageIndex = this.totalPages - 1;
     this.pageIndex = nextPageIndex;
     this.page.emit({ pageIndex: nextPageIndex, pageSize: this.pageSize });
     this.scheduleUiSetup();
@@ -136,6 +225,55 @@ export class AmenityPagerComponent implements AfterViewInit, AfterViewChecked, O
     this.pageSize = nextPageSize;
     this.clampPageIndex();
     this.page.emit({ pageIndex: this.pageIndex, pageSize: nextPageSize });
+    this.scheduleUiSetup();
+  }
+
+  goToPage(value: number | string) {
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) {
+      return;
+    }
+
+    const nextPageIndex = Math.min(this.totalPages, Math.max(1, Math.trunc(parsed))) - 1;
+    if (nextPageIndex === this.pageIndex) {
+      return;
+    }
+
+    this.pageIndex = nextPageIndex;
+    this.page.emit({ pageIndex: nextPageIndex, pageSize: this.pageSize });
+    this.scheduleUiSetup();
+  }
+
+  scrollColumns(direction: 'left' | 'right') {
+    const host = this.findScrollHost();
+    if (!host) {
+      return;
+    }
+
+    const distance = Math.max(320, Math.floor(host.clientWidth * 0.72));
+    host.scrollBy({
+      left: direction === 'left' ? -distance : distance,
+      behavior: 'smooth',
+    });
+  }
+
+  private queuePreferredPageSize(value: number | null) {
+    queueMicrotask(() => this.applyPreferredPageSize(value));
+  }
+
+  private applyPreferredPageSize(value: number | null) {
+    const preferredPageSize = normalizeRowsPerPage(value);
+    if (preferredPageSize === null || preferredPageSize === this.appliedPreferredPageSize) return;
+
+    this.appliedPreferredPageSize = preferredPageSize;
+    if (preferredPageSize === this.pageSize) return;
+
+    const firstVisibleItemIndex = this.pageIndex * this.pageSize;
+    const nextPageIndex = Math.floor(firstVisibleItemIndex / preferredPageSize);
+    this.pageIndex = nextPageIndex;
+    this.pageSize = preferredPageSize;
+    this.clampPageIndex();
+    this.page.emit({ pageIndex: this.pageIndex, pageSize: preferredPageSize });
     this.scheduleUiSetup();
   }
 
@@ -566,6 +704,25 @@ export class AmenityPagerComponent implements AfterViewInit, AfterViewChecked, O
     const tables = Array.from(scope.querySelectorAll('table')) as HTMLTableElement[];
     const previousTables = tables.filter(table => Boolean(table.compareDocumentPosition(host) & Node.DOCUMENT_POSITION_FOLLOWING));
     return previousTables.length ? previousTables[previousTables.length - 1] : null;
+  }
+
+  private findScrollHost() {
+    const table = this.findTable();
+    let element = table?.parentElement ?? null;
+
+    while (element) {
+      const overflowX = getComputedStyle(element).overflowX;
+      if ((overflowX === 'auto' || overflowX === 'scroll' || overflowX === 'overlay') && element.scrollWidth > element.clientWidth + 4) {
+        return element;
+      }
+      element = element.parentElement;
+    }
+
+    return null;
+  }
+
+  label(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 
   private t(key: string, params?: Record<string, string | number>) {

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using AtithiSuite.Application.DTOs.Communication;
 using AtithiSuite.Application.DTOs.IdentityAccess;
 using AtithiSuite.Application.DTOs.UserSettings;
@@ -410,6 +411,13 @@ public sealed class UserSettingsService : IUserSettingsService
         var defaultLandingPage = options.Any(option => option.Key.Equals(record.DefaultLandingPage, StringComparison.OrdinalIgnoreCase))
             ? record.DefaultLandingPage
             : null;
+        var hotelOptions = UserSettingsValidators.AllowedHotelOptions(context);
+        var allowedHotelIds = hotelOptions.Select(option => option.HotelId).ToHashSet();
+        var defaultHotelIds = UserSettingsValidators.CanConfigureDefaultHotels(context)
+            ? ParseDefaultHotelIds(record.DefaultHotelIdsJson)
+                .Where(allowedHotelIds.Contains)
+                .ToList()
+            : [];
 
         return new UserDisplayPreferenceDto
         {
@@ -418,9 +426,29 @@ public sealed class UserSettingsService : IUserSettingsService
             TimeFormat = record.TimeFormat,
             Theme = record.Theme,
             DefaultLandingPage = defaultLandingPage,
+            RowsPerPage = record.RowsPerPage,
+            DefaultHotelIds = defaultHotelIds,
+            HotelOptions = hotelOptions,
             LandingPageOptions = options,
             RowVersion = UserSettingsValidators.EncodeRowVersion(record.RowVersion)
         };
+    }
+
+    private static IReadOnlyList<Guid> ParseDefaultHotelIds(string? defaultHotelIdsJson)
+    {
+        if (string.IsNullOrWhiteSpace(defaultHotelIdsJson))
+        {
+            return [];
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<Guid>>(defaultHotelIdsJson) ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
     }
 
     private static UserSettingsNotificationGroupDto MapNotificationGroup(

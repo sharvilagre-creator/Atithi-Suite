@@ -12,6 +12,7 @@ import {
   type ShellTopFilterOption,
   type ShellTopFilterValues,
 } from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
+import { PmsScrollColumnsComponent } from '../../shared/components/pms-scroll-columns/pms-scroll-columns.component';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import { PaymentReceiptDialogComponent } from './payment-receipt-dialog.component';
@@ -20,17 +21,27 @@ import { ProcessRefundDialogComponent } from './process-refund-dialog.component'
 @Component({
   selector: 'app-refund-due-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, ProcessRefundDialogComponent, PaymentReceiptDialogComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, PmsScrollColumnsComponent, ProcessRefundDialogComponent, PaymentReceiptDialogComponent],
   template: `
-    <section class="amenity-panel refund-due-panel">
-      <header class="amenity-panel-toolbar refund-due-toolbar">
-        <label class="amenity-toolbar-field">
-          <input class="amenity-input" [(ngModel)]="search" [placeholder]="t('frontOffice.common.searchBookingGuestMobile', 'Booking, guest, mobile')" (keyup.enter)="applySearch()" />
-        </label>
-        <section class="toolbar-actions">
-          <button type="button" class="amenity-primary-button" (click)="applySearch()" [disabled]="!hotelId">{{ t('common.search', 'Search') }}</button>
+    <section class="amenity-panel refund-due-panel billing-page-shell">
+      <header class="billing-page-header">
+        <section>
+          <span>{{ t('billingPayments.moduleTitle', 'Billing & Payments') }}</span>
+          <h1>{{ t('billingPayments.refundDue.title', 'Refunds Due') }}</h1>
         </section>
+        <strong>{{ totalCount }} {{ t('common.records', 'records') }}</strong>
       </header>
+
+      <section class="billing-page-toolbar-card">
+        <header class="amenity-panel-toolbar refund-due-toolbar">
+          <label class="amenity-toolbar-field">
+            <input class="amenity-input" [(ngModel)]="search" [placeholder]="t('frontOffice.common.searchBookingGuestMobile', 'Booking, guest, mobile')" (keyup.enter)="applySearch()" />
+          </label>
+          <section class="toolbar-actions">
+            <button type="button" class="amenity-primary-button" (click)="applySearch()" [disabled]="!hotelId">{{ t('common.search', 'Search') }}</button>
+          </section>
+        </header>
+      </section>
       @if (noticeMessage) {
         <p class="refund-due-notice">{{ noticeMessage }}</p>
       }
@@ -40,8 +51,9 @@ import { ProcessRefundDialogComponent } from './process-refund-dialog.component'
       } @else if (!rows.length) {
         <app-amenity-empty-state [title]="t('billingPayments.refundDue.noRows', 'No refund due bookings found')" [message]="t('billingPayments.refundDue.empty', 'Adjust the filters or process a refund from eligible bookings.')" />
       } @else {
-        <section class="amenity-table-wrap">
-          <section class="refund-due-table-scroll">
+        <section class="amenity-table-wrap billing-table-shell">
+          <app-pms-scroll-columns title="Refunds Due" />
+          <section class="refund-due-table-scroll billing-table-scroll">
             <table class="amenity-grid refund-due-grid">
               <thead><tr><th>{{ t('frontOffice.common.bookingNo', 'Booking No') }}</th><th>{{ t('frontOffice.common.guest', 'Guest') }}</th><th>{{ t('frontOffice.common.mobile', 'Mobile') }}</th><th>{{ t('common.status', 'Status') }}</th><th>{{ t('billingPayments.common.paid', 'Paid') }}</th><th>{{ t('billingPayments.charge', 'Charge') }}</th><th>{{ t('billingPayments.refundDue.title', 'Refund Due') }}</th><th>{{ t('payment.status', 'Payment Status') }}</th><th>{{ t('billingPayments.common.action', 'Action') }}</th></tr></thead>
               <tbody>
@@ -61,7 +73,7 @@ import { ProcessRefundDialogComponent } from './process-refund-dialog.component'
               </tbody>
             </table>
           </section>
-          <app-amenity-pager [length]="totalCount" [pageIndex]="page - 1" [pageSize]="pageSize" [pageSizeOptions]="[8, 20, 50, 100]" (page)="changePage($event)" />
+          <app-amenity-pager [length]="totalCount" [pageIndex]="page - 1" [pageSize]="pageSize" [pageSizeOptions]="[8, 20, 50, 100]" [showScrollActions]="false" (page)="changePage($event)" />
         </section>
       }
 

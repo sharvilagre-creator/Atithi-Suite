@@ -3,8 +3,8 @@
   gap: 12px;
   min-height: calc(100vh - 72px);
   padding: 12px 14px 18px;
-  background: #e5e7eb;
-  color: #111827;
+  background: #eef3f7;
+  color: #13263b;
   font-family: Raleway, Arial, sans-serif;
   align-content: start;
 }
@@ -12,8 +12,8 @@
 .gateway-page-header,
 .gateway-toolbar,
 .gateway-table-wrap {
-  border: 1px solid #c7ccd4;
-  background: #f8fafc;
+  border: 1px solid var(--pms-grid-border, #c7c7c7);
+  background: #fff;
 }
 
 .gateway-page-header {
@@ -21,7 +21,7 @@
   align-items: end;
   justify-content: space-between;
   gap: 12px;
-  border-left: 4px solid #0f766e;
+  border-top: 2px solid var(--pms-header-blue, #007ac3);
   padding: 12px 14px;
 }
 
@@ -33,7 +33,7 @@
 
 .gateway-page-header span,
 .gateway-toolbar span {
-  color: #475569;
+  color: #5f6b74;
   font-size: 11px;
   font-weight: 800;
 }
@@ -41,16 +41,16 @@
 .gateway-page-header h1 {
   margin: 0;
   color: #0f172a;
-  font-size: 20px;
+  font-size: 21px;
   font-weight: 800;
   letter-spacing: 0;
 }
 
 .gateway-page-header strong {
-  border: 1px solid #c7ccd4;
-  background: #fff;
+  border: 1px solid var(--pms-grid-border, #c7c7c7);
+  background: #f8fbfe;
   padding: 5px 10px;
-  color: #334155;
+  color: #41576d;
   font-size: 12px;
 }
 
@@ -84,8 +84,8 @@
 
 .gateway-toolbar input:focus,
 .gateway-toolbar select:focus {
-  border-color: #0f766e;
-  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.14);
+  border-color: var(--pms-header-blue, #007ac3);
+  box-shadow: 0 0 0 2px rgba(0, 122, 195, 0.12);
 }
 
 button {
@@ -101,8 +101,8 @@ button {
 }
 
 .primary {
-  border-color: #0f766e;
-  background: #0f766e;
+  border-color: #86aac3;
+  background: var(--pms-header-blue, #007ac3);
   color: #fff;
 }
 
@@ -133,8 +133,25 @@ button:disabled {
 }
 
 .gateway-table-wrap {
-  overflow-x: auto;
+  max-height: min(60vh, 660px);
+  overflow: auto;
   padding: 0;
+  background: #fff;
+  scrollbar-color: #a6b6c3 #f4f7fa;
+}
+
+.gateway-table-wrap::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+.gateway-table-wrap::-webkit-scrollbar-track {
+  background: #f4f7fa;
+}
+
+.gateway-table-wrap::-webkit-scrollbar-thumb {
+  border: 2px solid #f4f7fa;
+  background: #a6b6c3;
 }
 
 .gateway-grid {

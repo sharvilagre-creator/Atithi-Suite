@@ -90,8 +90,19 @@ public sealed class UserDisplayPreferenceDto
     public string TimeFormat { get; set; } = "12-hour";
     public string Theme { get; set; } = "System";
     public string? DefaultLandingPage { get; set; }
+    public int RowsPerPage { get; set; } = 20;
+    public IReadOnlyList<Guid> DefaultHotelIds { get; set; } = [];
+    public IReadOnlyList<UserSettingsHotelOptionDto> HotelOptions { get; set; } = [];
     public IReadOnlyList<UserSettingsLandingPageOptionDto> LandingPageOptions { get; set; } = [];
     public string? RowVersion { get; set; }
+}
+
+public sealed class UserSettingsHotelOptionDto
+{
+    public Guid HotelId { get; set; }
+    public string HotelName { get; set; } = string.Empty;
+    public bool IsPrimaryHotel { get; set; }
+    public bool CanAccessHotel { get; set; }
 }
 
 public sealed class UserSettingsLandingPageOptionDto
@@ -108,6 +119,8 @@ public sealed class UpdateUserDisplayPreferenceRequest
     public string TimeFormat { get; set; } = "12-hour";
     public string Theme { get; set; } = "System";
     public string? DefaultLandingPage { get; set; }
+    public int RowsPerPage { get; set; } = 20;
+    public IReadOnlyList<Guid> DefaultHotelIds { get; set; } = [];
     public string? RowVersion { get; set; }
 }
 

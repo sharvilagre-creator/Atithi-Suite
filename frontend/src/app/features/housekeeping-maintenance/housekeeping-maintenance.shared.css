@@ -9,7 +9,7 @@ app-room-status-history-page {
   min-width: 0;
   min-height: 0;
   vertical-align: top;
-  background: #eef3f7;
+  background: #f4f4f4;
 }
 
 app-housekeeping-dashboard-page .hm-page,
@@ -20,19 +20,18 @@ app-out-of-service-page .hm-page,
 app-room-status-history-page .hm-page {
   display: grid !important;
   align-content: start !important;
-  gap: 14px !important;
+  gap: 10px !important;
   width: 100% !important;
   min-width: 0 !important;
   min-height: calc(100vh - 60px) !important;
   height: auto !important;
   box-sizing: border-box !important;
-  padding: clamp(10px, 1.6vw, 18px) !important;
-  padding-bottom: 28px !important;
+  padding: 8px 10px 14px !important;
   overflow-x: hidden !important;
   overflow-y: visible !important;
-  background: #eef3f7 !important;
-  color: #13263b !important;
-  font-family: Raleway, Arial, sans-serif !important;
+  background: #f4f4f4 !important;
+  color: #111 !important;
+  font: 12px/1.25 Arial, Helvetica, sans-serif !important;
 }
 
 app-housekeeping-dashboard-page .hm-page > *,
@@ -42,6 +41,220 @@ app-maintenance-requests-page .hm-page > *,
 app-out-of-service-page .hm-page > *,
 app-room-status-history-page .hm-page > * {
   min-width: 0 !important;
+}
+
+app-housekeeping-dashboard-page .hm-heading,
+app-room-cleaning-tasks-page .hm-heading,
+app-room-status-board-page .hm-heading,
+app-maintenance-requests-page .hm-heading,
+app-out-of-service-page .hm-heading,
+app-room-status-history-page .hm-heading,
+app-housekeeping-dashboard-page .hm-toolbar,
+app-room-cleaning-tasks-page .hm-toolbar,
+app-room-status-board-page .hm-toolbar,
+app-maintenance-requests-page .hm-toolbar,
+app-out-of-service-page .hm-toolbar,
+app-room-status-history-page .hm-toolbar,
+app-housekeeping-dashboard-page .hm-create-panel,
+app-room-cleaning-tasks-page .hm-create-panel,
+app-room-status-board-page .hm-create-panel,
+app-maintenance-requests-page .hm-create-panel,
+app-out-of-service-page .hm-create-panel,
+app-room-status-history-page .hm-create-panel,
+app-housekeeping-dashboard-page .hm-board,
+app-room-cleaning-tasks-page .hm-board,
+app-room-status-board-page .hm-board,
+app-maintenance-requests-page .hm-board,
+app-out-of-service-page .hm-board,
+app-room-status-history-page .hm-board {
+  border: 1px solid #b9c0c4 !important;
+  background: #fff !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
+}
+
+app-housekeeping-dashboard-page .hm-heading,
+app-room-cleaning-tasks-page .hm-heading,
+app-room-status-board-page .hm-heading,
+app-maintenance-requests-page .hm-heading,
+app-out-of-service-page .hm-heading,
+app-room-status-history-page .hm-heading {
+  padding: 10px 12px !important;
+}
+
+app-housekeeping-dashboard-page .hm-heading p,
+app-room-cleaning-tasks-page .hm-heading p,
+app-room-status-board-page .hm-heading p,
+app-maintenance-requests-page .hm-heading p,
+app-out-of-service-page .hm-heading p,
+app-room-status-history-page .hm-heading p {
+  color: #005a8f !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+}
+
+app-housekeeping-dashboard-page .hm-heading h1,
+app-room-cleaning-tasks-page .hm-heading h1,
+app-room-status-board-page .hm-heading h1,
+app-maintenance-requests-page .hm-heading h1,
+app-out-of-service-page .hm-heading h1,
+app-room-status-history-page .hm-heading h1 {
+  color: #0d2b45 !important;
+  font-size: clamp(20px, 2vw, 26px) !important;
+  font-weight: 700 !important;
+  line-height: 1.1 !important;
+}
+
+app-housekeeping-dashboard-page .hm-heading > section:first-child > span,
+app-room-cleaning-tasks-page .hm-heading > section:first-child > span,
+app-room-status-board-page .hm-heading > section:first-child > span,
+app-maintenance-requests-page .hm-heading > section:first-child > span,
+app-out-of-service-page .hm-heading > section:first-child > span,
+app-room-status-history-page .hm-heading > section:first-child > span {
+  margin-top: 4px !important;
+  color: #58677a !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+}
+
+app-housekeeping-dashboard-page .hm-heading-metrics article,
+app-room-cleaning-tasks-page .hm-heading-metrics article,
+app-room-status-board-page .hm-heading-metrics article,
+app-maintenance-requests-page .hm-heading-metrics article,
+app-out-of-service-page .hm-heading-metrics article,
+app-room-status-history-page .hm-heading-metrics article,
+app-housekeeping-dashboard-page .hm-summary article,
+app-room-cleaning-tasks-page .hm-summary article,
+app-room-status-board-page .hm-summary article,
+app-maintenance-requests-page .hm-summary article,
+app-out-of-service-page .hm-summary article,
+app-room-status-history-page .hm-summary article {
+  min-height: 78px !important;
+  padding: 10px 12px !important;
+  border: 1px solid #b9c0c4 !important;
+  background: #fff !important;
+}
+
+app-housekeeping-dashboard-page .hm-heading-metrics span,
+app-room-cleaning-tasks-page .hm-heading-metrics span,
+app-room-status-board-page .hm-heading-metrics span,
+app-maintenance-requests-page .hm-heading-metrics span,
+app-out-of-service-page .hm-heading-metrics span,
+app-room-status-history-page .hm-heading-metrics span,
+app-housekeeping-dashboard-page .hm-summary span,
+app-room-cleaning-tasks-page .hm-summary span,
+app-room-status-board-page .hm-summary span,
+app-maintenance-requests-page .hm-summary span,
+app-out-of-service-page .hm-summary span,
+app-room-status-history-page .hm-summary span {
+  color: #536173 !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+}
+
+app-housekeeping-dashboard-page .hm-heading-metrics strong,
+app-room-cleaning-tasks-page .hm-heading-metrics strong,
+app-room-status-board-page .hm-heading-metrics strong,
+app-maintenance-requests-page .hm-heading-metrics strong,
+app-out-of-service-page .hm-heading-metrics strong,
+app-room-status-history-page .hm-heading-metrics strong,
+app-housekeeping-dashboard-page .hm-summary strong,
+app-room-cleaning-tasks-page .hm-summary strong,
+app-room-status-board-page .hm-summary strong,
+app-maintenance-requests-page .hm-summary strong,
+app-out-of-service-page .hm-summary strong,
+app-room-status-history-page .hm-summary strong {
+  color: #09233f !important;
+}
+
+app-housekeeping-dashboard-page :where(label, .hm-field),
+app-room-cleaning-tasks-page :where(label, .hm-field),
+app-room-status-board-page :where(label, .hm-field),
+app-maintenance-requests-page :where(label, .hm-field),
+app-out-of-service-page :where(label, .hm-field),
+app-room-status-history-page :where(label, .hm-field) {
+  color: #333 !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+}
+
+app-housekeeping-dashboard-page :where(input, select, textarea),
+app-room-cleaning-tasks-page :where(input, select, textarea),
+app-room-status-board-page :where(input, select, textarea),
+app-maintenance-requests-page :where(input, select, textarea),
+app-out-of-service-page :where(input, select, textarea),
+app-room-status-history-page :where(input, select, textarea) {
+  border: 1px solid #b9c0c4 !important;
+  background: #fff !important;
+  color: #111 !important;
+  font: 12px/1.25 Arial, Helvetica, sans-serif !important;
+}
+
+app-housekeeping-dashboard-page :where(input, select),
+app-room-cleaning-tasks-page :where(input, select),
+app-room-status-board-page :where(input, select),
+app-maintenance-requests-page :where(input, select),
+app-out-of-service-page :where(input, select),
+app-room-status-history-page :where(input, select) {
+  min-height: 28px !important;
+  height: 28px !important;
+  padding: 4px 7px !important;
+}
+
+app-housekeeping-dashboard-page textarea,
+app-room-cleaning-tasks-page textarea,
+app-room-status-board-page textarea,
+app-maintenance-requests-page textarea,
+app-out-of-service-page textarea,
+app-room-status-history-page textarea {
+  padding: 7px 8px !important;
+}
+
+app-housekeeping-dashboard-page :where(button, a),
+app-room-cleaning-tasks-page :where(button, a),
+app-room-status-board-page :where(button, a),
+app-maintenance-requests-page :where(button, a),
+app-out-of-service-page :where(button, a),
+app-room-status-history-page :where(button, a) {
+  min-height: 30px !important;
+  border: 1px solid #9eb1bb !important;
+  border-radius: 2px !important;
+  background: linear-gradient(#fff, #eef2f4) !important;
+  color: #005a7f !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+}
+
+app-housekeeping-dashboard-page .hm-primary,
+app-room-cleaning-tasks-page .hm-primary,
+app-room-status-board-page .hm-primary,
+app-maintenance-requests-page .hm-primary,
+app-out-of-service-page .hm-primary,
+app-room-status-history-page .hm-primary {
+  border-color: #0078b7 !important;
+  background: #0078b7 !important;
+  color: #fff !important;
+}
+
+app-housekeeping-dashboard-page :where(button, a):not(:disabled):hover,
+app-room-cleaning-tasks-page :where(button, a):not(:disabled):hover,
+app-room-status-board-page :where(button, a):not(:disabled):hover,
+app-maintenance-requests-page :where(button, a):not(:disabled):hover,
+app-out-of-service-page :where(button, a):not(:disabled):hover,
+app-room-status-history-page :where(button, a):not(:disabled):hover {
+  border-color: #4ba5d8 !important;
+  background: #d9f0fb !important;
+  color: #005a7f !important;
+}
+
+app-housekeeping-dashboard-page .hm-primary:not(:disabled):hover,
+app-room-cleaning-tasks-page .hm-primary:not(:disabled):hover,
+app-room-status-board-page .hm-primary:not(:disabled):hover,
+app-maintenance-requests-page .hm-primary:not(:disabled):hover,
+app-out-of-service-page .hm-primary:not(:disabled):hover,
+app-room-status-history-page .hm-primary:not(:disabled):hover {
+  border-color: #096a9c !important;
+  background: #096a9c !important;
+  color: #fff !important;
 }
 
 app-housekeeping-dashboard-page .hm-board,
@@ -55,8 +268,6 @@ app-room-status-history-page .hm-board {
   min-width: 0 !important;
   min-height: 0 !important;
   overflow: visible !important;
-  border: 1px solid #c8d3df !important;
-  background: #fff !important;
 }
 
 app-housekeeping-dashboard-page .hm-board > header,
@@ -69,9 +280,43 @@ app-room-status-history-page .hm-board > header {
   justify-content: space-between !important;
   gap: 12px !important;
   align-items: center !important;
-  padding: 13px 14px !important;
-  border-bottom: 1px solid #d9e2ec !important;
-  background: #f8fafc !important;
+  padding: 10px 12px !important;
+  border-bottom: 1px solid #c7c7c7 !important;
+  background: #f7f7f7 !important;
+}
+
+app-housekeeping-dashboard-page .hm-board h2,
+app-room-cleaning-tasks-page .hm-board h2,
+app-room-status-board-page .hm-board h2,
+app-maintenance-requests-page .hm-board h2,
+app-out-of-service-page .hm-board h2,
+app-room-status-history-page .hm-board h2,
+app-housekeeping-dashboard-page .hm-create-panel h2,
+app-room-cleaning-tasks-page .hm-create-panel h2,
+app-room-status-board-page .hm-create-panel h2,
+app-maintenance-requests-page .hm-create-panel h2,
+app-out-of-service-page .hm-create-panel h2,
+app-room-status-history-page .hm-create-panel h2 {
+  color: #173755 !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+}
+
+app-housekeeping-dashboard-page .hm-board header span,
+app-room-cleaning-tasks-page .hm-board header span,
+app-room-status-board-page .hm-board header span,
+app-maintenance-requests-page .hm-board header span,
+app-out-of-service-page .hm-board header span,
+app-room-status-history-page .hm-board header span,
+app-housekeeping-dashboard-page .hm-create-panel header span,
+app-room-cleaning-tasks-page .hm-create-panel header span,
+app-room-status-board-page .hm-create-panel header span,
+app-maintenance-requests-page .hm-create-panel header span,
+app-out-of-service-page .hm-create-panel header span,
+app-room-status-history-page .hm-create-panel header span {
+  color: #65778a !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
 }
 
 app-housekeeping-dashboard-page .hm-table-wrap,
@@ -86,7 +331,8 @@ app-room-status-history-page .hm-table-wrap {
   overflow-x: auto !important;
   overflow-y: visible !important;
   -webkit-overflow-scrolling: touch !important;
-  scrollbar-color: #91a5b9 #e6edf4 !important;
+  background: #fff !important;
+  scrollbar-color: #8da9b8 #edf2f5 !important;
   scrollbar-width: thin !important;
 }
 
@@ -105,7 +351,7 @@ app-room-status-board-page .hm-table-wrap::-webkit-scrollbar-track,
 app-maintenance-requests-page .hm-table-wrap::-webkit-scrollbar-track,
 app-out-of-service-page .hm-table-wrap::-webkit-scrollbar-track,
 app-room-status-history-page .hm-table-wrap::-webkit-scrollbar-track {
-  background: #e6edf4;
+  background: #edf2f5;
 }
 
 app-housekeeping-dashboard-page .hm-table-wrap::-webkit-scrollbar-thumb,
@@ -114,9 +360,95 @@ app-room-status-board-page .hm-table-wrap::-webkit-scrollbar-thumb,
 app-maintenance-requests-page .hm-table-wrap::-webkit-scrollbar-thumb,
 app-out-of-service-page .hm-table-wrap::-webkit-scrollbar-thumb,
 app-room-status-history-page .hm-table-wrap::-webkit-scrollbar-thumb {
-  border: 2px solid #e6edf4;
+  border: 2px solid #edf2f5;
   border-radius: 999px;
-  background: #91a5b9;
+  background: #8da9b8;
+}
+
+app-housekeeping-dashboard-page .hm-table-wrap table,
+app-room-cleaning-tasks-page .hm-table-wrap table,
+app-room-status-board-page .hm-table-wrap table,
+app-maintenance-requests-page .hm-table-wrap table,
+app-out-of-service-page .hm-table-wrap table,
+app-room-status-history-page .hm-table-wrap table {
+  width: 100% !important;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  background: #fff !important;
+  color: #111 !important;
+  font-family: Arial, Helvetica, sans-serif !important;
+}
+
+app-housekeeping-dashboard-page .hm-table-wrap th,
+app-room-cleaning-tasks-page .hm-table-wrap th,
+app-room-status-board-page .hm-table-wrap th,
+app-maintenance-requests-page .hm-table-wrap th,
+app-out-of-service-page .hm-table-wrap th,
+app-room-status-history-page .hm-table-wrap th {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 1 !important;
+  height: 38px !important;
+  padding: 0 10px !important;
+  border-right: 1px solid #bfc3c6 !important;
+  border-bottom: 1px solid #bfc3c6 !important;
+  background: #f7f7f7 !important;
+  color: #111 !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  text-align: left !important;
+  vertical-align: middle !important;
+  white-space: nowrap !important;
+}
+
+app-housekeeping-dashboard-page .hm-table-wrap td,
+app-room-cleaning-tasks-page .hm-table-wrap td,
+app-room-status-board-page .hm-table-wrap td,
+app-maintenance-requests-page .hm-table-wrap td,
+app-out-of-service-page .hm-table-wrap td,
+app-room-status-history-page .hm-table-wrap td {
+  height: 34px !important;
+  padding: 0 10px !important;
+  border-right: 1px solid #c7c7c7 !important;
+  border-bottom: 1px solid #c7c7c7 !important;
+  color: #111 !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  vertical-align: middle !important;
+  white-space: nowrap !important;
+}
+
+app-housekeeping-dashboard-page .hm-table-wrap th:last-child,
+app-room-cleaning-tasks-page .hm-table-wrap th:last-child,
+app-room-status-board-page .hm-table-wrap th:last-child,
+app-maintenance-requests-page .hm-table-wrap th:last-child,
+app-out-of-service-page .hm-table-wrap th:last-child,
+app-room-status-history-page .hm-table-wrap th:last-child,
+app-housekeeping-dashboard-page .hm-table-wrap td:last-child,
+app-room-cleaning-tasks-page .hm-table-wrap td:last-child,
+app-room-status-board-page .hm-table-wrap td:last-child,
+app-maintenance-requests-page .hm-table-wrap td:last-child,
+app-out-of-service-page .hm-table-wrap td:last-child,
+app-room-status-history-page .hm-table-wrap td:last-child {
+  border-right: 0 !important;
+}
+
+app-housekeeping-dashboard-page .hm-table-wrap tbody tr:nth-child(even),
+app-room-cleaning-tasks-page .hm-table-wrap tbody tr:nth-child(even),
+app-room-status-board-page .hm-table-wrap tbody tr:nth-child(even),
+app-maintenance-requests-page .hm-table-wrap tbody tr:nth-child(even),
+app-out-of-service-page .hm-table-wrap tbody tr:nth-child(even),
+app-room-status-history-page .hm-table-wrap tbody tr:nth-child(even) {
+  background: #f3f3f3 !important;
+}
+
+app-housekeeping-dashboard-page .hm-table-wrap tbody tr:hover,
+app-room-cleaning-tasks-page .hm-table-wrap tbody tr:hover,
+app-room-status-board-page .hm-table-wrap tbody tr:hover,
+app-maintenance-requests-page .hm-table-wrap tbody tr:hover,
+app-out-of-service-page .hm-table-wrap tbody tr:hover,
+app-room-status-history-page .hm-table-wrap tbody tr:hover {
+  background: #eaf4fa !important;
 }
 
 app-housekeeping-dashboard-page .hm-pager-row,
@@ -127,8 +459,8 @@ app-out-of-service-page .hm-pager-row,
 app-room-status-history-page .hm-pager-row {
   display: block !important;
   min-width: 0 !important;
-  border-top: 1px solid #d9e2ec !important;
-  background: #f8fafc !important;
+  border-top: 1px solid #c7c7c7 !important;
+  background: #fff !important;
 }
 
 app-housekeeping-dashboard-page .hm-pager-row app-amenity-pager,
@@ -147,7 +479,7 @@ app-housekeeping-dashboard-page .hm-quick-filters {
   gap: 8px;
   align-items: center;
   padding: 10px 12px;
-  border: 1px solid #c8d3df;
+  border: 1px solid #b9c0c4;
   background: #fff;
 }
 

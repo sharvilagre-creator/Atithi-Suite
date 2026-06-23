@@ -1,9 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { AuthService } from '../../../core/auth/auth.service';
+import { HotelScopePreferenceService } from '../../../core/services/hotel-scope-preference.service';
 import { ShellTopFilterDrawerComponent } from './shell-top-filter-drawer.component';
 import { ShellTopFilterDrawerService } from './shell-top-filter-drawer.service';
 
 describe('ShellTopFilterDrawerComponent', () => {
+  afterEach(() => {
+    localStorage.clear();
+  });
+
   it('renders screen registered fields and applies dynamic values', async () => {
     const auth = { setSelectedHotelContext: vi.fn() };
     await TestBed.configureTestingModule({
@@ -262,11 +267,95 @@ describe('ShellTopFilterDrawerComponent', () => {
 
     const fixture = TestBed.createComponent(ShellTopFilterDrawerComponent);
     fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
 
     const hotel = fixture.nativeElement.querySelector('#top-filter-drawer-hotelId') as HTMLSelectElement;
     hotel.value = 'hotel-2';
     hotel.dispatchEvent(new Event('change'));
 
     expect(auth.setSelectedHotelContext).toHaveBeenLastCalledWith('hotel-2', 'Blue Harbor Residency');
+  });
+
+  it('limits hotel filters to the saved default hotel scope', async () => {
+    localStorage.clear();
+    const auth = { setSelectedHotelContext: vi.fn() };
+    await TestBed.configureTestingModule({
+      imports: [ShellTopFilterDrawerComponent],
+      providers: [{ provide: AuthService, useValue: auth }],
+    }).compileComponents();
+
+    const hotelScope = TestBed.inject(HotelScopePreferenceService);
+    hotelScope.setScope(['hotel-2'], [
+      { hotelId: 'hotel-1', hotelName: 'Sai Dwarka Ashirwad', isPrimaryHotel: true, canAccessHotel: true },
+      { hotelId: 'hotel-2', hotelName: 'Blue Harbor Residency', isPrimaryHotel: false, canAccessHotel: true },
+    ]);
+
+    const service = TestBed.inject(ShellTopFilterDrawerService);
+    service.register({
+      screenId: 'front-office-bookings',
+      fields: [
+        {
+          id: 'hotelId',
+          label: 'Hotel',
+          type: 'select',
+          options: [
+            { label: 'Select Hotel', value: '' },
+            { label: 'Sai Dwarka Ashirwad', value: 'hotel-1' },
+            { label: 'Blue Harbor Residency', value: 'hotel-2' },
+          ],
+          defaultValue: 'hotel-1',
+        },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(ShellTopFilterDrawerComponent);
+    fixture.detectChanges();
+
+    const hotel = fixture.nativeElement.querySelector('#top-filter-drawer-hotelId') as HTMLSelectElement;
+    expect(Array.from(hotel.options).map(option => option.value)).toEqual(['', 'hotel-2']);
+    expect(service.values()['hotelId']).toBe('hotel-2');
+    expect(auth.setSelectedHotelContext).toHaveBeenCalledWith('hotel-2', 'Blue Harbor Residency');
+  });
+
+  it('limits hotel filters to assigned hotels when no default hotel is selected', async () => {
+    const auth = { setSelectedHotelContext: vi.fn() };
+    await TestBed.configureTestingModule({
+      imports: [ShellTopFilterDrawerComponent],
+      providers: [{ provide: AuthService, useValue: auth }],
+    }).compileComponents();
+
+    const hotelScope = TestBed.inject(HotelScopePreferenceService);
+    hotelScope.setScope([], [
+      { hotelId: 'hotel-1', hotelName: 'Sai Dwarka Ashirwad', isPrimaryHotel: true, canAccessHotel: true },
+      { hotelId: 'hotel-2', hotelName: 'Blue Harbor Residency', isPrimaryHotel: false, canAccessHotel: true },
+    ]);
+
+    const service = TestBed.inject(ShellTopFilterDrawerService);
+    service.register({
+      screenId: 'front-office-bookings',
+      fields: [
+        {
+          id: 'hotelId',
+          label: 'Hotel',
+          type: 'select',
+          options: [
+            { label: 'Select Hotel', value: '' },
+            { label: 'Sai Dwarka Ashirwad', value: 'hotel-1' },
+            { label: 'Blue Harbor Residency', value: 'hotel-2' },
+            { label: 'Unassigned Hotel', value: 'hotel-3' },
+          ],
+          defaultValue: 'hotel-3',
+        },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(ShellTopFilterDrawerComponent);
+    fixture.detectChanges();
+
+    const hotel = fixture.nativeElement.querySelector('#top-filter-drawer-hotelId') as HTMLSelectElement;
+    expect(Array.from(hotel.options).map(option => option.value)).toEqual(['', 'hotel-1', 'hotel-2']);
+    expect(service.values()['hotelId']).toBe('');
+    expect(auth.setSelectedHotelContext).not.toHaveBeenCalled();
   });
 });

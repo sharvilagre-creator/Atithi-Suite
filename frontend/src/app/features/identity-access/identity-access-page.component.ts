@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, HostListener, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { forkJoin } from 'rxjs';
 import { finalize } from 'rxjs/operators';
@@ -20,6 +20,7 @@ import type {
   UserSession,
 } from '../../core/models/identity-access.model';
 import { IdentityAccessService } from '../../core/services/identity-access.service';
+import { ListPreferencesService, normalizeRowsPerPage } from '../../core/services/list-preferences.service';
 import { TranslationService } from '../../core/services/translation.service';
 
 type IdentityTab =
@@ -414,7 +415,7 @@ interface IdentityTabGroupItem {
                         <label>
                           <span>{{ t('identity.users.rowsPerPage', 'Rows') }}</span>
                           <select class="amenity-select" [ngModel]="userPageSize()" (ngModelChange)="changeUserPageSize($event)">
-                            @for (size of userPageSizeOptions; track size) {
+                            @for (size of userPageSizeOptions(); track size) {
                               <option [ngValue]="size">{{ size }}</option>
                             }
                           </select>
@@ -522,7 +523,7 @@ interface IdentityTabGroupItem {
                   <footer class="identity-list-footer">
                     <span>{{ listSummary(roles().length, rolePageNumber(), rolePageSize(), t('identity.count.roles', 'roles')) }}</span>
                     <section class="identity-list-pager">
-                      <label><span>{{ t('identity.users.rowsPerPage', 'Rows') }}</span><select class="amenity-select" [ngModel]="rolePageSize()" (ngModelChange)="changeRolePageSize($event)">@for (size of tablePageSizeOptions; track size) { <option [ngValue]="size">{{ size }}</option> }</select></label>
+                      <label><span>{{ t('identity.users.rowsPerPage', 'Rows') }}</span><select class="amenity-select" [ngModel]="rolePageSize()" (ngModelChange)="changeRolePageSize($event)">@for (size of tablePageSizeOptions(); track size) { <option [ngValue]="size">{{ size }}</option> }</select></label>
                       <button type="button" class="amenity-secondary-button" [disabled]="isFirstPage(rolePageNumber())" (click)="goToRolePage(rolePageNumber() - 1)">{{ t('common.previous', 'Previous') }}</button>
                       <strong>{{ t('identity.users.pageOf', 'Page {page} of {total}', { page: rolePageNumber(), total: pageTotal(roles().length, rolePageSize()) }) }}</strong>
                       <button type="button" class="amenity-secondary-button" [disabled]="isLastPage(roles().length, rolePageNumber(), rolePageSize())" (click)="goToRolePage(rolePageNumber() + 1)">{{ t('common.next', 'Next') }}</button>
@@ -595,7 +596,7 @@ interface IdentityTabGroupItem {
                 <footer class="identity-list-footer">
                   <span>{{ listSummary(visiblePermissionCount(), permissionPageNumber(), permissionPageSize(), t('identity.count.permissions', 'permissions')) }}</span>
                   <section class="identity-list-pager">
-                    <label><span>{{ t('identity.users.rowsPerPage', 'Rows') }}</span><select class="amenity-select" [ngModel]="permissionPageSize()" (ngModelChange)="changePermissionPageSize($event)">@for (size of tablePageSizeOptions; track size) { <option [ngValue]="size">{{ size }}</option> }</select></label>
+                    <label><span>{{ t('identity.users.rowsPerPage', 'Rows') }}</span><select class="amenity-select" [ngModel]="permissionPageSize()" (ngModelChange)="changePermissionPageSize($event)">@for (size of tablePageSizeOptions(); track size) { <option [ngValue]="size">{{ size }}</option> }</select></label>
                     <button type="button" class="amenity-secondary-button" [disabled]="isFirstPage(permissionPageNumber())" (click)="goToPermissionPage(permissionPageNumber() - 1)">{{ t('common.previous', 'Previous') }}</button>
                     <strong>{{ t('identity.users.pageOf', 'Page {page} of {total}', { page: permissionPageNumber(), total: pageTotal(visiblePermissionCount(), permissionPageSize()) }) }}</strong>
                     <button type="button" class="amenity-secondary-button" [disabled]="isLastPage(visiblePermissionCount(), permissionPageNumber(), permissionPageSize())" (click)="goToPermissionPage(permissionPageNumber() + 1)">{{ t('common.next', 'Next') }}</button>
@@ -701,7 +702,7 @@ interface IdentityTabGroupItem {
                 <footer class="identity-list-footer">
                   <span>{{ listSummary(visibleRolePermissions().length, rolePermissionPageNumber(), rolePermissionPageSize(), t('identity.count.permissions', 'permissions')) }}</span>
                   <section class="identity-list-pager">
-                    <label><span>{{ t('identity.users.rowsPerPage', 'Rows') }}</span><select class="amenity-select" [ngModel]="rolePermissionPageSize()" (ngModelChange)="changeRolePermissionPageSize($event)">@for (size of tablePageSizeOptions; track size) { <option [ngValue]="size">{{ size }}</option> }</select></label>
+                    <label><span>{{ t('identity.users.rowsPerPage', 'Rows') }}</span><select class="amenity-select" [ngModel]="rolePermissionPageSize()" (ngModelChange)="changeRolePermissionPageSize($event)">@for (size of tablePageSizeOptions(); track size) { <option [ngValue]="size">{{ size }}</option> }</select></label>
                     <button type="button" class="amenity-secondary-button" [disabled]="isFirstPage(rolePermissionPageNumber())" (click)="goToRolePermissionPage(rolePermissionPageNumber() - 1)">{{ t('common.previous', 'Previous') }}</button>
                     <strong>{{ t('identity.users.pageOf', 'Page {page} of {total}', { page: rolePermissionPageNumber(), total: pageTotal(visibleRolePermissions().length, rolePermissionPageSize()) }) }}</strong>
                     <button type="button" class="amenity-secondary-button" [disabled]="isLastPage(visibleRolePermissions().length, rolePermissionPageNumber(), rolePermissionPageSize())" (click)="goToRolePermissionPage(rolePermissionPageNumber() + 1)">{{ t('common.next', 'Next') }}</button>
@@ -800,7 +801,7 @@ interface IdentityTabGroupItem {
                   <footer class="identity-list-footer">
                     <span>{{ listSummary(filteredMenuRows().length, effectiveMenuPageNumber(), menuPageSize(), t('identity.count.menus', 'menus')) }}</span>
                     <section class="identity-list-pager">
-                      <label><span>{{ t('identity.users.rowsPerPage', 'Rows') }}</span><select class="amenity-select" [ngModel]="menuPageSize()" (ngModelChange)="changeMenuPageSize($event)">@for (size of tablePageSizeOptions; track size) { <option [ngValue]="size">{{ size }}</option> }</select></label>
+                      <label><span>{{ t('identity.users.rowsPerPage', 'Rows') }}</span><select class="amenity-select" [ngModel]="menuPageSize()" (ngModelChange)="changeMenuPageSize($event)">@for (size of tablePageSizeOptions(); track size) { <option [ngValue]="size">{{ size }}</option> }</select></label>
                       <button type="button" class="amenity-secondary-button" [disabled]="isFirstPage(effectiveMenuPageNumber())" (click)="goToMenuPage(effectiveMenuPageNumber() - 1)">{{ t('common.previous', 'Previous') }}</button>
                       <strong>{{ t('identity.users.pageOf', 'Page {page} of {total}', { page: effectiveMenuPageNumber(), total: pageTotal(filteredMenuRows().length, menuPageSize()) }) }}</strong>
                       <button type="button" class="amenity-secondary-button" [disabled]="isLastPage(filteredMenuRows().length, effectiveMenuPageNumber(), menuPageSize())" (click)="goToMenuPage(effectiveMenuPageNumber() + 1)">{{ t('common.next', 'Next') }}</button>
@@ -909,7 +910,7 @@ interface IdentityTabGroupItem {
                     <footer class="identity-list-footer">
                       <span>{{ listSummary(hotelAccess().length, hotelAccessPageNumber(), hotelAccessPageSize(), t('identity.count.hotels', 'hotels')) }}</span>
                       <section class="identity-list-pager">
-                        <label><span>{{ t('identity.users.rowsPerPage', 'Rows') }}</span><select class="amenity-select" [ngModel]="hotelAccessPageSize()" (ngModelChange)="changeHotelAccessPageSize($event)">@for (size of tablePageSizeOptions; track size) { <option [ngValue]="size">{{ size }}</option> }</select></label>
+                        <label><span>{{ t('identity.users.rowsPerPage', 'Rows') }}</span><select class="amenity-select" [ngModel]="hotelAccessPageSize()" (ngModelChange)="changeHotelAccessPageSize($event)">@for (size of tablePageSizeOptions(); track size) { <option [ngValue]="size">{{ size }}</option> }</select></label>
                         <button type="button" class="amenity-secondary-button" [disabled]="isFirstPage(hotelAccessPageNumber())" (click)="goToHotelAccessPage(hotelAccessPageNumber() - 1)">{{ t('common.previous', 'Previous') }}</button>
                         <strong>{{ t('identity.users.pageOf', 'Page {page} of {total}', { page: hotelAccessPageNumber(), total: pageTotal(hotelAccess().length, hotelAccessPageSize()) }) }}</strong>
                         <button type="button" class="amenity-secondary-button" [disabled]="isLastPage(hotelAccess().length, hotelAccessPageNumber(), hotelAccessPageSize())" (click)="goToHotelAccessPage(hotelAccessPageNumber() + 1)">{{ t('common.next', 'Next') }}</button>
@@ -1013,7 +1014,7 @@ interface IdentityTabGroupItem {
                     <footer class="identity-list-footer">
                       <span>{{ listSummary(staffProfiles().length, staffProfilePageNumber(), staffProfilePageSize(), t('identity.count.profiles', 'profiles')) }}</span>
                       <section class="identity-list-pager">
-                        <label><span>{{ t('identity.users.rowsPerPage', 'Rows') }}</span><select class="amenity-select" [ngModel]="staffProfilePageSize()" (ngModelChange)="changeStaffProfilePageSize($event)">@for (size of tablePageSizeOptions; track size) { <option [ngValue]="size">{{ size }}</option> }</select></label>
+                        <label><span>{{ t('identity.users.rowsPerPage', 'Rows') }}</span><select class="amenity-select" [ngModel]="staffProfilePageSize()" (ngModelChange)="changeStaffProfilePageSize($event)">@for (size of tablePageSizeOptions(); track size) { <option [ngValue]="size">{{ size }}</option> }</select></label>
                         <button type="button" class="amenity-secondary-button" [disabled]="isFirstPage(staffProfilePageNumber())" (click)="goToStaffProfilePage(staffProfilePageNumber() - 1)">{{ t('common.previous', 'Previous') }}</button>
                         <strong>{{ t('identity.users.pageOf', 'Page {page} of {total}', { page: staffProfilePageNumber(), total: pageTotal(staffProfiles().length, staffProfilePageSize()) }) }}</strong>
                         <button type="button" class="amenity-secondary-button" [disabled]="isLastPage(staffProfiles().length, staffProfilePageNumber(), staffProfilePageSize())" (click)="goToStaffProfilePage(staffProfilePageNumber() + 1)">{{ t('common.next', 'Next') }}</button>
@@ -1136,7 +1137,7 @@ interface IdentityTabGroupItem {
                   <footer class="identity-list-footer">
                     <span>{{ listSummary(customerTotal(), customerPageNumber(), customerPageSize(), t('identity.count.accounts', 'accounts')) }}</span>
                     <section class="identity-list-pager">
-                      <label><span>{{ t('identity.users.rowsPerPage', 'Rows') }}</span><select class="amenity-select" [ngModel]="customerPageSize()" (ngModelChange)="changeCustomerPageSize($event)">@for (size of tablePageSizeOptions; track size) { <option [ngValue]="size">{{ size }}</option> }</select></label>
+                      <label><span>{{ t('identity.users.rowsPerPage', 'Rows') }}</span><select class="amenity-select" [ngModel]="customerPageSize()" (ngModelChange)="changeCustomerPageSize($event)">@for (size of tablePageSizeOptions(); track size) { <option [ngValue]="size">{{ size }}</option> }</select></label>
                       <button type="button" class="amenity-secondary-button" [disabled]="isFirstPage(customerPageNumber())" (click)="goToCustomerPage(customerPageNumber() - 1)">{{ t('common.previous', 'Previous') }}</button>
                       <strong>{{ t('identity.users.pageOf', 'Page {page} of {total}', { page: customerPageNumber(), total: pageTotal(customerTotal(), customerPageSize()) }) }}</strong>
                       <button type="button" class="amenity-secondary-button" [disabled]="isLastPage(customerTotal(), customerPageNumber(), customerPageSize())" (click)="goToCustomerPage(customerPageNumber() + 1)">{{ t('common.next', 'Next') }}</button>
@@ -1230,7 +1231,7 @@ interface IdentityTabGroupItem {
                   <footer class="identity-list-footer">
                     <span>{{ listSummary(loginActivityTotal(), activityPageNumber(), activityPageSize(), t('identity.count.events', 'events')) }}</span>
                     <section class="identity-list-pager">
-                      <label><span>{{ t('identity.users.rowsPerPage', 'Rows') }}</span><select class="amenity-select" [ngModel]="activityPageSize()" (ngModelChange)="changeActivityPageSize($event)">@for (size of tablePageSizeOptions; track size) { <option [ngValue]="size">{{ size }}</option> }</select></label>
+                      <label><span>{{ t('identity.users.rowsPerPage', 'Rows') }}</span><select class="amenity-select" [ngModel]="activityPageSize()" (ngModelChange)="changeActivityPageSize($event)">@for (size of tablePageSizeOptions(); track size) { <option [ngValue]="size">{{ size }}</option> }</select></label>
                       <button type="button" class="amenity-secondary-button" [disabled]="isFirstPage(activityPageNumber())" (click)="goToActivityPage(activityPageNumber() - 1)">{{ t('common.previous', 'Previous') }}</button>
                       <strong>{{ t('identity.users.pageOf', 'Page {page} of {total}', { page: activityPageNumber(), total: pageTotal(loginActivityTotal(), activityPageSize()) }) }}</strong>
                       <button type="button" class="amenity-secondary-button" [disabled]="isLastPage(loginActivityTotal(), activityPageNumber(), activityPageSize())" (click)="goToActivityPage(activityPageNumber() + 1)">{{ t('common.next', 'Next') }}</button>
@@ -1326,7 +1327,7 @@ interface IdentityTabGroupItem {
                   <footer class="identity-list-footer">
                     <span>{{ listSummary(sessionTotal(), sessionPageNumber(), sessionPageSize(), t('identity.count.sessions', 'sessions')) }}</span>
                     <section class="identity-list-pager">
-                      <label><span>{{ t('identity.users.rowsPerPage', 'Rows') }}</span><select class="amenity-select" [ngModel]="sessionPageSize()" (ngModelChange)="changeSessionPageSize($event)">@for (size of tablePageSizeOptions; track size) { <option [ngValue]="size">{{ size }}</option> }</select></label>
+                      <label><span>{{ t('identity.users.rowsPerPage', 'Rows') }}</span><select class="amenity-select" [ngModel]="sessionPageSize()" (ngModelChange)="changeSessionPageSize($event)">@for (size of tablePageSizeOptions(); track size) { <option [ngValue]="size">{{ size }}</option> }</select></label>
                       <button type="button" class="amenity-secondary-button" [disabled]="isFirstPage(sessionPageNumber())" (click)="goToSessionPage(sessionPageNumber() - 1)">{{ t('common.previous', 'Previous') }}</button>
                       <strong>{{ t('identity.users.pageOf', 'Page {page} of {total}', { page: sessionPageNumber(), total: pageTotal(sessionTotal(), sessionPageSize()) }) }}</strong>
                       <button type="button" class="amenity-secondary-button" [disabled]="isLastPage(sessionTotal(), sessionPageNumber(), sessionPageSize())" (click)="goToSessionPage(sessionPageNumber() + 1)">{{ t('common.next', 'Next') }}</button>
@@ -1418,7 +1419,7 @@ interface IdentityTabGroupItem {
                   <footer class="identity-list-footer">
                     <span>{{ listSummary(auditTotal(), auditPageNumber(), auditPageSize(), t('identity.count.events', 'events')) }}</span>
                     <section class="identity-list-pager">
-                      <label><span>{{ t('identity.users.rowsPerPage', 'Rows') }}</span><select class="amenity-select" [ngModel]="auditPageSize()" (ngModelChange)="changeAuditPageSize($event)">@for (size of tablePageSizeOptions; track size) { <option [ngValue]="size">{{ size }}</option> }</select></label>
+                      <label><span>{{ t('identity.users.rowsPerPage', 'Rows') }}</span><select class="amenity-select" [ngModel]="auditPageSize()" (ngModelChange)="changeAuditPageSize($event)">@for (size of tablePageSizeOptions(); track size) { <option [ngValue]="size">{{ size }}</option> }</select></label>
                       <button type="button" class="amenity-secondary-button" [disabled]="isFirstPage(auditPageNumber())" (click)="goToAuditPage(auditPageNumber() - 1)">{{ t('common.previous', 'Previous') }}</button>
                       <strong>{{ t('identity.users.pageOf', 'Page {page} of {total}', { page: auditPageNumber(), total: pageTotal(auditTotal(), auditPageSize()) }) }}</strong>
                       <button type="button" class="amenity-secondary-button" [disabled]="isLastPage(auditTotal(), auditPageNumber(), auditPageSize())" (click)="goToAuditPage(auditPageNumber() + 1)">{{ t('common.next', 'Next') }}</button>
@@ -1485,6 +1486,7 @@ export class IdentityAccessPageComponent implements OnInit {
   private readonly identity = inject(IdentityAccessService);
   private readonly translations = inject(TranslationService);
   private readonly auth = inject(AuthService);
+  private readonly listPreferences = inject(ListPreferencesService);
 
   readonly tabs: IdentityTabGroupItem[] = [
     { id: 'users', labelKey: 'identity.tab.users', label: 'Users', defaultTab: 'users' },
@@ -1531,58 +1533,58 @@ export class IdentityAccessPageComponent implements OnInit {
   readonly failedLoginsTodayTotal = signal(0);
   readonly activeSessionsTotal = signal(0);
   readonly userPageNumber = signal(1);
-  readonly userPageSize = signal(50);
+  readonly userPageSize = signal(this.listPreferences.getRowsPerPage(50));
   readonly userSort = signal<UserSort>({ column: 'fullName', direction: 'asc' });
   readonly roles = signal<SecurityRole[]>([]);
   readonly rolePageNumber = signal(1);
-  readonly rolePageSize = signal(10);
+  readonly rolePageSize = signal(this.listPreferences.getRowsPerPage(10));
   readonly roleSort = signal<TableSort<RoleSortColumn>>({ column: 'roleName', direction: 'asc' });
   readonly permissions = signal<Permission[]>([]);
   readonly permissionPageNumber = signal(1);
-  readonly permissionPageSize = signal(25);
+  readonly permissionPageSize = signal(this.listPreferences.getRowsPerPage(25));
   readonly permissionSort = signal<TableSort<PermissionSortColumn>>({ column: 'moduleName', direction: 'asc' });
   readonly rolePermissions = signal<Permission[]>([]);
   readonly rolePermissionPageNumber = signal(1);
-  readonly rolePermissionPageSize = signal(25);
+  readonly rolePermissionPageSize = signal(this.listPreferences.getRowsPerPage(25));
   readonly rolePermissionSort = signal<TableSort<PermissionSortColumn>>({ column: 'moduleName', direction: 'asc' });
   readonly menus = signal<MenuPermission[]>([]);
   readonly roleMenus = signal<MenuPermission[]>([]);
   readonly menuPageNumber = signal(1);
-  readonly menuPageSize = signal(25);
+  readonly menuPageSize = signal(this.listPreferences.getRowsPerPage(25));
   readonly menuSort = signal<TableSort<MenuSortColumn>>({ column: 'menu', direction: 'asc' });
   readonly hotelAccess = signal<HotelAccess[]>([]);
   readonly hotelAccessPageNumber = signal(1);
-  readonly hotelAccessPageSize = signal(25);
+  readonly hotelAccessPageSize = signal(this.listPreferences.getRowsPerPage(25));
   readonly hotelAccessSort = signal<TableSort<HotelSortColumn>>({ column: 'hotelName', direction: 'asc' });
   readonly staffProfilePageNumber = signal(1);
-  readonly staffProfilePageSize = signal(25);
+  readonly staffProfilePageSize = signal(this.listPreferences.getRowsPerPage(25));
   readonly staffProfileSort = signal<TableSort<StaffProfileSortColumn>>({ column: 'hotelName', direction: 'asc' });
   readonly customerAccounts = signal<CustomerAccount[]>([]);
   readonly customerTotal = signal(0);
   readonly customerPageNumber = signal(1);
-  readonly customerPageSize = signal(25);
+  readonly customerPageSize = signal(this.listPreferences.getRowsPerPage(25));
   readonly customerSort = signal<TableSort<CustomerSortColumn>>({ column: 'created', direction: 'desc' });
   readonly loginActivity = signal<LoginActivity[]>([]);
   readonly loginActivityTotal = signal(0);
   readonly activityPageNumber = signal(1);
-  readonly activityPageSize = signal(25);
+  readonly activityPageSize = signal(this.listPreferences.getRowsPerPage(25));
   readonly activitySort = signal<TableSort<ActivitySortColumn>>({ column: 'when', direction: 'desc' });
   readonly sessions = signal<UserSession[]>([]);
   readonly sessionTotal = signal(0);
   readonly sessionPageNumber = signal(1);
-  readonly sessionPageSize = signal(25);
+  readonly sessionPageSize = signal(this.listPreferences.getRowsPerPage(25));
   readonly sessionSort = signal<TableSort<SessionSortColumn>>({ column: 'started', direction: 'desc' });
   readonly auditLogs = signal<AuditLog[]>([]);
   readonly auditTotal = signal(0);
   readonly auditPageNumber = signal(1);
-  readonly auditPageSize = signal(25);
+  readonly auditPageSize = signal(this.listPreferences.getRowsPerPage(25));
   readonly auditSort = signal<TableSort<AuditSortColumn>>({ column: 'when', direction: 'desc' });
 
   readonly userSearch = signal('');
   readonly userTypeFilter = signal('');
   readonly userStatusFilter = signal('');
-  readonly userPageSizeOptions = [10, 25, 50, 100];
-  readonly tablePageSizeOptions = [10, 25, 50, 100];
+  readonly userPageSizeOptions = computed(() => pageSizeOptions(this.userPageSize()));
+  readonly tablePageSizeOptions = computed(() => pageSizeOptions(this.listPreferences.getRowsPerPage(25)));
   readonly customerSearch = signal('');
   readonly customerStatus = signal('');
   readonly activitySearch = signal('');
@@ -1609,6 +1611,7 @@ export class IdentityAccessPageComponent implements OnInit {
   readonly editingUserId = signal<string | null>(null);
   readonly editingCustomerUser = signal(false);
   readonly editingRoleId = signal<number | null>(null);
+  private initialized = false;
 
   userDraft: SecurityUserSaveRequest = this.emptyUserDraft();
   roleDraft: SecurityRoleSaveRequest = this.emptyRoleDraft();
@@ -1666,7 +1669,15 @@ export class IdentityAccessPageComponent implements OnInit {
   readonly auditActionCount = computed(() => new Set(this.auditLogs().map(audit => audit.action)).size);
   readonly hotelScopedAuditCount = computed(() => this.auditLogs().filter(audit => audit.hotelId || audit.hotelName).length);
 
+  constructor() {
+    effect(() => {
+      const rowsPerPage = normalizeRowsPerPage(this.listPreferences.rowsPerPage());
+      untracked(() => this.applyPreferredRowsPerPage(rowsPerPage));
+    });
+  }
+
   ngOnInit() {
+    this.initialized = true;
     this.loadUsers();
     this.loadHotelAccessUserOptions();
     this.loadSummaryCards();
@@ -2042,6 +2053,80 @@ export class IdentityAccessPageComponent implements OnInit {
     this.userTypeFilter.set('');
     this.userStatusFilter.set('');
     this.loadUsers(1);
+  }
+
+  private applyPreferredRowsPerPage(rowsPerPage: number | null) {
+    if (rowsPerPage === null) return;
+
+    const activeTab = this.activeTab();
+    const usersChanged = this.userPageSize() !== rowsPerPage;
+    const customersChanged = this.customerPageSize() !== rowsPerPage;
+    const activityChanged = this.activityPageSize() !== rowsPerPage;
+    const sessionsChanged = this.sessionPageSize() !== rowsPerPage;
+    const auditChanged = this.auditPageSize() !== rowsPerPage;
+
+    if (usersChanged) {
+      this.userPageSize.set(rowsPerPage);
+      this.userPageNumber.set(1);
+    }
+
+    if (this.rolePageSize() !== rowsPerPage) {
+      this.rolePageSize.set(rowsPerPage);
+      this.rolePageNumber.set(1);
+    }
+
+    if (this.permissionPageSize() !== rowsPerPage) {
+      this.permissionPageSize.set(rowsPerPage);
+      this.permissionPageNumber.set(1);
+    }
+
+    if (this.rolePermissionPageSize() !== rowsPerPage) {
+      this.rolePermissionPageSize.set(rowsPerPage);
+      this.rolePermissionPageNumber.set(1);
+    }
+
+    if (this.menuPageSize() !== rowsPerPage) {
+      this.menuPageSize.set(rowsPerPage);
+      this.menuPageNumber.set(1);
+    }
+
+    if (this.hotelAccessPageSize() !== rowsPerPage) {
+      this.hotelAccessPageSize.set(rowsPerPage);
+      this.hotelAccessPageNumber.set(1);
+    }
+
+    if (this.staffProfilePageSize() !== rowsPerPage) {
+      this.staffProfilePageSize.set(rowsPerPage);
+      this.staffProfilePageNumber.set(1);
+    }
+
+    if (customersChanged) {
+      this.customerPageSize.set(rowsPerPage);
+      this.customerPageNumber.set(1);
+    }
+
+    if (activityChanged) {
+      this.activityPageSize.set(rowsPerPage);
+      this.activityPageNumber.set(1);
+    }
+
+    if (sessionsChanged) {
+      this.sessionPageSize.set(rowsPerPage);
+      this.sessionPageNumber.set(1);
+    }
+
+    if (auditChanged) {
+      this.auditPageSize.set(rowsPerPage);
+      this.auditPageNumber.set(1);
+    }
+
+    if (!this.initialized) return;
+
+    if (usersChanged && activeTab === 'users') this.loadUsers(1);
+    if (customersChanged && activeTab === 'customers') this.loadCustomers(1);
+    if (activityChanged && activeTab === 'login-activity') this.loadLoginActivity(1);
+    if (sessionsChanged && activeTab === 'sessions') this.loadSessions(1);
+    if (auditChanged && activeTab === 'audit') this.loadAudit(1);
   }
 
   changeUserPageSize(value: number | string) {
@@ -3875,6 +3960,10 @@ export class IdentityAccessPageComponent implements OnInit {
   private isDuplicateUserError(text: string) {
     return /duplicate_record|cannot insert duplicate key|duplicate key|unique key constraint/i.test(text);
   }
+}
+
+function pageSizeOptions(preferredPageSize: number) {
+  return Array.from(new Set([10, 25, 50, 100, preferredPageSize])).sort((first, second) => first - second);
 }
 
 function dashKey(value: string | null | undefined) {

@@ -79,8 +79,18 @@ export interface UserDisplayPreference {
   timeFormat: '12-hour' | '24-hour' | string;
   theme: 'System' | 'Light' | 'Dark' | string;
   defaultLandingPage?: string | null;
+  rowsPerPage: number;
+  defaultHotelIds: string[];
+  hotelOptions: UserSettingsHotelOption[];
   landingPageOptions: UserSettingsLandingPageOption[];
   rowVersion?: string | null;
+}
+
+export interface UserSettingsHotelOption {
+  hotelId: string;
+  hotelName: string;
+  isPrimaryHotel: boolean;
+  canAccessHotel: boolean;
 }
 
 export interface UserSettingsLandingPageOption {
@@ -95,6 +105,8 @@ export interface UpdateUserDisplayPreferenceRequest {
   timeFormat: string;
   theme: string;
   defaultLandingPage?: string | null;
+  rowsPerPage: number;
+  defaultHotelIds: string[];
   rowVersion?: string | null;
 }
 

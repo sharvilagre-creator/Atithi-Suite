@@ -83,6 +83,55 @@ describe('AuthService', () => {
     expect(service.currentHotelName()).toBe('Blue Harbor Residency');
   });
 
+  it('keeps the saved hotel scope after reloading the current user profile', () => {
+    service.currentUser.set({
+      userId: 'admin-user',
+      name: 'Admin User',
+      role: 'Admin',
+      roles: ['Admin'],
+      roleCodes: ['SUPER_ADMIN'],
+      userType: 'SuperAdmin',
+      permissions: [],
+      hotels: [
+        { hotelId: 'hotel-1', hotelName: 'Atithi Grand', canAccessHotel: true, isPrimaryHotel: true },
+        { hotelId: 'hotel-2', hotelName: 'Lake View', canAccessHotel: true, isPrimaryHotel: false },
+      ],
+      menus: [],
+      selectedHotelId: 'hotel-1',
+      selectedHotelName: 'Atithi Grand',
+      accessToken: 'staff-token',
+    });
+
+    service.applyHotelScope(['hotel-2'], [
+      { hotelId: 'hotel-1', hotelName: 'Atithi Grand', canAccessHotel: true, isPrimaryHotel: true },
+      { hotelId: 'hotel-2', hotelName: 'Lake View', canAccessHotel: true, isPrimaryHotel: false },
+    ]);
+
+    expect(service.currentUser()?.hotels.map(hotel => hotel.hotelId)).toEqual(['hotel-2']);
+
+    service.loadMe().subscribe();
+    const req = http.expectOne('/api/v1/auth/me');
+    req.flush({
+      user: {
+        userId: 'admin-user',
+        fullName: 'Admin User',
+        email: 'admin@example.com',
+        userType: 'SuperAdmin',
+        roles: ['Admin'],
+        roleCodes: ['SUPER_ADMIN'],
+        permissions: [],
+        hotels: [
+          { hotelId: 'hotel-1', hotelName: 'Atithi Grand', canAccessHotel: true, isPrimaryHotel: true },
+          { hotelId: 'hotel-2', hotelName: 'Lake View', canAccessHotel: true, isPrimaryHotel: false },
+        ],
+        menus: [],
+      },
+    });
+
+    expect(service.currentUser()?.hotels.map(hotel => hotel.hotelId)).toEqual(['hotel-2']);
+    expect(service.currentUser()?.selectedHotelId).toBe('hotel-2');
+  });
+
   it('uses the saved landing page key and ignores a stale cached route', () => {
     localStorage.setItem('atithi.defaultLandingPage.admin-user', 'AdminDashboard');
     localStorage.setItem('atithi.defaultLandingPage.admin-user.route', '/admin/users');

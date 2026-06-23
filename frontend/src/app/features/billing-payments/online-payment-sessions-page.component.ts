@@ -10,13 +10,14 @@ import {
   type ShellTopFilterOption,
   type ShellTopFilterValues,
 } from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
+import { PmsScrollColumnsComponent } from '../../shared/components/pms-scroll-columns/pms-scroll-columns.component';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
 @Component({
   selector: 'app-online-payment-sessions-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, PmsScrollColumnsComponent],
   template: `
     <section class="gateway-page">
       <header class="gateway-page-header">
@@ -42,6 +43,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
         <app-amenity-empty-state title="No payment sessions found" message="Adjust the filters to review online payment attempts." />
       } @else {
         <section class="app-list-table-wrap gateway-table-wrap">
+          <app-pms-scroll-columns title="Online Payment Sessions" />
           <table class="app-list-table gateway-grid">
             <thead>
               <tr>
@@ -76,7 +78,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
               }
             </tbody>
           </table>
-          <app-amenity-pager [length]="totalCount" [pageIndex]="page - 1" [pageSize]="pageSize" [pageSizeOptions]="[10, 25, 50]" (page)="pageChanged($event)" />
+          <app-amenity-pager [length]="totalCount" [pageIndex]="page - 1" [pageSize]="pageSize" [pageSizeOptions]="[10, 25, 50]" [showScrollActions]="false" (page)="pageChanged($event)" />
         </section>
       }
     </section>

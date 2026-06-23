@@ -10,6 +10,7 @@ import {
   type ShellTopFilterOption,
   type ShellTopFilterValues,
 } from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
+import { PmsScrollColumnsComponent } from '../../shared/components/pms-scroll-columns/pms-scroll-columns.component';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import type { ChargeCategory, ChargeType, UpsertChargeTypeRequest } from '../../core/models/guest-folio.model';
@@ -18,26 +19,37 @@ import type { RateInventoryLookup } from '../../core/models/rate-inventory.model
 @Component({
   selector: 'app-charge-type-master-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, PmsScrollColumnsComponent],
   template: `
-    <section class="amenity-panel charge-type-panel">
-      <header class="amenity-panel-toolbar charge-toolbar">
-        <label class="amenity-toolbar-field">
-          <input class="amenity-input" name="chargeSearch" [(ngModel)]="search" [placeholder]="t('master.searchCodeOrName', 'Search code or name')" (keyup.enter)="applySearch()" />
-        </label>
-        <section class="toolbar-actions">
-          <button class="amenity-primary-button" type="button" (click)="applySearch()">{{ t('common.search', 'Search') }}</button>
-          <button class="amenity-primary-button" type="button" [disabled]="!hotelId" (click)="openDialog()">{{ t('billingPayments.addChargeType', 'Add Charge Type') }}</button>
+    <section class="amenity-panel charge-type-panel billing-page-shell">
+      <header class="billing-page-header">
+        <section>
+          <span>{{ t('billingPayments.moduleTitle', 'Billing & Payments') }}</span>
+          <h1>{{ t('billingPayments.chargeTypesTitle', 'Charge Types') }}</h1>
         </section>
+        <strong>{{ totalCount }} {{ t('common.records', 'records') }}</strong>
       </header>
+
+      <section class="billing-page-toolbar-card">
+        <header class="amenity-panel-toolbar charge-toolbar">
+          <label class="amenity-toolbar-field">
+            <input class="amenity-input" name="chargeSearch" [(ngModel)]="search" [placeholder]="t('master.searchCodeOrName', 'Search code or name')" (keyup.enter)="applySearch()" />
+          </label>
+          <section class="toolbar-actions">
+            <button class="amenity-primary-button" type="button" (click)="applySearch()">{{ t('common.search', 'Search') }}</button>
+            <button class="amenity-primary-button" type="button" [disabled]="!hotelId" (click)="openDialog()">{{ t('billingPayments.addChargeType', 'Add Charge Type') }}</button>
+          </section>
+        </header>
+      </section>
 
       @if (errorMessage) {
         <app-amenity-empty-state [title]="t('billingPayments.chargeTypeMaster.unableToLoad', 'Unable to load charge types')" [message]="errorMessage" />
       } @else if (!items.length) {
         <app-amenity-empty-state [title]="t('billingPayments.chargeTypeMaster.noRows', 'No charge types found')" [message]="emptyMessage" />
       } @else {
-        <section class="amenity-table-wrap">
-          <section class="charge-table-scroll">
+        <section class="amenity-table-wrap billing-table-shell">
+          <app-pms-scroll-columns title="Charge Types" />
+          <section class="charge-table-scroll billing-table-scroll">
             <table class="amenity-grid charge-type-grid">
               <thead><tr><th>{{ t('billingPayments.chargeTypeCode', 'Charge Type Code') }}</th><th>{{ t('billingPayments.chargeTypeName', 'Charge Type Name') }}</th><th>{{ t('billingPayments.category', 'Category') }}</th><th>{{ t('billingPayments.defaultRate', 'Default Rate') }}</th><th>{{ t('billingPayments.taxable', 'Taxable') }}</th><th>{{ t('billingPayments.manualRate', 'Manual Rate') }}</th><th>{{ t('billingPayments.quantity', 'Quantity') }}</th><th>{{ t('common.status', 'Status') }}</th><th>{{ t('common.actions', 'Actions') }}</th></tr></thead>
               <tbody>
@@ -57,7 +69,7 @@ import type { RateInventoryLookup } from '../../core/models/rate-inventory.model
               </tbody>
             </table>
           </section>
-          <app-amenity-pager [length]="totalCount" [pageIndex]="page - 1" [pageSize]="pageSize" [pageSizeOptions]="[8, 20, 50, 100]" (page)="changePage($event)" />
+          <app-amenity-pager [length]="totalCount" [pageIndex]="page - 1" [pageSize]="pageSize" [pageSizeOptions]="[8, 20, 50, 100]" [showScrollActions]="false" (page)="changePage($event)" />
         </section>
       }
 

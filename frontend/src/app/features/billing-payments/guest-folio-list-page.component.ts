@@ -11,6 +11,7 @@ import {
   type ShellTopFilterOption,
   type ShellTopFilterValues,
 } from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
+import { PmsScrollColumnsComponent } from '../../shared/components/pms-scroll-columns/pms-scroll-columns.component';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import type { GuestFolioListItem } from '../../core/models/guest-folio.model';
@@ -19,27 +20,58 @@ import type { RateInventoryLookup } from '../../core/models/rate-inventory.model
 @Component({
   selector: 'app-guest-folio-list-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, AmenityEmptyStateComponent, AmenityPagerComponent],
+  imports: [CommonModule, FormsModule, RouterLink, AmenityEmptyStateComponent, AmenityPagerComponent, PmsScrollColumnsComponent],
   template: `
-    <section class="amenity-panel billing-panel">
-      <header class="amenity-panel-toolbar folio-toolbar">
-        <label class="amenity-toolbar-field">
-          <input class="amenity-input" name="bookingNumber" [(ngModel)]="bookingNumber" [placeholder]="t('billingPayments.guestFolio.searchBookingNumber', 'Search booking number')" (keyup.enter)="applySearch()" />
-        </label>
-        <section class="toolbar-actions">
-          <button class="amenity-primary-button" type="button" (click)="applySearch()">{{ t('common.search', 'Search') }}</button>
-          <a class="amenity-primary-button" routerLink="../post-charges">{{ t('billingPayments.postCharge', 'Post Charge') }}</a>
+    <section class="amenity-panel billing-panel billing-page-shell">
+      <header class="billing-page-header">
+        <section>
+          <span>{{ t('billingPayments.moduleTitle', 'Billing & Payments') }}</span>
+          <h1>{{ t('billingPayments.guestFoliosTitle', 'Guest Folios') }}</h1>
         </section>
+        <strong>{{ totalCount }} {{ t('common.records', 'records') }}</strong>
       </header>
+
+      <section class="billing-page-toolbar-card">
+        <header class="amenity-panel-toolbar folio-toolbar">
+          <label class="amenity-toolbar-field">
+            <input class="amenity-input" name="bookingNumber" [(ngModel)]="bookingNumber" [placeholder]="t('billingPayments.guestFolio.searchBookingNumber', 'Search booking number')" (keyup.enter)="applySearch()" />
+          </label>
+          <section class="toolbar-actions">
+            <button class="amenity-primary-button folio-toolbar-button" type="button" (click)="applySearch()">
+              <span class="folio-button-icon folio-button-icon-search" aria-hidden="true"></span>
+              <span>{{ t('common.search', 'Search') }}</span>
+            </button>
+            <a class="amenity-primary-button folio-toolbar-button" routerLink="../post-charges">
+              <span class="folio-button-icon folio-button-icon-charge" aria-hidden="true"></span>
+              <span>{{ t('billingPayments.postCharge', 'Post Charge') }}</span>
+            </a>
+          </section>
+        </header>
+      </section>
 
       @if (errorMessage) {
         <app-amenity-empty-state [title]="t('billingPayments.guestFolio.unableToLoad', 'Unable to load guest folios')" [message]="errorMessage" />
       } @else if (!items.length) {
         <app-amenity-empty-state [title]="t('billingPayments.guestFolio.noRows', 'No guest folios found')" [message]="emptyMessage" />
       } @else {
-        <section class="amenity-table-wrap">
+        <section class="amenity-table-wrap billing-table-shell">
+          <app-pms-scroll-columns title="Guest Folios" />
           <section class="billing-table-scroll">
             <table class="amenity-grid billing-grid">
+              <colgroup>
+                <col style="width: 190px" />
+                <col style="width: 150px" />
+                <col style="width: 180px" />
+                <col style="width: 110px" />
+                <col style="width: 124px" />
+                <col style="width: 124px" />
+                <col style="width: 110px" />
+                <col style="width: 132px" />
+                <col style="width: 132px" />
+                <col style="width: 132px" />
+                <col style="width: 110px" />
+                <col style="width: 190px" />
+              </colgroup>
               <thead>
                 <tr>
                   <th>{{ t('billingPayments.folioNumber', 'Folio Number') }}</th>
@@ -58,20 +90,26 @@ import type { RateInventoryLookup } from '../../core/models/rate-inventory.model
               </thead>
               <tbody>
                 <tr *ngFor="let folio of items">
-                  <td><strong>{{ folio.folioNumber }}</strong></td>
-                  <td>{{ folio.bookingNumber }}</td>
-                  <td>{{ folio.guestName }}</td>
-                  <td>{{ folio.roomNumber || '-' }}</td>
-                  <td>{{ folio.checkInDate | date: 'mediumDate' }}</td>
-                  <td>{{ folio.checkoutDate | date: 'mediumDate' }}</td>
+                  <td [title]="folio.folioNumber"><strong>{{ folio.folioNumber }}</strong></td>
+                  <td [title]="folio.bookingNumber">{{ folio.bookingNumber }}</td>
+                  <td [title]="folio.guestName">{{ folio.guestName }}</td>
+                  <td [title]="folio.roomNumber || '-'">{{ folio.roomNumber || '-' }}</td>
+                  <td [title]="folio.checkInDate | date: 'dd-MMM-yyyy'">{{ folio.checkInDate | date: 'dd-MMM-yyyy' }}</td>
+                  <td [title]="folio.checkoutDate | date: 'dd-MMM-yyyy'">{{ folio.checkoutDate | date: 'dd-MMM-yyyy' }}</td>
                   <td>{{ statusLabel(folio.folioStatus, 'invoice') }}</td>
                   <td>{{ folio.roomCharges | currency: folio.currencyCode }}</td>
                   <td>{{ folio.extraCharges | currency: folio.currencyCode }}</td>
                   <td>{{ folio.payments | currency: folio.currencyCode }}</td>
                   <td>{{ folio.balance | currency: folio.currencyCode }}</td>
                   <td class="amenity-actions">
-                    <a class="amenity-row-action" [routerLink]="['./', folio.bookingId]">{{ t('common.view', 'View') }}</a>
-                    <a class="amenity-row-action" [routerLink]="['../post-charges']" [queryParams]="{ bookingId: folio.bookingId }">{{ t('billingPayments.postCharge', 'Post Charge') }}</a>
+                    <a class="amenity-row-action folio-row-action folio-row-action--view" [routerLink]="['./', folio.bookingId]">
+                      <span class="folio-button-icon folio-button-icon-view" aria-hidden="true"></span>
+                      <span>{{ t('common.view', 'View') }}</span>
+                    </a>
+                    <a class="amenity-row-action folio-row-action folio-row-action--charge" [routerLink]="['../post-charges']" [queryParams]="{ bookingId: folio.bookingId }">
+                      <span class="folio-button-icon folio-button-icon-charge-dark" aria-hidden="true"></span>
+                      <span>{{ t('billingPayments.postCharge', 'Post Charge') }}</span>
+                    </a>
                   </td>
                 </tr>
               </tbody>
@@ -83,6 +121,7 @@ import type { RateInventoryLookup } from '../../core/models/rate-inventory.model
             [pageSize]="pageSize"
             [pageSizeOptions]="[20, 50, 100]"
             [enableDomSorting]="false"
+            [showScrollActions]="false"
             (page)="changePage($event)"
           />
         </section>
@@ -125,10 +164,67 @@ import type { RateInventoryLookup } from '../../core/models/rate-inventory.model
     .folio-toolbar .toolbar-actions { align-self: end; justify-content: flex-end; }
     .billing-panel .amenity-primary-button { border-bottom: 3px solid var(--atithi-button-bottom-accent-color, #d9a441); background: #062c55; color: #fff; }
     .billing-table-scroll { max-height: min(60vh, 660px); overflow: auto; background: var(--atithi-list-table-row-background-color, #fff); }
-    .billing-grid { min-width: 1320px; }
+    .billing-grid { min-width: 1684px; table-layout: auto; }
     .billing-grid strong { display: block; font-weight: 700; }
-    .billing-grid .amenity-actions { display: flex; gap: 8px; white-space: nowrap; }
-    @media (max-width: 720px) { .folio-toolbar { grid-template-columns: 1fr; } }
+    .billing-grid th,
+    .billing-grid td {
+      white-space: nowrap;
+    }
+    .billing-grid .amenity-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      min-width: 176px;
+      white-space: normal;
+    }
+    .folio-toolbar-button,
+    .folio-row-action {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      text-decoration: none;
+    }
+    .folio-toolbar-button {
+      min-width: 124px;
+    }
+    .folio-row-action {
+      min-width: 82px;
+      justify-content: flex-start;
+      padding-inline: 10px;
+      white-space: nowrap;
+    }
+    .folio-button-icon {
+      width: 14px;
+      height: 14px;
+      flex: 0 0 14px;
+      background-repeat: no-repeat;
+      background-position: center;
+      background-size: contain;
+    }
+    .folio-button-icon-search {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
+    }
+    .folio-button-icon-charge {
+      background-image: url("/assets/hotelerp/shell%20tabs%20icon/add%281%29.svg");
+    }
+    .folio-button-icon-view {
+      background-image: url("/assets/hotelerp/shell%20tabs%20icon/open.svg");
+    }
+    .folio-button-icon-charge-dark {
+      background-image: url("/assets/hotelerp/shell%20tabs%20icon/add%281%29.svg");
+    }
+    @media (max-width: 900px) {
+      .folio-toolbar {
+        grid-template-columns: 1fr;
+      }
+      .folio-toolbar .toolbar-actions {
+        justify-content: stretch;
+      }
+      .folio-toolbar-button {
+        width: 100%;
+      }
+    }
   `],
 })
 export class GuestFolioListPageComponent implements OnInit, OnDestroy {

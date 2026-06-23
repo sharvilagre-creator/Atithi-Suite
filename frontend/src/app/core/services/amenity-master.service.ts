@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { map } from 'rxjs';
+import { HotelScopePreferenceService } from './hotel-scope-preference.service';
 import type {
   AmenityAssignmentRow,
   AmenityCategoryForm,
@@ -19,6 +20,7 @@ const DEFAULT_PAGE_SIZE = 8;
 @Injectable({ providedIn: 'root' })
 export class AmenityMasterService {
   private readonly http = inject(HttpClient);
+  private readonly hotelScope = inject(HotelScopePreferenceService);
 
   listCategories(query: Partial<ListQuery> = {}) {
     const normalized = normalizeQuery(query);
@@ -64,7 +66,7 @@ export class AmenityMasterService {
   getHotelTargets(search = '') {
     return this.http.get<TargetSelector[]>('/api/v1/amenity-targets/hotels', {
       params: targetParams({ search }),
-    });
+    }).pipe(map(targets => this.hotelScope.filterById(targets, target => target.id)));
   }
 
   getRoomTypeTargets(hotelId?: string | null, search = '') {

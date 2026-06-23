@@ -24,6 +24,8 @@ import type {
   VerifyContactChangeResponse,
 } from '../models/user-settings.model';
 import { LanguageService } from './language.service';
+import { HotelScopePreferenceService } from './hotel-scope-preference.service';
+import { ListPreferencesService } from './list-preferences.service';
 
 const BASE_URL = '/api/v1/user-settings';
 const LANDING_PAGE_KEY_PREFIX = 'atithi.defaultLandingPage.';
@@ -33,6 +35,8 @@ export class UserSettingsService {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
   private readonly language = inject(LanguageService);
+  private readonly hotelScope = inject(HotelScopePreferenceService);
+  private readonly listPreferences = inject(ListPreferencesService);
   private readonly document = inject(DOCUMENT);
 
   getOverview() {
@@ -104,6 +108,9 @@ export class UserSettingsService {
   applyPreferences(preferences: UserDisplayPreference, userId = this.auth.currentUser()?.userId) {
     this.language.setLanguage(preferences.languageCode);
     this.applyTheme(preferences.theme);
+    this.listPreferences.setRowsPerPage(preferences.rowsPerPage);
+    this.hotelScope.setScope(preferences.defaultHotelIds, preferences.hotelOptions);
+    this.auth.applyHotelScope(preferences.defaultHotelIds, preferences.hotelOptions);
 
     if (!userId) {
       return;

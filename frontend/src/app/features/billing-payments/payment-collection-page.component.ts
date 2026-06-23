@@ -13,6 +13,7 @@ import {
   type ShellTopFilterOption,
   type ShellTopFilterValues,
 } from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
+import { PmsScrollColumnsComponent } from '../../shared/components/pms-scroll-columns/pms-scroll-columns.component';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import { CollectPaymentDialogComponent } from './collect-payment-dialog.component';
@@ -21,25 +22,36 @@ import { PaymentReceiptDialogComponent } from './payment-receipt-dialog.componen
 @Component({
   selector: 'app-payment-collection-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, CollectPaymentDialogComponent, PaymentReceiptDialogComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, PmsScrollColumnsComponent, CollectPaymentDialogComponent, PaymentReceiptDialogComponent],
   template: `
-    <section class="amenity-panel payment-collection-panel">
-      <header class="amenity-panel-toolbar payment-collection-toolbar">
-        <label class="amenity-toolbar-field">
-          <input class="amenity-input" [(ngModel)]="search" [placeholder]="t('frontOffice.common.searchBookingGuestMobile', 'Booking, guest, mobile')" (keyup.enter)="applySearch()" />
-        </label>
-        <section class="toolbar-actions">
-          <button type="button" class="amenity-primary-button" (click)="applySearch()" [disabled]="!hotelId">{{ t('common.search', 'Search') }}</button>
+    <section class="amenity-panel payment-collection-panel billing-page-shell">
+      <header class="billing-page-header">
+        <section>
+          <span>{{ t('billingPayments.moduleTitle', 'Billing & Payments') }}</span>
+          <h1>{{ t('billingPayments.paymentCollection.title', 'Payment Collection') }}</h1>
         </section>
+        <strong>{{ totalCount }} {{ t('common.records', 'records') }}</strong>
       </header>
+
+      <section class="billing-page-toolbar-card">
+        <header class="amenity-panel-toolbar payment-collection-toolbar">
+          <label class="amenity-toolbar-field">
+            <input class="amenity-input" [(ngModel)]="search" [placeholder]="t('frontOffice.common.searchBookingGuestMobile', 'Booking, guest, mobile')" (keyup.enter)="applySearch()" />
+          </label>
+          <section class="toolbar-actions">
+            <button type="button" class="amenity-primary-button" (click)="applySearch()" [disabled]="!hotelId">{{ t('common.search', 'Search') }}</button>
+          </section>
+        </header>
+      </section>
 
       @if (errorMessage) {
         <app-amenity-empty-state [title]="t('billingPayments.paymentCollection.unableToLoad', 'Unable to load payment collection')" [message]="errorMessage" />
       } @else if (!rows.length) {
         <app-amenity-empty-state [title]="t('billingPayments.paymentCollection.noRows', 'No balance-due bookings found')" [message]="t('billingPayments.paymentCollection.empty', 'Adjust the filters or create a booking with pending payment.')" />
       } @else {
-        <section class="amenity-table-wrap">
-          <section class="payment-collection-table-scroll">
+        <section class="amenity-table-wrap billing-table-shell">
+          <app-pms-scroll-columns title="Payment Collection" />
+          <section class="payment-collection-table-scroll billing-table-scroll">
             <table class="amenity-grid payment-collection-grid">
               <thead>
                 <tr>
@@ -65,7 +77,7 @@ import { PaymentReceiptDialogComponent } from './payment-receipt-dialog.componen
               </tbody>
             </table>
           </section>
-          <app-amenity-pager [length]="totalCount" [pageIndex]="page - 1" [pageSize]="pageSize" [pageSizeOptions]="[8, 20, 50, 100]" (page)="changePage($event)" />
+          <app-amenity-pager [length]="totalCount" [pageIndex]="page - 1" [pageSize]="pageSize" [pageSizeOptions]="[8, 20, 50, 100]" [showScrollActions]="false" (page)="changePage($event)" />
         </section>
       }
 

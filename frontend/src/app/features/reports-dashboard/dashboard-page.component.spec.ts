@@ -73,7 +73,8 @@ describe('ReportsDashboardPageComponent', () => {
     expect(text).toContain('OTA');
     expect(text).toContain('Deluxe');
     const table = fixture.nativeElement.querySelector('table.reports-dashboard-grid') as HTMLTableElement;
-    expect(table.classList.contains('app-list-table')).toBe(true);
+    expect(table.classList.contains('pms-table')).toBe(true);
+    expect(fixture.nativeElement.querySelector('.scroll-columns .worksheet-title')?.textContent).toContain('Room Type Performance');
   });
 
   it('renders revenue dashboard group-by controls and payment split', async () => {

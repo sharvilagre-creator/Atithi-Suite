@@ -16,8 +16,16 @@ import { ThemePreviewComponent } from './theme-preview.component';
   standalone: true,
   imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, ThemeMasterDialogComponent, ThemePreviewComponent],
   template: `
-    <section class="amenities-master-surface mainTable-right">
-      <section class="amenity-panel">
+    <section class="amenities-master-surface mainTable-right theme-master-surface">
+      <section class="legacy-client-title-row theme-master-title-row">
+        <section class="theme-master-heading">
+          <h3>{{ t('nav.theme-master', 'Theme Master') }}</h3>
+          <span>{{ t('themeMaster.subtitle', 'Manage PMS themes, activation status, and the current default look.') }}</span>
+        </section>
+        <strong class="theme-master-count">{{ t('themeMaster.totalThemes', '{count} themes', { count: totalCount || rows.length }) }}</strong>
+      </section>
+
+      <section class="amenity-panel theme-master-panel">
         <header class="amenity-panel-toolbar theme-toolbar">
           <label class="amenity-toolbar-field">
             <input class="amenity-input" type="search" [(ngModel)]="search" [placeholder]="t('themeMaster.searchPlaceholder', 'Search theme name or identifier')" (keyup.enter)="load()" />
@@ -107,8 +115,85 @@ import { ThemePreviewComponent } from './theme-preview.component';
   `,
   styles: [
     `
+      .theme-master-surface {
+        min-height: calc(100vh - var(--erp-topbar-height, 60px));
+        padding: 12px 14px 24px;
+        background: #eef3f7;
+        color: #13263b;
+        font-family: Raleway, Arial, sans-serif;
+      }
+
+      .theme-master-title-row {
+        align-items: end;
+        margin: 0 0 12px;
+        padding: 10px 12px;
+        border: 1px solid var(--atithi-list-table-border-color);
+        background: #fff;
+      }
+
+      .theme-master-heading {
+        display: grid;
+        gap: 4px;
+        min-width: 0;
+      }
+
+      .theme-master-title-row h3 {
+        margin: 0;
+        color: #0f172a;
+        font-size: 20px;
+        font-weight: 850;
+        letter-spacing: 0;
+      }
+
+      .theme-master-title-row span {
+        color: #5f7384;
+        font-size: 12px;
+        font-weight: 700;
+        line-height: 1.35;
+      }
+
+      .theme-master-count {
+        display: inline-flex;
+        align-items: center;
+        min-height: 30px;
+        border: 1px solid var(--atithi-list-table-border-color);
+        background: #f8fbfe;
+        color: #42596f;
+        font-size: 12px;
+        font-weight: 800;
+        padding: 0 10px;
+        white-space: nowrap;
+      }
+
+      .theme-master-panel {
+        gap: 12px;
+        border: 1px solid var(--atithi-list-table-border-color);
+        background: #fff;
+        padding: 12px;
+        box-shadow: 0 1px 2px rgba(18, 38, 63, 0.04);
+      }
+
       .theme-toolbar {
         grid-template-columns: minmax(280px, 1fr) 220px auto;
+        gap: 12px;
+        padding: 0 0 12px;
+        border-bottom: 1px solid var(--atithi-list-table-cell-border-color);
+      }
+
+      .theme-master-panel .amenity-table-wrap {
+        margin-top: 0;
+        border: 1px solid var(--atithi-list-table-border-color);
+        border-top: 2px solid var(--atithi-list-table-accent-color);
+        background: var(--atithi-list-table-row-background-color);
+      }
+
+      .theme-master-panel .amenity-table-scroll {
+        background: var(--atithi-list-table-row-background-color);
+      }
+
+      .theme-master-panel app-amenity-pager {
+        display: block;
+        border-top: 1px solid var(--atithi-list-table-cell-border-color);
       }
 
       .theme-actions {
@@ -127,6 +212,11 @@ import { ThemePreviewComponent } from './theme-preview.component';
       }
 
       @media (max-width: 900px) {
+        .theme-master-title-row {
+          align-items: flex-start;
+          flex-direction: column;
+        }
+
         .theme-toolbar {
           grid-template-columns: 1fr;
         }

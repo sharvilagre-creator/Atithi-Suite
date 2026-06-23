@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 import { of, throwError } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { IdentityAccessService } from '../../core/services/identity-access.service';
+import { ListPreferencesService } from '../../core/services/list-preferences.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { IdentityAccessPageComponent } from './identity-access-page.component';
 
@@ -12,8 +13,10 @@ describe('IdentityAccessPageComponent', () => {
   let translations: Record<string, string>;
   let activeLanguage: 'en-IN' | 'mr-IN';
   let authCurrentUser: ReturnType<typeof signal<any>>;
+  let listPreferences: ListPreferencesService;
 
   beforeEach(async () => {
+    localStorage.clear();
     translations = {};
     activeLanguage = 'en-IN';
 
@@ -83,6 +86,7 @@ describe('IdentityAccessPageComponent', () => {
     }).compileComponents();
 
     fixture = TestBed.createComponent(IdentityAccessPageComponent);
+    listPreferences = TestBed.inject(ListPreferencesService);
     fixture.detectChanges();
   });
 
@@ -373,6 +377,24 @@ describe('IdentityAccessPageComponent', () => {
       status: '',
       pageNumber: 1,
       pageSize: 25,
+    }));
+  });
+
+  it('applies saved rows per page when preferences load after init', async () => {
+    const component = fixture.componentInstance;
+
+    service['listUsers'].mockClear();
+    listPreferences.setRowsPerPage(20);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(component.userPageSize()).toBe(20);
+    expect(component.rolePageSize()).toBe(20);
+    expect(component.userPageSizeOptions()).toContain(20);
+    expect(component.tablePageSizeOptions()).toContain(20);
+    expect(service['listUsers']).toHaveBeenLastCalledWith(expect.objectContaining({
+      pageNumber: 1,
+      pageSize: 20,
     }));
   });
 

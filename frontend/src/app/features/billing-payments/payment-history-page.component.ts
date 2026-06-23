@@ -12,6 +12,7 @@ import {
   type ShellTopFilterOption,
   type ShellTopFilterValues,
 } from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
+import { PmsScrollColumnsComponent } from '../../shared/components/pms-scroll-columns/pms-scroll-columns.component';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import { PaymentReceiptDialogComponent } from './payment-receipt-dialog.component';
@@ -19,25 +20,36 @@ import { PaymentReceiptDialogComponent } from './payment-receipt-dialog.componen
 @Component({
   selector: 'app-payment-history-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, PaymentReceiptDialogComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, PmsScrollColumnsComponent, PaymentReceiptDialogComponent],
   template: `
-    <section class="amenity-panel payment-history-panel">
-      <header class="amenity-panel-toolbar payment-history-toolbar">
-        <label class="amenity-toolbar-field">
-          <input class="amenity-input" [(ngModel)]="receiptNumber" [placeholder]="t('billingPayments.receiptNo', 'Receipt no')" (keyup.enter)="applySearch()" />
-        </label>
-        <section class="toolbar-actions">
-          <button type="button" class="amenity-primary-button" (click)="applySearch()" [disabled]="!hotelId">{{ t('common.search', 'Search') }}</button>
+    <section class="amenity-panel payment-history-panel billing-page-shell">
+      <header class="billing-page-header">
+        <section>
+          <span>{{ t('billingPayments.moduleTitle', 'Billing & Payments') }}</span>
+          <h1>{{ t('billingPayments.paymentHistory.title', 'Payment History') }}</h1>
         </section>
+        <strong>{{ totalCount }} {{ t('common.records', 'records') }}</strong>
       </header>
+
+      <section class="billing-page-toolbar-card">
+        <header class="amenity-panel-toolbar payment-history-toolbar">
+          <label class="amenity-toolbar-field">
+            <input class="amenity-input" [(ngModel)]="receiptNumber" [placeholder]="t('billingPayments.receiptNo', 'Receipt no')" (keyup.enter)="applySearch()" />
+          </label>
+          <section class="toolbar-actions">
+            <button type="button" class="amenity-primary-button" (click)="applySearch()" [disabled]="!hotelId">{{ t('common.search', 'Search') }}</button>
+          </section>
+        </header>
+      </section>
 
       @if (errorMessage) {
         <app-amenity-empty-state [title]="t('billingPayments.paymentHistory.unableToLoad', 'Unable to load payment history')" [message]="errorMessage" />
       } @else if (!rows.length) {
         <app-amenity-empty-state [title]="t('billingPayments.paymentHistory.noRows', 'No payment history found')" [message]="t('billingPayments.paymentHistory.empty', 'Collect a payment or adjust the filters.')" />
       } @else {
-        <section class="amenity-table-wrap">
-          <section class="payment-history-table-scroll">
+        <section class="amenity-table-wrap billing-table-shell">
+          <app-pms-scroll-columns title="Payment History" />
+          <section class="payment-history-table-scroll billing-table-scroll">
             <table class="amenity-grid payment-history-grid">
               <thead><tr><th>{{ t('billingPayments.receipt', 'Receipt') }}</th><th>{{ t('frontOffice.common.booking', 'Booking') }}</th><th>{{ t('frontOffice.common.guest', 'Guest') }}</th><th>{{ t('frontOffice.common.type', 'Type') }}</th><th>{{ t('billingPayments.direction', 'Direction') }}</th><th>{{ t('billingPayments.method', 'Method') }}</th><th>{{ t('billingPayments.amount', 'Amount') }}</th><th>{{ t('common.status', 'Status') }}</th><th>{{ t('billingPayments.paidOn', 'Paid On') }}</th><th>{{ t('billingPayments.reference', 'Reference') }}</th><th>{{ t('billingPayments.common.action', 'Action') }}</th></tr></thead>
               <tbody>
@@ -59,7 +71,7 @@ import { PaymentReceiptDialogComponent } from './payment-receipt-dialog.componen
               </tbody>
             </table>
           </section>
-          <app-amenity-pager [length]="totalCount" [pageIndex]="page - 1" [pageSize]="pageSize" [pageSizeOptions]="[8, 20, 50, 100]" (page)="changePage($event)" />
+          <app-amenity-pager [length]="totalCount" [pageIndex]="page - 1" [pageSize]="pageSize" [pageSizeOptions]="[8, 20, 50, 100]" [showScrollActions]="false" (page)="changePage($event)" />
         </section>
       }
 

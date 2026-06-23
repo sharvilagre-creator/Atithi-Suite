@@ -1,5 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { map } from 'rxjs/operators';
+import { HotelScopePreferenceService } from './hotel-scope-preference.service';
 import type {
   CancellationPolicy,
   MealPlan,
@@ -21,10 +23,13 @@ import type {
 @Injectable({ providedIn: 'root' })
 export class RateInventoryService {
   private readonly http = inject(HttpClient);
+  private readonly hotelScope = inject(HotelScopePreferenceService);
   private readonly baseUrl = '/api/v1/rate-inventory';
 
   listHotels() {
-    return this.http.get<RateInventoryLookup[]>(`${this.baseUrl}/lookups/hotels`);
+    return this.http.get<RateInventoryLookup[]>(`${this.baseUrl}/lookups/hotels`).pipe(
+      map(hotels => this.hotelScope.filterById(hotels, hotel => hotel.id))
+    );
   }
 
   listRoomTypeLookups(hotelId?: string) {

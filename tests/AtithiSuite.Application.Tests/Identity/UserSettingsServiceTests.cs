@@ -64,7 +64,23 @@ public sealed class UserSettingsServiceTests
             [
                 new IdentityPermissionRecord { PermissionCode = "booking.view", PermissionName = "Booking View" }
             ],
-            Roles = []
+            Roles = [new IdentityRoleRecord { RoleCode = "SUPER_ADMIN", RoleName = "Super Admin" }],
+            Hotels =
+            [
+                new IdentityHotelAccessRecord
+                {
+                    HotelId = UserSettingsRecordFactory.HotelId,
+                    HotelName = "Atithi Grand",
+                    IsPrimaryHotel = true,
+                    CanAccessHotel = true
+                },
+                new IdentityHotelAccessRecord
+                {
+                    HotelId = UserSettingsRecordFactory.OtherHotelId,
+                    HotelName = "Lake View",
+                    CanAccessHotel = true
+                }
+            ]
         };
 
         var allowed = UserSettingsValidators.ValidatePreferences(UserSettingsRecordFactory.UserId, new UpdateUserDisplayPreferenceRequest
@@ -73,7 +89,9 @@ public sealed class UserSettingsServiceTests
             DateFormat = "yyyy-MM-dd",
             TimeFormat = "24-hour",
             Theme = "Dark",
-            DefaultLandingPage = "FrontOfficeBookings"
+            DefaultLandingPage = "FrontOfficeBookings",
+            RowsPerPage = 10,
+            DefaultHotelIds = [UserSettingsRecordFactory.HotelId]
         }, context);
 
         var denied = Assert.Throws<UserSettingsValidationException>(() =>
@@ -88,6 +106,8 @@ public sealed class UserSettingsServiceTests
 
         Assert.Equal("mr-IN", LocalizationService.NormalizeLanguageCode("mr-IN"));
         Assert.Equal("FrontOfficeBookings", allowed.DefaultLandingPage);
+        Assert.Equal(10, allowed.RowsPerPage);
+        Assert.Contains(UserSettingsRecordFactory.HotelId.ToString(), allowed.DefaultHotelIdsJson);
         Assert.Contains("defaultLandingPage", denied.Errors.Keys);
     }
 

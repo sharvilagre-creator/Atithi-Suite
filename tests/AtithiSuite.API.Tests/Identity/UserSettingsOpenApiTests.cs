@@ -34,6 +34,9 @@ public sealed class UserSettingsOpenApiTests
         Assert.Contains("typeof(PagedResponse<UserSettingsLoginActivityDto>)", source);
         Assert.Contains("typeof(PagedResponse<UserSettingsSessionDto>)", source);
         Assert.Contains("UserSettingsLandingPageOptionDto", dtoSource);
+        Assert.Contains("RowsPerPage", dtoSource);
+        Assert.Contains("DefaultHotelIds", dtoSource);
+        Assert.Contains("UserSettingsHotelOptionDto", dtoSource);
         Assert.Contains("UpdateNotificationPreferenceGroupRequest", dtoSource);
         Assert.Contains("isMfaEnabled", ToJsonNameShape(dtoSource));
     }
