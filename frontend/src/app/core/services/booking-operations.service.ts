@@ -4,6 +4,7 @@ import type {
   BookingBasicEditRequest,
   BookingCustomerEditRequest,
   BookingGuestEditRequest,
+  BookingModificationApplyResponse,
   BookingModificationQuoteRequest,
   BookingModificationQuoteResponse,
   BookingOperationsDetail,
@@ -48,6 +49,13 @@ export class BookingOperationsService {
   modificationQuote(bookingId: string, request: BookingModificationQuoteRequest) {
     return this.http.post<BookingModificationQuoteResponse>(
       `${this.baseUrl}/bookings/${bookingId}/modification-quote`,
+      normalizePayload(request)
+    );
+  }
+
+  modificationApply(bookingId: string, request: BookingModificationQuoteRequest) {
+    return this.http.post<BookingModificationApplyResponse>(
+      `${this.baseUrl}/bookings/${bookingId}/modification-apply`,
       normalizePayload(request)
     );
   }

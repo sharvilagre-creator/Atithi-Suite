@@ -1,5 +1,6 @@
 using System.Data;
 using System.Text;
+using System.Text.Json;
 using AtithiSuite.Core.Interfaces;
 using AtithiSuite.Infrastructure.Persistence;
 using Dapper;
@@ -208,6 +209,8 @@ SELECT
     DATEDIFF(DAY, b.CheckInDate, b.CheckoutDate) AS TotalNights,
     COALESCE(roomSummary.RoomSummary, CONCAT(b.TotalRooms, ' room(s)')) AS RoomSummary,
     COALESCE(roomSummary.RoomTypeSummary, '') AS RoomTypeSummary,
+    COALESCE(NULLIF(assignedRooms.RoomNumberSummary, ''), NULLIF(lineRooms.RoomNumberSummary, ''), '') AS RoomNumberSummary,
+    COALESCE(NULLIF(assignedRooms.BedTypeSummary, ''), NULLIF(lineRooms.BedTypeSummary, ''), NULLIF(roomTypeBeds.BedTypeSummary, ''), '') AS BedTypeSummary,
     b.TotalRooms AS Rooms,
     b.Adults,
     b.Children,
@@ -225,6 +228,7 @@ SELECT
     b.SpecialRequest,
     b.CreatedOnUtc,
     b.RowVersion,
+    COALESCE(b.ModifiedOnUtc, b.CreatedOnUtc) AS LastModifiedOnUtc,
     b.SubTotalAmount AS SubtotalAmount,
     b.DiscountAmount,
     b.TaxAmount,
@@ -233,6 +237,8 @@ SELECT
     b.Remarks,
     cir.VehicleNumber,
     cir.Remarks AS CheckInRemarks,
+    folio.FolioStatus,
+    invoice.InvoiceStatus,
     NULL AS CreatedByName
 FROM dbo.Bookings b
 INNER JOIN dbo.Hotels h ON h.HotelId = b.HotelId
@@ -248,6 +254,43 @@ OUTER APPLY (
     WHERE brl.BookingId = b.BookingId AND ISNULL(brl.LineStatus, 'Active') <> 'Cancelled'
 ) roomSummary
 OUTER APPLY (
+    SELECT
+        STRING_AGG(RoomNumber, ', ') AS RoomNumberSummary,
+        STRING_AGG(BedTypeName, ', ') AS BedTypeSummary
+    FROM (
+        SELECT DISTINCT r.RoomNumber, bt.BedTypeName
+        FROM dbo.BookingRoomAssignments bra
+        INNER JOIN dbo.Rooms r ON r.RoomId = bra.RoomId
+        LEFT JOIN dbo.BedTypes bt ON bt.Id = r.BedTypeId AND ISNULL(bt.IsDeleted, 0) = 0
+        WHERE bra.BookingId = b.BookingId
+          AND ISNULL(bra.AssignmentStatus, '') NOT IN ('Cancelled', 'Released', 'Changed')
+    ) assigned
+) assignedRooms
+OUTER APPLY (
+    SELECT
+        STRING_AGG(RoomNumber, ', ') AS RoomNumberSummary,
+        STRING_AGG(BedTypeName, ', ') AS BedTypeSummary
+    FROM (
+        SELECT DISTINCT r.RoomNumber, bt.BedTypeName
+        FROM dbo.BookingRoomLines brl
+        INNER JOIN dbo.Rooms r ON r.RoomId = brl.RoomId
+        LEFT JOIN dbo.BedTypes bt ON bt.Id = r.BedTypeId AND ISNULL(bt.IsDeleted, 0) = 0
+        WHERE brl.BookingId = b.BookingId
+          AND brl.RoomId IS NOT NULL
+          AND ISNULL(brl.LineStatus, 'Active') <> 'Cancelled'
+    ) lineRoom
+) lineRooms
+OUTER APPLY (
+    SELECT STRING_AGG(BedTypeName, ', ') AS BedTypeSummary
+    FROM (
+        SELECT DISTINCT bt.BedTypeName
+        FROM dbo.BookingRoomLines brl
+        INNER JOIN dbo.Rooms r ON r.RoomTypeId = brl.RoomTypeId AND r.HotelId = b.HotelId AND ISNULL(r.IsDeleted, 0) = 0
+        INNER JOIN dbo.BedTypes bt ON bt.Id = r.BedTypeId AND ISNULL(bt.IsDeleted, 0) = 0
+        WHERE brl.BookingId = b.BookingId AND ISNULL(brl.LineStatus, 'Active') <> 'Cancelled'
+    ) beds
+) roomTypeBeds
+OUTER APPLY (
     SELECT TOP (1)
         cr.VehicleNumber,
         cr.Remarks
@@ -255,6 +298,18 @@ OUTER APPLY (
     WHERE cr.BookingId = b.BookingId AND cr.Status = 'Active'
     ORDER BY cr.ActualCheckInOnUtc DESC, cr.CreatedOnUtc DESC
 ) cir
+OUTER APPLY (
+    SELECT TOP (1) gf.FolioStatus
+    FROM dbo.GuestFolios gf
+    WHERE gf.BookingId = b.BookingId AND gf.FolioType = 'Main'
+    ORDER BY CASE WHEN gf.FolioStatus = 'Open' THEN 0 ELSE 1 END, gf.OpenedOnUtc DESC
+) folio
+OUTER APPLY (
+    SELECT TOP (1) i.InvoiceStatus
+    FROM dbo.Invoices i
+    WHERE i.BookingId = b.BookingId
+    ORDER BY i.InvoiceDateUtc DESC, i.InvoiceNumber DESC
+) invoice
 WHERE b.BookingId = @BookingId AND b.IsDeleted = 0;
 
 SELECT
@@ -822,8 +877,11 @@ SELECT
     b.BookingId,
     b.CheckInDate,
     b.CheckoutDate,
+    b.TotalRooms,
+    b.BookingStatus,
     b.GrandTotalAmount,
     b.TaxAmount,
+    b.PaidAmount,
     b.BalanceAmount,
     COALESCE(roomSummary.RoomSummary, CONCAT(b.TotalRooms, ' room(s)')) AS RoomSummary,
     b.RowVersion
@@ -839,6 +897,943 @@ WHERE b.BookingId = @BookingId AND b.IsDeleted = 0;
 
         return await connection.QuerySingleOrDefaultAsync<BookingOperationsModificationQuoteRecord>(
             new CommandDefinition(sql, new { BookingId = bookingId }, cancellationToken: cancellationToken));
+    }
+
+    public async Task<BookingOperationsModificationApplyRecord> ApplyStayModificationAsync(Guid bookingId, BookingOperationsStayModificationCommand command, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.CreateConnection();
+        using var transaction = connection.BeginTransaction(IsolationLevel.Serializable);
+        var nowUtc = DateTime.UtcNow;
+
+        try
+        {
+            var booking = await connection.QuerySingleOrDefaultAsync<StayModificationBookingRow>(new CommandDefinition(
+                """
+                SELECT BookingId, BookingNumber, HotelId, CheckInDate, CheckoutDate, TotalRooms, Adults, Children,
+                       BookingStatus, CurrencyCode, SubTotalAmount, DiscountAmount, TaxAmount, GrandTotalAmount,
+                       PaidAmount, BalanceAmount, RefundDueAmount, PaymentStatus, RowVersion
+                FROM dbo.Bookings WITH (UPDLOCK, HOLDLOCK)
+                WHERE BookingId = @BookingId AND IsDeleted = 0;
+                """,
+                new { BookingId = bookingId },
+                transaction,
+                cancellationToken: cancellationToken));
+
+            if (booking is null)
+            {
+                transaction.Rollback();
+                return new BookingOperationsModificationApplyRecord { NotFound = true, Message = "Booking was not found." };
+            }
+
+            if (!booking.RowVersion.SequenceEqual(command.BookingRowVersion))
+            {
+                transaction.Rollback();
+                return new BookingOperationsModificationApplyRecord { Conflict = true, Message = "Booking was updated by another user. Refresh before applying the modification." };
+            }
+
+            if (IsClosedForStayModification(booking.BookingStatus))
+            {
+                transaction.Rollback();
+                return new BookingOperationsModificationApplyRecord { Conflict = true, Message = $"Booking status '{booking.BookingStatus}' does not allow stay modification apply." };
+            }
+
+            if (booking.BookingStatus.Equals("CheckedIn", StringComparison.OrdinalIgnoreCase) && booking.CheckInDate != command.CheckInDate)
+            {
+                transaction.Rollback();
+                return new BookingOperationsModificationApplyRecord { Conflict = true, Message = "Checked-in bookings can only extend or shorten checkout date from Booking Edit." };
+            }
+
+            var activeLines = (await connection.QueryAsync<StayModificationRoomLineRow>(new CommandDefinition(
+                """
+                SELECT brl.Id AS BookingRoomLineId, brl.RoomTypeId, brl.RatePlanId,
+                       COALESCE(brl.RoomTypeNameSnapshot, rt.RoomTypeName, 'Room') AS RoomTypeName,
+                       COALESCE(brl.RatePlanNameSnapshot, rp.RatePlanName, '') AS RatePlanName,
+                       brl.NumberOfRooms, brl.Adults, brl.Children, brl.ExtraBedRequired, brl.ExtraBedCount,
+                       brl.LineTotalAmount, brl.TaxAmount
+                FROM dbo.BookingRoomLines brl WITH (UPDLOCK, HOLDLOCK)
+                LEFT JOIN dbo.RoomTypes rt ON rt.RoomTypeId = brl.RoomTypeId
+                LEFT JOIN dbo.RatePlans rp ON rp.Id = brl.RatePlanId
+                WHERE brl.BookingId = @BookingId AND ISNULL(brl.LineStatus, 'Active') <> 'Cancelled'
+                ORDER BY brl.LineNumber, brl.CreatedOnUtc;
+                """,
+                new { BookingId = bookingId },
+                transaction,
+                cancellationToken: cancellationToken))).ToList();
+
+            if (activeLines.Count == 0)
+            {
+                transaction.Rollback();
+                return new BookingOperationsModificationApplyRecord { Conflict = true, Message = "Booking has no active room line to modify." };
+            }
+
+            var totalActiveRooms = activeLines.Sum(line => Math.Max(1, line.NumberOfRooms));
+            var singleLineApply = activeLines.Count == 1;
+            if (!singleLineApply && command.NumberOfRooms != totalActiveRooms)
+            {
+                transaction.Rollback();
+                return new BookingOperationsModificationApplyRecord { Conflict = true, Message = "Booking Edit can apply stay/date changes for multi-line bookings, but room count changes still use Booking Planner." };
+            }
+
+            var newRoomType = await connection.QuerySingleOrDefaultAsync<StayModificationRoomTypeRow>(new CommandDefinition(
+                """
+                SELECT rt.RoomTypeId, rt.RoomTypeName, rp.Id AS RatePlanId, rp.RatePlanName
+                FROM dbo.RoomTypes rt
+                INNER JOIN dbo.RatePlans rp ON rp.HotelId = rt.HotelId
+                WHERE rt.HotelId = @HotelId
+                  AND rt.RoomTypeId = @RoomTypeId
+                  AND rp.Id = @RatePlanId
+                  AND ISNULL(rt.IsDeleted, 0) = 0
+                  AND ISNULL(rt.IsActive, 1) = 1
+                  AND ISNULL(rt.Status, 'Active') = 'Active'
+                  AND ISNULL(rp.IsDeleted, 0) = 0
+                  AND ISNULL(rp.Status, 'Active') = 'Active';
+                """,
+                new
+                {
+                    booking.HotelId,
+                    command.RoomTypeId,
+                    command.RatePlanId
+                },
+                transaction,
+                cancellationToken: cancellationToken));
+
+            if (newRoomType is null)
+            {
+                transaction.Rollback();
+                return new BookingOperationsModificationApplyRecord { Conflict = true, Message = "Room type or rate plan is not active for this hotel." };
+            }
+
+            var existingLineShape = activeLines[0];
+            var canApplyRequestedTypeToAllLines = activeLines.All(line => line.RoomTypeId == existingLineShape.RoomTypeId && line.RatePlanId == existingLineShape.RatePlanId);
+            var linePlans = BuildLinePlans(activeLines, command, newRoomType, singleLineApply || canApplyRequestedTypeToAllLines);
+            var lineRoomTypeIds = linePlans.Select(plan => plan.RoomTypeId).ToHashSet();
+            var assignments = (await connection.QueryAsync<StayModificationAssignmentRow>(new CommandDefinition(
+                """
+                SELECT a.Id AS AssignmentId, a.RoomId, r.RoomTypeId, a.AssignmentStatus
+                FROM dbo.BookingRoomAssignments a WITH (UPDLOCK, HOLDLOCK)
+                INNER JOIN dbo.Rooms r ON r.RoomId = a.RoomId AND r.HotelId = a.HotelId
+                WHERE a.BookingId = @BookingId
+                  AND a.HotelId = @HotelId
+                  AND ISNULL(a.AssignmentStatus, '') NOT IN ('Cancelled', 'Released', 'Changed', 'CheckedOut');
+                """,
+                new { BookingId = bookingId, booking.HotelId },
+                transaction,
+                cancellationToken: cancellationToken))).ToList();
+
+            if (assignments.Count > command.NumberOfRooms)
+            {
+                transaction.Rollback();
+                return new BookingOperationsModificationApplyRecord { Conflict = true, Message = "Requested room count is lower than currently assigned physical rooms. Release or change rooms first." };
+            }
+
+            if (assignments.Any(assignment => !lineRoomTypeIds.Contains(assignment.RoomTypeId)))
+            {
+                transaction.Rollback();
+                return new BookingOperationsModificationApplyRecord { Conflict = true, Message = "Assigned physical room type does not match the requested room type. Use room assignment or planner workflow first." };
+            }
+
+            if (assignments.Count > 0)
+            {
+                var conflictingRoom = await connection.QueryFirstOrDefaultAsync<Guid?>(new CommandDefinition(
+                    """
+                    SELECT TOP (1) a.RoomId
+                    FROM dbo.BookingRoomAssignments a WITH (UPDLOCK, HOLDLOCK)
+                    WHERE a.HotelId = @HotelId
+                      AND a.BookingId <> @BookingId
+                      AND a.RoomId IN @RoomIds
+                      AND ISNULL(a.AssignmentStatus, '') IN ('Active', 'Assigned', 'CheckedIn')
+                      AND COALESCE(a.AssignedFromDate, @NewCheckInDate) < @NewCheckoutDate
+                      AND COALESCE(a.AssignedToDate, @NewCheckoutDate) > @NewCheckInDate;
+                    """,
+                    new
+                    {
+                        booking.HotelId,
+                        BookingId = bookingId,
+                        RoomIds = assignments.Select(assignment => assignment.RoomId).ToArray(),
+                        NewCheckInDate = command.CheckInDate,
+                        NewCheckoutDate = command.CheckoutDate
+                    },
+                    transaction,
+                    cancellationToken: cancellationToken));
+
+                if (conflictingRoom.HasValue)
+                {
+                    transaction.Rollback();
+                    return new BookingOperationsModificationApplyRecord { Conflict = true, Message = "An assigned room is no longer available for the requested stay dates." };
+                }
+            }
+
+            var newDates = DatesBetween(command.CheckInDate, command.CheckoutDate).ToList();
+            var oldDates = DatesBetween(booking.CheckInDate, booking.CheckoutDate).ToList();
+            var ratePlanKeys = linePlans
+                .Select(plan => new { plan.RoomTypeId, plan.RatePlanId })
+                .Distinct()
+                .ToList();
+            var rateRows = (await connection.QueryAsync<StayModificationRateRow>(new CommandDefinition(
+                """
+                SELECT rrc.RoomTypeId,
+                       rrc.RatePlanId,
+                       rrc.RateDate AS StayDate,
+                       rrc.BaseRate,
+                       rrc.ExtraAdultRate,
+                       rrc.ExtraChildRate,
+                       rrc.ExtraBedRate,
+                       rrc.TaxProfileId,
+                       COALESCE(tp.TaxPercentage, 0) AS TaxPercentage
+                FROM dbo.RoomRateCalendars rrc WITH (UPDLOCK, HOLDLOCK)
+                LEFT JOIN dbo.TaxProfiles tp ON tp.Id = rrc.TaxProfileId
+                    AND ISNULL(tp.Status, 'Active') = 'Active'
+                    AND rrc.RateDate >= tp.EffectiveFrom
+                    AND (tp.EffectiveTo IS NULL OR rrc.RateDate <= tp.EffectiveTo)
+                WHERE rrc.HotelId = @HotelId
+                  AND rrc.RoomTypeId IN @RoomTypeIds
+                  AND rrc.RatePlanId IN @RatePlanIds
+                  AND rrc.RateDate IN @StayDates
+                  AND ISNULL(rrc.Status, 'Active') = 'Active'
+                  AND ISNULL(rrc.StopSell, 0) = 0;
+                """,
+                new
+                {
+                    booking.HotelId,
+                    RoomTypeIds = ratePlanKeys.Select(key => key.RoomTypeId).Distinct().ToArray(),
+                    RatePlanIds = ratePlanKeys.Select(key => key.RatePlanId).Distinct().ToArray(),
+                    StayDates = newDates
+                },
+                transaction,
+                cancellationToken: cancellationToken))).ToDictionary(row => (row.RoomTypeId, row.RatePlanId, row.StayDate));
+
+            var missingRatePlan = linePlans
+                .SelectMany(plan => newDates.Select(date => new { plan.RoomTypeId, plan.RatePlanId, StayDate = date }))
+                .FirstOrDefault(item => !rateRows.ContainsKey((item.RoomTypeId, item.RatePlanId, item.StayDate)));
+            if (missingRatePlan is not null)
+            {
+                transaction.Rollback();
+                return new BookingOperationsModificationApplyRecord { Conflict = true, Message = $"Rate calendar is missing or stopped for {missingRatePlan.StayDate:yyyy-MM-dd}." };
+            }
+
+            var deltas = InventoryDeltas(oldDates, activeLines, newDates, linePlans);
+            foreach (var delta in deltas.Where(delta => delta.RoomDelta > 0))
+            {
+                var inventory = await connection.QuerySingleOrDefaultAsync<StayModificationInventoryRow>(new CommandDefinition(
+                    """
+                    SELECT Id, TotalRooms, BookedRooms, BlockedRooms, StopSell, Status
+                    FROM dbo.RoomInventories WITH (UPDLOCK, HOLDLOCK)
+                    WHERE HotelId = @HotelId
+                      AND RoomTypeId = @RoomTypeId
+                      AND InventoryDate = @InventoryDate;
+                    """,
+                    new
+                    {
+                        booking.HotelId,
+                        delta.RoomTypeId,
+                        InventoryDate = delta.StayDate
+                    },
+                    transaction,
+                    cancellationToken: cancellationToken));
+
+                if (inventory is null || inventory.StopSell || !inventory.Status.Equals("Active", StringComparison.OrdinalIgnoreCase) || inventory.TotalRooms - inventory.BookedRooms - inventory.BlockedRooms < delta.RoomDelta)
+                {
+                    transaction.Rollback();
+                    return new BookingOperationsModificationApplyRecord { Conflict = true, Message = $"Inventory is not available for {delta.StayDate:yyyy-MM-dd}." };
+                }
+            }
+
+            foreach (var delta in deltas.Where(delta => delta.RoomDelta != 0))
+            {
+                await connection.ExecuteAsync(new CommandDefinition(
+                    """
+                    UPDATE dbo.RoomInventories
+                    SET BookedRooms = CASE WHEN BookedRooms + @RoomDelta < 0 THEN 0 ELSE BookedRooms + @RoomDelta END,
+                        ModifiedBy = @ActorId,
+                        ModifiedOnUtc = @NowUtc
+                    WHERE HotelId = @HotelId
+                      AND RoomTypeId = @RoomTypeId
+                      AND InventoryDate = @InventoryDate;
+                    """,
+                    new
+                    {
+                        booking.HotelId,
+                        delta.RoomTypeId,
+                        InventoryDate = delta.StayDate,
+                        delta.RoomDelta,
+                        command.ActorId,
+                        NowUtc = nowUtc
+                    },
+                    transaction,
+                    cancellationToken: cancellationToken));
+            }
+
+            foreach (var plan in linePlans)
+            {
+                plan.DailyRates = newDates
+                    .Select(date => CalculateDailyRate(rateRows[(plan.RoomTypeId, plan.RatePlanId, date)], plan.NumberOfRooms, plan.Adults, plan.Children, plan.ExtraBedCount))
+                    .ToList();
+            }
+
+            var roomCharges = linePlans.SelectMany(plan => plan.DailyRates).Sum(rate => rate.RoomCharge);
+            var extraAdultAmount = linePlans.SelectMany(plan => plan.DailyRates).Sum(rate => rate.ExtraAdultAmount);
+            var extraChildAmount = linePlans.SelectMany(plan => plan.DailyRates).Sum(rate => rate.ExtraChildAmount);
+            var extraBedAmount = linePlans.SelectMany(plan => plan.DailyRates).Sum(rate => rate.ExtraBedAmount);
+            var discountAmount = linePlans.SelectMany(plan => plan.DailyRates).Sum(rate => rate.DiscountAmount);
+            var taxAmount = linePlans.SelectMany(plan => plan.DailyRates).Sum(rate => rate.TaxAmount);
+            var grandTotal = linePlans.SelectMany(plan => plan.DailyRates).Sum(rate => rate.TotalAmount);
+            var subtotalAmount = roomCharges + extraAdultAmount + extraChildAmount + extraBedAmount;
+            var balanceAmount = Math.Max(grandTotal - booking.PaidAmount, 0m);
+            var refundDueAmount = Math.Max(booking.PaidAmount - grandTotal, 0m);
+            var paymentStatus = PaymentStatusFor(booking.PaidAmount, grandTotal, refundDueAmount);
+
+            var oldRoomSummary = BuildRoomSummary(activeLines);
+            var newRoomSummary = BuildRoomSummary(linePlans);
+            var oldValueJson = JsonSerializer.Serialize(new
+            {
+                checkInDate = booking.CheckInDate,
+                checkoutDate = booking.CheckoutDate,
+                roomLines = activeLines.Select(line => new
+                {
+                    line.BookingRoomLineId,
+                    line.RoomTypeId,
+                    line.RatePlanId,
+                    line.NumberOfRooms,
+                    line.Adults,
+                    line.Children
+                }),
+                adults = booking.Adults,
+                children = booking.Children,
+                grandTotalAmount = booking.GrandTotalAmount,
+                balanceAmount = booking.BalanceAmount,
+                refundDueAmount = booking.RefundDueAmount,
+                paymentStatus = booking.PaymentStatus
+            });
+            var newValueJson = JsonSerializer.Serialize(new
+            {
+                checkInDate = command.CheckInDate,
+                checkoutDate = command.CheckoutDate,
+                roomLines = linePlans.Select(plan => new
+                {
+                    plan.BookingRoomLineId,
+                    plan.RoomTypeId,
+                    plan.RatePlanId,
+                    plan.NumberOfRooms,
+                    plan.Adults,
+                    plan.Children
+                }),
+                numberOfRooms = command.NumberOfRooms,
+                adults = command.Adults,
+                children = command.Children,
+                grandTotalAmount = grandTotal,
+                balanceAmount,
+                refundDueAmount,
+                paymentStatus
+            });
+
+            foreach (var plan in linePlans)
+            {
+                await connection.ExecuteAsync(new CommandDefinition(
+                    """
+                    DELETE dbo.BookingDailyRates
+                    WHERE BookingId = @BookingId
+                      AND BookingRoomLineId = @BookingRoomLineId;
+                    """,
+                    new { BookingId = bookingId, plan.BookingRoomLineId },
+                    transaction,
+                    cancellationToken: cancellationToken));
+
+                foreach (var rate in plan.DailyRates)
+                {
+                    await connection.ExecuteAsync(new CommandDefinition(
+                        """
+                        INSERT INTO dbo.BookingDailyRates
+                            (BookingDailyRateId, Id, BookingId, BookingRoomLineId, RateDate, StayDate,
+                             BaseRate, RoomCharge, RoomRate, ExtraAdultAmount, ExtraChildAmount, ExtraBedAmount,
+                             ExtraAdultRate, ExtraChildRate, ExtraBedRate, DiscountAmount, TaxProfileId,
+                             TaxPercentage, TaxAmount, TotalAmount, CreatedOnUtc)
+                        VALUES
+                            (NEWID(), NEWID(), @BookingId, @BookingRoomLineId, @StayDate, @StayDate,
+                             @BaseRate, @RoomCharge, @RoomRate, @ExtraAdultAmount, @ExtraChildAmount, @ExtraBedAmount,
+                             @ExtraAdultRate, @ExtraChildRate, @ExtraBedRate, @DiscountAmount, @TaxProfileId,
+                             @TaxPercentage, @TaxAmount, @TotalAmount, @NowUtc);
+                        """,
+                        new
+                        {
+                            BookingId = bookingId,
+                            plan.BookingRoomLineId,
+                            rate.StayDate,
+                            rate.BaseRate,
+                            rate.RoomCharge,
+                            rate.RoomRate,
+                            rate.ExtraAdultAmount,
+                            rate.ExtraChildAmount,
+                            rate.ExtraBedAmount,
+                            rate.ExtraAdultRate,
+                            rate.ExtraChildRate,
+                            rate.ExtraBedRate,
+                            rate.DiscountAmount,
+                            rate.TaxProfileId,
+                            rate.TaxPercentage,
+                            rate.TaxAmount,
+                            rate.TotalAmount,
+                            NowUtc = nowUtc
+                        },
+                        transaction,
+                        cancellationToken: cancellationToken));
+                }
+
+                var lineRoomCharges = plan.DailyRates.Sum(rate => rate.RoomCharge);
+                var lineExtraAdultAmount = plan.DailyRates.Sum(rate => rate.ExtraAdultAmount);
+                var lineExtraChildAmount = plan.DailyRates.Sum(rate => rate.ExtraChildAmount);
+                var lineExtraBedAmount = plan.DailyRates.Sum(rate => rate.ExtraBedAmount);
+                var lineDiscountAmount = plan.DailyRates.Sum(rate => rate.DiscountAmount);
+                var lineTaxAmount = plan.DailyRates.Sum(rate => rate.TaxAmount);
+                var lineGrandTotal = plan.DailyRates.Sum(rate => rate.TotalAmount);
+
+                await connection.ExecuteAsync(new CommandDefinition(
+                    """
+                    UPDATE dbo.BookingRoomLines
+                    SET RoomTypeId = @RoomTypeId,
+                        RatePlanId = @RatePlanId,
+                        RoomTypeNameSnapshot = @RoomTypeName,
+                        RatePlanNameSnapshot = @RatePlanName,
+                        NumberOfRooms = @NumberOfRooms,
+                        Adults = @Adults,
+                        Children = @Children,
+                        BaseAmount = @RoomCharges,
+                        ExtraAdultAmount = @ExtraAdultAmount,
+                        ExtraChildAmount = @ExtraChildAmount,
+                        ExtraBedAmount = @ExtraBedAmount,
+                        DiscountAmount = @DiscountAmount,
+                        TaxAmount = @TaxAmount,
+                        LineTotalAmount = @GrandTotal,
+                        ModifiedBy = @ActorId,
+                        ModifiedOnUtc = @NowUtc
+                    WHERE BookingId = @BookingId
+                      AND Id = @BookingRoomLineId;
+                    """,
+                    new
+                    {
+                        BookingId = bookingId,
+                        plan.BookingRoomLineId,
+                        plan.RoomTypeId,
+                        plan.RatePlanId,
+                        plan.RoomTypeName,
+                        plan.RatePlanName,
+                        plan.NumberOfRooms,
+                        plan.Adults,
+                        plan.Children,
+                        RoomCharges = lineRoomCharges,
+                        ExtraAdultAmount = lineExtraAdultAmount,
+                        ExtraChildAmount = lineExtraChildAmount,
+                        ExtraBedAmount = lineExtraBedAmount,
+                        DiscountAmount = lineDiscountAmount,
+                        TaxAmount = lineTaxAmount,
+                        GrandTotal = lineGrandTotal,
+                        command.ActorId,
+                        NowUtc = nowUtc
+                    },
+                    transaction,
+                    cancellationToken: cancellationToken));
+            }
+
+            var affectedBookingRows = await connection.ExecuteAsync(new CommandDefinition(
+                """
+                UPDATE dbo.Bookings
+                SET CheckInDate = @CheckInDate,
+                    CheckoutDate = @CheckoutDate,
+                    Adults = @Adults,
+                    Children = @Children,
+                    TotalRooms = @NumberOfRooms,
+                    SubTotalAmount = @SubTotalAmount,
+                    DiscountAmount = @DiscountAmount,
+                    TaxAmount = @TaxAmount,
+                    GrandTotalAmount = @GrandTotal,
+                    BalanceAmount = @BalanceAmount,
+                    RefundDueAmount = @RefundDueAmount,
+                    PaymentStatus = @PaymentStatus,
+                    ModifiedBy = @ActorId,
+                    ModifiedOnUtc = @NowUtc
+                WHERE BookingId = @BookingId
+                  AND RowVersion = @BookingRowVersion;
+                """,
+                new
+                {
+                    BookingId = bookingId,
+                    CheckInDate = command.CheckInDate,
+                    CheckoutDate = command.CheckoutDate,
+                    command.Adults,
+                    command.Children,
+                    command.NumberOfRooms,
+                    SubTotalAmount = subtotalAmount,
+                    DiscountAmount = discountAmount,
+                    TaxAmount = taxAmount,
+                    GrandTotal = grandTotal,
+                    BalanceAmount = balanceAmount,
+                    RefundDueAmount = refundDueAmount,
+                    PaymentStatus = paymentStatus,
+                    command.ActorId,
+                    NowUtc = nowUtc,
+                    command.BookingRowVersion
+                },
+                transaction,
+                cancellationToken: cancellationToken));
+
+            if (affectedBookingRows == 0)
+            {
+                transaction.Rollback();
+                return new BookingOperationsModificationApplyRecord { Conflict = true, Message = "Booking was updated by another user. Refresh before applying the modification." };
+            }
+
+            await connection.ExecuteAsync(new CommandDefinition(
+                """
+                UPDATE dbo.BookingRoomAssignments
+                SET AssignedFromDate = @CheckInDate,
+                    AssignedToDate = @CheckoutDate,
+                    ModifiedBy = @ActorId,
+                    ModifiedOnUtc = @NowUtc
+                WHERE BookingId = @BookingId
+                  AND HotelId = @HotelId
+                  AND ISNULL(AssignmentStatus, '') NOT IN ('Cancelled', 'Released', 'Changed', 'CheckedOut');
+                """,
+                new
+                {
+                    BookingId = bookingId,
+                    booking.HotelId,
+                    CheckInDate = command.CheckInDate,
+                    CheckoutDate = command.CheckoutDate,
+                    command.ActorId,
+                    NowUtc = nowUtc
+                },
+                transaction,
+                cancellationToken: cancellationToken));
+
+            await UpdateMainFolioAsync(connection, transaction, bookingId, booking.HotelId, roomCharges + extraAdultAmount + extraChildAmount + extraBedAmount, discountAmount, taxAmount, grandTotal, booking.PaidAmount, nowUtc, command.ActorId, cancellationToken);
+
+            await connection.ExecuteAsync(new CommandDefinition(
+                """
+                INSERT INTO dbo.BookingModificationHistory (HotelId, BookingId, ActionType, OldValueJson, NewValueJson, Reason, ModifiedBy, ModifiedOnUtc)
+                VALUES (@HotelId, @BookingId, N'StayModification', @OldValueJson, @NewValueJson, @Reason, @ActorId, @NowUtc);
+
+                INSERT INTO dbo.BookingStatusHistories
+                    (BookingStatusHistoryId, Id, BookingId, FromStatus, ToStatus, ChangedOnUtc, ChangedBy, Remarks, Reason, SourceAction)
+                VALUES
+                    (NEWID(), NEWID(), @BookingId, @BookingStatus, @BookingStatus, @NowUtc, @ActorId,
+                     N'Booking stay modified from Booking Edit.', @Reason, N'BookingEditStayModification');
+                """,
+                new
+                {
+                    booking.HotelId,
+                    BookingId = bookingId,
+                    booking.BookingStatus,
+                    OldValueJson = oldValueJson,
+                    NewValueJson = newValueJson,
+                    command.Reason,
+                    command.ActorId,
+                    NowUtc = nowUtc
+                },
+                transaction,
+                cancellationToken: cancellationToken));
+
+            var updated = await connection.QuerySingleAsync<StayModificationBookingRow>(new CommandDefinition(
+                """
+                SELECT BookingId, BookingNumber, HotelId, CheckInDate, CheckoutDate, TotalRooms, Adults, Children,
+                       BookingStatus, CurrencyCode, SubTotalAmount, DiscountAmount, TaxAmount, GrandTotalAmount,
+                       PaidAmount, BalanceAmount, RefundDueAmount, PaymentStatus, RowVersion
+                FROM dbo.Bookings
+                WHERE BookingId = @BookingId;
+                """,
+                new { BookingId = bookingId },
+                transaction,
+                cancellationToken: cancellationToken));
+
+            transaction.Commit();
+            return new BookingOperationsModificationApplyRecord
+            {
+                Updated = true,
+                BookingId = updated.BookingId,
+                BookingNumber = updated.BookingNumber,
+                OldCheckInDate = booking.CheckInDate,
+                OldCheckoutDate = booking.CheckoutDate,
+                NewCheckInDate = updated.CheckInDate,
+                NewCheckoutDate = updated.CheckoutDate,
+                OldRoomSummary = oldRoomSummary,
+                NewRoomSummary = newRoomSummary,
+                OldTotalAmount = booking.GrandTotalAmount,
+                NewTotalAmount = updated.GrandTotalAmount,
+                OldTaxAmount = booking.TaxAmount,
+                NewTaxAmount = updated.TaxAmount,
+                OldBalanceAmount = booking.BalanceAmount,
+                NewBalanceAmount = updated.BalanceAmount,
+                RefundDueAmount = updated.RefundDueAmount,
+                PaymentStatus = updated.PaymentStatus,
+                AvailabilityStatus = "Applied",
+                BookingRowVersion = updated.RowVersion,
+                AppliedOnUtc = nowUtc
+            };
+        }
+        catch
+        {
+            try
+            {
+                transaction.Rollback();
+            }
+            catch
+            {
+                // Nothing useful to do; preserve the original exception.
+            }
+
+            throw;
+        }
+    }
+
+    private static IEnumerable<DateOnly> DatesBetween(DateOnly checkInDate, DateOnly checkoutDate)
+    {
+        for (var date = checkInDate; date < checkoutDate; date = date.AddDays(1))
+        {
+            yield return date;
+        }
+    }
+
+    private static IReadOnlyList<StayModificationInventoryDelta> InventoryDeltas(
+        IReadOnlyList<DateOnly> oldDates,
+        Guid oldRoomTypeId,
+        int oldRooms,
+        IReadOnlyList<DateOnly> newDates,
+        Guid newRoomTypeId,
+        int newRooms)
+    {
+        var deltas = new Dictionary<(Guid RoomTypeId, DateOnly StayDate), int>();
+        foreach (var date in oldDates)
+        {
+            deltas[(oldRoomTypeId, date)] = deltas.GetValueOrDefault((oldRoomTypeId, date)) - oldRooms;
+        }
+
+        foreach (var date in newDates)
+        {
+            deltas[(newRoomTypeId, date)] = deltas.GetValueOrDefault((newRoomTypeId, date)) + newRooms;
+        }
+
+        return deltas
+            .Where(item => item.Value != 0)
+            .Select(item => new StayModificationInventoryDelta
+            {
+                RoomTypeId = item.Key.RoomTypeId,
+                StayDate = item.Key.StayDate,
+                RoomDelta = item.Value
+            })
+            .ToList();
+    }
+
+    private static IReadOnlyList<StayModificationInventoryDelta> InventoryDeltas(
+        IReadOnlyList<DateOnly> oldDates,
+        IReadOnlyList<StayModificationRoomLineRow> oldLines,
+        IReadOnlyList<DateOnly> newDates,
+        IReadOnlyList<StayModificationLinePlan> newLinePlans)
+    {
+        var deltas = new Dictionary<(Guid RoomTypeId, DateOnly StayDate), int>();
+        foreach (var line in oldLines)
+        {
+            var rooms = Math.Max(1, line.NumberOfRooms);
+            foreach (var date in oldDates)
+            {
+                deltas[(line.RoomTypeId, date)] = deltas.GetValueOrDefault((line.RoomTypeId, date)) - rooms;
+            }
+        }
+
+        foreach (var plan in newLinePlans)
+        {
+            foreach (var date in newDates)
+            {
+                deltas[(plan.RoomTypeId, date)] = deltas.GetValueOrDefault((plan.RoomTypeId, date)) + plan.NumberOfRooms;
+            }
+        }
+
+        return deltas
+            .Where(item => item.Value != 0)
+            .Select(item => new StayModificationInventoryDelta
+            {
+                RoomTypeId = item.Key.RoomTypeId,
+                StayDate = item.Key.StayDate,
+                RoomDelta = item.Value
+            })
+            .ToList();
+    }
+
+    private static IReadOnlyList<StayModificationLinePlan> BuildLinePlans(
+        IReadOnlyList<StayModificationRoomLineRow> activeLines,
+        BookingOperationsStayModificationCommand command,
+        StayModificationRoomTypeRow requestedRoomType,
+        bool applyRequestedTypeToLines)
+    {
+        var adultAllocation = AllocateCounts(command.Adults, activeLines);
+        var childAllocation = AllocateCounts(command.Children, activeLines);
+        var singleLine = activeLines.Count == 1;
+
+        return activeLines.Select((line, index) => new StayModificationLinePlan
+        {
+            BookingRoomLineId = line.BookingRoomLineId,
+            RoomTypeId = applyRequestedTypeToLines ? command.RoomTypeId : line.RoomTypeId,
+            RatePlanId = applyRequestedTypeToLines ? command.RatePlanId : line.RatePlanId,
+            RoomTypeName = applyRequestedTypeToLines ? requestedRoomType.RoomTypeName : line.RoomTypeName,
+            RatePlanName = applyRequestedTypeToLines ? requestedRoomType.RatePlanName : line.RatePlanName,
+            NumberOfRooms = singleLine ? command.NumberOfRooms : Math.Max(1, line.NumberOfRooms),
+            Adults = singleLine ? command.Adults : adultAllocation[index],
+            Children = singleLine ? command.Children : childAllocation[index],
+            ExtraBedCount = line.ExtraBedCount
+        }).ToList();
+    }
+
+    private static IReadOnlyList<int> AllocateCounts(int total, IReadOnlyList<StayModificationRoomLineRow> lines)
+    {
+        if (lines.Count == 0) return Array.Empty<int>();
+        if (lines.Count == 1) return [total];
+
+        var totalRooms = lines.Sum(line => Math.Max(1, line.NumberOfRooms));
+        var allocations = lines
+            .Select(line => total * Math.Max(1, line.NumberOfRooms) / Math.Max(1, totalRooms))
+            .ToArray();
+        var allocated = allocations.Sum();
+        for (var index = 0; allocated < total; index = (index + 1) % allocations.Length)
+        {
+            allocations[index]++;
+            allocated++;
+        }
+
+        return allocations;
+    }
+
+    private static string BuildRoomSummary(IEnumerable<StayModificationRoomLineRow> lines) =>
+        string.Join(", ", lines
+            .GroupBy(line => line.RoomTypeName)
+            .Select(group => $"{group.Sum(line => Math.Max(1, line.NumberOfRooms))} {group.Key}"));
+
+    private static string BuildRoomSummary(IEnumerable<StayModificationLinePlan> plans) =>
+        string.Join(", ", plans
+            .GroupBy(plan => plan.RoomTypeName)
+            .Select(group => $"{group.Sum(plan => Math.Max(1, plan.NumberOfRooms))} {group.Key}"));
+
+    private static StayModificationDailyRate CalculateDailyRate(StayModificationRateRow rate, int rooms, int adults, int children, int extraBedCount)
+    {
+        var roomCharge = Money(rate.BaseRate * rooms);
+        var chargeableAdults = Math.Max(0, adults - rooms);
+        var extraAdultAmount = Money(rate.ExtraAdultRate * chargeableAdults);
+        var extraChildAmount = Money(rate.ExtraChildRate * Math.Max(0, children));
+        var extraBedAmount = Money(rate.ExtraBedRate * Math.Max(0, extraBedCount));
+        var discountAmount = 0m;
+        var taxableAmount = Math.Max(roomCharge + extraAdultAmount + extraChildAmount + extraBedAmount - discountAmount, 0m);
+        var taxAmount = Money(taxableAmount * rate.TaxPercentage / 100m);
+
+        return new StayModificationDailyRate
+        {
+            StayDate = rate.StayDate,
+            BaseRate = rate.BaseRate,
+            RoomRate = rate.BaseRate,
+            RoomCharge = roomCharge,
+            ExtraAdultRate = rate.ExtraAdultRate,
+            ExtraChildRate = rate.ExtraChildRate,
+            ExtraBedRate = rate.ExtraBedRate,
+            ExtraAdultAmount = extraAdultAmount,
+            ExtraChildAmount = extraChildAmount,
+            ExtraBedAmount = extraBedAmount,
+            DiscountAmount = discountAmount,
+            TaxProfileId = rate.TaxProfileId,
+            TaxPercentage = rate.TaxPercentage,
+            TaxAmount = taxAmount,
+            TotalAmount = taxableAmount + taxAmount
+        };
+    }
+
+    private static decimal Money(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
+
+    private static string PaymentStatusFor(decimal paidAmount, decimal grandTotal, decimal refundDueAmount)
+    {
+        if (refundDueAmount > 0) return "RefundDue";
+        if (paidAmount <= 0) return "Unpaid";
+        return paidAmount < grandTotal ? "PartiallyPaid" : "Paid";
+    }
+
+    private static bool IsClosedForStayModification(string status) =>
+        status.Equals("Cancelled", StringComparison.OrdinalIgnoreCase) ||
+        status.Equals("NoShow", StringComparison.OrdinalIgnoreCase) ||
+        status.Equals("CheckedOut", StringComparison.OrdinalIgnoreCase) ||
+        status.Equals("Expired", StringComparison.OrdinalIgnoreCase) ||
+        status.Equals("Failed", StringComparison.OrdinalIgnoreCase);
+
+    private static async Task UpdateMainFolioAsync(
+        IDbConnection connection,
+        IDbTransaction transaction,
+        Guid bookingId,
+        Guid hotelId,
+        decimal roomChargeAmount,
+        decimal discountAmount,
+        decimal taxAmount,
+        decimal grandTotal,
+        decimal paidAmount,
+        DateTime nowUtc,
+        Guid actorId,
+        CancellationToken cancellationToken)
+    {
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            UPDATE gf
+            SET TotalRoomChargeAmount = @RoomChargeAmount,
+                TotalDiscountAmount = @DiscountAmount,
+                TotalTaxAmount = @TaxAmount + COALESCE(extra.ExtraTaxAmount, 0),
+                TotalExtraChargeAmount = COALESCE(extra.ExtraChargeAmount, 0),
+                TotalChargeAmount = @GrandTotal + COALESCE(extra.ExtraChargeAmount, 0),
+                TotalPaymentAmount = @PaidAmount,
+                BalanceAmount = CASE WHEN (@GrandTotal + COALESCE(extra.ExtraChargeAmount, 0)) > @PaidAmount
+                    THEN (@GrandTotal + COALESCE(extra.ExtraChargeAmount, 0)) - @PaidAmount
+                    ELSE 0
+                END,
+                ModifiedBy = @ActorId,
+                ModifiedOnUtc = @NowUtc
+            FROM dbo.GuestFolios gf
+            OUTER APPLY
+            (
+                SELECT
+                    SUM(COALESCE(fc.NetAmount, 0)) AS ExtraChargeAmount,
+                    SUM(COALESCE(fc.TaxAmount, 0)) AS ExtraTaxAmount
+                FROM dbo.FolioCharges fc
+                LEFT JOIN dbo.ChargeTypes ct ON ct.Id = fc.ChargeTypeId
+                WHERE fc.FolioId = gf.FolioId
+                  AND ISNULL(fc.ChargeStatus, 'Posted') = 'Posted'
+                  AND ISNULL(ct.ChargeCategory, 'Other') <> 'Room'
+            ) extra
+            WHERE gf.BookingId = @BookingId
+              AND gf.HotelId = @HotelId
+              AND gf.FolioType = 'Main'
+              AND gf.FolioStatus = 'Open';
+            """,
+            new
+            {
+                BookingId = bookingId,
+                HotelId = hotelId,
+                RoomChargeAmount = roomChargeAmount,
+                DiscountAmount = discountAmount,
+                TaxAmount = taxAmount,
+                GrandTotal = grandTotal,
+                PaidAmount = paidAmount,
+                ActorId = actorId,
+                NowUtc = nowUtc
+            },
+            transaction,
+            cancellationToken: cancellationToken));
+    }
+
+    private sealed class StayModificationBookingRow
+    {
+        public Guid BookingId { get; set; }
+        public string BookingNumber { get; set; } = string.Empty;
+        public Guid HotelId { get; set; }
+        public DateOnly CheckInDate { get; set; }
+        public DateOnly CheckoutDate { get; set; }
+        public int TotalRooms { get; set; }
+        public int Adults { get; set; }
+        public int Children { get; set; }
+        public string BookingStatus { get; set; } = string.Empty;
+        public string CurrencyCode { get; set; } = "INR";
+        public decimal SubTotalAmount { get; set; }
+        public decimal DiscountAmount { get; set; }
+        public decimal TaxAmount { get; set; }
+        public decimal GrandTotalAmount { get; set; }
+        public decimal PaidAmount { get; set; }
+        public decimal BalanceAmount { get; set; }
+        public decimal RefundDueAmount { get; set; }
+        public string PaymentStatus { get; set; } = string.Empty;
+        public byte[] RowVersion { get; set; } = [];
+    }
+
+    private sealed class StayModificationRoomLineRow
+    {
+        public Guid BookingRoomLineId { get; set; }
+        public Guid RoomTypeId { get; set; }
+        public Guid RatePlanId { get; set; }
+        public string RoomTypeName { get; set; } = string.Empty;
+        public string RatePlanName { get; set; } = string.Empty;
+        public int NumberOfRooms { get; set; }
+        public int Adults { get; set; }
+        public int Children { get; set; }
+        public bool ExtraBedRequired { get; set; }
+        public int ExtraBedCount { get; set; }
+        public decimal LineTotalAmount { get; set; }
+        public decimal TaxAmount { get; set; }
+    }
+
+    private sealed class StayModificationRoomTypeRow
+    {
+        public Guid RoomTypeId { get; set; }
+        public string RoomTypeName { get; set; } = string.Empty;
+        public Guid RatePlanId { get; set; }
+        public string RatePlanName { get; set; } = string.Empty;
+    }
+
+    private sealed class StayModificationAssignmentRow
+    {
+        public Guid AssignmentId { get; set; }
+        public Guid RoomId { get; set; }
+        public Guid RoomTypeId { get; set; }
+        public string AssignmentStatus { get; set; } = string.Empty;
+    }
+
+    private sealed class StayModificationRateRow
+    {
+        public Guid RoomTypeId { get; set; }
+        public Guid RatePlanId { get; set; }
+        public DateOnly StayDate { get; set; }
+        public decimal BaseRate { get; set; }
+        public decimal ExtraAdultRate { get; set; }
+        public decimal ExtraChildRate { get; set; }
+        public decimal ExtraBedRate { get; set; }
+        public int? TaxProfileId { get; set; }
+        public decimal TaxPercentage { get; set; }
+    }
+
+    private sealed class StayModificationInventoryRow
+    {
+        public Guid Id { get; set; }
+        public int TotalRooms { get; set; }
+        public int BookedRooms { get; set; }
+        public int BlockedRooms { get; set; }
+        public bool StopSell { get; set; }
+        public string Status { get; set; } = "Active";
+    }
+
+    private sealed class StayModificationInventoryDelta
+    {
+        public Guid RoomTypeId { get; set; }
+        public DateOnly StayDate { get; set; }
+        public int RoomDelta { get; set; }
+    }
+
+    private sealed class StayModificationDailyRate
+    {
+        public DateOnly StayDate { get; set; }
+        public decimal BaseRate { get; set; }
+        public decimal RoomCharge { get; set; }
+        public decimal RoomRate { get; set; }
+        public decimal ExtraAdultAmount { get; set; }
+        public decimal ExtraChildAmount { get; set; }
+        public decimal ExtraBedAmount { get; set; }
+        public decimal ExtraAdultRate { get; set; }
+        public decimal ExtraChildRate { get; set; }
+        public decimal ExtraBedRate { get; set; }
+        public decimal DiscountAmount { get; set; }
+        public int? TaxProfileId { get; set; }
+        public decimal TaxPercentage { get; set; }
+        public decimal TaxAmount { get; set; }
+        public decimal TotalAmount { get; set; }
+    }
+
+    private sealed class StayModificationLinePlan
+    {
+        public Guid BookingRoomLineId { get; set; }
+        public Guid RoomTypeId { get; set; }
+        public Guid RatePlanId { get; set; }
+        public string RoomTypeName { get; set; } = string.Empty;
+        public string RatePlanName { get; set; } = string.Empty;
+        public int NumberOfRooms { get; set; }
+        public int Adults { get; set; }
+        public int Children { get; set; }
+        public int ExtraBedCount { get; set; }
+        public IReadOnlyList<StayModificationDailyRate> DailyRates { get; set; } = Array.Empty<StayModificationDailyRate>();
     }
 
     private static string BookingListAmountApplySql() =>

@@ -37,6 +37,7 @@ Log.Logger = new LoggerConfiguration()
 try
 {
     var builder = WebApplication.CreateBuilder(args);
+    ValidateProductionSecurityConfiguration(builder.Configuration, builder.Environment);
 
     // ── Serilog ───────────────────────────────────────────────────────────────
     builder.Host.UseSerilog((ctx, svc, cfg) => cfg
@@ -671,6 +672,35 @@ try
     // ── Build + Pipeline ──────────────────────────────────────────────────────
     var app = builder.Build();
 
+    app.Use(async (context, next) =>
+    {
+        context.Response.OnStarting(() =>
+        {
+            var headers = context.Response.Headers;
+            headers["X-Content-Type-Options"] = "nosniff";
+            headers["X-Frame-Options"] = "DENY";
+            headers["Referrer-Policy"] = "no-referrer";
+            headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+
+            if (!app.Environment.IsDevelopment())
+            {
+                headers["Content-Security-Policy"] =
+                    "default-src 'self'; " +
+                    "base-uri 'self'; " +
+                    "object-src 'none'; " +
+                    "frame-ancestors 'none'; " +
+                    "img-src 'self' data: blob:; " +
+                    "style-src 'self' 'unsafe-inline'; " +
+                    "script-src 'self'; " +
+                    "font-src 'self' data:; " +
+                    "connect-src 'self' ws: wss:";
+            }
+            return Task.CompletedTask;
+        });
+
+        await next();
+    });
+
     app.UseMiddleware<ExceptionMiddleware>();
     app.UseMiddleware<RequestTelemetryMiddleware>();
     app.UseSerilogRequestLogging();
@@ -695,6 +725,7 @@ try
 
     if (!app.Environment.IsDevelopment())
     {
+        app.UseHsts();
         app.UseHttpsRedirection();
     }
     app.UseDefaultFiles();
@@ -719,16 +750,6 @@ try
         FileProvider = new PhysicalFileProvider(roomPhotoRoot),
         RequestPath = app.Configuration["RoomPhotos:RequestPath"] ?? "/room-photos"
     });
-    var walkInDocumentRoot = app.Configuration["WalkInDocumentUploads:RootPath"];
-    walkInDocumentRoot = string.IsNullOrWhiteSpace(walkInDocumentRoot)
-        ? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "walk-in-documents")
-        : (Path.IsPathRooted(walkInDocumentRoot) ? walkInDocumentRoot : Path.GetFullPath(walkInDocumentRoot));
-    Directory.CreateDirectory(walkInDocumentRoot);
-    app.UseStaticFiles(new StaticFileOptions
-    {
-        FileProvider = new PhysicalFileProvider(walkInDocumentRoot),
-        RequestPath = app.Configuration["WalkInDocumentUploads:RequestPath"] ?? "/walk-in-documents"
-    });
     app.UseCors("VueDev");
     app.UseRateLimiter();
     app.UseMiddleware<StatusCodeEnvelopeMiddleware>();
@@ -748,6 +769,87 @@ finally
 {
     Log.CloseAndFlush();
 }
+
+static void ValidateProductionSecurityConfiguration(IConfiguration configuration, IWebHostEnvironment environment)
+{
+    if (environment.IsDevelopment())
+    {
+        return;
+    }
+
+    var errors = new List<string>();
+    var jwtKey = configuration["Jwt:Key"];
+    if (IsPlaceholderSecret(jwtKey) || jwtKey!.Length < 32)
+    {
+        errors.Add("Jwt:Key must be a non-placeholder secret with at least 32 characters.");
+    }
+
+    var connectionString = configuration.GetConnectionString("Default");
+    if (Contains(connectionString, "TrustServerCertificate=True"))
+    {
+        errors.Add("ConnectionStrings:Default must not use TrustServerCertificate=True in production.");
+    }
+
+    if (string.Equals(configuration["AllowedHosts"], "*", StringComparison.Ordinal))
+    {
+        errors.Add("AllowedHosts must be restricted in production.");
+    }
+
+    var allowedOrigins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+        ?? configuration.GetSection("AllowedOrigins").Get<string[]>()
+        ?? [];
+    if (allowedOrigins.Any(origin =>
+            origin == "*" ||
+            Contains(origin, "localhost") ||
+            Contains(origin, "127.0.0.1")))
+    {
+        errors.Add("CORS allowed origins must not include wildcards or localhost origins in production.");
+    }
+
+    if (configuration.GetValue<bool>("Identity:ExposeDevelopmentSecrets"))
+    {
+        errors.Add("Identity:ExposeDevelopmentSecrets must be false in production.");
+    }
+
+    if (configuration.GetValue<bool>("CustomerApi:OnlinePaymentEnabled"))
+    {
+        var provider = configuration["CustomerApi:PaymentProviderName"] ?? "ConfiguredGateway";
+        if (!configuration.GetValue<bool>($"Payments:{provider}:LiveMode"))
+        {
+            errors.Add($"Payments:{provider}:LiveMode must be true when online payments are enabled in production.");
+        }
+
+        if (IsPlaceholderSecret(configuration[$"Payments:{provider}:WebhookSecret"]))
+        {
+            errors.Add($"Payments:{provider}:WebhookSecret must be configured in production.");
+        }
+    }
+
+    if (configuration.GetValue<bool>("CustomerApi:DocumentUploadEnabled") &&
+        !configuration.GetValue<bool>("Storage:VirusScanEnabled"))
+    {
+        errors.Add("Storage:VirusScanEnabled must be true when document uploads are enabled in production.");
+    }
+
+    if (Contains(configuration["WalkInDocumentUploads:RootPath"], "wwwroot"))
+    {
+        errors.Add("WalkInDocumentUploads:RootPath must be outside wwwroot in production.");
+    }
+
+    if (errors.Count > 0)
+    {
+        throw new InvalidOperationException("Production security configuration is invalid: " + string.Join(" ", errors));
+    }
+}
+
+static bool IsPlaceholderSecret(string? value) =>
+    string.IsNullOrWhiteSpace(value) ||
+    Contains(value, "CHANGE_ME") ||
+    Contains(value, "CONFIGURE_IN_SECRET_STORE") ||
+    Contains(value, "PLACEHOLDER");
+
+static bool Contains(string? value, string expected) =>
+    value?.Contains(expected, StringComparison.OrdinalIgnoreCase) == true;
 
 record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
 {

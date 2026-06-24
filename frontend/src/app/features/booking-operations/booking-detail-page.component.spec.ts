@@ -10,43 +10,27 @@ import { ShellTabStripService } from '../../shared/components/shell-tab-strip.se
 import { BookingDetailPageComponent } from './booking-detail-page.component';
 
 describe('BookingDetailPageComponent', () => {
-  it('publishes booking detail tabs into the shell tab strip above a simple PMS ribbon', async () => {
+  it('renders local booking sections and a compact Booking List-style action bar', async () => {
     const { fixture, shellTabStrip } = await setup();
 
-    expect(shellTabStrip.tabs().map(tab => tab.label)).toEqual([
-      'Notes',
-      'Customer',
-      'Guests',
-      'Stay & Rooms',
-      'Price & Policy',
-      'Payment Option',
+    expect(shellTabStrip.tabs()).toEqual([]);
+    expect([...fixture.nativeElement.querySelectorAll('.booking-section-tabs button')].map((tab: HTMLElement) => tab.textContent?.trim())).toEqual([
       'Summary',
-      'Folio / Charges',
-      'Documents',
-      'Status History',
-      'Audit',
+      'Stay & Rooms',
+      'Guest & Customer',
+      'Charges & Payments',
+      'Source & Communication',
+      'Notes & History',
     ]);
-    const ribbon = fixture.nativeElement.querySelector('.detail-ribbon') as HTMLElement;
-    expect(ribbon).not.toBeNull();
-    expect([...fixture.nativeElement.querySelectorAll('.detail-ribbon-title')].map((label: HTMLElement) => label.textContent?.trim())[0]).toBe('Booking');
-    expect([...fixture.nativeElement.querySelectorAll('.detail-ribbon-label')].map((label: HTMLElement) => label.textContent?.trim())).toEqual(['Edit', 'Exit']);
-
-    const collapseButton = ribbon.querySelector('.detail-ribbon-toggle') as HTMLButtonElement;
-    expect(collapseButton.getAttribute('aria-expanded')).toBe('true');
-
-    collapseButton.click();
-    fixture.detectChanges();
-
-    expect(ribbon.classList).toContain('detail-ribbon--collapsed');
-    expect(collapseButton.getAttribute('aria-expanded')).toBe('false');
-    expect(collapseButton.getAttribute('aria-label')).toBe('Expand ribbon');
-
-    collapseButton.click();
-    fixture.detectChanges();
-
-    expect(ribbon.classList).not.toContain('detail-ribbon--collapsed');
-    expect(collapseButton.getAttribute('aria-expanded')).toBe('true');
-    expect(collapseButton.getAttribute('aria-label')).toBe('Collapse ribbon');
+    expect(fixture.nativeElement.querySelector('.detail-ribbon')).toBeNull();
+    const actionBar = fixture.nativeElement.querySelector('[data-testid="booking-action-bar"]') as HTMLElement;
+    expect(actionBar).not.toBeNull();
+    expect(actionBar.textContent).toContain('Edit');
+    expect(actionBar.textContent).toContain('Exit');
+    expect(actionBar.textContent).toContain('More Actions');
+    expect(fixture.nativeElement.textContent).toContain('BK000120');
+    expect(fixture.nativeElement.textContent).toContain('Confirmed');
+    expect(fixture.nativeElement.textContent).toContain('Partially Paid');
   });
 
   it('loads planner modification history in the audit trail tab', async () => {
@@ -92,7 +76,7 @@ describe('BookingDetailPageComponent', () => {
   });
 
   it('keeps detail tabs and list navigation in the route context', async () => {
-    const { fixture, router, shellTabStrip } = await setup({
+    const { fixture, router } = await setup({
       returnPath: '/admin/front-office/bookings',
       hotelId: 'hotel-1',
       search: 'BK-1001',
@@ -101,23 +85,25 @@ describe('BookingDetailPageComponent', () => {
       listIds: 'booking-0,booking-1,booking-2',
     });
 
-    const paymentsTab = shellTabStrip.tabs().find(item => item.label === 'Payment Option');
-    paymentsTab?.select();
+    const chargesTab = [...fixture.nativeElement.querySelectorAll('.booking-section-tabs button')]
+      .find((item: HTMLElement) => item.textContent?.trim() === 'Charges & Payments') as HTMLButtonElement;
+    chargesTab.click();
     fixture.detectChanges();
 
     expect(router.navigate).toHaveBeenCalledWith([], expect.objectContaining({
-      queryParams: { tab: 'payments' },
+      queryParams: { tab: 'rates' },
       queryParamsHandling: 'merge',
       replaceUrl: true,
     }));
 
-    const customerTab = shellTabStrip.tabs().find(item => item.label === 'Customer');
-    customerTab?.select();
+    const customerTab = [...fixture.nativeElement.querySelectorAll('.booking-section-tabs button')]
+      .find((item: HTMLElement) => item.textContent?.trim() === 'Guest & Customer') as HTMLButtonElement;
+    customerTab.click();
     fixture.detectChanges();
 
     (fixture.nativeElement.querySelector('button[aria-label="Edit"]') as HTMLButtonElement).click();
     expect(router.navigate).toHaveBeenCalledWith(['/admin/front-office/bookings', 'booking-1', 'edit'], expect.objectContaining({
-      queryParams: expect.objectContaining({ tab: 'customer', highlightBookingId: 'booking-1' }),
+      queryParams: expect.objectContaining({ tab: 'guestCustomer', highlightBookingId: 'booking-1' }),
     }));
 
     (fixture.nativeElement.querySelector('button[aria-label="Exit"]') as HTMLButtonElement).click();
@@ -130,6 +116,15 @@ describe('BookingDetailPageComponent', () => {
         highlightBookingId: 'booking-1',
       }),
     });
+  });
+
+  it('normalizes old detail tab links into the US6 tab set', async () => {
+    const { fixture } = await setup({ tab: 'customer' });
+
+    expect(fixture.componentInstance.activeTab).toBe('guestCustomer');
+    const activeTab = fixture.nativeElement.querySelector('.booking-section-tabs button.active') as HTMLElement;
+    expect(activeTab.textContent?.trim()).toBe('Guest & Customer');
+    expect(fixture.nativeElement.textContent).toContain('Guest / Customer Details');
   });
 });
 

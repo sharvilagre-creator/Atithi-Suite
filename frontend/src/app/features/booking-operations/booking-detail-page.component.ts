@@ -18,7 +18,8 @@ import { MarkNoShowDialogComponent } from '../booking-lifecycle/mark-no-show-dia
 import { CollectPaymentDialogComponent } from '../billing-payments/collect-payment-dialog.component';
 import { PaymentReceiptDialogComponent } from '../billing-payments/payment-receipt-dialog.component';
 
-type DetailTab = 'summary' | 'rooms' | 'customer' | 'guests' | 'price' | 'payments' | 'folio' | 'documents' | 'notes' | 'history' | 'audit';
+type DetailTab = 'summary' | 'stay' | 'guestCustomer' | 'rates' | 'payments' | 'folio' | 'documents' | 'communication' | 'source' | 'audit' | 'notes';
+type BookingSectionTab = { key: DetailTab; label: string; aliases?: DetailTab[] };
 type LifecycleAction = 'cancel' | 'no-show';
 
 const LIST_CONTEXT_QUERY_KEYS = [
@@ -55,42 +56,6 @@ const LIST_CONTEXT_QUERY_KEYS = [
         @if (noticeMessage) {
           <section class="alert notice">{{ noticeMessage }}</section>
         }
-        <section
-          id="booking-detail-ribbon"
-          class="detail-ribbon pms-command-ribbon"
-          [class.detail-ribbon--collapsed]="ribbonCollapsed"
-          aria-label="Booking detail commands"
-        >
-          <section class="detail-ribbon-inner">
-            <section class="detail-ribbon-group detail-ribbon-group-booking">
-              <button type="button" class="detail-ribbon-command" aria-label="Edit" (click)="edit()" [disabled]="!canOpenEdit()">
-                <span class="detail-ribbon-icon" aria-hidden="true">
-                  <svg viewBox="0 0 32 32"><path class="icon-fill" d="M8 22v4h4L24 14l-4-4z"></path><path d="M8 22v4h4L24 14l-4-4z"></path><path d="m18 12 4 4"></path></svg>
-                </span>
-                <span class="detail-ribbon-label">{{ t('common.edit', 'Edit') }}</span>
-              </button>
-              <button type="button" class="detail-ribbon-command" aria-label="Exit" (click)="back()">
-                <span class="detail-ribbon-icon" aria-hidden="true">
-                  <img src="assets/hotelerp/shell%20tabs%20icon/close.svg" alt="" />
-                </span>
-                <span class="detail-ribbon-label">{{ t('common.exit', 'Exit') }}</span>
-              </button>
-              <span class="detail-ribbon-title">{{ t('frontOffice.common.booking', 'Booking') }}</span>
-            </section>
-          </section>
-          <button
-            type="button"
-            class="detail-ribbon-toggle"
-            [class.detail-ribbon-toggle--collapsed]="ribbonCollapsed"
-            [attr.aria-expanded]="!ribbonCollapsed"
-            aria-controls="booking-detail-ribbon"
-            [attr.aria-label]="ribbonCollapsed ? 'Expand ribbon' : 'Collapse ribbon'"
-            (click)="toggleRibbon()"
-          >
-            <span></span>
-          </button>
-        </section>
-
         @if (showCancelDialog) {
           <app-cancel-booking-dialog [booking]="detail" (close)="showCancelDialog = false" (completed)="lifecycleCompleted()"></app-cancel-booking-dialog>
         }
@@ -124,6 +89,38 @@ const LIST_CONTEXT_QUERY_KEYS = [
             <span class="badge payment">{{ label(detail.booking.paymentStatus, 'payment') }}</span>
           </div>
         </header>
+
+        <section class="booking-action-bar" data-testid="booking-action-bar" aria-label="Booking actions">
+          <div class="booking-action-context">
+            <strong>{{ detail.booking.bookingNumber }}</strong>
+            <span>{{ detail.booking.primaryGuestName || '--' }} | {{ detail.booking.checkInDate }} - {{ detail.booking.checkoutDate }} | {{ assignedRoomsLabel() }}</span>
+          </div>
+          <div class="booking-action-buttons">
+            <button type="button" class="booking-action primary" aria-label="Edit" (click)="edit()" [disabled]="!canOpenEdit()">{{ t('common.edit', 'Edit') }}</button>
+            @if (canCollectBalance()) {
+              <button type="button" class="booking-action success" aria-label="Collect Payment" (click)="collectBalance()">{{ t('frontOffice.arrivals.collectPayment', 'Collect Payment') }}</button>
+            }
+            <button type="button" class="booking-action" aria-label="Exit" (click)="back()">{{ t('common.exit', 'Exit') }}</button>
+            <details class="booking-more-actions">
+              <summary>{{ t('common.moreActions', 'More Actions') }}</summary>
+              <div class="booking-more-menu">
+                <button type="button" (click)="viewFolio()">{{ t('frontOffice.inHouse.viewFolio', 'View Folio') }}</button>
+                <button type="button" (click)="openInPlanner()">{{ t('frontOffice.bookingPlanner.title', 'Booking Planner') }}</button>
+                <button type="button" (click)="selectTab('audit')">{{ t('frontOffice.bookingDetail.tab.audit', 'Audit / History') }}</button>
+                <button type="button" (click)="showCancelDialog = true" [disabled]="!canCancel()">{{ t('frontOffice.cancelBooking.title', 'Cancel Booking') }}</button>
+                <button type="button" (click)="showNoShowDialog = true" [disabled]="!canMarkNoShow()">{{ t('frontOffice.noShow.title', 'Mark No-show') }}</button>
+              </div>
+            </details>
+          </div>
+        </section>
+
+        <nav class="booking-section-tabs" aria-label="Booking detail sections">
+          @for (tab of tabs; track tab.key) {
+            <button type="button" [class.active]="isTabActive(tab)" [attr.aria-pressed]="isTabActive(tab)" (click)="selectTab(tab.key)">
+              {{ tabLabel(tab) }}
+            </button>
+          }
+        </nav>
 
         <section class="hero-grid">
           <div><span>{{ t('frontOffice.newReservation.primaryGuest', 'Primary Guest') }}</span><strong>{{ detail.booking.primaryGuestName || '--' }}</strong></div>
@@ -178,8 +175,8 @@ const LIST_CONTEXT_QUERY_KEYS = [
             </div>
           }
 
-          @if (activeTab === 'rooms') {
-            <h2>{{ t('frontOffice.bookingDetail.tab.rooms', 'Stay & Rooms') }}</h2>
+          @if (activeTab === 'stay') {
+            <h2>{{ t('frontOffice.bookingDetail.tab.stay', 'Stay & Room Details') }}</h2>
             <div class="table-wrap">
               <table>
                 <thead><tr><th>{{ t('roomMaster.roomType', 'Room Type') }}</th><th>{{ t('frontOffice.common.ratePlan', 'Rate Plan') }}</th><th>{{ t('frontOffice.common.rooms', 'Rooms') }}</th><th>{{ t('frontOffice.common.adults', 'Adults') }}</th><th>{{ t('frontOffice.common.children', 'Children') }}</th><th>{{ t('frontOffice.common.extraBed', 'Extra Bed') }}</th><th>{{ t('frontOffice.common.preference', 'Preference') }}</th><th>{{ t('frontOffice.common.total', 'Total') }}</th><th>{{ t('frontOffice.common.status', 'Status') }}</th></tr></thead>
@@ -224,8 +221,8 @@ const LIST_CONTEXT_QUERY_KEYS = [
             </div>
           }
 
-          @if (activeTab === 'customer') {
-            <h2>{{ t('frontOffice.bookingDetail.tab.customer', 'Customer') }}</h2>
+          @if (activeTab === 'guestCustomer') {
+            <h2>{{ t('frontOffice.bookingDetail.tab.guestCustomer', 'Guest / Customer Details') }}</h2>
             @if (detail.customer) {
               <dl class="wide-dl">
                 <div><dt>{{ t('frontOffice.common.type', 'Type') }}</dt><dd>{{ detail.customer.customerTypeName || '--' }}</dd></div>
@@ -244,8 +241,8 @@ const LIST_CONTEXT_QUERY_KEYS = [
             }
           }
 
-          @if (activeTab === 'guests') {
-            <h2>{{ t('frontOffice.bookingDetail.tab.guests', 'Guests') }}</h2>
+          @if (activeTab === 'guestCustomer') {
+            <h2>{{ t('frontOffice.bookingDetail.guests', 'Guests') }}</h2>
             <div class="table-wrap">
               <table>
                 <thead><tr><th>{{ t('frontOffice.common.name', 'Name') }}</th><th>{{ t('frontOffice.common.guestType', 'Guest Type') }}</th><th>{{ t('frontOffice.common.mobile', 'Mobile') }}</th><th>{{ t('frontOffice.common.email', 'Email') }}</th><th>{{ t('frontOffice.common.nationality', 'Nationality') }}</th><th>{{ t('frontOffice.common.primary', 'Primary') }}</th><th>{{ t('frontOffice.common.identityVerified', 'Identity Verified') }}</th><th>{{ t('frontOffice.common.status', 'Status') }}</th></tr></thead>
@@ -258,8 +255,8 @@ const LIST_CONTEXT_QUERY_KEYS = [
             </div>
           }
 
-          @if (activeTab === 'price') {
-            <h2>{{ t('frontOffice.bookingDetail.tab.price', 'Price & Policy') }}</h2>
+          @if (isChargesSectionActive()) {
+            <h2>{{ t('frontOffice.bookingDetail.tab.rates', 'Rates & Charges') }}</h2>
             <dl class="wide-dl">
               <div><dt>{{ t('frontOffice.common.subtotal', 'Subtotal') }}</dt><dd>{{ money(detail.booking.subtotalAmount) }}</dd></div>
               <div><dt>{{ t('frontOffice.common.discountAmount', 'Discount Amount') }}</dt><dd>{{ money(detail.booking.discountAmount) }}</dd></div>
@@ -272,8 +269,8 @@ const LIST_CONTEXT_QUERY_KEYS = [
             </dl>
           }
 
-          @if (activeTab === 'payments') {
-            <h2>{{ t('frontOffice.bookingDetail.tab.payments', 'Payment Option') }}</h2>
+          @if (isChargesSectionActive()) {
+            <h2>{{ t('frontOffice.bookingDetail.tab.payments', 'Payments') }}</h2>
             <div class="table-wrap">
               <table>
                 <thead><tr><th>{{ t('frontOffice.common.receipt', 'Receipt') }}</th><th>{{ t('frontOffice.common.type', 'Type') }}</th><th>{{ t('frontOffice.common.mode', 'Mode') }}</th><th>{{ t('frontOffice.common.amount', 'Amount') }}</th><th>{{ t('frontOffice.common.status', 'Status') }}</th><th>{{ t('frontOffice.common.reference', 'Reference') }}</th><th>{{ t('frontOffice.common.paidOn', 'Paid On') }}</th><th>{{ t('frontOffice.common.remarks', 'Remarks') }}</th></tr></thead>
@@ -286,8 +283,8 @@ const LIST_CONTEXT_QUERY_KEYS = [
             </div>
           }
 
-          @if (activeTab === 'folio') {
-            <h2>{{ t('frontOffice.bookingDetail.tab.folio', 'Folio / Charges') }}</h2>
+          @if (isChargesSectionActive()) {
+            <h2>{{ t('frontOffice.bookingDetail.tab.folio', 'Folio') }}</h2>
             <dl class="wide-dl">
               <div><dt>{{ t('frontOffice.common.bookingNumber', 'Booking Number') }}</dt><dd>{{ detail.booking.bookingNumber }}</dd></div>
               <div><dt>{{ t('payment.status', 'Payment Status') }}</dt><dd>{{ label(detail.booking.paymentStatus, 'payment') }}</dd></div>
@@ -297,7 +294,7 @@ const LIST_CONTEXT_QUERY_KEYS = [
             </dl>
           }
 
-          @if (activeTab === 'documents') {
+          @if (isSourceSectionActive()) {
             <h2>{{ t('frontOffice.bookingDetail.tab.documents', 'Documents') }}</h2>
             <div class="table-wrap">
               <table>
@@ -311,8 +308,31 @@ const LIST_CONTEXT_QUERY_KEYS = [
             </div>
           }
 
-          @if (activeTab === 'notes') {
-            <h2>{{ t('frontOffice.bookingDetail.tab.notes', 'Notes') }}</h2>
+          @if (isSourceSectionActive()) {
+            <h2>{{ t('frontOffice.bookingDetail.tab.communication', 'Communication') }}</h2>
+            <dl class="wide-dl">
+              <div><dt>{{ t('frontOffice.common.mobile', 'Mobile') }}</dt><dd>{{ detail.booking.mobileNumber || detail.customer?.mobileNumber || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.email', 'Email') }}</dt><dd>{{ detail.booking.email || detail.customer?.email || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.expectedArrival', 'Expected Arrival') }}</dt><dd>{{ detail.booking.expectedArrivalTime || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.specialRequest', 'Special Request') }}</dt><dd>{{ detail.booking.specialRequest || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.bookingDetail.confirmationStatus', 'Confirmation') }}</dt><dd>{{ detail.permissions.canSendConfirmation ? t('common.available', 'Available') : t('frontOffice.bookingDetail.notEnabled', 'Not enabled') }}</dd></div>
+            </dl>
+          }
+
+          @if (isSourceSectionActive()) {
+            <h2>{{ t('frontOffice.bookingDetail.tab.source', 'OTA / Source Details') }}</h2>
+            <dl class="wide-dl">
+              <div><dt>{{ t('frontOffice.common.bookingType', 'Booking Type') }}</dt><dd>{{ bookingTypeText(detail.booking.bookingType) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.bookingSource', 'Booking Source') }}</dt><dd>{{ detail.booking.bookingSourceName || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.newReservation.sourceReferenceNumber', 'Source Reference') }}</dt><dd>{{ detail.booking.sourceReferenceNumber || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.bookingDetail.otaSource', 'OTA Source') }}</dt><dd>{{ yesNo(!!detail.booking.hasOtaSource) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.createdOn', 'Created On') }}</dt><dd>{{ detail.booking.createdOnUtc | date: 'dd-MMM-yyyy HH:mm' }}</dd></div>
+              <div><dt>{{ t('frontOffice.bookingDetail.lastModified', 'Last Modified') }}</dt><dd>{{ detail.booking.lastModifiedOnUtc ? (detail.booking.lastModifiedOnUtc | date: 'dd-MMM-yyyy HH:mm') : '--' }}</dd></div>
+            </dl>
+          }
+
+          @if (isHistorySectionActive()) {
+            <h2>{{ t('frontOffice.bookingDetail.tab.notes', 'Notes / Internal Remarks') }}</h2>
             <dl class="wide-dl">
               <div><dt>{{ t('frontOffice.common.specialRequest', 'Special Request') }}</dt><dd>{{ detail.booking.specialRequest || '--' }}</dd></div>
               <div><dt>{{ t('frontOffice.common.internalRemarks', 'Internal Remarks') }}</dt><dd>{{ detail.booking.remarks || '--' }}</dd></div>
@@ -321,8 +341,8 @@ const LIST_CONTEXT_QUERY_KEYS = [
             </dl>
           }
 
-          @if (activeTab === 'history') {
-            <h2>{{ t('frontOffice.bookingDetail.tab.history', 'Status History') }}</h2>
+          @if (isHistorySectionActive()) {
+            <h2>{{ t('frontOffice.bookingDetail.tab.audit', 'Audit / History') }}</h2>
             <div class="table-wrap">
               <table>
                 <thead><tr><th>{{ t('frontOffice.bookingDetail.oldStatus', 'Old Status') }}</th><th>{{ t('frontOffice.bookingDetail.newStatus', 'New Status') }}</th><th>{{ t('frontOffice.roomMove.reason', 'Reason') }}</th><th>{{ t('frontOffice.common.remarks', 'Remarks') }}</th><th>{{ t('frontOffice.bookingDetail.changedBy', 'Changed By') }}</th><th>{{ t('frontOffice.bookingDetail.changedOn', 'Changed On') }}</th><th>{{ t('frontOffice.bookingDetail.sourceAction', 'Source Action') }}</th></tr></thead>
@@ -335,10 +355,10 @@ const LIST_CONTEXT_QUERY_KEYS = [
             </div>
           }
 
-          @if (activeTab === 'audit') {
+          @if (isHistorySectionActive()) {
             <section class="audit-header">
               <div>
-                <h2>{{ t('frontOffice.bookingDetail.tab.audit', 'Audit Trail') }}</h2>
+                <h2>{{ t('frontOffice.bookingDetail.plannerAuditTrail', 'Planner Audit Trail') }}</h2>
                 <p>{{ t('frontOffice.bookingDetail.auditSubtitle', 'Planner modifications with old and new stay, room, amount, and payment impact.') }}</p>
               </div>
             </section>
@@ -411,21 +431,24 @@ const LIST_CONTEXT_QUERY_KEYS = [
 
     .detail-ribbon {
       position: relative;
-      z-index: 4;
-      height: 98px;
-      min-height: 98px;
-      flex: 0 0 98px;
+      z-index: 5;
+      display: block;
+      height: 104px;
+      min-height: 104px;
+      flex: 0 0 104px;
       overflow: visible;
-      border-bottom: 1px solid #aab1b5;
-      background: #fff;
-      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.18);
-      transition: flex-basis 140ms ease, height 140ms ease, min-height 140ms ease;
+      border: 0;
+      border-bottom: 1px solid #bcc7cf;
+      background: linear-gradient(180deg, #ffffff 0%, #fbfdff 64%, #f4f8fb 100%);
+      box-shadow: 0 2px 6px rgba(15, 31, 51, 0.14);
+      transition: flex-basis 160ms ease, height 160ms ease, min-height 160ms ease;
     }
 
     .detail-ribbon--collapsed {
-      height: 52px;
-      min-height: 52px;
-      flex-basis: 52px;
+      height: 54px;
+      min-height: 54px;
+      flex-basis: 54px;
+      border-bottom: 1px solid #bcc7cf;
       box-shadow: none;
     }
 
@@ -433,21 +456,35 @@ const LIST_CONTEXT_QUERY_KEYS = [
       display: flex;
       height: 100%;
       min-width: 0;
+      padding-right: 22px;
     }
 
     .detail-ribbon-group {
       position: relative;
       display: flex;
-      min-width: 70px;
+      min-width: 72px;
       height: 100%;
-      gap: 4px;
-      padding: 5px 4px 16px;
-      border-right: 1px solid #c9c9c9;
-      background: #fff;
+      align-items: flex-start;
+      gap: 6px;
+      padding: 7px 8px 18px;
+      border-right: 1px solid #d8e0e6;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(248, 251, 253, 0.92) 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+
+    .detail-ribbon-group::before {
+      position: absolute;
+      top: 0;
+      right: 10px;
+      left: 10px;
+      height: 2px;
+      border-radius: 0 0 2px 2px;
+      background: linear-gradient(90deg, rgba(0, 122, 195, 0.18) 0%, rgba(0, 122, 195, 0.05) 100%);
+      content: "";
     }
 
     .detail-ribbon-group-booking {
-      min-width: 170px;
+      min-width: 122px;
     }
 
     .detail-ribbon-group-tab {
@@ -460,10 +497,15 @@ const LIST_CONTEXT_QUERY_KEYS = [
 
     .detail-ribbon--collapsed .detail-ribbon-group {
       min-width: auto;
-      height: 51px;
+      height: 53px;
       align-items: center;
-      gap: 4px;
-      padding: 5px 6px;
+      gap: 5px;
+      padding: 5px 7px;
+    }
+
+    .detail-ribbon--collapsed .detail-ribbon-group::before,
+    .detail-ribbon--collapsed .detail-ribbon-title {
+      display: none;
     }
 
     .detail-ribbon--collapsed .detail-ribbon-group-booking,
@@ -475,14 +517,15 @@ const LIST_CONTEXT_QUERY_KEYS = [
     .detail-ribbon-title {
       position: absolute;
       right: 0;
-      bottom: 5px;
+      bottom: 4px;
       left: 0;
       overflow: hidden;
-      color: #005a7f;
-      font-size: 10px;
-      font-weight: 700;
+      color: #0b5c8a;
+      font-size: 11px;
+      font-weight: 800;
       line-height: 1;
       text-align: center;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
       text-overflow: ellipsis;
       white-space: nowrap;
     }
@@ -493,22 +536,25 @@ const LIST_CONTEXT_QUERY_KEYS = [
 
     .detail-ribbon-command {
       display: flex;
-      width: 50px;
-      height: 68px;
+      width: 52px;
+      height: 74px;
       flex-direction: column;
       align-items: center;
       justify-content: flex-start;
-      padding: 2px 0 0;
+      gap: 4px;
+      padding: 4px 2px 0;
       border: 1px solid transparent;
-      background: #fff;
-      color: #000;
+      border-radius: 6px;
+      background: transparent;
+      color: #102941;
       cursor: pointer;
       text-align: center;
+      transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease, transform 120ms ease;
     }
 
     .detail-ribbon--collapsed .detail-ribbon-command {
-      width: 44px;
-      height: 42px;
+      width: 46px;
+      height: 44px;
       justify-content: center;
       padding: 0;
       overflow: visible;
@@ -516,32 +562,34 @@ const LIST_CONTEXT_QUERY_KEYS = [
 
     .detail-ribbon-command:hover:not(:disabled),
     .detail-ribbon-command:focus-visible {
-      border-color: #9cc5dc;
-      background: #e8f4fb;
+      border-color: #c7dde9;
+      background: linear-gradient(180deg, rgba(239, 247, 252, 0.98) 0%, rgba(225, 239, 248, 0.94) 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 3px rgba(15, 31, 51, 0.08);
       outline: none;
+      transform: translateY(-1px);
     }
 
     .detail-ribbon-icon {
       display: grid;
-      width: 32px;
-      height: 32px;
-      margin-bottom: 4px;
+      width: 38px;
+      height: 38px;
+      margin-bottom: 2px;
       place-items: center;
       border: 1px solid #b8d6e5;
-      border-radius: 3px;
+      border-radius: 8px;
       background: linear-gradient(180deg, #ffffff 0%, #f5fbfd 45%, #e6f5fb 100%);
       box-shadow: inset 0 1px 0 #fff, 0 1px 1px rgba(0, 0, 0, 0.08);
     }
 
     .detail-ribbon--collapsed .detail-ribbon-icon {
       margin: 0;
-      transform: scale(0.88);
-      transform-origin: center;
+      width: 36px;
+      height: 36px;
     }
 
     .detail-ribbon-icon svg {
-      width: 25px;
-      height: 25px;
+      width: 24px;
+      height: 24px;
       overflow: visible;
       fill: none;
       stroke: #147fb3;
@@ -551,8 +599,8 @@ const LIST_CONTEXT_QUERY_KEYS = [
     }
 
     .detail-ribbon-icon img {
-      width: 25px;
-      height: 25px;
+      width: 24px;
+      height: 24px;
       display: block;
     }
 
@@ -578,20 +626,20 @@ const LIST_CONTEXT_QUERY_KEYS = [
     }
 
     .detail-ribbon-command:disabled .detail-ribbon-icon {
-      border-color: #d5dde1;
-      background: linear-gradient(180deg, #ffffff 0%, #f5f7f8 100%);
-      filter: saturate(0.28);
+      border-color: #dbe3e8;
+      background: linear-gradient(180deg, #ffffff 0%, #f4f7f9 100%);
+      filter: grayscale(0.18) saturate(0.35);
     }
 
     .detail-ribbon-label {
       display: block;
       width: 100%;
-      height: 29px;
+      min-height: 24px;
       overflow: hidden;
-      color: #000;
-      font-size: 9px;
+      color: #112d46;
+      font-size: 10px;
       font-weight: 700;
-      line-height: 13px;
+      line-height: 12px;
       overflow-wrap: anywhere;
       text-align: center;
     }
@@ -634,9 +682,9 @@ const LIST_CONTEXT_QUERY_KEYS = [
     .detail-ribbon--collapsed .detail-ribbon-toggle {
       top: 0;
       bottom: auto;
-      height: 51px;
-      border-left: 1px solid #c9c9c9;
-      background: #f7f7f7;
+      height: 53px;
+      border-left: 1px solid #d7e1e7;
+      background: linear-gradient(180deg, #fafcfd 0%, #f1f5f8 100%);
     }
 
     .detail-ribbon-toggle:hover,
@@ -648,6 +696,8 @@ const LIST_CONTEXT_QUERY_KEYS = [
 
     .detail-content {
       display: grid;
+      align-content: start;
+      grid-auto-rows: max-content;
       min-height: 0;
       flex: 1 1 auto;
       gap: 10px;
@@ -703,6 +753,167 @@ const LIST_CONTEXT_QUERY_KEYS = [
 
     .detail-heading p strong {
       color: #0b2742;
+    }
+
+    .booking-action-bar {
+      display: grid;
+      grid-template-columns: minmax(260px, 1fr) auto;
+      gap: 12px;
+      align-items: center;
+      min-height: 46px;
+      border: 1px solid #bfc3c6;
+      border-top: 2px solid #0b6fa4;
+      background: #f7f7f7;
+      padding: 7px 10px;
+    }
+
+    .booking-action-context {
+      display: grid;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .booking-action-context strong {
+      color: #111;
+      font-size: 13px;
+      font-weight: 800;
+      overflow-wrap: anywhere;
+    }
+
+    .booking-action-context span {
+      color: #4f5d66;
+      font-size: 12px;
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .booking-action-buttons {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 7px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .booking-action,
+    .booking-more-actions summary,
+    .booking-more-menu button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 30px;
+      border: 1px solid #aeb4b8;
+      background: #fff;
+      color: #002b4c;
+      padding: 0 10px;
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 1;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .booking-action:hover:not(:disabled),
+    .booking-more-actions summary:hover,
+    .booking-more-menu button:hover:not(:disabled) {
+      border-color: #7fa8bf;
+      background: #eaf6fd;
+    }
+
+    .booking-action.primary {
+      border-color: #8dbed8;
+      background: #eff8ff;
+      color: #0a5e8d;
+    }
+
+    .booking-action.success {
+      border-color: #b7d8c2;
+      background: #f3fbf5;
+      color: #1c6e43;
+    }
+
+    .booking-more-actions {
+      position: relative;
+    }
+
+    .booking-more-actions summary {
+      list-style: none;
+    }
+
+    .booking-more-actions summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .booking-more-actions summary::after {
+      content: "\\25BE";
+      margin-left: 7px;
+      color: #4f5d66;
+      font-size: 10px;
+    }
+
+    .booking-more-actions[open] summary::after {
+      content: "\\25B4";
+    }
+
+    .booking-more-menu {
+      position: absolute;
+      right: 0;
+      top: calc(100% + 6px);
+      z-index: 20;
+      display: grid;
+      gap: 4px;
+      min-width: 180px;
+      border: 1px solid #bfc3c6;
+      background: #fff;
+      padding: 6px;
+      box-shadow: 0 12px 26px rgba(15, 31, 51, 0.18);
+    }
+
+    .booking-more-menu button {
+      justify-content: flex-start;
+      width: 100%;
+      border-color: transparent;
+      background: #fff;
+      color: #111;
+    }
+
+    .booking-section-tabs {
+      display: flex;
+      align-items: stretch;
+      gap: 0;
+      min-height: 34px;
+      border: 1px solid #bfc3c6;
+      border-bottom: 0;
+      background: #f7f7f7;
+      overflow-x: auto;
+      scrollbar-width: thin;
+    }
+
+    .booking-section-tabs button {
+      min-width: 138px;
+      min-height: 34px;
+      border: 0;
+      border-right: 1px solid #bfc3c6;
+      background: #f7f7f7;
+      color: #111;
+      padding: 0 12px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .booking-section-tabs button:hover {
+      background: #eaf6fd;
+    }
+
+    .booking-section-tabs button.active {
+      border-top: 2px solid #0b6fa4;
+      background: #fff;
+      color: #0a5e8d;
     }
 
     .badge {
@@ -771,30 +982,52 @@ const LIST_CONTEXT_QUERY_KEYS = [
       display: grid;
       gap: 0;
       margin: 0;
+      border: 1px solid #bfc3c6;
+      background: #fff;
+      color: #111;
+      font-size: 12px;
     }
 
     dl div {
       display: grid;
+      min-height: 34px;
       grid-template-columns: 150px minmax(0, 1fr);
       gap: 10px;
-      border-bottom: 1px solid #edf2f7;
-      padding: 9px 0;
+      align-items: center;
+      border-bottom: 1px solid #bfc3c6;
+      padding: 0 10px;
+      background: #fff;
+    }
+
+    dl div:nth-child(even) {
+      background: #f3f3f3;
+    }
+
+    dl div:hover {
+      background: #eaf6fd;
+    }
+
+    dl div:last-child {
+      border-bottom: 0;
     }
 
     .wide-dl {
-      border: 1px solid #e2e8f0;
-      padding: 0 12px;
+      border: 1px solid #bfc3c6;
+      padding: 0;
     }
 
     dt {
-      color: #64748b;
-      font-weight: 800;
+      color: #4f5d66;
+      font-weight: 700;
     }
 
     dd {
       margin: 0;
-      color: #0f172a;
-      font-weight: 700;
+      overflow: hidden;
+      color: #111;
+      font-weight: 600;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     .primary-btn,
@@ -830,6 +1063,26 @@ const LIST_CONTEXT_QUERY_KEYS = [
     .table-wrap {
       overflow: auto;
       margin-bottom: 16px;
+      border: 0;
+      border-radius: 0;
+      background: #fff;
+      scrollbar-color: #8da9b8 #edf2f5;
+      scrollbar-width: thin;
+    }
+
+    .table-wrap::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+    }
+
+    .table-wrap::-webkit-scrollbar-track {
+      background: #edf2f5;
+    }
+
+    .table-wrap::-webkit-scrollbar-thumb {
+      border: 2px solid #edf2f5;
+      border-radius: 999px;
+      background: #8da9b8;
     }
 
     .table-wrap.compact {
@@ -839,21 +1092,53 @@ const LIST_CONTEXT_QUERY_KEYS = [
     table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 12px;
+      table-layout: fixed;
+      background: #fff;
+      color: #111;
+      font-size: 11px;
     }
 
     th {
-      background: #edf2f7;
-      color: #24364b;
+      height: 38px;
+      padding: 0 10px;
+      border-right: 1px solid #bfc3c6;
+      border-bottom: 1px solid #bfc3c6;
+      background: #f7f7f7;
+      color: #111;
+      font-weight: 700;
       text-align: left;
+      vertical-align: middle;
       white-space: nowrap;
     }
 
-    th,
     td {
-      border-top: 1px solid #e2e8f0;
-      padding: 9px;
-      vertical-align: top;
+      height: 34px;
+      padding: 0 10px;
+      overflow: hidden;
+      border-right: 1px solid #bfc3c6;
+      border-bottom: 1px solid #bfc3c6;
+      color: #111;
+      font-weight: 400;
+      text-overflow: ellipsis;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+
+    th:last-child,
+    td:last-child {
+      border-right: 0;
+    }
+
+    tbody tr {
+      background: #fff;
+    }
+
+    tbody tr:nth-child(even) {
+      background: #f3f3f3;
+    }
+
+    tbody tr:hover {
+      background: #eaf6fd;
     }
 
     .loading-row {
@@ -1011,8 +1296,7 @@ export class BookingDetailPageComponent implements OnInit, OnDestroy {
   loading = true;
   errorMessage = '';
   noticeMessage = '';
-  activeTab: DetailTab = 'notes';
-  ribbonCollapsed = false;
+  activeTab: DetailTab = 'summary';
   showCancelDialog = false;
   showNoShowDialog = false;
   selectedPaymentSummary: PaymentSummary | null = null;
@@ -1022,18 +1306,13 @@ export class BookingDetailPageComponent implements OnInit, OnDestroy {
   modificationHistoryError = '';
   private unregisterShellFilters: (() => void) | null = null;
   private requestedLifecycleAction: LifecycleAction | null = null;
-  readonly tabs: { key: DetailTab; label: string }[] = [
-    { key: 'notes', label: 'Notes' },
-    { key: 'customer', label: 'Customer' },
-    { key: 'guests', label: 'Guests' },
-    { key: 'rooms', label: 'Stay & Rooms' },
-    { key: 'price', label: 'Price & Policy' },
-    { key: 'payments', label: 'Payment Option' },
+  readonly tabs: BookingSectionTab[] = [
     { key: 'summary', label: 'Summary' },
-    { key: 'folio', label: 'Folio / Charges' },
-    { key: 'documents', label: 'Documents' },
-    { key: 'history', label: 'Status History' },
-    { key: 'audit', label: 'Audit' },
+    { key: 'stay', label: 'Stay & Rooms' },
+    { key: 'guestCustomer', label: 'Guest & Customer' },
+    { key: 'rates', label: 'Charges & Payments', aliases: ['payments', 'folio'] },
+    { key: 'source', label: 'Source & Communication', aliases: ['documents', 'communication'] },
+    { key: 'audit', label: 'Notes & History', aliases: ['notes'] },
   ];
 
   ngOnInit() {
@@ -1044,14 +1323,11 @@ export class BookingDetailPageComponent implements OnInit, OnDestroy {
       return;
     }
 
-    const requestedTab = this.route.snapshot.queryParamMap.get('tab');
-    if (isDetailTab(requestedTab)) {
-      this.activeTab = requestedTab;
-    }
+    this.activeTab = detailTabFromQuery(this.route.snapshot.queryParamMap.get('tab'));
     if (this.route.snapshot.queryParamMap.get('readOnlyReason') === 'missingEditPermission' && !this.auth.hasAnyPermission('booking.edit')) {
       this.noticeMessage = this.t('frontOffice.bookingDetail.openedReadOnlyNoEditPermission', 'Opened read-only. You do not have edit permission.');
     }
-    this.registerShellTabs();
+    this.shellTabStrip.clear();
 
     const requestedAction = this.route.snapshot.queryParamMap.get('action');
     if (this.router.url.includes('/cancel')) {
@@ -1073,23 +1349,18 @@ export class BookingDetailPageComponent implements OnInit, OnDestroy {
     this.showNoShowDialog = false;
     if (this.detail) {
       this.loadDetail(this.detail.booking.bookingId);
-      this.selectTab('history');
+      this.selectTab('audit');
     }
   }
 
   selectTab(tab: DetailTab) {
     this.activeTab = tab;
-    this.registerShellTabs();
     this.router.navigate([], {
       relativeTo: this.route,
       queryParams: { tab },
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });
-  }
-
-  toggleRibbon() {
-    this.ribbonCollapsed = !this.ribbonCollapsed;
   }
 
   canCancel() {
@@ -1103,12 +1374,24 @@ export class BookingDetailPageComponent implements OnInit, OnDestroy {
   }
 
   canOpenEdit() {
+    if (!this.detail) {
+      return false;
+    }
+
+    if (this.openedWithoutEditPermission()) {
+      return false;
+    }
+
+    const editAction = this.detail.actions?.find(action => action.key === 'editBooking');
+    if (editAction) {
+      return editAction.visible && editAction.enabled;
+    }
+
     if (!this.auth.hasAnyPermission('booking.edit')) {
       return false;
     }
 
-    const permissions = this.detail?.permissions;
-    return Boolean(permissions?.canEdit || permissions?.canEditNotes || permissions?.canModifyCustomer || permissions?.canEditGuestIdentity || permissions?.canModifyGuest);
+    return this.hasEditableDetailArea();
   }
 
   canCollectBalance() {
@@ -1208,15 +1491,6 @@ export class BookingDetailPageComponent implements OnInit, OnDestroy {
     this.requestedLifecycleAction = null;
   }
 
-  private registerShellTabs() {
-    this.shellTabStrip.setTabs(this.tabs.map(tab => ({
-      id: tab.key,
-      label: this.tabLabel(tab),
-      active: this.activeTab === tab.key,
-      select: () => this.selectTab(tab.key),
-    })));
-  }
-
   private registerShellFilters() {
     if (!this.detail) {
       return;
@@ -1308,6 +1582,23 @@ export class BookingDetailPageComponent implements OnInit, OnDestroy {
         tab: this.editTabForActiveTab(),
       }),
     });
+  }
+
+  private openedWithoutEditPermission() {
+    return this.route.snapshot.queryParamMap.get('readOnlyReason') === 'missingEditPermission'
+      && !this.auth.hasAnyPermission('booking.edit');
+  }
+
+  private hasEditableDetailArea() {
+    const permissions = this.detail?.permissions;
+    return Boolean(
+      permissions?.canEdit
+      || permissions?.canEditNotes
+      || permissions?.canModifyCustomer
+      || permissions?.canEditGuestIdentity
+      || permissions?.canModifyGuest
+      || permissions?.canAddNote
+    );
   }
 
   back() {
@@ -1413,20 +1704,36 @@ export class BookingDetailPageComponent implements OnInit, OnDestroy {
     return this.t(`status.${group}.${enumKey(value)}`, value.replace(/([a-z])([A-Z])/g, '$1 $2'));
   }
 
-  tabLabel(tab: { key: DetailTab; label: string }) {
-    return this.t(`frontOffice.bookingDetail.tab.${tab.key}`, tab.label);
+  tabLabel(tab: BookingSectionTab) {
+    return this.t(`frontOffice.bookingDetail.section.${tab.key}`, tab.label);
+  }
+
+  isTabActive(tab: BookingSectionTab) {
+    return this.activeTab === tab.key || Boolean(tab.aliases?.includes(this.activeTab));
   }
 
   activeTabDefinition() {
-    return this.tabs.find(tab => tab.key === this.activeTab) ?? this.tabs[0];
+    return this.tabs.find(tab => this.isTabActive(tab)) ?? this.tabs[0];
   }
 
-  private editTabForActiveTab(): 'notes' | 'customer' | 'guests' {
-    if (this.activeTab === 'customer' || this.activeTab === 'guests') {
-      return this.activeTab;
+  isChargesSectionActive() {
+    return this.activeTab === 'rates' || this.activeTab === 'payments' || this.activeTab === 'folio';
+  }
+
+  isSourceSectionActive() {
+    return this.activeTab === 'source' || this.activeTab === 'documents' || this.activeTab === 'communication';
+  }
+
+  isHistorySectionActive() {
+    return this.activeTab === 'audit' || this.activeTab === 'notes';
+  }
+
+  private editTabForActiveTab(): DetailTab {
+    if (this.activeTab === 'documents' || this.activeTab === 'communication' || this.activeTab === 'source' || this.activeTab === 'audit') {
+      return 'notes';
     }
 
-    return 'notes';
+    return this.activeTab;
   }
 
   bookingHistorySummary(item: BookingPlannerModificationHistoryItem): string {
@@ -1540,18 +1847,30 @@ function enumKey(value: string) {
     .replace(/^./, char => char.toLowerCase());
 }
 
+function detailTabFromQuery(value: string | null): DetailTab {
+  if (isDetailTab(value)) {
+    return value;
+  }
+
+  if (value === 'rooms' || value === 'stay-room-details') return 'stay';
+  if (value === 'customer' || value === 'guests' || value === 'guest-customer') return 'guestCustomer';
+  if (value === 'price' || value === 'rates-charges') return 'rates';
+  if (value === 'history') return 'audit';
+  return 'summary';
+}
+
 function isDetailTab(value: string | null): value is DetailTab {
   return value === 'summary'
-    || value === 'rooms'
-    || value === 'customer'
-    || value === 'guests'
-    || value === 'price'
+    || value === 'stay'
+    || value === 'guestCustomer'
+    || value === 'rates'
     || value === 'payments'
     || value === 'folio'
     || value === 'documents'
-    || value === 'notes'
-    || value === 'history'
-    || value === 'audit';
+    || value === 'communication'
+    || value === 'source'
+    || value === 'audit'
+    || value === 'notes';
 }
 
 function parseHistoryJson(value: unknown): Record<string, unknown> | null {

@@ -348,6 +348,12 @@ describe('AdminLoginComponent', () => {
     expect(fixture.nativeElement.textContent).not.toContain('Caps Lock is on.');
   });
 
+  it('ignores keyup events that do not expose getModifierState', () => {
+    component.updateCapsLock({} as KeyboardEvent);
+
+    expect(component.capsLockOn()).toBe(false);
+  });
+
   it('shows a signing in state while login is in progress', () => {
     const login$ = new Subject<unknown>();
     auth.login.mockReturnValue(login$);

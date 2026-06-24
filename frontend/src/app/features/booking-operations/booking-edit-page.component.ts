@@ -7,15 +7,23 @@ import type {
   BookingCustomerEditRequest,
   BookingGuestEditItem,
   BookingGuestEditRequest,
+  BookingModificationQuoteRequest,
+  BookingModificationQuoteResponse,
+  BookingOperationsAction,
   BookingOperationsDetail,
   BookingOperationsDocument,
   BookingOperationsGuest,
+  BookingOperationsPayment,
+  BookingOperationsRoomLine,
 } from '../../core/models/booking-operations.model';
+import { AuthService } from '../../core/auth/auth.service';
 import type { PaymentReceipt, PaymentSummary } from '../../core/models/booking-payment.model';
 import type { DocumentType } from '../../core/models/guest-customer.model';
+import type { FolioPayment, GuestFolioDetail } from '../../core/models/guest-folio.model';
 import { BookingOperationsService } from '../../core/services/booking-operations.service';
 import { BookingPaymentService } from '../../core/services/booking-payment.service';
 import { GuestCustomerService } from '../../core/services/guest-customer.service';
+import { GuestFolioService } from '../../core/services/guest-folio.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { WalkInBookingService } from '../../core/services/walk-in-booking.service';
 import { HeaderOperationNotificationService } from '../../shared/components/header-operation-notification.service';
@@ -27,7 +35,11 @@ import { ShellTabStripService } from '../../shared/components/shell-tab-strip.se
 import { CollectPaymentDialogComponent } from '../billing-payments/collect-payment-dialog.component';
 import { PaymentReceiptDialogComponent } from '../billing-payments/payment-receipt-dialog.component';
 
-type EditTab = 'notes' | 'customer' | 'guests' | 'stay' | 'price' | 'payment';
+type EditTab = 'summary' | 'stay' | 'guestCustomer' | 'rates' | 'payments' | 'folio' | 'documents' | 'communication' | 'source' | 'audit' | 'notes';
+type BookingSectionTab = { key: EditTab; label: string; aliases?: EditTab[] };
+type BookingEditPaymentRow = Pick<FolioPayment, 'paymentId' | 'receiptNumber' | 'paymentType' | 'paymentMethod' | 'paymentDirection' | 'amount' | 'paymentStatus' | 'paidOnUtc'>;
+
+type StayModificationDraft = Omit<BookingModificationQuoteRequest, 'bookingRowVersion'>;
 
 const LIST_CONTEXT_QUERY_KEYS = [
   'hotelId',
@@ -50,12 +62,17 @@ const LIST_CONTEXT_QUERY_KEYS = [
 ];
 
 const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
+  summary: 'summary',
+  stay: 'stay',
+  guestCustomer: 'guestCustomer',
+  rates: 'rates',
+  payments: 'payments',
+  folio: 'folio',
+  documents: 'documents',
+  communication: 'communication',
+  source: 'source',
+  audit: 'audit',
   notes: 'notes',
-  customer: 'customer',
-  guests: 'guests',
-  stay: 'rooms',
-  price: 'price',
-  payment: 'payments',
 };
 
 @Component({
@@ -69,46 +86,6 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
       } @else if (errorMessage && !detail) {
         <section class="alert error">{{ errorMessage }}</section>
       } @else if (detail) {
-        <section
-          id="booking-edit-ribbon"
-          class="edit-ribbon pms-command-ribbon"
-          [class.edit-ribbon--collapsed]="ribbonCollapsed"
-          aria-label="Booking edit commands"
-        >
-          <section class="edit-ribbon-inner">
-            <section class="edit-ribbon-group edit-ribbon-group-save">
-              <button type="button" class="edit-ribbon-command" aria-label="Save" (click)="saveCurrentTab()" [disabled]="saving || !canSaveCurrentTab()">
-                <span class="edit-ribbon-icon" aria-hidden="true">
-                  <img src="assets/hotelerp/shell%20tabs%20icon/save.svg" alt="" />
-                </span>
-                <span class="edit-ribbon-label">{{ t('common.save', 'Save') }}</span>
-              </button>
-              <span class="edit-ribbon-title">{{ t('frontOffice.bookingEdit.editMode', 'Edit') }}</span>
-            </section>
-
-            <section class="edit-ribbon-group edit-ribbon-group-exit">
-              <button type="button" class="edit-ribbon-command" aria-label="Exit" (click)="backToList()">
-                <span class="edit-ribbon-icon" aria-hidden="true">
-                  <img src="assets/hotelerp/shell%20tabs%20icon/close.svg" alt="" />
-                </span>
-                <span class="edit-ribbon-label">{{ t('common.exit', 'Exit') }}</span>
-              </button>
-              <span class="edit-ribbon-title">{{ t('common.navigation', 'Navigation') }}</span>
-            </section>
-          </section>
-          <button
-            type="button"
-            class="edit-ribbon-toggle"
-            [class.edit-ribbon-toggle--collapsed]="ribbonCollapsed"
-            [attr.aria-expanded]="!ribbonCollapsed"
-            aria-controls="booking-edit-ribbon"
-            [attr.aria-label]="ribbonCollapsed ? 'Expand ribbon' : 'Collapse ribbon'"
-            (click)="toggleRibbon()"
-          >
-            <span></span>
-          </button>
-        </section>
-
         <section class="edit-content">
           <header class="edit-heading">
             <div class="edit-heading-copy">
@@ -120,6 +97,48 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
                 <span class="badge payment">{{ label(detail.booking.paymentStatus, 'payment') }}</span>
             </div>
           </header>
+
+          <section class="booking-action-bar" data-testid="booking-command-panel" aria-label="Booking actions">
+            <div class="booking-command-context">
+              <strong>{{ detail.booking.primaryGuestName || detail.booking.bookingNumber }}</strong>
+              <span>
+                {{ detail.booking.checkInDate }} - {{ detail.booking.checkoutDate }}
+                @if (detail.booking.roomNumberSummary) {
+                  <em>{{ detail.booking.roomNumberSummary }}</em>
+                }
+              </span>
+            </div>
+            <div class="booking-command-actions">
+              <button type="button" class="booking-action primary" aria-label="Save" (click)="saveCurrentTab()" [disabled]="saving || !canSaveCurrentTab()">
+                {{ saving ? t('common.saving', 'Saving...') : t('common.save', 'Save') }}
+              </button>
+              <button type="button" class="booking-action" aria-label="Exit" (click)="backToList()">{{ t('common.exit', 'Exit') }}</button>
+              <details class="booking-more-actions">
+                <summary>{{ t('common.moreActions', 'More Actions') }}</summary>
+                <div class="booking-more-menu">
+                  @for (action of secondaryBookingActions(); track action.key) {
+                    <button
+                      type="button"
+                      [disabled]="!action.enabled"
+                      [attr.data-action]="action.key"
+                      [attr.title]="action.enabled ? action.label : action.reason"
+                      (click)="runBookingAction(action)"
+                    >
+                      {{ action.label }}
+                    </button>
+                  }
+                </div>
+              </details>
+            </div>
+          </section>
+
+          <nav class="booking-section-tabs" aria-label="Booking edit sections">
+            @for (tab of tabs; track tab.key) {
+              <button type="button" [class.active]="isTabActive(tab)" [attr.aria-pressed]="isTabActive(tab)" (click)="selectTab(tab.key)">
+                {{ tabLabel(tab) }}
+              </button>
+            }
+          </nav>
 
         @if (errorMessage) {
           <section class="alert error">{{ errorMessage }}</section>
@@ -139,8 +158,23 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
         }
 
         <section class="edit-panel">
-          @if (activeTab === 'notes') {
-            <h2>{{ t('frontOffice.bookingEdit.tab.notes', 'Notes') }}</h2>
+          @if (activeTab === 'summary') {
+            <h2>{{ t('frontOffice.bookingEdit.tab.summary', 'Summary') }}</h2>
+            <dl>
+              <div><dt>{{ t('frontOffice.common.bookingNumber', 'Booking Number') }}</dt><dd>{{ detail.booking.bookingNumber }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.hotel', 'Hotel') }}</dt><dd>{{ detail.booking.hotelName }}</dd></div>
+              <div><dt>{{ t('frontOffice.newReservation.primaryGuest', 'Primary Guest') }}</dt><dd>{{ detail.booking.primaryGuestName || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.mobile', 'Mobile') }}</dt><dd>{{ detail.booking.mobileNumber || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.bookingStatus', 'Booking Status') }}</dt><dd>{{ label(detail.booking.bookingStatus) }}</dd></div>
+              <div><dt>{{ t('payment.status', 'Payment Status') }}</dt><dd>{{ label(detail.booking.paymentStatus, 'payment') }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.checkIn', 'Check-in') }}</dt><dd>{{ detail.booking.checkInDate }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.checkout', 'Checkout') }}</dt><dd>{{ detail.booking.checkoutDate }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.balance', 'Balance') }}</dt><dd>{{ money(detail.booking.balanceAmount) }}</dd></div>
+            </dl>
+          }
+
+          @if (isHistorySectionActive()) {
+            <h2>{{ t('frontOffice.bookingEdit.tab.notes', 'Notes / Internal Remarks') }}</h2>
             <p class="muted">{{ t('frontOffice.bookingEdit.notesSafeEdit', 'Update source reference, expected arrival, guest requests, and internal front-desk remarks.') }}</p>
             <div class="form-grid">
               <label>
@@ -162,8 +196,8 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
             </div>
           }
 
-          @if (activeTab === 'customer') {
-            <h2>{{ t('frontOffice.bookingEdit.tab.customer', 'Customer') }}</h2>
+          @if (activeTab === 'guestCustomer') {
+            <h2>{{ t('frontOffice.bookingEdit.tab.guestCustomer', 'Guest / Customer Details') }}</h2>
             <p class="muted">{{ t('frontOffice.bookingEdit.customerSafeEdit', 'Safe customer contact and billing edits. Stay, room, and rate changes use the planner workflow.') }}</p>
             <div class="form-grid">
               <label>
@@ -205,8 +239,8 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
             </div>
           }
 
-          @if (activeTab === 'guests') {
-            <h2>{{ t('frontOffice.bookingEdit.tab.guests', 'Guests') }}</h2>
+          @if (activeTab === 'guestCustomer') {
+            <h2>{{ t('frontOffice.bookingEdit.guests', 'Guests') }}</h2>
             <p class="muted">{{ t('frontOffice.bookingEdit.guestsSafeEdit', 'Update guest identity, document proof, address, vehicle, and front-desk remarks.') }}</p>
             <div class="form-grid">
               <label>
@@ -316,7 +350,7 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
           }
 
           @if (activeTab === 'stay') {
-            <h2>{{ t('frontOffice.bookingEdit.tab.stay', 'Stay & Rooms') }}</h2>
+            <h2>{{ t('frontOffice.bookingEdit.tab.stay', 'Stay & Room Details') }}</h2>
             <p class="muted">{{ t('frontOffice.bookingEdit.stayPlannerOnly', 'Room moves, date changes, and rate changes are controlled through planner workflows so inventory, assignments, and pricing stay consistent.') }}</p>
             <dl>
               <div><dt>{{ t('frontOffice.common.checkIn', 'Check-in') }}</dt><dd>{{ detail.booking.checkInDate }}</dd></div>
@@ -324,6 +358,90 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
               <div><dt>{{ t('frontOffice.common.nights', 'Nights') }}</dt><dd>{{ detail.booking.totalNights }}</dd></div>
               <div><dt>{{ t('frontOffice.bookingEdit.roomSummary', 'Room Summary') }}</dt><dd>{{ detail.booking.roomSummary }}</dd></div>
             </dl>
+            <section class="workflow-panel" aria-label="Stay modification preview">
+              <header class="workflow-panel-header">
+                <div>
+                  <h3>{{ t('frontOffice.bookingEdit.modifyStayPreview', 'Modify Stay Preview') }}</h3>
+                  <p>{{ t('frontOffice.bookingEdit.modifyStayPreviewHint', 'Preview date, room, guest, and payment impact before any stay change is applied.') }}</p>
+                </div>
+                <span class="badge">{{ t('frontOffice.bookingEdit.previewOnly', 'Preview only') }}</span>
+              </header>
+              <div class="form-grid three">
+                <label>
+                  <span>{{ t('frontOffice.common.checkIn', 'Check-in') }}</span>
+                  <input type="date" [(ngModel)]="stayModification.checkInDate" name="modCheckInDate" [disabled]="!canModifyStay()" />
+                </label>
+                <label>
+                  <span>{{ t('frontOffice.common.checkout', 'Checkout') }}</span>
+                  <input type="date" [(ngModel)]="stayModification.checkoutDate" name="modCheckoutDate" [disabled]="!canModifyStay()" />
+                </label>
+                <label>
+                  <span>{{ t('frontOffice.common.rooms', 'Rooms') }}</span>
+                  <input type="number" min="1" [(ngModel)]="stayModification.numberOfRooms" name="modNumberOfRooms" [disabled]="!canModifyStay()" />
+                </label>
+                <label>
+                  <span>{{ t('roomMaster.roomType', 'Room Type') }}</span>
+                  <select [(ngModel)]="stayModification.roomTypeId" name="modRoomTypeId" [disabled]="!canModifyStay()">
+                    @for (roomLine of uniqueRoomLines('roomTypeId'); track roomLine.roomTypeId) {
+                      <option [ngValue]="roomLine.roomTypeId">{{ roomLine.roomTypeName || roomLine.roomTypeId }}</option>
+                    }
+                  </select>
+                </label>
+                <label>
+                  <span>{{ t('ratePlanMaster.title', 'Rate Plan') }}</span>
+                  <select [(ngModel)]="stayModification.ratePlanId" name="modRatePlanId" [disabled]="!canModifyStay()">
+                    @for (roomLine of uniqueRoomLines('ratePlanId'); track roomLine.ratePlanId) {
+                      <option [ngValue]="roomLine.ratePlanId">{{ roomLine.ratePlanName || roomLine.ratePlanId }}</option>
+                    }
+                  </select>
+                </label>
+                <label>
+                  <span>{{ t('frontOffice.common.adults', 'Adults') }}</span>
+                  <input type="number" min="0" [(ngModel)]="stayModification.adults" name="modAdults" [disabled]="!canModifyStay()" />
+                </label>
+                <label>
+                  <span>{{ t('frontOffice.common.children', 'Children') }}</span>
+                  <input type="number" min="0" [(ngModel)]="stayModification.children" name="modChildren" [disabled]="!canModifyStay()" />
+                </label>
+                <label class="wide">
+                  <span>{{ t('frontOffice.common.reason', 'Reason') }} <b>*</b></span>
+                  <textarea rows="2" [(ngModel)]="stayModification.reason" name="modReason" [disabled]="!canModifyStay()"></textarea>
+                </label>
+              </div>
+              <div class="workflow-actions">
+                <button type="button" class="primary-btn" data-testid="preview-modification" (click)="previewStayModification()" [disabled]="quotingModification || !canPreviewStayModification()">
+                  {{ quotingModification ? t('common.loading', 'Loading...') : t('frontOffice.bookingEdit.previewImpact', 'Preview Impact') }}
+                </button>
+                <button type="button" class="secondary-btn" (click)="resetStayModification()" [disabled]="quotingModification">
+                  {{ t('common.reset', 'Reset') }}
+                </button>
+                <button type="button" class="secondary-btn" data-testid="apply-modification" (click)="applyStayModification()" [disabled]="quotingModification || applyingModification || !canApplyStayModification()">
+                  {{ applyingModification ? t('frontOffice.bookingEdit.applyingStayChange', 'Applying...') : t('frontOffice.bookingEdit.applyStayChange', 'Apply Stay Change') }}
+                </button>
+              </div>
+              @if (modificationQuote) {
+                <section class="impact-panel" data-testid="modification-impact">
+                  <h3>{{ t('frontOffice.bookingEdit.impactSummary', 'Impact Summary') }}</h3>
+                  <dl>
+                    <div><dt>{{ t('frontOffice.bookingEdit.oldStay', 'Old Stay') }}</dt><dd>{{ modificationQuote.oldStay.checkInDate }} to {{ modificationQuote.oldStay.checkoutDate }} ({{ modificationQuote.oldStay.totalNights }} {{ t('frontOffice.common.nights', 'nights') }})</dd></div>
+                    <div><dt>{{ t('frontOffice.bookingEdit.newStay', 'New Stay') }}</dt><dd>{{ modificationQuote.newStay.checkInDate }} to {{ modificationQuote.newStay.checkoutDate }} ({{ modificationQuote.newStay.totalNights }} {{ t('frontOffice.common.nights', 'nights') }})</dd></div>
+                    <div><dt>{{ t('frontOffice.bookingEdit.oldAmount', 'Old Amount') }}</dt><dd>{{ money(modificationQuote.oldTotalAmount) }}</dd></div>
+                    <div><dt>{{ t('frontOffice.bookingEdit.newAmount', 'New Amount') }}</dt><dd>{{ money(modificationQuote.newTotalAmount) }}</dd></div>
+                    <div><dt>{{ t('frontOffice.bookingEdit.difference', 'Difference') }}</dt><dd>{{ signedMoney(modificationQuote.differenceAmount) }}</dd></div>
+                    <div><dt>{{ t('frontOffice.bookingEdit.balanceImpact', 'Balance Impact') }}</dt><dd>{{ signedMoney(modificationQuote.balanceDifferenceAmount) }}</dd></div>
+                    <div><dt>{{ t('frontOffice.noShowPending.refundDue', 'Refund Due') }}</dt><dd>{{ money(modificationQuote.refundDueAmount) }}</dd></div>
+                    <div><dt>{{ t('frontOffice.bookingEdit.availabilityStatus', 'Availability') }}</dt><dd>{{ label(modificationQuote.availabilityStatus) }}</dd></div>
+                  </dl>
+                  @if (modificationQuote.warnings.length) {
+                    <ul class="impact-warnings">
+                      @for (warning of modificationQuote.warnings; track warning) {
+                        <li>{{ warning }}</li>
+                      }
+                    </ul>
+                  }
+                </section>
+              }
+            </section>
             <h2>{{ t('frontOffice.bookingDetail.assignedRooms', 'Assigned Rooms') }}</h2>
             <div class="table-wrap compact">
               <table>
@@ -340,26 +458,139 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
             </div>
           }
 
-          @if (activeTab === 'price') {
-            <h2>{{ t('frontOffice.bookingEdit.tab.price', 'Price & Policy') }}</h2>
+          @if (isChargesSectionActive()) {
+            <h2>{{ t('frontOffice.bookingEdit.tab.rates', 'Rates & Charges') }}</h2>
             <p class="muted">{{ t('frontOffice.bookingEdit.priceReadonly', 'Financial fields are readonly. Backend recalculation is required for major modifications.') }}</p>
             <dl>
-              <div><dt>{{ t('frontOffice.common.grandTotal', 'Grand Total') }}</dt><dd>{{ money(detail.booking.grandTotalAmount) }}</dd></div>
-              <div><dt>{{ t('frontOffice.common.paid', 'Paid') }}</dt><dd>{{ money(detail.booking.paidAmount) }}</dd></div>
-              <div><dt>{{ t('frontOffice.common.balance', 'Balance') }}</dt><dd>{{ money(detail.booking.balanceAmount) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.roomCharges', 'Room Charges') }}</dt><dd>{{ money(folio ? folio.summary.roomCharges : detail.booking.subtotalAmount, folioCurrency()) }}</dd></div>
+              <div><dt>{{ t('billingPayments.extraCharges', 'Extra Charges') }}</dt><dd>{{ money(folio ? folio.summary.extraCharges : 0, folioCurrency()) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.tax', 'Tax') }}</dt><dd>{{ money(folio ? folio.summary.taxAmount : detail.booking.taxAmount, folioCurrency()) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.discount', 'Discount') }}</dt><dd>{{ money(folio ? folio.summary.discountAmount : detail.booking.discountAmount, folioCurrency()) }}</dd></div>
+              <div><dt>{{ t('billingPayments.totalCharges', 'Total Charges') }}</dt><dd>{{ money(folio?.summary?.totalCharges ?? detail.booking.grandTotalAmount, folioCurrency()) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.paid', 'Paid') }}</dt><dd>{{ money(folio?.summary?.payments ?? detail.booking.paidAmount, folioCurrency()) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.balance', 'Balance') }}</dt><dd>{{ money(folio?.summary?.balance ?? detail.booking.balanceAmount, folioCurrency()) }}</dd></div>
               <div><dt>{{ t('frontOffice.noShowPending.refundDue', 'Refund Due') }}</dt><dd>{{ money(detail.booking.refundDueAmount) }}</dd></div>
             </dl>
           }
 
-          @if (activeTab === 'payment') {
-            <h2>{{ t('frontOffice.bookingEdit.tab.payment', 'Payment Option') }}</h2>
+          @if (isChargesSectionActive() && canViewFolio()) {
+            <h2>{{ t('frontOffice.bookingEdit.folioLineItems', 'Folio Line Items') }}</h2>
+            <p class="muted">{{ t('frontOffice.bookingEdit.folioReadonly', 'Folio and invoice state are read-only from Booking Edit.') }}</p>
+            @if (folioLoading) {
+              <section class="inline-status">{{ t('common.loading', 'Loading') }}</section>
+            } @else if (folioErrorMessage) {
+              <section class="inline-status warning">{{ folioErrorMessage }}</section>
+            }
+            <h3>{{ t('frontOffice.common.roomCharges', 'Room Charges') }}</h3>
+            <div class="table-wrap compact">
+              <table>
+                <thead><tr><th>{{ t('frontOffice.common.date', 'Date') }}</th><th>{{ t('common.description', 'Description') }}</th><th>{{ t('frontOffice.common.rate', 'Rate') }}</th><th>{{ t('frontOffice.common.discount', 'Discount') }}</th><th>{{ t('frontOffice.common.tax', 'Tax') }}</th><th>{{ t('frontOffice.common.amount', 'Amount') }}</th></tr></thead>
+                <tbody>
+                  @for (charge of folio?.roomCharges ?? []; track charge.stayDate + charge.description) {
+                    <tr><td>{{ charge.stayDate | date: 'dd-MMM-yyyy' }}</td><td>{{ charge.description || '--' }}</td><td>{{ money(charge.roomRate, folioCurrency()) }}</td><td>{{ money(charge.discountAmount, folioCurrency()) }}</td><td>{{ money(charge.taxAmount, folioCurrency()) }}</td><td>{{ money(charge.totalAmount, folioCurrency()) }}</td></tr>
+                  } @empty {
+                    <tr><td colspan="6">{{ t('frontOffice.bookingEdit.noRoomChargeLines', 'No room charge line items found.') }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <h3>{{ t('billingPayments.charges', 'Charges') }}</h3>
+            <div class="table-wrap compact">
+              <table>
+                <thead><tr><th>{{ t('frontOffice.common.date', 'Date') }}</th><th>{{ t('billingPayments.chargeType', 'Charge Type') }}</th><th>{{ t('common.description', 'Description') }}</th><th>{{ t('billingPayments.qty', 'Qty') }}</th><th>{{ t('billingPayments.unit', 'Unit') }}</th><th>{{ t('frontOffice.common.tax', 'Tax') }}</th><th>{{ t('billingPayments.net', 'Net') }}</th><th>{{ t('frontOffice.common.status', 'Status') }}</th></tr></thead>
+                <tbody>
+                  @for (charge of folio?.charges ?? []; track charge.chargeId) {
+                    <tr><td>{{ (charge.serviceDate || charge.chargeDateUtc) | date: 'dd-MMM-yyyy' }}</td><td>{{ charge.chargeTypeName }}</td><td>{{ charge.description }}</td><td>{{ charge.quantity }}</td><td>{{ money(charge.unitAmount, folioCurrency()) }}</td><td>{{ money(charge.taxAmount, folioCurrency()) }}</td><td>{{ money(charge.netAmount, folioCurrency()) }}</td><td>{{ label(charge.chargeStatus, 'payment') }}</td></tr>
+                  } @empty {
+                    <tr><td colspan="8">{{ t('billingPayments.guestFolio.noCharges', 'No extra charges posted.') }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+
+          @if (isChargesSectionActive()) {
+            <h2>{{ t('frontOffice.bookingEdit.tab.payments', 'Payments') }}</h2>
             <p class="muted">{{ t('frontOffice.bookingEdit.paymentActionHint', 'Payments are posted through the billing flow.') }}</p>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>{{ t('frontOffice.common.receipt', 'Receipt') }}</th><th>{{ t('frontOffice.common.mode', 'Mode') }}</th><th>{{ t('frontOffice.common.amount', 'Amount') }}</th><th>{{ t('frontOffice.common.status', 'Status') }}</th></tr></thead>
+                <thead><tr><th>{{ t('frontOffice.common.receipt', 'Receipt') }}</th><th>{{ t('frontOffice.common.type', 'Type') }}</th><th>{{ t('frontOffice.common.mode', 'Mode') }}</th><th>{{ t('billingPayments.direction', 'Direction') }}</th><th>{{ t('frontOffice.common.amount', 'Amount') }}</th><th>{{ t('frontOffice.common.status', 'Status') }}</th><th>{{ t('billingPayments.paidOn', 'Paid On') }}</th></tr></thead>
                 <tbody>
-                  @for (payment of detail.payments; track payment.paymentId) {
-                    <tr><td>{{ payment.receiptNumber || '--' }}</td><td>{{ payment.paymentMode }}</td><td>{{ money(payment.paymentAmount) }}</td><td>{{ payment.paymentStatus }}</td></tr>
+                  @for (payment of folioPayments(); track folioPaymentId(payment)) {
+                    <tr><td>{{ payment.receiptNumber || '--' }}</td><td>{{ payment.paymentType }}</td><td>{{ payment.paymentMethod }}</td><td>{{ payment.paymentDirection }}</td><td>{{ money(payment.amount, folioCurrency()) }}</td><td>{{ label(payment.paymentStatus, 'payment') }}</td><td>{{ payment.paidOnUtc ? (payment.paidOnUtc | date: 'dd-MMM-yyyy') : '--' }}</td></tr>
+                  } @empty {
+                    <tr><td colspan="7">{{ t('billingPayments.guestFolio.noPayments', 'No payments recorded.') }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+
+          @if (isChargesSectionActive() && canViewFolio()) {
+            <h2>{{ t('frontOffice.bookingEdit.tab.folio', 'Folio') }}</h2>
+            <p class="muted">{{ t('frontOffice.bookingEdit.folioReadonly', 'Folio and invoice state are read-only from Booking Edit.') }}</p>
+            <dl>
+              <div><dt>{{ t('frontOffice.bookingDetail.folioStatus', 'Folio Status') }}</dt><dd>{{ detail.booking.folioStatus || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.bookingDetail.invoiceStatus', 'Invoice Status') }}</dt><dd>{{ detail.booking.invoiceStatus || '--' }}</dd></div>
+              <div><dt>{{ t('billingPayments.folioNumber', 'Folio Number') }}</dt><dd>{{ folio?.folioNumber || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.grandTotal', 'Grand Total') }}</dt><dd>{{ money(folio?.summary?.totalCharges ?? detail.booking.grandTotalAmount, folioCurrency()) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.paid', 'Paid') }}</dt><dd>{{ money(folio?.summary?.payments ?? detail.booking.paidAmount, folioCurrency()) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.balance', 'Balance') }}</dt><dd>{{ money(folio?.summary?.balance ?? detail.booking.balanceAmount, folioCurrency()) }}</dd></div>
+            </dl>
+          }
+
+          @if (isSourceSectionActive()) {
+            <h2>{{ t('frontOffice.bookingEdit.tab.documents', 'Documents') }}</h2>
+            <p class="muted">{{ t('frontOffice.bookingEdit.documentsReadonly', 'Uploaded guest documents are reviewed here; document mutation stays with guest identity workflows.') }}</p>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>{{ t('frontOffice.common.type', 'Type') }}</th><th>{{ t('frontOffice.common.number', 'Number') }}</th><th>{{ t('frontOffice.common.file', 'File') }}</th><th>{{ t('frontOffice.common.verified', 'Verified') }}</th><th>{{ t('frontOffice.common.status', 'Status') }}</th></tr></thead>
+                <tbody>
+                  @for (document of detail.documents; track document.documentId) {
+                    <tr><td>{{ document.documentTypeName || '--' }}</td><td>{{ document.documentNumber || '--' }}</td><td>{{ document.fileName || document.fileUrl || '--' }}</td><td>{{ yesNo(document.verified) }}</td><td>{{ document.status }}</td></tr>
+                  }
+                  @if (!detail.documents.length) {
+                    <tr><td colspan="5">{{ t('frontOffice.bookingEdit.noDocuments', 'No documents uploaded yet.') }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+
+          @if (isSourceSectionActive()) {
+            <h2>{{ t('frontOffice.bookingEdit.tab.communication', 'Communication') }}</h2>
+            <p class="muted">{{ t('frontOffice.bookingEdit.communicationReadonly', 'Communication facts are shown here; sending confirmations is controlled by server action availability.') }}</p>
+            <dl>
+              <div><dt>{{ t('frontOffice.common.mobile', 'Mobile') }}</dt><dd>{{ detail.booking.mobileNumber || detail.customer?.mobileNumber || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.email', 'Email') }}</dt><dd>{{ detail.booking.email || detail.customer?.email || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.expectedArrival', 'Expected Arrival') }}</dt><dd>{{ detail.booking.expectedArrivalTime || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.specialRequest', 'Special Request') }}</dt><dd>{{ detail.booking.specialRequest || '--' }}</dd></div>
+            </dl>
+          }
+
+          @if (isSourceSectionActive()) {
+            <h2>{{ t('frontOffice.bookingEdit.tab.source', 'OTA / Source Details') }}</h2>
+            <p class="muted">{{ t('frontOffice.bookingEdit.sourceReadonly', 'OTA and source identifiers are protected from direct edit.') }}</p>
+            <dl>
+              <div><dt>{{ t('frontOffice.common.bookingType', 'Booking Type') }}</dt><dd>{{ bookingTypeText(detail.booking.bookingType) }}</dd></div>
+              <div><dt>{{ t('frontOffice.common.bookingSource', 'Booking Source') }}</dt><dd>{{ detail.booking.bookingSourceName || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.newReservation.sourceReferenceNumber', 'Source Reference') }}</dt><dd>{{ detail.booking.sourceReferenceNumber || '--' }}</dd></div>
+              <div><dt>{{ t('frontOffice.bookingDetail.otaSource', 'OTA Source') }}</dt><dd>{{ yesNo(!!detail.booking.hasOtaSource) }}</dd></div>
+            </dl>
+          }
+
+          @if (isHistorySectionActive()) {
+            <h2>{{ t('frontOffice.bookingEdit.tab.audit', 'Audit / History') }}</h2>
+            <p class="muted">{{ t('frontOffice.bookingEdit.auditReadonly', 'Booking lifecycle history is read-only from Booking Edit.') }}</p>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>{{ t('frontOffice.bookingDetail.oldStatus', 'Old Status') }}</th><th>{{ t('frontOffice.bookingDetail.newStatus', 'New Status') }}</th><th>{{ t('frontOffice.roomMove.reason', 'Reason') }}</th><th>{{ t('frontOffice.bookingDetail.changedBy', 'Changed By') }}</th><th>{{ t('frontOffice.bookingDetail.changedOn', 'Changed On') }}</th></tr></thead>
+                <tbody>
+                  @for (history of detail.statusHistory; track history.id) {
+                    <tr><td>{{ history.oldStatus || '--' }}</td><td>{{ history.newStatus }}</td><td>{{ history.reason || '--' }}</td><td>{{ history.changedBy || '--' }}</td><td>{{ history.changedOnUtc | date: 'dd-MMM-yyyy HH:mm' }}</td></tr>
+                  }
+                  @if (!detail.statusHistory.length) {
+                    <tr><td colspan="5">{{ t('frontOffice.bookingEdit.noHistory', 'No status history recorded yet.') }}</td></tr>
                   }
                 </tbody>
               </table>
@@ -393,21 +624,24 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
 
     .edit-ribbon {
       position: relative;
-      z-index: 4;
-      height: 98px;
-      min-height: 98px;
-      flex: 0 0 98px;
+      z-index: 5;
+      display: block;
+      height: 104px;
+      min-height: 104px;
+      flex: 0 0 104px;
       overflow: visible;
-      border-bottom: 1px solid #aab1b5;
-      background: #fff;
-      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.18);
-      transition: flex-basis 140ms ease, height 140ms ease, min-height 140ms ease;
+      border: 0;
+      border-bottom: 1px solid #bcc7cf;
+      background: linear-gradient(180deg, #ffffff 0%, #fbfdff 64%, #f4f8fb 100%);
+      box-shadow: 0 2px 6px rgba(15, 31, 51, 0.14);
+      transition: flex-basis 160ms ease, height 160ms ease, min-height 160ms ease;
     }
 
     .edit-ribbon--collapsed {
-      height: 52px;
-      min-height: 52px;
-      flex-basis: 52px;
+      height: 54px;
+      min-height: 54px;
+      flex-basis: 54px;
+      border-bottom: 1px solid #bcc7cf;
       box-shadow: none;
     }
 
@@ -415,30 +649,49 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
       display: flex;
       height: 100%;
       min-width: 0;
+      padding-right: 22px;
     }
 
     .edit-ribbon-group {
       position: relative;
       display: flex;
-      min-width: 70px;
+      min-width: 72px;
       height: 100%;
-      gap: 4px;
-      padding: 5px 4px 16px;
-      border-right: 1px solid #c9c9c9;
-      background: #fff;
+      align-items: flex-start;
+      gap: 6px;
+      padding: 7px 8px 18px;
+      border-right: 1px solid #d8e0e6;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(248, 251, 253, 0.92) 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+
+    .edit-ribbon-group::before {
+      position: absolute;
+      top: 0;
+      right: 10px;
+      left: 10px;
+      height: 2px;
+      border-radius: 0 0 2px 2px;
+      background: linear-gradient(90deg, rgba(0, 122, 195, 0.18) 0%, rgba(0, 122, 195, 0.05) 100%);
+      content: "";
     }
 
     .edit-ribbon-group-save,
     .edit-ribbon-group-exit {
-      min-width: 70px;
+      min-width: 72px;
     }
 
     .edit-ribbon--collapsed .edit-ribbon-group {
       min-width: auto;
-      height: 51px;
+      height: 53px;
       align-items: center;
-      gap: 4px;
-      padding: 5px 6px;
+      gap: 5px;
+      padding: 5px 7px;
+    }
+
+    .edit-ribbon--collapsed .edit-ribbon-group::before,
+    .edit-ribbon--collapsed .edit-ribbon-title {
+      display: none;
     }
 
     .edit-ribbon--collapsed .edit-ribbon-group-save,
@@ -449,14 +702,15 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
     .edit-ribbon-title {
       position: absolute;
       right: 0;
-      bottom: 5px;
+      bottom: 4px;
       left: 0;
       overflow: hidden;
-      color: #005a7f;
-      font-size: 10px;
-      font-weight: 700;
+      color: #0b5c8a;
+      font-size: 11px;
+      font-weight: 800;
       line-height: 1;
       text-align: center;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
       text-overflow: ellipsis;
       white-space: nowrap;
     }
@@ -467,29 +721,32 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
 
     .edit-ribbon-command {
       display: flex;
-      width: 50px;
-      height: 68px;
+      width: 52px;
+      height: 74px;
       flex-direction: column;
       align-items: center;
       justify-content: flex-start;
-      padding: 2px 0 0;
+      gap: 4px;
+      padding: 4px 2px 0;
       border: 1px solid transparent;
-      background: #fff;
-      color: #000;
+      border-radius: 6px;
+      background: transparent;
+      color: #102941;
       cursor: pointer;
       text-align: center;
+      transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease, transform 120ms ease;
     }
 
     .edit-ribbon--collapsed .edit-ribbon-command {
-      width: 44px;
-      height: 42px;
+      width: 46px;
+      height: 44px;
       justify-content: center;
       padding: 0;
       overflow: visible;
     }
 
     .edit-ribbon-command-wide {
-      width: 60px;
+      width: 66px;
     }
 
     .edit-ribbon--collapsed .edit-ribbon-command-wide {
@@ -498,32 +755,34 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
 
     .edit-ribbon-command:hover:not(:disabled),
     .edit-ribbon-command:focus-visible {
-      border-color: #9cc5dc;
-      background: #e8f4fb;
+      border-color: #c7dde9;
+      background: linear-gradient(180deg, rgba(239, 247, 252, 0.98) 0%, rgba(225, 239, 248, 0.94) 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 3px rgba(15, 31, 51, 0.08);
       outline: none;
+      transform: translateY(-1px);
     }
 
     .edit-ribbon-icon {
       display: grid;
-      width: 32px;
-      height: 32px;
-      margin-bottom: 4px;
+      width: 38px;
+      height: 38px;
+      margin-bottom: 2px;
       place-items: center;
       border: 1px solid #b8d6e5;
-      border-radius: 3px;
+      border-radius: 8px;
       background: linear-gradient(180deg, #ffffff 0%, #f5fbfd 45%, #e6f5fb 100%);
       box-shadow: inset 0 1px 0 #fff, 0 1px 1px rgba(0, 0, 0, 0.08);
     }
 
     .edit-ribbon--collapsed .edit-ribbon-icon {
       margin: 0;
-      transform: scale(0.88);
-      transform-origin: center;
+      width: 36px;
+      height: 36px;
     }
 
     .edit-ribbon-icon svg {
-      width: 25px;
-      height: 25px;
+      width: 24px;
+      height: 24px;
       overflow: visible;
       fill: none;
       stroke: #147fb3;
@@ -533,8 +792,8 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
     }
 
     .edit-ribbon-icon img {
-      width: 25px;
-      height: 25px;
+      width: 24px;
+      height: 24px;
       display: block;
     }
 
@@ -560,20 +819,20 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
     }
 
     .edit-ribbon-command:disabled .edit-ribbon-icon {
-      border-color: #d5dde1;
-      background: linear-gradient(180deg, #ffffff 0%, #f5f7f8 100%);
-      filter: saturate(0.28);
+      border-color: #dbe3e8;
+      background: linear-gradient(180deg, #ffffff 0%, #f4f7f9 100%);
+      filter: grayscale(0.18) saturate(0.35);
     }
 
     .edit-ribbon-label {
       display: block;
       width: 100%;
-      height: 29px;
+      min-height: 24px;
       overflow: hidden;
-      color: #000;
-      font-size: 9px;
+      color: #112d46;
+      font-size: 10px;
       font-weight: 700;
-      line-height: 13px;
+      line-height: 12px;
       overflow-wrap: anywhere;
       text-align: center;
     }
@@ -616,9 +875,9 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
     .edit-ribbon--collapsed .edit-ribbon-toggle {
       top: 0;
       bottom: auto;
-      height: 51px;
-      border-left: 1px solid #c9c9c9;
-      background: #f7f7f7;
+      height: 53px;
+      border-left: 1px solid #d7e1e7;
+      background: linear-gradient(180deg, #fafcfd 0%, #f1f5f8 100%);
     }
 
     .edit-ribbon-toggle:hover,
@@ -630,6 +889,8 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
 
     .edit-content {
       display: grid;
+      align-content: start;
+      grid-auto-rows: max-content;
       min-height: 0;
       flex: 1 1 auto;
       gap: 10px;
@@ -650,8 +911,29 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
     .edit-heading-status { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
     h1 { margin: 0; color: #031c38; font-size: 24px; font-weight: 600; text-transform: none; }
     h2 { margin: 0 0 10px; color: #102a43; font-size: 16px; }
+    h3 { margin: 0; color: #102a43; font-size: 14px; }
     .edit-heading p { margin: 0; color: #52657a; font-size: 13px; font-weight: 700; }
     .edit-heading p strong { color: #0b2742; }
+    .booking-action-bar { display: grid; grid-template-columns: minmax(260px, 1fr) auto; gap: 12px; align-items: center; min-height: 46px; border: 1px solid #bfc3c6; border-top: 2px solid #0b6fa4; background: #f7f7f7; padding: 7px 10px; }
+    .booking-command-context { display: grid; gap: 3px; min-width: 0; }
+    .booking-command-context strong { color: #111; font-size: 13px; font-weight: 800; overflow-wrap: anywhere; }
+    .booking-command-context span { overflow: hidden; color: #4f5d66; font-size: 12px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+    .booking-command-context em { display: inline-flex; margin-left: 8px; font-style: normal; color: #0f766e; }
+    .booking-command-actions { display: flex; gap: 7px; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
+    .booking-action, .booking-more-actions summary, .booking-more-menu button { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; border: 1px solid #aeb4b8; background: #fff; color: #002b4c; padding: 0 10px; font-size: 11px; font-weight: 800; line-height: 1; cursor: pointer; white-space: nowrap; }
+    .booking-action:hover:not(:disabled), .booking-more-actions summary:hover, .booking-more-menu button:hover:not(:disabled) { border-color: #7fa8bf; background: #eaf6fd; }
+    .booking-action.primary { border-color: #8dbed8; background: #eff8ff; color: #0a5e8d; }
+    .booking-more-actions { position: relative; }
+    .booking-more-actions summary { list-style: none; }
+    .booking-more-actions summary::-webkit-details-marker { display: none; }
+    .booking-more-actions summary::after { content: "\\25BE"; margin-left: 7px; color: #4f5d66; font-size: 10px; }
+    .booking-more-actions[open] summary::after { content: "\\25B4"; }
+    .booking-more-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; display: grid; gap: 4px; min-width: 190px; border: 1px solid #bfc3c6; background: #fff; padding: 6px; box-shadow: 0 12px 26px rgba(15, 31, 51, .18); }
+    .booking-more-menu button { justify-content: flex-start; width: 100%; border-color: transparent; background: #fff; color: #111; }
+    .booking-section-tabs { display: flex; align-items: stretch; gap: 0; min-height: 34px; border: 1px solid #bfc3c6; border-bottom: 0; background: #f7f7f7; overflow-x: auto; scrollbar-width: thin; }
+    .booking-section-tabs button { min-width: 138px; min-height: 34px; border: 0; border-right: 1px solid #bfc3c6; background: #f7f7f7; color: #111; padding: 0 12px; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+    .booking-section-tabs button:hover { background: #eaf6fd; }
+    .booking-section-tabs button.active { border-top: 2px solid #0b6fa4; background: #fff; color: #0a5e8d; }
     .primary-btn, .secondary-btn { min-height: 34px; border: 0; border-bottom: 3px solid #d9a441; padding: 0 12px; font-weight: 800; cursor: pointer; }
     .primary-btn { background: #062c55; color: #fff; }
     .collect-btn { background: #146c57; border-bottom-color: #d9a441; }
@@ -681,19 +963,40 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
     .document-upload div { display: flex; gap: 8px; flex-wrap: wrap; }
     .file-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 34px; border: 0; border-bottom: 3px solid #8fa1b5; background: #e8eef5; color: #23364d; padding: 0 12px; font-weight: 800; cursor: pointer; }
     .file-btn input { display: none; }
-    dl { display: grid; margin: 0; border: 1px solid #e2e8f0; padding: 0 12px; }
-    dl div { display: grid; grid-template-columns: 150px 1fr; gap: 10px; border-bottom: 1px solid #edf2f7; padding: 9px 0; }
-    dt { color: #64748b; font-weight: 800; }
-    dd { margin: 0; color: #0f172a; font-weight: 700; }
-    .table-wrap { overflow: auto; }
+    dl { display: grid; margin: 0; border: 1px solid #bfc3c6; padding: 0; background: #fff; color: #111; font-size: 12px; }
+    dl div { display: grid; min-height: 34px; grid-template-columns: 150px 1fr; gap: 10px; align-items: center; border-bottom: 1px solid #bfc3c6; padding: 0 10px; background: #fff; }
+    dl div:nth-child(even) { background: #f3f3f3; }
+    dl div:hover { background: #eaf6fd; }
+    dl div:last-child { border-bottom: 0; }
+    dt { color: #4f5d66; font-weight: 700; }
+    dd { margin: 0; overflow: hidden; color: #111; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+    .workflow-panel { display: grid; gap: 12px; margin: 14px 0; border: 1px solid #d8e0ea; background: #f8fafc; padding: 12px; }
+    .workflow-panel-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .workflow-panel-header p { margin: 4px 0 0; color: #64748b; font-size: 13px; font-weight: 700; }
+    .workflow-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .workflow-actions button:disabled { cursor: not-allowed; opacity: .62; }
+    .impact-panel { display: grid; gap: 10px; border-top: 1px solid #d8e0ea; padding-top: 12px; }
+    .impact-warnings { margin: 0; padding-left: 18px; color: #92400e; font-weight: 700; }
+    .impact-warnings li + li { margin-top: 4px; }
+    h3 { margin: 14px 0 6px; color: #062c55; font-size: 13px; font-weight: 800; }
+    .inline-status { margin: 8px 0; border: 1px solid #bfc3c6; background: #fff; padding: 8px 10px; color: #005a8f; font-size: 12px; font-weight: 800; }
+    .inline-status.warning { border-color: #f0b6a9; background: #fff3f0; color: #9a3412; }
+    .table-wrap { overflow: auto; border: 0; border-radius: 0; background: #fff; scrollbar-color: #8da9b8 #edf2f5; scrollbar-width: thin; }
+    .table-wrap::-webkit-scrollbar { width: 10px; height: 10px; }
+    .table-wrap::-webkit-scrollbar-track { background: #edf2f5; }
+    .table-wrap::-webkit-scrollbar-thumb { border: 2px solid #edf2f5; border-radius: 999px; background: #8da9b8; }
     .table-wrap.compact { max-height: 240px; margin-top: 10px; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th { background: #edf2f7; color: #24364b; text-align: left; white-space: nowrap; }
-    th, td { border-top: 1px solid #e2e8f0; padding: 10px; vertical-align: top; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; background: #fff; color: #111; font-size: 11px; }
+    th { height: 38px; padding: 0 10px; border-right: 1px solid #bfc3c6; border-bottom: 1px solid #bfc3c6; background: #f7f7f7; color: #111; font-weight: 700; text-align: left; vertical-align: middle; white-space: nowrap; }
+    td { height: 34px; padding: 0 10px; overflow: hidden; border-right: 1px solid #bfc3c6; border-bottom: 1px solid #bfc3c6; color: #111; font-weight: 400; text-overflow: ellipsis; vertical-align: middle; white-space: nowrap; }
+    th:last-child, td:last-child { border-right: 0; }
+    tbody tr { background: #fff; }
+    tbody tr:nth-child(even) { background: #f3f3f3; }
+    tbody tr:hover { background: #eaf6fd; }
     .loading-row { min-height: 360px; display: grid; place-items: center; }
     .loading-row span { width: 28px; height: 28px; border: 3px solid #cbd5e1; border-top-color: #062c55; border-radius: 50%; animation: spin .8s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
-    @media (max-width: 900px) { .form-grid.three { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 900px) { .form-grid.three { grid-template-columns: repeat(2, minmax(0, 1fr)); } .booking-action-bar { grid-template-columns: 1fr; } .booking-command-actions { justify-content: flex-start; } }
     @media (max-width: 720px) { .edit-heading, .form-grid, .form-grid.three { display: grid; grid-template-columns: 1fr; } .wide { grid-column: auto; } .guest-edit-card header { align-items: flex-start; flex-direction: column; } }
   `],
 })
@@ -703,6 +1006,8 @@ export class BookingEditPageComponent implements OnInit, OnDestroy {
   private readonly bookingApi = inject(BookingOperationsService);
   private readonly paymentApi = inject(BookingPaymentService);
   private readonly guestCustomerApi = inject(GuestCustomerService);
+  private readonly folioApi = inject(GuestFolioService);
+  private readonly auth = inject(AuthService);
   private readonly walkInApi = inject(WalkInBookingService);
   private readonly shellFilters = inject(ShellTopFilterDrawerService);
   private readonly shellTabStrip = inject(ShellTabStripService);
@@ -713,31 +1018,39 @@ export class BookingEditPageComponent implements OnInit, OnDestroy {
   basic: BookingBasicEditRequest = { rowVersion: '' };
   customer: BookingCustomerEditRequest = { bookingRowVersion: '', customerRowVersion: '' };
   guestEdit: BookingGuestEditRequest = { bookingRowVersion: '', guests: [] };
+  stayModification: StayModificationDraft = emptyStayModificationDraft();
+  modificationQuote: BookingModificationQuoteResponse | null = null;
+  folio: GuestFolioDetail | null = null;
   documentTypes: DocumentType[] = [];
   selectedPaymentSummary: PaymentSummary | null = null;
   receipt: PaymentReceipt | null = null;
   uploadingGuestId: string | null = null;
   loading = true;
   saving = false;
+  quotingModification = false;
+  applyingModification = false;
+  folioLoading = false;
+  folioErrorMessage = '';
   errorMessage = '';
-  activeTab: EditTab = 'notes';
-  ribbonCollapsed = false;
+  activeTab: EditTab = 'summary';
   private unregisterShellFilters: (() => void) | null = null;
   private savedBasicJson = '';
   private savedCustomerJson = '';
   private savedGuestJson = '';
-  readonly tabs: { key: EditTab; label: string }[] = [
-    { key: 'notes', label: 'Notes' },
-    { key: 'customer', label: 'Customer' },
-    { key: 'guests', label: 'Guests' },
+  private modificationQuoteRequestJson = '';
+  private folioRequestBookingId = '';
+  readonly tabs: BookingSectionTab[] = [
+    { key: 'summary', label: 'Summary' },
     { key: 'stay', label: 'Stay & Rooms' },
-    { key: 'price', label: 'Price & Policy' },
-    { key: 'payment', label: 'Payment Option' },
+    { key: 'guestCustomer', label: 'Guest & Customer' },
+    { key: 'rates', label: 'Charges & Payments', aliases: ['payments', 'folio'] },
+    { key: 'source', label: 'Source & Communication', aliases: ['documents', 'communication'] },
+    { key: 'notes', label: 'Notes & History', aliases: ['audit'] },
   ];
 
   ngOnInit() {
     this.activeTab = editTabFromQuery(this.route.snapshot.queryParamMap.get('tab'));
-    this.registerShellTabs();
+    this.shellTabStrip.clear();
     this.loadDocumentTypes();
     const bookingId = this.route.snapshot.paramMap.get('bookingId');
     if (!bookingId) {
@@ -748,6 +1061,7 @@ export class BookingEditPageComponent implements OnInit, OnDestroy {
     this.bookingApi.detail(bookingId).subscribe({
       next: detail => {
         this.setDetail(detail);
+        this.ensureFolioLoaded();
         this.loading = false;
       },
       error: error => {
@@ -764,17 +1078,13 @@ export class BookingEditPageComponent implements OnInit, OnDestroy {
 
   selectTab(tab: EditTab) {
     this.activeTab = tab;
-    this.registerShellTabs();
+    this.ensureFolioLoaded();
     this.router.navigate([], {
       relativeTo: this.route,
       queryParams: { tab },
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });
-  }
-
-  toggleRibbon() {
-    this.ribbonCollapsed = !this.ribbonCollapsed;
   }
 
   saveBasic() {
@@ -818,24 +1128,142 @@ export class BookingEditPageComponent implements OnInit, OnDestroy {
     return Boolean(this.detail?.permissions.canCollectPayment && Number(this.detail.booking.balanceAmount || 0) > 0);
   }
 
+  canModifyStay() {
+    return Boolean(this.detail?.permissions.canModifyStay);
+  }
+
+  canPreviewStayModification() {
+    return Boolean(
+      this.detail
+      && this.canModifyStay()
+      && this.stayModification.checkInDate
+      && this.stayModification.checkoutDate
+      && this.stayModification.roomTypeId
+      && this.stayModification.ratePlanId
+      && Number(this.stayModification.numberOfRooms) > 0
+      && Number(this.stayModification.adults) >= 0
+      && Number(this.stayModification.children) >= 0
+      && this.stayModification.reason?.trim()
+    );
+  }
+
+  canApplyStayModification() {
+    const request = this.buildStayModificationRequest();
+    return Boolean(
+      this.modificationQuote
+      && request
+      && stableJson(request) === this.modificationQuoteRequestJson
+    );
+  }
+
   canSaveCurrentTab() {
     if (!this.detail) return false;
-    if (this.activeTab === 'notes') return this.canEditNotes();
-    if (this.activeTab === 'customer') return this.canEditCustomer();
-    if (this.activeTab === 'guests') return this.canEditGuests();
+    if (this.isHistorySectionActive()) return this.canEditNotes();
+    if (this.activeTab === 'guestCustomer') return this.canEditCustomer() || this.canEditGuests();
     return false;
   }
 
-  saveCurrentTab() {
-    if (this.activeTab === 'customer') {
-      this.saveCustomer();
+  visibleBookingActions() {
+    return this.detail?.actions?.filter(action => action.visible) ?? [];
+  }
+
+  secondaryBookingActions() {
+    return this.visibleBookingActions().filter(action => action.key !== 'editBooking');
+  }
+
+  runBookingAction(action: BookingOperationsAction) {
+    if (!this.detail || !action.enabled) return;
+
+    if (action.key === 'collectPayment') {
+      this.collectBalance();
       return;
     }
-    if (this.activeTab === 'guests') {
-      this.saveGuests();
+
+    if (action.targetTab && isEditTab(action.targetTab)) {
+      this.selectTab(action.targetTab);
+      return;
+    }
+
+    if (action.targetRoute) {
+      this.navigateToActionRoute(action.targetRoute, action.targetTab ?? null);
+    }
+  }
+
+  saveCurrentTab() {
+    if (this.activeTab === 'guestCustomer') {
+      this.saveGuestCustomer();
+      return;
+    }
+
+    if (this.isHistorySectionActive()) {
+      this.saveBasic();
       return;
     }
     this.saveBasic();
+  }
+
+  saveGuestCustomer() {
+    const customerChanged = this.savedCustomerJson !== stableJson(this.customer);
+    const guestsChanged = this.savedGuestJson !== stableJson(this.guestEdit);
+
+    if (customerChanged && guestsChanged && this.canEditCustomer() && this.canEditGuests()) {
+      this.saveCustomerAndGuests();
+      return;
+    }
+
+    if (customerChanged && this.canEditCustomer()) {
+      this.saveCustomer();
+      return;
+    }
+
+    if (guestsChanged && this.canEditGuests()) {
+      this.saveGuests();
+      return;
+    }
+
+    if (this.canEditCustomer()) {
+      this.saveCustomer();
+      return;
+    }
+
+    this.saveGuests();
+  }
+
+  private saveCustomerAndGuests() {
+    if (!this.detail) return;
+    this.errorMessage = '';
+    this.headerNotifications.clear();
+    this.saving = true;
+
+    const guestPayload: BookingGuestEditRequest = {
+      ...this.guestEdit,
+      guests: this.guestEdit.guests.map(guest => ({ ...guest })),
+    };
+
+    this.bookingApi.updateCustomer(this.detail.booking.bookingId, this.customer).subscribe({
+      next: customerDetail => {
+        const nextGuestPayload: BookingGuestEditRequest = {
+          ...guestPayload,
+          bookingRowVersion: customerDetail.booking.rowVersion,
+        };
+
+        this.bookingApi.updateGuests(customerDetail.booking.bookingId, nextGuestPayload).subscribe({
+          next: detail => {
+            this.setDetail(detail);
+            this.headerNotifications.success(this.t('frontOffice.bookingEdit.guestCustomerSaved', 'Guest and customer details saved.'));
+            this.saving = false;
+          },
+          error: error => {
+            this.errorMessage = apiMessage(error, this.t('frontOffice.bookingEdit.guestsSaveFailed', 'Guest details could not be saved.'));
+            this.saving = false;
+          },
+        });
+      },
+      error: error => {
+        this.errorMessage = apiMessage(error, this.t('frontOffice.bookingEdit.customerSaveFailed', 'Customer details could not be saved.'));
+        this.saving = false;
+      },
+    });
   }
 
   saveCustomer() {
@@ -886,7 +1314,11 @@ export class BookingEditPageComponent implements OnInit, OnDestroy {
   paymentCompleted(paymentId: string) {
     this.selectedPaymentSummary = null;
     if (this.detail) {
-      this.bookingApi.detail(this.detail.booking.bookingId).subscribe(detail => this.setDetail(detail));
+      this.bookingApi.detail(this.detail.booking.bookingId).subscribe(detail => {
+        this.setDetail(detail);
+        this.resetFolioState();
+        this.ensureFolioLoaded();
+      });
     }
     this.paymentApi.receipt(paymentId).subscribe({
       next: receipt => this.receipt = receipt,
@@ -905,6 +1337,69 @@ export class BookingEditPageComponent implements OnInit, OnDestroy {
     });
   }
 
+  previewStayModification() {
+    if (!this.detail || !this.canPreviewStayModification()) return;
+    const request = this.buildStayModificationRequest();
+    if (!request) return;
+    this.errorMessage = '';
+    this.headerNotifications.clear();
+    this.quotingModification = true;
+    this.modificationQuote = null;
+    this.modificationQuoteRequestJson = '';
+    this.bookingApi.modificationQuote(this.detail.booking.bookingId, request).subscribe({
+      next: quote => {
+        this.modificationQuote = quote;
+        this.modificationQuoteRequestJson = stableJson(request);
+        this.quotingModification = false;
+      },
+      error: error => {
+        this.errorMessage = apiMessage(error, this.t('frontOffice.bookingEdit.previewFailed', 'Stay modification preview could not be calculated.'));
+        this.quotingModification = false;
+      },
+    });
+  }
+
+  applyStayModification() {
+    if (!this.detail || !this.canApplyStayModification()) return;
+    const request = this.buildStayModificationRequest();
+    if (!request) return;
+
+    this.errorMessage = '';
+    this.headerNotifications.clear();
+    this.applyingModification = true;
+    this.bookingApi.modificationApply(this.detail.booking.bookingId, request).subscribe({
+      next: () => {
+        const bookingId = this.detail?.booking.bookingId;
+        if (!bookingId) {
+          this.applyingModification = false;
+          return;
+        }
+
+        this.bookingApi.detail(bookingId).subscribe({
+          next: detail => {
+            this.setDetail(detail);
+            this.headerNotifications.success(this.t('frontOffice.bookingEdit.stayModificationApplied', 'Stay change applied.'));
+            this.applyingModification = false;
+          },
+          error: error => {
+            this.errorMessage = apiMessage(error, this.t('frontOffice.bookingDetail.loadFailed', 'Unable to load booking.'));
+            this.applyingModification = false;
+          },
+        });
+      },
+      error: error => {
+        this.errorMessage = apiMessage(error, this.t('frontOffice.bookingEdit.applyStayFailed', 'Stay change could not be applied.'));
+        this.applyingModification = false;
+      },
+    });
+  }
+
+  resetStayModification() {
+    this.stayModification = this.defaultStayModificationDraft();
+    this.modificationQuote = null;
+    this.modificationQuoteRequestJson = '';
+  }
+
   uploadGuestDocument(event: Event, guest: BookingGuestEditItem) {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -913,7 +1408,7 @@ export class BookingEditPageComponent implements OnInit, OnDestroy {
 
     this.errorMessage = '';
     this.uploadingGuestId = guest.guestId;
-    this.walkInApi.uploadIdProof(file).subscribe({
+    this.walkInApi.uploadIdProof(file, this.detail?.booking.hotelId).subscribe({
       next: response => {
         guest.documentFileName = response.fileName;
         guest.documentFileUrl = response.fileUrl;
@@ -929,7 +1424,16 @@ export class BookingEditPageComponent implements OnInit, OnDestroy {
 
   viewGuestDocument(guest: BookingGuestEditItem) {
     if (!guest.documentFileUrl) return;
-    window.open(guest.documentFileUrl, '_blank', 'noopener');
+    this.walkInApi.downloadIdProof(guest.documentFileUrl).subscribe({
+      next: blob => {
+        const url = URL.createObjectURL(blob);
+        window.open(url, '_blank', 'noopener');
+        window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      },
+      error: error => {
+        this.errorMessage = apiMessage(error, this.t('frontOffice.walkIn.idProofOpenFailed', 'ID proof could not be opened.'));
+      },
+    });
   }
 
   guestDocumentLabel(guest: BookingGuestEditItem) {
@@ -962,8 +1466,14 @@ export class BookingEditPageComponent implements OnInit, OnDestroy {
     this.router.navigate([returnPath], { queryParams: this.listReturnQueryParams() });
   }
 
-  money(value: number) {
-    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(value ?? 0);
+  money(value: number | null | undefined, currencyCode = 'INR') {
+    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: currencyCode || 'INR' }).format(value ?? 0);
+  }
+
+  signedMoney(value: number) {
+    const amount = Number(value || 0);
+    const formatted = this.money(Math.abs(amount));
+    return amount > 0 ? `+${formatted}` : amount < 0 ? `-${formatted}` : formatted;
   }
 
   label(value?: string | null, group: 'booking' | 'payment' | 'room' = 'booking') {
@@ -973,17 +1483,58 @@ export class BookingEditPageComponent implements OnInit, OnDestroy {
     return this.t(`status.${group}.${enumKey(value)}`, value.replace(/([a-z])([A-Z])/g, '$1 $2'));
   }
 
-  tabLabel(tab: { key: EditTab; label: string }) {
-    return this.t(`frontOffice.bookingEdit.tab.${tab.key}`, tab.label);
+  bookingTypeText(value?: string | null) {
+    if (!value) {
+      return '--';
+    }
+
+    return this.t(`booking.type.${enumKey(value)}`, value.replace(/([a-z])([A-Z])/g, '$1 $2'));
   }
 
-  private registerShellTabs() {
-    this.shellTabStrip.setTabs(this.tabs.map(tab => ({
-      id: tab.key,
-      label: this.tabLabel(tab),
-      active: this.activeTab === tab.key,
-      select: () => this.selectTab(tab.key),
-    })));
+  tabLabel(tab: BookingSectionTab) {
+    return this.t(`frontOffice.bookingEdit.section.${tab.key}`, tab.label);
+  }
+
+  isTabActive(tab: BookingSectionTab) {
+    return this.activeTab === tab.key || Boolean(tab.aliases?.includes(this.activeTab));
+  }
+
+  isChargesSectionActive() {
+    return this.activeTab === 'rates' || this.activeTab === 'payments' || this.activeTab === 'folio';
+  }
+
+  canViewFolio() {
+    return Boolean(this.detail?.permissions.canViewFolio && this.auth.hasPermission('folio.view'));
+  }
+
+  folioCurrency() {
+    return this.folio?.currencyCode || this.detail?.booking.currencyCode || 'INR';
+  }
+
+  folioPayments(): BookingEditPaymentRow[] {
+    return this.folio?.payments ?? this.detail?.payments.map(payment => this.mapBookingPayment(payment)) ?? [];
+  }
+
+  folioPaymentId(payment: BookingEditPaymentRow) {
+    return payment.paymentId || payment.receiptNumber || `${payment.paymentType}-${payment.amount}-${payment.paidOnUtc || ''}`;
+  }
+
+  isSourceSectionActive() {
+    return this.activeTab === 'source' || this.activeTab === 'documents' || this.activeTab === 'communication';
+  }
+
+  isHistorySectionActive() {
+    return this.activeTab === 'notes' || this.activeTab === 'audit';
+  }
+
+  uniqueRoomLines(key: 'roomTypeId' | 'ratePlanId'): BookingOperationsRoomLine[] {
+    const seen = new Set<string>();
+    return (this.detail?.roomLines ?? []).filter(roomLine => {
+      const value = roomLine[key];
+      if (!value || seen.has(value)) return false;
+      seen.add(value);
+      return true;
+    });
   }
 
   private registerShellFilters() {
@@ -1041,9 +1592,92 @@ export class BookingEditPageComponent implements OnInit, OnDestroy {
       checkInRemarks: detail.booking.checkInRemarks ?? null,
       guests: detail.guests.map(guest => this.toGuestEditItem(guest, detail.documents)),
     };
+    this.stayModification = this.defaultStayModificationDraft();
+    this.modificationQuote = null;
+    this.modificationQuoteRequestJson = '';
     this.resetEditSnapshots();
-    this.registerShellTabs();
     this.registerShellFilters();
+  }
+
+  private ensureFolioLoaded() {
+    if (!this.detail || !this.isChargesSectionActive()) return;
+
+    if (!this.canViewFolio()) {
+      this.resetFolioState();
+      return;
+    }
+
+    const bookingId = this.detail.booking.bookingId;
+    if (this.folioLoading || this.folio?.bookingId === bookingId || this.folioRequestBookingId === bookingId) return;
+    this.loadFolio(bookingId);
+  }
+
+  private resetFolioState() {
+    this.folio = null;
+    this.folioErrorMessage = '';
+    this.folioLoading = false;
+    this.folioRequestBookingId = '';
+  }
+
+  private loadFolio(bookingId: string) {
+    this.folio = null;
+    this.folioErrorMessage = '';
+    this.folioRequestBookingId = bookingId;
+    this.folioLoading = true;
+    this.folioApi.folio(bookingId).subscribe({
+      next: folio => {
+        this.folio = folio;
+        this.folioLoading = false;
+      },
+      error: error => {
+        this.folioErrorMessage = apiMessage(error, this.t('frontOffice.bookingEdit.folioLoadFailed', 'Unable to load folio line items.'));
+        this.folioLoading = false;
+        this.folioRequestBookingId = '';
+      },
+    });
+  }
+
+  private mapBookingPayment(payment: BookingOperationsPayment): BookingEditPaymentRow {
+    return {
+      paymentId: payment.paymentId,
+      receiptNumber: payment.receiptNumber,
+      paymentType: payment.paymentType,
+      paymentMethod: payment.paymentMode,
+      paymentDirection: 'In',
+      amount: payment.paymentAmount,
+      paymentStatus: payment.paymentStatus,
+      paidOnUtc: payment.paidOnUtc,
+    };
+  }
+
+  private buildStayModificationRequest(): BookingModificationQuoteRequest | null {
+    if (!this.detail) return null;
+    return {
+      bookingRowVersion: this.detail.booking.rowVersion,
+      checkInDate: this.stayModification.checkInDate,
+      checkoutDate: this.stayModification.checkoutDate,
+      roomTypeId: this.stayModification.roomTypeId,
+      ratePlanId: this.stayModification.ratePlanId,
+      numberOfRooms: Number(this.stayModification.numberOfRooms),
+      adults: Number(this.stayModification.adults),
+      children: Number(this.stayModification.children),
+      reason: this.stayModification.reason?.trim() || null,
+    };
+  }
+
+  private defaultStayModificationDraft(): StayModificationDraft {
+    const booking = this.detail?.booking;
+    const primaryLine = this.detail?.roomLines.find(line => line.lineStatus !== 'Cancelled') ?? this.detail?.roomLines[0];
+    return {
+      checkInDate: booking?.checkInDate ?? '',
+      checkoutDate: booking?.checkoutDate ?? '',
+      roomTypeId: primaryLine?.roomTypeId ?? '',
+      ratePlanId: primaryLine?.ratePlanId ?? '',
+      numberOfRooms: booking?.rooms ?? primaryLine?.numberOfRooms ?? 1,
+      adults: booking?.adults ?? primaryLine?.adults ?? 1,
+      children: booking?.children ?? primaryLine?.children ?? 0,
+      reason: null,
+    };
   }
 
   private bookingContextShellConfig(): ShellTopFilterConfig {
@@ -1151,6 +1785,17 @@ export class BookingEditPageComponent implements OnInit, OnDestroy {
     return query;
   }
 
+  private navigateToActionRoute(routeTemplate: string, targetTab?: string | null) {
+    if (!this.detail) return;
+    const route = routeTemplate.replace('{bookingId}', this.detail.booking.bookingId);
+    const queryParams = this.editContextQueryParams({
+      bookingId: this.detail.booking.bookingId,
+      hotelId: this.detail.booking.hotelId,
+      tab: targetTab || undefined,
+    });
+    this.router.navigate(['/admin', ...route.split('/').filter(Boolean)], { queryParams });
+  }
+
   private listReturnQueryParams() {
     const params = this.route.snapshot.queryParamMap;
     const query: Record<string, string> = {};
@@ -1227,12 +1872,40 @@ function editTabFromQuery(value: string | null): EditTab {
   }
 
   if (value === 'rooms') return 'stay';
-  if (value === 'payments') return 'payment';
-  return 'notes';
+  if (value === 'customer' || value === 'guests' || value === 'guest-customer') return 'guestCustomer';
+  if (value === 'price' || value === 'rates-charges') return 'rates';
+  if (value === 'payment') return 'payments';
+  if (value === 'history') return 'audit';
+  return 'summary';
 }
 
 function isEditTab(value: string | null): value is EditTab {
-  return ['notes', 'customer', 'guests', 'stay', 'price', 'payment'].includes(value ?? '');
+  return [
+    'summary',
+    'stay',
+    'guestCustomer',
+    'rates',
+    'payments',
+    'folio',
+    'documents',
+    'communication',
+    'source',
+    'audit',
+    'notes',
+  ].includes(value ?? '');
+}
+
+function emptyStayModificationDraft(): StayModificationDraft {
+  return {
+    checkInDate: '',
+    checkoutDate: '',
+    roomTypeId: '',
+    ratePlanId: '',
+    numberOfRooms: 1,
+    adults: 1,
+    children: 0,
+    reason: null,
+  };
 }
 
 function compactQueryParams(values: Record<string, string | number | null | undefined>) {

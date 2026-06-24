@@ -37,10 +37,16 @@ export class WalkInBookingService {
     return this.http.post<WalkInBookingResponse>(this.baseUrl, normalizeSubmit(request));
   }
 
-  uploadIdProof(file: File) {
+  uploadIdProof(file: File, hotelId?: string | null) {
     const body = new FormData();
     body.append('file', file, file.name);
-    return this.http.post<WalkInDocumentUploadResponse>(`${this.baseUrl}/document-upload`, body);
+    let params = new HttpParams();
+    if (hotelId) params = params.set('hotelId', hotelId);
+    return this.http.post<WalkInDocumentUploadResponse>(`${this.baseUrl}/document-upload`, body, { params });
+  }
+
+  downloadIdProof(fileUrl: string) {
+    return this.http.get(fileUrl, { responseType: 'blob' });
   }
 }
 

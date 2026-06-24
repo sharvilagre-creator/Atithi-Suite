@@ -1617,7 +1617,7 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
       this.idProofPreview = { ...this.idProofPreview, status: 'Uploading' };
     }
 
-    return this.walkInService.uploadIdProof(file).pipe(
+    return this.walkInService.uploadIdProof(file, this.request.hotelId).pipe(
       map(response => {
         this.request.guest.documentFileName = response.fileName || file.name;
         this.request.guest.documentFileUrl = response.fileUrl || null;

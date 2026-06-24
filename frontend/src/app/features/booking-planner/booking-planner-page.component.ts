@@ -7319,7 +7319,21 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
       : '/admin/front-office/bookings/new';
 
     this.closeQuickAction();
-    void this.router.navigate([route], { queryParams });
+    void this.router.navigate([route], {
+      queryParams,
+      state: action.type === 'walk-in'
+        ? undefined
+        : {
+            reservationTransition: 'slide-forward',
+            reservationReturnTarget: {
+              route: '/admin/front-office/bookings/planner',
+              queryParams: {
+                ...(this.hotelId ? { hotelId: this.hotelId } : {}),
+                date: action.checkInDate,
+              },
+            },
+          },
+    });
   }
 
   openDirectBlockRoom(room: BookingPlannerRoom, date = this.selectedDate): void {

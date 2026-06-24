@@ -1,3 +1,6 @@
+using System.Reflection;
+using AtithiSuite.API.Auth;
+using AtithiSuite.API.Controllers;
 using AtithiSuite.API.Tests.TestSupport;
 using Xunit;
 
@@ -26,5 +29,20 @@ public sealed class GuestFolioOpenApiTests : IClassFixture<AtithiSuiteApiFactory
         Assert.Contains("PostFolioChargeRequest", swagger);
         Assert.Contains("VoidFolioChargeRequest", swagger);
         Assert.Contains("ChargeTypeDto", swagger);
+    }
+
+    [Fact]
+    public void BookingFolioReads_RequireFolioViewPermission()
+    {
+        AssertPermission(nameof(FoliosController.GetBookingFolio), ProductionPermissions.FolioView);
+        AssertPermission(nameof(FoliosController.GetStatement), ProductionPermissions.FolioView);
+    }
+
+    private static void AssertPermission(string methodName, string permission)
+    {
+        var method = typeof(FoliosController).GetMethod(methodName)!;
+        var attribute = method.GetCustomAttribute<RequirePermissionAttribute>();
+
+        Assert.Equal(PermissionPolicyProvider.PolicyPrefix + permission, attribute?.Policy);
     }
 }

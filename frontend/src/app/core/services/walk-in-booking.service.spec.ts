@@ -251,9 +251,12 @@ describe('WalkInBookingService', () => {
   it('uploads walk-in ID proof files with multipart form data', () => {
     const file = new File(['proof'], 'aadhaar.png', { type: 'image/png' });
 
-    service.uploadIdProof(file).subscribe(response => expect(response.fileUrl).toBe('/walk-in-documents/2026/06/proof.png'));
+    service.uploadIdProof(file, 'hotel-1').subscribe(response =>
+      expect(response.fileUrl).toBe('/api/v1/bookings/walk-in/documents/hotel-1/2026/06/proof.png'));
 
-    const request = http.expectOne('/api/v1/bookings/walk-in/document-upload');
+    const request = http.expectOne(req =>
+      req.url === '/api/v1/bookings/walk-in/document-upload' &&
+      req.params.get('hotelId') === 'hotel-1');
     expect(request.request.method).toBe('POST');
     expect(request.request.body instanceof FormData).toBe(true);
     const uploaded = request.request.body.get('file') as File;
@@ -261,11 +264,21 @@ describe('WalkInBookingService', () => {
     expect(uploaded.type).toBe('image/png');
     request.flush({
       fileName: 'aadhaar.png',
-      fileUrl: '/walk-in-documents/2026/06/proof.png',
-      fileStoragePath: '2026/06/proof.png',
+      fileUrl: '/api/v1/bookings/walk-in/documents/hotel-1/2026/06/proof.png',
+      fileStoragePath: 'hotel-1/2026/06/proof.png',
       contentType: 'image/png',
       fileSizeInBytes: 5,
     });
+  });
+
+  it('downloads protected walk-in ID proof files through HttpClient', () => {
+    service.downloadIdProof('/api/v1/bookings/walk-in/documents/hotel-1/2026/06/proof.png')
+      .subscribe(blob => expect(blob.size).toBe(5));
+
+    const request = http.expectOne('/api/v1/bookings/walk-in/documents/hotel-1/2026/06/proof.png');
+    expect(request.request.method).toBe('GET');
+    expect(request.request.responseType).toBe('blob');
+    request.flush(new Blob(['proof'], { type: 'image/png' }));
   });
 });
 

@@ -31,8 +31,13 @@ public sealed class FileAssetService : IFileAssetService
     };
 
     private readonly IProductionReadinessRepository _repository;
+    private readonly IIdentityAccessRepository? _identityAccess;
 
-    public FileAssetService(IProductionReadinessRepository repository) => _repository = repository;
+    public FileAssetService(IProductionReadinessRepository repository, IIdentityAccessRepository? identityAccess = null)
+    {
+        _repository = repository;
+        _identityAccess = identityAccess;
+    }
 
     public async Task<PagedResponse<FileAssetDto>> ListPublicAssetsAsync(FileAssetListQueryDto query, CancellationToken cancellationToken = default)
     {
@@ -70,6 +75,8 @@ public sealed class FileAssetService : IFileAssetService
 
     public async Task<FileAssetDownloadDto> GetDownloadAsync(Guid id, Guid actorId, Guid? hotelId, bool isAdmin, CancellationToken cancellationToken = default)
     {
+        _ = hotelId;
+
         if (id == Guid.Empty)
         {
             throw new ProductionReadinessValidationException("File asset id is required.", Error("id", "File asset id is required."));
@@ -92,7 +99,7 @@ public sealed class FileAssetService : IFileAssetService
                 throw new ProductionReadinessForbiddenException("Authentication is required for private files.");
             }
 
-            if (!isAdmin && record.HotelId.HasValue && hotelId.HasValue && record.HotelId.Value != hotelId.Value)
+            if (!isAdmin && !await CanAccessPrivateFileAsync(record, actorId, cancellationToken))
             {
                 throw new ProductionReadinessForbiddenException("File asset is outside the caller hotel scope.");
             }
@@ -108,6 +115,21 @@ public sealed class FileAssetService : IFileAssetService
             DownloadUrl = BuildSecureDownloadUrl(record.Id, record.FileCategory),
             ExpiresOnUtc = DateTime.UtcNow.AddMinutes(record.Visibility.Equals("Private", StringComparison.OrdinalIgnoreCase) ? 10 : 60)
         };
+    }
+
+    private async Task<bool> CanAccessPrivateFileAsync(FileAssetRecord record, Guid actorId, CancellationToken cancellationToken)
+    {
+        if (record.OwnerUserId.HasValue && record.OwnerUserId.Value == actorId)
+        {
+            return true;
+        }
+
+        if (!record.HotelId.HasValue || _identityAccess is null)
+        {
+            return false;
+        }
+
+        return await _identityAccess.HasHotelAccessAsync(actorId, record.HotelId.Value, cancellationToken);
     }
 
     public FileAssetUploadPolicyResult ValidateUpload(string fileCategory, string fileName, string? contentType, long fileSizeBytes)

@@ -1,18 +1,21 @@
 using System.Globalization;
 using System.Security.Claims;
+using AtithiSuite.API.Auth;
 using AtithiSuite.Application.DTOs.Localization;
 using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AtithiSuite.API.Controllers;
 
 [ApiController]
 [Route("api/v1")]
+[Authorize]
+[RequirePermission(ProductionPermissions.AdminManage)]
 public class AmenityMasterController : ControllerBase
 {
-    // TODO: Add scoped Admin/Owner/Manager authorization once hotel ownership policies are standardized.
     private static readonly string[] HotelAmenityLevels = ["Hotel", "Both"];
     private static readonly string[] RoomTypeAmenityLevels = ["RoomType", "Both"];
     private static readonly string[] RoomAmenityLevels = ["RoomType", "Both"];

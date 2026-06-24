@@ -1743,7 +1743,7 @@ public sealed class CheckInRepository : ICheckInRepository
         if (!room.OperationalStatus.Equals("Active", StringComparison.OrdinalIgnoreCase)) return false;
         if (!room.MaintenanceStatus.Equals("None", StringComparison.OrdinalIgnoreCase)) return false;
         if (!room.OccupancyStatus.Equals("Vacant", StringComparison.OrdinalIgnoreCase)) return false;
-        if (!CleanStatuses.Contains(room.HousekeepingStatus)) return false;
+        if (housekeepingRequired && !overrideHousekeeping && !CleanStatuses.Contains(room.HousekeepingStatus)) return false;
         return true;
     }
 
@@ -1775,7 +1775,7 @@ public sealed class CheckInRepository : ICheckInRepository
         if (!room.MaintenanceStatus.Equals("None", StringComparison.OrdinalIgnoreCase)) return "Room is under maintenance or out of service.";
         if (!room.OccupancyStatus.Equals("Vacant", StringComparison.OrdinalIgnoreCase)) return "Room is not vacant.";
         if (room.HasDateConflict) return "Room is already assigned to an overlapping booking.";
-        if (!CleanStatuses.Contains(room.HousekeepingStatus)) return "Room housekeeping is not ready.";
+        if (housekeepingRequired && !allowHousekeepingOverride && !CleanStatuses.Contains(room.HousekeepingStatus)) return "Room housekeeping is not ready.";
         return null;
     }
 
@@ -1785,7 +1785,7 @@ public sealed class CheckInRepository : ICheckInRepository
         if (!room.OperationalStatus.Equals("Active", StringComparison.OrdinalIgnoreCase)) return $"Room {room.RoomNumber} is not operationally active.";
         if (!room.MaintenanceStatus.Equals("None", StringComparison.OrdinalIgnoreCase)) return $"Room {room.RoomNumber} is under maintenance or out of service.";
         if (!room.OccupancyStatus.Equals("Vacant", StringComparison.OrdinalIgnoreCase)) return $"Room {room.RoomNumber} is not vacant.";
-        if (!CleanStatuses.Contains(room.HousekeepingStatus)) return $"Room {room.RoomNumber} housekeeping is not ready.";
+        if (housekeepingRequired && !CleanStatuses.Contains(room.HousekeepingStatus)) return $"Room {room.RoomNumber} housekeeping is not ready.";
         return $"Room {room.RoomNumber} is not ready for check-in.";
     }
 

@@ -28,6 +28,8 @@ public sealed class ProductionReadinessSecurityTests
     [InlineData(typeof(BookingsV1Controller), "SearchByHotel", ProductionPermissions.BookingView)]
     [InlineData(typeof(BookingsV1Controller), "Create", ProductionPermissions.BookingCreate)]
     [InlineData(typeof(BookingsV1Controller), "UpdateBasic", ProductionPermissions.BookingEdit)]
+    [InlineData(typeof(BookingsV1Controller), "QuoteModification", ProductionPermissions.BookingEdit)]
+    [InlineData(typeof(BookingsV1Controller), "ApplyModification", ProductionPermissions.BookingModifyStay)]
     [InlineData(typeof(BookingsV1Controller), "Cancel", ProductionPermissions.BookingCancel)]
     [InlineData(typeof(BookingsV1Controller), "MarkNoShow", ProductionPermissions.BookingNoShow)]
     [InlineData(typeof(BookingsV1Controller), "CollectPayment", ProductionPermissions.PaymentCollect)]

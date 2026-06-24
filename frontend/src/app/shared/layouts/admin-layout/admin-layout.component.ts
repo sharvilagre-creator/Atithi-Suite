@@ -111,6 +111,7 @@ import { resolveCurrentHotelName } from '../../../core/auth/hotel-context.util';
               <button
                 type="button"
                 class="pms-shell-tab"
+                [class.active]="!hasActiveShellContext()"
                 aria-label="Open booking list"
                 title="Open booking list"
                 (click)="openFrontOfficeBookings()"
@@ -183,6 +184,7 @@ export class AdminLayoutComponent implements OnInit {
   );
   readonly currentHotelName = computed(() => resolveCurrentHotelName(this.auth.currentUser()));
   readonly topLevelMenuIds = computed(() => this.leftMenuItems().map(menu => menu.id));
+  readonly hasActiveShellContext = computed(() => this.shellTabs().some(tab => tab.active));
 
   ngOnInit() {
     this.userSettings.getPreferences().subscribe({ error: () => undefined });

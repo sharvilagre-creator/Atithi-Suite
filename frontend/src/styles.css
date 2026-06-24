@@ -8207,7 +8207,7 @@ app-booking-planner-page textarea {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  z-index: 3000;
+  z-index: 3600;
   display: grid;
   width: max-content;
   min-width: 178px;
@@ -8217,6 +8217,8 @@ app-booking-planner-page textarea {
   border-radius: 8px;
   background: #fff;
   box-shadow: 0 14px 30px rgba(7, 39, 63, 0.2);
+  transform-origin: top right;
+  animation: account-menu-panel-in 160ms ease-out;
 }
 
 .hotel-erp-page .account-menu-panel::before {
@@ -8249,6 +8251,18 @@ app-booking-planner-page textarea {
   font: 700 13px/1.2 Arial, Helvetica, sans-serif;
   text-align: left;
   white-space: nowrap;
+}
+
+@keyframes account-menu-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .hotel-erp-page .account-menu-item:hover,
@@ -9246,6 +9260,11 @@ app-booking-planner-page textarea {
   box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.35);
 }
 
+.hotel-erp-page.pms-shell .blueHeading-bg:has(.account-menu-panel),
+.hotel-erp-page.pms-shell .blueHeading-bg:has(app-notification-bell .bell-popover) {
+  z-index: 3400;
+}
+
 .hotel-erp-page.pms-shell .blueHeading-bg::before {
   position: absolute;
   inset: 0 0 auto;
@@ -9416,7 +9435,7 @@ app-booking-planner-page textarea {
 
 .hotel-erp-page.pms-shell .blueHeading-bg .floatRight {
   position: absolute;
-  z-index: 1;
+  z-index: 4;
   top: 0;
   right: 20px;
   display: flex;
@@ -9578,7 +9597,7 @@ app-booking-planner-page textarea {
   right: 0;
   bottom: 0;
   left: 0;
-  z-index: 1;
+  z-index: 2;
   display: flex;
   align-items: stretch;
   overflow-x: auto;
@@ -9597,13 +9616,19 @@ app-booking-planner-page textarea {
   align-items: center;
   padding-left: 14px;
   border: 0;
-  border-right: 1px solid #202020;
-  background: #007ac3;
+  border-right: 1px solid #343434;
+  background: #202020;
   color: #fff;
   font: 700 12px/1 Arial, Helvetica, sans-serif;
   cursor: pointer;
   text-align: left;
   white-space: nowrap;
+}
+
+.hotel-erp-page.pms-shell .pms-shell-tab.active {
+  border-right-color: #202020;
+  background: #007ac3;
+  color: #fff;
 }
 
 .hotel-erp-page.pms-shell .pms-shell-tab:hover,
@@ -9661,6 +9686,17 @@ app-booking-planner-page textarea {
 .hotel-erp-page.pms-shell .account-menu-panel {
   border-color: var(--pms-border);
   border-radius: var(--pms-radius-sm);
+  box-shadow: 0 18px 44px rgba(10, 30, 50, 0.22);
+}
+
+.hotel-erp-page.pms-shell .account-menu-panel::before {
+  background: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hotel-erp-page .account-menu-panel {
+    animation: none;
+  }
 }
 
 .hotel-erp-page.pms-shell .mainTable-left {
@@ -9672,6 +9708,15 @@ app-booking-planner-page textarea {
 
 .hotel-erp-page.pms-shell .mainTable-left app-left-menu {
   width: 52px;
+  height: 100vh;
+}
+
+.hotel-erp-page.pms-shell.left-menu-expanded .mainTable-left,
+.hotel-erp-page.pms-shell .mainTable-left:has(.left-menu.is-expanded),
+.hotel-erp-page.pms-shell .mainTable-left:has(.left-menu.is-open),
+.hotel-erp-page.pms-shell .mainTable-left:has(.left-menu.is-rail-revealed) {
+  z-index: 3500;
+  height: 100vh;
 }
 
 .hotel-erp-page.pms-shell app-shell-top-filter-drawer .top-filter-drawer__tab {

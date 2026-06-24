@@ -43,13 +43,18 @@ public sealed class AuthService : IAuthService
 
     public async Task<(bool Success, string? Error)> RegisterAsync(RegisterRequest request)
     {
+        if (!string.Equals(request.Role, "Customer", StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, "Public registration is limited to customer accounts.");
+        }
+
         if (await _identityRepository.GetUserByIdentifierAsync(request.Email) is not null)
             return (false, "Email already registered.");
 
         if (request.Password.Length < 10)
             return (false, "Password must be at least 10 characters.");
 
-        var roleCode = request.Role.Equals("Owner", StringComparison.OrdinalIgnoreCase) ? "OWNER" : "CUSTOMER";
+        var roleCode = "CUSTOMER";
         var role = (await _identityRepository.ListRolesAsync()).FirstOrDefault(x => x.RoleCode == roleCode);
         if (role is null) return (false, "Requested role is not configured.");
 
@@ -58,7 +63,7 @@ public sealed class AuthService : IAuthService
 
         var userId = await _identityRepository.SaveUserAsync(new SecurityUserSaveCommand
         {
-            UserType = request.Role.Equals("Owner", StringComparison.OrdinalIgnoreCase) ? "Owner" : "Customer",
+            UserType = "Customer",
             UserName = request.Email,
             Email = request.Email,
             MobileNumber = request.Phone,

@@ -92,6 +92,7 @@ public sealed class BookingOperationsDetailResponse
     public IReadOnlyList<BookingOperationsDocument> Documents { get; set; } = Array.Empty<BookingOperationsDocument>();
     public IReadOnlyList<BookingOperationsStatusHistory> StatusHistory { get; set; } = Array.Empty<BookingOperationsStatusHistory>();
     public BookingOperationsPermissions Permissions { get; set; } = new();
+    public IReadOnlyList<BookingOperationsAction> Actions { get; set; } = Array.Empty<BookingOperationsAction>();
 }
 
 public sealed class BookingOperationsHeader
@@ -108,9 +109,15 @@ public sealed class BookingOperationsHeader
     public string PaymentStatus { get; set; } = string.Empty;
     public string PrimaryGuestName { get; set; } = string.Empty;
     public string? MobileNumber { get; set; }
+    public string? Email { get; set; }
     public DateOnly CheckInDate { get; set; }
     public DateOnly CheckoutDate { get; set; }
     public int TotalNights { get; set; }
+    public string RoomSummary { get; set; } = string.Empty;
+    public string RoomTypeSummary { get; set; } = string.Empty;
+    public string RoomNumberSummary { get; set; } = string.Empty;
+    public string BedTypeSummary { get; set; } = string.Empty;
+    public int Rooms { get; set; }
     public int Adults { get; set; }
     public int Children { get; set; }
     public int Infants { get; set; }
@@ -128,7 +135,11 @@ public sealed class BookingOperationsHeader
     public string? VehicleNumber { get; set; }
     public string? CheckInRemarks { get; set; }
     public DateTime CreatedOnUtc { get; set; }
+    public DateTime? LastModifiedOnUtc { get; set; }
     public string? CreatedByName { get; set; }
+    public string? FolioStatus { get; set; }
+    public string? InvoiceStatus { get; set; }
+    public bool HasOtaSource { get; set; }
     public string RowVersion { get; set; } = string.Empty;
 }
 
@@ -283,12 +294,35 @@ public sealed class BookingOperationsPermissions
     public bool CanEditNotes { get; set; }
     public bool CanModifyStay { get; set; }
     public bool CanModifyRate { get; set; }
+    public bool CanModifyRoomType { get; set; }
+    public bool CanChangeRoom { get; set; }
+    public bool CanAssignRoom { get; set; }
     public bool CanModifyGuest { get; set; }
     public bool CanEditGuestIdentity { get; set; }
     public bool CanModifyCustomer { get; set; }
     public bool CanCollectPayment { get; set; }
+    public bool CanCheckIn { get; set; }
+    public bool CanCheckout { get; set; }
+    public bool CanCancel { get; set; }
+    public bool CanMarkNoShow { get; set; }
     public bool CanPrintVoucher { get; set; }
     public bool CanSendConfirmation { get; set; }
+    public bool CanViewFolio { get; set; }
+    public bool CanViewInvoice { get; set; }
+    public bool CanAddNote { get; set; }
+    public bool CanViewHistory { get; set; }
+}
+
+public sealed class BookingOperationsAction
+{
+    public string Key { get; set; } = string.Empty;
+    public string Label { get; set; } = string.Empty;
+    public bool Visible { get; set; } = true;
+    public bool Enabled { get; set; }
+    public string? Reason { get; set; }
+    public string? PermissionCode { get; set; }
+    public string? TargetTab { get; set; }
+    public string? TargetRoute { get; set; }
 }
 
 public sealed class BookingBasicEditRequest
@@ -386,6 +420,26 @@ public sealed class BookingModificationQuoteResponse
     public string AvailabilityStatus { get; set; } = "NotChecked";
     public IReadOnlyList<string> Warnings { get; set; } = Array.Empty<string>();
     public DateTime ExpiresOnUtc { get; set; }
+}
+
+public sealed class BookingModificationApplyResponse
+{
+    public Guid BookingId { get; set; }
+    public string BookingNumber { get; set; } = string.Empty;
+    public BookingModificationStay OldStay { get; set; } = new();
+    public BookingModificationStay NewStay { get; set; } = new();
+    public string OldRoomSummary { get; set; } = string.Empty;
+    public string NewRoomSummary { get; set; } = string.Empty;
+    public decimal OldTotalAmount { get; set; }
+    public decimal NewTotalAmount { get; set; }
+    public decimal DifferenceAmount { get; set; }
+    public decimal TaxDifferenceAmount { get; set; }
+    public decimal BalanceDifferenceAmount { get; set; }
+    public decimal RefundDueAmount { get; set; }
+    public string PaymentStatus { get; set; } = string.Empty;
+    public string AvailabilityStatus { get; set; } = "Applied";
+    public string BookingRowVersion { get; set; } = string.Empty;
+    public DateTime AppliedOnUtc { get; set; }
 }
 
 public sealed class BookingModificationStay
