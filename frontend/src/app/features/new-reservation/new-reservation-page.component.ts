@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { catchError, finalize, forkJoin, map, Observable, of } from 'rxjs';
@@ -47,6 +47,11 @@ import { SourceChannelService } from '../../core/services/source-channel.service
 import { TranslationService } from '../../core/services/translation.service';
 import { CommonDrawerComponent } from '../../shared/components/common-drawer/common-drawer.component';
 import {
+  MetroStepProgressComponent,
+  type MetroProgressStep,
+  type MetroProgressStepStatus,
+} from '../../shared/components/metro-step-progress/metro-step-progress.component';
+import {
   ShellTopFilterDrawerService,
   type ShellTopFilterConfig,
   type ShellTopFilterValues,
@@ -83,8 +88,25 @@ type RoomTypeLookup = RateInventoryLookup;
 type RatePlanLookup = RateInventoryLookup;
 type ReservationFormRequest = Omit<NewReservationRequest, 'payment'> & { payment: NewReservationPaymentInput };
 type ReservationPageTransition = 'enter-forward' | 'exit-back' | null;
+type ReservationReturnQueryParams = Record<string, string | number | boolean | null | undefined>;
+
+interface ReservationReturnTarget {
+  route: string;
+  queryParams?: ReservationReturnQueryParams;
+}
+
+interface ValidationIssue {
+  step: number;
+  key: string;
+  message: string;
+  targetName?: string;
+}
 
 const RESERVATION_EXIT_ANIMATION_MS = 280;
+const PAGE_ERROR_AUTO_DISMISS_MS = 6000;
+const VALIDATION_FEEDBACK_AUTO_DISMISS_MS = 4500;
+const QUOTE_FEEDBACK_AUTO_DISMISS_MS = 5500;
+const SUCCESS_TOAST_AUTO_DISMISS_MS = 4500;
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
@@ -106,7 +128,7 @@ function enumKey(value: string) {
 @Component({
   selector: 'app-new-reservation-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, CommonDrawerComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, CommonDrawerComponent, MetroStepProgressComponent],
   template: `
     <section
       class="reservation-page"
@@ -119,150 +141,33 @@ function enumKey(value: string) {
         aria-label="New reservation commands"
       >
         <section class="reservation-ribbon-inner">
-          <section class="reservation-ribbon-group">
-            @if (createdReservation) {
-              <button type="button" class="reservation-ribbon-command" (click)="startNewReservation()" [disabled]="isLoading">
+          @if (createdReservation) {
+            <section class="reservation-ribbon-group">
+              <button type="button" class="reservation-ribbon-command reservation-ribbon-command--primary" (click)="startNewReservation()" [disabled]="isLoading">
                 <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/add%281%29.svg" alt="" /></span>
                 <span class="reservation-ribbon-label">New Reservation</span>
               </button>
-              <button type="button" class="reservation-ribbon-command" (click)="openBookingList()" [disabled]="isLoading">
+              <button type="button" class="reservation-ribbon-command reservation-ribbon-command--secondary" (click)="openBookingList()" [disabled]="isLoading">
                 <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/open.svg" alt="" /></span>
                 <span class="reservation-ribbon-label">Booking List</span>
               </button>
-            } @else {
-              <button type="button" class="reservation-ribbon-command" (click)="createReservationAction('SaveDraft')" [disabled]="isLoading">
-                <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/save.svg" alt="" /></span>
-                <span class="reservation-ribbon-label">Save Draft</span>
-              </button>
-              <button type="button" class="reservation-ribbon-command" (click)="cancelReservation()" [disabled]="isLoading">
-                <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/delete.svg" alt="" /></span>
-                <span class="reservation-ribbon-label">Cancel Draft</span>
-              </button>
-              <button type="button" class="reservation-ribbon-command" (click)="openBookingList()" [disabled]="isLoading">
+              <span class="reservation-ribbon-group-title">Booking</span>
+            </section>
+          } @else {
+            <section class="reservation-ribbon-group reservation-ribbon-group-front-office">
+              <button type="button" class="reservation-ribbon-command reservation-ribbon-command--secondary" (click)="exitReservation()" [disabled]="isLoading">
                 <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/close.svg" alt="" /></span>
                 <span class="reservation-ribbon-label">Exit</span>
               </button>
-            }
-            <span class="reservation-ribbon-group-title">Booking</span>
-          </section>
-
-          @if (!createdReservation && activeStep === 0) {
-            <section class="reservation-ribbon-group">
-              <button type="button" class="reservation-ribbon-command reservation-ribbon-command-wide" (click)="searchAvailability()" [disabled]="isLoading">
-                <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/filter.svg" alt="" /></span>
-                <span class="reservation-ribbon-label">Search Availability</span>
-              </button>
-              <button type="button" class="reservation-ribbon-command" (click)="toggleSummaryDrawer()">
-                <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/reports-dashboard.svg" alt="" /></span>
-                <span class="reservation-ribbon-label">Summary</span>
-              </button>
-              <span class="reservation-ribbon-group-title">Stay Details</span>
+              <span class="reservation-ribbon-group-title">{{ t('nav.front-office', 'Front Office') }}</span>
             </section>
-          }
 
-          @if (!createdReservation && activeStep === 1) {
-            <section class="reservation-ribbon-group">
-              <button type="button" class="reservation-ribbon-command" (click)="searchAvailability()" [disabled]="isLoading">
-                <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/form-refresh.svg" alt="" /></span>
-                <span class="reservation-ribbon-label">Re-search</span>
+            <section class="reservation-ribbon-group reservation-ribbon-group-new">
+              <button type="button" class="reservation-ribbon-command reservation-ribbon-command--accent" (click)="createReservationAction('SaveDraft')" [disabled]="isLoading">
+                <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/save.svg" alt="" /></span>
+                <span class="reservation-ribbon-label">Save</span>
               </button>
-              <button type="button" class="reservation-ribbon-command" (click)="addRoomFromDraft()" [disabled]="isLoading">
-                <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/add%281%29.svg" alt="" /></span>
-                <span class="reservation-ribbon-label">Add Room</span>
-              </button>
-              <button type="button" class="reservation-ribbon-command" (click)="calculateQuote()" [disabled]="!request.roomLines.length || isLoading">
-                <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/submit.svg" alt="" /></span>
-                <span class="reservation-ribbon-label">Get Quote</span>
-              </button>
-              <span class="reservation-ribbon-group-title">Room Selection</span>
-            </section>
-          }
-
-          @if (!createdReservation && activeStep === 2) {
-            <section class="reservation-ribbon-group">
-              <button type="button" class="reservation-ribbon-command reservation-ribbon-command-wide" (click)="sameAsCustomer()" [disabled]="!request.customer || isLoading">
-                <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/get-group.svg" alt="" /></span>
-                <span class="reservation-ribbon-label">Copy to Guest</span>
-              </button>
-              <button type="button" class="reservation-ribbon-command" (click)="toggleSummaryDrawer()">
-                <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/users.svg" alt="" /></span>
-                <span class="reservation-ribbon-label">Summary</span>
-              </button>
-              <span class="reservation-ribbon-group-title">Customer</span>
-            </section>
-          }
-
-          @if (!createdReservation && activeStep === 3) {
-            <section class="reservation-ribbon-group">
-              <button type="button" class="reservation-ribbon-command" (click)="addGuest()" [disabled]="isLoading">
-                <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/users.svg" alt="" /></span>
-                <span class="reservation-ribbon-label">Add Guest</span>
-              </button>
-              <button type="button" class="reservation-ribbon-command" (click)="sameAsCustomer()" [disabled]="!request.customer || isLoading">
-                <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/get-group.svg" alt="" /></span>
-                <span class="reservation-ribbon-label">Copy Primary</span>
-              </button>
-              <span class="reservation-ribbon-group-title">Guests</span>
-            </section>
-          }
-
-          @if (!createdReservation && activeStep === 4) {
-            <section class="reservation-ribbon-group">
-              <button type="button" class="reservation-ribbon-command reservation-ribbon-command-wide" (click)="calculateQuote()" [disabled]="isLoading">
-                <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/form-refresh.svg" alt="" /></span>
-                <span class="reservation-ribbon-label">Recalculate Price</span>
-              </button>
-              <button type="button" class="reservation-ribbon-command" (click)="calculateQuote()" [disabled]="!request.promoCode || isLoading">
-                <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/submit.svg" alt="" /></span>
-                <span class="reservation-ribbon-label">Apply Promo</span>
-              </button>
-              <span class="reservation-ribbon-group-title">Price</span>
-            </section>
-          }
-
-          @if (!createdReservation && activeStep === 5) {
-            <section class="reservation-ribbon-group">
-              <button type="button" class="reservation-ribbon-command reservation-ribbon-command-wide" (click)="applyAdvanceAmount()" [disabled]="!quote || isLoading">
-                <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/cb-check.svg" alt="" /></span>
-                <span class="reservation-ribbon-label">Add Advance</span>
-              </button>
-              <button type="button" class="reservation-ribbon-command" (click)="clearPayment()" [disabled]="isLoading">
-                <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/close-thick.svg" alt="" /></span>
-                <span class="reservation-ribbon-label">Clear Payment</span>
-              </button>
-              <span class="reservation-ribbon-group-title">Payment</span>
-            </section>
-          }
-
-          @if (!createdReservation && activeStep === steps.length - 1) {
-            <section class="reservation-ribbon-group">
-              <button type="button" class="reservation-ribbon-command" (click)="createReservationAction('HoldBooking')" [disabled]="isLoading">
-                <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/due-date.svg" alt="" /></span>
-                <span class="reservation-ribbon-label">Hold Booking</span>
-              </button>
-              <button type="button" class="reservation-ribbon-command" (click)="createReservationAction('ConfirmBooking')" [disabled]="isLoading">
-                <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/submit.svg" alt="" /></span>
-                <span class="reservation-ribbon-label">Confirm</span>
-              </button>
-              <button type="button" class="reservation-ribbon-command reservation-ribbon-command-wide" (click)="prepareCheckInConfirm()" [disabled]="isLoading">
-                <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/checkin.svg" alt="" /></span>
-                <span class="reservation-ribbon-label">Confirm & Check-in</span>
-              </button>
-              <span class="reservation-ribbon-group-title">Finalize</span>
-            </section>
-          }
-
-          @if (!createdReservation) {
-            <section class="reservation-ribbon-group">
-              <button type="button" class="reservation-ribbon-command" (click)="previousStep()" [disabled]="activeStep === 0 || isLoading">
-                <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/open.svg" alt="" /></span>
-                <span class="reservation-ribbon-label">Previous</span>
-              </button>
-              <button type="button" class="reservation-ribbon-command" (click)="nextStep()" [disabled]="activeStep >= steps.length - 1 || isLoading">
-                <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/export.svg" alt="" /></span>
-                <span class="reservation-ribbon-label">Next</span>
-              </button>
-              <span class="reservation-ribbon-group-title">Navigation</span>
+              <span class="reservation-ribbon-group-title">{{ t('frontOffice.newReservation.shellTab', 'New Reservation') }}</span>
             </section>
           }
         </section>
@@ -279,21 +184,145 @@ function enumKey(value: string) {
         </button>
       </section>
 
-      @if (errors.length) {
-        <div class="alert error-alert">
-          <strong>{{ t('frontOffice.newReservation.actionFailed', 'Reservation action failed') }}</strong>
-          <ul>
-            @for (error of errors; track error) {
-              <li>{{ error }}</li>
-            }
-          </ul>
+      @if (shellToastVisible()) {
+        <div class="reservation-toast-stack" aria-live="polite" aria-atomic="true">
+          @if (errors.length) {
+            <section class="reservation-toast reservation-toast--danger">
+              <div class="reservation-toast__header">
+                <div class="reservation-toast__icon" aria-hidden="true">!</div>
+                <div class="reservation-toast__copy">
+                  <strong>{{ errorBannerTitle || t('frontOffice.newReservation.actionFailed', 'Action could not be completed') }}</strong>
+                  <span>{{ t('frontOffice.newReservation.errorToastSubtitle', 'Review the message and try again.') }}</span>
+                </div>
+                <button
+                  type="button"
+                  class="reservation-toast__dismiss"
+                  [attr.aria-label]="t('common.close', 'Close')"
+                  (click)="dismissErrorToast()"
+                >
+                  x
+                </button>
+              </div>
+              <ul class="reservation-toast__list">
+                @for (error of errors; track error) {
+                  <li>{{ error }}</li>
+                }
+              </ul>
+            </section>
+          }
+
+          @if (successMessage) {
+            <section class="reservation-toast reservation-toast--success">
+              <div class="reservation-toast__header">
+                <div class="reservation-toast__icon reservation-toast__icon--success" aria-hidden="true">OK</div>
+                <div class="reservation-toast__copy">
+                  <strong>{{ t('frontOffice.newReservation.savedSuccessfullyTitle', 'Reservation saved') }}</strong>
+                  <span>{{ successMessage }}</span>
+                </div>
+                <button
+                  type="button"
+                  class="reservation-toast__dismiss"
+                  [attr.aria-label]="t('common.close', 'Close')"
+                  (click)="dismissSuccessToast()"
+                >
+                  x
+                </button>
+              </div>
+            </section>
+          }
+
+          @if (quoteFeedbackVisible()) {
+            <section class="reservation-toast reservation-toast--warning">
+              <div class="reservation-toast__header">
+                <div class="reservation-toast__icon reservation-toast__icon--warning" aria-hidden="true">i</div>
+                <div class="reservation-toast__copy">
+                  <strong>{{ roomQuoteTitle || t('frontOffice.newReservation.quoteNeedsAttention', 'Unable to price this stay') }}</strong>
+                  <span>{{ t('frontOffice.newReservation.quoteNeedsAttentionMessage', 'Review the stay details or selected rooms, then try quoting again.') }}</span>
+                </div>
+                <button
+                  type="button"
+                  class="reservation-toast__dismiss"
+                  [attr.aria-label]="t('common.close', 'Close')"
+                  (click)="dismissQuoteToast()"
+                >
+                  x
+                </button>
+              </div>
+              <ul class="reservation-toast__list reservation-toast__list--warning">
+                @for (error of roomQuoteErrors; track error) {
+                  <li>{{ error }}</li>
+                }
+              </ul>
+              @if (quoteFeedbackNeedsStayDetailsAction()) {
+                <div class="reservation-toast__actions">
+                  <button type="button" class="secondary-btn small" (click)="goToStep(0)">
+                    {{ t('frontOffice.newReservation.reviewStayDetails', 'Review Stay Details') }}
+                  </button>
+                </div>
+              }
+            </section>
+          }
+
+          @if (validationFeedbackVisible()) {
+            <section
+              class="reservation-toast reservation-toast--danger validation-summary-card"
+              [class.reservation-toast--closing]="validationFeedbackClosing()"
+              [style.--validation-feedback-duration]="validationFeedbackDuration()"
+            >
+              <div class="validation-summary-header">
+                <div class="validation-summary-icon" aria-hidden="true">!</div>
+                <div class="validation-summary-copy">
+                  <strong>{{ validationSummaryTitle() }}</strong>
+                  <span>{{ validationFeedbackSubtitle() }}</span>
+                </div>
+                <button
+                  type="button"
+                  class="reservation-toast__dismiss"
+                  [attr.aria-label]="t('common.close', 'Close')"
+                  (click)="dismissValidationFeedback()"
+                >
+                  x
+                </button>
+              </div>
+              <div class="validation-summary-meta">
+                <span class="validation-summary-pill">{{ stepLabel(steps[activeStep]) }}</span>
+                <span class="validation-summary-pill validation-summary-pill--count">{{ validationIssueCountLabel() }}</span>
+              </div>
+              <div class="validation-summary-list">
+                @for (issue of visibleValidationIssues(); track issue.key; let index = $index) {
+                  <div class="validation-summary-item">
+                    <span class="validation-summary-item__index">{{ index + 1 }}</span>
+                    @if (issue.targetName) {
+                      <button type="button" class="validation-summary-link" (click)="focusValidationIssue(issue)">{{ issue.message }}</button>
+                    } @else {
+                      <span class="validation-summary-item__text">{{ issue.message }}</span>
+                    }
+                  </div>
+                }
+              </div>
+              @if (remainingValidationIssueCount()) {
+                <div class="validation-summary-more">
+                  {{ validationRemainingIssuesLabel() }}
+                </div>
+              }
+              <div class="validation-summary-actions">
+                <button type="button" class="secondary-btn small validation-summary-action" (click)="reviewFirstValidationIssue()">
+                  {{ t('frontOffice.newReservation.reviewFirstField', 'Review first field') }}
+                </button>
+              </div>
+              <div class="validation-summary-progress" aria-hidden="true"></div>
+            </section>
+          }
         </div>
       }
 
-      @if (successMessage) {
-        <div class="alert success-alert">
-          <strong>{{ successMessage }}</strong>
-        </div>
+      @if (!createdReservation) {
+        <app-metro-step-progress
+          class="reservation-step-progress"
+          [steps]="reservationProgressSteps"
+          [ariaLabel]="t('frontOffice.newReservation.progressLabel', 'Reservation progress')"
+          (stepSelected)="goToStep($event)"
+        ></app-metro-step-progress>
       }
 
       <div class="reservation-workspace">
@@ -311,16 +340,19 @@ function enumKey(value: string) {
                 <div class="form-group-block">
                   <h3>{{ t('frontOffice.newReservation.reservationContext', 'Reservation Context') }}</h3>
                   <div class="form-grid two">
-                    <label>
+                    <label [class.field-invalid]="hasValidationError('stay.bookingType')">
                       <span>{{ t('frontOffice.common.bookingType', 'Booking Type') }} <b class="required-mark">*</b></span>
                       <select name="bookingType" [(ngModel)]="request.bookingType" (ngModelChange)="bookingTypeChanged()">
                         @for (type of bookingTypes; track type.value) {
                           <option [ngValue]="type.value">{{ bookingTypeLabel(type.value, type.label) }}</option>
                         }
                       </select>
+                      @if (validationError('stay.bookingType'); as message) {
+                        <small class="field-error">{{ message }}</small>
+                      }
                     </label>
 
-                    <label>
+                    <label [class.field-invalid]="hasValidationError('stay.bookingSourceId')">
                       <span>{{ t('frontOffice.common.bookingSource', 'Booking Source') }} <b class="required-mark">*</b></span>
                       <select name="bookingSourceId" [(ngModel)]="request.bookingSourceId" (ngModelChange)="bookingSourceChanged()">
                         <option [ngValue]="0">{{ t('frontOffice.common.selectSource', 'Select source') }}</option>
@@ -328,12 +360,15 @@ function enumKey(value: string) {
                           <option [ngValue]="source.id">{{ source.bookingSourceName }}</option>
                         }
                       </select>
+                      @if (validationError('stay.bookingSourceId'); as message) {
+                        <small class="field-error">{{ message }}</small>
+                      }
                     </label>
                   </div>
 
                   <div class="form-grid three conditional-grid">
                     @if (isCorporateBooking()) {
-                      <label>
+                      <label [class.field-invalid]="hasValidationError('stay.corporateCustomerId')">
                         <span>{{ t('frontOffice.newReservation.corporateCustomer', 'Corporate Customer') }} <b class="required-mark">*</b></span>
                         <select
                           name="corporateCustomerId"
@@ -345,11 +380,14 @@ function enumKey(value: string) {
                             <option [ngValue]="company.id">{{ company.companyName }}</option>
                           }
                         </select>
+                        @if (validationError('stay.corporateCustomerId'); as message) {
+                          <small class="field-error">{{ message }}</small>
+                        }
                       </label>
                     }
 
                     @if (isTravelAgentBooking() || isOtaBooking()) {
-                      <label>
+                      <label [class.field-invalid]="hasValidationError('stay.travelAgentId')">
                         <span>{{ isOtaBooking() ? t('frontOffice.newReservation.otaPartner', 'OTA Partner') : t('frontOffice.bookingType.travelAgent', 'Travel Agent') }} <b class="required-mark">*</b></span>
                         <select
                           name="travelAgentId"
@@ -361,11 +399,14 @@ function enumKey(value: string) {
                             <option [ngValue]="agent.id">{{ agent.agentName }}</option>
                           }
                         </select>
+                        @if (validationError('stay.travelAgentId'); as message) {
+                          <small class="field-error">{{ message }}</small>
+                        }
                       </label>
                     }
 
                     @if (showSourceReference()) {
-                      <label>
+                      <label [class.field-invalid]="hasValidationError('stay.sourceReferenceNumber')">
                         <span>
                           {{ isOtaBooking() ? t('frontOffice.newReservation.otaReference', 'OTA Reference') : t('frontOffice.newReservation.sourceReferenceNumber', 'Source Reference Number') }}
                           @if (isOtaBooking()) {
@@ -377,6 +418,9 @@ function enumKey(value: string) {
                           [(ngModel)]="request.sourceReferenceNumber"
                           [placeholder]="t('frontOffice.newReservation.sourceReferencePlaceholder', 'Example: BCOM-882712')"
                         />
+                        @if (validationError('stay.sourceReferenceNumber'); as message) {
+                          <small class="field-error">{{ message }}</small>
+                        }
                       </label>
                     }
 
@@ -390,14 +434,20 @@ function enumKey(value: string) {
                 <div class="form-group-block">
                   <h3>{{ t('frontOffice.newReservation.stayGuests', 'Stay & Guests') }}</h3>
                   <div class="form-grid four">
-                    <label>
+                    <label [class.field-invalid]="hasValidationError('stay.checkInDate')">
                       <span>{{ t('frontOffice.common.checkIn', 'Check-in') }} <b class="required-mark">*</b></span>
                       <input name="checkInDate" type="date" [(ngModel)]="request.checkInDate" (ngModelChange)="datesChanged()" />
+                      @if (validationError('stay.checkInDate'); as message) {
+                        <small class="field-error">{{ message }}</small>
+                      }
                     </label>
 
-                    <label>
+                    <label [class.field-invalid]="hasValidationError('stay.checkoutDate') || hasValidationError('stay.dateRange')">
                       <span>{{ t('frontOffice.common.checkout', 'Checkout') }} <b class="required-mark">*</b></span>
                       <input name="checkoutDate" type="date" [(ngModel)]="request.checkoutDate" (ngModelChange)="datesChanged()" />
+                      @if (validationError('stay.checkoutDate') || validationError('stay.dateRange'); as message) {
+                        <small class="field-error">{{ message }}</small>
+                      }
                     </label>
 
                     <label>
@@ -405,14 +455,20 @@ function enumKey(value: string) {
                       <input [value]="nights()" readonly />
                     </label>
 
-                    <label>
+                    <label [class.field-invalid]="hasValidationError('stay.totalRooms')">
                       <span>{{ t('frontOffice.common.totalRooms', 'Total Rooms') }} <b class="required-mark">*</b></span>
                       <input name="totalRooms" type="number" min="1" [(ngModel)]="request.totalRooms" (ngModelChange)="syncRoomLine()" />
+                      @if (validationError('stay.totalRooms'); as message) {
+                        <small class="field-error">{{ message }}</small>
+                      }
                     </label>
 
-                    <label>
+                    <label [class.field-invalid]="hasValidationError('stay.adults') || hasValidationError('stay.adultsVsRooms')">
                       <span>{{ t('frontOffice.common.adults', 'Adults') }} <b class="required-mark">*</b></span>
                       <input name="adults" type="number" min="1" [(ngModel)]="request.adults" (ngModelChange)="syncRoomLine()" />
+                      @if (validationError('stay.adults') || validationError('stay.adultsVsRooms'); as message) {
+                        <small class="field-error">{{ message }}</small>
+                      }
                     </label>
 
                     <label>
@@ -460,7 +516,7 @@ function enumKey(value: string) {
                       <select
                         name="roomTypeId"
                         [(ngModel)]="roomDraft.roomTypeId"
-                        (ngModelChange)="roomDraftChanged()"
+                        (ngModelChange)="clearValidationIssues(1); roomDraftChanged()"
                       >
                         <option value="">{{ t('frontOffice.common.selectRoomType', 'Select room type') }}</option>
                         @for (roomType of roomTypes; track roomType.id) {
@@ -471,7 +527,7 @@ function enumKey(value: string) {
 
                     <label>
                       <span>{{ t('frontOffice.common.ratePlan', 'Rate Plan') }} <b class="required-mark">*</b></span>
-                      <select name="ratePlanId" [(ngModel)]="roomDraft.ratePlanId" (ngModelChange)="roomDraftChanged()">
+                      <select name="ratePlanId" [(ngModel)]="roomDraft.ratePlanId" (ngModelChange)="clearValidationIssues(1); roomDraftChanged()">
                         <option value="">{{ t('frontOffice.common.selectRatePlan', 'Select rate plan') }}</option>
                         @for (ratePlan of filteredRatePlans(); track ratePlan.id) {
                           <option [ngValue]="ratePlan.id">{{ ratePlan.name }}</option>
@@ -566,14 +622,6 @@ function enumKey(value: string) {
                       <h3>{{ t('frontOffice.newReservation.selectedRooms', 'Selected Rooms') }}</h3>
                       <p>{{ t('frontOffice.newReservation.mixedRoomsHelp', 'Mix room types and rate plans in one reservation. Each row keeps its own room number, occupancy, and price.') }}</p>
                     </div>
-                    <button
-                      type="button"
-                      class="secondary-btn small"
-                      (click)="addRoomFromDraft()"
-                      [disabled]="!roomDraft.roomTypeId || !roomDraft.ratePlanId || isLoading"
-                    >
-                      {{ t('frontOffice.newReservation.addAnotherRoom', 'Add Another Room') }}
-                    </button>
                   </div>
                   @if (request.roomLines.length) {
                     <div class="data-table-wrap">
@@ -625,7 +673,6 @@ function enumKey(value: string) {
                                   [name]="'roomLineAdults' + index"
                                   [(ngModel)]="line.adults"
                                   (ngModelChange)="roomLineOccupancyChanged(line)"
-                                  (blur)="calculateQuote()"
                                 />
                               </td>
                               <td>
@@ -636,7 +683,6 @@ function enumKey(value: string) {
                                   [name]="'roomLineChildren' + index"
                                   [(ngModel)]="line.children"
                                   (ngModelChange)="roomLineOccupancyChanged(line)"
-                                  (blur)="calculateQuote()"
                                 />
                               </td>
                               <td>
@@ -647,7 +693,6 @@ function enumKey(value: string) {
                                   [name]="'roomLineExtraBed' + index"
                                   [(ngModel)]="line.extraBedCount"
                                   (ngModelChange)="roomLineOccupancyChanged(line)"
-                                  (blur)="calculateQuote()"
                                 />
                               </td>
                               <td>
@@ -704,7 +749,6 @@ function enumKey(value: string) {
                                 [name]="'roomLineAdultsCard' + index"
                                 [(ngModel)]="line.adults"
                                 (ngModelChange)="roomLineOccupancyChanged(line)"
-                                (blur)="calculateQuote()"
                               />
                             </label>
                             <label>
@@ -715,7 +759,6 @@ function enumKey(value: string) {
                                 [name]="'roomLineChildrenCard' + index"
                                 [(ngModel)]="line.children"
                                 (ngModelChange)="roomLineOccupancyChanged(line)"
-                                (blur)="calculateQuote()"
                               />
                             </label>
                             <label>
@@ -726,7 +769,6 @@ function enumKey(value: string) {
                                 [name]="'roomLineExtraBedCard' + index"
                                 [(ngModel)]="line.extraBedCount"
                                 (ngModelChange)="roomLineOccupancyChanged(line)"
-                                (blur)="calculateQuote()"
                               />
                             </label>
                             <span class="card-total">
@@ -758,14 +800,17 @@ function enumKey(value: string) {
                 <div class="form-group-block">
                   <h3>{{ t('frontOffice.newReservation.customerLookup', 'Customer Lookup') }}</h3>
                   <div class="form-grid three">
-                    <label>
+                    <label [class.field-invalid]="hasValidationError('customer.customerTypeId')">
                       <span>{{ t('frontOffice.common.customerType', 'Customer Type') }} <b class="required-mark">*</b></span>
-                      <select name="customerTypeId" [(ngModel)]="request.customer.customerTypeId">
+                      <select name="customerTypeId" [(ngModel)]="request.customer.customerTypeId" (ngModelChange)="clearValidationIssues(2)">
                         <option [ngValue]="0">{{ t('frontOffice.common.selectCustomerType', 'Select customer type') }}</option>
                         @for (type of customerTypes; track type.id) {
                           <option [ngValue]="type.id">{{ type.customerTypeName }}</option>
                         }
                       </select>
+                      @if (validationError('customer.customerTypeId'); as message) {
+                        <small class="field-error">{{ message }}</small>
+                      }
                     </label>
 
                     <label>
@@ -783,9 +828,12 @@ function enumKey(value: string) {
                 <div class="form-group-block">
                   <h3>{{ t('frontOffice.newReservation.contactBilling', 'Contact & Billing') }}</h3>
                   <div class="form-grid two">
-                    <label>
+                    <label [class.field-invalid]="hasValidationError('customer.name')">
                       <span>{{ t('frontOffice.common.firstName', 'First Name') }} <b class="required-mark">*</b></span>
-                      <input name="customerFirstName" [(ngModel)]="request.customer.firstName" />
+                      <input name="customerFirstName" [(ngModel)]="request.customer.firstName" (ngModelChange)="clearValidationIssues(2)" />
+                      @if (validationError('customer.name'); as message) {
+                        <small class="field-error">{{ message }}</small>
+                      }
                     </label>
 
                     <label>
@@ -794,20 +842,29 @@ function enumKey(value: string) {
                     </label>
 
                     @if (isCorporateBooking() || isCorporateCustomerType()) {
-                      <label>
+                      <label [class.field-invalid]="hasValidationError('customer.companyName')">
                         <span>{{ t('frontOffice.common.companyName', 'Company Name') }} <b class="required-mark">*</b></span>
-                        <input name="customerCompanyName" [(ngModel)]="request.customer.companyName" />
+                        <input name="customerCompanyName" [(ngModel)]="request.customer.companyName" (ngModelChange)="clearValidationIssues(2)" />
+                        @if (validationError('customer.companyName'); as message) {
+                          <small class="field-error">{{ message }}</small>
+                        }
                       </label>
                     }
 
-                    <label>
+                    <label [class.field-invalid]="hasValidationError('customer.mobileNumber')">
                       <span>{{ t('frontOffice.common.mobileNumber', 'Mobile Number') }} <b class="required-mark">*</b></span>
-                      <input name="customerMobileNumber" [(ngModel)]="request.customer.mobileNumber" />
+                      <input name="customerMobileNumber" [(ngModel)]="request.customer.mobileNumber" (ngModelChange)="clearValidationIssues(2)" />
+                      @if (validationError('customer.mobileNumber'); as message) {
+                        <small class="field-error">{{ message }}</small>
+                      }
                     </label>
 
-                    <label>
+                    <label [class.field-invalid]="hasValidationError('customer.email')">
                       <span>{{ t('frontOffice.common.email', 'Email') }}</span>
-                      <input name="customerEmail" type="email" [(ngModel)]="request.customer.email" />
+                      <input name="customerEmail" type="email" [(ngModel)]="request.customer.email" (ngModelChange)="clearValidationIssues(2)" />
+                      @if (validationError('customer.email'); as message) {
+                        <small class="field-error">{{ message }}</small>
+                      }
                     </label>
 
                     <label>
@@ -868,14 +925,17 @@ function enumKey(value: string) {
                     </div>
 
                     <div class="form-grid four">
-                      <label>
+                      <label [class.field-invalid]="guest.isPrimaryGuest && hasValidationError('guests.primary.guestTypeId')">
                         <span>{{ t('frontOffice.common.guestType', 'Guest Type') }} <b class="required-mark">*</b></span>
-                        <select [name]="'guestTypeId' + index" [(ngModel)]="guest.guestTypeId">
+                        <select [name]="'guestTypeId' + index" [(ngModel)]="guest.guestTypeId" (ngModelChange)="clearValidationIssues(3)">
                           <option [ngValue]="0">{{ t('frontOffice.common.selectType', 'Select type') }}</option>
                           @for (type of guestTypes; track type.id) {
                             <option [ngValue]="type.id">{{ type.guestTypeName }}</option>
                           }
                         </select>
+                        @if (guest.isPrimaryGuest && validationError('guests.primary.guestTypeId'); as message) {
+                          <small class="field-error">{{ message }}</small>
+                        }
                       </label>
 
                       <label>
@@ -888,9 +948,12 @@ function enumKey(value: string) {
                         </select>
                       </label>
 
-                      <label>
+                      <label [class.field-invalid]="guest.isPrimaryGuest && hasValidationError('guests.primary.firstName')">
                         <span>{{ t('frontOffice.common.firstName', 'First Name') }} <b class="required-mark">*</b></span>
-                        <input [name]="'guestFirstName' + index" [(ngModel)]="guest.firstName" />
+                        <input [name]="'guestFirstName' + index" [(ngModel)]="guest.firstName" (ngModelChange)="clearValidationIssues(3)" />
+                        @if (guest.isPrimaryGuest && validationError('guests.primary.firstName'); as message) {
+                          <small class="field-error">{{ message }}</small>
+                        }
                       </label>
 
                       <label>
@@ -908,9 +971,12 @@ function enumKey(value: string) {
                         </select>
                       </label>
 
-                      <label>
+                      <label [class.field-invalid]="guest.isPrimaryGuest && hasValidationError('guests.primary.dateOfBirth')">
                         <span>{{ t('frontOffice.common.dateOfBirth', 'Date of Birth') }}</span>
-                        <input [name]="'guestDateOfBirth' + index" type="date" [(ngModel)]="guest.dateOfBirth" />
+                        <input [name]="'guestDateOfBirth' + index" type="date" [(ngModel)]="guest.dateOfBirth" (ngModelChange)="clearValidationIssues(3)" />
+                        @if (guest.isPrimaryGuest && validationError('guests.primary.dateOfBirth'); as message) {
+                          <small class="field-error">{{ message }}</small>
+                        }
                       </label>
 
                       <label>
@@ -918,9 +984,12 @@ function enumKey(value: string) {
                         <input [value]="guestAge(guest)" readonly />
                       </label>
 
-                      <label>
+                      <label [class.field-invalid]="guest.isPrimaryGuest && hasValidationError('guests.primary.mobileNumber')">
                         <span>{{ t('frontOffice.common.mobileNumber', 'Mobile Number') }}</span>
-                        <input [name]="'guestMobileNumber' + index" [(ngModel)]="guest.mobileNumber" />
+                        <input [name]="'guestMobileNumber' + index" [(ngModel)]="guest.mobileNumber" (ngModelChange)="clearValidationIssues(3)" />
+                        @if (guest.isPrimaryGuest && validationError('guests.primary.mobileNumber'); as message) {
+                          <small class="field-error">{{ message }}</small>
+                        }
                       </label>
 
                       <label>
@@ -983,25 +1052,33 @@ function enumKey(value: string) {
                       @if (guest.documents.length) {
                         @for (document of guest.documents; track docIndex; let docIndex = $index) {
                           <div class="document-row">
-                            <label>
+                            <label [class.field-invalid]="hasValidationError('guests.' + index + '.documents.' + docIndex + '.type')">
                               <span>{{ t('frontOffice.common.documentType', 'Document Type') }}</span>
                               <select
                                 [name]="'documentTypeId' + index + '-' + docIndex"
                                 [(ngModel)]="document.documentTypeId"
+                                (ngModelChange)="clearValidationIssues(3)"
                               >
                                 <option [ngValue]="0">{{ t('frontOffice.common.selectDocument', 'Select document') }}</option>
                                 @for (type of documentTypes; track type.id) {
                                   <option [ngValue]="type.id">{{ type.documentTypeName }}</option>
                                 }
                               </select>
+                              @if (validationError('guests.' + index + '.documents.' + docIndex + '.type'); as message) {
+                                <small class="field-error">{{ message }}</small>
+                              }
                             </label>
 
-                            <label>
+                            <label [class.field-invalid]="hasValidationError('guests.' + index + '.documents.' + docIndex + '.number')">
                               <span>{{ t('frontOffice.common.documentNumber', 'Document Number') }}</span>
                               <input
                                 [name]="'documentNumber' + index + '-' + docIndex"
                                 [(ngModel)]="document.documentNumber"
+                                (ngModelChange)="clearValidationIssues(3)"
                               />
+                              @if (validationError('guests.' + index + '.documents.' + docIndex + '.number'); as message) {
+                                <small class="field-error">{{ message }}</small>
+                              }
                             </label>
 
                             <label>
@@ -1198,7 +1275,7 @@ function enumKey(value: string) {
                   </div>
                 </div>
 
-                <div class="payment-options">
+                <div class="payment-options" [class.payment-options-invalid]="hasValidationError('payment.paymentOption')">
                   @for (option of visiblePaymentOptions(); track option.value) {
                     <button
                       type="button"
@@ -1210,29 +1287,38 @@ function enumKey(value: string) {
                     </button>
                   }
                 </div>
+                @if (validationError('payment.paymentOption'); as message) {
+                  <small class="field-error field-error--block">{{ message }}</small>
+                }
 
                 <div class="form-group-block">
                   <h3>{{ t('frontOffice.newReservation.paymentDetails', 'Payment Details') }}</h3>
                   <div class="form-grid three">
-                    <label>
+                    <label [class.field-invalid]="hasValidationError('payment.paymentMethodId')">
                       <span>{{ t('frontOffice.common.paymentMethod', 'Payment Method') }}</span>
-                      <select name="paymentMethodId" [(ngModel)]="request.payment.paymentMethodId">
+                      <select name="paymentMethodId" [(ngModel)]="request.payment.paymentMethodId" (ngModelChange)="clearValidationIssues(5)">
                         <option [ngValue]="null">{{ t('frontOffice.common.selectMethod', 'Select method') }}</option>
                         @for (method of paymentMethods; track method.id) {
                           <option [ngValue]="method.id">{{ method.paymentMethodName }}</option>
                         }
                       </select>
+                      @if (validationError('payment.paymentMethodId'); as message) {
+                        <small class="field-error">{{ message }}</small>
+                      }
                     </label>
 
-                    <label>
+                    <label [class.field-invalid]="hasValidationError('payment.paymentAmount') || hasValidationError('payment.paymentAmount.exceedsTotal') || hasValidationError('payment.advanceRequired')">
                       <span>{{ t('frontOffice.common.paymentAmount', 'Payment Amount') }}</span>
                       <input
                         name="paymentAmount"
                         type="number"
                         min="0"
                         [(ngModel)]="request.payment.paymentAmount"
-                        (ngModelChange)="paymentAmountChanged()"
+                        (ngModelChange)="clearValidationIssues(5); paymentAmountChanged()"
                       />
+                      @if (validationError('payment.paymentAmount') || validationError('payment.paymentAmount.exceedsTotal') || validationError('payment.advanceRequired'); as message) {
+                        <small class="field-error">{{ message }}</small>
+                      }
                     </label>
 
                     <label>
@@ -1249,9 +1335,12 @@ function enumKey(value: string) {
                       </select>
                     </label>
 
-                    <label>
+                    <label [class.field-invalid]="hasValidationError('payment.transactionReference')">
                       <span>{{ t('frontOffice.common.transactionReference', 'Transaction Reference') }}</span>
-                      <input name="transactionReference" [(ngModel)]="request.payment.transactionReference" />
+                      <input name="transactionReference" [(ngModel)]="request.payment.transactionReference" (ngModelChange)="clearValidationIssues(5)" />
+                      @if (validationError('payment.transactionReference'); as message) {
+                        <small class="field-error">{{ message }}</small>
+                      }
                     </label>
 
                     <label>
@@ -1365,7 +1454,7 @@ function enumKey(value: string) {
                     <h3>{{ t('frontOffice.newReservation.roomAssignment', 'Room Assignment') }}</h3>
                     <div class="room-assignment-list">
                       @for (line of request.roomLines; track $index; let index = $index) {
-                        <label>
+                        <label [class.field-invalid]="hasValidationError('review.roomAssignment.' + index)">
                           <span>
                             {{ roomLineLabel(line, index) }}
                             @if (roomAssignmentRequired()) {
@@ -1382,6 +1471,9 @@ function enumKey(value: string) {
                               <option [ngValue]="room.roomId">{{ roomDisplayLabel(room) }}</option>
                             }
                           </select>
+                          @if (validationError('review.roomAssignment.' + index); as message) {
+                            <small class="field-error">{{ message }}</small>
+                          }
                         </label>
                       }
                     </div>
@@ -1402,6 +1494,98 @@ function enumKey(value: string) {
             }
           }
         </main>
+
+        @if (!createdReservation) {
+          <section class="reservation-step-toolbar" aria-label="Reservation step actions">
+            <section class="reservation-step-toolbar-group">
+              @switch (activeStep) {
+                @case (0) {
+                  <button type="button" class="primary-btn step-toolbar-btn" (click)="searchAvailability()" [disabled]="isLoading">
+                    <span class="step-toolbar-btn__icon" aria-hidden="true">
+                      <img src="assets/hotelerp/shell%20tabs%20icon/filter.svg" alt="" />
+                    </span>
+                    <span class="step-toolbar-btn__text">{{ t('frontOffice.newReservation.searchAvailability', 'Search Availability') }}</span>
+                  </button>
+                  <button type="button" class="secondary-btn" (click)="toggleSummaryDrawer()">
+                    {{ t('frontOffice.walkIn.bookingSummary', 'Booking Summary') }}
+                  </button>
+                }
+                @case (1) {
+                  <button type="button" class="secondary-btn step-toolbar-btn" (click)="searchAvailability()" [disabled]="isLoading">
+                    <span class="step-toolbar-btn__icon" aria-hidden="true">
+                      <img src="assets/hotelerp/shell%20tabs%20icon/form-refresh.svg" alt="" />
+                    </span>
+                    <span class="step-toolbar-btn__text">{{ t('frontOffice.newReservation.reSearch', 'Re-search') }}</span>
+                  </button>
+                  <button type="button" class="primary-btn step-toolbar-btn" (click)="calculateQuote()" [disabled]="!request.roomLines.length || isLoading">
+                    <span class="step-toolbar-btn__icon" aria-hidden="true">
+                      <img src="assets/hotelerp/shell%20tabs%20icon/submit.svg" alt="" />
+                    </span>
+                    <span class="step-toolbar-btn__text">{{ t('frontOffice.common.getQuote', 'Get Quote') }}</span>
+                  </button>
+                }
+                @case (2) {
+                  <button type="button" class="secondary-btn" (click)="sameAsCustomer()" [disabled]="!request.customer || isLoading">
+                    {{ t('frontOffice.newReservation.copyToGuest', 'Copy to Guest') }}
+                  </button>
+                  <button type="button" class="secondary-btn" (click)="toggleSummaryDrawer()">
+                    {{ t('frontOffice.walkIn.bookingSummary', 'Booking Summary') }}
+                  </button>
+                }
+                @case (3) {
+                  <button type="button" class="secondary-btn" (click)="addGuest()" [disabled]="isLoading">
+                    {{ t('frontOffice.newReservation.addGuest', 'Add Guest') }}
+                  </button>
+                  <button type="button" class="secondary-btn" (click)="sameAsCustomer()" [disabled]="!request.customer || isLoading">
+                    {{ t('frontOffice.newReservation.copyPrimary', 'Copy Primary') }}
+                  </button>
+                }
+                @case (4) {
+                  <button type="button" class="secondary-btn" (click)="calculateQuote()" [disabled]="isLoading">
+                    {{ t('frontOffice.newReservation.recalculatePrice', 'Recalculate Price') }}
+                  </button>
+                  <button type="button" class="primary-btn" (click)="calculateQuote()" [disabled]="!request.promoCode || isLoading">
+                    {{ t('frontOffice.newReservation.applyPromo', 'Apply Promo') }}
+                  </button>
+                }
+                @case (5) {
+                  <button type="button" class="primary-btn" (click)="applyAdvanceAmount()" [disabled]="!quote || isLoading">
+                    {{ t('frontOffice.newReservation.addAdvance', 'Add Advance') }}
+                  </button>
+                  <button type="button" class="secondary-btn" (click)="clearPayment()" [disabled]="isLoading">
+                    {{ t('frontOffice.newReservation.clearPayment', 'Clear Payment') }}
+                  </button>
+                }
+                @case (6) {
+                  <button type="button" class="secondary-btn" (click)="createReservationAction('HoldBooking')" [disabled]="isLoading">
+                    {{ t('frontOffice.newReservation.holdBooking', 'Hold Booking') }}
+                  </button>
+                  <button type="button" class="primary-btn" (click)="createReservationAction('ConfirmBooking')" [disabled]="isLoading">
+                    {{ t('frontOffice.common.confirm', 'Confirm') }}
+                  </button>
+                  <button type="button" class="primary-btn alt" (click)="prepareCheckInConfirm()" [disabled]="isLoading">
+                    {{ t('frontOffice.newReservation.confirmCheckIn', 'Confirm & Check-in') }}
+                  </button>
+                }
+              }
+            </section>
+
+            <section class="reservation-step-toolbar-group reservation-step-toolbar-group--navigation">
+              <button type="button" class="secondary-btn step-toolbar-btn step-toolbar-btn--nav" (click)="previousStep()" [disabled]="activeStep === 0 || isLoading">
+                <span class="step-toolbar-btn__icon" aria-hidden="true">
+                  <img src="assets/hotelerp/shell%20tabs%20icon/open.svg" alt="" />
+                </span>
+                <span class="step-toolbar-btn__text">{{ t('common.previous', 'Previous') }}</span>
+              </button>
+              <button type="button" class="primary-btn step-toolbar-btn step-toolbar-btn--nav step-toolbar-btn--next" (click)="nextStep()" [disabled]="activeStep >= steps.length - 1 || isLoading">
+                <span class="step-toolbar-btn__icon" aria-hidden="true">
+                  <img src="assets/hotelerp/shell%20tabs%20icon/export.svg" alt="" />
+                </span>
+                <span class="step-toolbar-btn__text">{{ t('common.next', 'Next') }}</span>
+              </button>
+            </section>
+          </section>
+        }
 
       </div>
 
@@ -1470,12 +1654,16 @@ function enumKey(value: string) {
       }
 
       .reservation-page {
+        position: relative;
+        z-index: 701;
+        isolation: isolate;
         display: grid;
         grid-template-areas:
           "ribbon"
           "messages"
+          "progress"
           "workspace";
-        grid-template-rows: auto auto minmax(0, 1fr);
+        grid-template-rows: auto auto auto minmax(0, 1fr);
         height: 100%;
         min-height: 0;
         overflow: hidden;
@@ -1527,84 +1715,127 @@ function enumKey(value: string) {
         z-index: 5;
         display: block;
         grid-area: ribbon;
-        height: 98px;
-        min-height: 98px;
-        flex: 0 0 98px;
+        height: 104px;
+        min-height: 104px;
+        flex: 0 0 104px;
         overflow: visible;
         border: 0;
-        border-bottom: 1px solid #aab1b5;
-        background: #fff;
-        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.18);
-        transition: flex-basis 140ms ease, height 140ms ease, min-height 140ms ease;
+        border-bottom: 1px solid #bcc7cf;
+        background: linear-gradient(180deg, #ffffff 0%, #fbfdff 64%, #f4f8fb 100%);
+        box-shadow: 0 2px 6px rgba(15, 31, 51, 0.14);
+        transition: flex-basis 160ms ease, height 160ms ease, min-height 160ms ease;
       }
 
       .reservation-ribbon-inner {
         display: flex;
         height: 100%;
         min-width: 0;
+        padding-right: 22px;
       }
 
       .reservation-ribbon-group {
         position: relative;
         display: flex;
-        min-width: 70px;
+        min-width: 72px;
         height: 100%;
-        gap: 4px;
-        padding: 5px 4px 16px;
-        border-right: 1px solid #c9c9c9;
-        background: #fff;
+        align-items: flex-start;
+        gap: 6px;
+        padding: 7px 8px 18px;
+        border-right: 1px solid #d8e0e6;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(248, 251, 253, 0.92) 100%);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      }
+
+      .reservation-ribbon-group::before {
+        position: absolute;
+        top: 0;
+        right: 10px;
+        left: 10px;
+        height: 2px;
+        border-radius: 0 0 2px 2px;
+        background: linear-gradient(90deg, rgba(0, 122, 195, 0.18) 0%, rgba(0, 122, 195, 0.05) 100%);
+        content: "";
+      }
+
+      .reservation-ribbon-group-front-office {
+        min-width: 122px;
+        justify-content: center;
+      }
+
+      .reservation-ribbon-group-new {
+        min-width: 128px;
+        justify-content: center;
       }
 
       .reservation-ribbon-group-title {
         position: absolute;
         right: 0;
-        bottom: 5px;
+        bottom: 4px;
         left: 0;
-        color: #005a7f;
-        font-size: 10px;
-        font-weight: 700;
+        color: #0b5c8a;
+        font-size: 11px;
+        font-weight: 800;
         line-height: 1;
         text-align: center;
+        text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
       }
 
       .reservation-ribbon-command {
         display: flex;
-        width: 48px;
-        height: 68px;
+        width: 52px;
+        height: 74px;
         flex-direction: column;
         align-items: center;
         justify-content: flex-start;
-        padding: 2px 0 0;
+        gap: 4px;
+        padding: 4px 2px 0;
         border: 1px solid transparent;
-        background: #fff;
-        color: #000;
+        border-radius: 6px;
+        background: transparent;
+        color: #102941;
         cursor: pointer;
         text-align: center;
+        transition:
+          background 120ms ease,
+          border-color 120ms ease,
+          box-shadow 120ms ease,
+          transform 120ms ease;
       }
 
       .reservation-ribbon-command-wide {
-        width: 58px;
+        width: 66px;
       }
 
       .reservation-ribbon-command:hover:not(:disabled),
       .reservation-ribbon-command:focus-visible {
-        border-color: #9cc5dc;
-        background: #e8f4fb;
+        border-color: #c7dde9;
+        background: linear-gradient(180deg, rgba(239, 247, 252, 0.98) 0%, rgba(225, 239, 248, 0.94) 100%);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 3px rgba(15, 31, 51, 0.08);
         outline: none;
+        transform: translateY(-1px);
       }
 
       .reservation-ribbon-command:disabled {
         cursor: default;
-        opacity: 0.62;
+        opacity: 0.58;
+        transform: none;
       }
 
       .reservation-ribbon-icon {
         position: relative;
+        display: block;
+        width: 38px;
+        height: 38px;
+        margin-bottom: 2px;
+        border: 1px solid #ccdbe4;
+        border-radius: 8px;
+        background: linear-gradient(180deg, #ffffff 0%, #f7fbfe 56%, #eaf3f8 100%);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 1px 2px rgba(15, 31, 51, 0.08);
+      }
+
+      .reservation-ribbon-icon {
         display: grid;
         place-items: center;
-        width: 32px;
-        height: 32px;
-        margin-bottom: 4px;
         border: 1px solid #b8d6e5;
         border-radius: 3px;
         background: linear-gradient(180deg, #ffffff 0%, #f5fbfd 45%, #e6f5fb 100%);
@@ -1614,20 +1845,47 @@ function enumKey(value: string) {
       .reservation-ribbon-icon img {
         position: relative;
         z-index: 1;
-        width: 25px;
-        height: 25px;
+        width: 24px;
+        height: 24px;
         display: block;
+      }
+
+      .reservation-ribbon-command--primary .reservation-ribbon-icon {
+        border-color: #9fc6dc;
+        background: linear-gradient(180deg, #ffffff 0%, #eff8ff 54%, #dbeef9 100%);
+      }
+
+      .reservation-ribbon-command--primary .reservation-ribbon-label {
+        color: #0a5e8d;
+      }
+
+      .reservation-ribbon-command--accent .reservation-ribbon-icon {
+        border-color: #b7d8c2;
+        background: linear-gradient(180deg, #ffffff 0%, #f3fbf5 54%, #e2f2e7 100%);
+      }
+
+      .reservation-ribbon-command--accent .reservation-ribbon-label {
+        color: #1c6e43;
+      }
+
+      .reservation-ribbon-command--secondary .reservation-ribbon-icon {
+        border-color: #d3dde4;
+        background: linear-gradient(180deg, #ffffff 0%, #f7fafc 54%, #edf3f7 100%);
+      }
+
+      .reservation-ribbon-command--secondary .reservation-ribbon-label {
+        color: #36536a;
       }
 
       .reservation-ribbon-label {
         display: block;
         width: 100%;
-        height: 29px;
+        min-height: 24px;
         overflow: hidden;
-        color: #000;
-        font-size: 9px;
+        color: #112d46;
+        font-size: 10px;
         font-weight: 700;
-        line-height: 13px;
+        line-height: 12px;
         text-align: center;
         overflow-wrap: anywhere;
       }
@@ -1663,10 +1921,10 @@ function enumKey(value: string) {
       }
 
       .reservation-command-ribbon--collapsed {
-        height: 52px;
-        min-height: 52px;
-        flex-basis: 52px;
-        border-bottom: 1px solid #aab1b5;
+        height: 54px;
+        min-height: 54px;
+        flex-basis: 54px;
+        border-bottom: 1px solid #bcc7cf;
         box-shadow: none;
       }
 
@@ -1676,15 +1934,15 @@ function enumKey(value: string) {
 
       .reservation-command-ribbon--collapsed .reservation-ribbon-group {
         min-width: auto;
-        height: 51px;
+        height: 53px;
         align-items: center;
-        gap: 4px;
-        padding: 5px 6px;
+        gap: 5px;
+        padding: 5px 7px;
       }
 
       .reservation-command-ribbon--collapsed .reservation-ribbon-command {
-        width: 44px;
-        height: 42px;
+        width: 46px;
+        height: 44px;
         justify-content: center;
         padding: 0;
         overflow: visible;
@@ -1692,16 +1950,17 @@ function enumKey(value: string) {
 
       .reservation-command-ribbon--collapsed .reservation-ribbon-icon {
         margin: 0;
-        transform: scale(0.88);
-        transform-origin: center;
+        width: 36px;
+        height: 36px;
+        transform: none;
       }
 
       .reservation-command-ribbon--collapsed .reservation-ribbon-collapse {
         top: 0;
         bottom: auto;
-        height: 51px;
-        border-left: 1px solid #c9c9c9;
-        background: #f7f7f7;
+        height: 53px;
+        border-left: 1px solid #d7e1e7;
+        background: linear-gradient(180deg, #fafcfd 0%, #f1f5f8 100%);
       }
 
       .reservation-ribbon-collapse:hover,
@@ -1712,20 +1971,21 @@ function enumKey(value: string) {
       }
 
       .reservation-command-ribbon--collapsed .reservation-ribbon-label,
-      .reservation-command-ribbon--collapsed .reservation-ribbon-group-title {
+      .reservation-command-ribbon--collapsed .reservation-ribbon-group-title,
+      .reservation-command-ribbon--collapsed .reservation-ribbon-group::before {
         display: none;
       }
 
       .reservation-ribbon-command:disabled .reservation-ribbon-icon {
-        border-color: #d5dde1;
-        background: linear-gradient(180deg, #ffffff 0%, #f5f7f8 100%);
-        filter: saturate(0.28);
+        border-color: #dbe3e8;
+        background: linear-gradient(180deg, #ffffff 0%, #f4f7f9 100%);
+        filter: grayscale(0.18) saturate(0.35);
       }
 
       .reservation-ribbon-command:not(:disabled):hover .reservation-ribbon-icon,
       .reservation-ribbon-command:focus-visible .reservation-ribbon-icon {
-        border-color: #6eb5d8;
-        background: linear-gradient(180deg, #ffffff 0%, #eaf7fc 100%);
+        border-color: #8dbed8;
+        background: linear-gradient(180deg, #ffffff 0%, #eef8fd 52%, #dfeff8 100%);
       }
 
       .section-heading p,
@@ -1867,29 +2127,382 @@ function enumKey(value: string) {
         font-weight: 800;
       }
 
-      .alert {
-        grid-area: messages;
-        margin: 0 18px 12px;
-        padding: 14px 16px;
-        border: 1px solid;
-        background: #fff;
+      .reservation-toast-stack {
+        position: fixed;
+        top: 8px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 1400;
+        width: min(520px, calc(100vw - 28px));
+        display: grid;
+        gap: 10px;
+        pointer-events: none;
       }
 
-      .error-alert {
-        border-color: #d6a0a0;
-        color: #842029;
-        background: #fff4f4;
+      .reservation-toast {
+        --toast-border: #d8c1c1;
+        --toast-accent: #c44b4b;
+        --toast-bg-top: #fffefe;
+        --toast-bg-bottom: #fff5f5;
+        --toast-icon-bg-top: #da6464;
+        --toast-icon-bg-bottom: #bc3f3f;
+        --toast-title: #8f2f2f;
+        --toast-subtitle: #7c5252;
+        --toast-pill-bg: #f6e8e8;
+        --toast-pill-text: #8a4848;
+        --toast-item-border: #eed7d7;
+        --toast-item-bg: rgba(255, 255, 255, 0.82);
+        --toast-item-index-bg: #fce7e7;
+        --toast-item-index-text: #b63e3e;
+        --toast-action-track: linear-gradient(90deg, #e67878 0%, #c84646 100%);
+        pointer-events: auto;
+        border: 1px solid var(--toast-border);
+        border-left: 4px solid var(--toast-accent);
+        border-radius: 12px;
+        background: linear-gradient(180deg, var(--toast-bg-top) 0%, var(--toast-bg-bottom) 100%);
+        padding: 14px 14px 12px;
+        box-shadow: 0 14px 32px rgba(34, 44, 58, 0.18);
+        animation: shell-toast-enter 220ms ease-out forwards;
+        max-height: min(320px, calc(100vh - 24px));
+        overflow: auto;
       }
 
-      .success-alert {
-        border-color: #8bbf99;
-        color: #174b25;
-        background: #eefaf1;
+      .reservation-toast--danger {
+        --toast-border: #e6c8c8;
+        --toast-accent: #cc4a4a;
+        --toast-bg-top: #fffefe;
+        --toast-bg-bottom: #fff6f6;
+        --toast-icon-bg-top: #d85d5d;
+        --toast-icon-bg-bottom: #b93c3c;
+        --toast-title: #8f2f2f;
+        --toast-subtitle: #7c5252;
+        --toast-pill-bg: #f4e8e8;
+        --toast-pill-text: #844040;
+        --toast-item-border: #f0d7d7;
+        --toast-item-bg: rgba(255, 255, 255, 0.78);
+        --toast-item-index-bg: #fae5e5;
+        --toast-item-index-text: #b33f3f;
+        --toast-action-track: linear-gradient(90deg, #e67878 0%, #c84646 100%);
       }
 
-      .alert ul {
-        margin: 8px 0 0;
+      .reservation-toast--warning {
+        --toast-border: #e7d4b4;
+        --toast-accent: #c9872b;
+        --toast-bg-top: #fffdf9;
+        --toast-bg-bottom: #fff7ea;
+        --toast-icon-bg-top: #dfaa4a;
+        --toast-icon-bg-bottom: #bf7d20;
+        --toast-title: #8a5819;
+        --toast-subtitle: #7b684b;
+        --toast-pill-bg: #f7efdf;
+        --toast-pill-text: #8a6021;
+        --toast-item-border: #efe0c3;
+        --toast-item-bg: rgba(255, 255, 255, 0.8);
+        --toast-item-index-bg: #fbefd7;
+        --toast-item-index-text: #b8771c;
+        --toast-action-track: linear-gradient(90deg, #e6b45c 0%, #cb8627 100%);
+      }
+
+      .reservation-toast--success {
+        --toast-border: #c5dccb;
+        --toast-accent: #32935c;
+        --toast-bg-top: #fcfffd;
+        --toast-bg-bottom: #effaf2;
+        --toast-icon-bg-top: #55b878;
+        --toast-icon-bg-bottom: #2e8f59;
+        --toast-title: #1f613a;
+        --toast-subtitle: #476d56;
+        --toast-pill-bg: #e9f5ed;
+        --toast-pill-text: #2f6b46;
+        --toast-item-border: #d7eadc;
+        --toast-item-bg: rgba(255, 255, 255, 0.82);
+        --toast-item-index-bg: #e3f4e8;
+        --toast-item-index-text: #2f8c54;
+        --toast-action-track: linear-gradient(90deg, #71c591 0%, #389b62 100%);
+      }
+
+      .reservation-toast--closing {
+        animation: shell-toast-exit 220ms ease-in forwards;
+      }
+
+      .reservation-toast__header {
+        display: grid;
+        grid-template-columns: 32px minmax(0, 1fr) 24px;
+        align-items: start;
+        gap: 10px;
+      }
+
+      .reservation-toast__icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: linear-gradient(180deg, var(--toast-icon-bg-top) 0%, var(--toast-icon-bg-bottom) 100%);
+        color: #fff;
+        font-size: 15px;
+        font-weight: 900;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      }
+
+      .reservation-toast__icon--success {
+        font-size: 10px;
+        letter-spacing: 0.04em;
+      }
+
+      .reservation-toast__copy {
+        display: grid;
+        gap: 2px;
+      }
+
+      .reservation-toast__copy strong {
+        color: var(--toast-title);
+        font-size: 14px;
+        line-height: 1.2;
+      }
+
+      .reservation-toast__copy span {
+        color: var(--toast-subtitle);
+        font-size: 12px;
+        font-weight: 700;
+        line-height: 1.35;
+      }
+
+      .reservation-toast__dismiss {
+        width: 24px;
+        height: 24px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: color-mix(in srgb, var(--toast-title) 70%, #767676 30%);
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 900;
+        line-height: 1;
+      }
+
+      .reservation-toast__dismiss:hover,
+      .reservation-toast__dismiss:focus-visible {
+        background: rgba(255, 255, 255, 0.72);
+        color: var(--toast-title);
+        outline: none;
+      }
+
+      .reservation-toast__list {
+        display: grid;
+        gap: 5px;
+        margin: 10px 0 0;
         padding-left: 18px;
+      }
+
+      .reservation-toast__list li {
+        color: var(--toast-title);
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 1.35;
+      }
+
+      .reservation-toast__list--warning li {
+        color: #7c4b16;
+      }
+
+      .reservation-toast__actions {
+        display: flex;
+        justify-content: flex-start;
+        margin-top: 10px;
+      }
+
+      .validation-summary-card {
+        display: grid;
+        gap: 0;
+      }
+
+      .validation-summary-header {
+        display: grid;
+        grid-template-columns: 32px minmax(0, 1fr) 24px;
+        align-items: start;
+        gap: 10px;
+      }
+
+      .validation-summary-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: linear-gradient(180deg, var(--toast-icon-bg-top) 0%, var(--toast-icon-bg-bottom) 100%);
+        color: #fff;
+        font-size: 16px;
+        font-weight: 900;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      }
+
+      .validation-summary-copy {
+        display: grid;
+        gap: 2px;
+      }
+
+      .validation-summary-copy strong {
+        color: var(--toast-title);
+        font-size: 14px;
+        line-height: 1.2;
+      }
+
+      .validation-summary-copy span {
+        color: var(--toast-subtitle);
+        font-size: 12px;
+        font-weight: 700;
+        line-height: 1.3;
+      }
+
+      .validation-summary-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 10px 0 10px 42px;
+      }
+
+      .validation-summary-pill {
+        display: inline-flex;
+        align-items: center;
+        min-height: 24px;
+        padding: 0 10px;
+        border-radius: 999px;
+        background: var(--toast-pill-bg);
+        color: var(--toast-pill-text);
+        font-size: 11px;
+        font-weight: 800;
+        text-transform: uppercase;
+      }
+
+      .validation-summary-pill--count {
+        background: color-mix(in srgb, var(--toast-pill-bg) 68%, #fff 32%);
+        color: var(--toast-accent);
+      }
+
+      .validation-summary-list {
+        display: grid;
+        gap: 8px;
+        margin: 0;
+        padding: 0;
+      }
+
+      .validation-summary-item {
+        display: grid;
+        grid-template-columns: 22px minmax(0, 1fr);
+        gap: 10px;
+        align-items: start;
+        padding: 8px 10px;
+        border: 1px solid var(--toast-item-border);
+        border-radius: 8px;
+        background: var(--toast-item-bg);
+      }
+
+      .validation-summary-item__index {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: var(--toast-item-index-bg);
+        color: var(--toast-item-index-text);
+        font-size: 11px;
+        font-weight: 900;
+      }
+
+      .validation-summary-item__text {
+        color: var(--toast-title);
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 1.35;
+      }
+
+      .validation-summary-link {
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--toast-title);
+        cursor: pointer;
+        font: inherit;
+        font-weight: 700;
+        text-align: left;
+        text-decoration: underline;
+        line-height: 1.35;
+      }
+
+      .validation-summary-more {
+        margin-top: 8px;
+        color: var(--toast-subtitle);
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .validation-summary-actions {
+        display: flex;
+        justify-content: flex-start;
+        margin-top: 10px;
+      }
+
+      .validation-summary-action {
+        min-height: 30px;
+      }
+
+      .validation-summary-progress {
+        height: 3px;
+        margin-top: 12px;
+        border-radius: 999px;
+        background: var(--toast-action-track);
+        transform-origin: left center;
+        animation: validation-summary-progress var(--validation-feedback-duration, 4500ms) linear forwards;
+      }
+
+      .validation-summary-link:hover,
+      .validation-summary-link:focus-visible {
+        color: color-mix(in srgb, var(--toast-title) 84%, #000 16%);
+        outline: none;
+      }
+
+      @keyframes shell-toast-enter {
+        from {
+          opacity: 0;
+          transform: translateY(-18px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      @keyframes shell-toast-exit {
+        from {
+          opacity: 1;
+          transform: translateY(0);
+        }
+        to {
+          opacity: 0;
+          transform: translateY(-18px);
+        }
+      }
+
+      @keyframes validation-summary-progress {
+        from {
+          transform: scaleX(1);
+          opacity: 1;
+        }
+        to {
+          transform: scaleX(0);
+          opacity: 0.55;
+        }
+      }
+
+      .reservation-step-progress {
+        display: block;
+        grid-area: progress;
+        min-width: 0;
+        margin: 12px 18px;
       }
 
       .reservation-workspace {
@@ -1905,6 +2518,7 @@ function enumKey(value: string) {
       .reservation-main {
         min-width: 0;
         min-height: 0;
+        position: relative;
       }
 
       .reservation-main {
@@ -1919,6 +2533,34 @@ function enumKey(value: string) {
         border: 1px solid #cfd7df;
         background: #fff;
         padding: 18px;
+      }
+
+      .reservation-step-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-top: 12px;
+        border: 1px solid #cfd7df;
+        border-radius: 8px;
+        background: linear-gradient(180deg, #ffffff 0%, #f8fbfd 100%);
+        box-shadow: 0 1px 3px rgba(15, 31, 51, 0.06);
+        padding: 14px 18px;
+      }
+
+      .reservation-step-toolbar-group {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .reservation-step-toolbar-group--navigation {
+        margin-left: auto;
+        padding-left: 16px;
+        border-left: 1px solid #d9e3ea;
       }
 
       .section-heading,
@@ -2035,6 +2677,10 @@ function enumKey(value: string) {
         font-weight: 600;
       }
 
+      label.field-invalid > span {
+        color: #8f2f2f;
+      }
+
       .required-mark {
         color: #b00020;
         font-weight: 800;
@@ -2052,6 +2698,17 @@ function enumKey(value: string) {
         padding: 9px 11px;
         font: inherit;
         font-weight: 500;
+      }
+
+      input.input-invalid,
+      select.input-invalid,
+      textarea.input-invalid,
+      label.field-invalid input,
+      label.field-invalid select,
+      label.field-invalid textarea {
+        border-color: #d39a9a;
+        background: #fff8f8;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95);
       }
 
       textarea {
@@ -2077,6 +2734,18 @@ function enumKey(value: string) {
         align-items: center;
         min-height: 42px;
         padding-top: 22px;
+      }
+
+      .field-error {
+        color: #9a2f2f;
+        font-size: 12px;
+        font-weight: 700;
+        line-height: 1.35;
+      }
+
+      .field-error--block {
+        display: block;
+        margin-top: 8px;
       }
 
       .checkbox-field input,
@@ -2108,18 +2777,46 @@ function enumKey(value: string) {
         cursor: not-allowed;
       }
 
+      .reservation-step-toolbar .primary-btn,
+      .reservation-step-toolbar .secondary-btn,
+      .reservation-step-toolbar .danger-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        min-height: 46px;
+        border: 1px solid #c8d4de;
+        border-radius: 8px;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 2px rgba(15, 31, 51, 0.06);
+        transition:
+          background 120ms ease,
+          border-color 120ms ease,
+          box-shadow 120ms ease,
+          transform 120ms ease;
+      }
+
+      .reservation-step-toolbar .primary-btn:hover:not(:disabled),
+      .reservation-step-toolbar .secondary-btn:hover:not(:disabled),
+      .reservation-step-toolbar .danger-btn:hover:not(:disabled),
+      .reservation-step-toolbar .primary-btn:focus-visible,
+      .reservation-step-toolbar .secondary-btn:focus-visible,
+      .reservation-step-toolbar .danger-btn:focus-visible {
+        transform: translateY(-1px);
+        outline: none;
+      }
+
       .primary-btn {
-        background: #0b3a66;
+        background: linear-gradient(180deg, #0f497c 0%, #0b3a66 100%);
         color: #fff;
         border-bottom: 3px solid #c48a2c;
       }
 
       .primary-btn.alt {
-        background: #174f3a;
+        background: linear-gradient(180deg, #1f6b4e 0%, #174f3a 100%);
       }
 
       .secondary-btn {
-        background: #e8edf3;
+        background: linear-gradient(180deg, #f8fafc 0%, #e7edf3 100%);
         color: #102940;
         border-bottom: 3px solid #9aa8b7;
       }
@@ -2134,6 +2831,59 @@ function enumKey(value: string) {
         min-height: 32px;
         padding: 7px 10px;
         font-size: 13px;
+      }
+
+      .step-toolbar-btn {
+        min-width: 140px;
+        padding: 10px 16px 10px 12px;
+        justify-content: flex-start;
+        text-align: left;
+      }
+
+      .step-toolbar-btn__icon {
+        display: grid;
+        width: 28px;
+        height: 28px;
+        flex: 0 0 28px;
+        place-items: center;
+        border: 1px solid rgba(17, 45, 70, 0.12);
+        border-radius: 7px;
+        background: rgba(255, 255, 255, 0.18);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+      }
+
+      .step-toolbar-btn__icon img {
+        width: 17px;
+        height: 17px;
+        display: block;
+      }
+
+      .step-toolbar-btn__text {
+        display: block;
+        min-width: 0;
+        font-size: 13px;
+        font-weight: 800;
+        line-height: 1.2;
+      }
+
+      .reservation-step-toolbar .primary-btn .step-toolbar-btn__icon {
+        border-color: rgba(255, 255, 255, 0.24);
+        background: rgba(255, 255, 255, 0.16);
+      }
+
+      .reservation-step-toolbar .secondary-btn .step-toolbar-btn__icon {
+        border-color: rgba(11, 60, 96, 0.14);
+        background: rgba(255, 255, 255, 0.85);
+      }
+
+      .step-toolbar-btn--nav {
+        min-width: 118px;
+      }
+
+      .step-toolbar-btn--next {
+        flex-direction: row-reverse;
+        padding-right: 12px;
+        padding-left: 16px;
       }
 
       .link-btn {
@@ -2478,6 +3228,12 @@ function enumKey(value: string) {
         margin-bottom: 18px;
       }
 
+      .payment-options-invalid {
+        padding: 10px;
+        border: 1px solid #e2c4c4;
+        background: #fff8f8;
+      }
+
       .payment-options button {
         min-height: 74px;
         border: 1px solid #c3cfdb;
@@ -2633,6 +3389,10 @@ function enumKey(value: string) {
           padding: 0;
         }
 
+        .reservation-step-progress {
+          margin: 10px 0;
+        }
+
         .section-heading,
         .guest-block-header {
           align-items: stretch;
@@ -2641,7 +3401,10 @@ function enumKey(value: string) {
 
         .button-row,
         .notification-row,
-        .room-selection-actions {
+        .room-selection-actions,
+        .reservation-step-toolbar,
+        .reservation-step-toolbar-group,
+        .reservation-step-toolbar-group--navigation {
           align-items: stretch;
           flex-direction: column;
           margin-left: 0;
@@ -2655,6 +3418,7 @@ function enumKey(value: string) {
   ],
 })
 export class NewReservationPageComponent implements OnInit, OnDestroy {
+  private readonly elementRef = inject(ElementRef<HTMLElement>);
   private readonly rateInventoryApi = inject(RateInventoryService);
   private readonly availabilityApi = inject(AvailabilitySearchService);
   private readonly quoteApi = inject(BookingQuoteService);
@@ -2679,6 +3443,145 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
     'Payment',
     'Review & Confirm',
   ];
+
+  get reservationProgressSteps(): MetroProgressStep[] {
+    return this.steps.map((step, index) => {
+      const label = this.stepLabel(step);
+      return {
+        id: `new-reservation-step-${index}`,
+        label,
+        status: this.reservationStepStatus(index),
+        disabled: this.isReservationStepDisabled(index),
+        ariaLabel: `${label}, step ${index + 1} of ${this.steps.length}`,
+      };
+    });
+  }
+
+  currentStepValidationIssues(): ValidationIssue[] {
+    return this.stepValidationIssues(this.activeStep);
+  }
+
+  shellToastVisible(): boolean {
+    return Boolean(this.errors.length || this.successMessage || this.quoteFeedbackVisible() || this.validationFeedbackVisible());
+  }
+
+  visibleValidationIssues(): ValidationIssue[] {
+    return this.currentStepValidationIssues().slice(0, 2);
+  }
+
+  remainingValidationIssueCount(): number {
+    return Math.max(0, this.currentStepValidationIssues().length - this.visibleValidationIssues().length);
+  }
+
+  validationIssueCountLabel(): string {
+    const count = this.currentStepValidationIssues().length;
+    return count === 1
+      ? this.t('frontOffice.newReservation.validationCount.single', '1 issue')
+      : this.t('frontOffice.newReservation.validationCount.multiple', '{count} issues', { count });
+  }
+
+  validationFeedbackSubtitle(): string {
+    const issues = this.currentStepValidationIssues();
+    const count = issues.length;
+    const requiredCount = issues.filter((issue) => issue.message.toLowerCase().includes('required')).length;
+
+    if (requiredCount === count && count > 0) {
+      return count === 1
+        ? this.t('frontOffice.newReservation.validationSubtitle.required.single', 'Required information is missing before you continue.')
+        : this.t('frontOffice.newReservation.validationSubtitle.required.multiple', '{count} required fields still need attention.', { count });
+    }
+
+    return count === 1
+      ? this.t('frontOffice.newReservation.validationSubtitle.single', '1 field needs an update before you continue.')
+      : this.t('frontOffice.newReservation.validationSubtitle.multiple', '{count} fields need updates before you continue.', { count });
+  }
+
+  validationRemainingIssuesLabel(): string {
+    const count = this.remainingValidationIssueCount();
+    return this.t(
+      'frontOffice.newReservation.validationRemainingIssues',
+      '+{count} more fields highlighted below',
+      { count }
+    );
+  }
+
+  validationFeedbackVisible(): boolean {
+    return this.validationFeedbackState !== 'hidden'
+      && this.validationFeedbackStep === this.activeStep
+      && this.currentStepValidationIssues().length > 0;
+  }
+
+  validationFeedbackClosing(): boolean {
+    return this.validationFeedbackState === 'closing';
+  }
+
+  validationFeedbackDuration(): string {
+    return `${this.validationFeedbackDurationMs}ms`;
+  }
+
+  dismissValidationFeedback(): void {
+    this.hideValidationFeedback();
+  }
+
+  dismissErrorToast(): void {
+    this.clearPageErrorTimer();
+    this.dismissPageErrors();
+  }
+
+  dismissSuccessToast(): void {
+    this.clearSuccessToastTimer();
+    this.successMessage = null;
+  }
+
+  dismissQuoteToast(): void {
+    this.clearRoomQuoteFeedback();
+  }
+
+  reviewFirstValidationIssue(): void {
+    this.focusFirstValidationIssue(this.activeStep);
+  }
+
+  quoteFeedbackVisible(): boolean {
+    return this.roomQuoteErrors.length > 0 && this.roomQuoteStep === this.activeStep;
+  }
+
+  quoteFeedbackNeedsStayDetailsAction(): boolean {
+    return this.roomQuoteErrors.some((message) => {
+      const text = message.toLowerCase();
+      return ['same-day', 'same day', 'check-in', 'check in', 'checkout', 'check-out', 'date', 'arrival', 'stay'].some((token) => text.includes(token));
+    });
+  }
+
+  stepValidationIssues(step: number): ValidationIssue[] {
+    return this.validationIssues.filter(issue => issue.step === step);
+  }
+
+  hasValidationError(key: string): boolean {
+    return this.validationIssues.some(issue => issue.key === key);
+  }
+
+  validationError(key: string): string | null {
+    return this.validationIssues.find(issue => issue.key === key)?.message ?? null;
+  }
+
+  validationSummaryTitle(step = this.activeStep): string {
+    return this.t(
+      'frontOffice.newReservation.validationSummaryTitle',
+      '{step} needs attention',
+      { step: this.stepLabel(this.steps[step]) }
+    );
+  }
+
+  validationSummaryMessage(step = this.activeStep): string {
+    const count = this.stepValidationIssues(step).length;
+    return count === 1
+      ? this.t('frontOffice.newReservation.validationSummaryMessage.single', '1 field needs an update before you continue.')
+      : this.t(
+          'frontOffice.newReservation.validationSummaryMessage.multiple',
+          '{count} fields need updates before you continue.',
+          { count }
+        );
+  }
 
   readonly bookingTypes: BookingTypeUi[] = [
     { value: 'Phone', label: 'Phone' },
@@ -2711,13 +3614,28 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
   ];
 
   activeStep = 0;
+  highestReachableStep = 0;
   ribbonCollapsed = false;
   isLoading = false;
   errors: string[] = [];
+  errorBannerTitle: string | null = null;
+  roomQuoteErrors: string[] = [];
+  roomQuoteTitle: string | null = null;
+  roomQuoteStep: number | null = null;
   successMessage: string | null = null;
+  validationIssues: ValidationIssue[] = [];
+  private validationFeedbackStep: number | null = null;
+  private validationFeedbackState: 'hidden' | 'visible' | 'closing' = 'hidden';
+  private validationFeedbackDurationMs = VALIDATION_FEEDBACK_AUTO_DISMISS_MS;
   summaryDrawerOpen = false;
   pageTransition: ReservationPageTransition = null;
+  private reservationReturnTarget: ReservationReturnTarget | null = null;
   private cancelNavigationTimer: ReturnType<typeof setTimeout> | null = null;
+  private pageErrorTimer: ReturnType<typeof setTimeout> | null = null;
+  private validationFeedbackTimer: ReturnType<typeof setTimeout> | null = null;
+  private validationFeedbackHideTimer: ReturnType<typeof setTimeout> | null = null;
+  private roomQuoteFeedbackTimer: ReturnType<typeof setTimeout> | null = null;
+  private successToastTimer: ReturnType<typeof setTimeout> | null = null;
   private unregisterShellFilters: (() => void) | null = null;
   customerSearch = '';
 
@@ -2745,6 +3663,7 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.applyNavigationTransition();
+    this.captureReservationReturnTarget();
     this.registerShellTabs();
     this.registerShellFilters();
 
@@ -2798,20 +3717,47 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
     if (this.cancelNavigationTimer) {
       clearTimeout(this.cancelNavigationTimer);
     }
+    this.clearPageErrorTimer();
+    this.clearValidationFeedbackTimers();
+    this.clearRoomQuoteFeedbackTimer();
+    this.clearSuccessToastTimer();
+  }
+
+  focusValidationIssue(issue: ValidationIssue): void {
+    if (!issue.targetName) {
+      this.scrollValidationSummaryIntoView();
+      return;
+    }
+
+    queueMicrotask(() => {
+      const target = this.elementRef.nativeElement.querySelector(`[name="${issue.targetName}"]`) as HTMLElement | null;
+      if (!target) {
+        this.scrollValidationSummaryIntoView();
+        return;
+      }
+
+      target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      target.focus({ preventScroll: true });
+    });
   }
 
   private registerShellTabs(): void {
-    this.shellTabStrip.setTabs(this.steps.map((step, index) => ({
-      id: `new-reservation-step-${index}`,
-      label: this.stepLabel(step),
-      active: this.activeStep === index,
-      select: () => this.goToStep(index),
-    })));
+    this.shellTabStrip.setTabs([
+      {
+        id: 'new-reservation-shell-tab',
+        label: this.t('frontOffice.newReservation.shellTab', 'New Reservation'),
+        active: true,
+        select: () => undefined,
+      },
+    ]);
   }
 
   private setActiveStep(index: number): void {
+    if (this.validationFeedbackStep !== null && this.validationFeedbackStep !== index) {
+      this.hideValidationFeedback(true);
+    }
     this.activeStep = index;
-    this.registerShellTabs();
+    this.highestReachableStep = Math.max(this.highestReachableStep, index);
   }
 
   private registerShellFilters(): void {
@@ -2868,6 +3814,93 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
     if (transition === 'slide-forward') {
       this.pageTransition = 'enter-forward';
     }
+  }
+
+  private captureReservationReturnTarget(): void {
+    const navigationState = this.router.getCurrentNavigation()?.extras.state as Record<string, unknown> | undefined;
+    const historyState = (typeof window !== 'undefined' ? window.history.state : {}) as Record<string, unknown>;
+    const returnTarget = navigationState?.['reservationReturnTarget'] ?? historyState['reservationReturnTarget'];
+
+    this.reservationReturnTarget = this.normalizeReturnTarget(returnTarget);
+  }
+
+  private normalizeReturnTarget(value: unknown): ReservationReturnTarget | null {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return null;
+    }
+
+    const route = typeof (value as { route?: unknown }).route === 'string'
+      ? (value as { route: string }).route
+      : '';
+    if (!route) {
+      return null;
+    }
+
+    const rawQueryParams = (value as { queryParams?: unknown }).queryParams;
+    const queryParams = rawQueryParams && typeof rawQueryParams === 'object' && !Array.isArray(rawQueryParams)
+      ? rawQueryParams as ReservationReturnQueryParams
+      : undefined;
+
+    return { route, queryParams };
+  }
+
+  private currentRoutePrefix(): '/admin' | '/owner' {
+    return this.router.url.startsWith('/owner/') ? '/owner' : '/admin';
+  }
+
+  private defaultBookingListTarget(): ReservationReturnTarget {
+    return {
+      route: `${this.currentRoutePrefix()}/front-office/bookings`,
+      queryParams: this.request.hotelId ? { hotelId: this.request.hotelId } : undefined,
+    };
+  }
+
+  private routeCommands(route: string): readonly string[] {
+    const segments = route.split('/').filter(Boolean);
+    if (!segments.length) {
+      return ['/'];
+    }
+
+    return [`/${segments[0]}`, ...segments.slice(1)];
+  }
+
+  private navigateToTarget(target: ReservationReturnTarget): Promise<boolean> {
+    const queryParams = target.queryParams
+      ?? (target.route.endsWith('/front-office/bookings') && this.request.hotelId
+        ? { hotelId: this.request.hotelId }
+        : undefined);
+
+    return this.router.navigate(this.routeCommands(target.route), { queryParams });
+  }
+
+  private navigateToReturnTarget(): void {
+    const fallbackTarget = this.defaultBookingListTarget();
+    const target = this.reservationReturnTarget ?? fallbackTarget;
+
+    void this.navigateToTarget(target)
+      .then(navigated => {
+        if (!navigated && target.route !== fallbackTarget.route) {
+          return this.navigateToTarget(fallbackTarget);
+        }
+        if (!navigated) {
+          this.pageTransition = null;
+        }
+        return navigated;
+      })
+      .then(navigated => {
+        if (navigated === false) {
+          this.pageTransition = null;
+        }
+      })
+      .catch(() => {
+        void this.navigateToTarget(fallbackTarget).then(navigated => {
+          if (!navigated) {
+            this.pageTransition = null;
+          }
+        }).catch(() => {
+          this.pageTransition = null;
+        });
+      });
   }
 
   private applyRackQueryPrefill(): void {
@@ -2935,6 +3968,10 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
   }
 
   goToStep(index: number): void {
+    if (index === this.activeStep || this.isReservationStepDisabled(index)) {
+      return;
+    }
+
     if (index <= this.activeStep || this.validateStep(this.activeStep)) {
       this.setActiveStep(index);
     }
@@ -2971,6 +4008,7 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
   }
 
   hotelChanged(hotelId: string | null): void {
+    this.clearValidationIssues();
     this.request.hotelId = hotelId || '';
     this.request.quoteId = null;
     this.request.availabilityOptionId = null;
@@ -2989,6 +4027,7 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
 
   bookingTypeChanged(): void {
     this.clearMessages();
+    this.clearValidationIssues(0);
 
     if (this.request.bookingType === 'Corporate') {
       this.selectBookingSourceByName(['corporate']);
@@ -3033,6 +4072,7 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
 
   bookingSourceChanged(): void {
     this.clearMessages();
+    this.clearValidationIssues(0);
     if (this.isOtaSource()) {
       this.request.bookingType = 'OTA';
       this.selectCustomerTypeByName(['ota', 'individual']);
@@ -3040,6 +4080,7 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
   }
 
   selectedCorporateChanged(): void {
+    this.clearValidationIssues(0);
     const corporate = this.selectedCorporateCustomer();
     if (!corporate) {
       return;
@@ -3053,14 +4094,17 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
 
   selectedTravelAgentChanged(): void {
     this.clearMessages();
+    this.clearValidationIssues(0);
   }
 
   datesChanged(): void {
+    this.clearValidationIssues(0);
     this.invalidateQuote();
     this.availabilityResults = [];
   }
 
   roomDraftChanged(): void {
+    this.clearValidationIssues(1);
     if (!this.request.roomLines.length) {
       this.request.roomTypeId = this.roomDraft.roomTypeId || '';
       this.request.ratePlanId = this.roomDraft.ratePlanId || '';
@@ -3071,6 +4115,7 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
   }
 
   syncRoomLine(): void {
+    this.clearValidationIssues(0);
     this.roomDraft.numberOfRooms = Number(this.request.totalRooms || 1);
     this.roomDraft.adults = Number(this.request.adults || 1);
     this.roomDraft.children = Number(this.request.children || 0);
@@ -3109,11 +4154,17 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
       next: (response: AvailabilitySearchResponse) => {
         this.availabilityResults = response.items;
         if (!response.items.length) {
-          this.errors = [this.t('frontOffice.newReservation.noAvailabilityMatched', 'No available room type and rate plan matched this stay.')];
+          this.setPageErrors(
+            [this.t('frontOffice.newReservation.noAvailabilityMatched', 'No available room type and rate plan matched this stay.')],
+            this.t('frontOffice.newReservation.noAvailabilityFound', 'No availability found')
+          );
         }
       },
       error: (error) => {
-        this.errors = this.apiErrors(error, this.t('frontOffice.availability.searchFailed', 'Availability search failed.'));
+        this.setPageErrors(
+          this.apiErrors(error, this.t('frontOffice.availability.searchFailed', 'Availability search failed.')),
+          this.t('frontOffice.availability.searchFailed', 'Availability search failed.')
+        );
       },
     });
   }
@@ -3121,7 +4172,10 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
   addRoomFromDraft(): void {
     this.clearMessages();
     if (!this.roomDraft.roomTypeId || !this.roomDraft.ratePlanId) {
-      this.errors = [this.t('validation.roomTypeAndRateRequired', 'Select a room type and rate plan before adding a room.')];
+      this.setPageErrors(
+        [this.t('validation.roomTypeAndRateRequired', 'Select a room type and rate plan before adding a room.')],
+        this.t('frontOffice.newReservation.roomSelectionNeedsAttention', 'Room selection needs attention')
+      );
       return;
     }
 
@@ -3145,7 +4199,6 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
     this.syncRoomTotalsFromLines();
     this.roomAssignmentChanged();
     this.invalidateQuote();
-    this.calculateQuote();
   }
 
   roomLineOccupancyChanged(line: NewReservationRoomLineInput): void {
@@ -3169,12 +4222,15 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
       .reduce((sum, line) => sum + Number(line.numberOfRooms || 1), 0);
 
     if (alreadySelected + requestedRooms > Number(result.availableRooms || 0)) {
-      this.errors = [
-        this.t(
-          'frontOffice.newReservation.selectedRoomsExceedAvailability',
-          'Selected rooms exceed current availability for this room type and rate plan.'
-        ),
-      ];
+      this.setPageErrors(
+        [
+          this.t(
+            'frontOffice.newReservation.selectedRoomsExceedAvailability',
+            'Selected rooms exceed current availability for this room type and rate plan.'
+          ),
+        ],
+        this.t('frontOffice.newReservation.roomSelectionNeedsAttention', 'Room selection needs attention')
+      );
       return;
     }
 
@@ -3207,7 +4263,6 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
     this.request.availabilityOptionId = result.optionId;
     this.syncRoomTotalsFromLines();
     this.invalidateQuote();
-    this.calculateQuote();
   }
 
   removeRoomLine(index: number): void {
@@ -3269,6 +4324,7 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
         if (quoteRequestId !== this.quoteRequestSequence) {
           return;
         }
+        this.clearRoomQuoteFeedback();
         this.quote = quote;
         this.request.quoteId = quote.quoteId;
         this.request.roomTypeId = firstLine?.roomTypeId || quote.roomTypeId;
@@ -3285,12 +4341,21 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
         if (quoteRequestId !== this.quoteRequestSequence) {
           return;
         }
-        this.errors = this.apiErrors(error, this.t('frontOffice.newReservation.priceQuoteFailed', 'Price quote failed.'));
+        const feedbackStep = this.activeStep === 4 ? 4 : 1;
+        this.setRoomQuoteFeedback(
+          this.quoteFeedbackMessages(error),
+          feedbackStep,
+          this.t('frontOffice.newReservation.quoteNeedsAttention', 'Unable to price this stay')
+        );
+        if (this.activeStep !== feedbackStep) {
+          this.setActiveStep(feedbackStep);
+        }
       },
     });
   }
 
   sameAsCustomer(targetGuest?: NewReservationGuestInput): void {
+    this.clearValidationIssues(3);
     const guest = targetGuest || this.primaryGuest() || this.request.guests[0];
     if (!guest) {
       return;
@@ -3306,10 +4371,12 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
   }
 
   addGuest(): void {
+    this.clearValidationIssues(3);
     this.request.guests.push(this.emptyGuest(false));
   }
 
   removeGuest(index: number): void {
+    this.clearValidationIssues(3);
     const wasPrimary = this.request.guests[index]?.isPrimaryGuest;
     this.request.guests.splice(index, 1);
     if (wasPrimary && this.request.guests.length) {
@@ -3318,6 +4385,7 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
   }
 
   setPrimaryGuest(index: number): void {
+    this.clearValidationIssues(3);
     if (index < 0) {
       return;
     }
@@ -3332,6 +4400,7 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
   }
 
   addDocument(guest: NewReservationGuestInput): void {
+    this.clearValidationIssues(3);
     guest.documents ||= [];
     guest.documents.push({
       guestInputId: guest.guestInputId,
@@ -3345,6 +4414,7 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
   }
 
   removeDocument(guest: NewReservationGuestInput, index: number): void {
+    this.clearValidationIssues(3);
     guest.documents?.splice(index, 1);
   }
 
@@ -3356,6 +4426,7 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
   }
 
   setPaymentOption(option: BookingPaymentOption): void {
+    this.clearValidationIssues(5);
     this.request.paymentOption = option;
     this.request.payment ||= this.emptyPayment();
 
@@ -3406,6 +4477,7 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
   }
 
   paymentAmountChanged(): void {
+    this.clearValidationIssues(5);
     const amount = Number(this.request.payment?.paymentAmount || 0);
     const total = Number(this.quote?.grandTotalAmount || 0);
 
@@ -3419,10 +4491,6 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
 
   prepareCheckInConfirm(): void {
     this.request.bookingAction = 'ConfirmAndCheckIn';
-    if (!this.allRoomLinesAssigned()) {
-      this.errors = [this.t('frontOffice.newReservation.selectPhysicalRoomsBeforeCheckIn', 'Select a physical room for every selected room before Confirm & Check-in.')];
-      return;
-    }
     this.roomAssignmentChanged();
     this.createReservationAction('ConfirmAndCheckIn');
   }
@@ -3451,20 +4519,23 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
     ).subscribe({
       next: (response) => {
         this.createdReservation = response;
-        this.successMessage = this.t(
+        this.showSuccessToast(this.t(
           'frontOffice.newReservation.savedSuccessfully',
           'Reservation {bookingNumber} saved successfully.',
           { bookingNumber: response.bookingNumber || response.bookingId }
-        );
+        ));
         this.draftApi.clear();
       },
       error: (error) => {
-        this.errors = this.apiErrors(error, this.t('frontOffice.newReservation.saveFailed', 'Reservation could not be completed.'));
+        this.setPageErrors(
+          this.apiErrors(error, this.t('frontOffice.newReservation.saveFailed', 'Reservation could not be completed.')),
+          this.t('frontOffice.newReservation.saveFailed', 'Reservation could not be completed.')
+        );
       },
     });
   }
 
-  cancelReservation(): void {
+  exitReservation(): void {
     if (this.pageTransition === 'exit-back') {
       return;
     }
@@ -3476,7 +4547,7 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
 
     this.cancelNavigationTimer = setTimeout(() => {
       this.cancelNavigationTimer = null;
-      this.openBookingList();
+      this.navigateToReturnTarget();
     }, RESERVATION_EXIT_ANIMATION_MS);
   }
 
@@ -3485,9 +4556,7 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
   }
 
   openBookingList(): void {
-    void this.router.navigate(['/admin/front-office/bookings'], {
-      queryParams: this.request.hotelId ? { hotelId: this.request.hotelId } : undefined,
-    });
+    void this.navigateToTarget(this.defaultBookingListTarget());
   }
 
   private resetReservationState(): void {
@@ -3507,7 +4576,9 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
     this.availabilityResults = [];
     this.invalidateQuote();
     this.createdReservation = null;
+    this.highestReachableStep = 0;
     this.setActiveStep(0);
+    this.clearValidationIssues();
     this.clearMessages();
     this.bookingTypeChanged();
     this.registerShellFilters();
@@ -3586,6 +4657,7 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
   }
 
   roomAssignmentChanged(): void {
+    this.clearValidationIssues(6);
     this.request.assignedRoomId = this.request.roomLines.find((line) => Boolean(line.roomId))?.roomId || null;
   }
 
@@ -3821,6 +4893,27 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
     return this.t(`frontOffice.newReservation.step.${enumKey(step)}`, step);
   }
 
+  private reservationStepStatus(index: number): MetroProgressStepStatus {
+    if (this.stepValidationIssues(index).length > 0) {
+      return 'error';
+    }
+    if (index < this.activeStep) {
+      return 'complete';
+    }
+    if (index === this.activeStep) {
+      return 'current';
+    }
+    return this.canOpenReservationStep(index) ? 'upcoming' : 'blocked';
+  }
+
+  private isReservationStepDisabled(index: number): boolean {
+    return this.isLoading || !this.canOpenReservationStep(index);
+  }
+
+  private canOpenReservationStep(index: number): boolean {
+    return index >= 0 && index < this.steps.length && (index <= this.highestReachableStep || index <= this.activeStep + 1);
+  }
+
   bookingTypeLabel(value: BookingType, fallback: string): string {
     return this.t(`frontOffice.bookingType.${enumKey(value)}`, fallback);
   }
@@ -4010,53 +5103,56 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
     return source.pipe(catchError(() => of(fallback)));
   }
 
+  private issue(step: number, key: string, message: string, targetName?: string): ValidationIssue {
+    return { step, key, message, targetName };
+  }
+
   private validateStep(step: number): boolean {
     this.clearMessages();
+    let valid = true;
+
     if (step === 0) {
-      return this.validateStayDetails();
+      valid = this.validateStayDetails();
+    } else if (step === 1) {
+      valid = this.validateRoomSelection();
+    } else if (step === 2) {
+      valid = this.validateCustomer();
+    } else if (step === 3) {
+      valid = this.validateGuests();
+    } else if (step === 4) {
+      valid = this.validatePriceSummary();
+    } else if (step === 5) {
+      valid = this.validatePayment();
+    } else {
+      valid = this.validateReviewAndConfirm();
     }
-    if (step === 1) {
-      return this.validateRoomSelection();
+
+    if (!valid) {
+      this.focusFirstValidationIssue(step);
     }
-    if (step === 2) {
-      return this.validateCustomer();
-    }
-    if (step === 3) {
-      return this.validateGuests();
-    }
-    if (step === 4) {
-      if (!this.quote) {
-        this.errors = [this.t('frontOffice.newReservation.calculatePriceBeforeContinuing', 'Calculate price before continuing.')];
-        return false;
-      }
-      return true;
-    }
-    if (step === 5) {
-      return this.validatePayment();
-    }
-    return true;
+
+    return valid;
   }
 
   private validateAll(): boolean {
     this.clearMessages();
-    const valid =
-      this.validateStayDetails(false) &&
-      this.validateRoomSelection(false) &&
-      this.validateCustomer(false) &&
-      this.validateGuests(false) &&
-      this.validatePayment(false);
+    const stepResults = [
+      this.validateStayDetails(false),
+      this.validateRoomSelection(false),
+      this.validateCustomer(false),
+      this.validateGuests(false),
+      this.validatePriceSummary(false),
+      this.validatePayment(false),
+      this.validateReviewAndConfirm(false),
+    ];
+    const valid = stepResults.every(Boolean);
 
     if (!valid) {
-      return false;
-    }
-
-    if (!this.quote) {
-      this.errors = [this.t('frontOffice.newReservation.calculatePriceBeforeSaving', 'Calculate price before saving the reservation.')];
-      return false;
-    }
-
-    if (this.request.bookingAction === 'ConfirmAndCheckIn' && !this.allRoomLinesAssigned()) {
-      this.errors = [this.t('frontOffice.newReservation.selectPhysicalRoomsBeforeCheckIn', 'Select a physical room for every selected room before Confirm & Check-in.')];
+      const firstInvalidStep = stepResults.findIndex(result => !result);
+      if (firstInvalidStep >= 0 && firstInvalidStep !== this.activeStep) {
+        this.setActiveStep(firstInvalidStep);
+      }
+      this.focusFirstValidationIssue(firstInvalidStep >= 0 ? firstInvalidStep : this.activeStep);
       return false;
     }
 
@@ -4067,60 +5163,59 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
     if (clear) {
       this.clearMessages();
     }
-    const errors: string[] = [];
+    const issues: ValidationIssue[] = [];
 
     if (!this.request.hotelId) {
-      errors.push(this.t('validation.hotelRequiredShell', 'Hotel is required. Select it from the top Filter.'));
+      issues.push(this.issue(0, 'stay.hotelId', this.t('validation.hotelRequiredShell', 'Hotel is required. Select it from the top Filter.')));
     }
     if (!this.request.bookingType) {
-      errors.push(this.t('validation.bookingTypeRequired', 'Booking type is required.'));
+      issues.push(this.issue(0, 'stay.bookingType', this.t('validation.bookingTypeRequired', 'Booking type is required.'), 'bookingType'));
     }
     if (!this.request.bookingSourceId) {
-      errors.push(this.t('validation.bookingSourceRequired', 'Booking source is required.'));
+      issues.push(this.issue(0, 'stay.bookingSourceId', this.t('validation.bookingSourceRequired', 'Booking source is required.'), 'bookingSourceId'));
     }
     if (!this.request.checkInDate) {
-      errors.push(this.t('validation.checkInRequired', 'Check-in date is required.'));
+      issues.push(this.issue(0, 'stay.checkInDate', this.t('validation.checkInRequired', 'Check-in date is required.'), 'checkInDate'));
     }
     if (!this.request.checkoutDate) {
-      errors.push(this.t('validation.checkoutRequired', 'Checkout date is required.'));
+      issues.push(this.issue(0, 'stay.checkoutDate', this.t('validation.checkoutRequired', 'Checkout date is required.'), 'checkoutDate'));
     }
     if (this.request.checkInDate && this.request.checkoutDate && this.nights() <= 0) {
-      errors.push(this.t('validation.checkoutAfterCheckin', 'Checkout date must be greater than check-in date.'));
+      issues.push(this.issue(0, 'stay.dateRange', this.t('validation.checkoutAfterCheckin', 'Checkout date must be greater than check-in date.'), 'checkoutDate'));
     }
     if (Number(this.request.adults || 0) < 1) {
-      errors.push(this.t('validation.adultsAtLeastOne', 'Adults must be at least 1.'));
+      issues.push(this.issue(0, 'stay.adults', this.t('validation.adultsAtLeastOne', 'Adults must be at least 1.'), 'adults'));
     }
     if (Number(this.request.children || 0) < 0) {
-      errors.push(this.t('validation.childrenNotNegative', 'Children cannot be negative.'));
+      issues.push(this.issue(0, 'stay.children', this.t('validation.childrenNotNegative', 'Children cannot be negative.'), 'children'));
     }
     if (Number(this.request.infants || 0) < 0) {
-      errors.push(this.t('validation.infantsNotNegative', 'Infants cannot be negative.'));
+      issues.push(this.issue(0, 'stay.infants', this.t('validation.infantsNotNegative', 'Infants cannot be negative.'), 'infants'));
     }
     if (Number(this.request.totalRooms || 0) < 1) {
-      errors.push(this.t('validation.roomsAtLeastOne', 'Number of rooms must be at least 1.'));
+      issues.push(this.issue(0, 'stay.totalRooms', this.t('validation.roomsAtLeastOne', 'Number of rooms must be at least 1.'), 'totalRooms'));
     }
     if (Number(this.request.adults || 0) < Number(this.request.totalRooms || 0)) {
-      errors.push(this.t('validation.adultsAtLeastRooms', 'Adults must be at least the selected room count.'));
+      issues.push(this.issue(0, 'stay.adultsVsRooms', this.t('validation.adultsAtLeastRooms', 'Adults must be at least the selected room count.'), 'adults'));
     }
     if (this.isCorporateBooking() && !this.request.corporateCustomerId) {
-      errors.push(this.t('validation.corporateCustomerRequired', 'Corporate customer is required for corporate bookings.'));
+      issues.push(this.issue(0, 'stay.corporateCustomerId', this.t('validation.corporateCustomerRequired', 'Corporate customer is required for corporate bookings.'), 'corporateCustomerId'));
     }
     if ((this.isTravelAgentBooking() || this.isOtaBooking()) && !this.request.travelAgentId) {
-      errors.push(this.t('validation.travelAgentRequired', 'Travel agent / OTA partner is required.'));
+      issues.push(this.issue(0, 'stay.travelAgentId', this.t('validation.travelAgentRequired', 'Travel agent / OTA partner is required.'), 'travelAgentId'));
     }
     if (this.isOtaBooking() && !this.request.sourceReferenceNumber) {
-      errors.push(this.t('validation.otaReferenceRequired', 'OTA booking reference is required.'));
+      issues.push(this.issue(0, 'stay.sourceReferenceNumber', this.t('validation.otaReferenceRequired', 'OTA booking reference is required.'), 'sourceReferenceNumber'));
     }
 
-    this.errors.push(...errors);
-    return !errors.length;
+    return this.setStepValidationIssues(0, issues);
   }
 
   private validateRoomSelection(clear = true): boolean {
     if (clear) {
       this.clearMessages();
     }
-    const errors: string[] = [];
+    const issues: ValidationIssue[] = [];
 
     if (!this.request.roomLines.length && this.roomDraft.roomTypeId && this.roomDraft.ratePlanId) {
       this.request.roomLines = this.createPhysicalRoomLines(
@@ -4139,98 +5234,97 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
     }
 
     if (!this.request.roomLines.length) {
-      errors.push(this.t('validation.roomLineRequired', 'At least one room line is required.'));
+      issues.push(this.issue(1, 'roomSelection.roomLines', this.t('validation.roomLineRequired', 'At least one room line is required.'), 'roomTypeId'));
     }
 
     const roomLineAdults = this.request.roomLines.reduce((sum, line) => sum + Number(line.adults || 0), 0);
     const roomLineChildren = this.request.roomLines.reduce((sum, line) => sum + Number(line.children || 0), 0);
     const roomLineExtraBeds = this.totalSelectedExtraBeds();
     if (this.request.roomLines.length && roomLineAdults !== Number(this.request.adults || 0)) {
-      errors.push(this.t('validation.roomLineAdultsMustMatchBooking', 'Room-line adults must match the booking adult count.'));
+      issues.push(this.issue(1, 'roomSelection.adultsTotal', this.t('validation.roomLineAdultsMustMatchBooking', 'Room-line adults must match the booking adult count.')));
     }
     if (this.request.roomLines.length && roomLineChildren !== Number(this.request.children || 0)) {
-      errors.push(this.t('validation.roomLineChildrenMustMatchBooking', 'Room-line children must match the booking child count.'));
+      issues.push(this.issue(1, 'roomSelection.childrenTotal', this.t('validation.roomLineChildrenMustMatchBooking', 'Room-line children must match the booking child count.')));
     }
     if (this.request.roomLines.length && roomLineExtraBeds !== Number(this.request.extraBeds || 0)) {
-      errors.push(this.t('validation.roomLineExtraBedsMustMatchBooking', 'Room-line extra beds must match the booking extra bed count.'));
+      issues.push(this.issue(1, 'roomSelection.extraBedsTotal', this.t('validation.roomLineExtraBedsMustMatchBooking', 'Room-line extra beds must match the booking extra bed count.')));
     }
 
     this.request.roomLines.forEach((line, index) => {
       if (!line.roomTypeId) {
-        errors.push(this.t('validation.roomTypeRequiredForLine', 'Room type is required for room line {line}.', { line: index + 1 }));
+        issues.push(this.issue(1, `roomSelection.line.${index}.roomTypeId`, this.t('validation.roomTypeRequiredForLine', 'Room type is required for room line {line}.', { line: index + 1 })));
       }
       if (!line.ratePlanId) {
-        errors.push(this.t('validation.ratePlanRequiredForLine', 'Rate plan is required for room line {line}.', { line: index + 1 }));
+        issues.push(this.issue(1, `roomSelection.line.${index}.ratePlanId`, this.t('validation.ratePlanRequiredForLine', 'Rate plan is required for room line {line}.', { line: index + 1 })));
       }
       if (Number(line.numberOfRooms || 0) < 1) {
-        errors.push(this.t('validation.roomsAtLeastOneForLine', 'Rooms must be at least 1 for room line {line}.', { line: index + 1 }));
+        issues.push(this.issue(1, `roomSelection.line.${index}.numberOfRooms`, this.t('validation.roomsAtLeastOneForLine', 'Rooms must be at least 1 for room line {line}.', { line: index + 1 })));
       }
       if (Number(line.adults || 0) < 1) {
-        errors.push(this.t('validation.adultsAtLeastOneForLine', 'Adults must be at least 1 for room line {line}.', { line: index + 1 }));
+        issues.push(this.issue(1, `roomSelection.line.${index}.adults`, this.t('validation.adultsAtLeastOneForLine', 'Adults must be at least 1 for room line {line}.', { line: index + 1 })));
       }
     });
 
     if (this.duplicateAssignedRoomIds().length) {
-      errors.push(this.t('validation.duplicatePhysicalRooms', 'Each selected room must use a different physical room assignment.'));
+      issues.push(this.issue(1, 'roomSelection.duplicateRoomIds', this.t('validation.duplicatePhysicalRooms', 'Each selected room must use a different physical room assignment.')));
     }
 
-    this.errors.push(...errors);
-    return !errors.length;
+    return this.setStepValidationIssues(1, issues);
   }
 
   private validateCustomer(clear = true): boolean {
     if (clear) {
       this.clearMessages();
     }
-    const errors: string[] = [];
+    const issues: ValidationIssue[] = [];
 
     if (!this.request.customer.customerTypeId) {
-      errors.push(this.t('validation.customerTypeRequired', 'Customer type is required.'));
+      issues.push(this.issue(2, 'customer.customerTypeId', this.t('validation.customerTypeRequired', 'Customer type is required.'), 'customerTypeId'));
     }
     if (!this.request.customer.firstName && !this.request.customer.companyName) {
-      errors.push(this.t('validation.customerNameRequired', 'Customer first name or company name is required.'));
+      issues.push(this.issue(2, 'customer.name', this.t('validation.customerNameRequired', 'Customer first name or company name is required.'), 'customerFirstName'));
     }
     if (!this.request.customer.mobileNumber) {
-      errors.push(this.t('validation.customerMobileRequired', 'Customer mobile number is required.'));
+      issues.push(this.issue(2, 'customer.mobileNumber', this.t('validation.customerMobileRequired', 'Customer mobile number is required.'), 'customerMobileNumber'));
     }
     if (this.request.bookingType === 'Online' && !this.request.customer.email) {
-      errors.push(this.t('validation.onlineEmailRequired', 'Email is required for website / online bookings.'));
+      issues.push(this.issue(2, 'customer.email', this.t('validation.onlineEmailRequired', 'Email is required for website / online bookings.'), 'customerEmail'));
     }
     if ((this.isCorporateBooking() || this.isCorporateCustomerType()) && !this.request.customer.companyName) {
-      errors.push(this.t('validation.companyNameRequired', 'Company name is required for corporate customer bookings.'));
+      issues.push(this.issue(2, 'customer.companyName', this.t('validation.companyNameRequired', 'Company name is required for corporate customer bookings.'), 'customerCompanyName'));
     }
 
-    this.errors.push(...errors);
-    return !errors.length;
+    return this.setStepValidationIssues(2, issues);
   }
 
   private validateGuests(clear = true): boolean {
     if (clear) {
       this.clearMessages();
     }
-    const errors: string[] = [];
+    const issues: ValidationIssue[] = [];
     const primaryGuests = this.request.guests.filter((guest) => guest.isPrimaryGuest);
 
     if (!primaryGuests.length) {
-      errors.push(this.t('validation.primaryGuestRequired', 'At least one primary guest is required.'));
+      issues.push(this.issue(3, 'guests.primaryRequired', this.t('validation.primaryGuestRequired', 'At least one primary guest is required.')));
     }
     if (primaryGuests.length > 1) {
-      errors.push(this.t('validation.onlyOnePrimaryGuest', 'Only one primary guest is allowed.'));
+      issues.push(this.issue(3, 'guests.primaryUnique', this.t('validation.onlyOnePrimaryGuest', 'Only one primary guest is allowed.')));
     }
 
     const primary = primaryGuests[0];
     if (primary) {
+      const primaryIndex = this.request.guests.indexOf(primary);
       if (!primary.guestTypeId) {
-        errors.push(this.t('validation.primaryGuestTypeRequired', 'Primary guest type is required.'));
+        issues.push(this.issue(3, 'guests.primary.guestTypeId', this.t('validation.primaryGuestTypeRequired', 'Primary guest type is required.'), `guestTypeId${primaryIndex}`));
       }
       if (!primary.firstName) {
-        errors.push(this.t('validation.primaryGuestFirstNameRequired', 'Primary guest first name is required.'));
+        issues.push(this.issue(3, 'guests.primary.firstName', this.t('validation.primaryGuestFirstNameRequired', 'Primary guest first name is required.'), `guestFirstName${primaryIndex}`));
       }
       if (!primary.mobileNumber) {
-        errors.push(this.t('validation.primaryGuestMobileRequired', 'Primary guest mobile number is required.'));
+        issues.push(this.issue(3, 'guests.primary.mobileNumber', this.t('validation.primaryGuestMobileRequired', 'Primary guest mobile number is required.'), `guestMobileNumber${primaryIndex}`));
       }
       if (primary.dateOfBirth && this.guestAge(primary) !== '--' && Number(this.guestAge(primary)) < 18) {
-        errors.push(this.t('validation.primaryGuestAdultRequired', 'Primary guest must be an adult.'));
+        issues.push(this.issue(3, 'guests.primary.dateOfBirth', this.t('validation.primaryGuestAdultRequired', 'Primary guest must be an adult.'), `guestDateOfBirth${primaryIndex}`));
       }
     }
 
@@ -4238,53 +5332,91 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
       guest.documents?.forEach((document, documentIndex) => {
         const hasAnyValue = Boolean(document.documentTypeId || document.documentNumber || document.fileName);
         if (hasAnyValue && !document.documentTypeId) {
-          errors.push(this.t('validation.documentTypeRequiredForGuest', 'Document type is required for guest {guest}, document {document}.', { guest: guestIndex + 1, document: documentIndex + 1 }));
+          issues.push(this.issue(3, `guests.${guestIndex}.documents.${documentIndex}.type`, this.t('validation.documentTypeRequiredForGuest', 'Document type is required for guest {guest}, document {document}.', { guest: guestIndex + 1, document: documentIndex + 1 }), `documentTypeId${guestIndex}-${documentIndex}`));
         }
         if (hasAnyValue && !document.documentNumber) {
-          errors.push(this.t('validation.documentNumberRequiredForGuest', 'Document number is required for guest {guest}, document {document}.', { guest: guestIndex + 1, document: documentIndex + 1 }));
+          issues.push(this.issue(3, `guests.${guestIndex}.documents.${documentIndex}.number`, this.t('validation.documentNumberRequiredForGuest', 'Document number is required for guest {guest}, document {document}.', { guest: guestIndex + 1, document: documentIndex + 1 }), `documentNumber${guestIndex}-${documentIndex}`));
         }
       });
     });
 
-    this.errors.push(...errors);
-    return !errors.length;
+    return this.setStepValidationIssues(3, issues);
+  }
+
+  private validatePriceSummary(clear = true): boolean {
+    if (clear) {
+      this.clearMessages();
+    }
+
+    const issues: ValidationIssue[] = [];
+    if (!this.quote) {
+      issues.push(this.issue(4, 'priceSummary.quote', this.t('frontOffice.newReservation.calculatePriceBeforeContinuing', 'Calculate price before continuing.')));
+    }
+
+    return this.setStepValidationIssues(4, issues);
   }
 
   private validatePayment(clear = true): boolean {
     if (clear) {
       this.clearMessages();
     }
-    const errors: string[] = [];
+    const issues: ValidationIssue[] = [];
     const amount = Number(this.request.payment.paymentAmount || 0);
     const total = Number(this.quote?.grandTotalAmount || 0);
     const method = this.paymentMethods.find((paymentMethod) => paymentMethod.id === this.request.payment.paymentMethodId);
     const confirming = this.request.bookingAction === 'ConfirmBooking' || this.request.bookingAction === 'ConfirmAndCheckIn';
 
     if (!this.request.paymentOption) {
-      errors.push(this.t('validation.paymentOptionRequired', 'Payment option is required.'));
+      issues.push(this.issue(5, 'payment.paymentOption', this.t('validation.paymentOptionRequired', 'Payment option is required.')));
     }
     if (amount < 0) {
-      errors.push(this.t('validation.paymentAmountNotNegative', 'Payment amount cannot be negative.'));
+      issues.push(this.issue(5, 'payment.paymentAmount', this.t('validation.paymentAmountNotNegative', 'Payment amount cannot be negative.'), 'paymentAmount'));
     }
     if (amount > 0 && !this.request.payment.paymentMethodId) {
-      errors.push(this.t('validation.paymentMethodRequiredWhenCollecting', 'Payment method is required when collecting payment.'));
+      issues.push(this.issue(5, 'payment.paymentMethodId', this.t('validation.paymentMethodRequiredWhenCollecting', 'Payment method is required when collecting payment.'), 'paymentMethodId'));
     }
     if (total > 0 && amount > total) {
-      errors.push(this.t('validation.paymentAmountCannotExceedTotal', 'Payment amount cannot exceed grand total.'));
+      issues.push(this.issue(5, 'payment.paymentAmount.exceedsTotal', this.t('validation.paymentAmountCannotExceedTotal', 'Payment amount cannot exceed grand total.'), 'paymentAmount'));
     }
     if (amount > 0 && method?.requiresReferenceNumber && !this.request.payment.transactionReference) {
-      errors.push(this.t('validation.transactionReferenceRequired', 'Transaction reference is required for the selected payment method.'));
+      issues.push(this.issue(5, 'payment.transactionReference', this.t('validation.transactionReferenceRequired', 'Transaction reference is required for the selected payment method.'), 'transactionReference'));
     }
     if (confirming && Number(this.quote?.advanceRequiredAmount || 0) > 0 && amount < Number(this.quote?.advanceRequiredAmount || 0)) {
-      errors.push(this.t(
-        'validation.advancePaymentRequired',
-        'Advance payment of {amount} is required before confirming.',
-        { amount: this.money(this.quote?.advanceRequiredAmount, this.quote?.currencyCode) }
+      issues.push(this.issue(
+        5,
+        'payment.advanceRequired',
+        this.t(
+          'validation.advancePaymentRequired',
+          'Advance payment of {amount} is required before confirming.',
+          { amount: this.money(this.quote?.advanceRequiredAmount, this.quote?.currencyCode) }
+        ),
+        'paymentAmount'
       ));
     }
 
-    this.errors.push(...errors);
-    return !errors.length;
+    return this.setStepValidationIssues(5, issues);
+  }
+
+  private validateReviewAndConfirm(clear = true): boolean {
+    if (clear) {
+      this.clearMessages();
+    }
+
+    const issues: ValidationIssue[] = [];
+    if (this.request.bookingAction === 'ConfirmAndCheckIn' && !this.allRoomLinesAssigned()) {
+      this.request.roomLines.forEach((line, index) => {
+        if (!line.roomId) {
+          issues.push(this.issue(
+            6,
+            `review.roomAssignment.${index}`,
+            this.t('frontOffice.newReservation.selectPhysicalRoomsBeforeCheckIn', 'Select a physical room for every selected room before Confirm & Check-in.'),
+            `assignedRoomId${index}`
+          ));
+        }
+      });
+    }
+
+    return this.setStepValidationIssues(6, issues);
   }
 
   private normalizedRequest(): NewReservationRequest {
@@ -4563,12 +5695,202 @@ export class NewReservationPageComponent implements OnInit, OnDestroy {
     return messages.length ? messages : [fallback];
   }
 
-  private clearMessages(): void {
+  private quoteFeedbackMessages(error: unknown): string[] {
+    const fallback = this.t('frontOffice.newReservation.quoteNeedsAttention', 'Unable to price this stay');
+    const uniqueMessages = Array.from(new Set(
+      this.apiErrors(error, fallback)
+        .map((message) => message.trim())
+        .filter(Boolean)
+    ));
+    const specificMessages = uniqueMessages.filter((message) => !this.isGenericQuoteMessage(message));
+    return specificMessages.length ? specificMessages : uniqueMessages;
+  }
+
+  private isGenericQuoteMessage(message: string): boolean {
+    const text = message.trim().toLowerCase();
+    return [
+      'booking quote request is invalid',
+      'price quote failed',
+      'unable to price this stay',
+      'action could not be completed',
+      'one or more validation errors occurred',
+    ].some((pattern) => text.includes(pattern));
+  }
+
+  private setPageErrors(messages: string[], title?: string): void {
+    this.clearPageErrorTimer();
+    this.errors = messages;
+    this.errorBannerTitle = title || this.t('frontOffice.newReservation.actionFailed', 'Action could not be completed');
+    if (messages.length) {
+      this.pageErrorTimer = setTimeout(() => {
+        this.pageErrorTimer = null;
+        this.dismissPageErrors();
+      }, PAGE_ERROR_AUTO_DISMISS_MS);
+    }
+  }
+
+  private dismissPageErrors(): void {
     this.errors = [];
-    this.successMessage = null;
+    this.errorBannerTitle = null;
+  }
+
+  private setRoomQuoteFeedback(messages: string[], step: number, title?: string): void {
+    this.clearRoomQuoteFeedbackTimer();
+    this.roomQuoteErrors = messages;
+    this.roomQuoteTitle = title || this.t('frontOffice.newReservation.quoteNeedsAttention', 'Unable to price this stay');
+    this.roomQuoteStep = messages.length ? step : null;
+    if (messages.length) {
+      this.roomQuoteFeedbackTimer = setTimeout(() => {
+        this.roomQuoteFeedbackTimer = null;
+        this.clearRoomQuoteFeedback();
+      }, QUOTE_FEEDBACK_AUTO_DISMISS_MS);
+    }
+  }
+
+  private clearRoomQuoteFeedback(): void {
+    this.clearRoomQuoteFeedbackTimer();
+    this.roomQuoteErrors = [];
+    this.roomQuoteTitle = null;
+    this.roomQuoteStep = null;
+  }
+
+  private showSuccessToast(message: string): void {
+    this.clearSuccessToastTimer();
+    this.successMessage = message;
+    this.successToastTimer = setTimeout(() => {
+      this.successToastTimer = null;
+      this.successMessage = null;
+    }, SUCCESS_TOAST_AUTO_DISMISS_MS);
+  }
+
+  private setStepValidationIssues(step: number, issues: ValidationIssue[]): boolean {
+    this.validationIssues = [
+      ...this.validationIssues.filter(issue => issue.step !== step),
+      ...issues,
+    ];
+    if (issues.length) {
+      this.showValidationFeedback(step);
+    } else if (this.validationFeedbackStep === step) {
+      this.hideValidationFeedback(true);
+    }
+    return !issues.length;
+  }
+
+  clearValidationIssues(step?: number): void {
+    if (step === undefined) {
+      this.validationIssues = [];
+      this.hideValidationFeedback(true);
+      return;
+    }
+
+    this.validationIssues = this.validationIssues.filter(issue => issue.step !== step);
+    if (this.validationFeedbackStep === step) {
+      this.hideValidationFeedback(true);
+    }
+  }
+
+  private scrollValidationSummaryIntoView(): void {
+    queueMicrotask(() => {
+      const main = this.elementRef.nativeElement.querySelector('.reservation-main') as HTMLElement | null;
+      main?.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  }
+
+  private clearPageErrorTimer(): void {
+    if (this.pageErrorTimer) {
+      clearTimeout(this.pageErrorTimer);
+      this.pageErrorTimer = null;
+    }
+  }
+
+  private showValidationFeedback(step: number): void {
+    this.clearValidationFeedbackTimers();
+    this.validationFeedbackStep = step;
+    this.validationFeedbackState = 'visible';
+    this.validationFeedbackDurationMs = this.validationFeedbackTimeout(step);
+    this.validationFeedbackTimer = setTimeout(() => {
+      this.hideValidationFeedback();
+    }, this.validationFeedbackDurationMs);
+  }
+
+  private hideValidationFeedback(immediate = false): void {
+    this.clearValidationFeedbackAutoTimer();
+    if (immediate) {
+      this.clearValidationFeedbackHideTimer();
+      this.validationFeedbackState = 'hidden';
+      this.validationFeedbackStep = null;
+      return;
+    }
+
+    if (this.validationFeedbackState === 'hidden' || this.validationFeedbackState === 'closing') {
+      return;
+    }
+
+    this.validationFeedbackState = 'closing';
+    this.validationFeedbackHideTimer = setTimeout(() => {
+      this.validationFeedbackHideTimer = null;
+      this.validationFeedbackState = 'hidden';
+      this.validationFeedbackStep = null;
+    }, 220);
+  }
+
+  private clearValidationFeedbackTimers(): void {
+    this.clearValidationFeedbackAutoTimer();
+    this.clearValidationFeedbackHideTimer();
+  }
+
+  private clearValidationFeedbackAutoTimer(): void {
+    if (this.validationFeedbackTimer) {
+      clearTimeout(this.validationFeedbackTimer);
+      this.validationFeedbackTimer = null;
+    }
+  }
+
+  private clearValidationFeedbackHideTimer(): void {
+    if (this.validationFeedbackHideTimer) {
+      clearTimeout(this.validationFeedbackHideTimer);
+      this.validationFeedbackHideTimer = null;
+    }
+  }
+
+  private clearRoomQuoteFeedbackTimer(): void {
+    if (this.roomQuoteFeedbackTimer) {
+      clearTimeout(this.roomQuoteFeedbackTimer);
+      this.roomQuoteFeedbackTimer = null;
+    }
+  }
+
+  private clearSuccessToastTimer(): void {
+    if (this.successToastTimer) {
+      clearTimeout(this.successToastTimer);
+      this.successToastTimer = null;
+    }
+  }
+
+  private validationFeedbackTimeout(step: number): number {
+    const count = this.stepValidationIssues(step).length;
+    return Math.min(7000, VALIDATION_FEEDBACK_AUTO_DISMISS_MS + Math.max(0, count - 1) * 700);
+  }
+
+  private focusFirstValidationIssue(step: number): void {
+    const issue = this.stepValidationIssues(step).find(entry => Boolean(entry.targetName));
+    if (issue) {
+      this.focusValidationIssue(issue);
+      return;
+    }
+
+    this.scrollValidationSummaryIntoView();
+  }
+
+  private clearMessages(): void {
+    this.clearPageErrorTimer();
+    this.dismissPageErrors();
+    this.clearRoomQuoteFeedback();
+    this.dismissSuccessToast();
   }
 
   private invalidateQuote(): void {
+    this.clearRoomQuoteFeedback();
     this.quote = null;
     this.request.quoteId = null;
     this.quoteRequestSequence++;

@@ -41,8 +41,8 @@ public sealed class FileAssetsController : ControllerBase
     [ProducesResponseType(typeof(FileAssetDownloadDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<FileAssetDownloadDto>> Download(Guid id, [FromQuery] Guid? hotelId, CancellationToken cancellationToken) =>
-        Ok(await _fileAssets.GetDownloadAsync(id, CurrentUserId(), hotelId, IsAdminCaller(), cancellationToken));
+    public async Task<ActionResult<FileAssetDownloadDto>> Download(Guid id, CancellationToken cancellationToken) =>
+        Ok(await _fileAssets.GetDownloadAsync(id, CurrentUserId(), null, CanBypassHotelScope(), cancellationToken));
 
     private Guid CurrentUserId()
     {
@@ -50,6 +50,6 @@ public sealed class FileAssetsController : ControllerBase
         return Guid.TryParse(value, out var userId) ? userId : Guid.Empty;
     }
 
-    private bool IsAdminCaller() =>
-        User.IsInRole("Admin") || User.IsInRole("Owner") || User.HasClaim("permission", ProductionPermissions.AdminManage);
+    private bool CanBypassHotelScope() =>
+        User.IsInRole("Admin") || User.HasClaim("permission", ProductionPermissions.AdminManage);
 }

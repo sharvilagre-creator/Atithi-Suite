@@ -12,6 +12,7 @@ import {
 } from '../../left-menu';
 import { NotificationBellComponent } from '../../components/notification-bell/notification-bell.component';
 import { HeaderOperationNotificationComponent } from '../../components/header-operation-notification.component';
+import { ShellTabStripService } from '../../components/shell-tab-strip.service';
 import { ShellTopFilterDrawerComponent } from '../../components/shell-top-filter-drawer/shell-top-filter-drawer.component';
 import { buildPortalLeftMenuItems } from '../../navigation/backend-navigation-menu';
 import { resolveCurrentHotelName } from '../../../core/auth/hotel-context.util';
@@ -107,7 +108,27 @@ import { resolveCurrentHotelName } from '../../../core/auth/hotel-context.util';
               </section>
             </section>
             <nav class="pms-shell-tab-strip" aria-label="Open module">
-              <span class="pms-shell-tab">{{ text('nav.front-office', 'Front Office') }}</span>
+              <button
+                type="button"
+                class="pms-shell-tab"
+                [class.active]="!hasActiveShellContext()"
+                aria-label="Open booking list"
+                title="Open booking list"
+                (click)="openFrontOfficeBookings()"
+              >
+                {{ text('nav.front-office', 'Front Office') }}
+              </button>
+              @for (tab of shellTabs(); track tab.id) {
+                <button
+                  type="button"
+                  class="pms-shell-context-tab"
+                  [class.active]="tab.active"
+                  [disabled]="tab.disabled"
+                  (click)="tab.select()"
+                >
+                  {{ tab.label }}
+                </button>
+              }
             </nav>
           </section>
           <app-shell-top-filter-drawer (openChange)="onFilterDrawerOpenChange($event)" />
@@ -145,8 +166,10 @@ import { resolveCurrentHotelName } from '../../../core/auth/hotel-context.util';
 export class OwnerLayoutComponent implements OnInit {
   readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly shellTabStrip = inject(ShellTabStripService);
   private readonly translations = inject(TranslationService);
   private readonly userSettings = inject(UserSettingsService);
+  readonly shellTabs = this.shellTabStrip.tabs;
   readonly openedNodes = signal<readonly string[]>([]);
   readonly closedNodes = signal<readonly string[]>([]);
   readonly navOpen = signal(false);
@@ -161,6 +184,7 @@ export class OwnerLayoutComponent implements OnInit {
   );
   readonly currentHotelName = computed(() => resolveCurrentHotelName(this.auth.currentUser()));
   readonly topLevelMenuIds = computed(() => this.leftMenuItems().map(menu => menu.id));
+  readonly hasActiveShellContext = computed(() => this.shellTabs().some(tab => tab.active));
 
   ngOnInit() {
     this.userSettings.getPreferences().subscribe({ error: () => undefined });
@@ -316,6 +340,11 @@ export class OwnerLayoutComponent implements OnInit {
   openHelpCenter() {
     this.closeAccountMenu();
     this.router.navigate(['/owner/help']);
+  }
+
+  openFrontOfficeBookings() {
+    this.closeAccountMenu();
+    this.router.navigate(['/owner/front-office/bookings']);
   }
 
   openNewTab() {

@@ -13,6 +13,7 @@ import {
   buildCommunicationMenu,
   buildMastersSetupMenu,
 } from '../../navigation/masters-setup-menu.config';
+import { ShellTabStripService } from '../../components/shell-tab-strip.service';
 import type { MenuNode } from '../../navigation/masters-setup-menu.config';
 import { AdminLayoutComponent } from './admin-layout.component';
 
@@ -448,6 +449,29 @@ describe('AdminLayoutComponent', () => {
     await fixture.whenStable();
 
     expect(router.url).toBe('/admin/front-office/bookings');
+  });
+
+  it('shows New Reservation as the active shell context tab and deselects Front Office', () => {
+    const shellTabStrip = TestBed.inject(ShellTabStripService);
+    shellTabStrip.setTabs([
+      {
+        id: 'new-reservation-shell-tab',
+        label: 'New Reservation',
+        active: true,
+        select: () => undefined,
+      },
+    ]);
+
+    const fixture = TestBed.createComponent(AdminLayoutComponent);
+    fixture.detectChanges();
+
+    const frontOfficeTab = fixture.nativeElement.querySelector('.pms-shell-tab') as HTMLButtonElement;
+    const contextTab = fixture.nativeElement.querySelector('.pms-shell-context-tab') as HTMLButtonElement;
+
+    expect(frontOfficeTab.classList.contains('active')).toBe(false);
+    expect(contextTab).not.toBeNull();
+    expect(contextTab.textContent?.trim()).toBe('New Reservation');
+    expect(contextTab.classList.contains('active')).toBe(true);
   });
 
   it('renders Masters / Setup and the revised submenu groups', () => {

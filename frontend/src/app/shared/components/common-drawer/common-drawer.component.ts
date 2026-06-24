@@ -9,6 +9,7 @@ import { ChangeDetectionStrategy, Component, EventEmitter, HostListener, Input, 
       <button
         type="button"
         class="common-drawer-overlay"
+        [class.common-drawer-overlay--top-layer]="layer === 'top'"
         [style.--drawer-top]="topOffset"
         [attr.aria-label]="closeLabel"
         (click)="close()"
@@ -19,6 +20,7 @@ import { ChangeDetectionStrategy, Component, EventEmitter, HostListener, Input, 
       class="common-drawer"
       [class.common-drawer--expanded]="open"
       [class.common-drawer--collapsed]="!open"
+      [class.common-drawer--top-layer]="layer === 'top'"
       [style.--drawer-width]="width"
       [style.--drawer-top]="topOffset"
       [attr.aria-hidden]="!open"
@@ -75,6 +77,12 @@ import { ChangeDetectionStrategy, Component, EventEmitter, HostListener, Input, 
       background: rgba(0, 0, 0, 0.18);
       border: 0;
       cursor: default;
+      animation: common-drawer-overlay-in 180ms ease-out both;
+    }
+
+    .common-drawer-overlay--top-layer {
+      z-index: 1050;
+      background: rgba(0, 0, 0, 0.24);
     }
 
     .common-drawer {
@@ -87,11 +95,17 @@ import { ChangeDetectionStrategy, Component, EventEmitter, HostListener, Input, 
       max-width: calc(100vw - 44px);
       color: #111;
       transform: translateX(calc(100% + 48px));
-      transition: transform 0.4s ease-out;
+      transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+      will-change: transform;
+    }
+
+    .common-drawer--top-layer {
+      z-index: 1100;
     }
 
     .common-drawer--expanded {
       transform: translateX(0);
+      animation: common-drawer-slide-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
     }
 
     .common-drawer--collapsed {
@@ -268,6 +282,34 @@ import { ChangeDetectionStrategy, Component, EventEmitter, HostListener, Input, 
       border-radius: 3px;
     }
 
+    @keyframes common-drawer-slide-in {
+      from {
+        transform: translateX(calc(100% + 48px));
+      }
+
+      to {
+        transform: translateX(0);
+      }
+    }
+
+    @keyframes common-drawer-overlay-in {
+      from {
+        opacity: 0;
+      }
+
+      to {
+        opacity: 1;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .common-drawer,
+      .common-drawer-overlay {
+        transition: none;
+        animation: none;
+      }
+    }
+
     @media (min-width: 1200px) {
       .common-drawer {
         width: min(var(--drawer-width, 828px), calc(100vw - 72px));
@@ -355,6 +397,7 @@ export class CommonDrawerComponent {
   @Input() showPrimaryAction = true;
   @Input() width = 'min(828px, calc(100vw - 66px))';
   @Input() topOffset = 'var(--erp-topbar-height, 40px)';
+  @Input() layer: 'default' | 'top' = 'default';
 
   @Output() closed = new EventEmitter<void>();
   @Output() primaryAction = new EventEmitter<void>();

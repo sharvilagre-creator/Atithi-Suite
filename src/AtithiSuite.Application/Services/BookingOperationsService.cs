@@ -12,6 +12,7 @@ public interface IBookingOperationsService
     Task<BookingOperationsDetailResponse> UpdateCustomerAsync(Guid bookingId, BookingCustomerEditRequest request, Guid actorId, CancellationToken cancellationToken = default);
     Task<BookingOperationsDetailResponse> UpdateGuestsAsync(Guid bookingId, BookingGuestEditRequest request, Guid actorId, CancellationToken cancellationToken = default);
     Task<BookingModificationQuoteResponse> QuoteModificationAsync(Guid bookingId, BookingModificationQuoteRequest request, Guid actorId, CancellationToken cancellationToken = default);
+    Task<BookingModificationApplyResponse> ApplyModificationAsync(Guid bookingId, BookingModificationQuoteRequest request, Guid actorId, CancellationToken cancellationToken = default);
 }
 
 public sealed class BookingOperationsService : IBookingOperationsService
@@ -66,6 +67,23 @@ public sealed class BookingOperationsService : IBookingOperationsService
     {
         "Draft", "Hold", "PendingPayment", "Confirmed", "CheckedIn", "CheckedOut"
     };
+
+    private static readonly HashSet<string> ModificationQuoteStatuses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Confirmed", "CheckedIn"
+    };
+
+    private const string BookingViewPermission = "booking.view";
+    private const string BookingEditPermission = "booking.edit";
+    private const string BookingModifyStayPermission = "booking.modify-stay";
+    private const string BookingModifyRoomTypePermission = "booking.modify-room-type";
+    private const string BookingCancelPermission = "booking.cancel";
+    private const string BookingNoShowPermission = "booking.no-show";
+    private const string CheckInPerformPermission = "checkin.perform";
+    private const string CheckoutPerformPermission = "checkout.perform";
+    private const string PaymentCollectPermission = "payment.collect";
+    private const string FolioViewPermission = "folio.view";
+    private const string InvoiceViewPermission = "invoice.view";
 
     private readonly IBookingOperationsRepository _repository;
     private readonly ILogger<BookingOperationsService> _logger;
@@ -300,17 +318,25 @@ public sealed class BookingOperationsService : IBookingOperationsService
     public async Task<BookingModificationQuoteResponse> QuoteModificationAsync(Guid bookingId, BookingModificationQuoteRequest request, Guid actorId, CancellationToken cancellationToken = default)
     {
         if (bookingId == Guid.Empty) throw new BookingOperationsValidationException("Booking id is required.");
-        if (request.CheckoutDate <= request.CheckInDate) throw new BookingOperationsValidationException("Checkout date must be after check-in date.");
-        if (request.NumberOfRooms <= 0) throw new BookingOperationsValidationException("At least one room is required.");
+        var rowVersion = DecodeRowVersion(request.BookingRowVersion, "bookingRowVersion");
+        ValidateModificationQuoteRequest(request);
 
         var current = await _repository.GetModificationQuoteBaseAsync(bookingId, cancellationToken);
         if (current is null) throw new BookingOperationsNotFoundException("Booking was not found.");
+        if (!current.RowVersion.SequenceEqual(rowVersion)) throw new BookingOperationsConflictException("Booking was updated by another user. Refresh before previewing the modification.");
+        if (!ModificationQuoteStatuses.Contains(current.BookingStatus))
+        {
+            throw new BookingOperationsValidationException($"Booking status '{current.BookingStatus}' does not allow stay modification preview.");
+        }
 
         var newNights = request.CheckoutDate.DayNumber - request.CheckInDate.DayNumber;
         var oldNights = current.CheckoutDate.DayNumber - current.CheckInDate.DayNumber;
+        var oldRooms = current.TotalRooms <= 0 ? 1 : current.TotalRooms;
         var estimatedNewTotal = oldNights <= 0
             ? current.GrandTotalAmount
-            : Math.Round(current.GrandTotalAmount / oldNights * newNights * request.NumberOfRooms, 2);
+            : Math.Round(current.GrandTotalAmount / oldNights / oldRooms * newNights * request.NumberOfRooms, 2);
+        var estimatedNewBalance = Math.Max(estimatedNewTotal - current.PaidAmount, 0);
+        var estimatedRefundDue = Math.Max(current.PaidAmount - estimatedNewTotal, 0);
 
         return new BookingModificationQuoteResponse
         {
@@ -323,12 +349,110 @@ public sealed class BookingOperationsService : IBookingOperationsService
             NewTotalAmount = estimatedNewTotal,
             DifferenceAmount = estimatedNewTotal - current.GrandTotalAmount,
             TaxDifferenceAmount = 0,
-            BalanceDifferenceAmount = estimatedNewTotal - current.GrandTotalAmount,
-            RefundDueAmount = Math.Max(current.GrandTotalAmount - estimatedNewTotal, 0),
-            AvailabilityStatus = "NotChecked",
-            Warnings = ["Availability and final price recalculation will be completed by the full modification flow."],
+            BalanceDifferenceAmount = estimatedNewBalance - current.BalanceAmount,
+            RefundDueAmount = estimatedRefundDue,
+            AvailabilityStatus = "PreviewOnly",
+            Warnings =
+            [
+                "Availability and final price recalculation are checked again when the stay change is applied."
+            ],
             ExpiresOnUtc = DateTime.UtcNow.AddMinutes(10)
         };
+    }
+
+    public async Task<BookingModificationApplyResponse> ApplyModificationAsync(Guid bookingId, BookingModificationQuoteRequest request, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        if (bookingId == Guid.Empty) throw new BookingOperationsValidationException("Booking id is required.");
+        var rowVersion = DecodeRowVersion(request.BookingRowVersion, "bookingRowVersion");
+        ValidateModificationQuoteRequest(request);
+
+        var current = await _repository.GetModificationQuoteBaseAsync(bookingId, cancellationToken);
+        if (current is null) throw new BookingOperationsNotFoundException("Booking was not found.");
+        if (!current.RowVersion.SequenceEqual(rowVersion)) throw new BookingOperationsConflictException("Booking was updated by another user. Refresh before applying the modification.");
+        if (!ModificationQuoteStatuses.Contains(current.BookingStatus))
+        {
+            throw new BookingOperationsValidationException($"Booking status '{current.BookingStatus}' does not allow stay modification apply.");
+        }
+
+        var result = await _repository.ApplyStayModificationAsync(bookingId, new BookingOperationsStayModificationCommand
+        {
+            ActorId = actorId,
+            BookingRowVersion = rowVersion,
+            CheckInDate = request.CheckInDate,
+            CheckoutDate = request.CheckoutDate,
+            RoomTypeId = request.RoomTypeId,
+            RatePlanId = request.RatePlanId,
+            NumberOfRooms = request.NumberOfRooms,
+            Adults = request.Adults,
+            Children = request.Children,
+            Reason = NormalizeOptional(request.Reason) ?? string.Empty
+        }, cancellationToken);
+
+        if (result.NotFound) throw new BookingOperationsNotFoundException(result.Message ?? "Booking was not found.");
+        if (result.Conflict) throw new BookingOperationsConflictException(result.Message ?? "Stay modification could not be applied.");
+        if (!result.Updated) throw new BookingOperationsValidationException(result.Message ?? "Stay modification could not be applied.");
+
+        await AuditLogWriter.WriteAsync(_auditLogService, "Booking", AuditLogWriter.Update, actorId, entityId: bookingId, oldValue: new
+        {
+            result.OldCheckInDate,
+            result.OldCheckoutDate,
+            result.OldTotalAmount,
+            result.OldBalanceAmount
+        }, newValue: new
+        {
+            result.NewCheckInDate,
+            result.NewCheckoutDate,
+            result.NewTotalAmount,
+            result.NewBalanceAmount,
+            result.PaymentStatus
+        }, cancellationToken: cancellationToken);
+
+        return new BookingModificationApplyResponse
+        {
+            BookingId = result.BookingId,
+            BookingNumber = result.BookingNumber,
+            OldStay = new BookingModificationStay
+            {
+                CheckInDate = result.OldCheckInDate,
+                CheckoutDate = result.OldCheckoutDate,
+                TotalNights = result.OldCheckoutDate.DayNumber - result.OldCheckInDate.DayNumber
+            },
+            NewStay = new BookingModificationStay
+            {
+                CheckInDate = result.NewCheckInDate,
+                CheckoutDate = result.NewCheckoutDate,
+                TotalNights = result.NewCheckoutDate.DayNumber - result.NewCheckInDate.DayNumber
+            },
+            OldRoomSummary = result.OldRoomSummary,
+            NewRoomSummary = result.NewRoomSummary,
+            OldTotalAmount = result.OldTotalAmount,
+            NewTotalAmount = result.NewTotalAmount,
+            DifferenceAmount = result.NewTotalAmount - result.OldTotalAmount,
+            TaxDifferenceAmount = result.NewTaxAmount - result.OldTaxAmount,
+            BalanceDifferenceAmount = result.NewBalanceAmount - result.OldBalanceAmount,
+            RefundDueAmount = result.RefundDueAmount,
+            PaymentStatus = result.PaymentStatus,
+            AvailabilityStatus = result.AvailabilityStatus,
+            BookingRowVersion = EncodeRowVersion(result.BookingRowVersion),
+            AppliedOnUtc = result.AppliedOnUtc
+        };
+    }
+
+    private static void ValidateModificationQuoteRequest(BookingModificationQuoteRequest request)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (request.CheckoutDate <= request.CheckInDate) errors["checkoutDate"] = ["Checkout date must be after check-in date."];
+        if (request.RoomTypeId == Guid.Empty) errors["roomTypeId"] = ["Room type is required."];
+        if (request.RatePlanId == Guid.Empty) errors["ratePlanId"] = ["Rate plan is required."];
+        if (request.NumberOfRooms <= 0) errors["numberOfRooms"] = ["At least one room is required."];
+        if (request.Adults < 0) errors["adults"] = ["Adults cannot be negative."];
+        if (request.Children < 0) errors["children"] = ["Children cannot be negative."];
+        if (string.IsNullOrWhiteSpace(request.Reason)) errors["reason"] = ["Reason is required for stay modification preview."];
+
+        if (errors.Count > 0)
+        {
+            throw new BookingOperationsValidationException("Booking modification preview is invalid.", errors);
+        }
     }
 
     private static void EnsureBasicEditable(string status)
@@ -481,9 +605,15 @@ public sealed class BookingOperationsService : IBookingOperationsService
             PaymentStatus = record.Booking.PaymentStatus,
             PrimaryGuestName = record.Booking.PrimaryGuestName,
             MobileNumber = record.Booking.MobileNumber,
+            Email = record.Booking.Email,
             CheckInDate = record.Booking.CheckInDate,
             CheckoutDate = record.Booking.CheckoutDate,
             TotalNights = record.Booking.TotalNights,
+            RoomSummary = record.Booking.RoomSummary,
+            RoomTypeSummary = record.Booking.RoomTypeSummary,
+            RoomNumberSummary = record.Booking.RoomNumberSummary,
+            BedTypeSummary = record.Booking.BedTypeSummary,
+            Rooms = record.Booking.Rooms,
             Adults = record.Booking.Adults,
             Children = record.Booking.Children,
             Infants = record.Booking.Infants,
@@ -501,7 +631,11 @@ public sealed class BookingOperationsService : IBookingOperationsService
             VehicleNumber = record.Booking.VehicleNumber,
             CheckInRemarks = record.Booking.CheckInRemarks,
             CreatedOnUtc = record.Booking.CreatedOnUtc,
+            LastModifiedOnUtc = record.Booking.LastModifiedOnUtc,
             CreatedByName = record.Booking.CreatedByName,
+            FolioStatus = record.Booking.FolioStatus,
+            InvoiceStatus = record.Booking.InvoiceStatus,
+            HasOtaSource = IsOtaSource(record.Booking),
             RowVersion = EncodeRowVersion(record.Booking.RowVersion)
         },
         Customer = record.Customer is null ? null : new BookingOperationsCustomer
@@ -640,13 +774,25 @@ public sealed class BookingOperationsService : IBookingOperationsService
             ChangedOnUtc = h.ChangedOnUtc,
             SourceAction = h.SourceAction
         }).ToList(),
-        Permissions = PermissionsFor(record.Booking.BookingStatus)
+        Permissions = PermissionsFor(record.Booking),
+        Actions = ActionsFor(record.Booking)
     };
 
-    private static BookingOperationsPermissions PermissionsFor(string status)
+    private static BookingOperationsPermissions PermissionsFor(BookingOperationsHeaderRecord booking)
     {
+        var status = booking.BookingStatus;
         var canBasicEdit = BasicEditableStatuses.Contains(status);
         var canSafeIdentityEdit = SafeIdentityEditableStatuses.Contains(status);
+        var isConfirmed = IsStatus(status, "Confirmed");
+        var isCheckedIn = IsStatus(status, "CheckedIn");
+        var isCheckedOut = IsStatus(status, "CheckedOut");
+        var isCancelled = IsStatus(status, "Cancelled");
+        var isNoShow = IsStatus(status, "NoShow");
+        var isClosed = isCheckedOut || isCancelled || isNoShow || IsStatus(status, "Expired") || IsStatus(status, "Failed");
+        var hasBalance = booking.BalanceAmount > 0;
+        var hasFolio = !string.IsNullOrWhiteSpace(booking.FolioStatus);
+        var hasInvoice = !string.IsNullOrWhiteSpace(booking.InvoiceStatus);
+
         return new BookingOperationsPermissions
         {
             CanEdit = canBasicEdit,
@@ -654,12 +800,112 @@ public sealed class BookingOperationsService : IBookingOperationsService
             CanModifyCustomer = canSafeIdentityEdit,
             CanModifyGuest = canSafeIdentityEdit,
             CanEditGuestIdentity = canSafeIdentityEdit,
-            CanModifyStay = string.Equals(status, "Confirmed", StringComparison.OrdinalIgnoreCase),
-            CanModifyRate = string.Equals(status, "Confirmed", StringComparison.OrdinalIgnoreCase),
-            CanCollectPayment = CollectPaymentStatuses.Contains(status),
+            CanModifyStay = ModificationQuoteStatuses.Contains(status),
+            CanModifyRate = ModificationQuoteStatuses.Contains(status),
+            CanModifyRoomType = ModificationQuoteStatuses.Contains(status),
+            CanChangeRoom = isCheckedIn,
+            CanAssignRoom = isConfirmed,
+            CanCollectPayment = CollectPaymentStatuses.Contains(status) && hasBalance,
+            CanCheckIn = isConfirmed,
+            CanCheckout = isCheckedIn,
+            CanCancel = !isClosed && !isCheckedIn,
+            CanMarkNoShow = isConfirmed,
             CanPrintVoucher = false,
-            CanSendConfirmation = false
+            CanSendConfirmation = false,
+            CanViewFolio = hasFolio || isCheckedIn || isCheckedOut,
+            CanViewInvoice = hasInvoice || isCheckedOut,
+            CanAddNote = !isClosed || isCheckedOut || isCancelled || isNoShow,
+            CanViewHistory = true
         };
+    }
+
+    private static IReadOnlyList<BookingOperationsAction> ActionsFor(BookingOperationsHeaderRecord booking)
+    {
+        var permissions = PermissionsFor(booking);
+        var status = booking.BookingStatus;
+        var hasBalance = booking.BalanceAmount > 0;
+        var canShowSourceActions = !IsTerminalStatus(status);
+        var actions = new List<BookingOperationsAction>
+        {
+            Action("editBooking", "Edit Booking", canShowSourceActions, permissions.CanEdit, BookingEditPermission, targetTab: "notes",
+                disabledReason: "Booking status does not allow direct edit."),
+            Action("modifyStay", IsStatus(status, "CheckedIn") ? "Extend Stay" : "Modify Stay", true, permissions.CanModifyStay, BookingModifyStayPermission, targetTab: "stay",
+                disabledReason: "Stay modification is available only for confirmed or checked-in bookings."),
+            Action("changeRoom", "Change Room", IsStatus(status, "CheckedIn"), permissions.CanChangeRoom, BookingModifyRoomTypePermission, targetRoute: "front-office/room-move",
+                disabledReason: "Room changes are available only for in-house bookings."),
+            Action("assignRoom", "Assign Room", IsStatus(status, "Confirmed"), permissions.CanAssignRoom, CheckInPerformPermission, targetRoute: "front-office/room-assignment",
+                disabledReason: "Room assignment is available for confirmed arrivals."),
+            Action("collectPayment", "Collect Payment", CollectPaymentStatuses.Contains(status), permissions.CanCollectPayment, PaymentCollectPermission, targetRoute: "front-office/bookings/{bookingId}/payment",
+                disabledReason: hasBalance ? "Payment collection is not allowed for this booking status." : "No balance is due."),
+            Action("checkIn", "Check-in", IsStatus(status, "Confirmed"), permissions.CanCheckIn, CheckInPerformPermission, targetRoute: "front-office/bookings/{bookingId}/check-in",
+                disabledReason: "Check-in is available only for confirmed arrivals."),
+            Action("checkout", "Checkout", IsStatus(status, "CheckedIn"), permissions.CanCheckout, CheckoutPerformPermission, targetRoute: "front-office/bookings/{bookingId}/checkout",
+                disabledReason: "Checkout is available only for in-house bookings."),
+            Action("cancel", "Cancel", !IsTerminalStatus(status) && !IsStatus(status, "CheckedIn"), permissions.CanCancel, BookingCancelPermission, targetRoute: "front-office/bookings/{bookingId}/cancel",
+                disabledReason: "This booking cannot be cancelled from Booking Edit."),
+            Action("markNoShow", "Mark No-show", IsStatus(status, "Confirmed"), permissions.CanMarkNoShow, BookingNoShowPermission, targetRoute: "front-office/no-show-pending",
+                disabledReason: "No-show marking is available only for eligible confirmed arrivals."),
+            Action("printVoucher", "Print Voucher", true, permissions.CanPrintVoucher, BookingViewPermission, targetRoute: "front-office/bookings/{bookingId}/view",
+                disabledReason: "Voucher printing is not enabled from Booking Edit yet."),
+            Action("sendConfirmation", "Send Confirmation", true, permissions.CanSendConfirmation, BookingViewPermission, targetRoute: "front-office/bookings/{bookingId}/view",
+                disabledReason: "Confirmation sending is not enabled from Booking Edit yet."),
+            Action("viewFolio", "View Folio", true, permissions.CanViewFolio, FolioViewPermission, targetRoute: "billing/folios",
+                disabledReason: "No folio is available yet."),
+            Action("viewInvoice", "View Invoice", true, permissions.CanViewInvoice, InvoiceViewPermission, targetRoute: "billing/invoices",
+                disabledReason: "No invoice is available yet."),
+            Action("addNote", "Add Note", true, permissions.CanAddNote, BookingEditPermission, targetTab: "notes",
+                disabledReason: "Notes are readonly for this booking."),
+            Action("viewHistory", "View History", true, permissions.CanViewHistory, BookingViewPermission, targetRoute: "front-office/bookings/{bookingId}/view", targetTab: "history")
+        };
+
+        return actions.Where(action => action.Visible).ToList();
+    }
+
+    private static BookingOperationsAction Action(
+        string key,
+        string label,
+        bool visible,
+        bool enabled,
+        string permissionCode,
+        string? targetTab = null,
+        string? targetRoute = null,
+        string? disabledReason = null)
+    {
+        return new BookingOperationsAction
+        {
+            Key = key,
+            Label = label,
+            Visible = visible,
+            Enabled = enabled,
+            Reason = enabled ? null : disabledReason,
+            PermissionCode = permissionCode,
+            TargetTab = targetTab,
+            TargetRoute = targetRoute
+        };
+    }
+
+    private static bool IsTerminalStatus(string status) =>
+        IsStatus(status, "CheckedOut") ||
+        IsStatus(status, "Cancelled") ||
+        IsStatus(status, "NoShow") ||
+        IsStatus(status, "Expired") ||
+        IsStatus(status, "Failed");
+
+    private static bool IsStatus(string status, string expected) =>
+        string.Equals(status, expected, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsOtaSource(BookingOperationsHeaderRecord booking)
+    {
+        var values = new[] { booking.BookingType, booking.BookingSourceName, booking.SourceReferenceNumber };
+        return values.Any(value =>
+            !string.IsNullOrWhiteSpace(value) &&
+            (value.Contains("OTA", StringComparison.OrdinalIgnoreCase) ||
+             value.Contains("Go-MMT", StringComparison.OrdinalIgnoreCase) ||
+             value.Contains("GoMMT", StringComparison.OrdinalIgnoreCase) ||
+             value.Contains("MakeMyTrip", StringComparison.OrdinalIgnoreCase) ||
+             value.Contains("Expedia", StringComparison.OrdinalIgnoreCase) ||
+             value.Contains("Agoda", StringComparison.OrdinalIgnoreCase) ||
+             value.Contains("Booking.com", StringComparison.OrdinalIgnoreCase)));
     }
 }
 

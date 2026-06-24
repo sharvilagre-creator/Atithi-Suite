@@ -19,13 +19,14 @@ import { CommonDrawerComponent } from '../../shared/components/common-drawer/com
         width="min(560px, calc(100vw - 66px))"
         [title]="t('billingPayments.collectPayment', 'Collect Payment')"
         [subtitle]="drawerSubtitle()"
+        [layer]="drawerLayer"
         [primaryActionLabel]="t('billingPayments.collectPayment', 'Collect Payment')"
         [primaryActionDisabled]="submitDisabled()"
         [closeLabel]="t('frontOffice.common.close', 'Close')"
         (closed)="close.emit()"
         (primaryAction)="submit()"
       >
-        <button drawer-actions type="button" (click)="close.emit()">{{ t('common.cancel', 'Cancel') }}</button>
+        <button drawer-actions type="button" (click)="close.emit()">{{ drawerCancelLabel || t('common.cancel', 'Cancel') }}</button>
         @if (summary) {
           <form class="payment-form payment-form--drawer" (ngSubmit)="submit()">
             <div class="summary">
@@ -125,6 +126,8 @@ export class CollectPaymentDialogComponent implements OnInit, OnChanges {
   @Input() presentation: 'modal' | 'drawer' = 'modal';
   @Input() defaultPaymentType: CollectPaymentRequest['paymentType'] = 'BalancePayment';
   @Input() defaultAmount: number | null = null;
+  @Input() drawerLayer: 'default' | 'top' = 'default';
+  @Input() drawerCancelLabel = '';
   @Output() close = new EventEmitter<void>();
   @Output() completed = new EventEmitter<CollectPaymentResponse>();
 

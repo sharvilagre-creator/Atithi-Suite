@@ -7,6 +7,8 @@ import { AuthService } from '../../core/auth/auth.service';
 import type { CollectPaymentResponse, PaymentReceipt, PaymentSummary } from '../../core/models/booking-payment.model';
 import type { PostFolioChargeResponse } from '../../core/models/guest-folio.model';
 import type { BookingOperationsListQuery, BookingOperationsListRow, BookingOperationsPagedResponse } from '../../core/models/booking-operations.model';
+import type { CheckInResponse } from '../../core/models/check-in.model';
+import type { CheckoutConfirmation } from '../../core/models/checkout-invoice.model';
 import type { CustomerType } from '../../core/models/guest-customer.model';
 import type { RateInventoryLookup } from '../../core/models/rate-inventory.model';
 import type { BookingSource } from '../../core/models/source-channel.model';
@@ -21,6 +23,9 @@ import { ChargesDrawerComponent } from '../billing-payments/charges-drawer.compo
 import { CollectPaymentDialogComponent } from '../billing-payments/collect-payment-dialog.component';
 import { PaymentReceiptDialogComponent } from '../billing-payments/payment-receipt-dialog.component';
 import { PostChargeDrawerComponent } from '../billing-payments/post-charge-drawer.component';
+import { BookingAuditDrawerComponent } from './booking-audit-drawer.component';
+import { BookingCheckInDrawerComponent } from './booking-check-in-drawer.component';
+import { BookingCheckoutDrawerComponent } from './booking-checkout-drawer.component';
 import { RoomMoveDrawerComponent } from '../check-in/room-move-drawer.component';
 import {
   ShellTopFilterDrawerService,
@@ -43,6 +48,8 @@ type QuickFilter =
   | 'cancelled'
   | 'noShow';
 
+type CollectPaymentReturnContext = 'checkout' | 'checkIn' | null;
+
 const QUICK_FILTER_KEYS: QuickFilter[] = [
   'today',
   'tomorrow',
@@ -61,24 +68,25 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
 @Component({
   selector: 'app-booking-list-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, ChargesDrawerComponent, CollectPaymentDialogComponent, PaymentReceiptDialogComponent, PostChargeDrawerComponent, RoomMoveDrawerComponent],
+  imports: [CommonModule, FormsModule, BookingAuditDrawerComponent, BookingCheckInDrawerComponent, BookingCheckoutDrawerComponent, ChargesDrawerComponent, CollectPaymentDialogComponent, PaymentReceiptDialogComponent, PostChargeDrawerComponent, RoomMoveDrawerComponent],
   template: `
     <section class="ops-page pms-page booking-reference-page">
-      <nav class="front-office-tab-strip" aria-label="Front office screens">
-        <button type="button" [class.active]="isFrontOfficeTabActive('bookings')" (click)="goBookings()">Bookings</button>
-        <button type="button" [class.active]="isFrontOfficeTabActive('planner')" (click)="goPlanner()">Planner</button>
-        <button type="button" [class.active]="isFrontOfficeTabActive('arrivals')" (click)="goArrivals()">Arrivals</button>
-        <button type="button" [class.active]="isFrontOfficeTabActive('in-house')" (click)="goInHouse()">In-house</button>
-        <button type="button" [class.active]="isFrontOfficeTabActive('departures')" (click)="goDepartures()">Departures</button>
-        <button type="button" [class.active]="isFrontOfficeTabActive('room-assignment')" (click)="goRoomAssignment()">Room Assignment</button>
-        <button type="button" [class.active]="isFrontOfficeTabActive('walk-in')" (click)="goWalkIn()">Walk-in</button>
+      <nav class="front-office-tab-strip" [attr.aria-label]="t('frontOffice.bookingList.frontOfficeScreens', 'Front office screens')">
+        <button type="button" [class.active]="isFrontOfficeTabActive('bookings')" (click)="goBookings()">{{ t('frontOffice.common.bookings', 'Bookings') }}</button>
+        <button type="button" [class.active]="isFrontOfficeTabActive('planner')" (click)="goPlanner()">{{ t('frontOffice.common.planner', 'Planner') }}</button>
+        <button type="button" [class.active]="isFrontOfficeTabActive('arrivals')" (click)="goArrivals()">{{ t('frontOffice.bookingList.tab.arrivals', 'Arrivals') }}</button>
+        <button type="button" [class.active]="isFrontOfficeTabActive('in-house')" (click)="goInHouse()">{{ t('frontOffice.bookingList.tab.inHouse', 'In-house') }}</button>
+        <button type="button" [class.active]="isFrontOfficeTabActive('departures')" (click)="goDepartures()">{{ t('frontOffice.bookingList.tab.departures', 'Departures') }}</button>
+        <button type="button" [class.active]="isFrontOfficeTabActive('room-assignment')" (click)="goRoomAssignment()">{{ t('frontOffice.common.roomAssignment', 'Room Assignment') }}</button>
+        <button type="button" [class.active]="isFrontOfficeTabActive('walk-in')" (click)="goWalkIn()">{{ t('frontOffice.bookingList.tab.walkIn', 'Walk-in') }}</button>
       </nav>
 
       <section
         id="booking-list-ribbon"
         class="booking-ribbon pms-command-ribbon"
         [class.booking-ribbon--collapsed]="ribbonCollapsed"
-        aria-label="Booking commands"
+        [class.booking-ribbon--menu-open]="quickFilterMenuOpen || addMenuOpen"
+        [attr.aria-label]="t('frontOffice.bookingList.ribbonCommands', 'Booking commands')"
       >
         <section class="ribbon-inner">
           <section class="ribbon-group ribbon-group-booking">
@@ -91,7 +99,7 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
             <button
               type="button"
               class="ribbon-command ribbon-command--accent add-menu-trigger"
-              aria-label="Add Booking"
+              [attr.aria-label]="t('frontOffice.bookingList.addBooking', 'Add Booking')"
               aria-haspopup="menu"
               aria-controls="booking-add-menu"
               [attr.aria-expanded]="addMenuOpen"
@@ -100,32 +108,32 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
               <span class="ribbon-icon ribbon-icon-add" aria-hidden="true">
                 <img src="assets/hotelerp/shell%20tabs%20icon/add%281%29.svg" alt="" />
               </span>
-              <span class="ribbon-label">Add</span>
+              <span class="ribbon-label">{{ t('frontOffice.common.add', 'Add') }}</span>
             </button>
             @if (addMenuOpen) {
-              <section id="booking-add-menu" class="add-menu" role="menu" aria-label="Add booking options">
+              <section id="booking-add-menu" class="add-menu" role="menu" [attr.aria-label]="t('frontOffice.bookingList.addBookingOptions', 'Add booking options')">
                 <button type="button" role="menuitem" class="add-menu-option" (click)="goNewReservation()">
                   <span class="add-menu-option-icon" aria-hidden="true">
                     <img src="assets/hotelerp/shell%20tabs%20icon/date-picker.svg" alt="" />
                   </span>
-                  <span class="add-menu-option-label">New Reservation</span>
+                  <span class="add-menu-option-label">{{ t('frontOffice.common.newReservation', 'New Reservation') }}</span>
                 </button>
                 <button type="button" role="menuitem" class="add-menu-option" (click)="goWalkIn(true)">
                   <span class="add-menu-option-icon" aria-hidden="true">
                     <img src="assets/hotelerp/shell%20tabs%20icon/export.svg" alt="" />
                   </span>
-                  <span class="add-menu-option-label">Walk-in Booking</span>
+                  <span class="add-menu-option-label">{{ t('frontOffice.common.walkInBooking', 'Walk-in Booking') }}</span>
                 </button>
               </section>
             }
-            <span class="ribbon-group-title">Booking</span>
+            <span class="ribbon-group-title">{{ t('frontOffice.bookingList.group.booking', 'Booking') }}</span>
           </section>
 
-          <section class="ribbon-group ribbon-group-filter">
+          <section class="ribbon-group ribbon-group-filter" [class.ribbon-group-filter--open]="quickFilterMenuOpen">
             <button
               type="button"
               class="ribbon-command ribbon-command-wide ribbon-command--primary quick-filter-trigger"
-              aria-label="Quick Filter"
+              [attr.aria-label]="t('frontOffice.bookingList.quickFilter', 'Quick Filter')"
               [attr.aria-expanded]="quickFilterMenuOpen"
               (click)="toggleQuickFilterMenu()"
             >
@@ -133,12 +141,12 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
                 <img src="assets/hotelerp/shell%20tabs%20icon/filter.svg" alt="" />
               </span>
               @if (selectedQuickFilterCount()) {
-                <span class="quick-filter-badge" aria-label="Selected quick filters">{{ selectedQuickFilterCount() }}</span>
+                <span class="quick-filter-badge" [attr.aria-label]="t('frontOffice.bookingList.selectedQuickFilters', 'Selected quick filters')">{{ selectedQuickFilterCount() }}</span>
               }
-              <span class="ribbon-label">Quick Filter</span>
+              <span class="ribbon-label">{{ t('frontOffice.bookingList.quickFilter', 'Quick Filter') }}</span>
             </button>
             @if (quickFilterMenuOpen) {
-              <section class="quick-filter-menu" aria-label="Quick filter options">
+              <section class="quick-filter-menu" [attr.aria-label]="t('frontOffice.bookingList.quickFilterOptions', 'Quick filter options')">
                 <section class="quick-filter-options">
                   @for (quick of quickFilters; track quick.key) {
                     <label class="quick-filter-option" [class.quick-filter-option--selected]="selectedQuickFilters.has(quick.key)">
@@ -158,28 +166,28 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
                   }
                 </section>
                 <section class="quick-filter-actions">
-                  <button type="button" class="quick-filter-clear" [disabled]="!selectedQuickFilterCount()" (click)="clearSelectedQuickFilters()">Clear</button>
-                  <button type="button" class="quick-filter-apply" [disabled]="!selectedQuickFilterCount()" (click)="applySelectedQuickFilters()">Apply</button>
+                  <button type="button" class="quick-filter-clear" [disabled]="!selectedQuickFilterCount()" (click)="clearSelectedQuickFilters()">{{ t('frontOffice.common.clear', 'Clear') }}</button>
+                  <button type="button" class="quick-filter-apply" [disabled]="!selectedQuickFilterCount()" (click)="applySelectedQuickFilters()">{{ t('frontOffice.common.apply', 'Apply') }}</button>
                 </section>
               </section>
             }
-            <span class="ribbon-group-title">Filter</span>
+            <span class="ribbon-group-title">{{ t('frontOffice.bookingList.group.filter', 'Filter') }}</span>
           </section>
 
           <section class="ribbon-group ribbon-group-operations">
-            <button type="button" class="ribbon-command ribbon-command--success" aria-label="Check-in" [disabled]="!quickView || !canCheckIn(quickView)" (click)="checkInSelected()">
+            <button type="button" class="ribbon-command ribbon-command--success" [attr.aria-label]="t('frontOffice.common.checkIn', 'Check-in')" [disabled]="!quickView || !canCheckIn(quickView)" (click)="checkInSelected()">
               <span class="ribbon-icon ribbon-icon-checkin" aria-hidden="true">
                 <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/check-in.svg" alt="" />
               </span>
-              <span class="ribbon-label">Check-in</span>
+              <span class="ribbon-label">{{ t('frontOffice.common.checkIn', 'Check-in') }}</span>
             </button>
-            <button type="button" class="ribbon-command" aria-label="Checkout" [disabled]="!quickView || !canCheckout(quickView)" (click)="checkoutSelected()">
+            <button type="button" class="ribbon-command" [attr.aria-label]="t('frontOffice.common.checkout', 'Checkout')" [disabled]="!quickView || !canCheckout(quickView)" (click)="checkoutSelected()">
               <span class="ribbon-icon ribbon-icon-checkout" aria-hidden="true">
                 <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/check-out.svg" alt="" />
               </span>
-              <span class="ribbon-label">Checkout</span>
+              <span class="ribbon-label">{{ t('frontOffice.common.checkout', 'Checkout') }}</span>
             </button>
-            <button type="button" class="ribbon-command" aria-label="Room Move" [disabled]="!quickView || !canRoomMove(quickView)" (click)="roomMoveSelected()">
+            <button type="button" class="ribbon-command" [attr.aria-label]="t('frontOffice.common.roomMove', 'Room Move')" [disabled]="!quickView || !canRoomMove(quickView)" (click)="roomMoveSelected()">
               <span class="ribbon-icon ribbon-icon-room-move" aria-hidden="true">
                 <svg viewBox="0 0 32 32">
                   <path class="icon-fill" d="M6 10h9v14H6z"></path>
@@ -190,15 +198,15 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
                   <path class="icon-accent" d="m19 13 3 3-3 3"></path>
                 </svg>
               </span>
-              <span class="ribbon-label">Room Move</span>
+              <span class="ribbon-label">{{ t('frontOffice.common.roomMove', 'Room Move') }}</span>
             </button>
-            <button type="button" class="ribbon-command ribbon-command--danger" aria-label="Cancel" [disabled]="!quickView || !canCancel(quickView)" (click)="cancelSelected()">
+            <button type="button" class="ribbon-command ribbon-command--danger" [attr.aria-label]="t('common.cancel', 'Cancel')" [disabled]="!quickView || !canCancel(quickView)" (click)="cancelSelected()">
               <span class="ribbon-icon ribbon-icon-delete" aria-hidden="true">
                 <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/travel_cancel.svg" alt="" />
               </span>
-              <span class="ribbon-label">Cancel</span>
+              <span class="ribbon-label">{{ t('common.cancel', 'Cancel') }}</span>
             </button>
-            <button type="button" class="ribbon-command ribbon-command--danger" aria-label="No-show" [disabled]="!quickView || !canMarkNoShow(quickView)" (click)="markSelectedNoShow()">
+            <button type="button" class="ribbon-command ribbon-command--danger" [attr.aria-label]="t('frontOffice.common.noShow', 'No-show')" [disabled]="!quickView || !canMarkNoShow(quickView)" (click)="markSelectedNoShow()">
               <span class="ribbon-icon ribbon-icon-finalize" aria-hidden="true">
                 <svg viewBox="0 0 32 32">
                   <circle class="icon-fill" cx="14" cy="11" r="4"></circle>
@@ -207,57 +215,57 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
                   <path class="icon-danger" d="M26 18c0 3-2 6-6 7"></path>
                 </svg>
               </span>
-              <span class="ribbon-label">No-show</span>
+              <span class="ribbon-label">{{ t('frontOffice.common.noShow', 'No-show') }}</span>
             </button>
-            <span class="ribbon-group-title">Operations</span>
+            <span class="ribbon-group-title">{{ t('frontOffice.bookingList.group.operations', 'Operations') }}</span>
           </section>
 
           <section class="ribbon-group ribbon-group-payments">
-            <button type="button" class="ribbon-command ribbon-command-wide" aria-label="Payment" [disabled]="!quickView || paymentDialogLoading" (click)="paymentOptionSelected()">
+            <button type="button" class="ribbon-command ribbon-command-wide" [attr.aria-label]="t('frontOffice.common.payment', 'Payment')" [disabled]="!quickView || paymentDialogLoading" (click)="paymentOptionSelected()">
               <span class="ribbon-icon ribbon-icon-payment" aria-hidden="true">
                 <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/payment-options.svg" alt="" />
               </span>
-              <span class="ribbon-label">Payment</span>
+              <span class="ribbon-label">{{ t('frontOffice.common.payment', 'Payment') }}</span>
             </button>
-            <button type="button" class="ribbon-command ribbon-command-wide" aria-label="Charges" [disabled]="!quickView" (click)="folioChargesSelected()">
+            <button type="button" class="ribbon-command ribbon-command-wide" [attr.aria-label]="t('frontOffice.common.charges', 'Charges')" [disabled]="!quickView" (click)="folioChargesSelected()">
               <span class="ribbon-icon ribbon-icon-folio" aria-hidden="true">
                 <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/charges.svg" alt="" />
               </span>
-              <span class="ribbon-label">Charges</span>
+              <span class="ribbon-label">{{ t('frontOffice.common.charges', 'Charges') }}</span>
             </button>
-            <button type="button" class="ribbon-command" aria-label="Post Charge" [disabled]="!quickView" (click)="postChargeSelected()">
+            <button type="button" class="ribbon-command" [attr.aria-label]="t('frontOffice.common.postCharge', 'Post Charge')" [disabled]="!quickView" (click)="postChargeSelected()">
               <span class="ribbon-icon ribbon-icon-post-charge" aria-hidden="true">
                 <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/post-charges.svg" alt="" />
               </span>
-              <span class="ribbon-label">Post Charge</span>
+              <span class="ribbon-label">{{ t('frontOffice.common.postCharge', 'Post Charge') }}</span>
             </button>
-            <span class="ribbon-group-title">Payments</span>
+            <span class="ribbon-group-title">{{ t('frontOffice.bookingList.group.payments', 'Payments') }}</span>
           </section>
 
           <section class="ribbon-group ribbon-group-tools">
-            <button type="button" class="ribbon-command ribbon-command--secondary" aria-label="Audit" [disabled]="!quickView" (click)="auditSelected()">
+            <button type="button" class="ribbon-command ribbon-command--secondary" [attr.aria-label]="t('frontOffice.common.audit', 'Audit')" [disabled]="!quickView" (click)="auditSelected()">
               <span class="ribbon-icon ribbon-icon-audit" aria-hidden="true">
                 <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/audit.svg" alt="" />
               </span>
-              <span class="ribbon-label">Audit</span>
+              <span class="ribbon-label">{{ t('frontOffice.common.audit', 'Audit') }}</span>
             </button>
-            <button type="button" class="ribbon-command ribbon-command--secondary" aria-label="Refresh" (click)="load()" [disabled]="loading || !hotelId">
+            <button type="button" class="ribbon-command ribbon-command--secondary" [attr.aria-label]="t('frontOffice.common.refresh', 'Refresh')" (click)="load()" [disabled]="loading || !hotelId">
               <span class="ribbon-icon ribbon-icon-refresh" aria-hidden="true">
                 <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/refresh_data.svg" alt="" />
               </span>
-              <span class="ribbon-label">Refresh</span>
+              <span class="ribbon-label">{{ t('frontOffice.common.refresh', 'Refresh') }}</span>
             </button>
-            <button type="button" class="ribbon-command ribbon-command--secondary" aria-label="Open Planner" (click)="openPlannerFromRibbon()">
+            <button type="button" class="ribbon-command ribbon-command--secondary" [attr.aria-label]="t('frontOffice.bookingList.openPlanner', 'Open Planner')" (click)="openPlannerFromRibbon()">
               <span class="ribbon-icon ribbon-icon-planner" aria-hidden="true">
                 <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/calendar.svg" alt="" />
               </span>
-              <span class="ribbon-label">Planner</span>
+              <span class="ribbon-label">{{ t('frontOffice.common.planner', 'Planner') }}</span>
             </button>
-            <span class="ribbon-group-title">Tools</span>
+            <span class="ribbon-group-title">{{ t('frontOffice.bookingList.group.tools', 'Tools') }}</span>
           </section>
 
           <section class="ribbon-group ribbon-group-documents">
-            <button type="button" class="ribbon-command ribbon-command-wide ribbon-command--secondary" aria-label="Print Voucher" disabled>
+            <button type="button" class="ribbon-command ribbon-command-wide ribbon-command--secondary" [attr.aria-label]="t('frontOffice.common.printVoucher', 'Print Voucher')" disabled>
               <span class="ribbon-icon ribbon-icon-print" aria-hidden="true">
                 <svg viewBox="0 0 32 32">
                   <path class="icon-fill" d="M10 5h12v8H10z"></path>
@@ -268,9 +276,9 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
                   <path d="M23 17h.1"></path>
                 </svg>
               </span>
-              <span class="ribbon-label">Print Voucher</span>
+              <span class="ribbon-label">{{ t('frontOffice.common.printVoucher', 'Print Voucher') }}</span>
             </button>
-            <button type="button" class="ribbon-command ribbon-command-wide ribbon-command--secondary" aria-label="Send Confirmation" disabled>
+            <button type="button" class="ribbon-command ribbon-command-wide ribbon-command--secondary" [attr.aria-label]="t('frontOffice.common.sendConfirmation', 'Send Confirmation')" disabled>
               <span class="ribbon-icon ribbon-icon-send" aria-hidden="true">
                 <svg viewBox="0 0 32 32">
                   <path class="icon-fill" d="M5 9h22v15H5z"></path>
@@ -280,25 +288,25 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
                   <path class="icon-accent" d="m24 18 4 4-4 4"></path>
                 </svg>
               </span>
-              <span class="ribbon-label">Send Confirmation</span>
+              <span class="ribbon-label">{{ t('frontOffice.common.sendConfirmation', 'Send Confirmation') }}</span>
             </button>
-            <span class="ribbon-group-title">Documents</span>
+            <span class="ribbon-group-title">{{ t('frontOffice.bookingList.group.documents', 'Documents') }}</span>
           </section>
 
           <section class="ribbon-group ribbon-group-export">
             <button
               type="button"
               class="ribbon-command ribbon-command--success"
-              aria-label="Excel"
+              [attr.aria-label]="t('frontOffice.common.excel', 'Excel')"
               [disabled]="exporting || loading || !hotelId || response.totalRecords === 0"
               (click)="exportBookings()"
             >
               <span class="ribbon-icon ribbon-icon-excel" aria-hidden="true">
                 <img src="assets/hotelerp/shell%20tabs%20icon/excel.svg" alt="" />
               </span>
-              <span class="ribbon-label">Excel</span>
+              <span class="ribbon-label">{{ t('frontOffice.common.excel', 'Excel') }}</span>
             </button>
-            <span class="ribbon-group-title">Export</span>
+            <span class="ribbon-group-title">{{ t('frontOffice.bookingList.group.export', 'Export') }}</span>
           </section>
         </section>
         <button
@@ -307,7 +315,7 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
           [class.ribbon-toggle--collapsed]="ribbonCollapsed"
           [attr.aria-expanded]="!ribbonCollapsed"
           aria-controls="booking-list-ribbon"
-          [attr.aria-label]="ribbonCollapsed ? 'Expand ribbon' : 'Collapse ribbon'"
+          [attr.aria-label]="ribbonCollapsed ? t('frontOffice.bookingList.expandRibbon', 'Expand ribbon') : t('frontOffice.bookingList.collapseRibbon', 'Collapse ribbon')"
           (click)="toggleRibbon()"
         >
           <span></span>
@@ -318,6 +326,9 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
         @if (errorMessage) {
           <section class="alert error">{{ errorMessage }}</section>
         }
+        @if (successMessage) {
+          <section class="alert success">{{ successMessage }}</section>
+        }
         <section class="search-row">
           <label class="search-box">
             <span class="search-icon" aria-hidden="true"></span>
@@ -325,36 +336,36 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
               type="search"
               [(ngModel)]="filters.search"
               name="bookingListSearch"
-              placeholder="Search"
+              [placeholder]="t('common.search', 'Search')"
               [attr.aria-label]="t('frontOffice.bookingList.searchPlaceholder', 'Booking No / Guest / Mobile / Email')"
               (keyup.enter)="search()"
             />
             <button
               type="button"
               class="search-clear"
-              aria-label="Clear search"
+              [attr.aria-label]="t('frontOffice.bookingList.clearSearch', 'Clear search')"
               (click)="clearSearch()"
             ></button>
           </label>
           @if (activeFilterChips().length) {
-            <section class="active-filter-strip" aria-label="Active filters">
+            <section class="active-filter-strip" [attr.aria-label]="t('frontOffice.bookingList.activeFilters', 'Active filters')">
               @for (chip of activeFilterChips(); track chip) {
                 <span>{{ chip }}</span>
               }
-              <button type="button" (click)="clearActiveFilters()">Clear</button>
+              <button type="button" (click)="clearActiveFilters()">{{ t('frontOffice.common.clear', 'Clear') }}</button>
             </section>
           }
         </section>
 
         <section class="grid-shell">
-          <section class="scroll-columns" aria-label="Booking list column controls">
+          <section class="scroll-columns" [attr.aria-label]="t('frontOffice.bookingList.columnControls', 'Booking list column controls')">
             <button type="button" class="scroll-button" (click)="scrollBookingColumns('left')">
               <span class="scroll-icon" aria-hidden="true">&laquo;</span>
-              <span class="scroll-text">Scroll Columns</span>
+              <span class="scroll-text">{{ t('frontOffice.common.scrollColumns', 'Scroll Columns') }}</span>
             </button>
-            <div class="worksheet-title">Booking List</div>
+            <div class="worksheet-title">{{ t('frontOffice.bookingList.title', 'Booking List') }}</div>
             <button type="button" class="scroll-button" (click)="scrollBookingColumns('right')">
-              <span class="scroll-text">Scroll Columns</span>
+              <span class="scroll-text">{{ t('frontOffice.common.scrollColumns', 'Scroll Columns') }}</span>
               <span class="scroll-icon" aria-hidden="true">&raquo;</span>
             </button>
           </section>
@@ -381,49 +392,49 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
               <thead>
                 <tr>
                   <th [class]="sortHeaderClass('BookingNumber')" [attr.aria-sort]="ariaSort('BookingNumber')">
-                    <button type="button" (click)="sort('BookingNumber')" [attr.aria-label]="sortLabel('Booking No', 'BookingNumber')">Booking No</button>
+                    <button type="button" (click)="sort('BookingNumber')" [attr.aria-label]="sortLabel(t('frontOffice.bookingList.column.bookingNo', 'Booking No'), 'BookingNumber')">{{ t('frontOffice.bookingList.column.bookingNo', 'Booking No') }}</button>
                   </th>
                   <th [class]="sortHeaderClass('PrimaryGuestName')" [attr.aria-sort]="ariaSort('PrimaryGuestName')">
-                    <button type="button" (click)="sort('PrimaryGuestName')" [attr.aria-label]="sortLabel('Guest', 'PrimaryGuestName')">Guest</button>
+                    <button type="button" (click)="sort('PrimaryGuestName')" [attr.aria-label]="sortLabel(t('frontOffice.bookingList.column.guest', 'Guest'), 'PrimaryGuestName')">{{ t('frontOffice.bookingList.column.guest', 'Guest') }}</button>
                   </th>
                   <th [class]="sortHeaderClass('MobileNumber')" [attr.aria-sort]="ariaSort('MobileNumber')">
-                    <button type="button" (click)="sort('MobileNumber')" [attr.aria-label]="sortLabel('Mobile', 'MobileNumber')">Mobile</button>
+                    <button type="button" (click)="sort('MobileNumber')" [attr.aria-label]="sortLabel(t('frontOffice.bookingList.column.mobile', 'Mobile'), 'MobileNumber')">{{ t('frontOffice.bookingList.column.mobile', 'Mobile') }}</button>
                   </th>
                   <th [class]="sortHeaderClass('CheckInDate')" [attr.aria-sort]="ariaSort('CheckInDate')">
-                    <button type="button" (click)="sort('CheckInDate')" [attr.aria-label]="sortLabel('Stay', 'CheckInDate')">Stay</button>
+                    <button type="button" (click)="sort('CheckInDate')" [attr.aria-label]="sortLabel(t('frontOffice.bookingList.column.stay', 'Stay'), 'CheckInDate')">{{ t('frontOffice.bookingList.column.stay', 'Stay') }}</button>
                   </th>
                   <th [class]="sortHeaderClass('RoomNumberSummary')" [attr.aria-sort]="ariaSort('RoomNumberSummary')">
-                    <button type="button" (click)="sort('RoomNumberSummary')" [attr.aria-label]="sortLabel('Room No', 'RoomNumberSummary')">Room No</button>
+                    <button type="button" (click)="sort('RoomNumberSummary')" [attr.aria-label]="sortLabel(t('frontOffice.bookingList.column.roomNo', 'Room No'), 'RoomNumberSummary')">{{ t('frontOffice.bookingList.column.roomNo', 'Room No') }}</button>
                   </th>
                   <th [class]="sortHeaderClass('RoomTypeSummary')" [attr.aria-sort]="ariaSort('RoomTypeSummary')">
-                    <button type="button" (click)="sort('RoomTypeSummary')" [attr.aria-label]="sortLabel('Room', 'RoomTypeSummary')">Room</button>
+                    <button type="button" (click)="sort('RoomTypeSummary')" [attr.aria-label]="sortLabel(t('frontOffice.bookingList.column.room', 'Room'), 'RoomTypeSummary')">{{ t('frontOffice.bookingList.column.room', 'Room') }}</button>
                   </th>
                   <th [class]="sortHeaderClass('BedTypeSummary')" [attr.aria-sort]="ariaSort('BedTypeSummary')">
-                    <button type="button" (click)="sort('BedTypeSummary')" [attr.aria-label]="sortLabel('Bed Type', 'BedTypeSummary')">Bed Type</button>
+                    <button type="button" (click)="sort('BedTypeSummary')" [attr.aria-label]="sortLabel(t('frontOffice.bookingList.column.bedType', 'Bed Type'), 'BedTypeSummary')">{{ t('frontOffice.bookingList.column.bedType', 'Bed Type') }}</button>
                   </th>
                   <th [class]="'amount ' + sortHeaderClass('GrandTotalAmount')" [attr.aria-sort]="ariaSort('GrandTotalAmount')">
-                    <button type="button" (click)="sort('GrandTotalAmount')" [attr.aria-label]="sortLabel('Total', 'GrandTotalAmount')">Total</button>
+                    <button type="button" (click)="sort('GrandTotalAmount')" [attr.aria-label]="sortLabel(t('frontOffice.bookingList.column.total', 'Total'), 'GrandTotalAmount')">{{ t('frontOffice.bookingList.column.total', 'Total') }}</button>
                   </th>
                   <th [class]="'amount ' + sortHeaderClass('RoomChargesAmount')" [attr.aria-sort]="ariaSort('RoomChargesAmount')">
-                    <button type="button" (click)="sort('RoomChargesAmount')" [attr.aria-label]="sortLabel('Room Charges', 'RoomChargesAmount')">Room Charges</button>
+                    <button type="button" (click)="sort('RoomChargesAmount')" [attr.aria-label]="sortLabel(t('frontOffice.bookingList.column.roomCharges', 'Room Charges'), 'RoomChargesAmount')">{{ t('frontOffice.bookingList.column.roomCharges', 'Room Charges') }}</button>
                   </th>
                   <th [class]="'amount ' + sortHeaderClass('ExtraChargesAmount')" [attr.aria-sort]="ariaSort('ExtraChargesAmount')">
-                    <button type="button" (click)="sort('ExtraChargesAmount')" [attr.aria-label]="sortLabel('Extra Charges', 'ExtraChargesAmount')">Extra Charges</button>
+                    <button type="button" (click)="sort('ExtraChargesAmount')" [attr.aria-label]="sortLabel(t('frontOffice.bookingList.column.extraCharges', 'Extra Charges'), 'ExtraChargesAmount')">{{ t('frontOffice.bookingList.column.extraCharges', 'Extra Charges') }}</button>
                   </th>
                   <th [class]="'amount ' + sortHeaderClass('TaxAmount')" [attr.aria-sort]="ariaSort('TaxAmount')">
-                    <button type="button" (click)="sort('TaxAmount')" [attr.aria-label]="sortLabel('Tax', 'TaxAmount')">Tax</button>
+                    <button type="button" (click)="sort('TaxAmount')" [attr.aria-label]="sortLabel(t('frontOffice.bookingList.column.tax', 'Tax'), 'TaxAmount')">{{ t('frontOffice.bookingList.column.tax', 'Tax') }}</button>
                   </th>
                   <th [class]="'amount ' + sortHeaderClass('BalanceAmount')" [attr.aria-sort]="ariaSort('BalanceAmount')">
-                    <button type="button" (click)="sort('BalanceAmount')" [attr.aria-label]="sortLabel('Balance', 'BalanceAmount')">Balance</button>
+                    <button type="button" (click)="sort('BalanceAmount')" [attr.aria-label]="sortLabel(t('frontOffice.bookingList.column.balance', 'Balance'), 'BalanceAmount')">{{ t('frontOffice.bookingList.column.balance', 'Balance') }}</button>
                   </th>
                   <th [class]="sortHeaderClass('BookingStatus')" [attr.aria-sort]="ariaSort('BookingStatus')">
-                    <button type="button" (click)="sort('BookingStatus')" [attr.aria-label]="sortLabel('State', 'BookingStatus')">State</button>
+                    <button type="button" (click)="sort('BookingStatus')" [attr.aria-label]="sortLabel(t('frontOffice.bookingList.column.state', 'State'), 'BookingStatus')">{{ t('frontOffice.bookingList.column.state', 'State') }}</button>
                   </th>
                   <th [class]="sortHeaderClass('CheckInDate')" [attr.aria-sort]="ariaSort('CheckInDate')">
-                    <button type="button" (click)="sort('CheckInDate')" [attr.aria-label]="sortLabel('Check-in', 'CheckInDate')">Check-in</button>
+                    <button type="button" (click)="sort('CheckInDate')" [attr.aria-label]="sortLabel(t('frontOffice.common.checkIn', 'Check-in'), 'CheckInDate')">{{ t('frontOffice.common.checkIn', 'Check-in') }}</button>
                   </th>
                   <th [class]="sortHeaderClass('CheckoutDate')" [attr.aria-sort]="ariaSort('CheckoutDate')">
-                    <button type="button" (click)="sort('CheckoutDate')" [attr.aria-label]="sortLabel('Checkout', 'CheckoutDate')">Checkout</button>
+                    <button type="button" (click)="sort('CheckoutDate')" [attr.aria-label]="sortLabel(t('frontOffice.common.checkout', 'Checkout'), 'CheckoutDate')">{{ t('frontOffice.common.checkout', 'Checkout') }}</button>
                   </th>
                 </tr>
               </thead>
@@ -473,43 +484,33 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
             </table>
           </section>
 
-          <nav class="booking-pager pms-pager" aria-label="Booking pagination">
+          <nav class="booking-pager pms-pager" [attr.aria-label]="t('frontOffice.bookingList.pagination', 'Booking pagination')">
             <section class="pager-side pager-side-left">
-              <button type="button" class="pager-btn pager-first" aria-label="First page" [disabled]="currentPage() <= 1" (click)="firstPage()"></button>
-              <button type="button" class="pager-btn pager-prev" aria-label="Previous page" [disabled]="currentPage() <= 1" (click)="previousPage()"></button>
+              <button type="button" class="pager-btn pager-first" [attr.aria-label]="t('frontOffice.bookingList.firstPage', 'First page')" [disabled]="currentPage() <= 1" (click)="firstPage()"></button>
+              <button type="button" class="pager-btn pager-prev" [attr.aria-label]="t('frontOffice.bookingList.previousPage', 'Previous page')" [disabled]="currentPage() <= 1" (click)="previousPage()"></button>
             </section>
             <section class="pager-center">
-              <span>Page</span>
+              <span>{{ t('frontOffice.bookingList.page', 'Page') }}</span>
               <input
                 type="number"
                 min="1"
                 [max]="totalPages()"
                 [ngModel]="currentPage()"
                 [ngModelOptions]="{ standalone: true }"
-                aria-label="Current page"
+                [attr.aria-label]="t('frontOffice.bookingList.currentPage', 'Current page')"
                 (change)="goToPage($any($event.target).value)"
                 (keyup.enter)="goToPage($any($event.target).value)"
               />
-              <span>of {{ totalPages() }}</span>
-              <span class="pager-total">Total: {{ response.totalRecords }}</span>
+              <span>{{ t('frontOffice.bookingList.ofPages', 'of {total}', { total: totalPages() }) }}</span>
+              <span class="pager-total">{{ t('frontOffice.bookingList.totalRecords', 'Total: {total}', { total: response.totalRecords }) }}</span>
             </section>
             <section class="pager-side pager-side-right">
-              <button type="button" class="pager-btn pager-next" aria-label="Next page" [disabled]="currentPage() >= totalPages()" (click)="nextPage()"></button>
-              <button type="button" class="pager-btn pager-last" aria-label="Last page" [disabled]="currentPage() >= totalPages()" (click)="lastPage()"></button>
+              <button type="button" class="pager-btn pager-next" [attr.aria-label]="t('frontOffice.bookingList.nextPage', 'Next page')" [disabled]="currentPage() >= totalPages()" (click)="nextPage()"></button>
+              <button type="button" class="pager-btn pager-last" [attr.aria-label]="t('frontOffice.bookingList.lastPage', 'Last page')" [disabled]="currentPage() >= totalPages()" (click)="lastPage()"></button>
             </section>
           </nav>
         </section>
       </section>
-
-      @if (selectedPaymentSummary) {
-        <app-collect-payment-dialog
-          presentation="drawer"
-          [summary]="selectedPaymentSummary"
-          [defaultAmount]="defaultPaymentAmount"
-          (close)="closeCollectPayment()"
-          (completed)="paymentCollected($event)">
-        </app-collect-payment-dialog>
-      }
 
       @if (paymentReceipt) {
         <app-payment-receipt-dialog [receipt]="paymentReceipt" (close)="paymentReceipt = null"></app-payment-receipt-dialog>
@@ -539,6 +540,47 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
           (close)="closeRoomMoveDrawer()"
           (completed)="roomMoveCompleted()">
         </app-room-move-drawer>
+      }
+
+      @if (checkInDrawerBooking) {
+        <app-booking-check-in-drawer
+          [booking]="checkInDrawerBooking"
+          (close)="closeCheckInDrawer()"
+          (completed)="checkInCompleted($event)"
+          (collectBalance)="collectBalanceFromCheckIn($event)"
+          (openFullCheckIn)="openFullCheckInFromDrawer($event)">
+        </app-booking-check-in-drawer>
+      }
+
+      @if (checkoutDrawerBooking) {
+        <app-booking-checkout-drawer
+          [booking]="checkoutDrawerBooking"
+          (close)="closeCheckoutDrawer()"
+          (completed)="checkoutCompleted($event)"
+          (collectBalance)="collectBalanceFromCheckout($event)"
+          (openFullCheckout)="openFullCheckoutFromDrawer($event)"
+          (viewFolio)="viewFolioFromCheckout($event)">
+        </app-booking-checkout-drawer>
+      }
+
+      @if (auditDrawerBooking) {
+        <app-booking-audit-drawer
+          [booking]="auditDrawerBooking"
+          (close)="closeAuditDrawer()"
+          (openFullHistory)="openFullHistoryFromAudit($event)">
+        </app-booking-audit-drawer>
+      }
+
+      @if (selectedPaymentSummary) {
+        <app-collect-payment-dialog
+          presentation="drawer"
+          [summary]="selectedPaymentSummary"
+          [defaultAmount]="defaultPaymentAmount"
+          [drawerLayer]="collectPaymentDrawerLayer()"
+          [drawerCancelLabel]="collectPaymentBackLabel()"
+          (close)="closeCollectPayment()"
+          (completed)="paymentCollected($event)">
+        </app-collect-payment-dialog>
       }
 
       @if (screenLoadingMessage) {
@@ -733,6 +775,10 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
       box-shadow: none;
     }
 
+    .booking-ribbon--menu-open {
+      z-index: 760;
+    }
+
     .ribbon-inner {
       display: flex;
       height: 100%;
@@ -807,6 +853,7 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
       border-radius: 0 0 2px 2px;
       background: linear-gradient(90deg, rgba(0, 122, 195, 0.18) 0%, rgba(0, 122, 195, 0.05) 100%);
       content: "";
+      pointer-events: none;
     }
 
     .ribbon-group-booking {
@@ -815,6 +862,10 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
 
     .ribbon-group-filter {
       min-width: 78px;
+    }
+
+    .ribbon-group-filter--open {
+      z-index: 2;
     }
 
     .ribbon-group-operations {
@@ -842,6 +893,7 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
       right: 0;
       bottom: 4px;
       left: 0;
+      pointer-events: none;
       color: #0b5c8a;
       font-size: 11px;
       font-weight: 800;
@@ -874,9 +926,12 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
     }
 
     .ribbon-command {
+      position: relative;
+      z-index: 1;
       display: flex;
       width: 52px;
       height: 74px;
+      box-sizing: border-box;
       flex-direction: column;
       align-items: center;
       justify-content: flex-start;
@@ -1222,7 +1277,7 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
       position: absolute;
       top: 79px;
       left: 8px;
-      z-index: 32;
+      z-index: 80;
       width: 264px;
       overflow: visible;
       border: 1px solid #95b5c7;
@@ -1230,7 +1285,9 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
       border-radius: 6px;
       background: linear-gradient(180deg, #ffffff 0%, #f7fbfd 100%);
       box-shadow: 0 12px 24px rgba(15, 31, 51, 0.24), 0 2px 4px rgba(15, 31, 51, 0.18);
+      box-sizing: border-box;
       color: #111;
+      pointer-events: auto;
     }
 
     .quick-filter-menu::before {
@@ -1252,15 +1309,21 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
 
     .quick-filter-options {
       display: grid;
-      max-height: 244px;
+      max-height: min(244px, calc(100vh - 184px));
+      overflow-x: hidden;
       overflow-y: auto;
       padding: 5px;
+      border-radius: 3px 3px 0 0;
+      background: #fff;
       gap: 2px;
+      scrollbar-gutter: stable;
     }
 
     .quick-filter-option {
       position: relative;
       display: flex;
+      width: 100%;
+      box-sizing: border-box;
       min-height: 28px;
       align-items: center;
       gap: 8px;
@@ -1375,6 +1438,12 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
       background: #fff5f5;
       color: #9f1d1d;
       font-weight: 700;
+    }
+
+    .alert.success {
+      border-bottom-color: #a8d5bd;
+      background: #f0fbf4;
+      color: #1d6f43;
     }
 
     .search-row {
@@ -1938,6 +2007,7 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
   exporting = false;
   paymentDialogLoading = false;
   errorMessage = '';
+  successMessage = '';
   highlightedBookingId = '';
   ribbonCollapsed = false;
   addMenuOpen = false;
@@ -1945,10 +2015,14 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
   selectedQuickFilters = new Set<QuickFilter>();
   selectedPaymentSummary: PaymentSummary | null = null;
   defaultPaymentAmount: number | null = null;
+  collectPaymentReturnContext: CollectPaymentReturnContext = null;
   paymentReceipt: PaymentReceipt | null = null;
   chargesBookingId = '';
   postChargeBookingId = '';
   roomMoveBookingId = '';
+  checkInDrawerBooking: BookingOperationsListRow | null = null;
+  checkoutDrawerBooking: BookingOperationsListRow | null = null;
+  auditDrawerBooking: BookingOperationsListRow | null = null;
   screenLoadingMessage = '';
   private quickFilterSelectionOrder: QuickFilter[] = [];
   private paymentSummaryRequestId = 0;
@@ -2256,12 +2330,12 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
 
   sortLabel(label: string, field: string) {
     if (this.filters.sortBy !== field) {
-      return `Sort ${label} ascending`;
+      return this.translations.translateOrDefault('frontOffice.bookingList.sortAscending', 'Sort {label} ascending', { label });
     }
 
     return this.filters.sortDirection === 'asc'
-      ? `Sort ${label} descending`
-      : `Sort ${label} ascending`;
+      ? this.translations.translateOrDefault('frontOffice.bookingList.sortDescending', 'Sort {label} descending', { label })
+      : this.translations.translateOrDefault('frontOffice.bookingList.sortAscending', 'Sort {label} ascending', { label });
   }
 
   page(delta: number) {
@@ -2327,9 +2401,7 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
   }
 
   openBookingCommandLabel() {
-    return this.canEditBookings()
-      ? this.t('common.edit', 'Edit')
-      : this.t('common.open', 'Open');
+    return this.t('common.open', 'Open');
   }
 
   cancelSelected() {
@@ -2516,6 +2588,22 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
   }
 
   audit(booking: BookingOperationsListRow) {
+    this.addMenuOpen = false;
+    this.quickFilterMenuOpen = false;
+    this.errorMessage = '';
+    this.successMessage = '';
+    this.auditDrawerBooking = booking;
+  }
+
+  closeAuditDrawer() {
+    this.auditDrawerBooking = null;
+  }
+
+  openFullHistoryFromAudit(bookingId: string) {
+    const booking = this.bookingById(bookingId) ?? this.auditDrawerBooking;
+    this.closeAuditDrawer();
+    if (!booking) return;
+
     this.router.navigate(['/admin/front-office/bookings', booking.bookingId, 'view'], {
       queryParams: this.detailNavigationQueryParams(booking, { tab: 'audit' }),
     });
@@ -2535,13 +2623,14 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
     this.openCollectPaymentForBookingId(booking.bookingId, booking.balanceAmount > 0 ? booking.balanceAmount : null);
   }
 
-  openCollectPaymentForBookingId(bookingId: string, defaultAmount: number | null = null) {
+  openCollectPaymentForBookingId(bookingId: string, defaultAmount: number | null = null, returnContext: CollectPaymentReturnContext = null) {
     this.addMenuOpen = false;
     this.quickFilterMenuOpen = false;
     this.errorMessage = '';
     this.paymentDialogLoading = true;
     this.selectedPaymentSummary = null;
     this.defaultPaymentAmount = defaultAmount;
+    this.collectPaymentReturnContext = returnContext;
     const requestId = ++this.paymentSummaryRequestId;
     this.paymentApi.summary(bookingId).subscribe({
       next: summary => {
@@ -2566,10 +2655,41 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
     this.paymentDialogLoading = false;
     this.selectedPaymentSummary = null;
     this.defaultPaymentAmount = null;
+    this.collectPaymentReturnContext = null;
+  }
+
+  collectPaymentDrawerLayer(): 'default' | 'top' {
+    return this.collectPaymentReturnContext ? 'top' : 'default';
+  }
+
+  collectPaymentBackLabel(): string {
+    if (this.collectPaymentReturnContext === 'checkout') {
+      return this.t('frontOffice.checkout.backToCheckout', 'Back to Checkout');
+    }
+    if (this.collectPaymentReturnContext === 'checkIn') {
+      return this.t('frontOffice.arrivals.backToCheckIn', 'Back to Check-in');
+    }
+
+    return this.t('common.cancel', 'Cancel');
   }
 
   paymentCollected(result: CollectPaymentResponse) {
+    const returnContext = this.collectPaymentReturnContext;
     this.closeCollectPayment();
+    if (returnContext === 'checkout' && this.checkoutDrawerBooking) {
+      this.checkoutDrawerBooking = {
+        ...this.checkoutDrawerBooking,
+        balanceAmount: result.balanceAmount,
+        paymentStatus: result.paymentStatus,
+      };
+    }
+    if (returnContext === 'checkIn' && this.checkInDrawerBooking) {
+      this.checkInDrawerBooking = {
+        ...this.checkInDrawerBooking,
+        balanceAmount: result.balanceAmount,
+        paymentStatus: result.paymentStatus,
+      };
+    }
     this.load();
     const requestId = ++this.paymentReceiptRequestId;
     this.paymentApi.receipt(result.paymentId).subscribe({
@@ -2637,14 +2757,74 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
   }
 
   checkIn(booking: BookingOperationsListRow) {
-    this.router.navigate(['/admin/front-office/bookings', booking.bookingId, 'check-in'], {
-      queryParams: this.detailNavigationQueryParams(booking),
+    this.addMenuOpen = false;
+    this.quickFilterMenuOpen = false;
+    this.errorMessage = '';
+    this.successMessage = '';
+    this.checkInDrawerBooking = booking;
+  }
+
+  closeCheckInDrawer() {
+    this.checkInDrawerBooking = null;
+  }
+
+  checkInCompleted(response: CheckInResponse) {
+    this.checkInDrawerBooking = null;
+    this.successMessage = this.t('frontOffice.arrivals.checkedIn', 'Booking {bookingNumber} checked in.')
+      .replace('{bookingNumber}', response.bookingNumber);
+    this.load();
+  }
+
+  collectBalanceFromCheckIn(bookingId: string) {
+    const booking = this.bookingById(bookingId) ?? this.checkInDrawerBooking;
+    this.openCollectPaymentForBookingId(bookingId, booking && booking.balanceAmount > 0 ? booking.balanceAmount : null, 'checkIn');
+  }
+
+  openFullCheckInFromDrawer(bookingId: string) {
+    const booking = this.bookingById(bookingId) ?? this.checkInDrawerBooking;
+    this.closeCheckInDrawer();
+    this.router.navigate(['/admin/front-office/bookings', bookingId, 'check-in'], {
+      queryParams: booking ? this.detailNavigationQueryParams(booking) : (this.hotelId ? { hotelId: this.hotelId } : undefined),
     });
   }
 
   checkout(booking: BookingOperationsListRow) {
-    this.router.navigate(['/admin/front-office/bookings', booking.bookingId, 'checkout'], {
-      queryParams: this.detailNavigationQueryParams(booking),
+    this.addMenuOpen = false;
+    this.quickFilterMenuOpen = false;
+    this.errorMessage = '';
+    this.successMessage = '';
+    this.checkoutDrawerBooking = booking;
+  }
+
+  closeCheckoutDrawer() {
+    this.checkoutDrawerBooking = null;
+  }
+
+  checkoutCompleted(response: CheckoutConfirmation) {
+    this.checkoutDrawerBooking = null;
+    this.successMessage = this.t('frontOffice.checkout.completedForBooking', 'Booking {bookingNumber} checked out successfully.')
+      .replace('{bookingNumber}', response.bookingNumber);
+    this.load();
+  }
+
+  collectBalanceFromCheckout(bookingId: string) {
+    const booking = this.bookingById(bookingId) ?? this.checkoutDrawerBooking;
+    this.openCollectPaymentForBookingId(bookingId, booking && booking.balanceAmount > 0 ? booking.balanceAmount : null, 'checkout');
+  }
+
+  viewFolioFromCheckout(bookingId: string) {
+    const booking = this.bookingById(bookingId) ?? this.checkoutDrawerBooking;
+    this.closeCheckoutDrawer();
+    if (booking) {
+      this.openFolioCharges(booking);
+    }
+  }
+
+  openFullCheckoutFromDrawer(bookingId: string) {
+    const booking = this.bookingById(bookingId) ?? this.checkoutDrawerBooking;
+    this.closeCheckoutDrawer();
+    this.router.navigate(['/admin/front-office/bookings', bookingId, 'checkout'], {
+      queryParams: booking ? this.detailNavigationQueryParams(booking) : (this.hotelId ? { hotelId: this.hotelId } : undefined),
     });
   }
 
@@ -2761,7 +2941,13 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
     this.addMenuOpen = false;
     this.router.navigate(['/admin/front-office-new-reservation'], {
       queryParams: this.hotelId ? { hotelId: this.hotelId } : undefined,
-      state: { reservationTransition: 'slide-forward' },
+      state: {
+        reservationTransition: 'slide-forward',
+        reservationReturnTarget: {
+          route: '/admin/front-office/bookings',
+          queryParams: this.hotelId ? { hotelId: this.hotelId } : undefined,
+        },
+      },
     });
   }
 
@@ -2808,8 +2994,8 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
     return this.t('frontOffice.bookingList.title', 'Booking List');
   }
 
-  t(key: string, fallback: string) {
-    return this.translations.translateOrDefault(key, fallback);
+  t(key: string, fallback: string, params?: Record<string, string | number>) {
+    return this.translations.translateOrDefault(key, fallback, params);
   }
 
   private setDate(dateType: BookingOperationsListQuery['dateType'], from: Date, to: Date) {
@@ -2965,8 +3151,10 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
         this.bookingSources = lookups.bookingSources;
         this.customerTypes = lookups.customerTypes;
 
-        if (!this.hotelId && this.hotels.length) {
-          this.hotelId = this.hotels[0].id;
+        const resolvedHotelId = this.defaultBookingListHotelId(this.hotelId);
+        if (resolvedHotelId !== this.hotelId) {
+          this.hotelId = resolvedHotelId;
+          this.quickView = null;
         }
 
         this.registerShellFilters();
@@ -3000,6 +3188,43 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
         this.registerShellFilters();
       },
     });
+  }
+
+  private defaultBookingListHotelId(currentHotelId = ''): string {
+    const normalizedCurrent = currentHotelId.trim();
+    if (this.canUseHotel(normalizedCurrent)) {
+      return normalizedCurrent;
+    }
+
+    const user = this.auth.currentUser();
+    const selectedHotelId = user?.selectedHotelId?.trim() || '';
+    if (this.canUseHotel(selectedHotelId)) {
+      return selectedHotelId;
+    }
+
+    const primaryHotelId = user?.hotels.find(hotel => hotel.isPrimaryHotel && hotel.canAccessHotel)?.hotelId?.trim() || '';
+    if (this.canUseHotel(primaryHotelId)) {
+      return primaryHotelId;
+    }
+
+    const firstAccessibleHotelId = user?.hotels.find(hotel => hotel.canAccessHotel)?.hotelId?.trim() || '';
+    if (this.canUseHotel(firstAccessibleHotelId)) {
+      return firstAccessibleHotelId;
+    }
+
+    return this.hotels[0]?.id || '';
+  }
+
+  private canUseHotel(hotelId: string): boolean {
+    if (!hotelId || !this.hotels.some(hotel => hotel.id === hotelId)) {
+      return false;
+    }
+
+    const allowedHotelIds = new Set((this.auth.currentUser()?.hotels || [])
+      .filter(hotel => hotel.canAccessHotel)
+      .map(hotel => hotel.hotelId));
+
+    return !allowedHotelIds.size || allowedHotelIds.has(hotelId);
   }
 
   private registerShellFilters(): void {

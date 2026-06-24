@@ -187,8 +187,12 @@ export class AdminLoginComponent {
     this.passwordVisible.update(visible => !visible);
   }
 
-  updateCapsLock(event: KeyboardEvent) {
-    this.capsLockOn.set(event.getModifierState('CapsLock'));
+  updateCapsLock(event: KeyboardEvent | { getModifierState?: (key: string) => boolean } | null | undefined) {
+    const getModifierState = event && typeof event.getModifierState === 'function'
+      ? event.getModifierState.bind(event)
+      : null;
+
+    this.capsLockOn.set(Boolean(getModifierState?.('CapsLock')));
   }
 
   clearCapsLock() {

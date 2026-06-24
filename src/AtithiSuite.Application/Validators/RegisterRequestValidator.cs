@@ -5,8 +5,6 @@ namespace AtithiSuite.Application.Validators;
 
 public class RegisterRequestValidator : AbstractValidator<RegisterRequest>
 {
-    private static readonly string[] ValidRoles = ["Customer", "Owner"];
-
     public RegisterRequestValidator()
     {
         RuleFor(x => x.FirstName)
@@ -25,6 +23,7 @@ public class RegisterRequestValidator : AbstractValidator<RegisterRequest>
 
         RuleFor(x => x.Role)
             .NotEmpty()
-            .Must(r => ValidRoles.Contains(r)).WithMessage("Role must be 'Customer' or 'Owner'.");
+            .Must(r => string.Equals(r, "Customer", StringComparison.OrdinalIgnoreCase))
+            .WithMessage("Public registration is limited to customer accounts.");
     }
 }

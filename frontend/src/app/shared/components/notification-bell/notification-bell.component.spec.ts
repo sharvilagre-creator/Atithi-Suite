@@ -95,6 +95,24 @@ describe('NotificationBellComponent', () => {
     expect(text).toContain('Payment received');
   });
 
+  it('shows the animated loading state while notifications refresh', () => {
+    const pending = new Subject<ReturnType<typeof notificationList>>();
+    communication.listInAppNotifications.mockReturnValueOnce(pending.asObservable());
+
+    fixture.componentInstance.open.set(true);
+    fixture.componentInstance.loadLatest();
+    fixture.detectChanges();
+
+    const state = fixture.nativeElement.querySelector('.bell-state--loading') as HTMLElement;
+    expect(state).toBeTruthy();
+    expect(state.textContent).toContain('Loading');
+    expect(state.textContent).toContain('Syncing your latest alerts');
+    expect(state.querySelector('.bell-loader')).toBeTruthy();
+
+    pending.next(notificationList());
+    pending.complete();
+  });
+
   it('marks one notification read and refreshes unread count', () => {
     const item = fixture.componentInstance.items()[0];
 
@@ -174,5 +192,14 @@ function pushDevice() {
     pushProvider: 'FCM',
     isActive: true,
     createdOnUtc: '2026-06-10T09:00:00Z',
+  };
+}
+
+function notificationList() {
+  return {
+    items: [notification()],
+    totalCount: 1,
+    page: 1,
+    pageSize: 8,
   };
 }

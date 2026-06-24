@@ -62,7 +62,11 @@ type BellNotification = Pick<
             }
 
             @if (loading()) {
-              <section class="bell-state">{{ t('common.loading', 'Loading') }}</section>
+              <section class="bell-state bell-state--loading" role="status" aria-live="polite">
+                <span class="bell-loader" aria-hidden="true"></span>
+                <strong>{{ t('common.loading', 'Loading') }}</strong>
+                <small>{{ t('notificationBell.loadingHint', 'Syncing your latest alerts') }}</small>
+              </section>
             } @else if (error()) {
               <section class="bell-state error">{{ error() }}</section>
             } @else if (items().length === 0) {
@@ -109,6 +113,7 @@ type BellNotification = Pick<
 
       .notification-bell {
         position: relative;
+        z-index: 2;
         display: inline-flex;
         height: 100%;
         align-items: center;
@@ -187,7 +192,7 @@ type BellNotification = Pick<
         position: absolute;
         top: calc(100% + 8px);
         right: 0;
-        z-index: 1200;
+        z-index: 3600;
         display: grid;
         width: min(390px, calc(100vw - 24px));
         max-height: min(620px, calc(100vh - 86px));
@@ -197,6 +202,21 @@ type BellNotification = Pick<
         background: #fff;
         box-shadow: 0 20px 44px rgba(15, 35, 60, 0.22);
         color: #14263b;
+        transform-origin: top right;
+        animation: bell-popover-in 160ms ease-out;
+      }
+
+      .bell-popover::before {
+        position: absolute;
+        top: -6px;
+        right: 18px;
+        width: 12px;
+        height: 12px;
+        border-top: 1px solid #c8d6e5;
+        border-left: 1px solid #c8d6e5;
+        background: #f7fafc;
+        content: "";
+        transform: rotate(45deg);
       }
 
       .bell-popover-head,
@@ -211,9 +231,11 @@ type BellNotification = Pick<
       }
 
       .bell-popover-head {
+        position: relative;
+        z-index: 1;
         padding: 12px 13px;
         border-bottom: 1px solid #dbe3ef;
-        background: #f7fafc;
+        background: linear-gradient(135deg, #f8fbfe 0%, #eaf5fb 100%);
       }
 
       .bell-popover-head h4 {
@@ -278,6 +300,50 @@ type BellNotification = Pick<
         color: #b42318;
       }
 
+      .bell-state--loading {
+        display: grid;
+        min-height: 118px;
+        place-items: center;
+        gap: 8px;
+        background:
+          linear-gradient(90deg, rgba(0, 122, 195, 0), rgba(0, 122, 195, 0.08), rgba(0, 122, 195, 0)),
+          #f9fcfe;
+        background-size: 220% 100%, auto;
+        animation: bell-loading-shimmer 1.2s ease-in-out infinite;
+      }
+
+      .bell-state--loading strong {
+        color: #173754;
+        font-size: 13px;
+        line-height: 1;
+      }
+
+      .bell-state--loading small {
+        color: #66788f;
+        font-size: 11px;
+        font-weight: 700;
+        line-height: 1;
+      }
+
+      .bell-loader {
+        position: relative;
+        display: inline-block;
+        width: 32px;
+        height: 32px;
+        border: 3px solid #d7e8f3;
+        border-top-color: #007ac3;
+        border-radius: 50%;
+        animation: bell-loader-spin 720ms linear infinite;
+      }
+
+      .bell-loader::after {
+        position: absolute;
+        inset: 7px;
+        border-radius: 50%;
+        background: #eaf5fb;
+        content: "";
+      }
+
       .bell-list {
         display: grid;
         max-height: 430px;
@@ -340,6 +406,8 @@ type BellNotification = Pick<
       }
 
       .bell-popover-foot {
+        position: relative;
+        z-index: 1;
         padding: 9px 13px;
         border-top: 1px solid #dbe3ef;
         background: #f7fafc;
@@ -355,6 +423,42 @@ type BellNotification = Pick<
       @media (max-width: 720px) {
         .bell-popover {
           right: -128px;
+        }
+      }
+
+      @keyframes bell-popover-in {
+        from {
+          opacity: 0;
+          transform: translateY(-8px) scale(0.98);
+        }
+
+        to {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+      }
+
+      @keyframes bell-loader-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      @keyframes bell-loading-shimmer {
+        0% {
+          background-position: 220% 0, 0 0;
+        }
+
+        100% {
+          background-position: -220% 0, 0 0;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .bell-popover,
+        .bell-state--loading,
+        .bell-loader {
+          animation: none;
         }
       }
     `,

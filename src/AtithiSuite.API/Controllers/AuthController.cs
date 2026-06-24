@@ -23,6 +23,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("register")]
+    [EnableRateLimiting("LoginPolicy")]
     public async Task<IActionResult> Register([FromBody] RegisterRequest request)
     {
         var (success, error) = await _auth.RegisterAsync(request);

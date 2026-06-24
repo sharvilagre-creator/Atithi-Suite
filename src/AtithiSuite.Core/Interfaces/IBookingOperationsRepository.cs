@@ -8,6 +8,7 @@ public interface IBookingOperationsRepository
     Task<BookingOperationsUpdateResult> UpdateCustomerAsync(Guid bookingId, BookingOperationsCustomerUpdateCommand command, CancellationToken cancellationToken = default);
     Task<BookingOperationsUpdateResult> UpdateGuestsAsync(Guid bookingId, BookingOperationsGuestUpdateCommand command, CancellationToken cancellationToken = default);
     Task<BookingOperationsModificationQuoteRecord?> GetModificationQuoteBaseAsync(Guid bookingId, CancellationToken cancellationToken = default);
+    Task<BookingOperationsModificationApplyRecord> ApplyStayModificationAsync(Guid bookingId, BookingOperationsStayModificationCommand command, CancellationToken cancellationToken = default);
 }
 
 public sealed class BookingOperationsListCommand
@@ -112,6 +113,9 @@ public sealed class BookingOperationsHeaderRecord : BookingOperationsListRecord
     public string? VehicleNumber { get; set; }
     public string? CheckInRemarks { get; set; }
     public string? CreatedByName { get; set; }
+    public DateTime? LastModifiedOnUtc { get; set; }
+    public string? FolioStatus { get; set; }
+    public string? InvoiceStatus { get; set; }
 }
 
 public sealed class BookingOperationsCustomerRecord
@@ -338,9 +342,53 @@ public sealed class BookingOperationsModificationQuoteRecord
     public Guid BookingId { get; set; }
     public DateOnly CheckInDate { get; set; }
     public DateOnly CheckoutDate { get; set; }
+    public int TotalRooms { get; set; }
+    public string BookingStatus { get; set; } = string.Empty;
     public decimal GrandTotalAmount { get; set; }
     public decimal TaxAmount { get; set; }
+    public decimal PaidAmount { get; set; }
     public decimal BalanceAmount { get; set; }
     public string RoomSummary { get; set; } = string.Empty;
     public byte[] RowVersion { get; set; } = [];
+}
+
+public sealed class BookingOperationsStayModificationCommand
+{
+    public Guid ActorId { get; set; }
+    public byte[] BookingRowVersion { get; set; } = [];
+    public DateOnly CheckInDate { get; set; }
+    public DateOnly CheckoutDate { get; set; }
+    public Guid RoomTypeId { get; set; }
+    public Guid RatePlanId { get; set; }
+    public int NumberOfRooms { get; set; }
+    public int Adults { get; set; }
+    public int Children { get; set; }
+    public string Reason { get; set; } = string.Empty;
+}
+
+public sealed class BookingOperationsModificationApplyRecord
+{
+    public bool Updated { get; set; }
+    public bool Conflict { get; set; }
+    public bool NotFound { get; set; }
+    public string? Message { get; set; }
+    public Guid BookingId { get; set; }
+    public string BookingNumber { get; set; } = string.Empty;
+    public DateOnly OldCheckInDate { get; set; }
+    public DateOnly OldCheckoutDate { get; set; }
+    public DateOnly NewCheckInDate { get; set; }
+    public DateOnly NewCheckoutDate { get; set; }
+    public string OldRoomSummary { get; set; } = string.Empty;
+    public string NewRoomSummary { get; set; } = string.Empty;
+    public decimal OldTotalAmount { get; set; }
+    public decimal NewTotalAmount { get; set; }
+    public decimal OldTaxAmount { get; set; }
+    public decimal NewTaxAmount { get; set; }
+    public decimal OldBalanceAmount { get; set; }
+    public decimal NewBalanceAmount { get; set; }
+    public decimal RefundDueAmount { get; set; }
+    public string PaymentStatus { get; set; } = string.Empty;
+    public string AvailabilityStatus { get; set; } = "Applied";
+    public byte[] BookingRowVersion { get; set; } = [];
+    public DateTime AppliedOnUtc { get; set; }
 }

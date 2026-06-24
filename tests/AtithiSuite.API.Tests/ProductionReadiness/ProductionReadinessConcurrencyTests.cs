@@ -1,3 +1,5 @@
+using System.Reflection;
+using AtithiSuite.Infrastructure.Repositories;
 using Xunit;
 
 namespace AtithiSuite.API.Tests.ProductionReadiness;
@@ -32,6 +34,45 @@ public sealed class ProductionReadinessConcurrencyTests
         Assert.Contains("FROM dbo.RoomMaintenanceBlocks rb WITH (UPDLOCK, HOLDLOCK)", repository, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("public byte[]? BookingRowVersion", contracts, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("public byte[]? AssignmentRowVersion", contracts, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Check_in_housekeeping_override_only_relaxes_housekeeping_readiness()
+    {
+        var assignedRoom = PrivateRow("AssignedRoomStatusSqlRow",
+            ("RoomNumber", "101"),
+            ("IsAvailableForBooking", true),
+            ("OperationalStatus", "Active"),
+            ("MaintenanceStatus", "None"),
+            ("OccupancyStatus", "Vacant"),
+            ("HousekeepingStatus", "Dirty"));
+        var isReady = typeof(CheckInRepository).GetMethod("IsRoomReadyForCheckIn", BindingFlags.NonPublic | BindingFlags.Static)!;
+
+        Assert.False((bool)isReady.Invoke(null, [assignedRoom, true, false])!);
+        Assert.True((bool)isReady.Invoke(null, [assignedRoom, true, true])!);
+
+        SetPrivateProperty(assignedRoom, "MaintenanceStatus", "Maintenance");
+        Assert.False((bool)isReady.Invoke(null, [assignedRoom, true, true])!);
+
+        var assignableRoom = PrivateRow("AssignableRoomSqlRow",
+            ("RoomId", Guid.NewGuid()),
+            ("RoomTypeId", Guid.NewGuid()),
+            ("RoomNumber", "102"),
+            ("RoomTypeName", "Suite"),
+            ("IsAvailableForBooking", true),
+            ("OperationalStatus", "Active"),
+            ("MaintenanceStatus", "None"),
+            ("OccupancyStatus", "Vacant"),
+            ("HousekeepingStatus", "Dirty"));
+        var assignableType = assignableRoom.GetType();
+        var roomBlockReason = typeof(CheckInRepository).GetMethods(BindingFlags.NonPublic | BindingFlags.Static)
+            .Single(method => method.Name == "RoomBlockReason" && method.GetParameters()[0].ParameterType == assignableType);
+
+        Assert.Equal("Room housekeeping is not ready.", roomBlockReason.Invoke(null, [assignableRoom, true, false]));
+        Assert.Null(roomBlockReason.Invoke(null, [assignableRoom, true, true]));
+
+        SetPrivateProperty(assignableRoom, "OccupancyStatus", "Occupied");
+        Assert.Equal("Room is not vacant.", roomBlockReason.Invoke(null, [assignableRoom, true, true]));
     }
 
     [Fact]
@@ -87,4 +128,26 @@ public sealed class ProductionReadinessConcurrencyTests
 
     private static string ReadSource(params string[] parts) =>
         File.ReadAllText(ProductionReadinessTestPaths.Source(parts));
+
+    private static object PrivateRow(string typeName, params (string Name, object? Value)[] values)
+    {
+        var type = typeof(CheckInRepository).GetNestedType(typeName, BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException($"Could not find private type {typeName}.");
+        var instance = Activator.CreateInstance(type, nonPublic: true)
+            ?? throw new InvalidOperationException($"Could not create private type {typeName}.");
+
+        foreach (var (name, value) in values)
+        {
+            SetPrivateProperty(instance, name, value);
+        }
+
+        return instance;
+    }
+
+    private static void SetPrivateProperty(object instance, string propertyName, object? value)
+    {
+        var property = instance.GetType().GetProperty(propertyName, BindingFlags.Public | BindingFlags.Instance)
+            ?? throw new InvalidOperationException($"Could not find property {propertyName}.");
+        property.SetValue(instance, value);
+    }
 }

@@ -336,6 +336,16 @@ describe('BookingPlannerPageComponent', () => {
         notes: null,
         availabilityOptionId: 'availability-option-1',
       },
+      state: {
+        reservationTransition: 'slide-forward',
+        reservationReturnTarget: {
+          route: '/admin/front-office/bookings/planner',
+          queryParams: {
+            hotelId: 'hotel-1',
+            date: '2026-05-11',
+          },
+        },
+      },
     });
   });
 
@@ -378,6 +388,16 @@ describe('BookingPlannerPageComponent', () => {
         email: null,
         notes: null,
         availabilityOptionId: 'availability-option-1',
+      },
+      state: {
+        reservationTransition: 'slide-forward',
+        reservationReturnTarget: {
+          route: '/admin/front-office/bookings/planner',
+          queryParams: {
+            hotelId: 'hotel-1',
+            date: '2026-05-31',
+          },
+        },
       },
     });
   });

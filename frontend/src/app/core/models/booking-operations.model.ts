@@ -108,6 +108,7 @@ export interface BookingOperationsDetail {
   documents: BookingOperationsDocument[];
   statusHistory: BookingOperationsStatusHistory[];
   permissions: BookingOperationsPermissions;
+  actions?: BookingOperationsAction[];
 }
 
 export interface BookingOperationsHeader extends BookingOperationsListRow {
@@ -120,6 +121,10 @@ export interface BookingOperationsHeader extends BookingOperationsListRow {
   vehicleNumber?: string | null;
   checkInRemarks?: string | null;
   createdByName?: string | null;
+  lastModifiedOnUtc?: string | null;
+  folioStatus?: string | null;
+  invoiceStatus?: string | null;
+  hasOtaSource?: boolean;
 }
 
 export interface BookingOperationsCustomer {
@@ -263,12 +268,34 @@ export interface BookingOperationsPermissions {
   canEditNotes: boolean;
   canModifyStay: boolean;
   canModifyRate: boolean;
+  canModifyRoomType?: boolean;
+  canChangeRoom?: boolean;
+  canAssignRoom?: boolean;
   canModifyGuest: boolean;
   canEditGuestIdentity: boolean;
   canModifyCustomer: boolean;
   canCollectPayment: boolean;
+  canCheckIn?: boolean;
+  canCheckout?: boolean;
+  canCancel?: boolean;
+  canMarkNoShow?: boolean;
   canPrintVoucher: boolean;
   canSendConfirmation: boolean;
+  canViewFolio?: boolean;
+  canViewInvoice?: boolean;
+  canAddNote?: boolean;
+  canViewHistory?: boolean;
+}
+
+export interface BookingOperationsAction {
+  key: string;
+  label: string;
+  visible: boolean;
+  enabled: boolean;
+  reason?: string | null;
+  permissionCode?: string | null;
+  targetTab?: string | null;
+  targetRoute?: string | null;
 }
 
 export interface BookingBasicEditRequest {
@@ -360,6 +387,25 @@ export interface BookingModificationQuoteResponse {
   availabilityStatus: string;
   warnings: string[];
   expiresOnUtc: string;
+}
+
+export interface BookingModificationApplyResponse {
+  bookingId: string;
+  bookingNumber: string;
+  oldStay: BookingModificationStay;
+  newStay: BookingModificationStay;
+  oldRoomSummary: string;
+  newRoomSummary: string;
+  oldTotalAmount: number;
+  newTotalAmount: number;
+  differenceAmount: number;
+  taxDifferenceAmount: number;
+  balanceDifferenceAmount: number;
+  refundDueAmount: number;
+  paymentStatus: string;
+  availabilityStatus: string;
+  bookingRowVersion: string;
+  appliedOnUtc: string;
 }
 
 export interface BookingModificationStay {

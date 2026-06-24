@@ -1,21 +1,29 @@
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
+import type { RoomAssignmentOptions } from '../../core/models/check-in.model';
+import type { CheckoutReadiness, InvoicePreview } from '../../core/models/checkout-invoice.model';
 import type { PaymentReceipt, PaymentSummary } from '../../core/models/booking-payment.model';
-import type { BookingOperationsPagedResponse } from '../../core/models/booking-operations.model';
+import type { BookingOperationsDetail, BookingOperationsPagedResponse } from '../../core/models/booking-operations.model';
 import type { ChargeType, GuestFolioDetail } from '../../core/models/guest-folio.model';
 import type { RoomMoveOptions } from '../../core/models/room-move.model';
 import { BookingOperationsService } from '../../core/services/booking-operations.service';
 import { BookingPaymentService } from '../../core/services/booking-payment.service';
 import { BillingPromotionsService } from '../../core/services/billing-promotions.service';
+import { CheckInService } from '../../core/services/check-in.service';
+import { CheckoutInvoiceService } from '../../core/services/checkout-invoice.service';
 import { GuestCustomerService } from '../../core/services/guest-customer.service';
 import { GuestFolioService } from '../../core/services/guest-folio.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { RoomMoveService } from '../../core/services/room-move.service';
 import { SourceChannelService } from '../../core/services/source-channel.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { BookingAuditDrawerComponent } from './booking-audit-drawer.component';
+import { BookingCheckInDrawerComponent } from './booking-check-in-drawer.component';
+import { BookingCheckoutDrawerComponent } from './booking-checkout-drawer.component';
 import { BookingListPageComponent } from './booking-list-page.component';
 
 @Component({
@@ -93,12 +101,14 @@ const bookingResponse: BookingOperationsPagedResponse = {
 
 describe('BookingListPageComponent', () => {
   let fixture: ComponentFixture<BookingListPageComponent>;
-  let bookingApi: { list: ReturnType<typeof vi.fn> };
+  let bookingApi: { list: ReturnType<typeof vi.fn>; detail: ReturnType<typeof vi.fn>; modificationHistory: ReturnType<typeof vi.fn> };
   let paymentApi: { summary: ReturnType<typeof vi.fn>; receipt: ReturnType<typeof vi.fn>; collectPayment: ReturnType<typeof vi.fn> };
   let billingApi: { listPaymentMethods: ReturnType<typeof vi.fn> };
   let folioApi: { folio: ReturnType<typeof vi.fn>; chargeTypes: ReturnType<typeof vi.fn>; postCharge: ReturnType<typeof vi.fn> };
   let roomMoveApi: { roomMoveOptions: ReturnType<typeof vi.fn>; moveRoom: ReturnType<typeof vi.fn> };
-  let auth: { hasAnyPermission: ReturnType<typeof vi.fn> };
+  let checkInApi: { roomAssignmentOptions: ReturnType<typeof vi.fn>; readiness: ReturnType<typeof vi.fn>; assignRoom: ReturnType<typeof vi.fn>; checkIn: ReturnType<typeof vi.fn> };
+  let checkoutApi: { readiness: ReturnType<typeof vi.fn>; invoicePreview: ReturnType<typeof vi.fn>; confirmCheckout: ReturnType<typeof vi.fn> };
+  let auth: { hasAnyPermission: ReturnType<typeof vi.fn>; currentUser: ReturnType<typeof vi.fn> };
   let listCalls: Array<{ hotelId: string; query: Record<string, unknown> }>;
 
   beforeEach(async () => {
@@ -112,6 +122,20 @@ describe('BookingListPageComponent', () => {
           pageSize: Number(query['pageSize'] ?? bookingResponse.pageSize),
         });
       }),
+      detail: vi.fn(() => of(bookingDetail())),
+      modificationHistory: vi.fn(() => of([
+        {
+          id: 'mod-1',
+          hotelId: 'hotel-1',
+          bookingId: 'booking-1',
+          actionType: 'Resize',
+          oldValueJson: JSON.stringify({ checkInDate: '2026-06-20', checkoutDate: '2026-06-22', roomNumber: '101', grandTotalAmount: 10000 }),
+          newValueJson: JSON.stringify({ checkInDate: '2026-06-20', checkoutDate: '2026-06-23', roomNumber: '101', grandTotalAmount: 15000, paymentStatus: 'PartiallyPaid' }),
+          reason: 'Guest extended stay',
+          modifiedByName: 'Admin AtithiSuite',
+          modifiedOnUtc: '2026-06-21T08:30:00Z',
+        },
+      ])),
     };
     paymentApi = {
       summary: vi.fn(() => of(paymentSummary())),
@@ -178,11 +202,72 @@ describe('BookingListPageComponent', () => {
         },
       })),
     };
+    checkInApi = {
+      roomAssignmentOptions: vi.fn(() => of(checkInAssignmentOptions())),
+      readiness: vi.fn(() => of({
+        bookingId: 'booking-1',
+        bookingNumber: 'BK-1001',
+        canCheckIn: true,
+        rowVersion: 'rv1',
+        issues: [],
+        warnings: [],
+        checklist: [
+          { code: 'RoomAssigned', label: 'Room assigned', status: 'Ready', message: '101 assigned' },
+          { code: 'Payment', label: 'Payment reviewed', status: 'Warning', message: 'Balance pending' },
+        ],
+      })),
+      assignRoom: vi.fn(() => of({
+        bookingId: 'booking-1',
+        bookingNumber: 'BK-1001',
+        bookingStatus: 'Confirmed',
+        assignmentId: 'assignment-1',
+        roomNumber: '101',
+        assignmentStatus: 'Assigned',
+        assignedRooms: 1,
+        requiredRooms: 1,
+        message: 'Room assigned',
+      })),
+      checkIn: vi.fn(() => of({
+        bookingId: 'booking-1',
+        bookingNumber: 'BK-1001',
+        bookingStatus: 'CheckedIn',
+        checkedInOnUtc: '2026-06-20T08:00:00Z',
+        assignedRoomNumbers: '101',
+        rowVersion: 'rv2',
+        registrationCardAvailable: true,
+        message: 'BK-1001 checked in successfully.',
+      })),
+    };
+    checkoutApi = {
+      readiness: vi.fn(() => of(checkoutReadiness())),
+      invoicePreview: vi.fn(() => of({
+        invoicePreview: checkoutInvoicePreview(),
+        bookingRowVersion: 'checkout-booking-rv2',
+        folioRowVersion: 'checkout-folio-rv2',
+      })),
+      confirmCheckout: vi.fn(() => of({
+        success: true,
+        message: 'Checkout completed successfully.',
+        data: {
+          bookingId: 'booking-1',
+          bookingNumber: 'BK-1001',
+          bookingStatus: 'CheckedOut',
+          invoiceId: 'invoice-1',
+          invoiceNumber: 'INV-1',
+          invoiceStatus: 'Final',
+          folioStatus: 'Closed',
+          roomStatus: 'Dirty',
+          housekeepingStatus: 'Dirty',
+          checkedOutOnUtc: '2026-06-22T10:00:00Z',
+        },
+      })),
+    };
     auth = {
       hasAnyPermission: vi.fn((permissions: string | readonly string[]) => {
         const values = Array.isArray(permissions) ? permissions : [permissions];
         return values.some(permission => ['booking.view', 'booking.edit'].includes(permission));
       }),
+      currentUser: vi.fn(() => bookingAuthState()),
     };
 
     await TestBed.configureTestingModule({
@@ -220,6 +305,8 @@ describe('BookingListPageComponent', () => {
         { provide: BookingOperationsService, useValue: bookingApi },
         { provide: BookingPaymentService, useValue: paymentApi },
         { provide: BillingPromotionsService, useValue: billingApi },
+        { provide: CheckInService, useValue: checkInApi },
+        { provide: CheckoutInvoiceService, useValue: checkoutApi },
         { provide: GuestFolioService, useValue: folioApi },
         { provide: RoomMoveService, useValue: roomMoveApi },
         {
@@ -268,7 +355,7 @@ describe('BookingListPageComponent', () => {
       'Walk-in',
     ]);
     expect([...fixture.nativeElement.querySelectorAll('.ribbon-label')].map((cell: HTMLElement) => cell.textContent?.trim())).toEqual([
-      'Edit',
+      'Open',
       'Add',
       'Quick Filter',
       'Check-in',
@@ -318,6 +405,21 @@ describe('BookingListPageComponent', () => {
       'Check-in',
       'Checkout',
     ]);
+  });
+
+  it('defaults the initial hotel to the logged-in selected accessible hotel', () => {
+    auth.currentUser.mockReturnValue(bookingAuthState('hotel-2'));
+    fixture.componentInstance.hotels = [
+      { id: 'hotel-1', code: 'H1', name: 'Wrong First Hotel', status: 'Active' },
+      { id: 'hotel-2', code: 'H2', name: 'Assigned Hotel', status: 'Active' },
+    ];
+
+    const component = fixture.componentInstance as unknown as {
+      defaultBookingListHotelId(currentHotelId?: string): string;
+    };
+
+    expect(component.defaultBookingListHotelId('')).toBe('hotel-2');
+    expect(component.defaultBookingListHotelId('hotel-unknown')).toBe('hotel-2');
   });
 
   it('scrolls booking list columns from the title row buttons', () => {
@@ -390,6 +492,42 @@ describe('BookingListPageComponent', () => {
     expect(router.url).toContain('/admin/front-office/bookings/booking-1/view');
     expect(router.url).toContain('readOnlyReason=missingEditPermission');
     expect(router.url).toContain('returnPath=%2Fadmin%2Ffront-office%2Fbookings');
+  });
+
+  it('opens and completes check-in from the booking list drawer', async () => {
+    const router = TestBed.inject(Router);
+    fixture.detectChanges();
+    fixture.detectChanges();
+
+    const checkInButton = fixture.nativeElement.querySelector('button[aria-label="Check-in"]') as HTMLButtonElement;
+    checkInButton.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(router.url).not.toContain('/check-in');
+    expect(checkInApi.roomAssignmentOptions).toHaveBeenCalledWith('booking-1');
+    expect(fixture.nativeElement.textContent).toContain('Complete Check-in');
+    expect(fixture.nativeElement.textContent).toContain('BK-1001');
+
+    const drawer = fixture.debugElement.query(By.directive(BookingCheckInDrawerComponent)).componentInstance as BookingCheckInDrawerComponent;
+    drawer.guestDocumentsVerified = true;
+    drawer.balanceAllowed = true;
+    drawer.balanceAllowedReason = 'Manager approval';
+    drawer.overrideHousekeeping = true;
+    drawer.completeCheckIn();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(checkInApi.checkIn).toHaveBeenCalledWith('booking-1', expect.objectContaining({
+      guestDocumentsVerified: true,
+      balanceAllowed: true,
+      balanceAllowedReason: 'Manager approval',
+      overrideHousekeeping: true,
+      bookingRowVersion: 'rv1',
+    }));
+    expect(fixture.componentInstance.checkInDrawerBooking).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('Booking BK-1001 checked in.');
+    expect(listCalls.at(-1)).toEqual({ hotelId: 'hotel-1', query: expect.objectContaining({ pageNumber: 1 }) });
   });
 
   it('toggles booking grid sort direction from column headers', () => {
@@ -651,13 +789,64 @@ describe('BookingListPageComponent', () => {
     expect(router.url).toContain('/admin/front-office/bookings/booking-1/cancel');
     expect(router.url).toContain('returnPath=%2Fadmin%2Ffront-office%2Fbookings');
 
+    const beforeCheckInUrl = router.url;
     fixture.componentInstance.checkIn(bookingResponse.items[0]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(router.url).toBe(beforeCheckInUrl);
+    expect(checkInApi.roomAssignmentOptions).toHaveBeenCalledWith('booking-1');
+    expect(checkInApi.readiness).toHaveBeenCalledWith('booking-1');
+    expect(fixture.componentInstance.checkInDrawerBooking?.bookingId).toBe('booking-1');
+    expect(fixture.nativeElement.querySelector('app-booking-check-in-drawer')).not.toBeNull();
+
+    fixture.componentInstance.openFullCheckInFromDrawer('booking-1');
     await fixture.whenStable();
     expect(router.url).toContain('/admin/front-office/bookings/booking-1/check-in');
     expect(router.url).toContain('returnPath=%2Fadmin%2Ffront-office%2Fbookings');
 
     const checkedInBooking = { ...bookingResponse.items[0], bookingStatus: 'CheckedIn' };
+    const beforeCheckoutUrl = router.url;
     fixture.componentInstance.checkout(checkedInBooking);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(router.url).toBe(beforeCheckoutUrl);
+    expect(checkoutApi.readiness).toHaveBeenCalledWith('booking-1');
+    expect(fixture.componentInstance.checkoutDrawerBooking?.bookingId).toBe('booking-1');
+    expect(fixture.nativeElement.querySelector('app-booking-checkout-drawer')).not.toBeNull();
+
+    const checkoutDrawer = fixture.debugElement.query(By.directive(BookingCheckoutDrawerComponent)).componentInstance as BookingCheckoutDrawerComponent;
+    checkoutDrawer.collectBalance.emit('booking-1');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.collectPaymentReturnContext).toBe('checkout');
+    expect(fixture.componentInstance.selectedPaymentSummary?.bookingId).toBe('booking-1');
+    expect(fixture.nativeElement.querySelector('.common-drawer--top-layer')).not.toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('Back to Checkout');
+    fixture.componentInstance.closeCollectPayment();
+    fixture.detectChanges();
+
+    checkoutDrawer.generatePreview();
+    await fixture.whenStable();
+    expect(checkoutApi.invoicePreview).toHaveBeenCalledWith('booking-1', expect.objectContaining({ billingName: 'Asha Mehta' }));
+    checkoutDrawer.roomKeysReturned = true;
+    checkoutDrawer.miniBarChecked = true;
+    checkoutDrawer.balanceAllowed = true;
+    checkoutDrawer.balanceAllowedReason = 'Manager approval';
+    checkoutDrawer.confirmCheckout();
+    await fixture.whenStable();
+    expect(checkoutApi.confirmCheckout).toHaveBeenCalledWith('booking-1', expect.objectContaining({
+      bookingRowVersion: 'checkout-booking-rv2',
+      folioRowVersion: 'checkout-folio-rv2',
+      balanceAllowed: true,
+      balanceAllowedReason: 'Manager approval',
+    }));
+    expect(fixture.componentInstance.checkoutDrawerBooking).toBeNull();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Booking BK-1001 checked out successfully.');
+
+    fixture.componentInstance.checkout(checkedInBooking);
+    await fixture.whenStable();
+    fixture.componentInstance.openFullCheckoutFromDrawer('booking-1');
     await fixture.whenStable();
     expect(router.url).toContain('/admin/front-office/bookings/booking-1/checkout');
     expect(router.url).toContain('returnPath=%2Fadmin%2Ffront-office%2Fbookings');
@@ -752,8 +941,22 @@ describe('BookingListPageComponent', () => {
 
     await router.navigate(['/admin/front-office/bookings/booking-1/view']);
     fixture.detectChanges();
+    const beforeAuditUrl = router.url;
     const auditButton = fixture.nativeElement.querySelector('button[aria-label="Audit"]') as HTMLButtonElement;
     auditButton.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(router.url).toBe(beforeAuditUrl);
+    expect(bookingApi.detail).toHaveBeenCalledWith('booking-1');
+    expect(bookingApi.modificationHistory).toHaveBeenCalledWith('booking-1', 'hotel-1');
+    expect(fixture.componentInstance.auditDrawerBooking?.bookingId).toBe('booking-1');
+    expect(fixture.nativeElement.querySelector('app-booking-audit-drawer')).not.toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('Audit / History');
+    expect(fixture.nativeElement.textContent).toContain('Confirmed');
+    expect(fixture.nativeElement.textContent).toContain('Guest extended stay');
+
+    const auditDrawer = fixture.debugElement.query(By.directive(BookingAuditDrawerComponent)).componentInstance as BookingAuditDrawerComponent;
+    auditDrawer.openFullHistory.emit('booking-1');
     await fixture.whenStable();
     expect(router.url).toContain('/admin/front-office/bookings/booking-1/view');
     expect(router.url).toContain('tab=audit');
@@ -810,6 +1013,262 @@ function paymentSummary(): PaymentSummary {
     balanceAmount: 6000,
     refundDueAmount: 0,
     rowVersion: 'rv1',
+  };
+}
+
+function bookingDetail(): BookingOperationsDetail {
+  const booking = bookingResponse.items[0];
+  return {
+    booking: {
+      ...booking,
+      subtotalAmount: 10000,
+      discountAmount: 0,
+      taxAmount: booking.taxAmount ?? 0,
+      currencyCode: 'INR',
+      expectedArrivalTime: null,
+      remarks: 'Late arrival',
+      createdByName: 'Admin AtithiSuite',
+      lastModifiedOnUtc: '2026-06-21T08:00:00Z',
+      folioStatus: 'Open',
+      invoiceStatus: 'Pending',
+    },
+    customer: null,
+    primaryGuest: null,
+    guests: [],
+    roomLines: [],
+    roomAssignments: [],
+    dailyRates: [],
+    payments: [],
+    documents: [],
+    statusHistory: [
+      {
+        id: 'history-1',
+        oldStatus: 'Hold',
+        newStatus: 'Confirmed',
+        reason: 'Advance received',
+        remarks: 'Confirmed from list',
+        changedBy: 'Front Desk',
+        changedOnUtc: '2026-06-19T10:30:00Z',
+        sourceAction: 'Confirm',
+      },
+    ],
+    permissions: {
+      canEdit: true,
+      canEditNotes: true,
+      canModifyStay: true,
+      canModifyRate: true,
+      canModifyGuest: true,
+      canEditGuestIdentity: true,
+      canModifyCustomer: true,
+      canCollectPayment: true,
+      canCheckIn: true,
+      canCheckout: false,
+      canCancel: true,
+      canMarkNoShow: true,
+      canChangeRoom: false,
+      canAssignRoom: true,
+      canViewFolio: true,
+      canViewInvoice: false,
+      canAddNote: true,
+      canViewHistory: true,
+      canPrintVoucher: false,
+      canSendConfirmation: false,
+    },
+    actions: [],
+  };
+}
+
+function bookingAuthState(selectedHotelId = 'hotel-1') {
+  return {
+    selectedHotelId,
+    selectedHotelName: selectedHotelId === 'hotel-2' ? 'Assigned Hotel' : 'Atithi Test Hotel',
+    hotels: [
+      { hotelId: 'hotel-1', hotelName: 'Wrong First Hotel', isPrimaryHotel: false, canAccessHotel: true },
+      { hotelId: 'hotel-2', hotelName: 'Assigned Hotel', isPrimaryHotel: selectedHotelId === 'hotel-2', canAccessHotel: true },
+    ],
+  };
+}
+
+function checkInAssignmentOptions(): RoomAssignmentOptions {
+  return {
+    booking: {
+      bookingId: 'booking-1',
+      bookingNumber: 'BK-1001',
+      hotelId: 'hotel-1',
+      hotelName: 'Atithi Test Hotel',
+      bookingStatus: 'Confirmed',
+      paymentStatus: 'PartiallyPaid',
+      checkInDate: '2026-06-20',
+      checkoutDate: '2026-06-22',
+      nights: 2,
+      adults: 2,
+      children: 0,
+      totalRooms: 1,
+      customerName: 'Asha Mehta',
+      customerMobile: '9999999999',
+      primaryGuestName: 'Asha Mehta',
+      primaryGuestMobile: '9999999999',
+      roomTypeNames: 'Deluxe',
+      assignedRoomNumbers: '101',
+      requiredRooms: 1,
+      assignedRooms: 1,
+      grandTotalAmount: 10000,
+      paidAmount: 4000,
+      balanceAmount: 6000,
+      idProofStatus: 'Pending',
+      roomAssignmentStatus: 'Assigned',
+      canAssignRoom: true,
+      canCheckIn: true,
+      canCollectPayment: true,
+      canPrintRegistrationCard: false,
+      rowVersion: 'rv1',
+    },
+    roomLines: [
+      {
+        bookingRoomLineId: 'line-1',
+        lineNumber: 1,
+        roomTypeId: 'room-type-1',
+        roomTypeName: 'Deluxe',
+        ratePlanId: 'rate-plan-1',
+        ratePlanName: 'Flexible',
+        numberOfRooms: 1,
+        assignedRooms: 1,
+        assignments: [
+          {
+            assignmentId: 'assignment-1',
+            roomId: 'room-101',
+            roomNumber: '101',
+            floorName: '1',
+            buildingName: 'Main',
+            assignmentStatus: 'Assigned',
+            assignedOnUtc: '2026-06-19T09:00:00Z',
+          },
+        ],
+      },
+    ],
+    rooms: [
+      {
+        roomId: 'room-101',
+        roomTypeId: 'room-type-1',
+        roomNumber: '101',
+        roomTypeName: 'Deluxe',
+        floorName: '1',
+        buildingName: 'Main',
+        bedTypeName: 'King Bed',
+        viewTypeName: 'City',
+        occupancyStatus: 'Vacant',
+        housekeepingStatus: 'Clean',
+        maintenanceStatus: 'None',
+        operationalStatus: 'Operational',
+        isAvailableForBooking: true,
+        isEligible: true,
+        blockedReason: null,
+      },
+    ],
+  };
+}
+
+function checkoutReadiness(): CheckoutReadiness {
+  return {
+    bookingId: 'booking-1',
+    bookingNumber: 'BK-1001',
+    canCheckout: true,
+    bookingRowVersion: 'checkout-booking-rv1',
+    folioRowVersion: 'checkout-folio-rv1',
+    issues: [],
+    warnings: [
+      {
+        code: 'BalanceDue',
+        message: 'Balance is pending.',
+        severity: 'Warning',
+        canOverride: true,
+      },
+    ],
+    checklist: [
+      { code: 'Folio', label: 'Folio reviewed', status: 'Ready', message: 'Folio is open.' },
+      { code: 'Invoice', label: 'Invoice preview', status: 'Pending', message: 'Generate invoice preview.' },
+    ],
+    summary: {
+      folioId: 'folio-1',
+      folioNumber: 'FOL-1001',
+      folioStatus: 'Open',
+      currencyCode: 'INR',
+      roomCharges: 9800,
+      extraCharges: 200,
+      taxAmount: 0,
+      discountAmount: 0,
+      totalCharges: 10000,
+      paidAmount: 4000,
+      balanceAmount: 6000,
+      bookingStatus: 'CheckedIn',
+      paymentStatus: 'PartiallyPaid',
+      roomNumbers: '101',
+      roomTypeNames: 'Deluxe',
+      checkInDate: '2026-06-20',
+      checkoutDate: '2026-06-22',
+      actualCheckInOnUtc: '2026-06-20T08:00:00Z',
+    },
+  };
+}
+
+function checkoutInvoicePreview(): InvoicePreview {
+  return {
+    invoiceId: null,
+    invoiceNumber: null,
+    invoiceType: 'TaxInvoice',
+    billingTo: 'Guest',
+    billingName: 'Asha Mehta',
+    billingPhone: '9999999999',
+    billingEmail: null,
+    billingAddress: null,
+    taxRegistrationNumber: null,
+    placeOfSupply: null,
+    invoiceDateUtc: '2026-06-22T10:00:00Z',
+    currencyCode: 'INR',
+    subTotalAmount: 10000,
+    discountAmount: 0,
+    taxableAmount: 10000,
+    taxAmount: 0,
+    roundOffAmount: 0,
+    grandTotalAmount: 10000,
+    paidAmount: 4000,
+    balanceAmount: 6000,
+    invoiceStatus: 'Preview',
+    notes: null,
+    footerText: 'Thank you for staying with us.',
+    lines: [
+      {
+        id: 'line-1',
+        lineType: 'RoomCharge',
+        serviceDate: '2026-06-20',
+        description: 'Room Charge',
+        quantity: 2,
+        unitAmount: 4900,
+        grossAmount: 9800,
+        discountAmount: 0,
+        taxProfileId: null,
+        taxPercentage: 0,
+        taxAmount: 0,
+        netAmount: 9800,
+        displayOrder: 1,
+      },
+      {
+        id: 'line-2',
+        lineType: 'ExtraCharge',
+        serviceDate: '2026-06-21',
+        description: 'Laundry',
+        quantity: 1,
+        unitAmount: 200,
+        grossAmount: 200,
+        discountAmount: 0,
+        taxProfileId: null,
+        taxPercentage: 0,
+        taxAmount: 0,
+        netAmount: 200,
+        displayOrder: 2,
+      },
+    ],
+    taxBreakdowns: [],
   };
 }
 

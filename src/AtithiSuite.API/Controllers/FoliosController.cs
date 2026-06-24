@@ -50,7 +50,7 @@ public sealed class FoliosController : ControllerBase
         await Execute(() => _guestFolioService.GetFoliosAsync(hotelId, query, CurrentUserId(), cancellationToken));
 
     [HttpGet("bookings/{bookingId:guid}/folio")]
-    [RequirePermission(ProductionPermissions.BookingView)]
+    [RequirePermission(ProductionPermissions.FolioView)]
     [ProducesResponseType(typeof(GuestFolioDetailResponse), StatusCodes.Status200OK)]
     public async Task<ActionResult<GuestFolioDetailResponse>> GetBookingFolio(Guid bookingId, CancellationToken cancellationToken) =>
         await Execute(() => _guestFolioService.GetFolioByBookingAsync(bookingId, CurrentUserId(), cancellationToken));
@@ -68,7 +68,7 @@ public sealed class FoliosController : ControllerBase
         await Execute(() => _guestFolioService.VoidChargeAsync(chargeId, request, CurrentUserId(), cancellationToken));
 
     [HttpGet("bookings/{bookingId:guid}/folio/statement")]
-    [RequirePermission(ProductionPermissions.BookingView)]
+    [RequirePermission(ProductionPermissions.FolioView)]
     [ProducesResponseType(typeof(FolioStatementResponse), StatusCodes.Status200OK)]
     public async Task<ActionResult<FolioStatementResponse>> GetStatement(Guid bookingId, CancellationToken cancellationToken) =>
         await Execute(() => _guestFolioService.GetStatementAsync(bookingId, CurrentUserId(), cancellationToken));

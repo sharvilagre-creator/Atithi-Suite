@@ -156,6 +156,7 @@ public static class ProductionPermissions
     public const string OtaSettlementRawPayloadView = "ota-settlement.raw-payload.view";
     public const string CheckInPerform = "checkin.perform";
     public const string CheckoutPerform = "checkout.perform";
+    public const string FolioView = "folio.view";
     public const string FolioPostCharge = "folio.post-charge";
     public const string FolioVoidCharge = "folio.void-charge";
     public const string HousekeepingTaskUpdate = "housekeeping.task.update";

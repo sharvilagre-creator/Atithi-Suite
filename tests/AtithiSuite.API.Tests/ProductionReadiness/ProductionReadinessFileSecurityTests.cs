@@ -68,6 +68,39 @@ public sealed class ProductionReadinessFileSecurityTests
     }
 
     [Fact]
+    public async Task Private_file_download_ignores_caller_supplied_hotel_scope()
+    {
+        var hotelId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+        var actorId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+        var fileId = Guid.Parse("33333333-3333-3333-3333-333333333333");
+        var repository = new EmptyProductionReadinessRepository
+        {
+            FileAsset = PrivateFile(fileId, hotelId)
+        };
+        var service = new FileAssetService(repository);
+
+        await Assert.ThrowsAsync<ProductionReadinessForbiddenException>(() =>
+            service.GetDownloadAsync(fileId, actorId, hotelId, isAdmin: false));
+    }
+
+    [Fact]
+    public async Task Private_file_download_allows_matching_owner_user()
+    {
+        var actorId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+        var fileId = Guid.Parse("33333333-3333-3333-3333-333333333333");
+        var repository = new EmptyProductionReadinessRepository
+        {
+            FileAsset = PrivateFile(fileId, hotelId: null, ownerUserId: actorId)
+        };
+        var service = new FileAssetService(repository);
+
+        var result = await service.GetDownloadAsync(fileId, actorId, hotelId: null, isAdmin: false);
+
+        Assert.Equal(fileId, result.Id);
+        Assert.Equal("Private", result.Visibility);
+    }
+
+    [Fact]
     public void File_asset_endpoints_keep_private_files_authorized()
     {
         var controller = File.ReadAllText(ProductionReadinessTestPaths.Source("src", "AtithiSuite.API", "Controllers", "FileAssetsController.cs"));
@@ -108,6 +141,8 @@ public sealed class ProductionReadinessFileSecurityTests
 
     private sealed class EmptyProductionReadinessRepository : IProductionReadinessRepository
     {
+        public FileAssetRecord? FileAsset { get; set; }
+
         public Task<Guid> InsertApiErrorLogAsync(ApiErrorLogRecord record, CancellationToken cancellationToken = default) => Task.FromResult(Guid.NewGuid());
         public Task<PagedResult<ApiErrorLogRecord>> ListApiErrorLogsAsync(ApiErrorLogQuery query, CancellationToken cancellationToken = default) => Task.FromResult(new PagedResult<ApiErrorLogRecord>());
         public Task<ApiErrorLogRecord?> GetApiErrorLogAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult<ApiErrorLogRecord?>(null);
@@ -119,11 +154,28 @@ public sealed class ProductionReadinessFileSecurityTests
         public Task<IdempotencyRecord?> FailIdempotencyRecordAsync(string scope, string idempotencyKey, string? responseJson, CancellationToken cancellationToken = default) => Task.FromResult<IdempotencyRecord?>(null);
         public Task<DatabaseCleanupResult> RunDatabaseCleanupAsync(DatabaseCleanupCommand command, CancellationToken cancellationToken = default) => Task.FromResult(new DatabaseCleanupResult());
         public Task<PagedResult<FileAssetRecord>> ListFileAssetsAsync(FileAssetQuery query, CancellationToken cancellationToken = default) => Task.FromResult(new PagedResult<FileAssetRecord>());
-        public Task<FileAssetRecord?> GetFileAssetAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult<FileAssetRecord?>(null);
+        public Task<FileAssetRecord?> GetFileAssetAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult(FileAsset?.Id == id ? FileAsset : null);
         public Task<IReadOnlyList<ReadinessChecklistRunRecord>> ListReadinessChecklistRunsAsync(ReadinessChecklistRunQuery query, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ReadinessChecklistRunRecord>>([]);
         public Task<IReadOnlyList<ReadinessChecklistItemRecord>> ListReadinessChecklistItemsAsync(Guid runId, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ReadinessChecklistItemRecord>>([]);
         public Task<ReadinessChecklistRunRecord?> CreateReadinessChecklistRunAsync(ReadinessChecklistCreateCommand command, CancellationToken cancellationToken = default) => Task.FromResult<ReadinessChecklistRunRecord?>(null);
         public Task<ReadinessChecklistItemRecord?> UpdateReadinessChecklistItemAsync(ReadinessChecklistItemUpdateCommand command, CancellationToken cancellationToken = default) => Task.FromResult<ReadinessChecklistItemRecord?>(null);
         public Task<ReadinessChecklistRunRecord?> ApproveReadinessChecklistRunAsync(ReadinessChecklistApprovalCommand command, CancellationToken cancellationToken = default) => Task.FromResult<ReadinessChecklistRunRecord?>(null);
     }
+
+    private static FileAssetRecord PrivateFile(Guid id, Guid? hotelId, Guid? ownerUserId = null) => new()
+    {
+        Id = id,
+        HotelId = hotelId,
+        OwnerUserId = ownerUserId,
+        FileCategory = "GuestIdProof",
+        Visibility = "Private",
+        OriginalFileName = "guest.pdf",
+        ContentType = "application/pdf",
+        Extension = ".pdf",
+        FileSizeBytes = 1024,
+        StoragePath = "private/guest.pdf",
+        ScanStatus = "Clean",
+        Status = "Active",
+        CreatedOnUtc = DateTime.UtcNow
+    };
 }
