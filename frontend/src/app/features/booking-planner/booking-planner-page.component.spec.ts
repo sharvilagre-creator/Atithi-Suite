@@ -59,9 +59,8 @@ describe('BookingPlannerPageComponent', () => {
     expect(component.roomStatusTooltip('housekeeping', 'Dirty')).toBe('Housekeeping: Dirty');
     expect(fixture.nativeElement.querySelector('.rack-title-legends')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('.legend-panel')).toBeFalsy();
-    expect(fixture.nativeElement.querySelector('.planner-title-tooltip')?.getAttribute('data-tooltip')).toBe(
-      'Calendar, room rack, reservation timeline, and booking list for admin operations.'
-    );
+    expect(fixture.nativeElement.querySelector('.front-office-tab-strip button.active')?.textContent?.trim()).toBe('Planner');
+    expect(fixture.nativeElement.querySelector('#booking-planner-ribbon')).toBeTruthy();
   });
 
   it('renders demand overlay toggles, header badges, and date drawer details', async () => {
@@ -140,8 +139,9 @@ describe('BookingPlannerPageComponent', () => {
 
     expect(component.rackRowHeight()).toBe(48);
     expect(fixture.nativeElement.querySelector('.planner-page.compact-chrome.rack-density-compact')).toBeTruthy();
-    expect(fixture.nativeElement.querySelectorAll('.view-option')).toHaveLength(6);
-    expect(fixture.nativeElement.querySelectorAll('.date-nav .nav-command')).toHaveLength(4);
+    expect(fixture.nativeElement.querySelector('#booking-planner-ribbon')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.ribbon-group-navigation')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.ribbon-date-window')?.textContent).toContain('2026');
     expect(fixture.nativeElement.querySelector('.planner-mini-summary')).toBeTruthy();
     expect(fixture.nativeElement.querySelectorAll('.mini-kpi')).toHaveLength(6);
     expect(fixture.nativeElement.querySelector('.rack-action-toolbar')).toBeTruthy();
@@ -250,20 +250,23 @@ describe('BookingPlannerPageComponent', () => {
     }));
   });
 
-  it('opens walk-in and reservation drawers from the header before full-form navigation', async () => {
+  it('opens walk-in and reservation drawers from the ribbon add menu before full-form navigation', async () => {
     const { fixture, router, availabilitySearchService } = await setup();
     const component = fixture.componentInstance;
-    const headerButtons = Array.from(
-      fixture.nativeElement.querySelectorAll('.header-actions button') as NodeListOf<HTMLButtonElement>
+    const addTrigger = fixture.nativeElement.querySelector('.planner-new-dropdown summary') as HTMLElement;
+    addTrigger.click();
+    fixture.detectChanges();
+
+    let addOptions = Array.from(
+      fixture.nativeElement.querySelectorAll('.planner-new-menu .planner-dropdown-item') as NodeListOf<HTMLButtonElement>
     );
 
-    expect(headerButtons.map(button => button.textContent?.trim())).toEqual([
+    expect(addOptions.map(button => button.textContent?.trim())).toEqual([
       'Walk-in Booking',
       'New Reservation',
-      'Refresh',
     ]);
 
-    headerButtons[0].click();
+    addOptions[0].click();
     fixture.detectChanges();
 
     expect(component.quickAction?.type).toBe('walk-in');
@@ -277,7 +280,17 @@ describe('BookingPlannerPageComponent', () => {
     }));
     expect(router.navigate).not.toHaveBeenCalled();
 
-    headerButtons[1].click();
+    component.closeQuickAction();
+    fixture.detectChanges();
+
+    addTrigger.click();
+    fixture.detectChanges();
+
+    addOptions = Array.from(
+      fixture.nativeElement.querySelectorAll('.planner-new-menu .planner-dropdown-item') as NodeListOf<HTMLButtonElement>
+    );
+
+    addOptions[1].click();
     fixture.detectChanges();
 
     expect(component.quickAction?.type).toBe('reservation');

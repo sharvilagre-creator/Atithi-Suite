@@ -70,6 +70,60 @@ describe('ReportsDashboardService', () => {
     report.flush(reportResponse());
   });
 
+  it('repairs mojibake report metadata and rows', () => {
+    service.definitions().subscribe(result => {
+      expect(result[0].reportName).toBe('\u092c\u0941\u0915\u093f\u0902\u0917 \u0930\u093f\u092a\u094b\u0930\u094d\u091f');
+    });
+
+    const definitions = http.expectOne('/api/v1/reports/definitions');
+    expect(definitions.request.method).toBe('GET');
+    definitions.flush([
+      {
+        id: 1,
+        reportCode: 'booking-report',
+        reportName: '\u00e0\u00a4\u00ac\u00e0\u00a5\u0081\u00e0\u00a4\u0095\u00e0\u00a4\u00bf\u00e0\u00a4\u0082\u00e0\u00a4\u0097\u0020\u00e0\u00a4\u00b0\u00e0\u00a4\u00bf\u00e0\u00a4\u00aa\u00e0\u00a5\u008b\u00e0\u00a4\u00b0\u00e0\u00a5\u008d\u00e0\u00a4\u009f',
+        reportCategory: 'Reservation',
+        supportsExportExcel: true,
+        supportsExportPdf: true,
+        displayOrder: 1,
+        status: 'Active',
+      },
+    ]);
+
+    service.report('booking-report').subscribe(result => {
+      expect(result.reportName).toBe('\u092c\u0941\u0915\u093f\u0902\u0917 \u0930\u093f\u092a\u094b\u0930\u094d\u091f');
+      expect(result.columns[0].label).toBe('\u0916\u094b\u0932\u0940 \u092a\u094d\u0930\u0915\u093e\u0930');
+      expect(String(result.rows[0]['roomTypeName'])).toBe('\u0921\u093f\u0932\u0915\u094d\u0938 \u0930\u0942\u092e');
+    });
+
+    const report = http.expectOne('/api/v1/reports/booking-report');
+    expect(report.request.method).toBe('GET');
+    report.flush({
+      reportCode: 'booking-report',
+      reportName: '\u00e0\u00a4\u00ac\u00e0\u00a5\u0081\u00e0\u00a4\u0095\u00e0\u00a4\u00bf\u00e0\u00a4\u0082\u00e0\u00a4\u0097\u0020\u00e0\u00a4\u00b0\u00e0\u00a4\u00bf\u00e0\u00a4\u00aa\u00e0\u00a5\u008b\u00e0\u00a4\u00b0\u00e0\u00a5\u008d\u00e0\u00a4\u009f',
+      reportCategory: 'Reservation',
+      summary: { totalRecords: 1, totalAmount: 9800, totalPaid: 9800, totalBalance: 0 },
+      columns: [
+        {
+          key: 'roomTypeName',
+          label: '\u00e0\u00a4\u0096\u00e0\u00a5\u008b\u00e0\u00a4\u00b2\u00e0\u00a5\u0080\u0020\u00e0\u00a4\u00aa\u00e0\u00a5\u008d\u00e0\u00a4\u00b0\u00e0\u00a4\u0095\u00e0\u00a4\u00be\u00e0\u00a4\u00b0',
+          dataType: 'text',
+          align: 'left',
+        },
+      ],
+      rows: [
+        {
+          roomTypeName: '\u00e0\u00a4\u00a1\u00e0\u00a4\u00bf\u00e0\u00a4\u00b2\u00e0\u00a4\u0095\u00e0\u00a5\u008d\u00e0\u00a4\u00b8 \u00e0\u00a4\u00b0\u00e0\u00a5\u0082\u00e0\u00a4\u00ae',
+        },
+      ],
+      totalCount: 1,
+      pageNumber: 1,
+      pageSize: 20,
+      sortBy: 'roomTypeName',
+      sortDirection: 'asc',
+    });
+  });
+
   it('posts export requests with normalized filters', () => {
     service.export('booking-report', {
       hotelId: 'hotel-1',

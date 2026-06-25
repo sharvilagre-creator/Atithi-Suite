@@ -131,6 +131,7 @@ describe('OwnerLayoutComponent', () => {
       imports: [OwnerLayoutComponent],
       providers: [
         provideRouter([
+          { path: 'owner/hotel-dashboard', component: TestRouteComponent },
           { path: 'owner/property/hotels', component: TestRouteComponent },
           { path: 'owner/property/hotels/operational-settings', component: TestRouteComponent },
           { path: 'owner/property/hotels/booking-policy-settings', component: TestRouteComponent },
@@ -227,6 +228,19 @@ describe('OwnerLayoutComponent', () => {
 
     expect(hotelName).not.toBeNull();
     expect(hotelName.textContent?.trim()).toBe('Sai Dwarka Ashirwad');
+  });
+
+  it('shows Dashboard as the primary shell tab on owner dashboard routes', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/owner/hotel-dashboard');
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+
+    const primaryTab = fixture.nativeElement.querySelector('.pms-shell-tab') as HTMLButtonElement;
+
+    expect(primaryTab).not.toBeNull();
+    expect(primaryTab.textContent?.trim()).toBe('Dashboard');
+    expect(primaryTab.getAttribute('aria-label')).toBe('Open module: Dashboard');
   });
 
   it('renders Masters / Setup and the revised submenu groups', () => {

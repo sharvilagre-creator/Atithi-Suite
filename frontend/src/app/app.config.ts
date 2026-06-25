@@ -10,6 +10,7 @@ import { routes } from './app.routes';
 import { authInterceptor } from './core/auth/auth.interceptor';
 import { languageInterceptor } from './core/http/language.interceptor';
 import { refreshInterceptor } from './core/http/refresh.interceptor';
+import { textRepairInterceptor } from './core/http/text-repair.interceptor';
 import { AppErrorHandler } from './core/error-handler';
 
 export const appConfig: ApplicationConfig = {
@@ -19,7 +20,7 @@ export const appConfig: ApplicationConfig = {
     provideRouter(routes, withViewTransitions(), withComponentInputBinding()),
     provideHttpClient(
       withFetch(),
-      withInterceptors([languageInterceptor, authInterceptor, refreshInterceptor])
+      withInterceptors([languageInterceptor, authInterceptor, refreshInterceptor, textRepairInterceptor])
     ),
     provideAnimationsAsync(),
     { provide: ErrorHandler, useClass: AppErrorHandler },

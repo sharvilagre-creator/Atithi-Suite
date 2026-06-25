@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { map } from 'rxjs/operators';
 import { HotelScopePreferenceService } from './hotel-scope-preference.service';
+import { normalizeMojibakePayload } from '../text/mojibake.util';
 import type {
   CancellationPolicy,
   MealPlan,
@@ -28,34 +29,43 @@ export class RateInventoryService {
 
   listHotels() {
     return this.http.get<RateInventoryLookup[]>(`${this.baseUrl}/lookups/hotels`).pipe(
+      map(normalizeMojibakePayload),
       map(hotels => this.hotelScope.filterById(hotels, hotel => hotel.id))
     );
   }
 
   listRoomTypeLookups(hotelId?: string) {
-    return this.http.get<RateInventoryLookup[]>(`${this.baseUrl}/lookups/room-types`, { params: optionalParam('hotelId', hotelId) });
+    return this.http
+      .get<RateInventoryLookup[]>(`${this.baseUrl}/lookups/room-types`, { params: optionalParam('hotelId', hotelId) })
+      .pipe(map(normalizeMojibakePayload));
   }
 
   listRatePlanLookups(hotelId?: string) {
-    return this.http.get<RateInventoryLookup[]>(`${this.baseUrl}/lookups/rate-plans`, { params: optionalParam('hotelId', hotelId) });
+    return this.http
+      .get<RateInventoryLookup[]>(`${this.baseUrl}/lookups/rate-plans`, { params: optionalParam('hotelId', hotelId) })
+      .pipe(map(normalizeMojibakePayload));
   }
 
   listMealPlanLookups() {
-    return this.http.get<RateInventoryLookup[]>(`${this.baseUrl}/lookups/meal-plans`);
+    return this.http.get<RateInventoryLookup[]>(`${this.baseUrl}/lookups/meal-plans`).pipe(map(normalizeMojibakePayload));
   }
 
   listCancellationPolicyLookups(policyType?: string) {
-    return this.http.get<RateInventoryLookup[]>(`${this.baseUrl}/lookups/cancellation-policies`, {
-      params: optionalParam('policyType', policyType),
-    });
+    return this.http
+      .get<RateInventoryLookup[]>(`${this.baseUrl}/lookups/cancellation-policies`, {
+        params: optionalParam('policyType', policyType),
+      })
+      .pipe(map(normalizeMojibakePayload));
   }
 
   listMealPlans(query: Partial<RateInventoryListQuery> = {}) {
-    return this.http.get<RateInventoryPagedResult<MealPlan>>(`${this.baseUrl}/meal-plans`, { params: toListParams(query) });
+    return this.http
+      .get<RateInventoryPagedResult<MealPlan>>(`${this.baseUrl}/meal-plans`, { params: toListParams(query) })
+      .pipe(map(normalizeMojibakePayload));
   }
 
   createMealPlan(request: UpsertMealPlanRequest) {
-    return this.http.post<MealPlan>(`${this.baseUrl}/meal-plans`, request);
+    return this.http.post<MealPlan>(`${this.baseUrl}/meal-plans`, request).pipe(map(normalizeMojibakePayload));
   }
 
   updateMealPlan(id: number, request: UpsertMealPlanRequest) {
@@ -67,13 +77,15 @@ export class RateInventoryService {
   }
 
   listCancellationPolicies(query: Partial<RateInventoryListQuery> = {}) {
-    return this.http.get<RateInventoryPagedResult<CancellationPolicy>>(`${this.baseUrl}/cancellation-policies`, {
-      params: toListParams(query),
-    });
+    return this.http
+      .get<RateInventoryPagedResult<CancellationPolicy>>(`${this.baseUrl}/cancellation-policies`, {
+        params: toListParams(query),
+      })
+      .pipe(map(normalizeMojibakePayload));
   }
 
   createCancellationPolicy(request: UpsertCancellationPolicyRequest) {
-    return this.http.post<CancellationPolicy>(`${this.baseUrl}/cancellation-policies`, request);
+    return this.http.post<CancellationPolicy>(`${this.baseUrl}/cancellation-policies`, request).pipe(map(normalizeMojibakePayload));
   }
 
   updateCancellationPolicy(id: number, request: UpsertCancellationPolicyRequest) {
@@ -85,11 +97,13 @@ export class RateInventoryService {
   }
 
   listRatePlans(query: Partial<RateInventoryListQuery> = {}) {
-    return this.http.get<RateInventoryPagedResult<RatePlan>>(`${this.baseUrl}/rate-plans`, { params: toListParams(query) });
+    return this.http
+      .get<RateInventoryPagedResult<RatePlan>>(`${this.baseUrl}/rate-plans`, { params: toListParams(query) })
+      .pipe(map(normalizeMojibakePayload));
   }
 
   createRatePlan(request: UpsertRatePlanRequest) {
-    return this.http.post<RatePlan>(`${this.baseUrl}/rate-plans`, request);
+    return this.http.post<RatePlan>(`${this.baseUrl}/rate-plans`, request).pipe(map(normalizeMojibakePayload));
   }
 
   updateRatePlan(id: string, request: UpsertRatePlanRequest) {
@@ -101,11 +115,13 @@ export class RateInventoryService {
   }
 
   listTaxProfiles(query: Partial<RateInventoryListQuery> = {}) {
-    return this.http.get<RateInventoryPagedResult<TaxProfile>>(`${this.baseUrl}/tax-profiles`, { params: toListParams(query) });
+    return this.http
+      .get<RateInventoryPagedResult<TaxProfile>>(`${this.baseUrl}/tax-profiles`, { params: toListParams(query) })
+      .pipe(map(normalizeMojibakePayload));
   }
 
   createTaxProfile(request: UpsertTaxProfileRequest) {
-    return this.http.post<TaxProfile>(`${this.baseUrl}/tax-profiles`, request);
+    return this.http.post<TaxProfile>(`${this.baseUrl}/tax-profiles`, request).pipe(map(normalizeMojibakePayload));
   }
 
   updateTaxProfile(id: number, request: UpsertTaxProfileRequest) {
@@ -117,13 +133,15 @@ export class RateInventoryService {
   }
 
   listRoomRateCalendars(query: Partial<RateInventoryListQuery> = {}) {
-    return this.http.get<RateInventoryPagedResult<RoomRateCalendar>>(`${this.baseUrl}/room-rate-calendars`, {
-      params: toListParams(query),
-    });
+    return this.http
+      .get<RateInventoryPagedResult<RoomRateCalendar>>(`${this.baseUrl}/room-rate-calendars`, {
+        params: toListParams(query),
+      })
+      .pipe(map(normalizeMojibakePayload));
   }
 
   createRoomRateCalendar(request: UpsertRoomRateCalendarRequest) {
-    return this.http.post<RoomRateCalendar[]>(`${this.baseUrl}/room-rate-calendars`, request);
+    return this.http.post<RoomRateCalendar[]>(`${this.baseUrl}/room-rate-calendars`, request).pipe(map(normalizeMojibakePayload));
   }
 
   updateRoomRateCalendar(id: string, request: UpsertRoomRateCalendarRequest) {
@@ -135,13 +153,15 @@ export class RateInventoryService {
   }
 
   listRoomInventories(query: Partial<RateInventoryListQuery> = {}) {
-    return this.http.get<RateInventoryPagedResult<RoomInventory>>(`${this.baseUrl}/room-inventories`, {
-      params: toListParams(query),
-    });
+    return this.http
+      .get<RateInventoryPagedResult<RoomInventory>>(`${this.baseUrl}/room-inventories`, {
+        params: toListParams(query),
+      })
+      .pipe(map(normalizeMojibakePayload));
   }
 
   createRoomInventory(request: UpsertRoomInventoryRequest) {
-    return this.http.post<RoomInventory[]>(`${this.baseUrl}/room-inventories`, request);
+    return this.http.post<RoomInventory[]>(`${this.baseUrl}/room-inventories`, request).pipe(map(normalizeMojibakePayload));
   }
 
   updateRoomInventory(id: string, request: UpsertRoomInventoryRequest) {

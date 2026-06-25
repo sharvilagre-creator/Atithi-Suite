@@ -55,6 +55,35 @@ describe('RoomApiService', () => {
     req.flush(null);
   });
 
+  it('repairs mojibake room type names in room type lists', () => {
+    service.listRoomTypes('hotel-1').subscribe(result => {
+      expect(result.items[0].roomTypeName).toBe('\u0921\u093f\u0932\u0915\u094d\u0938 \u0930\u0942\u092e');
+    });
+
+    const req = http.expectOne('/api/v1/hotels/hotel-1/room-types?page=1&size=8');
+    expect(req.request.method).toBe('GET');
+    req.flush({
+      items: [{
+        roomTypeId: 'room-type-1',
+        hotelId: 'hotel-1',
+        roomTypeCode: 'DLX',
+        roomTypeName: '\u00e0\u00a4\u00a1\u00e0\u00a4\u00bf\u00e0\u00a4\u00b2\u00e0\u00a4\u0095\u00e0\u00a5\u008d\u00e0\u00a4\u00b8 \u00e0\u00a4\u00b0\u00e0\u00a5\u0082\u00e0\u00a4\u00ae',
+        description: null,
+        baseOccupancy: 2,
+        maxOccupancy: 3,
+        maxAdults: 2,
+        maxChildren: 1,
+        baseRate: 9800,
+        displayOrder: 1,
+        status: 'Active',
+      }],
+      totalCount: 1,
+      page: 1,
+      size: 8,
+      pageSize: 8,
+    });
+  });
+
   it('uses hotel scoped room endpoints with status filters', () => {
     service.listRooms('hotel-1', { page: 1, size: 20, occupancyStatus: 'Vacant', isAvailableForBooking: true }).subscribe(result => {
       expect(result.items[0].roomNumber).toBe('101');

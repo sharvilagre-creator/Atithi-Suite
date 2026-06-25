@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { map } from 'rxjs/operators';
 import type {
   DashboardDateRangeQuery,
   FrontDeskDashboardQuery,
@@ -15,6 +16,7 @@ import type {
   ReportResult,
   RevenueDashboardResponse,
 } from '../models/reports-dashboard.model';
+import { normalizeMojibakePayload } from '../text/mojibake.util';
 
 @Injectable({ providedIn: 'root' })
 export class ReportsDashboardService {
@@ -22,49 +24,65 @@ export class ReportsDashboardService {
   private readonly baseUrl = '/api/v1';
 
   managementDashboard(hotelId: string, query: DashboardDateRangeQuery = {}) {
-    return this.http.get<ManagementDashboardResponse>(`${this.baseUrl}/hotels/${hotelId}/dashboard/management`, {
-      params: toParams(query),
-    });
+    return this.http
+      .get<ManagementDashboardResponse>(`${this.baseUrl}/hotels/${hotelId}/dashboard/management`, {
+        params: toParams(query),
+      })
+      .pipe(map(normalizeMojibakePayload));
   }
 
   frontDeskDashboard(hotelId: string, query: FrontDeskDashboardQuery = {}) {
-    return this.http.get<FrontDeskDashboardResponse>(`${this.baseUrl}/hotels/${hotelId}/dashboard/front-desk`, {
-      params: toParams(query),
-    });
+    return this.http
+      .get<FrontDeskDashboardResponse>(`${this.baseUrl}/hotels/${hotelId}/dashboard/front-desk`, {
+        params: toParams(query),
+      })
+      .pipe(map(normalizeMojibakePayload));
   }
 
   revenueDashboard(hotelId: string, query: DashboardDateRangeQuery = {}) {
-    return this.http.get<RevenueDashboardResponse>(`${this.baseUrl}/hotels/${hotelId}/dashboard/revenue`, {
-      params: toParams(query),
-    });
+    return this.http
+      .get<RevenueDashboardResponse>(`${this.baseUrl}/hotels/${hotelId}/dashboard/revenue`, {
+        params: toParams(query),
+      })
+      .pipe(map(normalizeMojibakePayload));
   }
 
   housekeepingSummary(hotelId: string, query: FrontDeskDashboardQuery = {}) {
-    return this.http.get<HousekeepingDashboardSummaryResponse>(`${this.baseUrl}/hotels/${hotelId}/dashboard/housekeeping-summary`, {
-      params: toParams(query),
-    });
+    return this.http
+      .get<HousekeepingDashboardSummaryResponse>(`${this.baseUrl}/hotels/${hotelId}/dashboard/housekeeping-summary`, {
+        params: toParams(query),
+      })
+      .pipe(map(normalizeMojibakePayload));
   }
 
   maintenanceSummary(hotelId: string, query: FrontDeskDashboardQuery = {}) {
-    return this.http.get<MaintenanceDashboardSummaryResponse>(`${this.baseUrl}/hotels/${hotelId}/dashboard/maintenance-summary`, {
-      params: toParams(query),
-    });
+    return this.http
+      .get<MaintenanceDashboardSummaryResponse>(`${this.baseUrl}/hotels/${hotelId}/dashboard/maintenance-summary`, {
+        params: toParams(query),
+      })
+      .pipe(map(normalizeMojibakePayload));
   }
 
   definitions(query: ReportDefinitionsQuery = {}) {
-    return this.http.get<ReportDefinition[]>(`${this.baseUrl}/reports/definitions`, {
-      params: toParams(query),
-    });
+    return this.http
+      .get<ReportDefinition[]>(`${this.baseUrl}/reports/definitions`, {
+        params: toParams(query),
+      })
+      .pipe(map(normalizeMojibakePayload));
   }
 
   report(reportCode: string, query: ReportQuery = {}) {
-    return this.http.get<ReportResult>(`${this.baseUrl}/reports/${reportCode}`, {
-      params: toParams(query),
-    });
+    return this.http
+      .get<ReportResult>(`${this.baseUrl}/reports/${reportCode}`, {
+        params: toParams(query),
+      })
+      .pipe(map(normalizeMojibakePayload));
   }
 
   export(reportCode: string, request: ReportExportRequest) {
-    return this.http.post<ReportExportResponse>(`${this.baseUrl}/reports/${reportCode}/export`, normalizeExport(request));
+    return this.http
+      .post<ReportExportResponse>(`${this.baseUrl}/reports/${reportCode}/export`, normalizeExport(request))
+      .pipe(map(normalizeMojibakePayload));
   }
 }
 

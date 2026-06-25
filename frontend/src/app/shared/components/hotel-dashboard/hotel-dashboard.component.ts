@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Observable, Subscription, forkJoin, of } from 'rxjs';
 import { catchError, finalize } from 'rxjs/operators';
+import { AuthService } from '../../../core/auth/auth.service';
 import type { RateInventoryLookup } from '../../../core/models/rate-inventory.model';
 import type {
   BookingSourceBreakdown,
@@ -21,6 +22,13 @@ import { RateInventoryService } from '../../../core/services/rate-inventory.serv
 import { ReportsDashboardService } from '../../../core/services/reports-dashboard.service';
 import { LanguageService } from '../../../core/services/language.service';
 import { TranslationService } from '../../../core/services/translation.service';
+import { repairMojibakeText } from '../../../core/text/mojibake.util';
+import {
+  ShellTopFilterDrawerService,
+  type ShellTopFilterConfig,
+  type ShellTopFilterOption,
+  type ShellTopFilterValues,
+} from '../shell-top-filter-drawer/shell-top-filter-drawer.service';
 
 interface SummaryCard {
   titleKey: string;
@@ -162,7 +170,7 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
         scrollbar-gutter: stable;
         scrollbar-width: thin;
         background:
-          linear-gradient(180deg, #edf6fb 0, #f6f8fb 260px, #f4f7fa 100%);
+          linear-gradient(180deg, #edf6fb 0, #f7f9fb 190px, #f4f7fa 100%);
         font-family: Inter, Raleway, Arial, sans-serif;
         width: 100%;
         min-width: 0;
@@ -187,37 +195,94 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
       }
 
       .dashboard-topbar {
-        display: grid;
-        grid-template-columns: minmax(260px, 0.58fr) minmax(420px, 1fr);
-        gap: 18px;
-        align-items: end;
-        margin-bottom: 14px;
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 12px;
+        padding: 4px 0 2px;
       }
 
       .dashboard-title {
-        margin: 2px 0 6px;
-        font-size: clamp(28px, 2.5vw, 38px);
+        margin: 0;
+        font-size: clamp(18px, 1.35vw, 24px);
         font-weight: 900;
+        line-height: 1.1;
         letter-spacing: 0;
+        white-space: nowrap;
       }
 
-      .dashboard-search,
+      .dashboard-meta {
+        display: flex;
+        flex: 1 1 auto;
+        flex-wrap: nowrap;
+        gap: 8px;
+        align-items: center;
+        min-width: 0;
+        overflow: hidden;
+      }
+
+      .dashboard-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 30px;
+        max-width: 100%;
+        padding: 5px 10px;
+        border: 1px solid #d8e4ef;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.88);
+        box-shadow: 0 8px 18px rgba(6, 44, 85, 0.05);
+        color: var(--dash-text);
+        font-size: 11px;
+        font-weight: 800;
+      }
+
+      .dashboard-pill.live {
+        border-color: rgba(22, 130, 95, 0.2);
+        background: linear-gradient(180deg, #f3fbf7 0, #ebf7f0 100%);
+        color: var(--dash-success);
+      }
+
+      .dashboard-pill strong {
+        color: var(--dash-text);
+        font-size: 11px;
+        font-weight: 900;
+        white-space: nowrap;
+      }
+
+      .dashboard-pill-label {
+        color: var(--dash-muted);
+        font-size: 10px;
+        font-weight: 900;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+
+      .status-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        background: var(--dash-success);
+        box-shadow: 0 0 0 4px rgba(22, 130, 95, 0.12);
+      }
+
       .booking-search,
       .dashboard-select {
         width: 100%;
         min-width: 0;
-        height: 42px;
+        height: 40px;
         box-sizing: border-box;
         border: 1px solid var(--dash-line);
-        border-radius: 8px;
-        background: #fff;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.96);
+        box-shadow: 0 10px 24px rgba(6, 44, 85, 0.05);
         color: var(--dash-text);
         font: inherit;
         font-size: 13px;
         outline: 0;
       }
 
-      .dashboard-search,
       .booking-search {
         padding: 0 15px;
       }
@@ -227,30 +292,61 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
         font-weight: 700;
       }
 
-      .dashboard-search:focus,
       .booking-search:focus,
       .dashboard-select:focus {
         border-color: var(--dash-info);
         box-shadow: 0 0 0 3px rgba(15, 95, 148, 0.12);
+        background: #fff;
       }
 
       .icon-button {
         display: grid;
         place-items: center;
-        width: 42px;
-        height: 42px;
-        border: 1px solid var(--dash-line);
-        border-radius: 8px;
-        background: #fff;
+        width: 46px;
+        height: 40px;
+        border: 1px solid #cddbeb;
+        border-radius: 10px;
+        background: linear-gradient(180deg, #fff 0, #edf4fa 100%);
+        box-shadow: 0 10px 24px rgba(6, 44, 85, 0.06);
         color: var(--dash-text);
         cursor: pointer;
-        font-size: 14px;
+        font-size: 18px;
         font-weight: 900;
+        transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease, background 0.14s ease;
       }
 
       .icon-button:hover {
-        border-color: var(--dash-info);
-        background: var(--dash-soft-blue);
+        border-color: rgba(15, 95, 148, 0.35);
+        background: linear-gradient(180deg, #fff 0, #e8f3fb 100%);
+        transform: translateY(-1px);
+      }
+
+      .icon-button:focus-visible {
+        outline: 3px solid rgba(15, 95, 148, 0.18);
+        outline-offset: 2px;
+      }
+
+      .dashboard-refresh-button {
+        margin-left: auto;
+        flex: 0 0 auto;
+      }
+
+      .refresh-mark {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 20px;
+        line-height: 1;
+      }
+
+      .refresh-mark.is-loading {
+        animation: dashboard-spin 0.9s linear infinite;
+      }
+
+      @keyframes dashboard-spin {
+        to {
+          transform: rotate(360deg);
+        }
       }
 
       .dashboard-alert {
@@ -262,6 +358,70 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
         color: #9b252c;
         font-size: 13px;
         font-weight: 800;
+      }
+
+      .operations-strip {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+        margin: 0 0 18px;
+      }
+
+      .operations-chip {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        min-height: 74px;
+        padding: 12px 14px;
+        border: 1px solid #d7e3ee;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.92);
+        box-shadow: 0 12px 24px rgba(6, 44, 85, 0.05);
+      }
+
+      .operations-chip.good {
+        border-color: rgba(22, 130, 95, 0.18);
+        background: linear-gradient(180deg, #f7fcfa 0, #edf8f2 100%);
+      }
+
+      .operations-chip.warn {
+        border-color: rgba(217, 164, 65, 0.22);
+        background: linear-gradient(180deg, #fffaf0 0, #fff4dd 100%);
+      }
+
+      .operations-chip.danger {
+        border-color: rgba(182, 61, 74, 0.18);
+        background: linear-gradient(180deg, #fff6f6 0, #ffebec 100%);
+      }
+
+      .operations-chip > span {
+        display: grid;
+        gap: 4px;
+        min-width: 0;
+      }
+
+      .operations-label {
+        color: var(--dash-text);
+        font-size: 14px;
+        font-weight: 900;
+        line-height: 1.25;
+      }
+
+      .operations-detail {
+        color: var(--dash-muted);
+        font-size: 11px;
+        font-weight: 800;
+        line-height: 1.35;
+      }
+
+      .operations-value {
+        color: var(--dash-text);
+        font-size: clamp(22px, 2vw, 28px);
+        font-weight: 900;
+        line-height: 1;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
       }
 
       .dashboard-shell {
@@ -826,12 +986,8 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
       }
 
       @media (max-width: 1120px) {
-        .dashboard-topbar {
-          grid-template-columns: 1fr;
-        }
-
-        .icon-button {
-          justify-self: stretch;
+        .operations-strip {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
         }
 
         .summary-grid,
@@ -867,12 +1023,32 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
           padding-bottom: 72px !important;
         }
 
-        .dashboard-topbar,
+        .operations-strip,
         .summary-grid,
         .dashboard-side,
         .booking-toolbar,
         .platform-layout {
           grid-template-columns: 1fr;
+        }
+
+        .dashboard-topbar {
+          flex-wrap: wrap;
+          align-items: flex-start;
+        }
+
+        .dashboard-meta {
+          flex-basis: 100%;
+          flex-wrap: wrap;
+          overflow: visible;
+        }
+
+        .dashboard-refresh-button,
+        .icon-button {
+          width: 46px;
+        }
+
+        .dashboard-refresh-button {
+          margin-left: 0;
         }
 
         .availability-stats {
@@ -892,26 +1068,20 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
   template: `
     <section class="hotel-dashboard">
       <section class="dashboard-topbar">
-        <section>
-          <span class="dashboard-eyebrow">{{ selectedHotelName }}</span>
-          <h1 class="dashboard-title">{{ t('legacyDashboard.title', 'Dashboard') }}</h1>
-          <span class="dashboard-subtitle">
+        <h1 class="dashboard-title">{{ t('legacyDashboard.title', 'Dashboard') }}</h1>
+        <section class="dashboard-meta" [attr.aria-label]="t('legacyDashboard.sectionLabel', 'Operations dashboard')">
+          <span class="dashboard-pill live">
             <span class="status-dot" aria-hidden="true"></span>
             <span>{{ t('legacyDashboard.liveOperations', 'Live operations') }}</span>
-            <span>{{ t('legacyDashboard.businessDate', 'Business date') }} {{ formatDate(businessDate) }}</span>
+          </span>
+          <span class="dashboard-pill">
+            <span class="dashboard-pill-label">{{ t('reports.filters.businessDate', 'Business date') }}</span>
+            <strong>{{ formatDate(businessDate) }}</strong>
           </span>
         </section>
-        <section class="dashboard-actions">
-          <input class="dashboard-search" type="search" [placeholder]="t('legacyDashboard.searchPlaceholder', 'Search room, guest, booking')" [(ngModel)]="searchText" />
-          <select class="dashboard-select" [(ngModel)]="hotelId" (ngModelChange)="loadDashboard()" [attr.aria-label]="t('master.hotel', 'Hotel')">
-            @for (hotel of hotels; track hotel.id) {
-              <option [value]="hotel.id">{{ hotel.name }}</option>
-            }
-          </select>
-          <button type="button" class="icon-button" [attr.aria-label]="t('legacyDashboard.refreshDashboard', 'Refresh dashboard')" [title]="t('common.refresh', 'Refresh')" (click)="refresh()">
-            <span class="refresh-mark" [class.is-loading]="loading">{{ loading ? '...' : 'R' }}</span>
-          </button>
-        </section>
+        <button type="button" class="icon-button dashboard-refresh-button" [attr.aria-label]="t('legacyDashboard.refreshDashboard', 'Refresh dashboard')" [title]="t('common.refresh', 'Refresh')" (click)="refresh()">
+          <span class="refresh-mark" [class.is-loading]="loading" aria-hidden="true">&#8635;</span>
+        </button>
       </section>
 
       @if (errorMessage) {
@@ -1196,11 +1366,14 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
   `,
 })
 export class HotelDashboardComponent implements OnInit, OnDestroy {
+  private readonly auth = inject(AuthService);
   private readonly hotelsApi = inject(RateInventoryService);
   private readonly dashboardApi = inject(ReportsDashboardService);
   private readonly languageService = inject(LanguageService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
   private readonly translations = inject(TranslationService);
   private readonly subscriptions = new Subscription();
+  private unregisterShellFilters: (() => void) | null = null;
 
   hotels: RateInventoryLookup[] = [];
   hotelId = '';
@@ -1249,7 +1422,7 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
   ];
 
   get selectedHotelName() {
-    return this.hotels.find(hotel => hotel.id === this.hotelId)?.name ?? this.t('master.hotel', 'Hotel');
+    return displayText(this.hotels.find(hotel => hotel.id === this.hotelId)?.name ?? this.t('master.hotel', 'Hotel'));
   }
 
   get filteredBookings() {
@@ -1314,6 +1487,7 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.unregisterShellFilters?.();
     this.subscriptions.unsubscribe();
   }
 
@@ -1600,7 +1774,8 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
     this.subscriptions.add(this.hotelsApi.listHotels().subscribe({
       next: hotels => {
         this.hotels = hotels;
-        this.hotelId = hotels[0]?.id ?? '';
+        this.hotelId = this.preferredHotelId(hotels);
+        this.registerShellFilters();
         if (!this.hotelId) {
           this.loading = false;
           this.errorMessage = this.t('legacyDashboard.noActiveHotels', 'No active hotels are available for dashboard reporting.');
@@ -1610,10 +1785,76 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
         this.loadDashboard();
       },
       error: () => {
+        this.unregisterShellFilters?.();
+        this.unregisterShellFilters = null;
         this.loading = false;
         this.errorMessage = this.t('legacyDashboard.hotelListLoadError', 'Unable to load hotel list for dashboard reporting.');
       },
     }));
+  }
+
+  private registerShellFilters(): void {
+    if (!this.hotels.length) {
+      this.unregisterShellFilters?.();
+      this.unregisterShellFilters = null;
+      return;
+    }
+
+    const config = this.dashboardShellFilterConfig();
+    if (this.unregisterShellFilters) {
+      this.shellFilters.update(config);
+      return;
+    }
+
+    this.unregisterShellFilters = this.shellFilters.register(config);
+  }
+
+  private dashboardShellFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: 'hotel-dashboard',
+      title: this.t('legacyDashboard.title', 'Dashboard'),
+      summaryText: this.t('legacyDashboard.drawerSummary', 'Switch the hotel context for this dashboard.'),
+      fields: [
+        {
+          id: 'hotelId',
+          label: this.t('master.hotel', 'Hotel'),
+          type: 'select',
+          options: this.hotelOptions(),
+          defaultValue: this.hotelId || this.hotels[0]?.id || '',
+          width: 'lg',
+        },
+      ],
+      values: this.shellFilterValues(),
+      apply: values => this.applyShellFilters(values),
+      clear: values => this.applyShellFilters(values),
+    };
+  }
+
+  private hotelOptions(): ShellTopFilterOption[] {
+    return this.hotels.map(hotel => ({ label: hotel.name, value: hotel.id }));
+  }
+
+  private shellFilterValues(): ShellTopFilterValues {
+    return {
+      hotelId: this.hotelId,
+    };
+  }
+
+  private applyShellFilters(values: ShellTopFilterValues): void {
+    this.hotelId = values['hotelId'] || this.hotelId || this.hotels[0]?.id || '';
+    this.registerShellFilters();
+    if (this.hotelId) {
+      this.loadDashboard();
+    }
+  }
+
+  private preferredHotelId(hotels: readonly RateInventoryLookup[]): string {
+    const selectedHotelId = this.auth.currentUser()?.selectedHotelId?.trim();
+    if (selectedHotelId && hotels.some(hotel => hotel.id === selectedHotelId)) {
+      return selectedHotelId;
+    }
+
+    return hotels[0]?.id ?? '';
   }
 
   private safe<T>(request: Observable<T>): Observable<T | null> {
@@ -1795,7 +2036,7 @@ function toPlatforms(items: BookingSourceBreakdown[]): PlatformBreakdown[] {
   const total = rows.reduce((sum, item) => sum + item.bookingCount, 0);
   if (!rows.length || total <= 0) return [];
   return rows.map((item, index) => ({
-    name: item.bookingSourceName || 'Unknown',
+    name: displayText(item.bookingSourceName || 'Unknown'),
     count: item.bookingCount,
     share: Math.round((item.bookingCount / total) * 100),
     color: palette[index] ?? '#e8eef3',
@@ -1870,10 +2111,10 @@ function toActivities(frontDesk: FrontDeskDashboardResponse | null): ActivityIte
 
 function panelTasks(items: DashboardPanelItem[], verb: string, assignee: string, priority: string, businessDate: string): TaskItem[] {
   return items.slice(0, 2).map(item => ({
-    title: `${verb} ${item.primaryText}${item.secondaryText ? ` - ${item.secondaryText}` : ''}`,
+    title: `${verb} ${displayText(item.primaryText)}${item.secondaryText ? ` - ${displayText(item.secondaryText)}` : ''}`,
     titleKey: taskTitleTranslationKey(verb),
     titleParams: {
-      item: `${item.primaryText}${item.secondaryText ? ` - ${item.secondaryText}` : ''}`,
+      item: `${displayText(item.primaryText)}${item.secondaryText ? ` - ${displayText(item.secondaryText)}` : ''}`,
     },
     date: item.businessDate || businessDate,
     time: 'Today',
@@ -1887,11 +2128,11 @@ function panelActivities(items: DashboardPanelItem[], title: string, fallback: s
   return items.slice(0, 2).map(item => ({
     title,
     titleKey: activityTitleTranslationKey(title),
-    description: `${item.primaryText}${item.secondaryText ? ` - ${item.secondaryText}` : ` - ${fallback}`}`,
+    description: `${displayText(item.primaryText)}${item.secondaryText ? ` - ${displayText(item.secondaryText)}` : ` - ${fallback}`}`,
     descriptionKey: item.secondaryText ? 'legacyDashboard.activity.itemWithDetail' : activityDescriptionTranslationKey(title),
     descriptionParams: {
-      item: item.primaryText,
-      detail: item.secondaryText || fallback,
+      item: displayText(item.primaryText),
+      detail: displayText(item.secondaryText || fallback),
     },
     time: item.businessDate || 'Today',
     icon,
@@ -1982,7 +2223,11 @@ function rowValue(row: ReportRow, key: string) {
 
 function rowText(row: ReportRow, key: string) {
   const value = rowValue(row, key);
-  return value === null || value === undefined ? '' : String(value);
+  return value === null || value === undefined ? '' : displayText(value);
+}
+
+function displayText(value: unknown) {
+  return repairMojibakeText(String(value ?? ''));
 }
 
 function scaleHeight(value: number, max: number, min: number, maxHeight: number) {

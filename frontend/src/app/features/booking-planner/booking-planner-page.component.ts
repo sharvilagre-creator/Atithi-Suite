@@ -293,153 +293,234 @@ interface RackMergeDialog {
   standalone: true,
   imports: [CommonModule, FormsModule, ScrollingModule, CollectPaymentDialogComponent, PaymentReceiptDialogComponent],
   template: `
-    <section
-      class="planner-page compact-chrome rack-density-compact"
-      [class.full-view]="fullView"
-      [class.timeline-view]="view === 'room-rack'"
-      [class.timeline-density-compact]="view === 'room-rack' && rackTimelineDensity === 'compact'"
-      [class.timeline-density-standard]="view === 'room-rack' && rackTimelineDensity === 'standard'"
+      <section
+        class="planner-page compact-chrome rack-density-compact"
+        [class.full-view]="fullView"
+        [class.planner-page--summary-hidden]="!plannerMiniSummaryVisible"
+        [class.timeline-view]="view === 'room-rack'"
+        [class.timeline-density-compact]="view === 'room-rack' && rackTimelineDensity === 'compact'"
+        [class.timeline-density-standard]="view === 'room-rack' && rackTimelineDensity === 'standard'"
       [class.timeline-density-detailed]="view === 'room-rack' && rackTimelineDensity === 'detailed'"
     >
-      <header class="page-header">
-        <div class="page-title-block">
-          <h1
-            class="planner-title-tooltip"
-            tabindex="0"
-            [attr.data-tooltip]="plannerPurposeText()"
-            [attr.aria-label]="t('frontOffice.bookingPlanner.title', 'Booking Planner') + ': ' + plannerPurposeText()"
-          >
-            {{ t('frontOffice.bookingPlanner.title', 'Booking Planner') }}
-          </h1>
-          <p class="page-purpose">{{ plannerPurposeText() }}</p>
-        </div>
-      </header>
+      <nav class="front-office-tab-strip" [attr.aria-label]="t('frontOffice.bookingList.frontOfficeScreens', 'Front office screens')">
+        <button type="button" [class.active]="isFrontOfficeTabActive('bookings')" (click)="goBookings()">{{ t('frontOffice.common.bookings', 'Bookings') }}</button>
+        <button type="button" [class.active]="isFrontOfficeTabActive('planner')" (click)="goPlanner()">{{ t('frontOffice.common.planner', 'Planner') }}</button>
+        <button type="button" [class.active]="isFrontOfficeTabActive('arrivals')" (click)="goArrivals()">{{ t('frontOffice.bookingList.tab.arrivals', 'Arrivals') }}</button>
+        <button type="button" [class.active]="isFrontOfficeTabActive('in-house')" (click)="goInHouse()">{{ t('frontOffice.bookingList.tab.inHouse', 'In-house') }}</button>
+        <button type="button" [class.active]="isFrontOfficeTabActive('departures')" (click)="goDepartures()">{{ t('frontOffice.bookingList.tab.departures', 'Departures') }}</button>
+        <button type="button" [class.active]="isFrontOfficeTabActive('room-assignment')" (click)="goRoomAssignment()">{{ t('frontOffice.common.roomAssignment', 'Room Assignment') }}</button>
+        <button type="button" [class.active]="isFrontOfficeTabActive('walk-in')" (click)="goWalkIn()">{{ t('frontOffice.bookingList.tab.walkIn', 'Walk-in') }}</button>
+      </nav>
 
-      <section class="booking-calendar-filters" [attr.aria-label]="t('frontOffice.bookingPlanner.calendarFilters', 'Booking calendar filters')">
-        <div class="date-nav calendar-command-bar" [attr.aria-label]="t('frontOffice.bookingPlanner.dateNavigation', 'Date navigation')">
-          <button type="button" class="secondary-btn nav-command nav-today" (click)="jumpToTodayInCurrentView()">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <rect x="4" y="5" width="16" height="15" rx="2" />
-              <path d="M8 3v4" />
-              <path d="M16 3v4" />
-              <path d="M4 10h16" />
-            </svg>
-            <span>{{ t('frontOffice.bookingPlanner.today', 'Today') }}</span>
-          </button>
-          <button type="button" class="secondary-btn nav-command nav-step nav-icon-only" (click)="movePeriod(-1)" [attr.aria-label]="t('common.previous', 'Previous')">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="m15 18-6-6 6-6" />
-            </svg>
-          </button>
-          <button type="button" class="secondary-btn nav-command nav-step nav-icon-only" (click)="movePeriod(1)" [attr.aria-label]="t('common.next', 'Next')">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="m9 18 6-6-6-6" />
-            </svg>
-          </button>
-          <div class="calendar-window-label" aria-live="polite">
-            <strong>{{ formatDisplayDate(fromDate) }} - {{ formatDisplayDate(toDate) }}</strong>
-          </div>
-          <details class="view-switcher planner-view-dropdown" [attr.aria-label]="t('frontOffice.bookingPlanner.views', 'Planner views')">
-            <summary class="planner-dropdown-trigger view-dropdown-trigger">
-              <span class="view-option-marker" aria-hidden="true"></span>
-              <strong>{{ currentViewLabel() }}</strong>
-              <svg class="dropdown-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="m6 9 6 6 6-6" />
-              </svg>
-            </summary>
-            <div class="planner-dropdown-menu planner-view-menu" role="menu">
-              @for (option of viewOptions; track option.key) {
-                <button
-                  type="button"
-                  role="menuitem"
-                  class="planner-dropdown-item"
-                  [class.active]="view === option.key"
-                  (click)="switchViewFromMenu(option.key, $event)"
-                >
-                  <span class="menu-check" [class.visible]="view === option.key" aria-hidden="true"></span>
-                  <span>{{ option.label }}</span>
+      <section
+        id="booking-planner-ribbon"
+        class="booking-ribbon booking-planner-ribbon pms-command-ribbon"
+        [class.booking-ribbon--collapsed]="ribbonCollapsed"
+        [attr.aria-label]="t('frontOffice.bookingPlanner.ribbonCommands', 'Booking planner commands')"
+      >
+        <section class="ribbon-inner">
+          <section class="ribbon-group ribbon-group-navigation">
+            <button
+              type="button"
+              class="ribbon-command ribbon-command--primary ribbon-command-today"
+              [attr.aria-label]="t('frontOffice.bookingPlanner.today', 'Today')"
+              [attr.title]="ribbonCollapsed ? t('frontOffice.bookingPlanner.today', 'Today') : null"
+              (click)="jumpToTodayInCurrentView()"
+            >
+              <span class="ribbon-icon ribbon-icon-calendar" aria-hidden="true">
+                <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/today.svg" alt="" />
+              </span>
+              <span class="ribbon-label">{{ t('frontOffice.bookingPlanner.today', 'Today') }}</span>
+            </button>
+            <button
+              type="button"
+              class="ribbon-command ribbon-command--secondary"
+              (click)="movePeriod(-1)"
+              [attr.aria-label]="t('common.previous', 'Previous')"
+              [attr.title]="ribbonCollapsed ? t('common.previous', 'Previous') : null"
+            >
+              <span class="ribbon-icon ribbon-icon-nav" aria-hidden="true">
+                <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/left_arrow.svg" alt="" />
+              </span>
+              <span class="ribbon-label">{{ t('common.previous', 'Previous') }}</span>
+            </button>
+            <button
+              type="button"
+              class="ribbon-command ribbon-command--secondary"
+              (click)="movePeriod(1)"
+              [attr.aria-label]="t('common.next', 'Next')"
+              [attr.title]="ribbonCollapsed ? t('common.next', 'Next') : null"
+            >
+              <span class="ribbon-icon ribbon-icon-nav" aria-hidden="true">
+                <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/right_arrow.svg" alt="" />
+              </span>
+              <span class="ribbon-label">{{ t('common.next', 'Next') }}</span>
+            </button>
+            <div class="ribbon-date-window" aria-live="polite">
+              <span>{{ t('frontOffice.bookingPlanner.dateNavigation', 'Date navigation') }}</span>
+              <strong>{{ formatDisplayDate(fromDate) }} - {{ formatDisplayDate(toDate) }}</strong>
+            </div>
+            <span class="ribbon-group-title">{{ t('frontOffice.bookingPlanner.navigation', 'Navigation') }}</span>
+          </section>
+
+          <section class="ribbon-group ribbon-group-view">
+            <details class="planner-ribbon-dropdown view-switcher planner-view-dropdown" [attr.aria-label]="t('frontOffice.bookingPlanner.views', 'Planner views')">
+              <summary
+                class="ribbon-command ribbon-command-wide ribbon-command--secondary planner-ribbon-command"
+                [attr.aria-label]="t('frontOffice.bookingPlanner.views', 'Planner views')"
+                [attr.title]="ribbonCollapsed ? t('frontOffice.bookingPlanner.views', 'Planner views') : null"
+              >
+                <span class="ribbon-icon ribbon-icon-planner" aria-hidden="true">
+                  <img src="/assets/hotelerp/shell%20tabs%20icon/calendar-planner.svg" alt="" />
+                </span>
+                <span class="ribbon-label">{{ currentViewLabel() }}</span>
+              </summary>
+              <div class="planner-dropdown-menu planner-view-menu" role="menu">
+                @for (option of viewOptions; track option.key) {
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="planner-dropdown-item"
+                    [class.active]="view === option.key"
+                    (click)="switchViewFromMenu(option.key, $event)"
+                  >
+                    <span class="menu-check" [class.visible]="view === option.key" aria-hidden="true"></span>
+                    <span>{{ option.label }}</span>
+                  </button>
+                }
+              </div>
+            </details>
+            <button
+              type="button"
+              class="ribbon-command"
+              [class.ribbon-command--primary]="fullView"
+              [class.ribbon-command--secondary]="!fullView"
+              [attr.aria-pressed]="fullView"
+              [attr.aria-label]="fullView ? t('frontOffice.bookingPlanner.exitFullView', 'Exit Full View') : t('frontOffice.bookingPlanner.fullView', 'Full View')"
+              [attr.title]="ribbonCollapsed ? (fullView ? t('frontOffice.bookingPlanner.exitFullView', 'Exit Full View') : t('frontOffice.bookingPlanner.fullView', 'Full View')) : null"
+              (click)="toggleFullView()"
+            >
+              <span class="ribbon-icon ribbon-icon-open" aria-hidden="true">
+                <img [src]="fullView ? '/assets/hotelerp/shell%20tabs%20icon/planner-min.svg' : '/assets/hotelerp/shell%20tabs%20icon/planner-expand.svg'" alt="" />
+              </span>
+              <span class="ribbon-label">{{ fullView ? t('frontOffice.bookingPlanner.exitFullView', 'Exit Full View') : t('frontOffice.bookingPlanner.fullView', 'Full View') }}</span>
+            </button>
+            <button
+              type="button"
+              class="ribbon-command ribbon-command-wide"
+              [class.ribbon-command--primary]="plannerMiniSummaryVisible"
+              [class.ribbon-command--secondary]="!plannerMiniSummaryVisible"
+              [attr.aria-pressed]="plannerMiniSummaryVisible"
+              [attr.aria-label]="plannerMiniSummaryVisible ? t('frontOffice.bookingPlanner.hideSummary', 'Hide Summary') : t('frontOffice.bookingPlanner.viewSummary', 'View Summary')"
+              [attr.title]="ribbonCollapsed ? (plannerMiniSummaryVisible ? t('frontOffice.bookingPlanner.hideSummary', 'Hide Summary') : t('frontOffice.bookingPlanner.viewSummary', 'View Summary')) : null"
+              aria-controls="planner-mini-summary"
+              (click)="togglePlannerMiniSummary()"
+            >
+              <span class="ribbon-icon ribbon-icon-summary" aria-hidden="true">
+                <img [src]="plannerMiniSummaryVisible ? '/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/hide.svg' : '/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/view.svg'" alt="" />
+              </span>
+              <span class="ribbon-label">{{ plannerMiniSummaryVisible ? t('frontOffice.bookingPlanner.hideSummary', 'Hide Summary') : t('frontOffice.bookingPlanner.viewSummary', 'View Summary') }}</span>
+            </button>
+            <span class="ribbon-group-title">{{ t('frontOffice.bookingPlanner.views', 'View') }}</span>
+          </section>
+
+          <section class="ribbon-group ribbon-group-create">
+            <details class="planner-ribbon-dropdown planner-new-dropdown" [attr.aria-label]="t('frontOffice.bookingList.addBookingOptions', 'Add booking options')">
+              <summary
+                class="ribbon-command ribbon-command--accent planner-ribbon-command"
+                [attr.aria-label]="t('common.add', 'Add')"
+                [attr.title]="ribbonCollapsed ? t('common.add', 'Add') : null"
+              >
+                <span class="ribbon-icon ribbon-icon-add" aria-hidden="true">
+                  <img src="/assets/hotelerp/shell%20tabs%20icon/add%281%29.svg" alt="" />
+                </span>
+                <span class="ribbon-label">{{ t('common.add', 'Add') }}</span>
+              </summary>
+              <div class="planner-dropdown-menu planner-new-menu" role="menu">
+                <button type="button" role="menuitem" class="planner-dropdown-item" (click)="runNewMenuAction('walk-in', $event)">
+                  <span class="add-menu-option-icon" aria-hidden="true">
+                    <img src="/assets/hotelerp/shell%20tabs%20icon/export.svg" alt="" />
+                  </span>
+                  <span>{{ t('frontOffice.common.walkInBooking', 'Walk-in Booking') }}</span>
                 </button>
-              }
-            </div>
-          </details>
-          <button
-            type="button"
-            class="secondary-btn nav-command full-view-toggle"
-            [class.active]="fullView"
-            [attr.aria-pressed]="fullView"
-            (click)="toggleFullView()"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M8 3H3v5" />
-              <path d="M16 3h5v5" />
-              <path d="M8 21H3v-5" />
-              <path d="M16 21h5v-5" />
-            </svg>
-            <span>{{ fullView ? t('frontOffice.bookingPlanner.exitFullView', 'Exit Full View') : t('frontOffice.bookingPlanner.fullView', 'Full View') }}</span>
-          </button>
-        </div>
+                <button type="button" role="menuitem" class="planner-dropdown-item" (click)="runNewMenuAction('reservation', $event)">
+                  <span class="add-menu-option-icon" aria-hidden="true">
+                    <img src="/assets/hotelerp/shell%20tabs%20icon/date-picker.svg" alt="" />
+                  </span>
+                  <span>{{ t('frontOffice.common.newReservation', 'New Reservation') }}</span>
+                </button>
+              </div>
+            </details>
+            <span class="ribbon-group-title">{{ t('frontOffice.bookingList.group.booking', 'Booking') }}</span>
+          </section>
 
-        @if (canViewPlannerOverlays()) {
-          <details class="overlay-toggle-bar overlay-filter-dropdown" [attr.aria-label]="t('frontOffice.bookingPlanner.overlays', 'Planner overlays')">
-            <summary class="planner-dropdown-trigger overlay-dropdown-trigger">
-              <span class="overlay-trigger-dot" aria-hidden="true"></span>
-              <strong>{{ t('frontOffice.bookingPlanner.overlays', 'Overlays') }}</strong>
-              <small>{{ selectedOverlayCount() }}/{{ overlayToggles.length }}</small>
-              <svg class="dropdown-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="m6 9 6 6 6-6" />
-              </svg>
-            </summary>
-            <div class="planner-dropdown-menu overlay-dropdown-menu" role="group">
-              @for (toggle of overlayToggles; track toggle.key) {
-                <label class="overlay-toggle">
-                  <input
-                    type="checkbox"
-                    [name]="toggle.key"
-                    [checked]="overlaySettings[toggle.key]"
-                    (change)="setOverlaySetting(toggle.key, $any($event.target).checked)"
-                  />
-                  <span>{{ toggle.label }}</span>
-                </label>
-              }
-            </div>
-          </details>
-        }
-
-        <details class="planner-new-dropdown">
-          <summary class="primary-btn planner-dropdown-trigger planner-new-trigger">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M12 5v14" />
-              <path d="M5 12h14" />
-            </svg>
-            <span>{{ t('common.new', 'New') }}</span>
-            <svg class="dropdown-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="m6 9 6 6 6-6" />
-            </svg>
-          </summary>
-          <div class="planner-dropdown-menu planner-new-menu" role="menu">
-            <button type="button" role="menuitem" class="planner-dropdown-item" (click)="runNewMenuAction('walk-in', $event)">
-              <span class="menu-action-icon" aria-hidden="true">W</span>
-              <span>{{ t('frontOffice.common.walkInBooking', 'Walk-in Booking') }}</span>
+          <section class="ribbon-group ribbon-group-tools">
+            @if (canViewPlannerOverlays()) {
+              <details class="planner-ribbon-dropdown overlay-toggle-bar overlay-filter-dropdown" [attr.aria-label]="t('frontOffice.bookingPlanner.overlays', 'Planner overlays')">
+                <summary
+                  class="ribbon-command ribbon-command-wide ribbon-command--secondary planner-ribbon-command"
+                  [attr.aria-label]="t('frontOffice.bookingPlanner.overlays', 'Planner overlays')"
+                  [attr.title]="ribbonCollapsed ? t('frontOffice.bookingPlanner.overlays', 'Planner overlays') : null"
+                >
+                  <span class="ribbon-icon ribbon-icon-filter" aria-hidden="true">
+                    <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/holidays.svg" alt="" />
+                  </span>
+                  <span class="ribbon-label">{{ t('frontOffice.bookingPlanner.overlays', 'Overlays') }}</span>
+                </summary>
+                <div class="planner-dropdown-menu overlay-dropdown-menu" role="group">
+                  @for (toggle of overlayToggles; track toggle.key) {
+                    <label class="overlay-toggle">
+                      <input
+                        type="checkbox"
+                        [name]="toggle.key"
+                        [checked]="overlaySettings[toggle.key]"
+                        (change)="setOverlaySetting(toggle.key, $any($event.target).checked)"
+                      />
+                      <span>{{ toggle.label }}</span>
+                    </label>
+                  }
+                </div>
+              </details>
+            }
+            <button
+              type="button"
+              class="ribbon-command ribbon-command--secondary"
+              [attr.aria-label]="t('frontOffice.common.refresh', 'Refresh')"
+              [attr.title]="ribbonCollapsed ? t('frontOffice.common.refresh', 'Refresh') : null"
+              (click)="load()"
+              [disabled]="loading || !hotelId"
+            >
+              <span class="ribbon-icon ribbon-icon-refresh" aria-hidden="true">
+                <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/refresh_data.svg" alt="" />
+              </span>
+              <span class="ribbon-label">{{ t('frontOffice.common.refresh', 'Refresh') }}</span>
             </button>
-            <button type="button" role="menuitem" class="planner-dropdown-item" (click)="runNewMenuAction('reservation', $event)">
-              <span class="menu-action-icon" aria-hidden="true">+</span>
-              <span>{{ t('frontOffice.common.newReservation', 'New Reservation') }}</span>
-            </button>
-          </div>
-        </details>
+            <span class="ribbon-group-title">{{ t('frontOffice.bookingList.group.tools', 'Tools') }}</span>
+          </section>
+        </section>
 
-        <button type="button" class="secondary-btn calendar-refresh-btn" (click)="load()" [disabled]="loading || !hotelId">
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="M21 12a9 9 0 0 1-15.4 6.4" />
-            <path d="M3 12a9 9 0 0 1 15.4-6.4" />
-            <path d="M18 2v4h-4" />
-            <path d="M6 22v-4h4" />
-          </svg>
-          <span>{{ t('frontOffice.common.refresh', 'Refresh') }}</span>
+        <button
+          type="button"
+          class="ribbon-toggle"
+          [class.ribbon-toggle--collapsed]="ribbonCollapsed"
+          [attr.aria-expanded]="!ribbonCollapsed"
+          aria-controls="booking-planner-ribbon"
+          [attr.aria-label]="ribbonCollapsed ? t('frontOffice.bookingList.expandRibbon', 'Expand ribbon') : t('frontOffice.bookingList.collapseRibbon', 'Collapse ribbon')"
+          [attr.title]="ribbonCollapsed ? t('frontOffice.bookingList.expandRibbon', 'Expand ribbon') : t('frontOffice.bookingList.collapseRibbon', 'Collapse ribbon')"
+          (click)="toggleRibbon()"
+        >
+          <span></span>
         </button>
       </section>
 
-      <section class="planner-mini-summary" [attr.aria-label]="t('frontOffice.bookingPlanner.bookingSummary', 'Booking Summary')">
+      <section
+        id="planner-mini-summary"
+        class="planner-mini-summary"
+        [class.planner-mini-summary--hidden]="!plannerMiniSummaryVisible"
+        [class.planner-mini-summary--animated]="plannerMiniSummaryHasAnimated"
+        [attr.aria-hidden]="!plannerMiniSummaryVisible"
+        [attr.aria-label]="t('frontOffice.bookingPlanner.bookingSummary', 'Booking Summary')"
+      >
         <div class="mini-kpi kpi-arrivals">
           <i aria-hidden="true"></i>
           <span>{{ t('frontOffice.common.arrivals', 'Arrivals') }}</span>
@@ -478,47 +559,6 @@ interface RackMergeDialog {
       @if (plannerOverlayError) {
         <section class="planner-alert warning">{{ plannerOverlayError }}</section>
       }
-
-      <section class="summary-strip">
-        <div class="summary-title">
-          <strong>{{ t('frontOffice.bookingPlanner.bookingSummary', 'Booking Summary') }}</strong>
-          <span>{{ formatDisplayDate(fromDate) }} - {{ formatDisplayDate(toDate) }}</span>
-        </div>
-        <div class="summary-grid">
-        <div>
-          <span>{{ t('frontOffice.common.arrivals', 'Arrivals') }}</span>
-          <strong>{{ activeSummary().arrivals }}</strong>
-        </div>
-        <div>
-          <span>{{ t('frontOffice.common.departures', 'Departures') }}</span>
-          <strong>{{ activeSummary().departures }}</strong>
-        </div>
-        <div>
-          <span>{{ t('frontOffice.common.inHouse', 'In-house') }}</span>
-          <strong>{{ activeSummary().inHouse }}</strong>
-        </div>
-        <div>
-          <span>{{ t('frontOffice.common.availableRooms', 'Available Rooms') }}</span>
-          <strong>{{ activeSummary().availableRooms }}</strong>
-        </div>
-        <div>
-          <span>{{ t('frontOffice.common.occupancy', 'Occupancy') }}</span>
-          <strong>{{ activeSummary().occupancyPercentage | number: '1.0-1' }}%</strong>
-        </div>
-        <div>
-          <span>{{ t('frontOffice.common.revenue', 'Revenue') }}</span>
-          <strong>{{ money(activeSummary().revenue) }}</strong>
-        </div>
-        <div>
-          <span>{{ t('frontOffice.common.blocked', 'Blocked') }}</span>
-          <strong>{{ activeSummary().blockedRooms }}</strong>
-        </div>
-        <div>
-          <span>{{ t('frontOffice.common.maintenance', 'Maintenance') }}</span>
-          <strong>{{ activeSummary().maintenanceRooms }}</strong>
-        </div>
-        </div>
-      </section>
 
       <section class="planner-workspace" [class.loading]="loading" [class.list-view-workspace]="view === 'list'">
         @if (loading) {
@@ -1345,6 +1385,44 @@ interface RackMergeDialog {
           <button type="button" class="icon-btn" (click)="closeDrawers()" aria-label="Close">×</button>
         </div>
 
+        <div class="drawer-actions">
+          <button type="button" class="primary-btn" (click)="viewBooking(selectedBooking)">{{ t('frontOffice.bookingPlanner.viewFullBooking', 'View Full Booking') }}</button>
+          <button type="button" class="secondary-btn" (click)="viewBookingAudit(selectedBooking)">{{ t('frontOffice.bookingDetail.viewAuditTrail', 'View Audit Trail') }}</button>
+          <button type="button" class="secondary-btn" (click)="editBooking(selectedBooking)">{{ t('common.edit', 'Edit') }}</button>
+          @if (canCollectPayment(selectedBooking)) {
+            <button type="button" class="secondary-btn" (click)="collectPayment(selectedBooking)">{{ t('frontOffice.common.collectPayment', 'Collect Payment') }}</button>
+          }
+          @if (canOpenFolio(selectedBooking)) {
+            <button type="button" class="secondary-btn" (click)="openFolio(selectedBooking)">{{ t('frontOffice.common.folio', 'Folio') }}</button>
+          }
+          @if (canPostCharge(selectedBooking)) {
+            <button type="button" class="secondary-btn" (click)="postCharge(selectedBooking)">{{ t('billingPayments.postCharge', 'Post Charge') }}</button>
+          }
+          @if (canCheckInBooking(selectedBooking)) {
+            <button type="button" class="secondary-btn" (click)="checkIn(selectedBooking)">{{ t('frontOffice.common.checkIn', 'Check-in') }}</button>
+          }
+          @if (canCheckoutBooking(selectedBooking)) {
+            <button type="button" class="secondary-btn" (click)="checkout(selectedBooking)">{{ t('frontOffice.common.checkout', 'Checkout') }}</button>
+          }
+          @if (canCancelBooking(selectedBooking)) {
+            <button type="button" class="danger-btn" (click)="cancelBooking(selectedBooking)">{{ t('common.cancel', 'Cancel') }}</button>
+          }
+          @if (canMarkNoShowBooking(selectedBooking)) {
+            <button type="button" class="danger-btn" (click)="markNoShow(selectedBooking)">{{ t('frontOffice.common.markNoShow', 'Mark No-show') }}</button>
+          }
+          @if (canRoomMoveBooking(selectedBooking)) {
+            <button type="button" class="secondary-btn" (click)="roomMove(selectedBooking)">{{ t('frontOffice.common.roomMove', 'Room Move') }}</button>
+          }
+          @if (canSplitBooking(selectedBooking)) {
+            <button type="button" class="secondary-btn" (click)="openSplitWorkflow(selectedBooking)">{{ t('frontOffice.bookingPlanner.splitRoomStay', 'Split Room Stay') }}</button>
+          }
+          @if (canMergeBooking(selectedBooking)) {
+            <button type="button" class="secondary-btn" (click)="openMergeWorkflow(selectedBooking)">{{ t('frontOffice.bookingPlanner.mergeRoomSegments', 'Merge Room Segments') }}</button>
+          }
+          <button type="button" class="secondary-btn" disabled>{{ t('frontOffice.common.printVoucher', 'Print Voucher') }}</button>
+          <button type="button" class="secondary-btn" disabled>{{ t('frontOffice.common.sendConfirmation', 'Send Confirmation') }}</button>
+        </div>
+
         <dl class="drawer-details">
           <div><dt>{{ t('frontOffice.common.mobile', 'Mobile') }}</dt><dd>{{ selectedBooking.mobileNumber || '--' }}</dd></div>
           <div><dt>{{ t('master.hotel', 'Hotel') }}</dt><dd>{{ currentHotelName() }}</dd></div>
@@ -1391,43 +1469,6 @@ interface RackMergeDialog {
           </div>
         </dl>
 
-        <div class="drawer-actions">
-          <button type="button" class="primary-btn" (click)="viewBooking(selectedBooking)">{{ t('frontOffice.bookingPlanner.viewFullBooking', 'View Full Booking') }}</button>
-          <button type="button" class="secondary-btn" (click)="viewBookingAudit(selectedBooking)">{{ t('frontOffice.bookingDetail.viewAuditTrail', 'View Audit Trail') }}</button>
-          <button type="button" class="secondary-btn" (click)="editBooking(selectedBooking)">{{ t('common.edit', 'Edit') }}</button>
-          @if (canCollectPayment(selectedBooking)) {
-            <button type="button" class="secondary-btn" (click)="collectPayment(selectedBooking)">{{ t('frontOffice.common.collectPayment', 'Collect Payment') }}</button>
-          }
-          @if (canOpenFolio(selectedBooking)) {
-            <button type="button" class="secondary-btn" (click)="openFolio(selectedBooking)">{{ t('frontOffice.common.folio', 'Folio') }}</button>
-          }
-          @if (canPostCharge(selectedBooking)) {
-            <button type="button" class="secondary-btn" (click)="postCharge(selectedBooking)">{{ t('billingPayments.postCharge', 'Post Charge') }}</button>
-          }
-          @if (canCheckInBooking(selectedBooking)) {
-            <button type="button" class="secondary-btn" (click)="checkIn(selectedBooking)">{{ t('frontOffice.common.checkIn', 'Check-in') }}</button>
-          }
-          @if (canCheckoutBooking(selectedBooking)) {
-            <button type="button" class="secondary-btn" (click)="checkout(selectedBooking)">{{ t('frontOffice.common.checkout', 'Checkout') }}</button>
-          }
-          @if (canCancelBooking(selectedBooking)) {
-            <button type="button" class="danger-btn" (click)="cancelBooking(selectedBooking)">{{ t('common.cancel', 'Cancel') }}</button>
-          }
-          @if (canMarkNoShowBooking(selectedBooking)) {
-            <button type="button" class="danger-btn" (click)="markNoShow(selectedBooking)">{{ t('frontOffice.common.markNoShow', 'Mark No-show') }}</button>
-          }
-          @if (canRoomMoveBooking(selectedBooking)) {
-            <button type="button" class="secondary-btn" (click)="roomMove(selectedBooking)">{{ t('frontOffice.common.roomMove', 'Room Move') }}</button>
-          }
-          @if (canSplitBooking(selectedBooking)) {
-            <button type="button" class="secondary-btn" (click)="openSplitWorkflow(selectedBooking)">{{ t('frontOffice.bookingPlanner.splitRoomStay', 'Split Room Stay') }}</button>
-          }
-          @if (canMergeBooking(selectedBooking)) {
-            <button type="button" class="secondary-btn" (click)="openMergeWorkflow(selectedBooking)">{{ t('frontOffice.bookingPlanner.mergeRoomSegments', 'Merge Room Segments') }}</button>
-          }
-          <button type="button" class="secondary-btn" disabled>{{ t('frontOffice.common.printVoucher', 'Print Voucher') }}</button>
-          <button type="button" class="secondary-btn" disabled>{{ t('frontOffice.common.sendConfirmation', 'Send Confirmation') }}</button>
-        </div>
       </aside>
     }
 
@@ -1440,6 +1481,18 @@ interface RackMergeDialog {
             <h2>{{ selectedRoom.roomNumber }}</h2>
           </div>
           <button type="button" class="icon-btn" (click)="closeDrawers()" aria-label="Close">×</button>
+        </div>
+
+        <div class="drawer-actions">
+          <button type="button" class="secondary-btn" (click)="goRoomStatus(selectedRoom, 'Clean')">{{ t('frontOffice.common.markClean', 'Mark Clean') }}</button>
+          <button type="button" class="secondary-btn" (click)="goRoomStatus(selectedRoom, 'Dirty')">{{ t('frontOffice.common.markDirty', 'Mark Dirty') }}</button>
+          @if (canOpenRoomBlockAction(selectedRoom)) {
+            <button type="button" class="secondary-btn" (click)="goBlockRoom(selectedRoom)">{{ t('frontOffice.common.blockRoom', 'Block Room') }}</button>
+          } @else {
+            <button type="button" class="secondary-btn" disabled>{{ t('frontOffice.bookingPlanner.roomAlreadyBlocked', 'Room Blocked') }}</button>
+          }
+          <button type="button" class="secondary-btn" (click)="goMaintenance(selectedRoom)">{{ t('frontOffice.common.maintenance', 'Maintenance') }}</button>
+          <button type="button" class="primary-btn" (click)="viewRoom(selectedRoom)">{{ t('frontOffice.common.viewRoom', 'View Room') }}</button>
         </div>
 
         <dl class="drawer-details">
@@ -1455,17 +1508,6 @@ interface RackMergeDialog {
           <div class="full"><dt>{{ t('frontOffice.common.upcomingBooking', 'Upcoming Booking') }}</dt><dd>{{ selectedRoom.upcomingBookingNumber || upcomingBookingForRoom(selectedRoom.roomId) || '--' }}</dd></div>
         </dl>
 
-        <div class="drawer-actions">
-          <button type="button" class="secondary-btn" (click)="goRoomStatus(selectedRoom, 'Clean')">{{ t('frontOffice.common.markClean', 'Mark Clean') }}</button>
-          <button type="button" class="secondary-btn" (click)="goRoomStatus(selectedRoom, 'Dirty')">{{ t('frontOffice.common.markDirty', 'Mark Dirty') }}</button>
-          @if (canOpenRoomBlockAction(selectedRoom)) {
-            <button type="button" class="secondary-btn" (click)="goBlockRoom(selectedRoom)">{{ t('frontOffice.common.blockRoom', 'Block Room') }}</button>
-          } @else {
-            <button type="button" class="secondary-btn" disabled>{{ t('frontOffice.bookingPlanner.roomAlreadyBlocked', 'Room Blocked') }}</button>
-          }
-          <button type="button" class="secondary-btn" (click)="goMaintenance(selectedRoom)">{{ t('frontOffice.common.maintenance', 'Maintenance') }}</button>
-          <button type="button" class="primary-btn" (click)="viewRoom(selectedRoom)">{{ t('frontOffice.common.viewRoom', 'View Room') }}</button>
-        </div>
       </aside>
     }
 
@@ -1478,6 +1520,13 @@ interface RackMergeDialog {
             <h2>{{ t('frontOffice.bookingPlanner.sendRoomForCleaning', 'Send Room for Cleaning') }}</h2>
           </div>
           <button type="button" class="icon-btn" (click)="closeCleaningAction()" aria-label="Close">x</button>
+        </div>
+
+        <div class="drawer-actions quick-drawer-actions">
+          <button type="button" class="primary-btn" (click)="applyCleaningAction()" [disabled]="workflowBusy || !canApplyCleaningAction()">
+            {{ workflowBusy ? t('common.saving', 'Saving...') : t('frontOffice.bookingPlanner.sendToHousekeeping', 'Send to Housekeeping') }}
+          </button>
+          <button type="button" class="secondary-btn" (click)="closeCleaningAction()">{{ t('common.cancel', 'Cancel') }}</button>
         </div>
 
         <div class="quick-action-body cleaning-confirm-body">
@@ -1517,12 +1566,6 @@ interface RackMergeDialog {
           </div>
         </div>
 
-        <div class="drawer-actions quick-drawer-actions">
-          <button type="button" class="primary-btn" (click)="applyCleaningAction()" [disabled]="workflowBusy || !canApplyCleaningAction()">
-            {{ workflowBusy ? t('common.saving', 'Saving...') : t('frontOffice.bookingPlanner.sendToHousekeeping', 'Send to Housekeeping') }}
-          </button>
-          <button type="button" class="secondary-btn" (click)="closeCleaningAction()">{{ t('common.cancel', 'Cancel') }}</button>
-        </div>
       </aside>
     }
 
@@ -1535,6 +1578,10 @@ interface RackMergeDialog {
             <h2>{{ formatDisplayDate(selectedDateSummary.businessDate) }}</h2>
           </div>
           <button type="button" class="icon-btn" (click)="closeDrawers()" aria-label="Close">x</button>
+        </div>
+
+        <div class="drawer-actions">
+          <button type="button" class="primary-btn" (click)="openDay(selectedDateSummary.businessDate)">{{ t('frontOffice.bookingPlanner.openDayView', 'Open Day View') }}</button>
         </div>
 
         <dl class="drawer-details">
@@ -1560,9 +1607,6 @@ interface RackMergeDialog {
           }
         </dl>
 
-        <div class="drawer-actions">
-          <button type="button" class="primary-btn" (click)="openDay(selectedDateSummary.businessDate)">{{ t('frontOffice.bookingPlanner.openDayView', 'Open Day View') }}</button>
-        </div>
       </aside>
     }
 
@@ -1583,58 +1627,60 @@ interface RackMergeDialog {
           <button type="button" class="icon-btn" (click)="closeDrawers()" aria-label="Close">x</button>
         </div>
 
-        <div class="month-guest-summary">
-          <div>
-            <span>{{ t('frontOffice.common.guests', 'Guests') }}</span>
-            <strong>{{ monthGuestList.bookings.length }}</strong>
-          </div>
-          <div>
-            <span>{{ t('frontOffice.common.occupancy', 'Occupancy') }}</span>
-            <strong>{{ (monthGuestList.summary?.occupancyPercentage ?? 0) | number: '1.0-1' }}%</strong>
-          </div>
-          <div>
-            <span>{{ t('frontOffice.common.revenue', 'Revenue') }}</span>
-            <strong>{{ money(monthGuestList.summary?.revenue) }}</strong>
-          </div>
-        </div>
-
-        @if (monthGuestList.loading) {
-          <div class="drawer-loading">
-            <span></span>
-            <strong>{{ t('common.loading', 'Loading...') }}</strong>
-          </div>
-        } @else if (monthGuestList.error) {
-          <div class="planner-alert error">{{ monthGuestList.error }}</div>
-        } @else if (!monthGuestList.bookings.length) {
-          <div class="quiet-row">{{ monthGuestListEmptyText() }}</div>
-        } @else {
-          <div class="month-guest-list">
-            @for (booking of monthGuestList.bookings; track booking.bookingId) {
-              <button type="button" class="month-guest-card" (click)="openBookingDrawer(booking)">
-                <span class="guest-card-head">
-                  <strong>{{ booking.guestName || '--' }}</strong>
-                  <em>{{ booking.bookingNumber }}</em>
-                </span>
-                <span class="guest-card-meta">
-                  <b>{{ booking.roomNumber || booking.roomTypeName }}</b>
-                  <i>{{ booking.checkInDate }} - {{ booking.checkoutDate }}</i>
-                </span>
-                <span class="guest-card-status">
-                  <span class="status-chip" [ngClass]="statusClass(booking.bookingStatus)">{{ label(booking.bookingStatus) }}</span>
-                  <span class="status-chip" [ngClass]="statusClass(booking.paymentStatus)">{{ label(booking.paymentStatus) }}</span>
-                </span>
-                <span class="guest-card-foot">
-                  <small>{{ t('frontOffice.common.mobile', 'Mobile') }}: {{ booking.mobileNumber || '--' }}</small>
-                  <small>{{ t('frontOffice.common.balance', 'Balance') }}: {{ money(booking.balanceAmount) }}</small>
-                </span>
-              </button>
-            }
-          </div>
-        }
-
         <div class="drawer-actions">
           <button type="button" class="primary-btn" (click)="openDay(monthGuestList.date)">{{ t('frontOffice.bookingPlanner.openDayView', 'Open Day View') }}</button>
           <button type="button" class="secondary-btn" (click)="closeDrawers()">{{ t('common.close', 'Close') }}</button>
+        </div>
+
+        <div class="planner-drawer-body planner-drawer-body--month-guest">
+          <div class="month-guest-summary">
+            <div>
+              <span>{{ t('frontOffice.common.guests', 'Guests') }}</span>
+              <strong>{{ monthGuestList.bookings.length }}</strong>
+            </div>
+            <div>
+              <span>{{ t('frontOffice.common.occupancy', 'Occupancy') }}</span>
+              <strong>{{ (monthGuestList.summary?.occupancyPercentage ?? 0) | number: '1.0-1' }}%</strong>
+            </div>
+            <div>
+              <span>{{ t('frontOffice.common.revenue', 'Revenue') }}</span>
+              <strong>{{ money(monthGuestList.summary?.revenue) }}</strong>
+            </div>
+          </div>
+
+          @if (monthGuestList.loading) {
+            <div class="drawer-loading">
+              <span></span>
+              <strong>{{ t('common.loading', 'Loading...') }}</strong>
+            </div>
+          } @else if (monthGuestList.error) {
+            <div class="planner-alert error">{{ monthGuestList.error }}</div>
+          } @else if (!monthGuestList.bookings.length) {
+            <div class="quiet-row">{{ monthGuestListEmptyText() }}</div>
+          } @else {
+            <div class="month-guest-list">
+              @for (booking of monthGuestList.bookings; track booking.bookingId) {
+                <button type="button" class="month-guest-card" (click)="openBookingDrawer(booking)">
+                  <span class="guest-card-head">
+                    <strong>{{ booking.guestName || '--' }}</strong>
+                    <em>{{ booking.bookingNumber }}</em>
+                  </span>
+                  <span class="guest-card-meta">
+                    <b>{{ booking.roomNumber || booking.roomTypeName }}</b>
+                    <i>{{ booking.checkInDate }} - {{ booking.checkoutDate }}</i>
+                  </span>
+                  <span class="guest-card-status">
+                    <span class="status-chip" [ngClass]="statusClass(booking.bookingStatus)">{{ label(booking.bookingStatus) }}</span>
+                    <span class="status-chip" [ngClass]="statusClass(booking.paymentStatus)">{{ label(booking.paymentStatus) }}</span>
+                  </span>
+                  <span class="guest-card-foot">
+                    <small>{{ t('frontOffice.common.mobile', 'Mobile') }}: {{ booking.mobileNumber || '--' }}</small>
+                    <small>{{ t('frontOffice.common.balance', 'Balance') }}: {{ money(booking.balanceAmount) }}</small>
+                  </span>
+                </button>
+              }
+            </div>
+          }
         </div>
       </aside>
     }
@@ -1648,6 +1694,14 @@ interface RackMergeDialog {
             <h2>{{ quickActionTitle() }}</h2>
           </div>
           <button type="button" class="icon-btn" (click)="closeQuickAction()" aria-label="Close">x</button>
+        </div>
+
+        <div class="drawer-actions quick-drawer-actions">
+          <button type="button" class="secondary-btn" (click)="checkQuickActionAvailability()" [disabled]="workflowBusy">
+            {{ workflowBusy ? 'Checking...' : 'Check Availability' }}
+          </button>
+          <button type="button" class="primary-btn" (click)="openFullQuickActionForm()">{{ quickActionPrimaryLabel() }}</button>
+          <button type="button" class="secondary-btn" (click)="closeQuickAction()">Cancel</button>
         </div>
 
         <div class="quick-action-body">
@@ -1721,13 +1775,6 @@ interface RackMergeDialog {
           </div>
         </div>
 
-        <div class="drawer-actions quick-drawer-actions">
-          <button type="button" class="secondary-btn" (click)="checkQuickActionAvailability()" [disabled]="workflowBusy">
-            {{ workflowBusy ? 'Checking...' : 'Check Availability' }}
-          </button>
-          <button type="button" class="primary-btn" (click)="openFullQuickActionForm()">{{ quickActionPrimaryLabel() }}</button>
-          <button type="button" class="secondary-btn" (click)="closeQuickAction()">Cancel</button>
-        </div>
       </aside>
     }
 
@@ -1740,6 +1787,13 @@ interface RackMergeDialog {
             <h2>{{ directActionTitle() }}</h2>
           </div>
           <button type="button" class="icon-btn" (click)="closeDirectAction()" aria-label="Close">x</button>
+        </div>
+
+        <div class="drawer-actions quick-drawer-actions">
+          <button type="button" class="primary-btn" (click)="applyDirectAction()" [disabled]="workflowBusy || !canApplyDirectAction()">
+            {{ workflowBusy ? 'Saving...' : directActionApplyLabel() }}
+          </button>
+          <button type="button" class="secondary-btn" (click)="closeDirectAction()">Cancel</button>
         </div>
 
         <div class="quick-action-body">
@@ -1882,12 +1936,6 @@ interface RackMergeDialog {
           }
         </div>
 
-        <div class="drawer-actions quick-drawer-actions">
-          <button type="button" class="primary-btn" (click)="applyDirectAction()" [disabled]="workflowBusy || !canApplyDirectAction()">
-            {{ workflowBusy ? 'Saving...' : directActionApplyLabel() }}
-          </button>
-          <button type="button" class="secondary-btn" (click)="closeDirectAction()">Cancel</button>
-        </div>
       </aside>
     }
 
@@ -2168,12 +2216,20 @@ interface RackMergeDialog {
       --rack-booking-bar-height: 56px;
       --rack-room-column-width: 190px;
       --rack-date-column-width: 106px;
+      --planner-row-gap: 8px;
+      --planner-workspace-height-offset: 220px;
+      --planner-workspace-height-offset-compact: 190px;
+      --planner-summary-space-reclaim: 0px;
       --planner-blue: #1e5b8f;
       --planner-line: #d9e4ef;
       --planner-soft: #f7fafc;
       display: grid;
-      gap: 8px;
-      padding: 10px 14px 16px;
+      gap: var(--planner-row-gap);
+      padding: 0 0 16px;
+    }
+
+    .planner-page--summary-hidden {
+      --planner-summary-space-reclaim: 64px;
     }
 
     .planner-page.rack-density-compact {
@@ -2181,6 +2237,480 @@ interface RackMergeDialog {
       --rack-booking-bar-height: 28px;
       --rack-room-column-width: 208px;
       --rack-date-column-width: 82px;
+    }
+
+    .front-office-tab-strip {
+      position: relative;
+      z-index: 620;
+      display: flex;
+      height: var(--pms-tabbar-height, 32px);
+      min-height: var(--pms-tabbar-height, 32px);
+      flex: 0 0 var(--pms-tabbar-height, 32px);
+      align-items: stretch;
+      overflow-x: auto;
+      overflow-y: hidden;
+      margin-top: calc(-1 * var(--pms-tabbar-height, 32px));
+      margin-left: 122px;
+      background: #1f1f1f;
+      scrollbar-width: thin;
+    }
+
+    .front-office-tab-strip button {
+      min-width: 94px;
+      flex: 0 0 auto;
+      padding: 0 12px;
+      border: 0;
+      border-right: 1px solid #2e2e2e;
+      background: transparent;
+      color: #fff;
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: 800;
+      line-height: var(--pms-tabbar-height, 32px);
+      white-space: nowrap;
+    }
+
+    .front-office-tab-strip button.active {
+      background: #0078b7;
+      color: #fff;
+    }
+
+    .booking-ribbon {
+      position: relative;
+      z-index: 7;
+      display: block;
+      height: 104px;
+      min-height: 104px;
+      flex: 0 0 104px;
+      overflow: visible;
+      border: 0;
+      border-bottom: 1px solid #bcc7cf;
+      background: linear-gradient(180deg, #ffffff 0%, #fbfdff 64%, #f4f8fb 100%);
+      box-shadow: 0 2px 6px rgba(15, 31, 51, 0.14);
+      transition: flex-basis 160ms ease, height 160ms ease, min-height 160ms ease;
+    }
+
+    .booking-ribbon--collapsed {
+      height: 54px;
+      min-height: 54px;
+      flex-basis: 54px;
+      border-bottom: 1px solid #bcc7cf;
+      box-shadow: none;
+      z-index: 12;
+    }
+
+    .booking-planner-ribbon:has(.planner-ribbon-dropdown[open]) {
+      z-index: 760;
+    }
+
+    .ribbon-inner {
+      display: flex;
+      height: 100%;
+      min-width: 0;
+      overflow: visible;
+      padding-right: 22px;
+      scrollbar-width: thin;
+    }
+
+    .ribbon-toggle {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      z-index: 2;
+      width: 31px;
+      height: 11px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .ribbon-toggle span {
+      position: absolute;
+      right: 12px;
+      top: 3px;
+      width: 0;
+      height: 0;
+      border-right: 4px solid transparent;
+      border-left: 4px solid transparent;
+      border-bottom: 5px solid #007ac3;
+    }
+
+    .ribbon-toggle--collapsed span {
+      top: 23px;
+      border-top: 5px solid #007ac3;
+      border-bottom: 0;
+    }
+
+    .booking-ribbon--collapsed .ribbon-toggle {
+      top: 0;
+      bottom: auto;
+      height: 53px;
+      border-left: 1px solid #d7e1e7;
+      background: linear-gradient(180deg, #fafcfd 0%, #f1f5f8 100%);
+    }
+
+    .ribbon-toggle:hover,
+    .ribbon-toggle:focus-visible {
+      background: #edf5f9;
+      outline: 2px solid #0097c9;
+      outline-offset: -2px;
+    }
+
+    .ribbon-group {
+      position: relative;
+      display: flex;
+      min-width: 72px;
+      height: 100%;
+      align-items: flex-start;
+      gap: 6px;
+      padding: 7px 8px 18px;
+      border-right: 1px solid #d8e0e6;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(248, 251, 253, 0.92) 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+
+    .ribbon-group::before {
+      position: absolute;
+      top: 0;
+      right: 10px;
+      left: 10px;
+      height: 2px;
+      border-radius: 0 0 2px 2px;
+      background: linear-gradient(90deg, rgba(0, 122, 195, 0.18) 0%, rgba(0, 122, 195, 0.05) 100%);
+      content: "";
+      pointer-events: none;
+    }
+
+    .ribbon-group-navigation {
+      min-width: 330px;
+      align-items: flex-start;
+    }
+
+    .ribbon-group-view {
+      min-width: 208px;
+    }
+
+    .ribbon-group-create {
+      min-width: 78px;
+    }
+
+    .ribbon-group-tools {
+      min-width: 146px;
+    }
+
+    .ribbon-group-title {
+      position: absolute;
+      right: 0;
+      bottom: 4px;
+      left: 0;
+      pointer-events: none;
+      color: #0b5c8a;
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 1;
+      text-align: center;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+
+    .booking-ribbon--collapsed .ribbon-group {
+      min-width: auto;
+      height: 53px;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 7px;
+    }
+
+    .booking-ribbon--collapsed .ribbon-group-navigation,
+    .booking-ribbon--collapsed .ribbon-group-view,
+    .booking-ribbon--collapsed .ribbon-group-create,
+    .booking-ribbon--collapsed .ribbon-group-tools {
+      min-width: auto;
+    }
+
+    .booking-ribbon--collapsed .ribbon-group::before,
+    .booking-ribbon--collapsed .ribbon-group-title {
+      display: none;
+    }
+
+    .ribbon-command {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      width: 52px;
+      height: 74px;
+      box-sizing: border-box;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 4px;
+      padding: 4px 2px 0;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: transparent;
+      color: #102941;
+      cursor: pointer;
+      text-align: center;
+      transition:
+        background 120ms ease,
+        border-color 120ms ease,
+        box-shadow 120ms ease,
+        transform 120ms ease;
+    }
+
+    .planner-ribbon-command {
+      list-style: none;
+    }
+
+    .planner-ribbon-command::-webkit-details-marker {
+      display: none;
+    }
+
+    .ribbon-command-wide {
+      width: 66px;
+    }
+
+    .ribbon-command-today {
+      width: 64px;
+      padding-inline: 4px;
+    }
+
+    .booking-ribbon--collapsed .ribbon-command {
+      width: 46px;
+      height: 44px;
+      justify-content: center;
+      padding: 0;
+      overflow: visible;
+    }
+
+    .booking-ribbon--collapsed .ribbon-command-today {
+      width: 54px;
+    }
+
+    .ribbon-command:hover:not(:disabled),
+    .ribbon-command:focus-visible,
+    .planner-ribbon-command:hover,
+    .planner-ribbon-command:focus-visible {
+      border-color: #c7dde9;
+      background: linear-gradient(180deg, rgba(239, 247, 252, 0.98) 0%, rgba(225, 239, 248, 0.94) 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 3px rgba(15, 31, 51, 0.08);
+      outline: none;
+      transform: translateY(-1px);
+    }
+
+    .ribbon-icon {
+      position: relative;
+      display: block;
+      width: 38px;
+      height: 38px;
+      margin-bottom: 2px;
+      border: 1px solid #ccdbe4;
+      border-radius: 8px;
+      background: linear-gradient(180deg, #ffffff 0%, #f7fbfe 56%, #eaf3f8 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 1px 2px rgba(15, 31, 51, 0.08);
+      transition:
+        border-color 120ms ease,
+        background 120ms ease,
+        box-shadow 120ms ease,
+        transform 120ms ease;
+    }
+
+    .booking-ribbon--collapsed .ribbon-icon {
+      margin: 0;
+      width: 36px;
+      height: 36px;
+      transform: none;
+    }
+
+    .ribbon-icon-open,
+    .ribbon-icon-planner,
+    .ribbon-icon-add,
+    .ribbon-icon-filter,
+    .ribbon-icon-refresh,
+    .ribbon-icon-summary,
+    .ribbon-icon-calendar,
+    .ribbon-icon-nav {
+      display: grid;
+      place-items: center;
+      border: 1px solid #b8d6e5;
+      border-radius: 3px;
+      background: linear-gradient(180deg, #ffffff 0%, #f5fbfd 45%, #e6f5fb 100%);
+      box-shadow: inset 0 1px 0 #fff, 0 1px 1px rgba(0, 0, 0, 0.08);
+    }
+
+    .ribbon-icon::before,
+    .ribbon-icon::after {
+      display: none !important;
+      content: none !important;
+    }
+
+    .ribbon-icon img {
+      position: relative;
+      z-index: 1;
+      width: 24px;
+      height: 24px;
+      display: block;
+      transition: transform 120ms ease, filter 120ms ease;
+    }
+
+    .ribbon-command:disabled {
+      opacity: 0.58;
+      transform: none;
+    }
+
+    .ribbon-command:disabled .ribbon-icon {
+      border-color: #dbe3e8;
+      background: linear-gradient(180deg, #ffffff 0%, #f4f7f9 100%);
+      filter: grayscale(0.18) saturate(0.35);
+    }
+
+    .ribbon-command:not(:disabled):hover .ribbon-icon,
+    .ribbon-command:focus-visible .ribbon-icon,
+    .planner-ribbon-command:hover .ribbon-icon,
+    .planner-ribbon-command:focus-visible .ribbon-icon {
+      border-color: #73b0d3;
+      background: linear-gradient(180deg, #ffffff 0%, #f2fbff 34%, #d8edf9 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.98),
+        0 0 0 1px rgba(104, 176, 218, 0.24),
+        0 5px 12px rgba(8, 125, 184, 0.16);
+      transform: translateY(-1px);
+    }
+
+    .ribbon-command:not(:disabled):hover .ribbon-icon img,
+    .ribbon-command:focus-visible .ribbon-icon img,
+    .planner-ribbon-command:hover .ribbon-icon img,
+    .planner-ribbon-command:focus-visible .ribbon-icon img {
+      filter: saturate(1.1) brightness(1.04) drop-shadow(0 1px 1px rgba(8, 125, 184, 0.24));
+      transform: scale(1.04);
+    }
+
+    .ribbon-command--primary:not(:disabled):hover .ribbon-icon,
+    .ribbon-command--primary:focus-visible .ribbon-icon {
+      border-color: #66add5;
+      background: linear-gradient(180deg, #ffffff 0%, #ecf8ff 32%, #cfe8f8 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.98),
+        0 0 0 1px rgba(84, 158, 205, 0.28),
+        0 6px 14px rgba(10, 122, 179, 0.18);
+    }
+
+    .ribbon-command--primary .ribbon-icon {
+      border-color: #9fc6dc;
+      background: linear-gradient(180deg, #ffffff 0%, #eff8ff 54%, #dbeef9 100%);
+    }
+
+    .ribbon-command--primary .ribbon-label {
+      color: #0a5e8d;
+    }
+
+    .ribbon-command--accent .ribbon-icon,
+    .ribbon-command--success .ribbon-icon {
+      border-color: #b7d8c2;
+      background: linear-gradient(180deg, #ffffff 0%, #f3fbf5 54%, #e2f2e7 100%);
+    }
+
+    .ribbon-command--accent .ribbon-label,
+    .ribbon-command--success .ribbon-label {
+      color: #1c6e43;
+    }
+
+    .ribbon-command--secondary .ribbon-icon {
+      border-color: #d3dde4;
+      background: linear-gradient(180deg, #ffffff 0%, #f7fafc 54%, #edf3f7 100%);
+    }
+
+    .ribbon-command--secondary .ribbon-label {
+      color: #36536a;
+    }
+
+    .ribbon-label {
+      display: block;
+      width: 100%;
+      min-height: 24px;
+      overflow: hidden;
+      color: #112d46;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 12px;
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
+
+    .booking-ribbon--collapsed .ribbon-label {
+      display: none;
+    }
+
+    .ribbon-label-meta {
+      color: #6b8094;
+      font-size: 9px;
+      font-weight: 800;
+      line-height: 1;
+      text-align: center;
+    }
+
+    .booking-ribbon--collapsed .ribbon-label-meta {
+      display: none;
+    }
+
+    .ribbon-date-window {
+      display: grid;
+      gap: 2px;
+      min-width: 140px;
+      padding: 7px 2px 0 4px;
+      color: #23374b;
+    }
+
+    .ribbon-date-window span {
+      color: #60758b;
+      font-size: 10px;
+      font-weight: 800;
+      line-height: 1.1;
+      text-transform: uppercase;
+    }
+
+    .ribbon-date-window strong {
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 1.25;
+    }
+
+    .booking-ribbon--collapsed .ribbon-date-window {
+      display: none;
+    }
+
+    .planner-ribbon-dropdown {
+      position: relative;
+      display: inline-flex;
+      min-width: 0;
+    }
+
+    .ribbon-group:has(.planner-ribbon-dropdown[open]) {
+      z-index: 4;
+    }
+
+    .planner-ribbon-dropdown summary {
+      list-style: none;
+    }
+
+    .planner-ribbon-dropdown summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .planner-ribbon-dropdown[open] > .planner-ribbon-command {
+      border-color: #9fc6dc;
+      background: linear-gradient(180deg, #f7fcff 0%, #e5f2f9 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    }
+
+    .planner-ribbon-dropdown[open] {
+      z-index: 8;
+    }
+
+    .planner-mini-summary,
+    .planner-alert,
+    .planner-workspace {
+      margin-inline: 14px;
     }
 
     .page-header,
@@ -2601,7 +3131,7 @@ interface RackMergeDialog {
 
     .planner-dropdown-item {
       display: grid;
-      grid-template-columns: 18px minmax(0, 1fr);
+      grid-template-columns: auto minmax(0, 1fr);
       align-items: center;
       gap: 10px;
       min-height: 36px;
@@ -2654,6 +3184,24 @@ interface RackMergeDialog {
       background: #e8f3ff;
       font-size: 0.72rem;
       font-weight: 950;
+    }
+
+    .add-menu-option-icon {
+      display: grid;
+      width: 26px;
+      height: 26px;
+      flex: 0 0 26px;
+      place-items: center;
+      border: 1px solid #b8d6e5;
+      border-radius: 3px;
+      background: linear-gradient(180deg, #ffffff 0%, #eef8fc 100%);
+      box-shadow: inset 0 1px 0 #fff, 0 1px 1px rgba(15, 31, 51, 0.12);
+    }
+
+    .add-menu-option-icon img {
+      width: 20px;
+      height: 20px;
+      display: block;
     }
 
     .date-nav .nav-command:hover,
@@ -2766,19 +3314,32 @@ interface RackMergeDialog {
     }
 
     .planner-mini-summary {
-      display: none;
+      display: grid;
       grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
       gap: 8px;
       position: sticky;
       top: 0;
       z-index: 6;
+      max-height: 120px;
       padding: 8px;
       border-radius: 8px;
       background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
-    }
-
-    .compact-chrome .planner-mini-summary {
-      display: grid;
+      overflow: hidden;
+      clip-path: inset(0 0 0 0 round 8px);
+      opacity: 1;
+      transform: translateX(0);
+      transform-origin: left center;
+      animation: none;
+      will-change: clip-path, max-height, opacity, transform;
+      transition:
+        max-height 360ms cubic-bezier(0.2, 0.9, 0.24, 1),
+        padding 360ms cubic-bezier(0.2, 0.9, 0.24, 1),
+        margin-bottom 360ms cubic-bezier(0.2, 0.9, 0.24, 1),
+        clip-path 360ms cubic-bezier(0.2, 0.9, 0.24, 1),
+        opacity 240ms ease,
+        transform 360ms cubic-bezier(0.2, 0.9, 0.24, 1),
+        border-color 200ms ease,
+        box-shadow 200ms ease;
     }
 
     .compact-chrome .summary-strip {
@@ -2786,10 +3347,63 @@ interface RackMergeDialog {
     }
 
     .planner-page.full-view .planner-mini-summary {
-      display: grid;
       position: static;
       gap: 6px;
       padding: 6px;
+    }
+
+    .planner-mini-summary--hidden {
+      max-height: 0;
+      padding-top: 0;
+      padding-bottom: 0;
+      margin-bottom: calc(-1 * var(--planner-row-gap));
+      border-color: transparent;
+      box-shadow: none;
+      clip-path: inset(0 100% 0 0 round 8px);
+      opacity: 0;
+      transform: translateX(20px);
+      pointer-events: none;
+    }
+
+    .planner-mini-summary--animated:not(.planner-mini-summary--hidden) {
+      animation: plannerMiniSummaryReveal 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .planner-mini-summary--animated.planner-mini-summary--hidden {
+      animation: plannerMiniSummaryDismiss 420ms cubic-bezier(0.4, 0, 0.2, 1) both;
+    }
+
+    @keyframes plannerMiniSummaryReveal {
+      0% {
+        opacity: 0;
+        transform: translateX(28px) scaleX(0.985);
+      }
+      58% {
+        opacity: 1;
+        transform: translateX(-8px) scaleX(1.008);
+      }
+      78% {
+        transform: translateX(3px) scaleX(0.998);
+      }
+      100% {
+        opacity: 1;
+        transform: translateX(0) scaleX(1);
+      }
+    }
+
+    @keyframes plannerMiniSummaryDismiss {
+      0% {
+        opacity: 1;
+        transform: translateX(0) scaleX(1);
+      }
+      34% {
+        opacity: 1;
+        transform: translateX(-4px) scaleX(1.006);
+      }
+      100% {
+        opacity: 0;
+        transform: translateX(20px) scaleX(0.985);
+      }
     }
 
     .planner-page.full-view .mini-kpi {
@@ -2968,9 +3582,10 @@ interface RackMergeDialog {
     .planner-workspace {
       display: grid;
       min-height: 0;
-      height: calc(100vh - 220px);
+      height: calc(100vh - var(--planner-workspace-height-offset) + var(--planner-summary-space-reclaim));
       border-radius: 8px;
       overflow: hidden;
+      transition: height 180ms ease;
     }
 
     .planner-workspace.list-view-workspace {
@@ -2978,7 +3593,7 @@ interface RackMergeDialog {
     }
 
     .compact-chrome .planner-workspace {
-      height: calc(100vh - 190px);
+      height: calc(100vh - var(--planner-workspace-height-offset-compact) + var(--planner-summary-space-reclaim));
     }
 
     .loading-row {
@@ -4945,8 +5560,8 @@ interface RackMergeDialog {
     .month-guest-drawer {
       --guest-accent: #1e5b8f;
       display: grid;
-      grid-template-rows: auto auto minmax(0, 1fr) auto;
-      gap: 12px;
+      grid-template-rows: auto auto minmax(0, 1fr);
+      gap: 0;
     }
 
     .month-guest-arrivals {
@@ -5386,6 +6001,14 @@ interface RackMergeDialog {
     }
 
     @media (max-width: 1180px) {
+      .front-office-tab-strip {
+        margin-left: 108px;
+      }
+
+      .ribbon-group-navigation {
+        min-width: 300px;
+      }
+
       .planner-toolbar,
       .filters-panel {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -5466,8 +6089,35 @@ interface RackMergeDialog {
         --rack-booking-bar-height: 30px;
         --rack-room-column-width: 184px;
         --rack-date-column-width: 104px;
-        gap: 6px;
-        padding: 8px;
+        --planner-row-gap: 6px;
+        padding: 0 0 12px;
+      }
+
+      .front-office-tab-strip {
+        margin-left: 92px;
+      }
+
+      .front-office-tab-strip button {
+        min-width: 84px;
+        padding: 0 10px;
+      }
+
+      .ribbon-group-navigation {
+        min-width: 274px;
+      }
+
+      .ribbon-group-view {
+        min-width: 192px;
+      }
+
+      .ribbon-group-tools {
+        min-width: 126px;
+      }
+
+      .planner-mini-summary,
+      .planner-alert,
+      .planner-workspace {
+        margin-inline: 8px;
       }
 
       .page-header,
@@ -5845,6 +6495,9 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
   selectedPaymentSummary: PaymentSummary | null = null;
   paymentReceipt: PaymentReceipt | null = null;
   fullView = false;
+  plannerMiniSummaryVisible = true;
+  plannerMiniSummaryHasAnimated = false;
+  ribbonCollapsed = false;
   rackTimelineDensity: RackTimelineDensity = 'standard';
   rackDateWidthMode: RackDateWidthMode = 'fit';
   hoveredRackDate = '';
@@ -5852,6 +6505,7 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
   private readonly collapsedRackGroups = new Set<string>();
   private overlayRefreshTimer: ReturnType<typeof window.setTimeout> | null = null;
   private plannerRefreshTimer: ReturnType<typeof window.setTimeout> | null = null;
+  private summaryVisibilityTimer: ReturnType<typeof window.setTimeout> | null = null;
   private queuedPlannerLoad = false;
   loading = false;
   loadingLookups = false;
@@ -5884,6 +6538,10 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.clearPendingOverlayRefresh();
     this.clearPendingPlannerRefresh();
+    if (this.summaryVisibilityTimer !== null) {
+      window.clearTimeout(this.summaryVisibilityTimer);
+      this.summaryVisibilityTimer = null;
+    }
     this.unregisterShellFilters?.();
   }
 
@@ -8942,6 +9600,20 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
     this.refreshRackViewportSize();
   }
 
+  togglePlannerMiniSummary(): void {
+    this.plannerMiniSummaryHasAnimated = true;
+    this.plannerMiniSummaryVisible = !this.plannerMiniSummaryVisible;
+    this.refreshRackViewportSize();
+    if (this.summaryVisibilityTimer !== null) {
+      window.clearTimeout(this.summaryVisibilityTimer);
+    }
+    this.summaryVisibilityTimer = window.setTimeout(() => {
+      this.rackViewport?.checkViewportSize();
+      this.syncRackFixedColumn();
+      this.summaryVisibilityTimer = null;
+    }, 380);
+  }
+
   @HostListener('document:keydown.escape')
   exitFullView(): void {
     if (this.fullView) {
@@ -8958,7 +9630,7 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
     }
 
     document
-      .querySelectorAll<HTMLElement>('.overlay-filter-dropdown[open], .rack-title-legends[open]')
+      .querySelectorAll<HTMLElement>('.planner-view-dropdown[open], .planner-new-dropdown[open], .overlay-filter-dropdown[open], .rack-title-legends[open]')
       .forEach(dropdown => {
         if (!dropdown.contains(target)) {
           dropdown.removeAttribute('open');
@@ -9022,6 +9694,70 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
 
   goWalkInBooking(): void {
     this.openQuickActionFromDate(this.selectedDate, 'walk-in');
+  }
+
+  toggleRibbon(): void {
+    this.ribbonCollapsed = !this.ribbonCollapsed;
+  }
+
+  isFrontOfficeTabActive(tab: 'bookings' | 'planner' | 'arrivals' | 'in-house' | 'departures' | 'room-assignment' | 'walk-in'): boolean {
+    const url = this.router.url;
+    if (tab === 'bookings') {
+      return (url.includes('/front-office/bookings') && !url.includes('/front-office/bookings/planner'))
+        || url.includes('/front-office/cancelled-bookings')
+        || url.includes('/front-office/no-show-bookings');
+    }
+    if (tab === 'planner') return url.includes('/front-office/bookings/planner');
+    if (tab === 'arrivals') return url.includes('/front-office/arrivals');
+    if (tab === 'in-house') return url.includes('/front-office/in-house-guests');
+    if (tab === 'departures') return url.includes('/front-office/departures');
+    if (tab === 'room-assignment') return url.includes('/front-office/room-assignment');
+    return url.includes('/front-office/walk-in');
+  }
+
+  goBookings(): void {
+    void this.router.navigate(['/admin/front-office/bookings'], {
+      queryParams: this.hotelId ? { hotelId: this.hotelId } : undefined,
+    });
+  }
+
+  goPlanner(): void {
+    void this.router.navigate(['/admin/front-office/bookings/planner'], {
+      queryParams: {
+        ...(this.hotelId ? { hotelId: this.hotelId } : {}),
+        ...(this.selectedDate ? { date: this.selectedDate } : {}),
+      },
+    });
+  }
+
+  goArrivals(): void {
+    void this.router.navigate(['/admin/front-office/arrivals'], {
+      queryParams: this.hotelId ? { hotelId: this.hotelId } : undefined,
+    });
+  }
+
+  goInHouse(): void {
+    void this.router.navigate(['/admin/front-office/in-house-guests'], {
+      queryParams: this.hotelId ? { hotelId: this.hotelId } : undefined,
+    });
+  }
+
+  goDepartures(): void {
+    void this.router.navigate(['/admin/front-office/departures'], {
+      queryParams: this.hotelId ? { hotelId: this.hotelId } : undefined,
+    });
+  }
+
+  goRoomAssignment(): void {
+    void this.router.navigate(['/admin/front-office/room-assignment'], {
+      queryParams: this.hotelId ? { hotelId: this.hotelId } : undefined,
+    });
+  }
+
+  goWalkIn(): void {
+    void this.router.navigate(['/admin/front-office/walk-in'], {
+      queryParams: this.hotelId ? { hotelId: this.hotelId } : undefined,
+    });
   }
 
   currentHotelName(): string {

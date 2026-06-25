@@ -136,18 +136,32 @@ function enumKey(value: string) {
       [class.reservation-page--exit-back]="pageTransition === 'exit-back'"
     >
       <section
-        class="reservation-command-ribbon"
+        class="reservation-command-ribbon pms-command-ribbon"
         [class.reservation-command-ribbon--collapsed]="ribbonCollapsed"
         aria-label="New reservation commands"
       >
         <section class="reservation-ribbon-inner">
           @if (createdReservation) {
             <section class="reservation-ribbon-group">
-              <button type="button" class="reservation-ribbon-command reservation-ribbon-command--primary" (click)="startNewReservation()" [disabled]="isLoading">
+              <button
+                type="button"
+                class="reservation-ribbon-command reservation-ribbon-command--primary"
+                [attr.aria-label]="t('frontOffice.common.newReservation', 'New Reservation')"
+                [attr.title]="ribbonCollapsed ? t('frontOffice.common.newReservation', 'New Reservation') : null"
+                (click)="startNewReservation()"
+                [disabled]="isLoading"
+              >
                 <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/add%281%29.svg" alt="" /></span>
                 <span class="reservation-ribbon-label">New Reservation</span>
               </button>
-              <button type="button" class="reservation-ribbon-command reservation-ribbon-command--secondary" (click)="openBookingList()" [disabled]="isLoading">
+              <button
+                type="button"
+                class="reservation-ribbon-command reservation-ribbon-command--secondary"
+                [attr.aria-label]="t('frontOffice.common.bookings', 'Booking List')"
+                [attr.title]="ribbonCollapsed ? t('frontOffice.common.bookings', 'Booking List') : null"
+                (click)="openBookingList()"
+                [disabled]="isLoading"
+              >
                 <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/open.svg" alt="" /></span>
                 <span class="reservation-ribbon-label">Booking List</span>
               </button>
@@ -155,7 +169,14 @@ function enumKey(value: string) {
             </section>
           } @else {
             <section class="reservation-ribbon-group reservation-ribbon-group-front-office">
-              <button type="button" class="reservation-ribbon-command reservation-ribbon-command--secondary" (click)="exitReservation()" [disabled]="isLoading">
+              <button
+                type="button"
+                class="reservation-ribbon-command reservation-ribbon-command--secondary"
+                [attr.aria-label]="t('common.exit', 'Exit')"
+                [attr.title]="ribbonCollapsed ? t('common.exit', 'Exit') : null"
+                (click)="exitReservation()"
+                [disabled]="isLoading"
+              >
                 <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/close.svg" alt="" /></span>
                 <span class="reservation-ribbon-label">Exit</span>
               </button>
@@ -163,7 +184,14 @@ function enumKey(value: string) {
             </section>
 
             <section class="reservation-ribbon-group reservation-ribbon-group-new">
-              <button type="button" class="reservation-ribbon-command reservation-ribbon-command--accent" (click)="createReservationAction('SaveDraft')" [disabled]="isLoading">
+              <button
+                type="button"
+                class="reservation-ribbon-command reservation-ribbon-command--accent"
+                [attr.aria-label]="t('common.save', 'Save')"
+                [attr.title]="ribbonCollapsed ? t('common.save', 'Save') : null"
+                (click)="createReservationAction('SaveDraft')"
+                [disabled]="isLoading"
+              >
                 <span class="reservation-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/save.svg" alt="" /></span>
                 <span class="reservation-ribbon-label">Save</span>
               </button>
@@ -178,6 +206,7 @@ function enumKey(value: string) {
           [class.reservation-ribbon-collapse--collapsed]="ribbonCollapsed"
           [attr.aria-expanded]="!ribbonCollapsed"
           [attr.aria-label]="ribbonCollapsed ? 'Expand ribbon' : 'Collapse ribbon'"
+          [attr.title]="ribbonCollapsed ? 'Expand ribbon' : 'Collapse ribbon'"
           (click)="toggleRibbon()"
         >
           <span aria-hidden="true"></span>

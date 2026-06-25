@@ -32,6 +32,7 @@ Frontend:
 - Add/keep `frontend/src/app/features/new-reservation/`.
 - Add typed booking create/confirm models and services aligned to the API contract.
 - Add Front Office > New Reservation route/menu entry.
+- Align the screen to the PMS shell tab/ribbon pattern while keeping the metro progress bar as the primary step indicator instead of duplicating step tabs inside the ribbon.
 - Build seven-step Angular stepper with a right-side booking summary that updates after each step:
   1. Stay Details
   2. Room Selection
@@ -41,6 +42,7 @@ Frontend:
   6. Payment
   7. Review & Confirm
 - Keep normal reservation room selection at room type/rate plan level; physical room assignment belongs to walk-in/immediate check-in or later check-in flow.
+- Use the shared PMS shell toast lane for validation summaries, quote or policy warnings, success feedback, and action errors so screen-level feedback does not expand the step content vertically.
 
 ## Source Scenario Checklist
 
@@ -147,11 +149,13 @@ Required frontend coverage:
 - Stay details validation and backend error display.
 - Source-specific field visibility and required markers for Website, Front Desk, Phone, Walk-in, OTA, Travel Agent, and Corporate.
 - Room selection consumes availability/quote data.
+- Room selection does not auto-run quote on every select, add, or occupancy blur; quoting happens through explicit `Get Quote` actions or guarded forward navigation.
 - Customer details create/select behavior.
 - Guest detail and document metadata validation.
 - Price summary displays backend quote values only.
 - Payment step sends payment metadata using company-standard payment fields.
 - Review & Confirm calls create and confirm endpoints.
+- Validation, quote-policy, success, and action-error feedback render in the centered PMS shell toast lane with severity styling, auto-dismiss, and manual dismiss behavior.
 - Successful confirmation displays booking number, booking status, and payment status.
 - Success redirects or offers navigation to `/admin/front-office/bookings/{bookingId}/view`.
 
@@ -162,7 +166,7 @@ Required frontend coverage:
 3. Complete Stay Details for one direct/phone booking.
 4. Confirm booking type, booking source, and customer type are distinct in the payload.
 5. Select room/rate plan from availability results.
-6. Generate or review backend quote in Price Summary.
+6. Generate or review backend quote through the explicit `Get Quote` flow before continuing to the later steps.
 7. Enter customer details.
 8. Enter guest details and optional document metadata.
 9. Enter unpaid, partial, paid, corporate credit, or travel-agent credit payment option as applicable.

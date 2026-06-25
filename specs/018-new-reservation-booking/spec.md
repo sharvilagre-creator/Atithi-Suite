@@ -4,7 +4,7 @@
 **Created**: 2026-05-10  
 **Status**: Draft  
 **Input**: User description: "Develop New Reservation / Booking Module after availability and quote. Use Dapper, do not use Entity Framework for create/confirm. Existing stored procedure `dbo.sp_CreateBooking` is present and must be used. UI menu: Front Office > New Reservation. Use stepper layout: Stay Details, Room Selection, Customer Details, Guest Details, Price Summary, Payment, Review & Confirm. Main tables: Customers, Guests, GuestDocuments, Bookings, BookingRoomLines, BookingDailyRates, BookingGuests, BookingPayments, BookingStatusHistories, RoomInventories, HotelNumberSequences. APIs: POST /api/v1/bookings and POST /api/v1/bookings/{bookingId}/confirm. Booking creation/confirmation must run inside a database transaction. If any step fails, rollback everything."  
-**Updated**: 2026-05-11 with expanded functional design for front desk, phone, corporate, travel agent, OTA manual entry, customer website backend-equivalent, and walk-in-compatible booking behavior.
+**Updated**: 2026-05-11 with expanded functional design for front desk, phone, corporate, travel agent, OTA manual entry, customer website backend-equivalent, and walk-in-compatible booking behavior. Updated again on 2026-06-25 to align the UI flow with the PMS shell, explicit quote triggering, and shell-centered severity toasts for validation, quote, success, and action errors.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -69,9 +69,10 @@ A front-office user completes a guided New Reservation flow using a seven-step A
 **Acceptance Criteria**:
 
 1. **Given** a user opens Front Office > New Reservation, **When** the page loads, **Then** the seven-step layout is shown.
-2. **Given** stay details are valid, **When** the user moves to Room Selection, **Then** availability and quote results can prefill the selected room/rate plan.
-3. **Given** backend validation fails, **When** Angular receives errors, **Then** the relevant step displays backend messages and preserves entered data.
-4. **Given** the booking is confirmed, **When** the API returns success, **Then** Angular displays booking number and confirmed status.
+2. **Given** stay details are valid, **When** the user moves to Room Selection, **Then** availability results can prefill the selected room and rate-plan choices without forcing an immediate quote on every select or add action.
+3. **Given** room selection or occupancy details change, **When** the user selects rooms, adds room lines, or edits occupancy and extra-bed values, **Then** the entered room lines remain visible and Angular waits for explicit `Get Quote` or guarded forward navigation before requesting a new backend quote.
+4. **Given** backend validation, policy, or quote errors occur, **When** Angular receives the response, **Then** the relevant step preserves entered data, keeps field-level messages in place, and shows a shell-centered summary toast instead of stretching the form vertically.
+5. **Given** the booking is saved or confirmed, **When** the API returns success, **Then** Angular displays booking number/status feedback through the PMS shell toast lane and keeps the step content layout stable.
 
 ---
 
@@ -112,6 +113,8 @@ A staff user can save incomplete bookings as draft, temporarily hold inventory, 
 
 - Checkout date is never stored as an occupied/charged night.
 - Quote amount changed between Price Summary and creation; backend must recalculate or reject with a conflict.
+- Room selection should not automatically re-run quote on every room add/select or occupancy blur; quote must be explicit or step-guarded so users can finish selection before policy/pricing feedback appears.
+- Validation, quote-policy, success, and action-error summaries should appear in the shell-centered toast lane and must not push the reservation step content downward.
 - Stop-sell, inactive rate, insufficient inventory, or closed hotel rules block creation.
 - Duplicate customer data should reuse existing customer where a reliable identifier is provided.
 - Payment may be unpaid, partial, or paid; confirmation must respect backend payment rules.
@@ -146,6 +149,10 @@ A staff user can save incomplete bookings as draft, temporarily hold inventory, 
 - **FR-013**: API OpenAPI contracts MUST be updated with schemas, authorization, and error responses.
 - **FR-014**: Angular MUST use a seven-step New Reservation UI and typed Angular services for availability, quote, booking creation, and confirmation.
 - **FR-015**: Angular MUST display backend quote and booking values and MUST NOT authoritatively calculate booking totals or inventory.
+- **FR-015a**: Angular MUST request backend quote only on explicit quote actions or guarded step progression, and MUST NOT automatically re-run quote simply because a room option was selected, added, or an occupancy field lost focus.
+- **FR-015b**: Angular MUST show step-validation summaries, quote or policy warnings, save success, and screen-level failures in a centered PMS shell toast lane beneath the top header while preserving inline field-level messages.
+- **FR-015c**: Validation and quote-policy shell toasts MUST auto-dismiss, support manual dismiss, and MUST NOT shift the stepper or form content vertically.
+- **FR-015d**: Angular SHOULD prefer specific actionable backend quote or policy messages over generic fallback text such as request-invalid summaries when both are available.
 - **FR-016**: System MUST keep booking type, booking source, and customer type as distinct fields: `Bookings.BookingType`, `Bookings.BookingSourceId`, and `Customers.CustomerTypeId`.
 - **FR-017**: System MUST support source-specific required fields and defaults for Website, Mobile App, Front Desk, Phone, Walk-in, OTA, Travel Agent, and Corporate scenarios.
 - **FR-018**: System MUST require `CorporateCustomerId` for Corporate bookings and `TravelAgentId` for Travel Agent or OTA bookings.
@@ -183,7 +190,7 @@ A staff user can save incomplete bookings as draft, temporarily hold inventory, 
 ## Required Wizard Steps
 
 1. Stay Details: hotel, booking type, source, corporate/agent/OTA reference, stay dates, party counts, rooms, promo, arrival time, special request.
-2. Room Selection: search availability, select room type, rate plan, room count, occupancy, extra bed, room preference.
+2. Room Selection: search availability, select room type, rate plan, room count, occupancy, extra bed, room preference. Quote is requested explicitly by `Get Quote` or by guarded forward navigation when a fresh backend quote is required.
 3. Customer / Booker Details: customer type, search by mobile/email, contact, billing, tax, VIP, blacklist warning.
 4. Guest Details: same as customer, primary guest, additional guests, ID proof metadata when required.
 5. Price Summary: readonly backend-calculated room charges, extra charges, discounts, tax, total, advance required, paid, balance, refund due, cancellation/no-show policy, daily breakdown.
@@ -220,6 +227,8 @@ Payment status values: `Unpaid`, `PartiallyPaid`, `Paid`, `RefundDue`, `Refunded
 - **SC-003**: Concurrent booking tests prevent double booking for the same room type/date inventory.
 - **SC-004**: Front-office users can complete the New Reservation stepper and receive a booking number on successful confirmation.
 - **SC-005**: API returns safe structured errors for validation and inventory conflicts.
+- **SC-006**: Front-office users can adjust room selection and occupancy without repeated blocking quote requests on every click or blur.
+- **SC-007**: Validation, quote-policy, success, and action-error feedback appears in a centered shell toast lane without causing step-content reflow.
 
 ## Assumptions
 

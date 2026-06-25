@@ -208,8 +208,8 @@
 - [ ] T106 [US5] Reuse or call backend quote/availability services to calculate new totals and availability in `src/AtithiSuite.Application/Services/BookingOperationsService.cs`
 - [X] T107 [US5] Implement `POST /api/v1/bookings/{bookingId}/modification-quote` controller mapping and conflict responses in `src/AtithiSuite.API/Controllers/BookingsV1Controller.cs`
 - [X] T108 [US5] Implement Angular modification quote service method in `frontend/src/app/core/services/booking-operations.service.ts`
-- [ ] T109 [US5] Implement Booking Edit modification preview UI with old/new values, inventory status, price difference, balance/refund due, and disabled apply action in `frontend/src/app/features/booking-operations/booking-edit-page.component.ts`
-- [ ] T110 [US5] Document future apply-modification transaction checklist in `specs/020-booking-list-view-edit/quickstart.md`
+- [X] T109 [US5] Implement Booking Edit modification preview UI with old/new values, inventory status, price difference, balance/refund due, and disabled apply action in `frontend/src/app/features/booking-operations/booking-edit-page.component.ts`
+- [X] T110 [US5] Document future apply-modification transaction checklist in `specs/020-booking-list-view-edit/quickstart.md`
 
 **Checkpoint**: User Story 5 is independently functional for safe major modification preview without mutation.
 
@@ -232,6 +232,136 @@
 
 ---
 
+## Phase 9: User Story 6 - Booking Edit Command Center and Status Matrix (Priority: P2)
+
+**Goal**: Booking View/Edit becomes the central operational screen with the required header, tabs, action buttons, and status-aware button visibility from `C:\Data\Hotel_ShivSai\notepad\booking summary edit.txt`.
+
+**Independent Test**: Open bookings in Confirmed, CheckedIn, CheckedOut, Cancelled, and NoShow statuses and verify header facts, tab availability, and action buttons match the status matrix without exposing unsupported direct edits.
+
+### Tests and Contracts for User Story 6
+
+- [X] T121 [P] [US6] Add backend action/editability matrix tests for Draft, Hold, PendingPayment, Confirmed, CheckedIn, CheckedOut, Cancelled, NoShow, and Expired bookings in `tests/AtithiSuite.Application.Tests/BookingOperations/BookingEditStatusMatrixTests.cs`
+- [X] T122 [P] [US6] Add API tests proving detail responses include status-aware permissions/actions and hotel-scope protection in `tests/AtithiSuite.API.Tests/NewReservation/BookingDetailAuthorizationTests.cs`
+- [X] T123 [P] [US6] Add Angular edit/detail tests for the permanent booking header, action buttons, and tab visibility in `frontend/src/app/features/booking-operations/booking-edit-page.component.spec.ts` and `frontend/src/app/features/booking-operations/booking-detail-page.component.spec.ts`
+
+### Implementation for User Story 6
+
+- [X] T124 [US6] Extend `BookingOperationsPermissions` and detail DTOs with command visibility metadata for Edit Booking, Modify Stay, Change Room, Assign Room, Collect Payment, Check-in, Checkout, Cancel, Mark No-show, Print Voucher, Send Confirmation, View Folio, View Invoice, Add Note, and View History in `src/AtithiSuite.Application/DTOs/Booking/BookingOperationsDtos.cs`
+- [X] T125 [US6] Implement status/payment/invoice/folio/source-aware action derivation in `src/AtithiSuite.Application/Services/BookingOperationsService.cs`
+- [X] T126 [US6] Extend detail query projection with assigned room, invoice state, folio state, source/OTA indicators, and last modified metadata in `src/AtithiSuite.Infrastructure/Repositories/BookingOperationsRepository.cs`
+- [X] T127 [US6] Update `GET /api/v1/bookings/{bookingId}` contract examples and OpenAPI expectations for action/editability metadata in `specs/020-booking-list-view-edit/contracts/booking-list-view-edit.md` and `tests/AtithiSuite.API.Tests/NewReservation/BookingOperationsOpenApiTests.cs`
+- [X] T128 [US6] Implement the top booking header and status/action command area in `frontend/src/app/features/booking-operations/booking-edit-page.component.ts`
+- [X] T129 [US6] Align Booking Detail and Booking Edit tab labels/order with Summary, Stay & Room Details, Guest / Customer Details, Rates & Charges, Payments, Folio, Documents, Communication, OTA / Source Details, Audit / History, and Notes / Internal Remarks in `frontend/src/app/features/booking-operations/`
+- [X] T130 [US6] Update manual smoke steps for each booking status action matrix in `specs/020-booking-list-view-edit/quickstart.md`
+
+**Checkpoint**: Booking Edit presents the right operational surface for each booking status without enabling high-risk direct edits.
+
+---
+
+## Phase 10: User Story 7 - Field-Level Editability and Permissions (Priority: P2)
+
+**Goal**: Backend and frontend enforce the detailed field-level editability matrix and new booking edit permissions.
+
+**Independent Test**: Toggle permissions and statuses, then verify direct saves are allowed only for low-risk fields and blocked for dates, room type, rate plan, guest-count pricing fields, discounts, totals, payments, invoices, and posted accounting entries.
+
+### Tests and Contracts for User Story 7
+
+- [ ] T131 [P] [US7] Add backend permission tests for `booking.edit.basic`, `booking.edit.guest`, `booking.edit.stay`, `booking.edit.room-type`, `booking.edit.rate-plan`, `booking.edit.rate-override`, `booking.edit.discount`, `booking.edit.source`, `booking.history.view`, and `booking.note.add` in `tests/AtithiSuite.API.Tests/IdentityAccess/PermissionAuthorizationTests.cs`
+- [ ] T132 [P] [US7] Add service tests proving direct basic/customer/guest edit endpoints cannot mutate stay dates, room type, rate plan, guest-count pricing fields, discounts, totals, payments, invoices, or posted accounting fields in `tests/AtithiSuite.Application.Tests/BookingOperations/BookingEditFieldMatrixTests.cs`
+- [ ] T133 [P] [US7] Add Angular tests for disabled fields and permission-based tab/action states in `frontend/src/app/features/booking-operations/booking-edit-page.component.spec.ts`
+
+### Implementation for User Story 7
+
+- [ ] T134 [US7] Add and seed the detailed booking edit permission constants in `src/AtithiSuite.API/Auth/ProductionPermissions.cs` and `src/AtithiSuite.Infrastructure/Persistence/Sql/IdentityAccess/identity-access-module.sql`
+- [ ] T135 [US7] Split edit endpoint permissions from broad `booking.edit` into specific `booking.edit.basic`, `booking.edit.guest`, `booking.edit.source`, `booking.modify-customer`, and future workflow permissions in `src/AtithiSuite.API/Controllers/BookingsV1Controller.cs`
+- [ ] T136 [US7] Move field-level editability rules into backend-owned metadata in `src/AtithiSuite.Application/Services/BookingOperationsService.cs`
+- [ ] T137 [US7] Bind Angular fields, buttons, and workflow CTAs to backend metadata rather than hard-coded local assumptions in `frontend/src/app/features/booking-operations/booking-edit-page.component.ts`
+- [ ] T138 [US7] Update role examples and permission smoke notes in `specs/020-booking-list-view-edit/quickstart.md`
+
+**Checkpoint**: Permission and status changes are reflected consistently by API responses, route guards, and disabled frontend fields.
+
+---
+
+## Phase 11: User Story 8 - Apply Stay Modification Workflow (Priority: P3)
+
+**Goal**: Staff can preview and then apply controlled stay/room/rate changes transactionally with inventory, rate, payment, audit/history, notification, and ARI safeguards.
+
+**Independent Test**: For a Confirmed booking, request a quote, apply it with reason and current RowVersion, then verify booking dates, room lines, daily rates, totals, payment status, inventory, modification history, and ARI/notification queue records update atomically.
+
+### Tests and Contracts for User Story 8
+
+- [ ] T139 [P] [US8] Expand backend quote tests for room type, rate plan, room count, availability conflict, increased price, decreased price, refund due, and no-mutation behavior in `tests/AtithiSuite.Application.Tests/BookingOperations/BookingModificationQuoteServiceTests.cs`
+- [ ] T140 [P] [US8] Add apply-modification transaction tests for success, stale RowVersion, closed status, inventory conflict, missing rate, over-occupancy, and rollback behavior in `tests/AtithiSuite.Application.Tests/BookingOperations/BookingModificationApplyServiceTests.cs`
+- [ ] T141 [P] [US8] Add API/OpenAPI tests for `POST /api/v1/bookings/{bookingId}/apply-modification` request, response, validation, conflict, and authorization in `tests/AtithiSuite.API.Tests/NewReservation/BookingOperationsOpenApiTests.cs`
+- [ ] T142 [P] [US8] Add Angular tests for quote expiry, apply confirmation, disabled apply until valid quote, conflict refresh messaging, and success refresh in `frontend/src/app/features/booking-operations/booking-edit-page.component.spec.ts`
+
+### Implementation for User Story 8
+
+- [ ] T143 [US8] Add apply-modification request/response DTOs and quote token/expiry fields in `src/AtithiSuite.Application/DTOs/Booking/BookingOperationsDtos.cs`
+- [ ] T144 [US8] Add repository methods to load current booking stay, room lines, daily rates, payments, inventory, and RowVersion for quote/apply in `src/AtithiSuite.Core/Interfaces/IBookingOperationsRepository.cs`
+- [ ] T145 [US8] Implement Dapper quote loading and availability/rate source queries in `src/AtithiSuite.Infrastructure/Repositories/BookingOperationsRepository.cs`
+- [ ] T146 [US8] Reuse existing availability and rate calculation rules from reservation/walk-in services, or extract shared application helpers, in `src/AtithiSuite.Application/Services/BookingOperationsService.cs`
+- [ ] T147 [US8] Implement apply-modification service orchestration with reason, approval placeholder, RowVersion check, inventory check, rate recalculation, payment impact, and no direct silent mutation in `src/AtithiSuite.Application/Services/BookingOperationsService.cs`
+- [ ] T148 [US8] Implement repository transaction that updates `Bookings`, `BookingRoomLines`, `BookingDailyRates`, inventory/reservation rows, payment status/refund due, and modified metadata atomically in `src/AtithiSuite.Infrastructure/Repositories/BookingOperationsRepository.cs`
+- [ ] T149 [US8] Add or standardize `BookingModificationHistories` / existing `BookingModificationHistory` persistence for old/new JSON, impact JSON, reason, source, actor, and timestamp in `src/AtithiSuite.Infrastructure/Persistence/Sql/BookingPlanner/advanced-booking-planner-mutations.sql`
+- [ ] T150 [US8] Queue notification and ARI sync records where date/room/rate changes require downstream sync in `src/AtithiSuite.Application/Services/BookingOperationsService.cs`
+- [ ] T151 [US8] Add `POST /api/v1/bookings/{bookingId}/apply-modification` controller mapping and conflict handling in `src/AtithiSuite.API/Controllers/BookingsV1Controller.cs`
+- [ ] T152 [US8] Enable the Angular Apply action only after a valid quote and confirmation reason in `frontend/src/app/features/booking-operations/booking-edit-page.component.ts`
+- [ ] T153 [US8] Document rollback, monitoring, and smoke data for apply-modification in `specs/020-booking-list-view-edit/quickstart.md`
+
+**Checkpoint**: Stay modification can be safely applied end to end, and failure paths leave no partial inventory, rate, payment, or history updates.
+
+---
+
+## Phase 12: User Story 9 - Financial, Folio, and Invoice Safety (Priority: P3)
+
+**Goal**: Payments, folio charges, invoices, refunds, reversals, and checked-out adjustments are visible but never silently edited through Booking Edit.
+
+**Independent Test**: Open bookings with successful payments, open/closed folios, and generated invoices; verify the UI shows correct readonly state and only links to controlled payment/folio/finance workflows.
+
+### Tests and Contracts for User Story 9
+
+- [ ] T154 [P] [US9] Add backend tests proving successful payments, receipt numbers, invoice numbers, posted accounting entries, and closed folios cannot be changed by booking edit endpoints in `tests/AtithiSuite.Application.Tests/BookingOperations/BookingFinancialSafetyTests.cs`
+- [ ] T155 [P] [US9] Add Angular tests for readonly Payments, Folio, and Invoice sections plus controlled Collect Payment / Refund / Adjustment links in `frontend/src/app/features/booking-operations/booking-edit-page.component.spec.ts`
+
+### Implementation for User Story 9
+
+- [ ] T156 [US9] Extend detail DTO/repository projection with folio status, invoice status, receipt/refund summaries, and finance lock indicators in `src/AtithiSuite.Application/DTOs/Booking/BookingOperationsDtos.cs` and `src/AtithiSuite.Infrastructure/Repositories/BookingOperationsRepository.cs`
+- [ ] T157 [US9] Implement Payments, Folio, and Invoice tab rendering as readonly operational summaries in `frontend/src/app/features/booking-operations/booking-edit-page.component.ts`
+- [ ] T158 [US9] Route Collect Payment, Refund, Void, Credit Note, and Adjustment actions to existing controlled modules or disabled placeholders with permission checks in `frontend/src/app/features/booking-operations/booking-edit-page.component.ts`
+- [ ] T159 [US9] Add backend audit/history intent for financial workflow launches without changing financial records directly in `src/AtithiSuite.Application/Services/BookingOperationsService.cs`
+- [ ] T160 [US9] Update finance safety notes in `specs/020-booking-list-view-edit/contracts/booking-list-view-edit.md`
+
+**Checkpoint**: Booking Edit can inspect financial state and launch controlled workflows, but cannot directly alter posted financial data.
+
+---
+
+## Phase 13: User Story 10 - OTA, Communication, Audit, and Notes (Priority: P3)
+
+**Goal**: Staff can review source/OTA details, communication logs, audit/history, and internal notes with proper restrictions and timestamped history.
+
+**Independent Test**: Open direct, OTA, and corporate bookings; verify OTA/source fields are protected, communication/audit tabs are read-only, and internal notes can be added with actor/time/source.
+
+- [ ] T161 [P] [US10] Add backend tests for OTA/source edit restrictions, link-reference permission, communication read-only behavior, and note-add permission in `tests/AtithiSuite.Application.Tests/BookingOperations/BookingSourceAuditNotesTests.cs`
+- [ ] T162 [P] [US10] Add Angular tests for OTA / Source Details, Communication, Audit / History, and Notes / Internal Remarks tabs in `frontend/src/app/features/booking-operations/booking-edit-page.component.spec.ts`
+- [ ] T163 [US10] Extend detail projection with OTA/source metadata, communication log summaries, modification history, audit entries, and note records in `src/AtithiSuite.Infrastructure/Repositories/BookingOperationsRepository.cs`
+- [ ] T164 [US10] Add note-add request/response DTOs and `POST /api/v1/bookings/{bookingId}/notes` endpoint with `booking.note.add` permission in `src/AtithiSuite.Application/DTOs/Booking/BookingOperationsDtos.cs` and `src/AtithiSuite.API/Controllers/BookingsV1Controller.cs`
+- [ ] T165 [US10] Implement Angular OTA/source, communication, audit/history, and typed note UI sections in `frontend/src/app/features/booking-operations/booking-edit-page.component.ts`
+
+**Checkpoint**: Booking Edit preserves OTA and audit integrity while allowing safe internal note capture.
+
+---
+
+## Phase 14: Enhanced Polish & Verification
+
+**Purpose**: Bring the enhanced Booking Edit workflow through documentation, SQL, tests, and manual smoke.
+
+- [ ] T166 [P] Update `specs/020-booking-list-view-edit/spec.md`, `data-model.md`, and `contracts/booking-list-view-edit.md` with the detailed Booking Edit screen sections, permissions, action rules, and apply-modification contract
+- [ ] T167 Run targeted backend tests with `dotnet test tests/AtithiSuite.Application.Tests/AtithiSuite.Application.Tests.csproj --no-restore --filter "BookingOperations|BookingModification|BookingFinancial|BookingSourceAuditNotes"` and `dotnet test tests/AtithiSuite.API.Tests/AtithiSuite.API.Tests.csproj --no-restore --filter "BookingOperations|BookingDetail|BookingEdit|BookingModification"`
+- [ ] T168 Run Angular targeted tests and build with `npm test -- --watch=false --include src/app/features/booking-operations/booking-edit-page.component.spec.ts` and `npm run build`, then record manual smoke results in `specs/020-booking-list-view-edit/quickstart.md`
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies
@@ -240,6 +370,7 @@
 - **Foundational (Phase 2)**: Depends on Setup completion and blocks all user stories.
 - **User Stories (Phase 3+)**: Depend on Foundational completion.
 - **Polish (Phase 8)**: Depends on all desired stories being complete.
+- **Enhanced Booking Edit (Phases 9-14)**: Depends on US2 detail, US4 safe edit, and US5 modification preview; implement after the Booking Edit shell is stable.
 
 ### User Story Dependencies
 
@@ -248,6 +379,11 @@
 - **User Story 3 (P2)**: Depends on US1 list rows; can be implemented once list grid data exists.
 - **User Story 4 (P2)**: Depends on US2 detail model for edit shell and on Foundation edit endpoint shells.
 - **User Story 5 (P3)**: Depends on US2 detail/stay data and US4 edit shell, but can keep apply-modification disabled.
+- **User Story 6 (P2)**: Depends on US2 detail data and existing Booking Edit shell.
+- **User Story 7 (P2)**: Depends on US6 action/editability metadata and identity permission seeding.
+- **User Story 8 (P3)**: Depends on US5 quote preview, US7 permissions, and existing rate/inventory services.
+- **User Story 9 (P3)**: Depends on US2 detail data and existing payment/folio/invoice modules.
+- **User Story 10 (P3)**: Depends on US2 detail data, source/OTA records, and audit/history persistence.
 
 ### Within Each User Story
 
@@ -289,6 +425,16 @@
 - T104 and T106 must be coordinated because both edit `src/AtithiSuite.Application/Services/BookingOperationsService.cs`.
 - T108 and T109 can proceed in parallel with backend quote implementation after the request/response model stabilizes.
 
+### US6-US10
+
+- T121 through T123 can run in parallel because application tests, API tests, and Angular tests are separate files.
+- T124 through T129 should be sequenced because DTO metadata changes drive backend projections and Angular rendering.
+- T131 through T133 can run in parallel because permission, application, and Angular field-matrix tests are separate.
+- T139 through T142 can run in parallel because quote/apply API and Angular tests are separate files.
+- T143 through T152 must be coordinated because apply-modification touches shared DTOs, service orchestration, repository transactions, and the Booking Edit component.
+- T154 and T155 can run in parallel; T156 through T160 should be sequenced behind the detail projection contract.
+- T161 and T162 can run in parallel; T163 through T165 should be sequenced behind the read model and note endpoint contract.
+
 ## Implementation Strategy
 
 ### MVP First
@@ -310,7 +456,7 @@
 
 ## Task Summary
 
-- Total tasks: 120
+- Total tasks: 168
 - Setup: 10
 - Foundational: 20
 - US1 Search and Filter Bookings: 22
@@ -318,6 +464,12 @@
 - US3 Quick View and Row Actions: 9
 - US4 Basic Safe Edit: 19
 - US5 Prepare Major Modification Flow: 13
+- US6 Booking Edit Command Center and Status Matrix: 10
+- US7 Field-Level Editability and Permissions: 8
+- US8 Apply Stay Modification Workflow: 15
+- US9 Financial, Folio, and Invoice Safety: 7
+- US10 OTA, Communication, Audit, and Notes: 5
+- Enhanced Polish & Verification: 3
 - Polish: 10
 
 ## Notes

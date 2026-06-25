@@ -34,7 +34,7 @@ import { resolveCurrentHotelName } from '../../../core/auth/hotel-context.util';
           <section class="blueHeading-bg pms-shell-topbar">
             <span class="compact-topbar-brand">
               <img src="/assets/hotelerp/images/logo.png" alt="" aria-hidden="true" />
-              <strong>Atithi suite</strong>
+              <strong>{{ text('layout.productName', 'Atithi suite') }}</strong>
             </span>
             @if (currentHotelName()) {
               <span
@@ -78,7 +78,7 @@ import { resolveCurrentHotelName } from '../../../core/auth/hotel-context.util';
                 <span class="pms-header-icon pms-header-icon--plus" aria-hidden="true"></span>
                 <span>{{ text('layout.newTab', 'New tab') }}</span>
               </button>
-              <span class="header-user-chip" aria-label="Signed in user">
+              <span class="header-user-chip" [attr.aria-label]="text('layout.signedInUser', 'Signed in user')">
                 <span class="header-user-name">{{ headerUserName() }}</span>
               </span>
               <section class="account-menu">
@@ -107,16 +107,16 @@ import { resolveCurrentHotelName } from '../../../core/auth/hotel-context.util';
                 }
               </section>
             </section>
-            <nav class="pms-shell-tab-strip" aria-label="Open module">
+            <nav class="pms-shell-tab-strip" [attr.aria-label]="text('layout.openModule', 'Open module')">
               <button
                 type="button"
                 class="pms-shell-tab"
                 [class.active]="!hasActiveShellContext()"
-                aria-label="Open booking list"
-                title="Open booking list"
-                (click)="openFrontOfficeBookings()"
+                [attr.aria-label]="primaryShellTabAriaLabel()"
+                [title]="primaryShellTabLabel()"
+                (click)="openPrimaryShellTab()"
               >
-                {{ text('nav.front-office', 'Front Office') }}
+                {{ primaryShellTabLabel() }}
               </button>
               @for (tab of shellTabs(); track tab.id) {
                 <button
@@ -135,7 +135,7 @@ import { resolveCurrentHotelName } from '../../../core/auth/hotel-context.util';
           <section class="fullwidth mainTable-container pms-shell-main">
             <section class="mainTable-left pms-shell-nav">
               <app-left-menu
-                productName="Atithi suite"
+                [productName]="text('layout.productName', 'Atithi suite')"
                 logoSrc="/assets/hotelerp/images/logo.png"
                 [items]="leftMenuItems()"
                 [permissions]="auth.currentUser()?.permissions ?? []"
@@ -348,9 +348,9 @@ export class AdminLayoutComponent implements OnInit {
     this.router.navigate(['/admin/help']);
   }
 
-  openFrontOfficeBookings() {
+  openPrimaryShellTab() {
     this.closeAccountMenu();
-    this.router.navigate(['/admin/front-office/bookings']);
+    this.router.navigateByUrl(this.primaryShellTabRoute());
   }
 
   openNewTab() {
@@ -359,6 +359,52 @@ export class AdminLayoutComponent implements OnInit {
 
   private activePath() {
     return findActiveMenuPath(this.leftMenuItems(), this.router.url);
+  }
+
+  private primaryShellTabRoute() {
+    const topLevelItem = this.currentShellRootItem();
+
+    if (!topLevelItem) {
+      return '/admin/front-office/bookings';
+    }
+
+    if (topLevelItem.id === 'front-office') {
+      return '/admin/front-office/bookings';
+    }
+
+    return this.firstNavigableRoute(topLevelItem) ?? '/admin/front-office/bookings';
+  }
+
+  primaryShellTabLabel() {
+    return this.currentShellRootItem()?.label ?? this.text('nav.front-office', 'Front Office');
+  }
+
+  primaryShellTabAriaLabel() {
+    return `${this.text('layout.openModule', 'Open module')}: ${this.primaryShellTabLabel()}`;
+  }
+
+  private firstNavigableRoute(item: LeftMenuItem): string | null {
+    if (item.route) {
+      return item.route;
+    }
+
+    for (const child of item.children ?? []) {
+      const route = this.firstNavigableRoute(child);
+      if (route) {
+        return route;
+      }
+    }
+
+    return null;
+  }
+
+  private currentShellRootItem(): LeftMenuItem | undefined {
+    const matches = this.leftMenuItems().filter(item => this.menuTreeMatches(item, this.router.url));
+    return matches.find(item => item.id !== 'home') ?? matches[0];
+  }
+
+  private menuTreeMatches(item: LeftMenuItem, url: string): boolean {
+    return isLeftMenuItemActive(item, url) || (item.children?.some(child => this.menuTreeMatches(child, url)) ?? false);
   }
 
   private localizeMenuItems(items: readonly LeftMenuItem[]): readonly LeftMenuItem[] {

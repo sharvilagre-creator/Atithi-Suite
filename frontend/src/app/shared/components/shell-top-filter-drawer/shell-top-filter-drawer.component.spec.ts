@@ -204,6 +204,83 @@ describe('ShellTopFilterDrawerComponent', () => {
     expect(tab.classList.contains('top-filter-drawer__tab--active')).toBe(true);
   });
 
+  it('shows the hotel filter as active across the shell when a hotel is already selected', async () => {
+    await TestBed.configureTestingModule({
+      imports: [ShellTopFilterDrawerComponent],
+      providers: [{ provide: AuthService, useValue: { setSelectedHotelContext: vi.fn() } }],
+    }).compileComponents();
+
+    const service = TestBed.inject(ShellTopFilterDrawerService);
+    service.register({
+      screenId: 'front-office-bookings',
+      fields: [
+        {
+          id: 'hotelId',
+          label: 'Hotel',
+          type: 'select',
+          options: [
+            { label: 'Select Hotel', value: '' },
+            { label: 'Sai Dwarka Ashirwad', value: 'hotel-1' },
+          ],
+          defaultValue: 'hotel-1',
+          countAsActive: false,
+        },
+        {
+          id: 'businessDate',
+          label: 'Business Date',
+          type: 'date',
+          defaultValue: '2026-06-25',
+          countAsActive: false,
+        },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(ShellTopFilterDrawerComponent);
+    fixture.detectChanges();
+
+    const badge = fixture.nativeElement.querySelector('.top-filter-drawer__badge') as HTMLElement | null;
+    const tab = fixture.nativeElement.querySelector('.top-filter-drawer__tab') as HTMLButtonElement;
+
+    expect(badge?.textContent?.trim()).toBe('1');
+    expect(tab.classList.contains('top-filter-drawer__tab--active')).toBe(true);
+  });
+
+  it('repairs mojibake filter option labels before rendering', async () => {
+    await TestBed.configureTestingModule({
+      imports: [ShellTopFilterDrawerComponent],
+      providers: [{ provide: AuthService, useValue: { setSelectedHotelContext: vi.fn() } }],
+    }).compileComponents();
+
+    const service = TestBed.inject(ShellTopFilterDrawerService);
+    service.register({
+      screenId: 'booking-report',
+      title: 'Booking Report Filters',
+      fields: [
+        {
+          id: 'roomTypeId',
+          label: '\u0916\u094b\u0932\u0940 \u092a\u094d\u0930\u0915\u093e\u0930',
+          type: 'select',
+          options: [
+            { label: '--', value: '' },
+            {
+              label: '\u00e0\u00a4\u00a1\u00e0\u00a4\u00bf\u00e0\u00a4\u00b2\u00e0\u00a4\u0095\u00e0\u00a5\u008d\u00e0\u00a4\u00b8\u0020\u00e0\u00a4\u00b0\u00e0\u00a5\u0082\u00e0\u00a4\u00ae',
+              value: 'room-type-1',
+            },
+          ],
+        },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(ShellTopFilterDrawerComponent);
+    fixture.detectChanges();
+
+    const roomType = fixture.nativeElement.querySelector('#top-filter-drawer-roomTypeId') as HTMLSelectElement;
+    expect(Array.from(roomType.options).map(option => option.textContent?.trim())).toEqual([
+      '--',
+      '\u0921\u093f\u0932\u0915\u094d\u0938 \u0930\u0942\u092e',
+    ]);
+  });
+
   it('applies filters and closes when clicking outside the open drawer', async () => {
     await TestBed.configureTestingModule({
       imports: [ShellTopFilterDrawerComponent],
