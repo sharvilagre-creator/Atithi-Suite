@@ -35,6 +35,24 @@ Out of MVP:
 17. Edit guest details and primary guest assignment with valid data and save.
 18. Attempt to edit date, room type, room count, rate plan, and amount fields; verify MVP blocks direct save.
 19. Open a CheckedOut/Cancelled/NoShow booking and verify edit is readonly for MVP.
+20. Open Booking Edit for Draft, Hold, PendingPayment, Confirmed, CheckedIn, CheckedOut, Cancelled, NoShow, and Expired bookings.
+21. Verify the permanent command area shows only status-relevant actions and that disabled actions expose a reason in the tooltip.
+22. For Confirmed bookings, verify Modify Stay opens the Stay & Rooms tab, Assign Room/Check-in navigate to controlled front-office workflows, Collect Payment opens payment collection when balance is due, and Print Voucher / Send Confirmation remain disabled.
+23. For CheckedIn bookings, verify Extend Stay opens Stay & Rooms, Change Room routes to Room Move, Checkout routes to the controlled checkout screen, and Cancel / Mark No-show are not enabled.
+24. For CheckedOut bookings, verify edit and collect-payment actions are disabled while Folio, Invoice, Add Note, and History actions remain visible as readonly/controlled links when data exists.
+
+## Future Apply-Modification Transaction Checklist
+
+Before enabling the Apply button for stay, room, or rate modifications:
+
+- Re-read booking, room lines, daily rates, folio, payments, and row versions in one SQL transaction.
+- Revalidate inventory and room assignment conflicts for the requested checkout-exclusive stay.
+- Reprice the booking server-side and persist the new room lines/daily rates atomically.
+- Update balance, refund due, and payment status without mutating successful payment or invoice records.
+- Add booking modification history with old/new values, actor, reason, and source action.
+- Roll back all booking, inventory, folio, and audit changes on any failure.
+- Rebuild folio/invoice impact through controlled billing workflows; do not silently rewrite posted invoices.
+- Refresh Booking Edit from the committed detail response and expire the quote after a short TTL.
 
 ## API Verification
 

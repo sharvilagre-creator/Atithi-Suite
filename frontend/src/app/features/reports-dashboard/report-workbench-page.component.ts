@@ -8,6 +8,7 @@ import { LanguageService } from '../../core/services/language.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { ReportsDashboardService } from '../../core/services/reports-dashboard.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { repairMojibakeText } from '../../core/text/mojibake.util';
 import {
   ShellTopFilterDrawerService,
   type ShellTopFilterConfig,
@@ -320,7 +321,7 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
   }
 
   get selectedHotelName() {
-    return this.hotels.find(hotel => hotel.id === this.hotelId)?.name ?? this.t('reports.filters.allHotels', 'All hotels');
+    return this.displayText(this.hotels.find(hotel => hotel.id === this.hotelId)?.name ?? this.t('reports.filters.allHotels', 'All hotels'));
   }
 
   get reportNameText() {
@@ -365,18 +366,18 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
   }
 
   reportTitle(reportCode: string | undefined, fallback: string) {
-    return this.translations.translateOrDefault(reportCode ? `reports.report.${reportCode}.name` : undefined, fallback);
+    return this.displayText(this.translations.translateOrDefault(reportCode ? `reports.report.${reportCode}.name` : undefined, fallback));
   }
 
   reportCategory(category: string | undefined | null, fallback: string) {
     const key = REPORT_CATEGORY_KEYS[(category ?? '').trim().toLowerCase()];
-    return this.translations.translateOrDefault(key ? `reports.category.${key}` : undefined, category || fallback);
+    return this.displayText(this.translations.translateOrDefault(key ? `reports.category.${key}` : undefined, category || fallback));
   }
 
   columnLabel(column: ReportColumn) {
     const specificKey = `reports.report.${this.reportCode}.column.${column.key}`;
-    const generalFallback = this.translations.translateOrDefault(`reports.column.${column.key}`, column.label);
-    return this.translations.translateOrDefault(specificKey, generalFallback);
+    const generalFallback = this.displayText(this.translations.translateOrDefault(`reports.column.${column.key}`, column.label));
+    return this.displayText(this.translations.translateOrDefault(specificKey, generalFallback));
   }
 
   ngOnInit() {
@@ -572,9 +573,9 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
     if (column.dataType === 'date') return String(value).slice(0, 10);
     const localized = row[`${column.key}Label`];
     if (localized !== null && localized !== undefined && localized !== '') {
-      return String(localized);
+      return this.displayText(localized);
     }
-    return this.valueLabel(String(value), column.key);
+    return this.valueLabel(this.displayText(value), column.key);
   }
 
   money(value: number) {
@@ -584,10 +585,14 @@ export class ReportWorkbenchPageComponent implements OnInit, OnDestroy {
   private valueLabel(value: string, columnKey: string) {
     const prefix = valueTranslationPrefix(columnKey, this.reportCode);
     if (!prefix) {
-      return value;
+      return this.displayText(value);
     }
 
-    return this.translations.translateOrDefault(`${prefix}.${enumKey(value)}`, value);
+    return this.displayText(this.translations.translateOrDefault(`${prefix}.${enumKey(value)}`, value));
+  }
+
+  private displayText(value: unknown): string {
+    return repairMojibakeText(String(value ?? ''));
   }
 
   private exportPayload(report: ReportResult, fileBaseName: string) {

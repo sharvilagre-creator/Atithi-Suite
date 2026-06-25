@@ -5847,8 +5847,9 @@ textarea.amenity-input {
 app-booking-planner-page .drawer-backdrop {
   position: fixed;
   inset: var(--erp-topbar-height, 40px) 0 0 0;
-  z-index: 39;
-  background: rgba(15, 23, 42, 0.36);
+  z-index: 950;
+  background: rgba(0, 0, 0, 0.18);
+  animation: planner-drawer-overlay-in 180ms ease-out both;
 }
 
 app-booking-planner-page .page-purpose {
@@ -5891,32 +5892,67 @@ app-booking-planner-page .side-drawer {
   position: fixed;
   top: var(--erp-topbar-height, 40px);
   right: 0;
-  z-index: 40;
+  bottom: 0;
+  z-index: 1000;
   display: grid;
-  grid-template-rows: auto 1fr auto;
-  width: min(460px, 100vw);
-  height: calc(100dvh - var(--erp-topbar-height, 40px));
+  grid-template-rows: auto auto minmax(0, 1fr);
+  width: min(860px, calc(100vw - 66px));
+  max-width: calc(100vw - 44px);
+  height: auto;
+  overflow: hidden;
+  color: #111;
   background: #fff;
-  box-shadow: -24px 0 60px rgba(15, 23, 42, 0.22);
+  border: 1px solid #999;
+  box-shadow: -2px 0 6px rgba(0, 0, 0, 0.24);
+  animation: planner-drawer-slide-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+app-booking-planner-page .side-drawer::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -7px;
+  width: 7px;
+  background: rgba(0, 0, 0, 0.24);
+  content: "";
 }
 
 app-booking-planner-page .drawer-header {
+  position: relative;
   display: flex;
-  align-items: flex-start;
+  min-height: 50px;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 20px;
-  border-bottom: 1px solid #e2e8f0;
+  padding: 7px 52px 7px 12px;
+  border-bottom: 1px solid #c8c8c8;
+  background: #fff;
+}
+
+app-booking-planner-page .drawer-header > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
 }
 
 app-booking-planner-page .drawer-header span {
-  color: #64748b;
-  font-weight: 800;
+  overflow: hidden;
+  color: #5d6b7d;
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 app-booking-planner-page .drawer-header h2 {
-  margin-top: 4px;
-  font-size: 1.35rem;
+  margin-top: 0;
+  overflow: hidden;
+  color: #142033;
+  font-size: 22px;
+  font-weight: 400;
+  line-height: 30px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 app-booking-planner-page .drawer-header-meta {
@@ -5947,16 +5983,21 @@ app-booking-planner-page .drawer-details {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-content: start;
-  gap: 1px;
-  margin: 0;
+  gap: 8px;
+  margin: 6px;
   overflow: auto;
-  background: #e2e8f0;
+  padding: 12px;
+  background: #f1f4f7;
+  border: 1px solid #a9a9a9;
+  border-radius: 3px;
 }
 
 app-booking-planner-page .drawer-details div {
   display: grid;
   gap: 5px;
-  padding: 14px;
+  padding: 12px;
+  border: 1px solid #c8d8e0;
+  border-radius: 3px;
   background: #fff;
 }
 
@@ -6058,22 +6099,32 @@ app-booking-planner-page dd {
 }
 
 app-booking-planner-page .drawer-actions {
-  padding: 16px;
-  border-top: 1px solid #e2e8f0;
-  background: #f8fafc;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-height: 54px;
+  padding: 8px;
+  border-bottom: 1px solid #c8c8c8;
+  background: #fff;
 }
 
 app-booking-planner-page .quick-action-drawer {
-  width: min(620px, 100vw);
+  width: min(760px, calc(100vw - 66px));
 }
 
 app-booking-planner-page .quick-action-body {
   display: grid;
   align-content: start;
   gap: 14px;
-  padding: 16px;
+  min-height: 0;
   overflow: auto;
-  background: #f6f8fb;
+  margin: 6px;
+  padding: 12px;
+  background: #f1f4f7;
+  border: 1px solid #a9a9a9;
+  border-radius: 3px;
 }
 
 app-booking-planner-page .quick-action-summary {
@@ -6205,12 +6256,227 @@ app-booking-planner-page .quick-action-status.status-checking {
 
 app-booking-planner-page .quick-drawer-actions {
   display: flex;
-  gap: 10px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
 app-booking-planner-page .quick-drawer-actions button {
   flex: 1 1 160px;
+}
+
+app-booking-planner-page .month-guest-drawer {
+  width: min(760px, calc(100vw - 66px));
+}
+
+app-booking-planner-page .month-guest-summary,
+app-booking-planner-page .month-guest-list,
+app-booking-planner-page .planner-drawer-body--month-guest > .drawer-loading,
+app-booking-planner-page .planner-drawer-body--month-guest > .planner-alert,
+app-booking-planner-page .planner-drawer-body--month-guest > .quiet-row {
+  margin-inline: 6px;
+}
+
+app-booking-planner-page .planner-drawer-body {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-height: 0;
+  overflow: auto;
+}
+
+app-booking-planner-page .month-guest-summary {
+  padding: 12px;
+  background: #f1f4f7;
+  border: 1px solid #a9a9a9;
+  border-radius: 3px;
+}
+
+app-booking-planner-page .month-guest-list,
+app-booking-planner-page .planner-drawer-body--month-guest > .drawer-loading,
+app-booking-planner-page .planner-drawer-body--month-guest > .planner-alert,
+app-booking-planner-page .planner-drawer-body--month-guest > .quiet-row {
+  min-height: 0;
+  padding: 12px;
+  background: #f1f4f7;
+  border: 1px solid #a9a9a9;
+  border-radius: 3px;
+}
+
+app-booking-planner-page .month-guest-list {
+  padding: 12px;
+}
+
+app-booking-planner-page .side-drawer .icon-btn {
+  position: absolute;
+  top: 4px;
+  right: 0;
+  width: 44px;
+  height: 42px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-left-color: #c8c8c8;
+  border-radius: 0;
+  color: #006496;
+  background: transparent;
+  font-size: 42px;
+  line-height: 1;
+  box-shadow: none;
+  transform: none;
+}
+
+app-booking-planner-page .side-drawer .icon-btn:hover,
+app-booking-planner-page .side-drawer .icon-btn:focus-visible {
+  color: #000;
+  background: #e6f2f9;
+  border-color: #287cac;
+  outline: 0;
+}
+
+app-booking-planner-page .drawer-actions .primary-btn,
+app-booking-planner-page .drawer-actions .secondary-btn,
+app-booking-planner-page .drawer-actions .danger-btn {
+  min-width: 52px;
+  min-height: 38px;
+  padding: 4px 14px;
+  border: 1px solid #c8d8e0;
+  border-radius: 3px;
+  box-shadow: none;
+  font: inherit;
+  font-weight: 700;
+  transform: none;
+}
+
+app-booking-planner-page .drawer-actions .primary-btn,
+app-booking-planner-page .drawer-actions .secondary-btn {
+  font-weight: 700;
+}
+
+app-booking-planner-page .drawer-actions .primary-btn {
+  order: 90;
+  margin-left: auto;
+  color: #fff;
+  background: linear-gradient(180deg, #0b78ad 0%, #055f8d 100%);
+  border-color: #055b87;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(15, 31, 51, 0.14);
+}
+
+app-booking-planner-page .drawer-actions .secondary-btn {
+  color: #0f5f88;
+  background: #eef5f9;
+}
+
+app-booking-planner-page .drawer-actions .danger-btn {
+  color: #9f1d1d;
+  background: #fff5f5;
+  border-color: #e7c1c1;
+}
+
+app-booking-planner-page .drawer-actions .primary-btn:hover:not(:disabled),
+app-booking-planner-page .drawer-actions .primary-btn:focus-visible,
+app-booking-planner-page .drawer-actions .secondary-btn:hover:not(:disabled),
+app-booking-planner-page .drawer-actions .secondary-btn:focus-visible {
+  border-color: #006496;
+}
+
+app-booking-planner-page .drawer-actions .primary-btn:hover:not(:disabled),
+app-booking-planner-page .drawer-actions .primary-btn:focus-visible {
+  color: #fff;
+  background: linear-gradient(180deg, #066694 0%, #054c72 100%);
+  border-color: #044968;
+  outline: 2px solid #9ed2ee;
+  outline-offset: 1px;
+}
+
+app-booking-planner-page .drawer-actions .secondary-btn:hover:not(:disabled),
+app-booking-planner-page .drawer-actions .secondary-btn:focus-visible {
+  color: #fff;
+  background: #006da3;
+  outline: 2px solid #9ed2ee;
+  outline-offset: 1px;
+}
+
+app-booking-planner-page .drawer-actions .danger-btn:hover:not(:disabled),
+app-booking-planner-page .drawer-actions .danger-btn:focus-visible {
+  color: #fff;
+  background: #b42318;
+  border-color: #8f1b13;
+  outline: 2px solid #f3b2b2;
+  outline-offset: 1px;
+}
+
+app-booking-planner-page .drawer-actions .primary-btn:disabled,
+app-booking-planner-page .drawer-actions .secondary-btn:disabled,
+app-booking-planner-page .drawer-actions .danger-btn:disabled {
+  color: #9abbd0;
+  background: #f7fbfd;
+  border-color: #d7e5ec;
+  cursor: default;
+}
+
+@keyframes planner-drawer-slide-in {
+  from {
+    transform: translateX(calc(100% + 48px));
+  }
+
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes planner-drawer-overlay-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 767px) {
+  app-booking-planner-page .side-drawer {
+    left: 0;
+    width: 100vw;
+    max-width: 100vw;
+  }
+
+  app-booking-planner-page .side-drawer::before {
+    display: none;
+  }
+
+  app-booking-planner-page .drawer-header {
+    min-height: 46px;
+    padding: 7px 46px 7px 10px;
+  }
+
+  app-booking-planner-page .drawer-header h2 {
+    font-size: 18px;
+    line-height: 24px;
+  }
+
+  app-booking-planner-page .drawer-actions {
+    justify-content: flex-start;
+    align-items: stretch;
+    padding: 7px;
+  }
+
+  app-booking-planner-page .drawer-actions .primary-btn {
+    margin-left: 0;
+  }
+
+  app-booking-planner-page .drawer-details,
+  app-booking-planner-page .quick-action-body,
+  app-booking-planner-page .planner-drawer-body,
+  app-booking-planner-page .month-guest-summary,
+  app-booking-planner-page .month-guest-list,
+  app-booking-planner-page .planner-drawer-body--month-guest > .drawer-loading,
+  app-booking-planner-page .planner-drawer-body--month-guest > .planner-alert,
+  app-booking-planner-page .planner-drawer-body--month-guest > .quiet-row {
+    margin: 0;
+    border-right: 0;
+    border-left: 0;
+    border-radius: 0;
+  }
 }
 
 app-booking-planner-page .legend-panel.legend-panel {
@@ -9151,13 +9417,16 @@ app-booking-planner-page textarea {
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.18);
 }
 
-.pms-command-ribbon :where(.ribbon-command, .detail-ribbon-command, .edit-ribbon-command)[aria-label] {
+:where(.pms-command-ribbon, .reservation-command-ribbon, .detail-ribbon, .edit-ribbon)
+  :where(.ribbon-command, .ribbon-toggle, .reservation-ribbon-command, .reservation-ribbon-collapse, .detail-ribbon-command, .detail-ribbon-toggle, .edit-ribbon-command, .edit-ribbon-toggle)[aria-label] {
   position: relative;
   overflow: visible;
 }
 
-.pms-command-ribbon :where(.ribbon-command, .detail-ribbon-command, .edit-ribbon-command)[aria-label]::before,
-.pms-command-ribbon :where(.ribbon-command, .detail-ribbon-command, .edit-ribbon-command)[aria-label]::after {
+:where(.pms-command-ribbon, .reservation-command-ribbon, .detail-ribbon, .edit-ribbon)
+  :where(.ribbon-command, .ribbon-toggle, .reservation-ribbon-command, .reservation-ribbon-collapse, .detail-ribbon-command, .detail-ribbon-toggle, .edit-ribbon-command, .edit-ribbon-toggle)[aria-label]::before,
+:where(.pms-command-ribbon, .reservation-command-ribbon, .detail-ribbon, .edit-ribbon)
+  :where(.ribbon-command, .ribbon-toggle, .reservation-ribbon-command, .reservation-ribbon-collapse, .detail-ribbon-command, .detail-ribbon-toggle, .edit-ribbon-command, .edit-ribbon-toggle)[aria-label]::after {
   position: absolute;
   left: 50%;
   z-index: 1000;
@@ -9166,7 +9435,8 @@ app-booking-planner-page textarea {
   transition: opacity 90ms ease, transform 90ms ease;
 }
 
-.pms-command-ribbon :where(.ribbon-command, .detail-ribbon-command, .edit-ribbon-command)[aria-label]::before {
+:where(.pms-command-ribbon, .reservation-command-ribbon, .detail-ribbon, .edit-ribbon)
+  :where(.ribbon-command, .ribbon-toggle, .reservation-ribbon-command, .reservation-ribbon-collapse, .detail-ribbon-command, .detail-ribbon-toggle, .edit-ribbon-command, .edit-ribbon-toggle)[aria-label]::before {
   top: calc(100% + 16px);
   width: 0;
   height: 0;
@@ -9177,7 +9447,8 @@ app-booking-planner-page textarea {
   transform: translate(-50%, -2px);
 }
 
-.pms-command-ribbon :where(.ribbon-command, .detail-ribbon-command, .edit-ribbon-command)[aria-label]::after {
+:where(.pms-command-ribbon, .reservation-command-ribbon, .detail-ribbon, .edit-ribbon)
+  :where(.ribbon-command, .ribbon-toggle, .reservation-ribbon-command, .reservation-ribbon-collapse, .detail-ribbon-command, .detail-ribbon-toggle, .edit-ribbon-command, .edit-ribbon-toggle)[aria-label]::after {
   top: calc(100% + 21px);
   max-width: min(130px, calc(100vw - 24px));
   min-height: 13px;
@@ -9193,10 +9464,14 @@ app-booking-planner-page textarea {
   transform: translate(-50%, -2px);
 }
 
-.pms-command-ribbon :where(.ribbon-command, .detail-ribbon-command, .edit-ribbon-command)[aria-label]:not(:disabled):hover::before,
-.pms-command-ribbon :where(.ribbon-command, .detail-ribbon-command, .edit-ribbon-command)[aria-label]:not(:disabled):hover::after,
-.pms-command-ribbon :where(.ribbon-command, .detail-ribbon-command, .edit-ribbon-command)[aria-label]:focus-visible::before,
-.pms-command-ribbon :where(.ribbon-command, .detail-ribbon-command, .edit-ribbon-command)[aria-label]:focus-visible::after {
+:where(.pms-command-ribbon, .reservation-command-ribbon, .detail-ribbon, .edit-ribbon)
+  :where(.ribbon-command, .ribbon-toggle, .reservation-ribbon-command, .reservation-ribbon-collapse, .detail-ribbon-command, .detail-ribbon-toggle, .edit-ribbon-command, .edit-ribbon-toggle)[aria-label]:not(:disabled):hover::before,
+:where(.pms-command-ribbon, .reservation-command-ribbon, .detail-ribbon, .edit-ribbon)
+  :where(.ribbon-command, .ribbon-toggle, .reservation-ribbon-command, .reservation-ribbon-collapse, .detail-ribbon-command, .detail-ribbon-toggle, .edit-ribbon-command, .edit-ribbon-toggle)[aria-label]:not(:disabled):hover::after,
+:where(.pms-command-ribbon, .reservation-command-ribbon, .detail-ribbon, .edit-ribbon)
+  :where(.ribbon-command, .ribbon-toggle, .reservation-ribbon-command, .reservation-ribbon-collapse, .detail-ribbon-command, .detail-ribbon-toggle, .edit-ribbon-command, .edit-ribbon-toggle)[aria-label]:focus-visible::before,
+:where(.pms-command-ribbon, .reservation-command-ribbon, .detail-ribbon, .edit-ribbon)
+  :where(.ribbon-command, .ribbon-toggle, .reservation-ribbon-command, .reservation-ribbon-collapse, .detail-ribbon-command, .detail-ribbon-toggle, .edit-ribbon-command, .edit-ribbon-toggle)[aria-label]:focus-visible::after {
   opacity: 1;
   transform: translate(-50%, 0);
 }

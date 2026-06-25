@@ -50,6 +50,22 @@ describe('TranslationService', () => {
     expect(service.translateOrDefault(undefined, 'Fallback {count}', { count: 2 })).toBe('Fallback 2');
   });
 
+  it('repairs mojibake translation values while loading a language file', () => {
+    service.loadLanguage('mr-IN').subscribe();
+    flushLanguage('mr-IN', { 'roomType.example': '\u00e0\u00a4\u00a1\u00e0\u00a4\u00bf\u00e0\u00a4\u00b2\u00e0\u00a4\u0095\u00e0\u00a5\u008d\u00e0\u00a4\u00b8 \u00e0\u00a4\u00b0\u00e0\u00a5\u0082\u00e0\u00a4\u00ae' });
+
+    expect(service.translate('roomType.example')).toBe('\u0921\u093f\u0932\u0915\u094d\u0938 \u0930\u0942\u092e');
+  });
+
+  it('repairs double-encoded translation values while loading a language file', () => {
+    service.loadLanguage('mr-IN').subscribe();
+    flushLanguage('mr-IN', {
+      'roomType.example': '\u00c3\u00a0\u00c2\u00a4\u00c2\u00a1\u00c3\u00a0\u00c2\u00a4\u00c2\u00bf\u00c3\u00a0\u00c2\u00a4\u00c2\u00b2\u00c3\u00a0\u00c2\u00a4\u00c2\u0095\u00c3\u00a0\u00c2\u00a5\u00c2\u008d\u00c3\u00a0\u00c2\u00a4\u00c2\u00b8 \u00c3\u00a0\u00c2\u00a4\u00c2\u00b0\u00c3\u00a0\u00c2\u00a5\u00c2\u0082\u00c3\u00a0\u00c2\u00a4\u00c2\u00ae',
+    });
+
+    expect(service.translate('roomType.example')).toBe('\u0921\u093f\u0932\u0915\u094d\u0938 \u0930\u0942\u092e');
+  });
+
   it('records missing keys while rendering a readable fallback', async () => {
     expect(service.translate('roomReports.option.roomList')).toBe('Room List');
     await Promise.resolve();

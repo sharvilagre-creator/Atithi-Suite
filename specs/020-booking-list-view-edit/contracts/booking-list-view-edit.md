@@ -119,9 +119,15 @@ Returns the full booking detail for view and edit shells.
     "paymentStatus": "PartiallyPaid",
     "primaryGuestName": "Raj Patel",
     "mobileNumber": "+919876543210",
+    "email": "raj@example.com",
     "checkInDate": "2026-05-10",
     "checkoutDate": "2026-05-12",
     "totalNights": 2,
+    "roomSummary": "1 Deluxe Room",
+    "roomTypeSummary": "Deluxe",
+    "roomNumberSummary": "109",
+    "bedTypeSummary": "King",
+    "rooms": 1,
     "adults": 2,
     "children": 1,
     "infants": 0,
@@ -137,7 +143,11 @@ Returns the full booking detail for view and edit shells.
     "specialRequest": "Late arrival",
     "remarks": "Call before arrival",
     "createdOnUtc": "2026-05-01T10:20:00Z",
+    "lastModifiedOnUtc": "2026-05-01T12:30:00Z",
     "createdByName": "Front Desk",
+    "folioStatus": "Open",
+    "invoiceStatus": null,
+    "hasOtaSource": false,
     "rowVersion": "AAAAAAAAB9E="
   },
   "customer": {
@@ -170,13 +180,54 @@ Returns the full booking detail for view and edit shells.
   "statusHistory": [],
   "permissions": {
     "canEdit": true,
-    "canModifyStay": false,
-    "canModifyRate": false,
+    "canEditNotes": true,
+    "canModifyStay": true,
+    "canModifyRate": true,
+    "canModifyRoomType": true,
+    "canChangeRoom": false,
+    "canAssignRoom": true,
     "canModifyGuest": true,
+    "canEditGuestIdentity": true,
     "canModifyCustomer": true,
+    "canCollectPayment": true,
+    "canCheckIn": true,
+    "canCheckout": false,
+    "canCancel": true,
+    "canMarkNoShow": true,
     "canPrintVoucher": false,
-    "canSendConfirmation": false
-  }
+    "canSendConfirmation": false,
+    "canViewFolio": true,
+    "canViewInvoice": false,
+    "canAddNote": true,
+    "canViewHistory": true
+  },
+  "actions": [
+    {
+      "key": "modifyStay",
+      "label": "Modify Stay",
+      "visible": true,
+      "enabled": true,
+      "permissionCode": "booking.modify-stay",
+      "targetTab": "stay"
+    },
+    {
+      "key": "collectPayment",
+      "label": "Collect Payment",
+      "visible": true,
+      "enabled": true,
+      "permissionCode": "payment.collect",
+      "targetRoute": "front-office/bookings/{bookingId}/payment"
+    },
+    {
+      "key": "printVoucher",
+      "label": "Print Voucher",
+      "visible": true,
+      "enabled": false,
+      "reason": "Voucher printing is not enabled from Booking Edit yet.",
+      "permissionCode": "booking.view",
+      "targetRoute": "front-office/bookings/{bookingId}/view"
+    }
+  ]
 }
 ```
 

@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, effect, inject, isDevMode, signal } from '@angular/core';
 import { catchError, map, of, tap } from 'rxjs';
 import { LanguageService, SupportedLanguageCode } from './language.service';
+import { normalizeMojibakePayload } from '../text/mojibake.util';
 
 type TranslationMap = Record<string, string>;
 
@@ -80,13 +81,14 @@ export class TranslationService {
     return this.http.get<TranslationMap>(`/assets/i18n/${languageCode}.json`, {
       params: { v: String(Date.now()) },
     }).pipe(
-      tap(map => {
+      tap(translationsMap => {
+        const normalizedMap = normalizeMojibakePayload(translationsMap);
         if (asFallback) {
-          this.fallbackTranslations.set(map);
+          this.fallbackTranslations.set(normalizedMap);
         }
 
         if (!asFallback || languageCode === this.activeLanguage()) {
-          this.translations.set(map);
+          this.translations.set(normalizedMap);
         }
       }),
       map(() => true),

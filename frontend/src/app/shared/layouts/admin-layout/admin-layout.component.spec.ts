@@ -240,6 +240,7 @@ describe('AdminLayoutComponent', () => {
       imports: [AdminLayoutComponent],
       providers: [
         provideRouter([
+          { path: 'admin/dashboard', component: TestRouteComponent },
           { path: 'admin/property/hotels', component: TestRouteComponent },
           { path: 'admin/property/hotels/operational-settings', component: TestRouteComponent },
           { path: 'admin/property/hotels/booking-policy-settings', component: TestRouteComponent },
@@ -436,19 +437,32 @@ describe('AdminLayoutComponent', () => {
 
   it('opens the booking list from the Front Office shell tab', async () => {
     const router = TestBed.inject(Router);
-    await router.navigateByUrl('/admin/help');
+    await router.navigateByUrl('/admin/front-office/bookings');
     const fixture = TestBed.createComponent(AdminLayoutComponent);
     fixture.detectChanges();
 
     const frontOfficeTab = fixture.nativeElement.querySelector('.pms-shell-tab') as HTMLButtonElement;
     expect(frontOfficeTab).not.toBeNull();
     expect(frontOfficeTab.textContent?.trim()).toBe('Front Office');
-    expect(frontOfficeTab.getAttribute('aria-label')).toBe('Open booking list');
+    expect(frontOfficeTab.getAttribute('aria-label')).toBe('Open module: Front Office');
 
     frontOfficeTab.click();
     await fixture.whenStable();
 
     expect(router.url).toBe('/admin/front-office/bookings');
+  });
+
+  it('shows Dashboard as the primary shell tab on dashboard routes', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/admin/dashboard');
+    const fixture = TestBed.createComponent(AdminLayoutComponent);
+    fixture.detectChanges();
+
+    const primaryTab = fixture.nativeElement.querySelector('.pms-shell-tab') as HTMLButtonElement;
+
+    expect(primaryTab).not.toBeNull();
+    expect(primaryTab.textContent?.trim()).toBe('Dashboard');
+    expect(primaryTab.getAttribute('aria-label')).toBe('Open module: Dashboard');
   });
 
   it('shows New Reservation as the active shell context tab and deselects Front Office', () => {

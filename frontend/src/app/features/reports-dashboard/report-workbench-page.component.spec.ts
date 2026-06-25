@@ -83,6 +83,30 @@ describe('ReportWorkbenchPageComponent', () => {
     expect(fixture.nativeElement.querySelector('.rw-pager.pms-pager')).not.toBeNull();
   });
 
+  it('repairs mojibake row values at render time', () => {
+    fixture.componentInstance.report = {
+      ...reportResponse(),
+      columns: [
+        { key: 'roomTypeName', label: '\u0916\u094b\u0932\u0940 \u092a\u094d\u0930\u0915\u093e\u0930', dataType: 'text', align: 'left' },
+        { key: 'bookingSourceName', label: '\u0938\u094d\u0930\u094b\u0924', dataType: 'text', align: 'left' },
+      ],
+      rows: [
+        {
+          roomTypeName: '\u00e0\u00a4\u00a1\u00e0\u00a4\u00bf\u00e0\u00a4\u00b2\u00e0\u00a4\u0095\u00e0\u00a5\u008d\u00e0\u00a4\u00b8 \u00e0\u00a4\u00b0\u00e0\u00a5\u0082\u00e0\u00a4\u00ae',
+          bookingSourceName: '\u00e0\u00a4\u00ab\u00e0\u00a5\u008d\u00e0\u00a4\u00b0\u00e0\u00a4\u0082\u00e0\u00a4\u009f\u0020\u00e0\u00a4\u00a1\u00e0\u00a5\u0087\u00e0\u00a4\u00b8\u00e0\u00a5\u008d\u00e0\u00a4\u0095',
+        },
+      ],
+      totalCount: 1,
+      pageNumber: 1,
+      pageSize: 25,
+    };
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('\u0921\u093f\u0932\u0915\u094d\u0938 \u0930\u0942\u092e');
+    expect(text).toContain('\u092b\u094d\u0930\u0902\u091f \u0921\u0947\u0938\u094d\u0915');
+  });
+
   it('moves booking report filters into the top filter drawer', () => {
     const shellFilters = TestBed.inject(ShellTopFilterDrawerService);
 

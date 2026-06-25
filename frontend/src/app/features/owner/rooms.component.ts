@@ -42,7 +42,7 @@ import type { RoomType } from '../../core/models/room.model';
           }
           <button type="submit" [disabled]="saving()"
             class="px-4 py-2 bg-accent text-white rounded-lg text-sm disabled:opacity-60">
-            @if (saving()) { Savingâ€¦ } @else { Save Room Type }
+            @if (saving()) { Saving... } @else { Save Room Type }
           </button>
         </form>
       }

@@ -1,6 +1,8 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { AuthService } from '../../../core/auth/auth.service';
 import { HotelScopePreferenceService } from '../../../core/services/hotel-scope-preference.service';
+import { TranslationService } from '../../../core/services/translation.service';
+import { normalizeMojibakePayload } from '../../../core/text/mojibake.util';
 
 export type ShellTopFilterFieldType = 'select' | 'date' | 'search' | 'text';
 export type ShellTopFilterValues = Record<string, string>;
@@ -33,52 +35,33 @@ export interface ShellTopFilterConfig {
   readonly clear?: (values: ShellTopFilterValues) => void;
 }
 
-const DEFAULT_FILTER_CONFIG: ShellTopFilterConfig = {
-  screenId: 'shell-default',
-  title: 'Filters',
-  fields: [
-    {
-      id: 'status',
-      label: 'Status',
-      type: 'select',
-      options: [
-        { label: '', value: '' },
-        { label: 'Active', value: 'Active' },
-        { label: 'Arriving', value: 'Arriving' },
-        { label: 'Checked In', value: 'Checked In' },
-        { label: 'Due Out', value: 'Due Out' },
-      ],
-    },
-    {
-      id: 'source',
-      label: 'Source',
-      type: 'select',
-      options: [
-        { label: '', value: '' },
-        { label: 'Direct', value: 'Direct' },
-        { label: 'OTA', value: 'OTA' },
-        { label: 'Corporate', value: 'Corporate' },
-        { label: 'Travel Agent', value: 'Travel Agent' },
-      ],
-    },
-  ],
-};
+const DEFAULT_FILTER_SCREEN_ID = 'shell-default';
 
 @Injectable({ providedIn: 'root' })
 export class ShellTopFilterDrawerService {
   private readonly auth = inject(AuthService);
   private readonly hotelScope = inject(HotelScopePreferenceService);
-  private readonly configSignal = signal<ShellTopFilterConfig>(DEFAULT_FILTER_CONFIG);
+  private readonly translations = inject(TranslationService);
+  private readonly configSignal = signal<ShellTopFilterConfig>(this.defaultFilterConfig());
 
   readonly config = this.configSignal.asReadonly();
   readonly fields = computed(() => this.config().fields);
-  readonly values = signal<ShellTopFilterValues>(this.defaultValues(DEFAULT_FILTER_CONFIG));
-  readonly appliedValues = signal<ShellTopFilterValues>(this.defaultValues(DEFAULT_FILTER_CONFIG));
+  readonly values = signal<ShellTopFilterValues>(this.defaultValues(this.configSignal()));
+  readonly appliedValues = signal<ShellTopFilterValues>(this.defaultValues(this.configSignal()));
   readonly activeFilterCount = computed(() => this.countActiveFilters(this.values()));
   readonly appliedFilterCount = computed(() => this.countActiveFilters(this.appliedValues()));
 
+  constructor() {
+    effect(() => {
+      this.translations.activeLanguage();
+      if (untracked(() => this.configSignal().screenId) === DEFAULT_FILTER_SCREEN_ID) {
+        this.resetToDefault();
+      }
+    });
+  }
+
   register(config: ShellTopFilterConfig): () => void {
-    const scopedConfig = this.applyHotelScope(config);
+    const scopedConfig = this.applyHotelScope(normalizeMojibakePayload(config));
     this.configSignal.set(scopedConfig);
     const values = this.defaultValues(scopedConfig);
     this.values.set(values);
@@ -92,7 +75,7 @@ export class ShellTopFilterDrawerService {
   }
 
   update(config: ShellTopFilterConfig): void {
-    const scopedConfig = this.applyHotelScope(config);
+    const scopedConfig = this.applyHotelScope(normalizeMojibakePayload(config));
     this.configSignal.set(scopedConfig);
     const values = this.defaultValues(scopedConfig);
     this.values.set(values);
@@ -122,8 +105,9 @@ export class ShellTopFilterDrawerService {
   }
 
   private resetToDefault(): void {
-    this.configSignal.set(DEFAULT_FILTER_CONFIG);
-    const values = this.defaultValues(DEFAULT_FILTER_CONFIG);
+    const config = this.defaultFilterConfig();
+    this.configSignal.set(config);
+    const values = this.defaultValues(config);
     this.values.set(values);
     this.appliedValues.set(values);
   }
@@ -139,7 +123,56 @@ export class ShellTopFilterDrawerService {
   }
 
   private countActiveFilters(values: ShellTopFilterValues): number {
-    return this.fields().filter(field => field.countAsActive !== false && !!values[field.id]).length;
+    return this.fields().filter(field => this.shouldCountAsActive(field, values[field.id])).length;
+  }
+
+  private shouldCountAsActive(field: ShellTopFilterField, value: string | undefined): boolean {
+    if (!value?.trim()) {
+      return false;
+    }
+
+    if (field.id === 'hotelId') {
+      return true;
+    }
+
+    return field.countAsActive !== false;
+  }
+
+  private defaultFilterConfig(): ShellTopFilterConfig {
+    return {
+      screenId: DEFAULT_FILTER_SCREEN_ID,
+      title: this.t('shellFilter.title', 'Filters'),
+      fields: [
+        {
+          id: 'status',
+          label: this.t('shellFilter.default.status', 'Status'),
+          type: 'select',
+          options: [
+            { label: '', value: '' },
+            { label: this.t('shellFilter.default.option.active', 'Active'), value: 'Active' },
+            { label: this.t('shellFilter.default.option.arriving', 'Arriving'), value: 'Arriving' },
+            { label: this.t('shellFilter.default.option.checkedIn', 'Checked In'), value: 'Checked In' },
+            { label: this.t('shellFilter.default.option.dueOut', 'Due Out'), value: 'Due Out' },
+          ],
+        },
+        {
+          id: 'source',
+          label: this.t('shellFilter.default.source', 'Source'),
+          type: 'select',
+          options: [
+            { label: '', value: '' },
+            { label: this.t('shellFilter.default.option.direct', 'Direct'), value: 'Direct' },
+            { label: this.t('shellFilter.default.option.ota', 'OTA'), value: 'OTA' },
+            { label: this.t('shellFilter.default.option.corporate', 'Corporate'), value: 'Corporate' },
+            { label: this.t('shellFilter.default.option.travelAgent', 'Travel Agent'), value: 'Travel Agent' },
+          ],
+        },
+      ],
+    };
+  }
+
+  private t(key: string, defaultValue: string) {
+    return this.translations.translateOrDefault(key, defaultValue);
   }
 
   private applyHotelScope(config: ShellTopFilterConfig): ShellTopFilterConfig {

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, effect, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { TranslationService } from '../../../core/services/translation.service';
 import {
   ShellTopFilterDrawerService,
   type ShellTopFilterField,
@@ -22,19 +23,19 @@ import {
           <section id="top-filter-drawer-body" class="top-filter-drawer__body">
             <header class="top-filter-drawer__heading">
               <div class="top-filter-drawer__title">
-                <strong>{{ drawer.config().title || 'Filters' }}</strong>
-                <span>{{ drawer.config().summaryText || defaultSummaryText() }}</span>
+                <strong>{{ filterTitle() }}</strong>
+                <span>{{ summaryText() }}</span>
               </div>
               @if (hasActionButtons()) {
                 <div class="top-filter-drawer__actions">
                   @if (hasApplyAction()) {
                     <button type="button" class="top-filter-drawer__action top-filter-drawer__action--apply" (click)="applyFilters()">
-                      Apply
+                      {{ t('shellFilter.apply', 'Apply') }}
                     </button>
                   }
                   @if (hasClearAction()) {
                     <button type="button" class="top-filter-drawer__action top-filter-drawer__action--clear" (click)="clearFilters()">
-                      Clear All
+                      {{ t('shellFilter.clearAll', 'Clear All') }}
                     </button>
                   }
                 </div>
@@ -273,10 +274,12 @@ import {
         transform: translateX(-50%);
         cursor: pointer;
         pointer-events: auto;
+        transition: background 0.18s ease, box-shadow 0.18s ease;
       }
 
       .top-filter-drawer__tab--active {
         background: #198754;
+        box-shadow: 0 0 0 1px rgba(18, 107, 60, 0.28), 0 5px 12px rgba(25, 135, 84, 0.18);
       }
 
       .top-filter-drawer__tab:focus-visible {
@@ -416,6 +419,7 @@ import {
 })
 export class ShellTopFilterDrawerComponent {
   private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly translations = inject(TranslationService);
   readonly drawer = inject(ShellTopFilterDrawerService);
   readonly openChange = output<boolean>();
   readonly applied = output<ShellTopFilterValues>();
@@ -478,9 +482,21 @@ export class ShellTopFilterDrawerComponent {
     return this.hasApplyAction() || this.hasClearAction();
   }
 
+  filterTitle(): string {
+    return this.drawer.config().title || this.t('shellFilter.title', 'Filters');
+  }
+
+  summaryText(): string {
+    return this.drawer.config().summaryText || this.defaultSummaryText();
+  }
+
   defaultSummaryText(): string {
     const count = this.drawer.fields().length;
-    return `${count} field${count === 1 ? '' : 's'}`;
+    return this.t(
+      count === 1 ? 'shellFilter.summaryOne' : 'shellFilter.summaryMany',
+      count === 1 ? '{count} field' : '{count} fields',
+      { count }
+    );
   }
 
   submitOnEnter(): void {
@@ -494,11 +510,15 @@ export class ShellTopFilterDrawerComponent {
   }
 
   tabText(): string {
-    return this.drawer.config().tabLabel || 'Filter';
+    return this.drawer.config().tabLabel || this.t('shellFilter.tab', 'Filter');
   }
 
   hasAppliedFilters(): boolean {
     return this.drawer.appliedFilterCount() > 0;
+  }
+
+  t(key: string, defaultValue: string, params?: Record<string, string | number>): string {
+    return this.translations.translateOrDefault(key, defaultValue, params);
   }
 
   private setOpen(open: boolean): void {
