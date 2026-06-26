@@ -12,6 +12,7 @@ import {
   type ShellTopFilterOption,
   type ShellTopFilterValues,
 } from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import { SourceChannelUnsavedChangesService } from './source-channel-unsaved-changes.service';
@@ -19,7 +20,7 @@ import { SourceChannelUnsavedChangesService } from './source-channel-unsaved-cha
 @Component({
   selector: 'app-travel-agent-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, PmsScreenLoaderComponent],
   template: `
     <section class="amenity-panel">
       <header class="amenity-panel-toolbar source-channel-toolbar">
@@ -35,7 +36,7 @@ import { SourceChannelUnsavedChangesService } from './source-channel-unsaved-cha
       @if (!hotelId) {
         <app-amenity-empty-state [title]="t('master.selectHotel', 'Select Hotel')" [message]="t('sourceChannels.selectHotelMessage', 'Choose a hotel to manage travel agents and OTAs.')" />
       } @else if (loading) {
-        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="t('common.loading', 'Loading')"></span></section>
+        <app-pms-screen-loader mode="inline" [message]="t('common.loading', 'Loading')" [subtext]="''"></app-pms-screen-loader>
       } @else if (error) {
         <app-amenity-empty-state [title]="t('sourceChannels.unableToLoadAgents', 'Unable to load agents')" [message]="error" />
       } @else if (rows.length === 0) {

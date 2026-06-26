@@ -2,11 +2,12 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
 import type { OtaMonitoringDashboard, OtaOperationalAlert } from '../../core/models/ota-go-live-readiness.model';
 import { OtaGoLiveReadinessService } from '../../core/services/ota-go-live-readiness.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 
 @Component({
   selector: 'app-ota-monitoring-dashboard-page',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, PmsScreenLoaderComponent],
   template: `
     <section class="ota-page">
       <header class="ota-toolbar">
@@ -14,8 +15,12 @@ import { OtaGoLiveReadinessService } from '../../core/services/ota-go-live-readi
           <h1>OTA Monitoring Dashboard</h1>
           <p>{{ dashboard?.lastCapturedOnUtc ? (dashboard?.lastCapturedOnUtc | date: 'short') : 'No capture yet' }}</p>
         </section>
-        <button type="button" class="ota-button" (click)="load()">Refresh</button>
+        <button type="button" class="ota-button" (click)="load()" [disabled]="loading">Refresh</button>
       </header>
+
+      @if (loading) {
+        <app-pms-screen-loader message="Loading dashboard" subtext="Preparing OTA monitoring data."></app-pms-screen-loader>
+      }
 
       <section class="ota-metrics">
         <article><span>Total</span><strong>{{ dashboard?.totalConnections || 0 }}</strong></article>
@@ -70,7 +75,7 @@ import { OtaGoLiveReadinessService } from '../../core/services/ota-go-live-readi
     </section>
   `,
   styles: [`
-    .ota-page { display: grid; gap: 16px; padding: 16px; color: #172033; }
+    .ota-page { position: relative; display: grid; gap: 16px; padding: 0 16px 16px; color: #172033; }
     .ota-toolbar, .ota-panel { border: 1px solid #d7e1ec; border-radius: 8px; background: #fff; padding: 16px; }
     .ota-toolbar { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
     h1, h2, p { margin: 0; } h1 { font-size: 22px; } h2 { font-size: 16px; margin-bottom: 12px; }
@@ -95,14 +100,42 @@ export class OtaMonitoringDashboardPageComponent implements OnInit {
   dashboard: OtaMonitoringDashboard | null = null;
   alerts: OtaOperationalAlert[] = [];
   message = '';
+  loading = false;
+  private pendingDashboardLoads = 0;
 
   ngOnInit() {
     this.load();
   }
 
   load() {
-    this.service.dashboard().subscribe(result => (this.dashboard = result));
-    this.service.alerts({ pageSize: 100 }).subscribe(result => (this.alerts = result.items));
+    this.trackLoad();
+    this.service.dashboard().subscribe({
+      next: result => (this.dashboard = result),
+      error: () => {
+        this.message = 'Monitoring dashboard could not be loaded.';
+        this.finishLoad();
+      },
+      complete: () => this.finishLoad(),
+    });
+    this.trackLoad();
+    this.service.alerts({ pageSize: 100 }).subscribe({
+      next: result => (this.alerts = result.items),
+      error: () => {
+        this.message = 'Operational alerts could not be loaded.';
+        this.finishLoad();
+      },
+      complete: () => this.finishLoad(),
+    });
+  }
+
+  private trackLoad() {
+    this.pendingDashboardLoads += 1;
+    this.loading = true;
+  }
+
+  private finishLoad() {
+    this.pendingDashboardLoads = Math.max(0, this.pendingDashboardLoads - 1);
+    this.loading = this.pendingDashboardLoads > 0;
   }
 
   ack(alert: OtaOperationalAlert) {

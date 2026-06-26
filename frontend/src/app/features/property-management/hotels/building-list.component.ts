@@ -8,6 +8,7 @@ import type { BuildingSelector, UpsertBuildingRequest } from '../../../core/mode
 import { HotelPropertyService } from '../../../core/services/hotel-property.service';
 import { RoomApiService } from '../../../core/services/room-api.service';
 import { TranslationService } from '../../../core/services/translation.service';
+import { PmsScreenLoaderComponent } from '../../../shared/pms-ui';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { AmenityEmptyStateComponent } from '../../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-master/shared/amenity-pager.component';
@@ -26,7 +27,7 @@ interface BuildingDraft extends UpsertBuildingRequest {
 @Component({
   selector: 'app-building-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent],
+  imports: [CommonModule, FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent, PmsScreenLoaderComponent],
   styleUrl: './building-list.component.css',
   template: `
     <section class="amenity-panel building-list-panel">
@@ -70,7 +71,7 @@ interface BuildingDraft extends UpsertBuildingRequest {
       }
 
       @if (loading()) {
-        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="'propertySetup.loadingBuildings' | t"></span></section>
+        <app-pms-screen-loader mode="inline" [message]="'propertySetup.loadingBuildings' | t" [subtext]="''"></app-pms-screen-loader>
       } @else if (error()) {
         <app-amenity-empty-state [title]="'propertySetup.unableToLoadBuildings' | t" [message]="error()!" />
       } @else if (filteredRows().length === 0) {

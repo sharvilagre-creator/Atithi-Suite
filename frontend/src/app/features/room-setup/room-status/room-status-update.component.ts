@@ -13,6 +13,7 @@ import type {
 import { HotelPropertyService } from '../../../core/services/hotel-property.service';
 import { RoomApiService } from '../../../core/services/room-api.service';
 import { TranslationService } from '../../../core/services/translation.service';
+import { PmsScreenLoaderComponent } from '../../../shared/pms-ui';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { AmenityEmptyStateComponent } from '../../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-master/shared/amenity-pager.component';
@@ -42,7 +43,7 @@ interface StatusDraft {
 @Component({
   selector: 'app-room-status-update',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent],
+  imports: [CommonModule, FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent, PmsScreenLoaderComponent],
   styleUrl: './room-status-update.component.css',
   template: `
     <section class="amenity-panel room-status-panel">
@@ -216,7 +217,7 @@ interface StatusDraft {
       </form>
 
       @if (loading()) {
-        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="'roomMaster.loadingRooms' | t"></span></section>
+        <app-pms-screen-loader mode="inline" [message]="'roomMaster.loadingRooms' | t" [subtext]="''"></app-pms-screen-loader>
       } @else if (error()) {
         <app-amenity-empty-state [title]="'roomMaster.unableToLoadRooms' | t" [message]="error()!" />
       } @else if (filteredRows().length === 0) {

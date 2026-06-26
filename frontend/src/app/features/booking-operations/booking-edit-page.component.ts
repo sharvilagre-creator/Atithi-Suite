@@ -32,6 +32,7 @@ import {
   type ShellTopFilterConfig,
 } from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { ShellTabStripService } from '../../shared/components/shell-tab-strip.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 import { CollectPaymentDialogComponent } from '../billing-payments/collect-payment-dialog.component';
 import { PaymentReceiptDialogComponent } from '../billing-payments/payment-receipt-dialog.component';
 
@@ -78,11 +79,11 @@ const EDIT_TO_DETAIL_TAB: Record<EditTab, string> = {
 @Component({
   selector: 'app-booking-edit-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, CollectPaymentDialogComponent, PaymentReceiptDialogComponent],
+  imports: [CommonModule, FormsModule, CollectPaymentDialogComponent, PaymentReceiptDialogComponent, PmsScreenLoaderComponent],
   template: `
     <section class="ops-page">
       @if (loading) {
-        <div class="loading-row"><span></span></div>
+        <app-pms-screen-loader mode="inline" [message]="t('common.loading', 'Loading')" [subtext]="''"></app-pms-screen-loader>
       } @else if (errorMessage && !detail) {
         <section class="alert error">{{ errorMessage }}</section>
       } @else if (detail) {

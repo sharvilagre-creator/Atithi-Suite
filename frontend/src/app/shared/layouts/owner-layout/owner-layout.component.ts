@@ -26,6 +26,7 @@ import { resolveCurrentHotelName } from '../../../core/auth/hotel-context.util';
       class="hotel-erp-page pms-page pms-shell"
       [class.left-menu-expanded]="navExpanded()"
       [class.left-menu-rail-hidden]="navRailHidden()"
+      [class.dashboard-shell-divider-only]="isDashboardRoute()"
       [style.--legacy-sidebar-width]="menuWidth()"
       [style.--legacy-sidebar-width-compact]="menuWidth()"
     >
@@ -107,29 +108,31 @@ import { resolveCurrentHotelName } from '../../../core/auth/hotel-context.util';
                 }
               </section>
             </section>
-            <nav class="pms-shell-tab-strip" [attr.aria-label]="text('layout.openModule', 'Open module')">
-              <button
-                type="button"
-                class="pms-shell-tab"
-                [class.active]="!hasActiveShellContext()"
-                [attr.aria-label]="primaryShellTabAriaLabel()"
-                [title]="primaryShellTabLabel()"
-                (click)="openPrimaryShellTab()"
-              >
-                {{ primaryShellTabLabel() }}
-              </button>
-              @for (tab of shellTabs(); track tab.id) {
+            @if (!isDashboardRoute()) {
+              <nav class="pms-shell-tab-strip" [attr.aria-label]="text('layout.openModule', 'Open module')">
                 <button
                   type="button"
-                  class="pms-shell-context-tab"
-                  [class.active]="tab.active"
-                  [disabled]="tab.disabled"
-                  (click)="tab.select()"
+                  class="pms-shell-tab"
+                  [class.active]="!hasActiveShellContext()"
+                  [attr.aria-label]="primaryShellTabAriaLabel()"
+                  [title]="primaryShellTabLabel()"
+                  (click)="openPrimaryShellTab()"
                 >
-                  {{ tab.label }}
+                  {{ primaryShellTabLabel() }}
                 </button>
-              }
-            </nav>
+                @for (tab of shellTabs(); track tab.id) {
+                  <button
+                    type="button"
+                    class="pms-shell-context-tab"
+                    [class.active]="tab.active"
+                    [disabled]="tab.disabled"
+                    (click)="tab.select()"
+                  >
+                    {{ tab.label }}
+                  </button>
+                }
+              </nav>
+            }
           </section>
           <app-shell-top-filter-drawer (openChange)="onFilterDrawerOpenChange($event)" />
           <section class="fullwidth mainTable-container pms-shell-main">
@@ -208,6 +211,10 @@ export class OwnerLayoutComponent implements OnInit {
 
   isItemActive(item: LeftMenuItem | undefined) {
     return Boolean(item && isLeftMenuItemActive(item, this.router.url));
+  }
+
+  isDashboardRoute() {
+    return /\/dashboards?(?=\/|[?#]|$)|dashboard(?=\/|[?#]|$)/i.test(this.router.url);
   }
 
   menuItemById(itemId: string) {

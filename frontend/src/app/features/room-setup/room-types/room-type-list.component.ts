@@ -7,6 +7,7 @@ import type { RoomTypeMaster, UpsertRoomTypeMasterRequest } from '../../../core/
 import { HotelPropertyService } from '../../../core/services/hotel-property.service';
 import { RoomApiService } from '../../../core/services/room-api.service';
 import { TranslationService } from '../../../core/services/translation.service';
+import { PmsScreenLoaderComponent } from '../../../shared/pms-ui';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { AmenityEmptyStateComponent } from '../../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-master/shared/amenity-pager.component';
@@ -26,7 +27,7 @@ interface RoomTypeDraft extends UpsertRoomTypeMasterRequest {
 @Component({
   selector: 'app-room-type-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent, TranslatePipe],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent, TranslatePipe, PmsScreenLoaderComponent],
   styleUrl: './room-type-list.component.css',
   template: `
     <section class="amenity-panel room-type-list-panel">
@@ -70,7 +71,7 @@ interface RoomTypeDraft extends UpsertRoomTypeMasterRequest {
       }
 
       @if (loading()) {
-        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="'roomType.loading' | t"></span></section>
+        <app-pms-screen-loader mode="inline" [message]="'roomType.loading' | t" [subtext]="''"></app-pms-screen-loader>
       } @else if (error()) {
         <app-amenity-empty-state [title]="'roomType.loadErrorTitle' | t" [message]="error()!" />
       } @else if (filteredRows().length === 0) {

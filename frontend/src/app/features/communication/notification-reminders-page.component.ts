@@ -10,6 +10,7 @@ import type {
 } from '../../core/models/communication.model';
 import { CommunicationService } from '../../core/services/communication.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import { camelKey, channelLabel, countNoun, statusLabel, t, valueLabel } from './communication-i18n';
@@ -26,7 +27,7 @@ interface ReminderTab {
 @Component({
   selector: 'app-notification-reminders-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, PmsScreenLoaderComponent],
   template: `
     <section class="amenity-panel communication-config-page reminders-page">
       <nav class="communication-subtabs reminder-tabs" [attr.aria-label]="t('communication.reminders.aria', 'Reminder settings')">
@@ -83,7 +84,7 @@ interface ReminderTab {
       </header>
 
       @if (loading) {
-        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="t('common.loading', 'Loading')"></span></section>
+        <app-pms-screen-loader mode="inline" [message]="t('common.loading', 'Loading')" [subtext]="''"></app-pms-screen-loader>
       } @else if (error) {
         <app-amenity-empty-state [title]="t('communication.reminders.unableToLoad', 'Unable to load reminder settings')" [message]="error" />
       } @else {

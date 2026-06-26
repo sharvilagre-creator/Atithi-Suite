@@ -3,11 +3,12 @@ import { Component, OnInit, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { AgodaHealthSummary, ExpediaHealthSummary, GoMmtHealthSummary, OtaDashboardSummary } from '../../core/models/ota-integration.model';
 import { OtaIntegrationService } from '../../core/services/ota-integration.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 
 @Component({
   selector: 'app-ota-dashboard-page',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, PmsScreenLoaderComponent],
   template: `
     <section class="ota-page">
       <header class="ota-toolbar">
@@ -15,8 +16,12 @@ import { OtaIntegrationService } from '../../core/services/ota-integration.servi
           <h1>OTA Dashboard</h1>
           <p>Distribution health across connections, sync queue, imports, and errors.</p>
         </section>
-        <button type="button" class="ota-button primary" (click)="load()">Refresh</button>
+        <button type="button" class="ota-button primary" (click)="load()" [disabled]="loading">Refresh</button>
       </header>
+
+      @if (loading) {
+        <app-pms-screen-loader message="Loading dashboard" subtext="Preparing OTA dashboard data."></app-pms-screen-loader>
+      }
 
       <section class="ota-metrics">
         <article *ngFor="let metric of metrics" class="ota-metric">
@@ -223,9 +228,10 @@ import { OtaIntegrationService } from '../../core/services/ota-integration.servi
   styles: [
     `
       .ota-page {
+        position: relative;
         display: grid;
         gap: 16px;
-        padding: 16px;
+        padding: 0 16px 16px;
         color: #172033;
       }
 
@@ -472,6 +478,8 @@ export class OtaDashboardPageComponent implements OnInit {
   agodaError = '';
   expediaError = '';
   goMmtError = '';
+  loading = false;
+  private pendingDashboardLoads = 0;
 
   get metrics() {
     const summary = this.summary;
@@ -497,34 +505,64 @@ export class OtaDashboardPageComponent implements OnInit {
     this.loadAgodaHealth();
     this.loadExpediaHealth();
     this.loadGoMmtHealth();
+    this.trackLoad();
     this.ota.dashboard().subscribe({
       next: summary => (this.summary = summary),
-      error: () => (this.error = 'OTA dashboard could not be loaded.'),
+      error: () => {
+        this.error = 'OTA dashboard could not be loaded.';
+        this.finishLoad();
+      },
+      complete: () => this.finishLoad(),
     });
   }
 
   loadAgodaHealth() {
     this.agodaError = '';
+    this.trackLoad();
     this.ota.agodaHealth({ page: 1, pageSize: 5 }).subscribe({
       next: page => (this.agodaHealth = page.items || []),
-      error: () => (this.agodaError = 'Agoda health could not be loaded.'),
+      error: () => {
+        this.agodaError = 'Agoda health could not be loaded.';
+        this.finishLoad();
+      },
+      complete: () => this.finishLoad(),
     });
   }
 
   loadExpediaHealth() {
     this.expediaError = '';
+    this.trackLoad();
     this.ota.expediaHealth({ page: 1, pageSize: 5 }).subscribe({
       next: page => (this.expediaHealth = page.items || []),
-      error: () => (this.expediaError = 'Expedia health could not be loaded.'),
+      error: () => {
+        this.expediaError = 'Expedia health could not be loaded.';
+        this.finishLoad();
+      },
+      complete: () => this.finishLoad(),
     });
   }
 
   loadGoMmtHealth() {
     this.goMmtError = '';
+    this.trackLoad();
     this.ota.goMmtHealth({ page: 1, pageSize: 5 }).subscribe({
       next: page => (this.goMmtHealth = page.items || []),
-      error: () => (this.goMmtError = 'Go-MMT health could not be loaded.'),
+      error: () => {
+        this.goMmtError = 'Go-MMT health could not be loaded.';
+        this.finishLoad();
+      },
+      complete: () => this.finishLoad(),
     });
+  }
+
+  private trackLoad() {
+    this.pendingDashboardLoads += 1;
+    this.loading = true;
+  }
+
+  private finishLoad() {
+    this.pendingDashboardLoads = Math.max(0, this.pendingDashboardLoads - 1);
+    this.loading = this.pendingDashboardLoads > 0;
   }
 
   get agodaTotals() {

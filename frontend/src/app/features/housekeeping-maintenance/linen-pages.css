@@ -4,11 +4,12 @@
 }
 
 .linen-page {
+  position: relative;
   display: grid;
   align-content: start;
   gap: 10px;
-  min-height: calc(100vh - 72px);
-  padding: 8px 10px 14px;
+  min-height: calc(100vh - var(--erp-topbar-height, 44px));
+  padding: 0 10px 14px;
   color: #111;
   background: #f4f4f4;
   font: 12px/1.25 Arial, Helvetica, sans-serif;

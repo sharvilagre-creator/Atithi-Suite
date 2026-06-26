@@ -29,6 +29,7 @@ import {
   type ShellTopFilterOption,
   type ShellTopFilterValues,
 } from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 
 type DashboardResponse =
@@ -50,7 +51,7 @@ interface KpiCard {
 @Component({
   selector: 'app-reports-dashboard-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe],
+  imports: [CommonModule, FormsModule, RouterLink, PmsScreenLoaderComponent, TranslatePipe],
   template: `
     <section class="rd-page pms-page">
       <header class="rd-heading">
@@ -81,6 +82,13 @@ interface KpiCard {
 
       @if (errorMessage) {
         <section class="rd-alert">{{ errorMessage }}</section>
+      }
+
+      @if (loading) {
+        <app-pms-screen-loader
+          [message]="t('common.loading', 'Loading')"
+          [subtext]="t('reports.dashboard.loadingSubtext', 'Preparing dashboard data.')">
+        </app-pms-screen-loader>
       }
 
       <section class="rd-kpis">
@@ -238,8 +246,8 @@ interface KpiCard {
     </section>
   `,
   styles: [`
-    :host { display: block; width: auto; height: calc(100vh - 60px); min-width: 0; min-height: 0; background: #f4f4f4; }
-    .rd-page { display: grid; align-content: start; gap: 10px; width: 100%; height: calc(100vh - 60px); min-width: 0; min-height: 0; box-sizing: border-box; padding: 8px 10px 14px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #8da9b8 #edf2f5; scrollbar-gutter: stable both-edges; scrollbar-width: thin; background: #f4f4f4; color: #111; font: 12px/1.25 Arial, Helvetica, sans-serif; }
+    :host { display: block; width: auto; height: calc(100vh - var(--erp-topbar-height, 44px)); min-width: 0; min-height: 0; background: #f4f4f4; }
+    .rd-page { position: relative; display: grid; align-content: start; gap: 10px; width: 100%; height: calc(100vh - var(--erp-topbar-height, 44px)); min-width: 0; min-height: 0; box-sizing: border-box; padding: 0 10px 14px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #8da9b8 #edf2f5; scrollbar-gutter: stable both-edges; scrollbar-width: thin; background: #f4f4f4; color: #111; font: 12px/1.25 Arial, Helvetica, sans-serif; }
     .rd-page > * { min-width: 0; }
     .rd-page::-webkit-scrollbar { width: 10px; height: 10px; }
     .rd-page::-webkit-scrollbar-track { background: #edf2f5; }
@@ -330,7 +338,7 @@ interface KpiCard {
       .rd-toolbar, .rd-grid, .rd-panels { grid-template-columns: 1fr; }
       .rd-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
-    @media (max-width: 991px) { :host { height: auto; } .rd-page { height: auto; min-height: calc(100vh - 60px); overflow: visible; } }
+    @media (max-width: 991px) { :host { height: auto; } .rd-page { height: auto; min-height: calc(100vh - var(--erp-topbar-height, 44px)); overflow: visible; } }
     @media (max-width: 680px) {
       .scroll-columns { display: none; }
       .rd-table-wrap { max-height: none; overflow: visible; padding: 10px; background: #f6f9fc; }
@@ -564,6 +572,8 @@ export class ReportsDashboardPageComponent implements OnInit, OnDestroy {
   }
 
   private loadHotels() {
+    this.loading = true;
+    this.errorMessage = '';
     this.hotelsApi.listHotels().subscribe({
       next: hotels => {
         this.hotels = hotels;
@@ -572,9 +582,15 @@ export class ReportsDashboardPageComponent implements OnInit, OnDestroy {
         }
         this.registerShellFilters();
         if (this.hotelId) this.load();
-        else this.errorMessage = this.t('reports.error.noHotels', 'No active hotels are available.');
+        else {
+          this.errorMessage = this.t('reports.error.noHotels', 'No active hotels are available.');
+          this.loading = false;
+        }
       },
-      error: error => this.errorMessage = apiMessage(error, this.t('reports.error.loadHotels', 'Unable to load hotels.')),
+      error: error => {
+        this.errorMessage = apiMessage(error, this.t('reports.error.loadHotels', 'Unable to load hotels.'));
+        this.loading = false;
+      },
     });
   }
 

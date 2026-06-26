@@ -9,6 +9,7 @@ import { BookingQuoteService } from '../../core/services/booking-quote.service';
 import { BookingDraftService } from '../../core/services/booking-draft.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 
 type QuoteRedirectTarget = 'reservation' | 'walkIn';
@@ -16,7 +17,7 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
 @Component({
   selector: 'app-booking-quote-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, PmsScreenLoaderComponent],
   template: `
     <section class="quote-page">
       <header class="quote-page-header">
@@ -110,7 +111,7 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
         }
 
         @if (loading) {
-          <section class="quote-loading"><span class="quote-spinner" [attr.aria-label]="t('common.loading', 'Loading')"></span></section>
+          <app-pms-screen-loader mode="inline" [message]="t('common.loading', 'Loading')" [subtext]="''"></app-pms-screen-loader>
         } @else if (error) {
           <app-amenity-empty-state [title]="t('frontOffice.quote.unableToCalculate', 'Unable to calculate quote')" [message]="error" />
         } @else if (quote) {
@@ -363,18 +364,6 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
       border-radius: 8px;
     }
     .quote-alert p { margin: 0 0 4px; }
-    .quote-loading {
-      display: grid;
-      place-items: center;
-    }
-    .quote-spinner {
-      width: 30px;
-      height: 30px;
-      border: 3px solid #cbd5e1;
-      border-top-color: #0f766e;
-      border-radius: 50%;
-      animation: quote-spin 0.8s linear infinite;
-    }
     .quote-result {
       display: grid;
       gap: 14px;
@@ -532,7 +521,6 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
       line-height: 40px;
       box-shadow: 0 12px 24px rgba(15, 118, 110, 0.24);
     }
-    @keyframes quote-spin { to { transform: rotate(360deg); } }
     @media (max-width: 1100px) {
       .quote-toolbar,
       .quote-summary-grid,

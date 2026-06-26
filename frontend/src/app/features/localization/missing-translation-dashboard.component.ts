@@ -6,11 +6,12 @@ import {
   MissingTranslationLog,
 } from '../../core/services/localization-admin.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 
 @Component({
   selector: 'app-missing-translation-dashboard',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, PmsScreenLoaderComponent],
   template: `
     <main class="mainTable-right pms-page missing-translation-dashboard">
       <header class="page-header">
@@ -72,6 +73,10 @@ import { TranslationService } from '../../core/services/translation.service';
           <span *ngIf="statusMessage()" class="summary-status">{{ statusMessage() }}</span>
         </div>
 
+        @if (loading()) {
+          <app-pms-screen-loader mode="inline" [message]="t('common.loading', 'Loading')" [subtext]="t('localization.missingTranslations.loadingSubtext', 'Preparing translation dashboard data.')"></app-pms-screen-loader>
+        }
+
         <div class="table-shell">
           <div class="table-wrap">
             <table class="list-table">
@@ -104,8 +109,9 @@ import { TranslationService } from '../../core/services/translation.service';
   `,
   styles: [`
     .missing-translation-dashboard {
-      min-height: calc(100vh - var(--erp-topbar-height, 60px));
-      padding: 12px 14px 24px;
+      position: relative;
+      min-height: calc(100vh - var(--erp-topbar-height, 44px));
+      padding: 0 14px 24px;
       background: #eef3f7;
       color: #13263b;
       font-family: Raleway, Arial, sans-serif;
@@ -378,12 +384,14 @@ export class MissingTranslationDashboardComponent implements OnInit {
   readonly logs = signal<MissingTranslationLog[]>([]);
   readonly totalCount = signal(0);
   readonly statusMessage = signal('');
+  readonly loading = signal(false);
 
   ngOnInit() {
     this.load();
   }
 
   load() {
+    this.loading.set(true);
     this.service.getMissingTranslations({
       page: 1,
       pageSize: 50,
@@ -391,10 +399,17 @@ export class MissingTranslationDashboardComponent implements OnInit {
       resourceType: this.resourceType(),
       moduleName: this.moduleName(),
       search: this.search(),
-    }).subscribe(result => {
-      this.logs.set(result.items);
-      this.totalCount.set(result.totalCount);
-      this.statusMessage.set(this.t('localization.updated', 'Updated.'));
+    }).subscribe({
+      next: result => {
+        this.logs.set(result.items);
+        this.totalCount.set(result.totalCount);
+        this.statusMessage.set(this.t('localization.updated', 'Updated.'));
+        this.loading.set(false);
+      },
+      error: () => {
+        this.statusMessage.set(this.t('localization.missingTranslations.loadFailed', 'Unable to load missing translations.'));
+        this.loading.set(false);
+      },
     });
   }
 

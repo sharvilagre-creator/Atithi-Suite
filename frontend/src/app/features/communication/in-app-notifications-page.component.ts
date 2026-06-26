@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import type { CommunicationLookups, CreateInAppNotificationRequest, InAppNotification } from '../../core/models/communication.model';
 import { CommunicationService } from '../../core/services/communication.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { countNoun, t, valueLabel } from './communication-i18n';
 
@@ -12,7 +13,7 @@ type InAppTab = 'inbox' | 'staff' | 'broadcast';
 @Component({
   selector: 'app-in-app-notifications-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, PmsScreenLoaderComponent],
   template: `
     <section class="amenity-panel in-app-page">
       <nav class="communication-subtabs in-app-tabs" [attr.aria-label]="t('communication.inApp.aria', 'In-app notifications')">
@@ -131,7 +132,7 @@ type InAppTab = 'inbox' | 'staff' | 'broadcast';
         </header>
 
         @if (loading) {
-          <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="t('common.loading', 'Loading')"></span></section>
+          <app-pms-screen-loader mode="inline" [message]="t('common.loading', 'Loading')" [subtext]="''"></app-pms-screen-loader>
         } @else if (error) {
           <app-amenity-empty-state [title]="t('communication.inApp.unableToLoad', 'Unable to load in-app notifications')" [message]="error" />
         } @else if (rows.length === 0) {

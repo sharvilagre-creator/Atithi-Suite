@@ -15,12 +15,13 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-ma
 import { AmenityToastComponent, type AmenityToastType } from '../../amenities-master/shared/amenity-toast.component';
 import { apiErrorMessage } from '../../amenities-master/amenity-form-errors';
 import { BookingPolicySettingsDialogComponent } from './booking-policy-settings-dialog.component';
+import { PmsScreenLoaderComponent } from '../../../shared/pms-ui';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 
 @Component({
   selector: 'app-booking-policy-settings',
   standalone: true,
-  imports: [FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent, BookingPolicySettingsDialogComponent],
+  imports: [FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent, BookingPolicySettingsDialogComponent, PmsScreenLoaderComponent],
   template: `
     <section class="amenity-panel">
       <header class="amenity-panel-toolbar booking-policy-toolbar">
@@ -53,7 +54,7 @@ import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
       }
 
       @if (loading()) {
-        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="'hotelSettings.loadingBookingPolicies' | t"></span></section>
+        <app-pms-screen-loader mode="inline" [message]="'hotelSettings.loadingBookingPolicies' | t" [subtext]="''"></app-pms-screen-loader>
       } @else if (error()) {
         <app-amenity-empty-state [title]="'hotelSettings.unableToLoadBookingPolicies' | t" [message]="error()!" />
       } @else if (rows().length === 0) {

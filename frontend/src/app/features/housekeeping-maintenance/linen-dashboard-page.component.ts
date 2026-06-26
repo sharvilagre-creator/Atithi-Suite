@@ -3,12 +3,13 @@ import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import type { LinenDashboardResponse } from '../../core/models/linen-laundry.model';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 import { LinenRoutedPageBase, money, quantity, statusClass, todayInput } from './linen-shared';
 
 @Component({
   selector: 'app-linen-dashboard-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, PmsScreenLoaderComponent],
   styleUrls: ['./linen-pages.css'],
   template: `
     <section class="linen-page">
@@ -25,6 +26,10 @@ import { LinenRoutedPageBase, money, quantity, statusClass, todayInput } from '.
 
       @if (errorMessage) {
         <section class="linen-alert">{{ errorMessage }}</section>
+      }
+
+      @if (loading) {
+        <app-pms-screen-loader message="Loading dashboard" subtext="Preparing linen dashboard data."></app-pms-screen-loader>
       }
 
       <section class="linen-summary">

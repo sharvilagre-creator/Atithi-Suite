@@ -6,6 +6,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import type { CurrentTheme, ThemeDetail, ThemeListItem, ThemeLookups, UpsertThemeRequest } from '../../core/models/theme-master.model';
 import { TranslationService } from '../../core/services/translation.service';
 import { ThemeMasterService } from '../../core/services/theme-master.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import { ThemeMasterDialogComponent } from './theme-master-dialog.component';
@@ -14,7 +15,7 @@ import { ThemePreviewComponent } from './theme-preview.component';
 @Component({
   selector: 'app-theme-master-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, ThemeMasterDialogComponent, ThemePreviewComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, ThemeMasterDialogComponent, ThemePreviewComponent, PmsScreenLoaderComponent],
   template: `
     <section class="amenities-master-surface mainTable-right theme-master-surface">
       <section class="legacy-client-title-row theme-master-title-row">
@@ -45,7 +46,7 @@ import { ThemePreviewComponent } from './theme-preview.component';
         </header>
 
         @if (loading) {
-          <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="t('common.loading', 'Loading')"></span></section>
+          <app-pms-screen-loader mode="inline" [message]="t('common.loading', 'Loading')" [subtext]="''"></app-pms-screen-loader>
         } @else if (error) {
           <app-amenity-empty-state [title]="t('themeMaster.unableToLoadThemes', 'Unable to load themes')" [message]="error" />
         } @else if (rows.length === 0) {

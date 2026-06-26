@@ -5,12 +5,13 @@ import type { RoomMaster } from '../../../core/models/room-setup.model';
 import { RoomApiService } from '../../../core/services/room-api.service';
 import { TranslationService } from '../../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../../amenities-master/shared/amenity-empty-state.component';
+import { PmsScreenLoaderComponent } from '../../../shared/pms-ui';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 
 @Component({
   selector: 'app-room-view',
   standalone: true,
-  imports: [CommonModule, TranslatePipe, AmenityEmptyStateComponent],
+  imports: [CommonModule, TranslatePipe, AmenityEmptyStateComponent, PmsScreenLoaderComponent],
   styleUrl: './room-list.component.css',
   template: `
     <section class="amenity-panel room-list-panel">
@@ -25,7 +26,7 @@ import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
       </header>
 
       @if (loading()) {
-        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="'roomMaster.loadingRooms' | t"></span></section>
+        <app-pms-screen-loader mode="inline" [message]="'roomMaster.loadingRooms' | t" [subtext]="''"></app-pms-screen-loader>
       } @else if (error()) {
         <app-amenity-empty-state [title]="'roomMaster.unableToLoadRooms' | t" [message]="error()!" />
       } @else if (room(); as currentRoom) {

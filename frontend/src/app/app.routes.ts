@@ -243,10 +243,8 @@ export const routes: Routes = [
       },
       {
         path: 'dashboard',
-        loadComponent: () =>
-          import('./features/owner/dashboard.component').then(
-            m => m.OwnerDashboardComponent
-          ),
+        pathMatch: 'full',
+        redirectTo: 'hotel-dashboard',
       },
       {
         path: 'user-settings',

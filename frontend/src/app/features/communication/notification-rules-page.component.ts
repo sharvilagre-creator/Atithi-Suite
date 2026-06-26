@@ -10,6 +10,7 @@ import type {
 } from '../../core/models/communication.model';
 import { CommunicationService } from '../../core/services/communication.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import { camelKey, channelLabel, countNoun, statusLabel, t, valueLabel } from './communication-i18n';
@@ -24,7 +25,7 @@ interface RuleTab {
 @Component({
   selector: 'app-notification-rules-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, PmsScreenLoaderComponent],
   template: `
     <section class="amenity-panel rules-page">
       <nav class="communication-subtabs rule-tabs" [attr.aria-label]="t('communication.rules.aria', 'Notification rules')">
@@ -155,7 +156,7 @@ interface RuleTab {
         </form>
 
         @if (preferencesLoading) {
-          <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="t('common.loading', 'Loading')"></span></section>
+          <app-pms-screen-loader mode="inline" [message]="t('common.loading', 'Loading')" [subtext]="''"></app-pms-screen-loader>
         } @else if (preferencesError) {
           <app-amenity-empty-state [title]="t('communication.preferences.unableToLoad', 'Unable to load preferences')" [message]="preferencesError" />
         } @else if (preferences.length > 0) {
@@ -189,7 +190,7 @@ interface RuleTab {
       </section>
 
       @if (loading) {
-        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="t('common.loading', 'Loading')"></span></section>
+        <app-pms-screen-loader mode="inline" [message]="t('common.loading', 'Loading')" [subtext]="''"></app-pms-screen-loader>
       } @else if (error) {
         <app-amenity-empty-state [title]="t('communication.rules.unableToLoad', 'Unable to load notification rules')" [message]="error" />
       } @else if (rows.length === 0) {

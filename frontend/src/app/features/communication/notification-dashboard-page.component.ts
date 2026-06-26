@@ -3,17 +3,18 @@ import { Component, OnInit, inject } from '@angular/core';
 import type { NotificationDashboard } from '../../core/models/communication.model';
 import { CommunicationService } from '../../core/services/communication.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { channelLabel, t } from './communication-i18n';
 
 @Component({
   selector: 'app-notification-dashboard-page',
   standalone: true,
-  imports: [CommonModule, AmenityEmptyStateComponent],
+  imports: [CommonModule, AmenityEmptyStateComponent, PmsScreenLoaderComponent],
   template: `
     <section class="amenity-panel communication-dashboard">
       @if (loading) {
-        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="t('common.loading', 'Loading')"></span></section>
+        <app-pms-screen-loader mode="inline" [message]="t('common.loading', 'Loading')" [subtext]="''"></app-pms-screen-loader>
       } @else if (error) {
         <app-amenity-empty-state [title]="t('communication.dashboard.unableToLoad', 'Unable to load notification dashboard')" [message]="error" />
       } @else {

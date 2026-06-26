@@ -13,6 +13,7 @@ import {
   type ShellTopFilterConfig,
 } from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { ShellTabStripService } from '../../shared/components/shell-tab-strip.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 import { CancelBookingDialogComponent } from '../booking-lifecycle/cancel-booking-dialog.component';
 import { MarkNoShowDialogComponent } from '../booking-lifecycle/mark-no-show-dialog.component';
 import { CollectPaymentDialogComponent } from '../billing-payments/collect-payment-dialog.component';
@@ -45,11 +46,11 @@ const LIST_CONTEXT_QUERY_KEYS = [
 @Component({
   selector: 'app-booking-detail-page',
   standalone: true,
-  imports: [CommonModule, CancelBookingDialogComponent, MarkNoShowDialogComponent, CollectPaymentDialogComponent, PaymentReceiptDialogComponent],
+  imports: [CommonModule, CancelBookingDialogComponent, MarkNoShowDialogComponent, CollectPaymentDialogComponent, PaymentReceiptDialogComponent, PmsScreenLoaderComponent],
   template: `
     <section class="ops-page">
       @if (loading) {
-        <div class="loading-row"><span></span></div>
+        <app-pms-screen-loader mode="inline" [message]="t('common.loading', 'Loading')" [subtext]="''"></app-pms-screen-loader>
       } @else if (errorMessage) {
         <section class="alert error">{{ errorMessage }}</section>
       } @else if (detail) {
