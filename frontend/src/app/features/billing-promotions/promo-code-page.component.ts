@@ -17,13 +17,14 @@ import {
   type ShellTopFilterOption,
   type ShellTopFilterValues,
 } from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
 @Component({
   selector: 'app-promo-code-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, PmsScreenLoaderComponent],
   template: `
     <section class="amenity-panel">
       <header class="amenity-panel-toolbar promo-toolbar">
@@ -37,7 +38,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
       </header>
 
       @if (loading) {
-        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="t('billingPromotions.loadingPromoCodes', 'Loading promo codes')"></span></section>
+        <app-pms-screen-loader mode="inline" [message]="t('billingPromotions.loadingPromoCodes', 'Loading promo codes')" [subtext]="''"></app-pms-screen-loader>
       } @else if (error) {
         <app-amenity-empty-state [title]="t('billingPromotions.unableToLoadPromoCodes', 'Unable to load promo codes')" [message]="error" />
       } @else if (rows.length === 0) {

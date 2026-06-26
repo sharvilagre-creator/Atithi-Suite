@@ -11,6 +11,7 @@ import {
   type ShellTopFilterOption,
   type ShellTopFilterValues,
 } from '../../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
+import { PmsScreenLoaderComponent } from '../../../shared/pms-ui';
 import { parseListQuery, toQueryParams } from '../amenity-list-query';
 import { apiErrorMessage } from '../amenity-form-errors';
 import { AmenityEmptyStateComponent } from './amenity-empty-state.component';
@@ -23,7 +24,7 @@ type AssignmentMode = 'hotel' | 'roomType' | 'room';
 @Component({
   selector: 'app-amenity-assignment-screen',
   standalone: true,
-  imports: [TranslatePipe, AmenityEmptyStateComponent, AmenityAssignmentEditorComponent, AmenityPagerComponent, AmenityToastComponent],
+  imports: [TranslatePipe, AmenityEmptyStateComponent, AmenityAssignmentEditorComponent, AmenityPagerComponent, AmenityToastComponent, PmsScreenLoaderComponent],
   template: `
     <section class="amenity-panel">
       <header class="amenity-panel-toolbar amenity-assignment-toolbar">
@@ -44,7 +45,7 @@ type AssignmentMode = 'hotel' | 'roomType' | 'room';
       @if (!selectedTargetId()) {
         <app-amenity-empty-state [title]="config.emptyTitleKey | t" [message]="config.emptyMessageKey | t" />
       } @else if (loading()) {
-        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="'amenitiesMaster.loadingAssignments' | t"></span></section>
+        <app-pms-screen-loader mode="inline" [message]="'amenitiesMaster.loadingAssignments' | t" [subtext]="''"></app-pms-screen-loader>
       } @else if (error()) {
         <app-amenity-empty-state [title]="'amenitiesMaster.unableToLoadAssignments' | t" [message]="error()!" />
       } @else {

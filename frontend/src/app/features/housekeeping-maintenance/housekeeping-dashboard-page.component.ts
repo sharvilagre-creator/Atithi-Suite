@@ -19,13 +19,14 @@ import {
   type ShellTopFilterOption,
   type ShellTopFilterValues,
 } from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
 @Component({
   selector: 'app-housekeeping-dashboard-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe, AmenityPagerComponent],
+  imports: [CommonModule, FormsModule, RouterLink, PmsScreenLoaderComponent, TranslatePipe, AmenityPagerComponent],
   template: `
     <section class="hm-page">
       <header class="hm-heading">
@@ -52,6 +53,13 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
 
       @if (errorMessage) {
         <section class="hm-alert">{{ errorMessage }}</section>
+      }
+
+      @if (loading) {
+        <app-pms-screen-loader
+          [message]="'common.loading' | t"
+          [subtext]="dashboardLoadingSubtext()">
+        </app-pms-screen-loader>
       }
 
       <section class="hm-toolbar hm-toolbar-actions-only">
@@ -175,8 +183,8 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
     </section>
   `,
   styles: [`
-    :host { display: table-cell; width: auto; height: calc(100vh - 60px); min-width: 0; min-height: 0; vertical-align: top; background: #eef3f7; }
-    .hm-page { display: grid; align-content: start; gap: 14px; width: 100%; height: calc(100vh - 60px); min-width: 0; min-height: 0; box-sizing: border-box; padding: clamp(10px, 1.6vw, 18px); padding-bottom: clamp(110px, 12vh, 150px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #91a5b9 #e6edf4; scrollbar-gutter: stable both-edges; scrollbar-width: thin; background: #eef3f7; color: #13263b; font-family: Raleway, Arial, sans-serif; }
+    :host { display: table-cell; width: auto; height: calc(100vh - var(--erp-topbar-height, 44px)); min-width: 0; min-height: 0; vertical-align: top; background: #eef3f7; }
+    .hm-page { position: relative; display: grid; align-content: start; gap: 14px; width: 100%; height: calc(100vh - var(--erp-topbar-height, 44px)); min-width: 0; min-height: 0; box-sizing: border-box; padding: 0 clamp(10px, 1.6vw, 18px) clamp(110px, 12vh, 150px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #91a5b9 #e6edf4; scrollbar-gutter: stable both-edges; scrollbar-width: thin; background: #eef3f7; color: #13263b; font-family: Raleway, Arial, sans-serif; }
     .hm-page > * { min-width: 0; }
     .hm-page::-webkit-scrollbar { width: 11px; height: 11px; }
     .hm-page::-webkit-scrollbar-track { background: #e6edf4; }
@@ -242,7 +250,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
     }
     @media (max-width: 991px) {
       :host { display: block; height: auto; }
-      .hm-page { height: auto; min-height: calc(100vh - 60px); overflow: visible; }
+      .hm-page { height: auto; min-height: calc(100vh - var(--erp-topbar-height, 44px)); overflow: visible; }
     }
     @media (max-width: 900px) {
       .hm-toolbar { grid-template-columns: 1fr 1fr; }
@@ -389,6 +397,8 @@ export class HousekeepingDashboardPageComponent implements OnInit, OnDestroy {
   }
 
   private loadHotels() {
+    this.loading = true;
+    this.errorMessage = '';
     this.hotelsApi.listHotels({ page: 1, size: 500, status: 'Active', sort: 'hotelName:asc' }).subscribe({
       next: response => {
         this.hotels = response.items ?? [];
@@ -398,10 +408,12 @@ export class HousekeepingDashboardPageComponent implements OnInit, OnDestroy {
           this.load();
         } else {
           this.registerShellFilters();
+          this.loading = false;
         }
       },
       error: () => {
         this.errorMessage = this.t('housekeeping.error.loadHotels', 'Unable to load hotels.');
+        this.loading = false;
       },
     });
   }
@@ -471,6 +483,10 @@ export class HousekeepingDashboardPageComponent implements OnInit, OnDestroy {
     if (row.occupancyStatus === 'Occupied') return 'hm-row-occupied';
     if (row.occupancyStatus === 'Vacant' && ['Clean', 'Inspected'].includes(row.housekeepingStatus)) return 'hm-row-ready';
     return '';
+  }
+
+  dashboardLoadingSubtext() {
+    return this.t('housekeeping.dashboard.loadingSubtext', 'Preparing housekeeping dashboard data.');
   }
 
   private t(key: string, fallback: string, params?: Record<string, string | number>) {

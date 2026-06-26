@@ -230,17 +230,17 @@ describe('OwnerLayoutComponent', () => {
     expect(hotelName.textContent?.trim()).toBe('Sai Dwarka Ashirwad');
   });
 
-  it('shows Dashboard as the primary shell tab on owner dashboard routes', async () => {
+  it('uses divider-only shell chrome on owner dashboard routes', async () => {
     const router = TestBed.inject(Router);
     await router.navigateByUrl('/owner/hotel-dashboard');
     const fixture = TestBed.createComponent(OwnerLayoutComponent);
     fixture.detectChanges();
 
-    const primaryTab = fixture.nativeElement.querySelector('.pms-shell-tab') as HTMLButtonElement;
+    const shell = fixture.nativeElement.querySelector('.hotel-erp-page') as HTMLElement;
+    const tabStrip = fixture.nativeElement.querySelector('.pms-shell-tab-strip') as HTMLElement;
 
-    expect(primaryTab).not.toBeNull();
-    expect(primaryTab.textContent?.trim()).toBe('Dashboard');
-    expect(primaryTab.getAttribute('aria-label')).toBe('Open module: Dashboard');
+    expect(shell.classList).toContain('dashboard-shell-divider-only');
+    expect(tabStrip).toBeNull();
   });
 
   it('renders Masters / Setup and the revised submenu groups', () => {

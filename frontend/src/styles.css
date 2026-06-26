@@ -9516,6 +9516,10 @@ app-booking-planner-page textarea {
   min-width: 1024px;
 }
 
+.hotel-erp-page.pms-shell.dashboard-shell-divider-only {
+  --erp-topbar-height: var(--pms-header-main-height);
+}
+
 .hotel-erp-page.pms-shell .blueHeading-bg {
   position: fixed;
   top: 0;
@@ -9881,6 +9885,17 @@ app-booking-planner-page textarea {
   border-bottom: 1px solid #151515;
   background: #202020;
   scrollbar-width: thin;
+}
+
+.hotel-erp-page.pms-shell.dashboard-shell-divider-only .pms-shell-tab-strip {
+  display: none;
+}
+
+.hotel-erp-page.pms-shell.dashboard-shell-divider-only .blueHeading-bg {
+  height: var(--pms-header-main-height);
+  min-height: var(--pms-header-main-height);
+  background: #fff;
+  box-shadow: inset 0 -1px 0 #cfd7dc;
 }
 
 .hotel-erp-page.pms-shell .pms-shell-tab {

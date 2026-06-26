@@ -21,6 +21,7 @@ import {
   type ShellTopFilterConfig,
   type ShellTopFilterValues,
 } from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent } from '../amenities-master/shared/amenity-pager.component';
 import { CollectPaymentDialogComponent } from '../billing-payments/collect-payment-dialog.component';
@@ -31,7 +32,7 @@ type ArrivalMode = 'check-in' | 'assignment';
 @Component({
   selector: 'app-front-office-arrivals-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, CollectPaymentDialogComponent, PaymentReceiptDialogComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, CollectPaymentDialogComponent, PaymentReceiptDialogComponent, PmsScreenLoaderComponent],
   template: `
     <section class="ops-page">
       <header class="ops-header">
@@ -66,7 +67,7 @@ type ArrivalMode = 'check-in' | 'assignment';
           </div>
 
           @if (loading) {
-            <div class="loading-row"><span></span></div>
+            <app-pms-screen-loader mode="inline" [message]="t('common.loading', 'Loading')" [subtext]="''"></app-pms-screen-loader>
           } @else if (!arrivals.length) {
             <app-amenity-empty-state
               [title]="t('frontOffice.bookingList.emptyTitle', 'No bookings found')"

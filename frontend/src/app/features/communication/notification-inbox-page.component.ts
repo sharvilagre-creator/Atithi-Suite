@@ -5,13 +5,14 @@ import { Router } from '@angular/router';
 import type { InAppNotification } from '../../core/models/communication.model';
 import { CommunicationService } from '../../core/services/communication.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { countNoun, t, valueLabel } from './communication-i18n';
 
 @Component({
   selector: 'app-notification-inbox-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, PmsScreenLoaderComponent],
   template: `
     <section class="amenity-panel inbox-page">
       <header class="inbox-toolbar">
@@ -57,7 +58,7 @@ import { countNoun, t, valueLabel } from './communication-i18n';
       }
 
       @if (loading) {
-        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="t('common.loading', 'Loading')"></span></section>
+        <app-pms-screen-loader mode="inline" [message]="t('common.loading', 'Loading')" [subtext]="''"></app-pms-screen-loader>
       } @else if (error) {
         <app-amenity-empty-state [title]="t('notificationInbox.unableToLoad', 'Unable to load inbox')" [message]="error" />
       } @else if (rows.length === 0) {

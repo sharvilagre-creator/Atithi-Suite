@@ -31,6 +31,7 @@ import {
   ShellTopFilterDrawerService,
   type ShellTopFilterValues,
 } from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 
 const BOOKING_EXPORT_PAGE_SIZE = 500;
 
@@ -68,7 +69,7 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
 @Component({
   selector: 'app-booking-list-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, BookingAuditDrawerComponent, BookingCheckInDrawerComponent, BookingCheckoutDrawerComponent, ChargesDrawerComponent, CollectPaymentDialogComponent, PaymentReceiptDialogComponent, PostChargeDrawerComponent, RoomMoveDrawerComponent],
+  imports: [CommonModule, FormsModule, BookingAuditDrawerComponent, BookingCheckInDrawerComponent, BookingCheckoutDrawerComponent, ChargesDrawerComponent, CollectPaymentDialogComponent, PaymentReceiptDialogComponent, PostChargeDrawerComponent, RoomMoveDrawerComponent, PmsScreenLoaderComponent],
   template: `
     <section class="ops-page pms-page booking-reference-page">
       <nav class="front-office-tab-strip" [attr.aria-label]="t('frontOffice.bookingList.frontOfficeScreens', 'Front office screens')">
@@ -441,7 +442,13 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
               <tbody>
                 @if (loading) {
                   <tr class="status-row">
-                    <td colspan="15">{{ t('common.loading', 'Loading') }}</td>
+                    <td colspan="15">
+                      <app-pms-screen-loader
+                        mode="inline"
+                        [message]="t('frontOffice.bookingList.loadingTitle', 'Loading booking list')"
+                        [subtext]="t('frontOffice.bookingList.loadingSubtext', 'Fetching reservations and charges.')">
+                      </app-pms-screen-loader>
+                    </td>
                   </tr>
                 } @else if (!response.items.length) {
                   <tr class="status-row">
@@ -584,17 +591,10 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
       }
 
       @if (screenLoadingMessage) {
-        <section class="screen-loader" role="status" aria-live="polite" aria-busy="true">
-          <div class="screen-loader-panel">
-            <div class="screen-loader-mark" aria-hidden="true">
-              <span></span>
-              <span></span>
-              <span></span>
-            </div>
-            <strong>{{ screenLoadingMessage }}</strong>
-            <small>{{ t('frontOffice.common.screenLoadingSubtext', 'Preparing your screen and data.') }}</small>
-          </div>
-        </section>
+        <app-pms-screen-loader
+          [message]="screenLoadingMessage"
+          [subtext]="t('frontOffice.common.screenLoadingSubtext', 'Preparing your screen and data.')">
+        </app-pms-screen-loader>
       }
     </section>
   `,
@@ -612,6 +612,7 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
     }
 
     .ops-page {
+      position: relative;
       display: flex;
       width: 100%;
       height: 100%;
@@ -621,89 +622,6 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
       background: #f4f4f4;
       color: #111;
       overflow: hidden;
-    }
-
-    .screen-loader {
-      position: fixed;
-      inset: 0;
-      z-index: 900;
-      display: grid;
-      place-items: center;
-      padding: 24px;
-      background: rgba(244, 244, 244, 0.76);
-      backdrop-filter: blur(3px);
-    }
-
-    .screen-loader-panel {
-      display: grid;
-      width: min(360px, calc(100vw - 48px));
-      justify-items: center;
-      gap: 10px;
-      border: 1px solid #b8c0c5;
-      border-top: 4px solid #007ac3;
-      border-radius: 6px;
-      background: #fff;
-      box-shadow: 0 18px 42px rgba(15, 31, 51, 0.24);
-      padding: 26px 24px 22px;
-      color: #111;
-      text-align: center;
-    }
-
-    .screen-loader-mark {
-      display: inline-flex;
-      align-items: end;
-      justify-content: center;
-      gap: 5px;
-      width: 54px;
-      height: 38px;
-      margin-bottom: 2px;
-    }
-
-    .screen-loader-mark span {
-      display: block;
-      width: 10px;
-      border: 1px solid #005a8f;
-      border-radius: 2px 2px 0 0;
-      background: linear-gradient(180deg, #dff2fa 0%, #007ac3 100%);
-      animation: screen-loader-rise 840ms ease-in-out infinite;
-    }
-
-    .screen-loader-mark span:nth-child(1) {
-      height: 20px;
-    }
-
-    .screen-loader-mark span:nth-child(2) {
-      height: 31px;
-      animation-delay: 120ms;
-    }
-
-    .screen-loader-mark span:nth-child(3) {
-      height: 24px;
-      animation-delay: 240ms;
-    }
-
-    .screen-loader-panel strong {
-      color: #005a8f;
-      font-size: 15px;
-      font-weight: 850;
-    }
-
-    .screen-loader-panel small {
-      color: #5d6b7d;
-      font-size: 11px;
-      font-weight: 800;
-    }
-
-    @keyframes screen-loader-rise {
-      0%, 100% {
-        transform: scaleY(0.72);
-        opacity: 0.64;
-      }
-
-      48% {
-        transform: scaleY(1);
-        opacity: 1;
-      }
     }
 
     button,
@@ -2911,6 +2829,7 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
       queryParams: {
         ...(this.hotelId ? { hotelId: this.hotelId } : {}),
         date: this.filters.fromDate,
+        returnTo: 'bookings',
       },
     });
   }

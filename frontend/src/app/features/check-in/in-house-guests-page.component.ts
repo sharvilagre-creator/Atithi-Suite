@@ -12,6 +12,7 @@ import {
   type ShellTopFilterConfig,
   type ShellTopFilterValues,
 } from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import { RegistrationCardDialogComponent } from './registration-card-dialog.component';
@@ -23,7 +24,7 @@ const REGISTRATION_CARD_PRINT_MODE = 'registration-card-print-mode';
 @Component({
   selector: 'app-in-house-guests-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, RegistrationCardDialogComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, RegistrationCardDialogComponent, PmsScreenLoaderComponent],
   template: `
     <section class="ops-page">
       <header class="ops-header">
@@ -51,7 +52,7 @@ const REGISTRATION_CARD_PRINT_MODE = 'registration-card-print-mode';
       }
 
       @if (loading) {
-        <div class="loading-row">{{ t('frontOffice.inHouse.loading', 'Loading in-house guests...') }}</div>
+        <app-pms-screen-loader mode="inline" [message]="t('frontOffice.inHouse.loading', 'Loading in-house guests...')" [subtext]="''"></app-pms-screen-loader>
       }
 
       @if (!loading && guests.length === 0) {

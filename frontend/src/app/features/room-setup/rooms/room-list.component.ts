@@ -19,6 +19,7 @@ import { TranslationService } from '../../../core/services/translation.service';
 import { AmenityEmptyStateComponent } from '../../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-master/shared/amenity-pager.component';
 import { AmenityToastComponent, type AmenityToastType } from '../../amenities-master/shared/amenity-toast.component';
+import { PmsScreenLoaderComponent } from '../../../shared/pms-ui';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import {
   ShellTopFilterDrawerService,
@@ -46,7 +47,7 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
 @Component({
   selector: 'app-room-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent, RoomStatusDialogComponent],
+  imports: [CommonModule, FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent, RoomStatusDialogComponent, PmsScreenLoaderComponent],
   styleUrl: './room-list.component.css',
   template: `
     <section class="amenity-panel room-list-panel">
@@ -73,7 +74,7 @@ const OPERATIONAL_STATUSES = ['Active', 'Inactive'];
       }
 
       @if (loading()) {
-        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="'roomMaster.loadingRooms' | t"></span></section>
+        <app-pms-screen-loader mode="inline" [message]="'roomMaster.loadingRooms' | t" [subtext]="''"></app-pms-screen-loader>
       } @else if (error()) {
         <app-amenity-empty-state [title]="'roomMaster.unableToLoadRooms' | t" [message]="error()!" />
       } @else if (filteredRows().length === 0) {

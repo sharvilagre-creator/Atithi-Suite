@@ -29,6 +29,7 @@ import {
   type ShellTopFilterOption,
   type ShellTopFilterValues,
 } from '../shell-top-filter-drawer/shell-top-filter-drawer.service';
+import { PmsScreenLoaderComponent } from '../../pms-ui';
 
 interface SummaryCard {
   titleKey: string;
@@ -129,13 +130,13 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
 @Component({
   selector: 'app-hotel-dashboard',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, PmsScreenLoaderComponent],
   styles: [
     `
       :host {
         display: table-cell;
         width: auto;
-        height: calc(100vh - 60px);
+        height: calc(100vh - var(--erp-topbar-height, 44px));
         min-height: 0;
         vertical-align: top;
         background: #f4f7fa;
@@ -158,11 +159,11 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
         --dash-soft-green: #e6f6ef;
         --dash-soft-red: #ffe2e4;
         color: var(--dash-text);
+        position: relative;
         display: block;
-        height: calc(100vh - 60px);
+        height: calc(100vh - var(--erp-topbar-height, 44px));
         min-height: 0;
-        padding: clamp(14px, 1.4vw, 20px);
-        padding-bottom: clamp(120px, 12vh, 160px);
+        padding: 0 clamp(14px, 1.4vw, 20px) clamp(120px, 12vh, 160px);
         overflow-x: hidden;
         overflow-y: auto;
         overscroll-behavior: contain;
@@ -1012,15 +1013,14 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
 
         .hotel-dashboard {
           height: auto;
-          min-height: calc(100vh - 60px);
+          min-height: calc(100vh - var(--erp-topbar-height, 44px));
           overflow: visible;
         }
       }
 
       @media (max-width: 760px) {
         .hotel-dashboard {
-          padding: 14px !important;
-          padding-bottom: 72px !important;
+          padding: 0 14px 72px !important;
         }
 
         .operations-strip,
@@ -1086,6 +1086,13 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
 
       @if (errorMessage) {
         <section class="dashboard-alert">{{ errorMessage }}</section>
+      }
+
+      @if (loading) {
+        <app-pms-screen-loader
+          [message]="t('common.loading', 'Loading')"
+          [subtext]="t('legacyDashboard.loadingSubtext', 'Preparing dashboard data.')">
+        </app-pms-screen-loader>
       }
 
       <section class="operations-strip">

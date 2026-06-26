@@ -15,12 +15,13 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../../amenities-ma
 import { AmenityToastComponent, type AmenityToastType } from '../../amenities-master/shared/amenity-toast.component';
 import { apiErrorMessage } from '../../amenities-master/amenity-form-errors';
 import { OperationalSettingsDialogComponent } from './operational-settings-dialog.component';
+import { PmsScreenLoaderComponent } from '../../../shared/pms-ui';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 
 @Component({
   selector: 'app-operational-settings',
   standalone: true,
-  imports: [FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent, OperationalSettingsDialogComponent],
+  imports: [FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent, OperationalSettingsDialogComponent, PmsScreenLoaderComponent],
   template: `
     <section class="amenity-panel">
       <header class="amenity-panel-toolbar operational-toolbar">
@@ -53,7 +54,7 @@ import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
       }
 
       @if (loading()) {
-        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="'hotelSettings.loadingOperationalSettings' | t"></span></section>
+        <app-pms-screen-loader mode="inline" [message]="'hotelSettings.loadingOperationalSettings' | t" [subtext]="''"></app-pms-screen-loader>
       } @else if (error()) {
         <app-amenity-empty-state [title]="'hotelSettings.unableToLoadOperationalSettings' | t" [message]="error()!" />
       } @else if (rows().length === 0) {

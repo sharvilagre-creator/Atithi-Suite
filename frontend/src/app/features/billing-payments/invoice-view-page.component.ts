@@ -4,18 +4,19 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import type { InvoiceDetail } from '../../core/models/checkout-invoice.model';
 import { CheckoutInvoiceService } from '../../core/services/checkout-invoice.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 
 @Component({
   selector: 'app-invoice-view-page',
   standalone: true,
-  imports: [CommonModule, RouterLink, AmenityEmptyStateComponent],
+  imports: [CommonModule, RouterLink, AmenityEmptyStateComponent, PmsScreenLoaderComponent],
   template: `
     <section class="amenity-panel invoice-view-panel">
       @if (errorMessage) {
         <app-amenity-empty-state [title]="t('billingPayments.invoice.unableToLoad', 'Unable to load invoice')" [message]="errorMessage" />
       } @else if (!invoice) {
-        <section class="amenity-loading"><span class="amenity-spinner"></span></section>
+        <app-pms-screen-loader mode="inline" [message]="t('common.loading', 'Loading')" [subtext]="''"></app-pms-screen-loader>
       } @else {
         <header class="invoice-actions">
           <a class="amenity-primary-button" routerLink="/admin/billing/invoices">{{ t('billingPayments.invoiceList', 'Invoice List') }}</a>

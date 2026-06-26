@@ -4,11 +4,12 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import type { OtaSettlementDashboard } from '../../core/models/ota-settlement-finance.model';
 import { OtaSettlementFinanceService } from '../../core/services/ota-settlement-finance.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 
 @Component({
   selector: 'app-ota-settlement-dashboard-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, PmsScreenLoaderComponent],
   template: `
     <section class="settlement-page">
       <header class="settlement-toolbar">
@@ -19,9 +20,13 @@ import { OtaSettlementFinanceService } from '../../core/services/ota-settlement-
         <section class="toolbar-actions">
           <input type="date" [(ngModel)]="dateFrom" name="dateFrom" />
           <input type="date" [(ngModel)]="dateTo" name="dateTo" />
-          <button type="button" class="button primary" (click)="load()">Refresh</button>
+          <button type="button" class="button primary" (click)="load()" [disabled]="loading">Refresh</button>
         </section>
       </header>
+
+      @if (loading) {
+        <app-pms-screen-loader message="Loading dashboard" subtext="Preparing settlement dashboard data."></app-pms-screen-loader>
+      }
 
       <section class="metrics">
         <article>
@@ -86,7 +91,7 @@ import { OtaSettlementFinanceService } from '../../core/services/ota-settlement-
     </section>
   `,
   styles: [`
-    .settlement-page { display: grid; gap: 16px; padding: 16px; color: #172033; }
+    .settlement-page { position: relative; display: grid; gap: 16px; padding: 0 16px 16px; color: #172033; }
     .settlement-toolbar, .settlement-panel { border: 1px solid #d7e1ec; border-radius: 8px; background: #fff; padding: 16px; }
     .settlement-toolbar, .toolbar-actions, .quick-links { display: flex; align-items: end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
     h1, p { margin: 0; } h1 { font-size: 22px; }
@@ -110,6 +115,7 @@ export class OtaSettlementDashboardPageComponent implements OnInit {
   dateFrom = '';
   dateTo = '';
   error = '';
+  loading = false;
 
   ngOnInit() {
     this.load();
@@ -117,9 +123,16 @@ export class OtaSettlementDashboardPageComponent implements OnInit {
 
   load() {
     this.error = '';
+    this.loading = true;
     this.settlements.dashboard({ dateFrom: this.dateFrom || null, dateTo: this.dateTo || null }).subscribe({
-      next: result => (this.dashboard = result),
-      error: error => (this.error = error?.error?.message || 'Settlement dashboard could not be loaded.'),
+      next: result => {
+        this.dashboard = result;
+        this.loading = false;
+      },
+      error: error => {
+        this.error = error?.error?.message || 'Settlement dashboard could not be loaded.';
+        this.loading = false;
+      },
     });
   }
 }

@@ -15,6 +15,7 @@ import {
   type ShellTopFilterValues,
 } from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { PmsScrollColumnsComponent } from '../../shared/components/pms-scroll-columns/pms-scroll-columns.component';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
@@ -35,7 +36,7 @@ type InvoiceAction = 'view' | 'print' | 'pdf';
 @Component({
   selector: 'app-invoice-list-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, PmsScrollColumnsComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, PmsScrollColumnsComponent, PmsScreenLoaderComponent],
   template: `
     <section class="amenity-panel invoice-list-panel">
       <header class="invoice-page-heading">
@@ -65,7 +66,7 @@ type InvoiceAction = 'view' | 'print' | 'pdf';
       @if (errorMessage) {
         <app-amenity-empty-state [title]="t('billingPayments.invoice.unableToLoad', 'Unable to load invoices')" [message]="errorMessage" />
       } @else if (loading) {
-        <section class="amenity-loading"><span class="amenity-spinner"></span></section>
+        <app-pms-screen-loader mode="inline" [message]="t('common.loading', 'Loading')" [subtext]="''"></app-pms-screen-loader>
       } @else if (!rows.length) {
         <app-amenity-empty-state [title]="t('billingPayments.invoice.noRows', 'No invoices found')" [message]="t('billingPayments.invoice.empty', 'Issued checkout invoices for the selected filters will appear here.')" />
       } @else {

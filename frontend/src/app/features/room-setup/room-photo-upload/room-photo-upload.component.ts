@@ -8,6 +8,7 @@ import { HotelPropertyService } from '../../../core/services/hotel-property.serv
 import { RoomApiService } from '../../../core/services/room-api.service';
 import { RoomMediaService } from '../../../core/services/room-media.service';
 import { TranslationService } from '../../../core/services/translation.service';
+import { PmsScreenLoaderComponent } from '../../../shared/pms-ui';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { AmenityEmptyStateComponent } from '../../amenities-master/shared/amenity-empty-state.component';
 import { AmenityToastComponent, type AmenityToastType } from '../../amenities-master/shared/amenity-toast.component';
@@ -22,7 +23,7 @@ interface PhotoDraft {
 @Component({
   selector: 'app-room-photo-upload',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityToastComponent],
+  imports: [CommonModule, FormsModule, TranslatePipe, AmenityEmptyStateComponent, AmenityToastComponent, PmsScreenLoaderComponent],
   template: `
     <section class="amenity-panel room-media-panel">
       @if (toast(); as currentToast) {
@@ -87,7 +88,7 @@ interface PhotoDraft {
       </form>
 
       @if (loading()) {
-        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="'roomPhoto.loading' | t"></span></section>
+        <app-pms-screen-loader mode="inline" [message]="'roomPhoto.loading' | t" [subtext]="''"></app-pms-screen-loader>
       } @else if (error()) {
         <app-amenity-empty-state [title]="'roomPhoto.unableToLoad' | t" [message]="error()!" />
       } @else if (!selectedRoomId()) {

@@ -15,6 +15,7 @@ import { BookingQuoteService } from '../../core/services/booking-quote.service';
 import { BookingDraftService } from '../../core/services/booking-draft.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent } from '../amenities-master/shared/amenity-pager.component';
 
@@ -23,7 +24,7 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
 @Component({
   selector: 'app-availability-search-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, PmsScreenLoaderComponent],
   template: `
     <section class="availability-page">
       <header class="availability-page-header">
@@ -116,7 +117,7 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
         }
 
         @if (loading) {
-          <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="t('common.loading', 'Loading')"></span></section>
+          <app-pms-screen-loader mode="inline" [message]="t('common.loading', 'Loading')" [subtext]="''"></app-pms-screen-loader>
         } @else if (error) {
           <app-amenity-empty-state [title]="t('frontOffice.availability.unableToSearch', 'Unable to search availability')" [message]="error" />
         } @else if (response && response.items.length === 0) {
@@ -197,7 +198,7 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
             }
 
             @if (quoteLoading) {
-              <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="t('common.loading', 'Loading')"></span></section>
+              <app-pms-screen-loader mode="inline" [message]="t('common.loading', 'Loading')" [subtext]="''"></app-pms-screen-loader>
             } @else if (quoteError) {
               <app-amenity-empty-state [title]="t('frontOffice.quote.unableToCalculate', 'Unable to calculate quote')" [message]="quoteError" />
             } @else if (quote) {

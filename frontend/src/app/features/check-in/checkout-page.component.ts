@@ -18,6 +18,7 @@ import { BookingPaymentService } from '../../core/services/booking-payment.servi
 import { CheckoutInvoiceService } from '../../core/services/checkout-invoice.service';
 import { GuestFolioService } from '../../core/services/guest-folio.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { CollectPaymentDialogComponent } from '../billing-payments/collect-payment-dialog.component';
 import { PaymentReceiptDialogComponent } from '../billing-payments/payment-receipt-dialog.component';
@@ -32,11 +33,12 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
     AmenityEmptyStateComponent,
     CollectPaymentDialogComponent,
     PaymentReceiptDialogComponent,
+    PmsScreenLoaderComponent,
   ],
   template: `
     <section class="amenity-panel checkout-panel">
       @if (loading) {
-        <section class="amenity-loading"><span class="amenity-spinner"></span></section>
+        <app-pms-screen-loader mode="inline" [message]="t('common.loading', 'Loading')" [subtext]="''"></app-pms-screen-loader>
       } @else if (!readiness) {
         @if (errorMessage) {
           <section class="checkout-alert error">{{ errorMessage }}</section>

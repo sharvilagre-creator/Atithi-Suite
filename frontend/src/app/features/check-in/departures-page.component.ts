@@ -15,6 +15,7 @@ import {
   type ShellTopFilterConfig,
   type ShellTopFilterValues,
 } from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import { CollectPaymentDialogComponent } from '../billing-payments/collect-payment-dialog.component';
@@ -31,6 +32,7 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
     AmenityPagerComponent,
     CollectPaymentDialogComponent,
     PaymentReceiptDialogComponent,
+    PmsScreenLoaderComponent,
   ],
   template: `
     <section class="ops-page departure-panel">
@@ -63,7 +65,7 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
       @if (errorMessage) {
         <app-amenity-empty-state [title]="t('frontOffice.departures.unableToLoad', 'Unable to load departures')" [message]="errorMessage" />
       } @else if (loading) {
-        <section class="amenity-loading"><span class="amenity-spinner"></span></section>
+        <app-pms-screen-loader mode="inline" [message]="t('common.loading', 'Loading')" [subtext]="''"></app-pms-screen-loader>
       } @else if (!rows.length) {
         <app-amenity-empty-state [title]="t('frontOffice.departures.emptyTitle', 'No departures found')" [message]="t('frontOffice.departures.emptyMessage', 'Expected checkouts for the selected hotel and date will appear here.')" />
       } @else {

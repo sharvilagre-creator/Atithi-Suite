@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import type { CommunicationLookups, NotificationProviderLookup, NotificationProviderSettingsRequest } from '../../core/models/communication.model';
 import { CommunicationService } from '../../core/services/communication.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import { channelLabel, statusLabel, t, valueLabel } from './communication-i18n';
@@ -11,7 +12,7 @@ import { channelLabel, statusLabel, t, valueLabel } from './communication-i18n';
 @Component({
   selector: 'app-provider-settings-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, PmsScreenLoaderComponent],
   template: `
     <section class="amenity-panel provider-page">
       <nav class="communication-subtabs provider-tabs" [attr.aria-label]="t('communication.provider.aria', 'Provider settings')">
@@ -96,7 +97,7 @@ import { channelLabel, statusLabel, t, valueLabel } from './communication-i18n';
       </form>
 
       @if (loading) {
-        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="t('common.loading', 'Loading')"></span></section>
+        <app-pms-screen-loader mode="inline" [message]="t('common.loading', 'Loading')" [subtext]="''"></app-pms-screen-loader>
       } @else if (error) {
         <app-amenity-empty-state [title]="t('communication.provider.unableToLoad', 'Unable to load provider settings')" [message]="error" />
       } @else if (rows.length === 0) {

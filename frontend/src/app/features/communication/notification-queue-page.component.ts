@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import type { NotificationQueueDetail, NotificationQueueItem } from '../../core/models/communication.model';
 import { CommunicationService } from '../../core/services/communication.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 import { channelLabel, countNoun, statusLabel, t } from './communication-i18n';
@@ -11,7 +12,7 @@ import { channelLabel, countNoun, statusLabel, t } from './communication-i18n';
 @Component({
   selector: 'app-notification-queue-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, PmsScreenLoaderComponent],
   template: `
     <section class="amenity-panel notification-page queue-page">
       <header class="queue-filter-panel">
@@ -72,7 +73,7 @@ import { channelLabel, countNoun, statusLabel, t } from './communication-i18n';
       </nav>
 
       @if (loading) {
-        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="t('common.loading', 'Loading')"></span></section>
+        <app-pms-screen-loader mode="inline" [message]="t('common.loading', 'Loading')" [subtext]="''"></app-pms-screen-loader>
       } @else if (error) {
         <app-amenity-empty-state [title]="t('communication.queue.unableToLoad', 'Unable to load notification queue')" [message]="error" />
       } @else if (rows.length === 0) {

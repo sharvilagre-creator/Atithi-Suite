@@ -452,17 +452,17 @@ describe('AdminLayoutComponent', () => {
     expect(router.url).toBe('/admin/front-office/bookings');
   });
 
-  it('shows Dashboard as the primary shell tab on dashboard routes', async () => {
+  it('uses divider-only shell chrome on dashboard routes', async () => {
     const router = TestBed.inject(Router);
     await router.navigateByUrl('/admin/dashboard');
     const fixture = TestBed.createComponent(AdminLayoutComponent);
     fixture.detectChanges();
 
-    const primaryTab = fixture.nativeElement.querySelector('.pms-shell-tab') as HTMLButtonElement;
+    const shell = fixture.nativeElement.querySelector('.hotel-erp-page') as HTMLElement;
+    const tabStrip = fixture.nativeElement.querySelector('.pms-shell-tab-strip') as HTMLElement;
 
-    expect(primaryTab).not.toBeNull();
-    expect(primaryTab.textContent?.trim()).toBe('Dashboard');
-    expect(primaryTab.getAttribute('aria-label')).toBe('Open module: Dashboard');
+    expect(shell.classList).toContain('dashboard-shell-divider-only');
+    expect(tabStrip).toBeNull();
   });
 
   it('shows New Reservation as the active shell context tab and deselects Front Office', () => {

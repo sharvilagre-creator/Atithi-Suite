@@ -9,6 +9,7 @@ import {
   ShellTopFilterDrawerService,
   type ShellTopFilterConfig,
 } from '../../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
+import { PmsScreenLoaderComponent } from '../../../shared/pms-ui';
 import { AmenityEmptyStateComponent } from '../shared/amenity-empty-state.component';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../shared/amenity-pager.component';
 import { AmenityToastComponent, type AmenityToastType } from '../shared/amenity-toast.component';
@@ -21,7 +22,7 @@ type SortDirection = 'asc' | 'desc';
 @Component({
   selector: 'app-amenity-category-list',
   standalone: true,
-  imports: [TranslatePipe, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent, AmenityCategoryDialogComponent],
+  imports: [TranslatePipe, AmenityEmptyStateComponent, AmenityPagerComponent, AmenityToastComponent, AmenityCategoryDialogComponent, PmsScreenLoaderComponent],
   template: `
     <section class="amenity-panel">
       <header class="amenity-panel-toolbar amenity-category-toolbar">
@@ -39,7 +40,7 @@ type SortDirection = 'asc' | 'desc';
       }
 
       @if (loading()) {
-        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="'amenitiesMaster.loadingCategories' | t"></span></section>
+        <app-pms-screen-loader mode="inline" [message]="'amenitiesMaster.loadingCategories' | t" [subtext]="''"></app-pms-screen-loader>
       } @else if (error()) {
         <app-amenity-empty-state [title]="'amenitiesMaster.unableToLoadCategories' | t" [message]="error()!" />
       } @else if (rows().length === 0) {

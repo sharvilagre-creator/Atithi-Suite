@@ -22,6 +22,7 @@ import type {
 import { IdentityAccessService } from '../../core/services/identity-access.service';
 import { ListPreferencesService, normalizeRowsPerPage } from '../../core/services/list-preferences.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 
 type IdentityTab =
   | 'users'
@@ -98,7 +99,7 @@ interface IdentityTabGroupItem {
 @Component({
   selector: 'app-identity-access-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, HasPermissionDirective],
+  imports: [CommonModule, FormsModule, HasPermissionDirective, PmsScreenLoaderComponent],
   template: `
     <section class="mainTable-right identity-surface">
       <section class="legacy-client-title-row identity-title-row">
@@ -285,7 +286,7 @@ interface IdentityTabGroupItem {
                 </header>
 
                 @if (loading()) {
-                  <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="t('identity.users.loadingUsers', 'Loading users')"></span></section>
+                  <app-pms-screen-loader mode="inline" [message]="t('identity.users.loadingUsers', 'Loading users')" [subtext]="''"></app-pms-screen-loader>
                 } @else {
                   <section class="amenity-table-wrap">
                     <section class="amenity-table-scroll identity-table-scroll">

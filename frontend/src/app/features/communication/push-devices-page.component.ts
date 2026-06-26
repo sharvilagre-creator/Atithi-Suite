@@ -5,13 +5,14 @@ import type { PushDevice } from '../../core/models/communication.model';
 import { CommunicationService } from '../../core/services/communication.service';
 import { PushNotificationService } from '../../core/services/push-notification.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 import { AmenityEmptyStateComponent } from '../amenities-master/shared/amenity-empty-state.component';
 import { t } from './communication-i18n';
 
 @Component({
   selector: 'app-push-devices-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent],
+  imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, PmsScreenLoaderComponent],
   template: `
     <section class="amenity-panel push-page">
       <header class="push-toolbar">
@@ -51,7 +52,7 @@ import { t } from './communication-i18n';
       </form>
 
       @if (loading) {
-        <section class="amenity-loading"><span class="amenity-spinner" [attr.aria-label]="t('common.loading', 'Loading')"></span></section>
+        <app-pms-screen-loader mode="inline" [message]="t('common.loading', 'Loading')" [subtext]="''"></app-pms-screen-loader>
       } @else if (error) {
         <app-amenity-empty-state [title]="t('pushDevices.unableToLoad', 'Unable to load push devices')" [message]="error" />
       } @else if (rows.length === 0) {

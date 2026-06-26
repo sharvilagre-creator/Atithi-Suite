@@ -7,12 +7,13 @@ import type { RateInventoryLookup } from '../../core/models/rate-inventory.model
 import { BookingLifecycleService } from '../../core/services/booking-lifecycle.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-master/shared/amenity-pager.component';
 
 @Component({
   selector: 'app-no-show-pending-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AmenityPagerComponent],
+  imports: [CommonModule, FormsModule, AmenityPagerComponent, PmsScreenLoaderComponent],
   template: `
     <section class="ops-page">
       <header class="ops-header">
@@ -48,7 +49,7 @@ import { AmenityPagerComponent, type AmenityPageEvent } from '../amenities-maste
 
       <section class="grid-panel">
         @if (loading) {
-          <div class="loading-row"><span></span></div>
+          <app-pms-screen-loader mode="inline" [message]="t('common.loading', 'Loading')" [subtext]="''"></app-pms-screen-loader>
         } @else if (!items.length) {
           <div class="empty-state">
             <h2>{{ t('frontOffice.noShowPending.emptyTitle', 'No pending no-shows') }}</h2>
