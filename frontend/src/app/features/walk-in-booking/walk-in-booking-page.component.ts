@@ -32,6 +32,7 @@ import {
   type ShellTopFilterValues,
 } from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { CommonDrawerComponent } from '../../shared/components/common-drawer/common-drawer.component';
+import { ShellTabStripService } from '../../shared/components/shell-tab-strip.service';
 
 function todayIso(): string {
   return localDateIso(new Date());
@@ -127,6 +128,12 @@ interface GuestSearchPayload {
 
 type IdProofKind = 'image' | 'pdf' | 'file';
 type IdProofSource = 'file' | 'camera';
+type WalkInReturnQueryParams = Record<string, string | number | boolean | null | undefined>;
+
+interface WalkInReturnTarget {
+  route: string;
+  queryParams?: WalkInReturnQueryParams;
+}
 
 interface IdProofPreview {
   fileName: string;
@@ -152,6 +159,95 @@ const WALK_IN_EXIT_ANIMATION_MS = 280;
       [class.walk-in-page--enter-down]="pageTransition === 'enter-down'"
       [class.walk-in-page--exit-up]="pageTransition === 'exit-up'"
     >
+      <section
+        class="walk-in-command-ribbon pms-command-ribbon"
+        [class.walk-in-command-ribbon--collapsed]="ribbonCollapsed"
+        [attr.aria-label]="t('frontOffice.walkIn.title', 'Walk-in Booking') + ' commands'"
+      >
+        <section class="walk-in-ribbon-inner">
+          <section class="walk-in-ribbon-group walk-in-ribbon-group-front-office">
+            <button
+              type="button"
+              class="walk-in-ribbon-command walk-in-ribbon-command--secondary"
+              [attr.aria-label]="t('common.exit', 'Exit')"
+              [attr.title]="ribbonCollapsed ? t('common.exit', 'Exit') : null"
+              (click)="cancel()"
+              [disabled]="isLoading"
+            >
+              <span class="walk-in-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/close.svg" alt="" /></span>
+              <span class="walk-in-ribbon-label">{{ t('common.exit', 'Exit') }}</span>
+            </button>
+            <span class="walk-in-ribbon-group-title">{{ t('nav.front-office', 'Front Office') }}</span>
+          </section>
+
+          <section class="walk-in-ribbon-group walk-in-ribbon-group-booking">
+            <button
+              type="button"
+              class="walk-in-ribbon-command walk-in-ribbon-command--accent"
+              [attr.aria-label]="t('frontOffice.walkIn.saveAsReservation', 'Save as Reservation')"
+              [attr.title]="ribbonCollapsed ? t('frontOffice.walkIn.saveAsReservation', 'Save as Reservation') : null"
+              (click)="submit('SaveAsReservation')"
+              [disabled]="isLoading"
+            >
+              <span class="walk-in-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/save.svg" alt="" /></span>
+              <span class="walk-in-ribbon-label">{{ t('frontOffice.walkIn.saveAsReservation', 'Save as Reservation') }}</span>
+            </button>
+            <button
+              type="button"
+              class="walk-in-ribbon-command walk-in-ribbon-command--secondary"
+              [attr.aria-label]="t('frontOffice.newReservation.confirmBooking', 'Confirm Booking')"
+              [attr.title]="ribbonCollapsed ? t('frontOffice.newReservation.confirmBooking', 'Confirm Booking') : null"
+              (click)="submit('ConfirmBooking')"
+              [disabled]="isLoading"
+            >
+              <span class="walk-in-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/booking.svg" alt="" /></span>
+              <span class="walk-in-ribbon-label">{{ t('frontOffice.newReservation.confirmBooking', 'Confirm Booking') }}</span>
+            </button>
+            <button
+              type="button"
+              class="walk-in-ribbon-command walk-in-ribbon-command--primary walk-in-ribbon-command-wide"
+              [attr.aria-label]="t('frontOffice.newReservation.confirmCheckIn', 'Confirm & Check-in')"
+              [attr.title]="ribbonCollapsed ? t('frontOffice.newReservation.confirmCheckIn', 'Confirm & Check-in') : null"
+              (click)="submit('ConfirmAndCheckIn')"
+              [disabled]="isLoading || !isReadyForCheckIn()"
+            >
+              <span class="walk-in-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/check-in.svg" alt="" /></span>
+              <span class="walk-in-ribbon-label">{{ t('frontOffice.newReservation.confirmCheckIn', 'Confirm & Check-in') }}</span>
+            </button>
+            <span class="walk-in-ribbon-group-title">{{ t('frontOffice.walkIn.title', 'Walk-in Booking') }}</span>
+          </section>
+
+          <section class="walk-in-ribbon-group walk-in-ribbon-group-view">
+            <button
+              type="button"
+              class="walk-in-ribbon-command walk-in-ribbon-command--secondary walk-in-ribbon-command-wide"
+              [attr.aria-label]="summaryRibbonLabel()"
+              [attr.title]="ribbonCollapsed ? summaryRibbonLabel() : null"
+              [attr.aria-pressed]="summaryPanelOpen"
+              (click)="toggleSummaryPanel()"
+            >
+              <span class="walk-in-ribbon-icon">
+                <img [src]="summaryPanelOpen ? 'assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/hide.svg' : 'assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/view.svg'" alt="" />
+              </span>
+              <span class="walk-in-ribbon-label">{{ summaryRibbonLabel() }}</span>
+            </button>
+            <span class="walk-in-ribbon-group-title">{{ t('frontOffice.bookingPlanner.views', 'View') }}</span>
+          </section>
+        </section>
+
+        <button
+          type="button"
+          class="walk-in-ribbon-collapse"
+          [class.walk-in-ribbon-collapse--collapsed]="ribbonCollapsed"
+          [attr.aria-expanded]="!ribbonCollapsed"
+          [attr.aria-label]="ribbonCollapsed ? t('frontOffice.bookingList.expandRibbon', 'Expand ribbon') : t('frontOffice.bookingList.collapseRibbon', 'Collapse ribbon')"
+          [attr.title]="ribbonCollapsed ? t('frontOffice.bookingList.expandRibbon', 'Expand ribbon') : t('frontOffice.bookingList.collapseRibbon', 'Collapse ribbon')"
+          (click)="toggleRibbon()"
+        >
+          <span aria-hidden="true"></span>
+        </button>
+      </section>
+
       <header class="page-header">
         <div class="header-copy">
           <h1>{{ t('frontOffice.walkIn.title', 'Walk-in Booking') }}</h1>
@@ -173,9 +269,10 @@ const WALK_IN_EXIT_ANIMATION_MS = 280;
             </div>
             <span class="quick-chip" [class.ready]="selectedRoomCount() > 0">{{ selectedRoomsKpiLabel() }}</span>
             <span class="quick-chip" [class.ready]="quote !== null">{{ quote ? money(quote.grandTotal) : t('frontOffice.walkIn.pricePending', 'Price pending') }}</span>
-            <button type="button" class="summary-toggle secondary-btn" (click)="toggleSummaryPanel()">
-              {{ summaryPanelOpen ? t('common.hide', 'Hide') : t('frontOffice.walkIn.bookingSummary', 'Summary') }}
-            </button>
+          </div>
+          <div class="workflow-strip" [class.ready]="isReadyForCheckIn()">
+            <strong>{{ actionStatusTitle() }}</strong>
+            <span>{{ actionStatusDetail() }}</span>
           </div>
         </div>
       </header>
@@ -691,25 +788,6 @@ const WALK_IN_EXIT_ANIMATION_MS = 280;
           </dl>
         </aside>
       </div>
-
-      <footer class="action-bar">
-        <div class="action-status">
-          <strong>{{ actionStatusTitle() }}</strong>
-          <span>{{ actionStatusDetail() }}</span>
-        </div>
-        <div class="action-buttons">
-          <button type="button" class="secondary-btn" (click)="refreshRooms()" [disabled]="isLoading || !canAutoCheckAvailability()">{{ t('frontOffice.walkIn.recheckRooms', 'Recheck Rooms') }}</button>
-          <details class="more-actions">
-            <summary>{{ t('frontOffice.walkIn.moreActions', 'More Actions') }}</summary>
-            <div class="more-actions-menu">
-              <button type="button" (click)="submit('SaveAsReservation')" [disabled]="isLoading">{{ t('frontOffice.walkIn.saveAsReservation', 'Save as Reservation') }}</button>
-              <button type="button" (click)="submit('ConfirmBooking')" [disabled]="isLoading">{{ t('frontOffice.newReservation.confirmBooking', 'Confirm Booking') }}</button>
-            </div>
-          </details>
-          <button type="button" class="primary-btn" (click)="submit('ConfirmAndCheckIn')" [disabled]="isLoading || !isReadyForCheckIn()">{{ t('frontOffice.newReservation.confirmCheckIn', 'Confirm & Check-in') }}</button>
-          <button type="button" class="ghost-btn" (click)="cancel()">{{ t('common.cancel', 'Cancel') }}</button>
-        </div>
-      </footer>
     </section>
   `,
   styles: [`
@@ -768,7 +846,235 @@ const WALK_IN_EXIT_ANIMATION_MS = 280;
         animation: none;
       }
     }
-    .page-header, .section-block, .summary, .action-bar, .success-dialog {
+    .walk-in-command-ribbon {
+      position: relative;
+      z-index: 5;
+      display: block;
+      flex: 0 0 104px;
+      height: 104px;
+      min-height: 104px;
+      overflow: visible;
+      border-bottom: 1px solid #bcc7cf;
+      background: linear-gradient(180deg, #ffffff 0%, #fbfdff 64%, #f4f8fb 100%);
+      box-shadow: 0 2px 6px rgba(15, 31, 51, 0.14);
+      transition: flex-basis 160ms ease, height 160ms ease, min-height 160ms ease;
+    }
+    .walk-in-ribbon-inner {
+      display: flex;
+      height: 100%;
+      min-width: 0;
+      padding-right: 22px;
+    }
+    .walk-in-ribbon-group {
+      position: relative;
+      display: flex;
+      min-width: 72px;
+      height: 100%;
+      align-items: flex-start;
+      gap: 6px;
+      padding: 7px 8px 18px;
+      border-right: 1px solid #d8e0e6;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(248, 251, 253, 0.92) 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+    .walk-in-ribbon-group::before {
+      position: absolute;
+      top: 0;
+      right: 10px;
+      left: 10px;
+      height: 2px;
+      border-radius: 0 0 2px 2px;
+      background: linear-gradient(90deg, rgba(0, 122, 195, 0.18) 0%, rgba(0, 122, 195, 0.05) 100%);
+      content: "";
+    }
+    .walk-in-ribbon-group-front-office {
+      min-width: 122px;
+      justify-content: center;
+    }
+    .walk-in-ribbon-group-booking {
+      min-width: 198px;
+      justify-content: center;
+    }
+    .walk-in-ribbon-group-view {
+      min-width: 90px;
+      justify-content: center;
+    }
+    .walk-in-ribbon-group-title {
+      position: absolute;
+      right: 0;
+      bottom: 4px;
+      left: 0;
+      color: #0b5c8a;
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 1;
+      text-align: center;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+    .walk-in-ribbon-command {
+      display: flex;
+      width: 52px;
+      height: 74px;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 4px;
+      padding: 4px 2px 0;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: transparent;
+      color: #102941;
+      cursor: pointer;
+      text-align: center;
+      transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease, transform 120ms ease;
+    }
+    .walk-in-ribbon-command-wide {
+      width: 66px;
+    }
+    .walk-in-ribbon-command:hover:not(:disabled),
+    .walk-in-ribbon-command:focus-visible {
+      border-color: #c7dde9;
+      background: linear-gradient(180deg, rgba(239, 247, 252, 0.98) 0%, rgba(225, 239, 248, 0.94) 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 3px rgba(15, 31, 51, 0.08);
+      outline: none;
+      transform: translateY(-1px);
+    }
+    .walk-in-ribbon-command:disabled {
+      cursor: default;
+      opacity: 0.58;
+      transform: none;
+    }
+    .walk-in-ribbon-icon {
+      display: grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      margin-bottom: 2px;
+      border: 1px solid #b8d6e5;
+      border-radius: 3px;
+      background: linear-gradient(180deg, #ffffff 0%, #f5fbfd 45%, #e6f5fb 100%);
+      box-shadow: inset 0 1px 0 #fff, 0 1px 1px rgba(0, 0, 0, 0.08);
+    }
+    .walk-in-ribbon-icon img {
+      width: 24px;
+      height: 24px;
+      display: block;
+    }
+    .walk-in-ribbon-command--primary .walk-in-ribbon-icon {
+      border-color: #9fc6dc;
+      background: linear-gradient(180deg, #ffffff 0%, #eff8ff 54%, #dbeef9 100%);
+    }
+    .walk-in-ribbon-command--primary .walk-in-ribbon-label {
+      color: #0a5e8d;
+    }
+    .walk-in-ribbon-command--accent .walk-in-ribbon-icon {
+      border-color: #b7d8c2;
+      background: linear-gradient(180deg, #ffffff 0%, #f3fbf5 54%, #e2f2e7 100%);
+    }
+    .walk-in-ribbon-command--accent .walk-in-ribbon-label {
+      color: #1c6e43;
+    }
+    .walk-in-ribbon-command--secondary .walk-in-ribbon-icon {
+      border-color: #d3dde4;
+      background: linear-gradient(180deg, #ffffff 0%, #f7fafc 54%, #edf3f7 100%);
+    }
+    .walk-in-ribbon-command--secondary .walk-in-ribbon-label {
+      color: #36536a;
+    }
+    .walk-in-ribbon-label {
+      display: block;
+      width: 100%;
+      min-height: 24px;
+      overflow: hidden;
+      color: #112d46;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 12px;
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
+    .walk-in-ribbon-collapse {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      z-index: 2;
+      width: 31px;
+      height: 11px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+    .walk-in-ribbon-collapse span {
+      position: absolute;
+      right: 12px;
+      top: 3px;
+      width: 0;
+      height: 0;
+      border-right: 4px solid transparent;
+      border-left: 4px solid transparent;
+      border-bottom: 5px solid #007ac3;
+    }
+    .walk-in-ribbon-collapse--collapsed span {
+      top: 23px;
+      border-top: 5px solid #007ac3;
+      border-bottom: 0;
+    }
+    .walk-in-command-ribbon--collapsed {
+      height: 54px;
+      min-height: 54px;
+      flex-basis: 54px;
+      border-bottom: 1px solid #bcc7cf;
+      box-shadow: none;
+    }
+    .walk-in-command-ribbon--collapsed .walk-in-ribbon-group {
+      min-width: auto;
+      height: 53px;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 7px;
+    }
+    .walk-in-command-ribbon--collapsed .walk-in-ribbon-command {
+      width: 46px;
+      height: 44px;
+      justify-content: center;
+      padding: 0;
+      overflow: visible;
+    }
+    .walk-in-command-ribbon--collapsed .walk-in-ribbon-icon {
+      width: 36px;
+      height: 36px;
+      margin: 0;
+    }
+    .walk-in-command-ribbon--collapsed .walk-in-ribbon-collapse {
+      top: 0;
+      bottom: auto;
+      height: 53px;
+      border-left: 1px solid #d7e1e7;
+      background: linear-gradient(180deg, #fafcfd 0%, #f1f5f8 100%);
+    }
+    .walk-in-ribbon-collapse:hover,
+    .walk-in-ribbon-collapse:focus-visible {
+      background: #edf5f9;
+      outline: 2px solid #0097c9;
+      outline-offset: -2px;
+    }
+    .walk-in-command-ribbon--collapsed .walk-in-ribbon-label,
+    .walk-in-command-ribbon--collapsed .walk-in-ribbon-group-title,
+    .walk-in-command-ribbon--collapsed .walk-in-ribbon-group::before {
+      display: none;
+    }
+    .walk-in-ribbon-command:disabled .walk-in-ribbon-icon {
+      border-color: #dbe3e8;
+      background: linear-gradient(180deg, #ffffff 0%, #f4f7f9 100%);
+      filter: grayscale(0.18) saturate(0.35);
+    }
+    .walk-in-ribbon-command:not(:disabled):hover .walk-in-ribbon-icon,
+    .walk-in-ribbon-command:focus-visible .walk-in-ribbon-icon {
+      border-color: #8dbed8;
+      background: linear-gradient(180deg, #ffffff 0%, #eef8fd 52%, #dfeff8 100%);
+    }
+    .page-header, .section-block, .summary, .success-dialog {
       background: var(--surface);
       border: 1px solid var(--line);
       border-radius: 8px;
@@ -776,19 +1082,21 @@ const WALK_IN_EXIT_ANIMATION_MS = 280;
     }
     .page-header {
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
+      gap: 12px;
       padding: 14px 16px;
       border-left: 4px solid var(--blue);
       box-shadow: 0 10px 22px rgba(20, 32, 51, 0.08);
     }
-    .header-copy { min-width: 190px; }
-    .header-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+    .header-copy { flex: 1 1 220px; min-width: 190px; }
+    .header-side { display: flex; flex: 1 1 360px; min-width: 0; flex-direction: column; align-items: flex-end; gap: 8px; }
     h1, h2, p { margin: 0; }
     h1 { font-size: 1.38rem; line-height: 1.2; letter-spacing: 0; color: #071f3a; }
     h2 { font-size: .98rem; line-height: 1.25; letter-spacing: 0; color: #142033; }
     .page-header p { color: var(--muted); margin-top: 3px; font-weight: 600; }
-    .status-strip { display: flex; gap: 8px; font-size: .86rem; }
+    .status-strip { display: flex; gap: 8px; flex-wrap: wrap; font-size: .86rem; }
     .status-strip span {
       display: inline-flex;
       align-items: center;
@@ -852,8 +1160,56 @@ const WALK_IN_EXIT_ANIMATION_MS = 280;
       white-space: nowrap;
     }
     .guest-quick-chip.ready button { border-color: #9bd0c0; color: var(--green); }
-    .summary-toggle { display: none; min-height: 28px; border-radius: 999px; padding-inline: 10px; font-size: .76rem; }
-    .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 338px; gap: 12px; align-items: start; flex: 1 1 auto; min-height: 0; padding-right: 4px; padding-bottom: 2px; overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; }
+    .workflow-strip {
+      display: grid;
+      gap: 2px;
+      align-self: stretch;
+      width: min(100%, 420px);
+      min-width: 0;
+      border: 1px solid #d9e2ee;
+      border-left: 3px solid #cbd5e1;
+      border-radius: 10px;
+      background: #f8fafc;
+      padding: 8px 12px;
+      color: #5d6b7d;
+    }
+    .workflow-strip.ready {
+      border-color: #b8e2d1;
+      border-left-color: var(--green);
+      background: #f3fbf7;
+      color: #16634f;
+    }
+    .workflow-strip strong {
+      color: #142033;
+      font-size: .84rem;
+      font-weight: 800;
+    }
+    .workflow-strip.ready strong {
+      color: #155947;
+    }
+    .workflow-strip span {
+      font-size: .76rem;
+      font-weight: 700;
+    }
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+      align-items: start;
+      flex: 1 1 auto;
+      min-height: 0;
+      padding-right: 4px;
+      padding-bottom: 2px;
+      overflow-x: hidden;
+      overflow-y: auto;
+      scrollbar-gutter: stable;
+    }
+    .workspace.summary-open {
+      grid-template-columns: minmax(0, 1fr) 338px;
+    }
+    .workspace:not(.summary-open) .summary {
+      display: none;
+    }
     .form-surface { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding-bottom: 4px; counter-reset: walkSection; }
     .section-block {
       position: relative;
@@ -925,7 +1281,7 @@ const WALK_IN_EXIT_ANIMATION_MS = 280;
     .field-disabled span { color: #98a2b3; }
     .derived-mode { display: flex; flex-direction: column; justify-content: end; gap: 5px; min-height: 56px; font-size: .82rem; color: #4b5565; }
     .derived-mode strong { display: flex; align-items: center; min-height: 34px; border: 1px solid #d9dee7; border-radius: 6px; background: #f8fafc; color: #17202a; padding: 6px 9px; box-sizing: border-box; }
-    .button-row, .dialog-actions, .action-bar, .action-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+    .button-row, .dialog-actions { display: flex; gap: 8px; flex-wrap: wrap; }
     button {
       border-radius: 6px;
       min-height: 36px;
@@ -1068,33 +1424,9 @@ const WALK_IN_EXIT_ANIMATION_MS = 280;
     .alert.alert-compact button { min-height: 30px; white-space: nowrap; }
     .success-dialog { padding: 15px 16px; display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; border-color: #9fd4c3; border-top: 3px solid var(--green); background: #f2fbf7; }
     .success-dialog dl { min-width: 320px; }
-    .action-bar {
-      flex: 0 0 auto;
-      position: relative;
-      z-index: 5;
-      align-items: center;
-      justify-content: space-between;
-      padding: 10px 14px;
-      border-top-color: #d8e0ea;
-      border-left: 4px solid var(--blue);
-      box-shadow: 0 -10px 22px rgba(15, 23, 42, 0.08);
-    }
-    .action-status { display: flex; flex-direction: column; gap: 2px; min-width: 210px; color: #475467; }
-    .action-status strong { color: #17202a; font-size: .88rem; }
-    .action-status span { font-size: .78rem; }
-    .action-buttons { justify-content: flex-end; }
-    .action-buttons .primary-btn { min-width: 154px; }
-    .more-actions { position: relative; }
-    .more-actions summary { display: inline-flex; min-height: 36px; align-items: center; border: 1px solid #cbd6e4; border-radius: 6px; background: #f2f6fa; color: #1f2937; padding: 0 13px; font-weight: 750; cursor: pointer; list-style: none; }
-    .more-actions summary::-webkit-details-marker { display: none; }
-    .more-actions summary::after { content: "\\25BE"; margin-left: 8px; color: #667085; font-size: .72rem; }
-    .more-actions[open] summary::after { content: "\\25B4"; }
-    .more-actions-menu { position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 8; display: grid; gap: 6px; min-width: 190px; border: 1px solid #cbd6e4; border-radius: 7px; background: #fff; padding: 7px; box-shadow: 0 12px 28px rgba(15, 23, 42, .18); }
-    .more-actions-menu button { justify-content: flex-start; width: 100%; background: #fff; border-color: transparent; color: #1f2937; text-align: left; }
-    .more-actions-menu button:hover:not(:disabled) { background: #f2f6fa; border-color: #d7e0ea; box-shadow: none; transform: none; }
     @media (max-width: 1360px) and (min-width: 981px) {
       .workspace { grid-template-columns: 1fr; }
-      .summary-toggle { display: inline-flex; align-items: center; justify-content: center; }
+      .workspace.summary-open { grid-template-columns: 1fr; }
       .stay-chip { display: none; }
       .workspace .summary { display: none; }
       .workspace.summary-open .summary {
@@ -1102,7 +1434,7 @@ const WALK_IN_EXIT_ANIMATION_MS = 280;
         position: fixed;
         top: 70px;
         right: 16px;
-        bottom: 82px;
+        bottom: 16px;
         width: min(360px, calc(100vw - 84px));
         max-height: none;
         z-index: 20;
@@ -1115,20 +1447,20 @@ const WALK_IN_EXIT_ANIMATION_MS = 280;
       :host { display: block; height: auto; }
       .walk-in-page { height: auto; min-height: calc(100vh - 60px); overflow: visible; }
       .workspace { grid-template-columns: 1fr; }
+      .workspace.summary-open { grid-template-columns: 1fr; }
       .workspace { overflow: visible; padding-right: 0; }
       .summary { position: static; }
-      .action-bar { position: sticky; bottom: 0; }
+      .workspace.summary-open .summary { display: block; }
       .form-grid.three, .form-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 640px) {
       .walk-in-page { padding: 10px; }
       .page-header, .success-dialog { flex-direction: column; align-items: stretch; }
       .header-side { align-items: flex-start; }
-      .status-strip, .action-bar, .action-buttons, .quick-strip { justify-content: flex-start; }
+      .status-strip, .quick-strip { justify-content: flex-start; }
+      .workflow-strip { min-width: 0; width: 100%; }
       .guest-quick-chip { max-width: 100%; }
       .guest-quick-chip strong { max-width: min(180px, 42vw); }
-      .more-actions, .more-actions summary { width: 100%; }
-      .more-actions-menu { position: static; margin-top: 6px; box-shadow: none; }
       .cluster-heading { align-items: flex-start; flex-direction: column; gap: 3px; }
       .cluster-heading span { text-align: left; }
       .id-proof-empty, .id-proof-card { grid-template-columns: 1fr; align-items: stretch; }
@@ -1146,7 +1478,7 @@ const WALK_IN_EXIT_ANIMATION_MS = 280;
       .selected-room-row { grid-template-columns: 1fr; align-items: stretch; }
       .selected-room-row em, .selected-room-occupancy, .selected-room-price { text-align: left; white-space: normal; }
       .selected-room-row button { justify-self: start; }
-      .selected-room-card, .action-bar { align-items: stretch; flex-direction: column; }
+      .selected-room-card { align-items: stretch; flex-direction: column; }
       .wide { grid-column: auto; }
     }
   `],
@@ -1159,6 +1491,7 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
   private readonly billingPromotions = inject(BillingPromotionsService);
   private readonly auth = inject(AuthService);
   private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private readonly shellTabStrip = inject(ShellTabStripService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly translations = inject(TranslationService);
@@ -1181,6 +1514,7 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
   errors: string[] = [];
   invalidFields = new Set<string>();
   summaryPanelOpen = false;
+  ribbonCollapsed = false;
   pageTransition: WalkInPageTransition = null;
   isLoading = false;
   availabilityLoading = false;
@@ -1215,12 +1549,16 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
   idProofPreview: IdProofPreview | null = null;
   idProofPreviewOpen = false;
   private selectedIdProofFile: File | null = null;
+  private walkInReturnTarget: WalkInReturnTarget | null = null;
 
   request: WalkInBookingRequest = this.emptyRequest();
   private shouldLoadRackAvailability = false;
 
   ngOnInit(): void {
     this.applyNavigationTransition();
+    this.captureWalkInReturnTarget();
+    this.registerShellTabs();
+    this.initializeSummaryPanelState();
     this.applyRackPrefill();
     this.registerShellFilters();
     this.loadLookups();
@@ -1228,6 +1566,7 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.unregisterShellFilters?.();
+    this.shellTabStrip.clear();
     this.clearCancelNavigationTimer();
     this.clearAutoAvailabilityTimer();
     this.clearAlreadyAddedNotice();
@@ -1244,6 +1583,107 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
 
     if (transition === 'drop-forward') {
       this.pageTransition = 'enter-down';
+    }
+  }
+
+  private captureWalkInReturnTarget(): void {
+    const navigationState = this.router.getCurrentNavigation()?.extras.state as Record<string, unknown> | undefined;
+    const historyState = (typeof window !== 'undefined' ? window.history.state : {}) as Record<string, unknown>;
+    const returnTarget = navigationState?.['walkInReturnTarget'] ?? historyState['walkInReturnTarget'];
+
+    this.walkInReturnTarget = this.normalizeReturnTarget(returnTarget);
+  }
+
+  private normalizeReturnTarget(value: unknown): WalkInReturnTarget | null {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return null;
+    }
+
+    const route = typeof (value as { route?: unknown }).route === 'string'
+      ? (value as { route: string }).route
+      : '';
+    if (!route) {
+      return null;
+    }
+
+    const rawQueryParams = (value as { queryParams?: unknown }).queryParams;
+    const queryParams = rawQueryParams && typeof rawQueryParams === 'object' && !Array.isArray(rawQueryParams)
+      ? rawQueryParams as WalkInReturnQueryParams
+      : undefined;
+
+    return { route, queryParams };
+  }
+
+  private currentRoutePrefix(): '/admin' | '/owner' {
+    return this.router.url.startsWith('/owner/') ? '/owner' : '/admin';
+  }
+
+  private defaultExitTarget(): WalkInReturnTarget {
+    return {
+      route: `${this.currentRoutePrefix()}/dashboard`,
+      queryParams: this.request.hotelId ? { hotelId: this.request.hotelId } : undefined,
+    };
+  }
+
+  private routeCommands(route: string): readonly string[] {
+    const segments = route.split('/').filter(Boolean);
+    if (!segments.length) {
+      return ['/'];
+    }
+
+    return [`/${segments[0]}`, ...segments.slice(1)];
+  }
+
+  private navigateToTarget(target: WalkInReturnTarget): Promise<boolean> {
+    return this.router.navigate(this.routeCommands(target.route), {
+      queryParams: target.queryParams,
+    });
+  }
+
+  private navigateToReturnTarget(): void {
+    const fallbackTarget = this.defaultExitTarget();
+    const target = this.walkInReturnTarget ?? fallbackTarget;
+
+    void this.navigateToTarget(target)
+      .then(navigated => {
+        if (!navigated && target.route !== fallbackTarget.route) {
+          return this.navigateToTarget(fallbackTarget);
+        }
+        if (!navigated) {
+          this.pageTransition = null;
+        }
+        return navigated;
+      })
+      .then(navigated => {
+        if (navigated === false) {
+          this.pageTransition = null;
+        }
+      })
+      .catch(() => {
+        void this.navigateToTarget(fallbackTarget).then(navigated => {
+          if (!navigated) {
+            this.pageTransition = null;
+          }
+        }).catch(() => {
+          this.pageTransition = null;
+        });
+      });
+  }
+
+  private registerShellTabs(): void {
+    this.shellTabStrip.setTabs([
+      {
+        id: 'walk-in-shell-tab',
+        label: this.t('frontOffice.walkIn.title', 'Walk-in Booking'),
+        active: true,
+        select: () => undefined,
+      },
+    ]);
+  }
+
+  private initializeSummaryPanelState(): void {
+    if (typeof window !== 'undefined') {
+      this.summaryPanelOpen = window.innerWidth > 1360;
     }
   }
 
@@ -1392,8 +1832,18 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
     this.guestDrawerOpen = false;
   }
 
+  toggleRibbon(): void {
+    this.ribbonCollapsed = !this.ribbonCollapsed;
+  }
+
   toggleSummaryPanel(): void {
     this.summaryPanelOpen = !this.summaryPanelOpen;
+  }
+
+  summaryRibbonLabel(): string {
+    return this.summaryPanelOpen
+      ? this.t('frontOffice.bookingPlanner.hideSummary', 'Hide Summary')
+      : this.t('frontOffice.bookingPlanner.viewSummary', 'View Summary');
   }
 
   selectGuestFromDrawer(guest: WalkInGuestSearchResult): void {
@@ -1717,14 +2167,8 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
     this.clearCancelNavigationTimer();
     this.cancelNavigationTimer = setTimeout(() => {
       this.cancelNavigationTimer = null;
-      this.openBookingList();
+      this.navigateToReturnTarget();
     }, WALK_IN_EXIT_ANIMATION_MS);
-  }
-
-  private openBookingList(): void {
-    this.router.navigate(['/admin/front-office/bookings'], {
-      queryParams: this.request.hotelId ? { hotelId: this.request.hotelId } : undefined,
-    });
   }
 
   private clearCancelNavigationTimer(): void {

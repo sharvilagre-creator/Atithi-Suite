@@ -1011,7 +1011,7 @@ const ADMIN_OPERATION_MENUS: readonly AdminMenuDefinition[] = [
     id: 'distribution',
     label: 'Distribution',
     sequence: 6,
-    iconClass: 'master-channel',
+    iconClass: 'distribution',
     items: [
       {
         id: 'ota-dashboard',

@@ -63,6 +63,19 @@ describe('BookingQuotePageComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Walk-in Booking');
   });
 
+  it('shows the compact quote header stats from the current request', () => {
+    fixture.componentInstance.request = { ...quoteRequest(), adults: 2, children: 1, rooms: 2 };
+
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.stayNights()).toBe(3);
+    expect(fixture.componentInstance.guestCount()).toBe(3);
+    expect(fixture.nativeElement.textContent).toContain('Booking Quote');
+    expect(fixture.nativeElement.textContent).toContain('Nights');
+    expect(fixture.nativeElement.textContent).toContain('Rooms');
+    expect(fixture.nativeElement.textContent).toContain('Guests');
+  });
+
   it('continues from a manual quote to new reservation by default', () => {
     fixture.componentInstance.quote = quoteResponse();
 
@@ -88,6 +101,11 @@ describe('BookingQuotePageComponent', () => {
         adults: 2,
         children: 0,
         extraBedCount: 2,
+      },
+      state: {
+        walkInReturnTarget: {
+          route: '/admin/front-office-booking-quote-price-calculation',
+        },
       },
     });
   });

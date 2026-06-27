@@ -15,6 +15,7 @@ export type LeftMenuIconClass =
   | 'billing'
   | 'housekeeping'
   | 'communication'
+  | 'distribution'
   | 'plans'
   | 'admin'
   | 'settings'

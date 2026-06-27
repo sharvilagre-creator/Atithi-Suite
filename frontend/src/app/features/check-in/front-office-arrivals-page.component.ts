@@ -1,8 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { ActivatedRoute, Router } from '@angular/router';
 import type { PaymentReceipt, PaymentSummary } from '../../core/models/booking-payment.model';
 import type {
   ArrivalBooking,
@@ -29,12 +28,143 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
 
 type ArrivalMode = 'check-in' | 'assignment';
 
+type AssignmentAttentionState = {
+  blockedRoomTypes: number;
+  noInventoryRoomTypes: number;
+  overrideUsed: boolean;
+};
+
 @Component({
   selector: 'app-front-office-arrivals-page',
   standalone: true,
   imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, CollectPaymentDialogComponent, PaymentReceiptDialogComponent, PmsScreenLoaderComponent],
   template: `
-    <section class="ops-page">
+    <section class="ops-page pms-page">
+      <nav class="front-office-tab-strip" [attr.aria-label]="t('frontOffice.bookingList.frontOfficeScreens', 'Front office screens')">
+        <button type="button" [class.active]="isFrontOfficeTabActive('bookings')" (click)="goBookings()">{{ t('frontOffice.common.bookings', 'Bookings') }}</button>
+        <button type="button" [class.active]="isFrontOfficeTabActive('planner')" (click)="goPlanner()">{{ t('frontOffice.common.planner', 'Planner') }}</button>
+        <button type="button" [class.active]="isFrontOfficeTabActive('arrivals')" (click)="goArrivals()">{{ t('frontOffice.bookingList.tab.arrivals', 'Arrivals') }}</button>
+        <button type="button" [class.active]="isFrontOfficeTabActive('in-house')" (click)="goInHouse()">{{ t('frontOffice.bookingList.tab.inHouse', 'In-house') }}</button>
+        <button type="button" [class.active]="isFrontOfficeTabActive('departures')" (click)="goDepartures()">{{ t('frontOffice.bookingList.tab.departures', 'Departures') }}</button>
+        <button type="button" [class.active]="isFrontOfficeTabActive('room-assignment')" (click)="goRoomAssignment()">{{ t('frontOffice.common.roomAssignment', 'Room Assignment') }}</button>
+        <button type="button" [class.active]="isFrontOfficeTabActive('walk-in')" (click)="goWalkIn()">{{ t('frontOffice.bookingList.tab.walkIn', 'Walk-in') }}</button>
+      </nav>
+
+      <section
+        id="arrivals-ribbon"
+        class="booking-ribbon arrivals-ribbon pms-command-ribbon"
+        [class.booking-ribbon--collapsed]="ribbonCollapsed"
+        [attr.aria-label]="mode === 'assignment' ? t('frontOffice.arrivals.assignmentRibbonCommands', 'Room assignment commands') : t('frontOffice.arrivals.ribbonCommands', 'Arrival operations')"
+      >
+        <section class="ribbon-inner">
+          <section class="ribbon-group ribbon-group-screen">
+            <button
+              type="button"
+              class="ribbon-command ribbon-command--secondary"
+              [attr.aria-label]="t('frontOffice.common.refresh', 'Refresh')"
+              (click)="loadArrivals()"
+              [disabled]="loading || actionLoading"
+            >
+              <span class="ribbon-icon ribbon-icon-refresh" aria-hidden="true">
+                <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/refresh_data.svg" alt="" />
+              </span>
+              <span class="ribbon-label">{{ t('frontOffice.common.refresh', 'Refresh') }}</span>
+            </button>
+            <span class="ribbon-group-title">{{ pageTitle() }}</span>
+          </section>
+
+          @if (mode === 'check-in') {
+            <section class="ribbon-group ribbon-group-payments">
+              <button
+                type="button"
+                class="ribbon-command ribbon-command-wide ribbon-command--accent"
+                [attr.aria-label]="t('frontOffice.arrivals.collectBalance', 'Collect Balance')"
+                (click)="collectBalance()"
+                [disabled]="!selectedBooking || !hasPendingBalance() || actionLoading"
+              >
+                <span class="ribbon-icon ribbon-icon-payment" aria-hidden="true">
+                  <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/payment-options.svg" alt="" />
+                </span>
+                <span class="ribbon-label">{{ t('frontOffice.arrivals.collectBalance', 'Collect Balance') }}</span>
+              </button>
+              <span class="ribbon-group-title">{{ t('frontOffice.bookingList.group.payments', 'Payments') }}</span>
+            </section>
+          } @else {
+            <section class="ribbon-group ribbon-group-readiness">
+              <button
+                type="button"
+                class="ribbon-command ribbon-command-wide"
+                [class.is-active]="overrideHousekeeping"
+                [attr.aria-pressed]="overrideHousekeeping"
+                [attr.aria-label]="overrideHousekeeping ? t('frontOffice.arrivals.disableHousekeepingOverride', 'Disable housekeeping override') : t('frontOffice.arrivals.overrideHousekeeping', 'Override housekeeping')"
+                (click)="toggleOverrideHousekeeping()"
+              >
+                <span class="ribbon-icon ribbon-icon-override" aria-hidden="true">
+                  <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/audit.svg" alt="" />
+                </span>
+                <span class="ribbon-label">{{ overrideHousekeeping ? t('frontOffice.arrivals.overrideEnabled', 'Override On') : t('frontOffice.arrivals.overrideHousekeeping', 'Override HK') }}</span>
+              </button>
+              <button
+                type="button"
+                class="ribbon-command ribbon-command--secondary"
+                [attr.aria-label]="t('frontOffice.arrivals.resetSelection', 'Reset Selection')"
+                (click)="clearAssignmentSelection()"
+                [disabled]="!canResetAssignmentSelection()"
+              >
+                <span class="ribbon-icon ribbon-icon-reset" aria-hidden="true">
+                  <img src="/assets/hotelerp/shell%20tabs%20icon/close.svg" alt="" />
+                </span>
+                <span class="ribbon-label">{{ t('frontOffice.arrivals.resetSelection', 'Reset Selection') }}</span>
+              </button>
+              <span class="ribbon-group-title">{{ t('frontOffice.arrivals.readiness', 'Readiness') }}</span>
+            </section>
+          }
+
+          <section class="ribbon-group ribbon-group-operations">
+            <button
+              type="button"
+              class="ribbon-command ribbon-command--primary"
+              [attr.aria-label]="primaryRibbonCommandLabel()"
+              (click)="assignRoom()"
+              [disabled]="!canAssignRoom() || actionLoading"
+            >
+              <span class="ribbon-icon ribbon-icon-assignment" aria-hidden="true">
+                <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/calendar-check.svg" alt="" />
+              </span>
+              <span class="ribbon-label">{{ primaryRibbonCommandLabel() }}</span>
+            </button>
+            @if (mode === 'check-in') {
+              <button
+                type="button"
+                class="ribbon-command ribbon-command-wide ribbon-command--success"
+                [attr.aria-label]="t('frontOffice.arrivals.completeCheckIn', 'Complete Check-in')"
+                (click)="completeCheckIn()"
+                [disabled]="!canCheckIn() || actionLoading"
+              >
+                <span class="ribbon-icon ribbon-icon-checkin" aria-hidden="true">
+                  <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/check-in.svg" alt="" />
+                </span>
+                <span class="ribbon-label">{{ t('frontOffice.arrivals.completeCheckIn', 'Complete Check-in') }}</span>
+              </button>
+            }
+            <span class="ribbon-group-title">{{ mode === 'assignment' ? t('frontOffice.common.roomAssignment', 'Room Assignment') : t('frontOffice.bookingList.group.operations', 'Operations') }}</span>
+          </section>
+        </section>
+
+        <button
+          type="button"
+          class="ribbon-toggle"
+          [class.ribbon-toggle--collapsed]="ribbonCollapsed"
+          [attr.aria-expanded]="!ribbonCollapsed"
+          aria-controls="arrivals-ribbon"
+          [attr.aria-label]="ribbonCollapsed ? t('frontOffice.bookingList.expandRibbon', 'Expand ribbon') : t('frontOffice.bookingList.collapseRibbon', 'Collapse ribbon')"
+          (click)="toggleRibbon()"
+        >
+          <span></span>
+        </button>
+      </section>
+
+      <section class="ops-content">
       <header class="ops-header">
         <div class="ops-heading">
           <h1>{{ pageTitle() }}</h1>
@@ -46,8 +176,8 @@ type ArrivalMode = 'check-in' | 'assignment';
             <strong>{{ arrivals.length }}</strong>
           </div>
           <div>
-            <span>{{ t('frontOffice.common.ready', 'Ready') }}</span>
-            <strong>{{ readyCount() }}</strong>
+            <span>{{ secondaryCountLabel() }}</span>
+            <strong>{{ secondaryCountValue() }}</strong>
           </div>
         </div>
       </header>
@@ -62,7 +192,12 @@ type ArrivalMode = 'check-in' | 'assignment';
       <section class="ops-workspace">
         <section class="arrival-list">
           <div class="panel-title">
-            <h2>{{ mode === 'assignment' ? t('frontOffice.arrivals.needingRooms', 'Bookings Needing Rooms') : t('frontOffice.arrivals.expectedArrivals', 'Expected Arrivals') }}</h2>
+            <div class="panel-heading-stack">
+              <h2>{{ mode === 'assignment' ? t('frontOffice.arrivals.assignmentQueue', 'Room Assignment Queue') : t('frontOffice.arrivals.expectedArrivals', 'Expected Arrivals') }}</h2>
+              @if (mode === 'assignment') {
+                <span class="assignment-priority-hint">{{ t('frontOffice.arrivals.assignmentPriorityHint', 'Unassigned first, then partial, then fully assigned') }}</span>
+              }
+            </div>
             <span>{{ filters.date }}</span>
           </div>
 
@@ -74,6 +209,22 @@ type ArrivalMode = 'check-in' | 'assignment';
               [message]="t('frontOffice.arrivals.emptyMessage', 'Try another hotel, date, status, or search value.')"
             ></app-amenity-empty-state>
           } @else {
+            @if (mode === 'assignment') {
+              <section class="assignment-summary-strip" [attr.aria-label]="t('frontOffice.arrivals.assignmentSummaryStrip', 'Assignment summary')">
+                <div>
+                  <span>{{ t('frontOffice.arrivals.pendingRooms', 'Pending Rooms') }}</span>
+                  <strong>{{ pendingRoomCount() }}</strong>
+                </div>
+                <div>
+                  <span>{{ t('frontOffice.arrivals.partiallyAssigned', 'Partially Assigned') }}</span>
+                  <strong>{{ partiallyAssignedCount() }}</strong>
+                </div>
+                <div>
+                  <span>{{ t('frontOffice.arrivals.fullyAssigned', 'Fully Assigned') }}</span>
+                  <strong>{{ fullyAssignedCount() }}</strong>
+                </div>
+              </section>
+            }
             <div class="arrival-table-wrap">
               <table class="arrival-table">
                 <thead>
@@ -81,15 +232,17 @@ type ArrivalMode = 'check-in' | 'assignment';
                     <th>{{ t('frontOffice.common.booking', 'Booking') }}</th>
                     <th>{{ t('frontOffice.common.guest', 'Guest') }}</th>
                     <th>{{ t('frontOffice.common.stay', 'Stay') }}</th>
-                    <th>{{ t('frontOffice.common.rooms', 'Rooms') }}</th>
-                    <th>{{ t('frontOffice.common.balance', 'Balance') }}</th>
-                    <th>{{ t('common.status', 'Status') }}</th>
+                    <th>{{ mode === 'assignment' ? t('frontOffice.arrivals.roomMix', 'Room Mix') : t('frontOffice.common.rooms', 'Rooms') }}</th>
+                    <th>{{ mode === 'assignment' ? t('frontOffice.arrivals.assignmentProgress', 'Assignment Progress') : t('frontOffice.common.balance', 'Balance') }}</th>
+                    <th>{{ mode === 'assignment' ? t('frontOffice.arrivals.readiness', 'Readiness') : t('common.status', 'Status') }}</th>
                   </tr>
                 </thead>
                 <tbody>
                   @for (booking of arrivals; track booking.bookingId) {
                     <tr
                       [class.selected]="selectedBooking?.bookingId === booking.bookingId"
+                      [class.needs-attention]="mode === 'assignment' && hasAssignmentAttention(booking)"
+                      [attr.title]="mode === 'assignment' && hasAssignmentAttention(booking) ? assignmentAttentionSummary(booking) : null"
                       (click)="selectBooking(booking)"
                     >
                       <td [attr.data-label]="t('frontOffice.common.booking', 'Booking')">
@@ -103,13 +256,39 @@ type ArrivalMode = 'check-in' | 'assignment';
                       <td [attr.data-label]="t('frontOffice.common.stay', 'Stay')">
                         <strong>{{ booking.checkInDate }} {{ t('common.to', 'to') }} {{ booking.checkoutDate }}</strong>
                         <span>{{ booking.nights }} {{ booking.nights === 1 ? t('frontOffice.common.night', 'night') : t('frontOffice.common.nightsLower', 'nights') }}</span>
+                        @if (mode === 'assignment' && booking.expectedArrivalTime) {
+                          <span>{{ t('frontOffice.arrivals.expectedArrival', 'Expected Arrival') }}: {{ booking.expectedArrivalTime }}</span>
+                        }
                       </td>
-                      <td [attr.data-label]="t('frontOffice.common.rooms', 'Rooms')">
-                        <strong>{{ booking.assignedRooms }}/{{ booking.requiredRooms }}</strong>
-                        <span>{{ booking.assignedRoomNumbers || booking.roomTypeNames || '--' }}</span>
-                      </td>
-                      <td [attr.data-label]="t('frontOffice.common.balance', 'Balance')">{{ money(booking.balanceAmount) }}</td>
-                      <td [attr.data-label]="t('common.status', 'Status')"><span class="status-pill" [class.ready]="isReady(booking)">{{ label(booking.bookingStatus) }}</span></td>
+                      @if (mode === 'assignment') {
+                        <td [attr.data-label]="t('frontOffice.arrivals.roomMix', 'Room Mix')">
+                          <strong>{{ booking.roomTypeNames || '--' }}</strong>
+                          <span>{{ roomCountText(booking.requiredRooms) }}</span>
+                          <span>{{ guestMixText(booking) }}</span>
+                        </td>
+                        <td [attr.data-label]="t('frontOffice.arrivals.assignmentProgress', 'Assignment Progress')">
+                          <strong>{{ assignmentProgressLabel(booking) }}</strong>
+                          <span>{{ assignmentProgressDetail(booking) }}</span>
+                        </td>
+                        <td [attr.data-label]="t('frontOffice.arrivals.readiness', 'Readiness')">
+                          <span
+                            class="status-pill"
+                            [class.ready]="assignmentReadinessTone(booking) === 'ready'"
+                            [class.partial]="assignmentReadinessTone(booking) === 'partial'"
+                            [class.attention]="assignmentReadinessTone(booking) === 'attention'"
+                          >
+                            {{ assignmentReadinessLabel(booking) }}
+                          </span>
+                          <span>{{ assignmentStatusDetail(booking) }}</span>
+                        </td>
+                      } @else {
+                        <td [attr.data-label]="t('frontOffice.common.rooms', 'Rooms')">
+                          <strong>{{ booking.assignedRooms }}/{{ booking.requiredRooms }}</strong>
+                          <span>{{ booking.assignedRoomNumbers || booking.roomTypeNames || '--' }}</span>
+                        </td>
+                        <td [attr.data-label]="t('frontOffice.common.balance', 'Balance')">{{ money(booking.balanceAmount) }}</td>
+                        <td [attr.data-label]="t('common.status', 'Status')"><span class="status-pill" [class.ready]="isReady(booking)">{{ label(booking.bookingStatus) }}</span></td>
+                      }
                     </tr>
                   }
                 </tbody>
@@ -142,10 +321,33 @@ type ArrivalMode = 'check-in' | 'assignment';
           } @else {
             <div class="assignment-panel-content">
               <div class="booking-summary">
-                <div class="panel-title">
-                  <h2>{{ selectedBooking.bookingNumber }}</h2>
-                  <span>{{ label(selectedBooking.bookingStatus) }}</span>
+                <div class="panel-title booking-summary-title">
+                  <div class="panel-heading-stack">
+                    <h2>{{ selectedBooking.bookingNumber }}</h2>
+                    @if (mode === 'assignment') {
+                      <div class="booking-summary-status-row">
+                        <span
+                          class="status-pill"
+                          [class.ready]="assignmentReadinessTone(selectedBooking) === 'ready'"
+                          [class.partial]="assignmentReadinessTone(selectedBooking) === 'partial'"
+                          [class.attention]="assignmentReadinessTone(selectedBooking) === 'attention'"
+                        >
+                          {{ assignmentReadinessLabel(selectedBooking) }}
+                        </span>
+                        <span class="booking-summary-state">{{ label(selectedBooking.bookingStatus) }}</span>
+                      </div>
+                    }
+                  </div>
+                  @if (mode !== 'assignment') {
+                    <span>{{ label(selectedBooking.bookingStatus) }}</span>
+                  }
                 </div>
+                @if (mode === 'assignment' && hasAssignmentAttention(selectedBooking)) {
+                  <div class="booking-attention-banner">
+                    <strong>{{ t('frontOffice.arrivals.assignmentNeedsReview', 'Assignment needs review') }}</strong>
+                    <span>{{ assignmentAttentionSummary(selectedBooking) }}</span>
+                  </div>
+                }
 
                 <dl>
                   <div><dt>{{ t('frontOffice.common.guest', 'Guest') }}</dt><dd>{{ selectedBooking.primaryGuestName || selectedBooking.customerName }}</dd></div>
@@ -280,6 +482,7 @@ type ArrivalMode = 'check-in' | 'assignment';
           }
         </aside>
       </section>
+      </section>
 
       @if (selectedSummary) {
         <app-collect-payment-dialog
@@ -297,15 +500,303 @@ type ArrivalMode = 'check-in' | 'assignment';
     </section>
   `,
   styles: [`
+    :host {
+      display: block;
+      width: 100%;
+      height: 100%;
+      min-width: 0;
+      min-height: 0;
+    }
     .ops-page {
-      display: grid;
-      gap: 16px;
-      min-height: calc(100vh - 116px);
-      padding: 22px 18px 82px;
+      position: relative;
+      display: flex;
+      width: 100%;
+      height: 100%;
+      min-height: 0;
       background: #e9eaec;
       color: #0f1f33;
       font-family: Raleway, Arial, sans-serif;
       min-width: 0;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .ops-content {
+      display: grid;
+      min-height: 0;
+      flex: 1 1 auto;
+      align-content: start;
+      gap: 14px;
+      min-width: 0;
+      padding: 0 18px 82px;
+      overflow: auto;
+    }
+    .front-office-tab-strip {
+      position: relative;
+      z-index: 620;
+      display: flex;
+      height: var(--pms-tabbar-height, 32px);
+      min-height: var(--pms-tabbar-height, 32px);
+      flex: 0 0 var(--pms-tabbar-height, 32px);
+      align-items: stretch;
+      overflow-x: auto;
+      overflow-y: hidden;
+      margin-top: calc(-1 * var(--pms-tabbar-height, 32px));
+      margin-left: 122px;
+      background: #1f1f1f;
+      scrollbar-width: thin;
+    }
+    .front-office-tab-strip button {
+      min-width: 94px;
+      flex: 0 0 auto;
+      padding: 0 12px;
+      border: 0;
+      border-right: 1px solid #2e2e2e;
+      background: transparent;
+      color: #fff;
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: 800;
+      line-height: var(--pms-tabbar-height, 32px);
+      white-space: nowrap;
+    }
+    .front-office-tab-strip button.active {
+      background: #0078b7;
+      color: #fff;
+    }
+    .booking-ribbon {
+      position: relative;
+      z-index: 5;
+      display: block;
+      height: 104px;
+      min-height: 104px;
+      flex: 0 0 104px;
+      overflow: visible;
+      border: 0;
+      border-bottom: 1px solid #bcc7cf;
+      background: linear-gradient(180deg, #ffffff 0%, #fbfdff 64%, #f4f8fb 100%);
+      box-shadow: 0 2px 6px rgba(15, 31, 51, 0.14);
+      transition: flex-basis 160ms ease, height 160ms ease, min-height 160ms ease;
+    }
+    .booking-ribbon--collapsed {
+      height: 54px;
+      min-height: 54px;
+      flex-basis: 54px;
+      box-shadow: none;
+    }
+    .ribbon-inner {
+      display: flex;
+      height: 100%;
+      min-width: 0;
+      padding-right: 22px;
+    }
+    .ribbon-toggle {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      z-index: 2;
+      width: 31px;
+      height: 11px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+    .ribbon-toggle span {
+      position: absolute;
+      right: 12px;
+      top: 3px;
+      width: 0;
+      height: 0;
+      border-right: 4px solid transparent;
+      border-left: 4px solid transparent;
+      border-bottom: 5px solid #007ac3;
+    }
+    .ribbon-toggle--collapsed span {
+      top: 23px;
+      border-top: 5px solid #007ac3;
+      border-bottom: 0;
+    }
+    .booking-ribbon--collapsed .ribbon-toggle {
+      top: 0;
+      bottom: auto;
+      height: 53px;
+      border-left: 1px solid #d7e1e7;
+      background: linear-gradient(180deg, #fafcfd 0%, #f1f5f8 100%);
+    }
+    .ribbon-toggle:hover,
+    .ribbon-toggle:focus-visible {
+      background: #edf5f9;
+      outline: 2px solid #0097c9;
+      outline-offset: -2px;
+    }
+    .ribbon-group {
+      position: relative;
+      display: flex;
+      min-width: 72px;
+      height: 100%;
+      align-items: flex-start;
+      gap: 6px;
+      padding: 7px 8px 18px;
+      border-right: 1px solid #d8e0e6;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(248, 251, 253, 0.92) 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+    .ribbon-group::before {
+      position: absolute;
+      top: 0;
+      right: 10px;
+      left: 10px;
+      height: 2px;
+      border-radius: 0 0 2px 2px;
+      background: linear-gradient(90deg, rgba(0, 122, 195, 0.18) 0%, rgba(0, 122, 195, 0.05) 100%);
+      content: "";
+      pointer-events: none;
+    }
+    .ribbon-group-screen {
+      min-width: 66px;
+    }
+    .ribbon-group-payments {
+      min-width: 82px;
+    }
+    .ribbon-group-readiness {
+      min-width: 150px;
+    }
+    .ribbon-group-operations {
+      min-width: 138px;
+    }
+    .ribbon-group-title {
+      position: absolute;
+      right: 0;
+      bottom: 4px;
+      left: 0;
+      pointer-events: none;
+      color: #0b5c8a;
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 1;
+      text-align: center;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+    .booking-ribbon--collapsed .ribbon-group {
+      min-width: auto;
+      height: 53px;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 7px;
+    }
+    .booking-ribbon--collapsed .ribbon-group::before,
+    .booking-ribbon--collapsed .ribbon-group-title {
+      display: none;
+    }
+    .ribbon-command {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      width: 52px;
+      height: 74px;
+      box-sizing: border-box;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 4px;
+      padding: 4px 2px 0;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: transparent;
+      color: #102941;
+      cursor: pointer;
+      text-align: center;
+      transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease, transform 120ms ease;
+    }
+    .ribbon-command-wide {
+      width: 66px;
+    }
+    .booking-ribbon--collapsed .ribbon-command {
+      width: 46px;
+      height: 44px;
+      justify-content: center;
+      padding: 0;
+      overflow: visible;
+    }
+    .ribbon-command:hover:not(:disabled),
+    .ribbon-command:focus-visible {
+      border-color: #c7dde9;
+      background: linear-gradient(180deg, rgba(239, 247, 252, 0.98) 0%, rgba(225, 239, 248, 0.94) 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 3px rgba(15, 31, 51, 0.08);
+      outline: none;
+      transform: translateY(-1px);
+    }
+    .ribbon-command.is-active {
+      border-color: #9fc6dc;
+      background: linear-gradient(180deg, #f7fcff 0%, #e5f2f9 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    }
+    .ribbon-command:disabled {
+      opacity: 0.58;
+      transform: none;
+      cursor: not-allowed;
+    }
+    .ribbon-icon {
+      position: relative;
+      display: grid;
+      width: 38px;
+      height: 38px;
+      place-items: center;
+      margin-bottom: 2px;
+      border: 1px solid #b8d6e5;
+      border-radius: 3px;
+      background: linear-gradient(180deg, #ffffff 0%, #f5fbfd 45%, #e6f5fb 100%);
+      box-shadow: inset 0 1px 0 #fff, 0 1px 1px rgba(0, 0, 0, 0.08);
+    }
+    .booking-ribbon--collapsed .ribbon-icon {
+      width: 36px;
+      height: 36px;
+      margin: 0;
+    }
+    .ribbon-icon img {
+      position: relative;
+      z-index: 1;
+      display: block;
+      width: 24px;
+      height: 24px;
+    }
+    .ribbon-command--primary .ribbon-icon {
+      border-color: #9fc6dc;
+      background: linear-gradient(180deg, #ffffff 0%, #eff8ff 54%, #dbeef9 100%);
+    }
+    .ribbon-command--primary .ribbon-label {
+      color: #0a5e8d;
+    }
+    .ribbon-command--accent .ribbon-icon,
+    .ribbon-command--success .ribbon-icon {
+      border-color: #b7d8c2;
+      background: linear-gradient(180deg, #ffffff 0%, #f3fbf5 54%, #e2f2e7 100%);
+    }
+    .ribbon-command--accent .ribbon-label,
+    .ribbon-command--success .ribbon-label {
+      color: #1c6e43;
+    }
+    .ribbon-command--secondary .ribbon-icon {
+      border-color: #d3dde4;
+      background: linear-gradient(180deg, #ffffff 0%, #f7fafc 54%, #edf3f7 100%);
+    }
+    .ribbon-command--secondary .ribbon-label {
+      color: #36536a;
+    }
+    .ribbon-label {
+      display: block;
+      width: 100%;
+      min-height: 24px;
+      overflow: hidden;
+      color: #112d46;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 12px;
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
+    .booking-ribbon--collapsed .ribbon-label {
+      display: none;
     }
     .ops-header {
       display: flex;
@@ -484,12 +975,32 @@ type ArrivalMode = 'check-in' | 'assignment';
       padding: 12px 14px;
       min-width: 0;
     }
+    .panel-heading-stack {
+      display: grid;
+      gap: 4px;
+      min-width: 0;
+    }
     .panel-title h2,
     h3 {
       margin: 0;
       color: #102a43;
       font-size: 15px;
       font-weight: 700;
+    }
+    .assignment-priority-hint {
+      display: inline-flex;
+      width: fit-content;
+      align-items: center;
+      min-height: 22px;
+      border: 1px solid #cfe0eb;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #f8fcff 0%, #eef6fb 100%);
+      padding: 0 10px;
+      color: #426178;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 20px;
+      white-space: nowrap;
     }
     .panel-title span {
       color: #64748b;
@@ -499,6 +1010,31 @@ type ArrivalMode = 'check-in' | 'assignment';
     .arrival-table-wrap {
       overflow: auto;
       max-height: calc(100vh - 292px);
+    }
+    .assignment-summary-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      padding: 12px 14px 0;
+    }
+    .assignment-summary-strip div {
+      border: 1px solid #d7e3ec;
+      background: linear-gradient(180deg, #fbfdff 0%, #f4f8fb 100%);
+      padding: 10px 12px;
+    }
+    .assignment-summary-strip span {
+      display: block;
+      color: #5e7289;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+    .assignment-summary-strip strong {
+      display: block;
+      margin-top: 4px;
+      color: #0f172a;
+      font-size: 18px;
+      font-weight: 800;
     }
     .arrival-table {
       width: 100%;
@@ -523,6 +1059,9 @@ type ArrivalMode = 'check-in' | 'assignment';
     }
     .arrival-table tr {
       cursor: pointer;
+    }
+    .arrival-table tr.needs-attention td:first-child {
+      box-shadow: inset 3px 0 0 #f59e0b;
     }
     .arrival-table tr:hover,
     .arrival-table tr.selected {
@@ -552,8 +1091,53 @@ type ArrivalMode = 'check-in' | 'assignment';
       background: #f0fdf4;
       color: #166534;
     }
+    .status-pill.partial {
+      border-color: #facc15;
+      background: #fffbeb;
+      color: #92400e;
+    }
+    .status-pill.attention {
+      border-color: #f5c38a;
+      background: #fff4e8;
+      color: #9a3412;
+    }
     .booking-summary {
       padding-bottom: 8px;
+    }
+    .booking-summary-title {
+      border-bottom: 0;
+      padding-bottom: 10px;
+    }
+    .booking-summary-status-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .booking-summary-state {
+      color: #64748b;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .booking-attention-banner {
+      display: grid;
+      gap: 4px;
+      margin: 0 14px 8px;
+      border: 1px solid #f5c38a;
+      border-left: 4px solid #f59e0b;
+      background: linear-gradient(180deg, #fffaf2 0%, #fff4e8 100%);
+      padding: 10px 12px;
+    }
+    .booking-attention-banner strong {
+      color: #9a3412;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+    .booking-attention-banner span {
+      color: #7c2d12;
+      font-size: 13px;
+      font-weight: 700;
     }
     .completed-checkin-card {
       display: grid;
@@ -766,8 +1350,13 @@ type ArrivalMode = 'check-in' | 'assignment';
       }
     }
     @media (max-width: 640px) {
-      .ops-page {
-        padding: 14px 10px 76px;
+      .ops-content {
+        gap: 12px;
+        padding: 0 10px 76px;
+      }
+      .front-office-tab-strip {
+        margin-top: 0;
+        margin-left: 0;
       }
       .ops-header {
         display: grid;
@@ -781,6 +1370,10 @@ type ArrivalMode = 'check-in' | 'assignment';
       .ops-counts strong {
         width: 100%;
         text-align: center;
+      }
+      .assignment-summary-strip {
+        grid-template-columns: 1fr;
+        padding: 10px 10px 0;
       }
       .filter-actions,
       .action-row,
@@ -862,6 +1455,9 @@ type ArrivalMode = 'check-in' | 'assignment';
         grid-template-columns: 1fr;
         gap: 4px;
       }
+      .booking-attention-banner {
+        margin: 0 10px 8px;
+      }
       .line-button {
         display: grid;
       }
@@ -872,6 +1468,12 @@ type ArrivalMode = 'check-in' | 'assignment';
       }
       .room-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .booking-ribbon {
+        min-height: 112px;
+      }
+      .booking-ribbon--collapsed {
+        min-height: 54px;
       }
     }
     @media (max-width: 430px) {
@@ -894,6 +1496,7 @@ type ArrivalMode = 'check-in' | 'assignment';
 })
 export class FrontOfficeArrivalsPageComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly checkInApi = inject(CheckInService);
   private readonly paymentApi = inject(BookingPaymentService);
   private readonly rateInventoryApi = inject(RateInventoryService);
@@ -915,6 +1518,7 @@ export class FrontOfficeArrivalsPageComponent implements OnInit, OnDestroy {
   selectedSummary: PaymentSummary | null = null;
   receipt: PaymentReceipt | null = null;
   lastCompletedCheckIn: CheckInResponse | null = null;
+  private readonly assignmentAttentionByBookingId = new Map<string, AssignmentAttentionState>();
   private unregisterShellFilters: (() => void) | null = null;
   filters = {
     hotelId: '',
@@ -927,11 +1531,18 @@ export class FrontOfficeArrivalsPageComponent implements OnInit, OnDestroy {
   actionLoading = false;
   errorMessage = '';
   successMessage = '';
+  ribbonCollapsed = false;
 
   ngOnInit() {
     this.route.data.subscribe(data => {
-      this.mode = data['mode'] === 'assignment' ? 'assignment' : 'check-in';
+      this.mode = data['mode'] === 'assignment' || this.router.url.includes('/front-office/room-assignment')
+        ? 'assignment'
+        : 'check-in';
       this.filters.status = this.mode === 'assignment' ? '' : 'Confirmed';
+      const queryHotelId = this.route.snapshot.queryParamMap.get('hotelId')?.trim();
+      if (queryHotelId) {
+        this.filters.hotelId = queryHotelId;
+      }
       this.loadInitialData();
     });
   }
@@ -960,15 +1571,21 @@ export class FrontOfficeArrivalsPageComponent implements OnInit, OnDestroy {
 
   loadInitialData() {
     this.loading = true;
-    forkJoin({
-      hotels: this.rateInventoryApi.listHotels(),
-      arrivals: this.checkInApi.arrivals({ ...this.filters, mode: this.mode }),
-    }).subscribe({
-      next: result => {
-        this.hotels = result.hotels;
-        this.arrivals = result.arrivals;
+    this.rateInventoryApi.listHotels().subscribe({
+      next: hotels => {
+        this.hotels = hotels;
+        const queryHotelId = this.filters.hotelId.trim();
+        this.filters.hotelId = hotels.some(hotel => hotel.id === queryHotelId)
+          ? queryHotelId
+          : (hotels[0]?.id ?? '');
         this.registerShellFilters();
-        this.loading = false;
+        this.checkInApi.arrivals({ ...this.filters, mode: this.mode }).subscribe({
+          next: arrivals => this.handleArrivalsLoaded(arrivals),
+          error: error => {
+            this.errorMessage = this.apiMessage(error, this.t('frontOffice.arrivals.loadFailed', 'Unable to load arrivals.'));
+            this.loading = false;
+          },
+        });
       },
       error: error => {
         this.errorMessage = this.apiMessage(error, this.t('frontOffice.arrivals.loadFailed', 'Unable to load arrivals.'));
@@ -984,14 +1601,7 @@ export class FrontOfficeArrivalsPageComponent implements OnInit, OnDestroy {
     }
     this.loading = true;
     this.checkInApi.arrivals({ ...this.filters, mode: this.mode }).subscribe({
-      next: arrivals => {
-        this.arrivals = arrivals;
-        this.registerShellFilters();
-        this.loading = false;
-        if (this.selectedBooking && !arrivals.some(item => item.bookingId === this.selectedBooking?.bookingId)) {
-          this.clearSelection();
-        }
-      },
+      next: arrivals => this.handleArrivalsLoaded(arrivals),
       error: error => {
         this.errorMessage = this.apiMessage(error, this.t('frontOffice.arrivals.loadFailed', 'Unable to load arrivals.'));
         this.loading = false;
@@ -1011,6 +1621,11 @@ export class FrontOfficeArrivalsPageComponent implements OnInit, OnDestroy {
 
   selectBooking(booking: ArrivalBooking) {
     this.lastCompletedCheckIn = null;
+    const previousBookingId = this.selectedBooking?.bookingId || null;
+    if (previousBookingId && previousBookingId !== booking.bookingId) {
+      this.setOverrideAttentionFlag(previousBookingId, false);
+      this.overrideHousekeeping = false;
+    }
     this.selectedBooking = booking;
     this.balanceAllowed = false;
     this.balanceAllowedReason = '';
@@ -1025,6 +1640,7 @@ export class FrontOfficeArrivalsPageComponent implements OnInit, OnDestroy {
       next: options => {
         this.assignmentOptions = options;
         this.selectedBooking = options.booking;
+        this.syncAssignmentAttention(options);
         this.selectedLineId = options.roomLines[0]?.bookingRoomLineId || '';
         this.selectedRoomId = '';
         if (!this.hasPendingBalance()) {
@@ -1143,6 +1759,20 @@ export class FrontOfficeArrivalsPageComponent implements OnInit, OnDestroy {
     return line.assignedRooms > 0 ? this.t('frontOffice.arrivals.changeRoom', 'Change Room') : this.t('frontOffice.arrivals.assignRoom', 'Assign Room');
   }
 
+  primaryRibbonCommandLabel() {
+    if (this.mode === 'assignment') {
+      const line = this.selectedLine();
+      if (!line) return this.t('frontOffice.arrivals.assignPhysicalRoom', 'Assign Physical Room');
+      if (this.selectedRoomId && line.assignments.some(assignment => assignment.roomId === this.selectedRoomId)) {
+        return this.t('frontOffice.arrivals.alreadyAssigned', 'Already Assigned');
+      }
+      return line.assignments.length
+        ? this.t('frontOffice.arrivals.reassignRoom', 'Reassign Room')
+        : this.t('frontOffice.arrivals.assignPhysicalRoom', 'Assign Physical Room');
+    }
+    return this.assignRoomButtonText();
+  }
+
   canCheckIn() {
     if (!this.selectedBooking || this.selectedBooking.bookingStatus !== 'Confirmed') return false;
     if (this.mode === 'check-in' && !this.guestDocumentsVerified) return false;
@@ -1189,8 +1819,87 @@ export class FrontOfficeArrivalsPageComponent implements OnInit, OnDestroy {
     return this.arrivals.filter(booking => this.isReady(booking)).length;
   }
 
+  pendingRoomCount() {
+    return this.arrivals.reduce((total, booking) => total + Math.max(0, booking.requiredRooms - booking.assignedRooms), 0);
+  }
+
+  partiallyAssignedCount() {
+    return this.arrivals.filter(booking => booking.assignedRooms > 0 && booking.assignedRooms < booking.requiredRooms).length;
+  }
+
+  fullyAssignedCount() {
+    return this.arrivals.filter(booking => booking.assignedRooms >= booking.requiredRooms).length;
+  }
+
   isReady(booking: ArrivalBooking) {
     return booking.bookingStatus === 'Confirmed' && booking.assignedRooms >= booking.requiredRooms;
+  }
+
+  secondaryCountLabel() {
+    return this.mode === 'assignment'
+      ? this.t('frontOffice.arrivals.pendingRooms', 'Pending Rooms')
+      : this.t('frontOffice.common.ready', 'Ready');
+  }
+
+  secondaryCountValue() {
+    return this.mode === 'assignment' ? this.pendingRoomCount() : this.readyCount();
+  }
+
+  roomCountText(roomCount: number) {
+    return roomCount === 1
+      ? this.t('frontOffice.arrivals.oneRoom', '1 room')
+      : this.t('frontOffice.arrivals.roomsCount', `${roomCount} rooms`);
+  }
+
+  guestMixText(booking: ArrivalBooking) {
+    const childrenText = booking.children === 1
+      ? this.t('frontOffice.arrivals.oneChild', '1 child')
+      : this.t('frontOffice.arrivals.childrenCount', `${booking.children} children`);
+    return `${booking.adults} ${this.t('frontOffice.common.adults', 'Adults')} · ${childrenText}`;
+  }
+
+  assignmentProgressLabel(booking: ArrivalBooking) {
+    return this.t('frontOffice.arrivals.assignmentProgressValue', `${booking.assignedRooms}/${booking.requiredRooms} assigned`);
+  }
+
+  assignmentProgressDetail(booking: ArrivalBooking) {
+    const pending = Math.max(0, booking.requiredRooms - booking.assignedRooms);
+    if (booking.assignedRoomNumbers?.trim()) {
+      return pending > 0
+        ? `${booking.assignedRoomNumbers} · ${pending === 1 ? this.t('frontOffice.arrivals.oneRoomPending', '1 room pending') : this.t('frontOffice.arrivals.roomsPending', `${pending} rooms pending`)}`
+        : booking.assignedRoomNumbers;
+    }
+    return pending > 0
+      ? this.t('frontOffice.arrivals.noRoomAssignedYet', 'No room assigned yet')
+      : this.t('frontOffice.common.roomAssigned', 'Room assigned');
+  }
+
+  assignmentReadinessTone(booking: ArrivalBooking) {
+    if (this.hasAssignmentAttention(booking)) return 'attention';
+    if (booking.assignedRooms >= booking.requiredRooms) return 'ready';
+    if (booking.assignedRooms > 0) return 'partial';
+    return 'pending';
+  }
+
+  assignmentReadinessLabel(booking: ArrivalBooking) {
+    const tone = this.assignmentReadinessTone(booking);
+    if (tone === 'attention' && this.assignmentAttention(booking)?.overrideUsed) {
+      return this.t('frontOffice.arrivals.overrideActive', 'Override Active');
+    }
+    if (tone === 'attention') return this.t('frontOffice.arrivals.needsAttention', 'Needs Attention');
+    if (tone === 'ready') return this.t('frontOffice.arrivals.fullyAssigned', 'Fully Assigned');
+    if (tone === 'partial') return this.t('frontOffice.arrivals.partiallyAssigned', 'Partially Assigned');
+    return this.t('frontOffice.arrivals.pendingAssignment', 'Pending Assignment');
+  }
+
+  assignmentStatusDetail(booking: ArrivalBooking) {
+    const attentionSummary = this.assignmentAttentionSummary(booking);
+    if (attentionSummary) {
+      return attentionSummary;
+    }
+    return booking.roomAssignmentStatus?.trim()
+      ? booking.roomAssignmentStatus.replace(/([a-z])([A-Z])/g, '$1 $2')
+      : this.label(booking.bookingStatus);
   }
 
   money(value: number) {
@@ -1207,6 +1916,93 @@ export class FrontOfficeArrivalsPageComponent implements OnInit, OnDestroy {
 
   t(key: string, fallback: string) {
     return this.translations.translateOrDefault(key, fallback);
+  }
+
+  toggleRibbon() {
+    this.ribbonCollapsed = !this.ribbonCollapsed;
+  }
+
+  toggleOverrideHousekeeping() {
+    this.overrideHousekeeping = !this.overrideHousekeeping;
+    if (this.selectedBooking) {
+      this.setOverrideAttentionFlag(this.selectedBooking.bookingId, this.overrideHousekeeping);
+    }
+  }
+
+  canResetAssignmentSelection() {
+    return Boolean(
+      this.selectedRoomId
+      || this.overrideHousekeeping
+      || this.remarks.trim()
+      || (this.selectedLineId && this.selectedLineId !== this.defaultLineId())
+    );
+  }
+
+  clearAssignmentSelection() {
+    this.selectedLineId = this.defaultLineId() || this.selectedLineId;
+    this.selectedRoomId = '';
+    this.overrideHousekeeping = false;
+    this.remarks = '';
+    if (this.selectedBooking) {
+      this.setOverrideAttentionFlag(this.selectedBooking.bookingId, false);
+    }
+  }
+
+  isFrontOfficeTabActive(tab: 'bookings' | 'planner' | 'arrivals' | 'in-house' | 'departures' | 'room-assignment' | 'walk-in') {
+    if (tab === 'arrivals') {
+      return this.mode !== 'assignment';
+    }
+    if (tab === 'room-assignment') {
+      return this.mode === 'assignment';
+    }
+    return false;
+  }
+
+  goBookings() {
+    this.router.navigate(['/admin/front-office/bookings'], { queryParams: this.currentHotelQueryParams() });
+  }
+
+  goPlanner() {
+    const queryParams: Record<string, string> = {};
+    if (this.filters.hotelId) queryParams['hotelId'] = this.filters.hotelId;
+    if (this.filters.date) queryParams['date'] = this.filters.date;
+    this.router.navigate(['/admin/front-office/bookings/planner'], {
+      queryParams: Object.keys(queryParams).length ? queryParams : undefined,
+    });
+  }
+
+  goArrivals() {
+    if (this.mode === 'assignment') {
+      this.router.navigate(['/admin/front-office/arrivals'], { queryParams: this.currentHotelQueryParams() });
+    }
+  }
+
+  goInHouse() {
+    this.router.navigate(['/admin/front-office/in-house-guests'], { queryParams: this.currentHotelQueryParams() });
+  }
+
+  goDepartures() {
+    this.router.navigate(['/admin/front-office/departures'], { queryParams: this.currentHotelQueryParams() });
+  }
+
+  goRoomAssignment() {
+    if (this.mode !== 'assignment') {
+      this.router.navigate(['/admin/front-office/room-assignment'], { queryParams: this.currentHotelQueryParams() });
+    }
+  }
+
+  goWalkIn() {
+    const queryParams = this.currentHotelQueryParams();
+    this.router.navigate(['/admin/front-office/walk-in'], {
+      queryParams,
+      state: {
+        walkInTransition: 'drop-forward',
+        walkInReturnTarget: {
+          route: this.mode === 'assignment' ? '/admin/front-office/room-assignment' : '/admin/front-office/arrivals',
+          queryParams,
+        },
+      },
+    });
   }
 
   private registerShellFilters() {
@@ -1294,7 +2090,138 @@ export class FrontOfficeArrivalsPageComponent implements OnInit, OnDestroy {
     this.successMessage = '';
   }
 
+  private handleArrivalsLoaded(arrivals: ArrivalBooking[]) {
+    this.arrivals = this.orderArrivals(arrivals);
+    this.registerShellFilters();
+    this.loading = false;
+    if (this.selectedBooking && !arrivals.some(item => item.bookingId === this.selectedBooking?.bookingId)) {
+      this.clearSelection();
+    }
+  }
+
+  private currentHotelQueryParams() {
+    return this.filters.hotelId ? { hotelId: this.filters.hotelId } : undefined;
+  }
+
+  private orderArrivals(arrivals: ArrivalBooking[]) {
+    if (this.mode !== 'assignment') {
+      return [...arrivals];
+    }
+
+    return [...arrivals].sort((left, right) => {
+      const priorityDiff = this.assignmentPriority(left) - this.assignmentPriority(right);
+      if (priorityDiff !== 0) return priorityDiff;
+
+      const pendingDiff = this.pendingRoomsForBooking(right) - this.pendingRoomsForBooking(left);
+      if (pendingDiff !== 0) return pendingDiff;
+
+      const arrivalTimeDiff = compareNullableTime(left.expectedArrivalTime, right.expectedArrivalTime);
+      if (arrivalTimeDiff !== 0) return arrivalTimeDiff;
+
+      const dateDiff = (left.checkInDate || '').localeCompare(right.checkInDate || '');
+      if (dateDiff !== 0) return dateDiff;
+
+      return (left.bookingNumber || '').localeCompare(right.bookingNumber || '', undefined, { numeric: true, sensitivity: 'base' });
+    });
+  }
+
+  private assignmentPriority(booking: ArrivalBooking) {
+    if (booking.assignedRooms <= 0) return 0;
+    if (booking.assignedRooms < booking.requiredRooms) return 1;
+    return 2;
+  }
+
+  private pendingRoomsForBooking(booking: ArrivalBooking) {
+    return Math.max(0, booking.requiredRooms - booking.assignedRooms);
+  }
+
+  private defaultLineId() {
+    return this.assignmentOptions?.roomLines[0]?.bookingRoomLineId || '';
+  }
+
+  private assignmentAttention(booking: ArrivalBooking) {
+    return this.assignmentAttentionByBookingId.get(booking.bookingId) || null;
+  }
+
+  hasAssignmentAttention(booking: ArrivalBooking) {
+    const attention = this.assignmentAttention(booking);
+    return Boolean(
+      attention
+      && (attention.overrideUsed || attention.blockedRoomTypes > 0 || attention.noInventoryRoomTypes > 0)
+    );
+  }
+
+  assignmentAttentionSummary(booking: ArrivalBooking) {
+    const attention = this.assignmentAttention(booking);
+    if (!attention) {
+      return '';
+    }
+
+    const messages: string[] = [];
+    if (attention.overrideUsed) {
+      messages.push(this.t('frontOffice.arrivals.overrideEnabled', 'Override On'));
+    }
+    if (attention.noInventoryRoomTypes > 0) {
+      messages.push(
+        attention.noInventoryRoomTypes === 1
+          ? this.t('frontOffice.arrivals.noEligibleRoomSingle', '1 line has no eligible room')
+          : this.t('frontOffice.arrivals.noEligibleRoomMultiple', `${attention.noInventoryRoomTypes} lines have no eligible rooms`)
+      );
+    }
+    if (attention.blockedRoomTypes > 0) {
+      messages.push(
+        attention.blockedRoomTypes === 1
+          ? this.t('frontOffice.arrivals.blockedRoomSingle', '1 line is blocked by room status')
+          : this.t('frontOffice.arrivals.blockedRoomMultiple', `${attention.blockedRoomTypes} lines are blocked by room status`)
+      );
+    }
+    return messages.join(' · ');
+  }
+
+  private syncAssignmentAttention(options: RoomAssignmentOptions) {
+    const attention: AssignmentAttentionState = {
+      blockedRoomTypes: 0,
+      noInventoryRoomTypes: 0,
+      overrideUsed: this.overrideHousekeeping,
+    };
+
+    for (const line of options.roomLines) {
+      const roomsForType = options.rooms.filter(room => room.roomTypeId === line.roomTypeId);
+      if (!roomsForType.length) {
+        attention.noInventoryRoomTypes += 1;
+        continue;
+      }
+      if (!roomsForType.some(room => room.isEligible)) {
+        attention.blockedRoomTypes += 1;
+      }
+    }
+
+    if (attention.overrideUsed || attention.blockedRoomTypes > 0 || attention.noInventoryRoomTypes > 0) {
+      this.assignmentAttentionByBookingId.set(options.booking.bookingId, attention);
+      return;
+    }
+
+    this.assignmentAttentionByBookingId.delete(options.booking.bookingId);
+  }
+
+  private setOverrideAttentionFlag(bookingId: string, overrideUsed: boolean) {
+    const current = this.assignmentAttentionByBookingId.get(bookingId) || {
+      blockedRoomTypes: 0,
+      noInventoryRoomTypes: 0,
+      overrideUsed: false,
+    };
+    const next = { ...current, overrideUsed };
+    if (next.overrideUsed || next.blockedRoomTypes > 0 || next.noInventoryRoomTypes > 0) {
+      this.assignmentAttentionByBookingId.set(bookingId, next);
+      return;
+    }
+    this.assignmentAttentionByBookingId.delete(bookingId);
+  }
+
   private clearSelection() {
+    if (this.selectedBooking) {
+      this.setOverrideAttentionFlag(this.selectedBooking.bookingId, false);
+    }
     this.selectedBooking = null;
     this.assignmentOptions = null;
     this.selectedLineId = '';
@@ -1323,4 +2250,25 @@ function toDateInput(date: Date) {
 function enumKey(value: string) {
   const normalized = value.charAt(0).toLowerCase() + value.slice(1);
   return normalized.replace(/[^a-zA-Z0-9]+(.)/g, (_, char: string) => char.toUpperCase());
+}
+
+function compareNullableTime(left?: string | null, right?: string | null) {
+  const leftMinutes = parseTimeToMinutes(left);
+  const rightMinutes = parseTimeToMinutes(right);
+
+  if (leftMinutes === rightMinutes) return 0;
+  if (leftMinutes == null) return 1;
+  if (rightMinutes == null) return -1;
+  return leftMinutes - rightMinutes;
+}
+
+function parseTimeToMinutes(value?: string | null) {
+  if (!value) return null;
+  const match = /^(\d{1,2}):(\d{2})/.exec(value.trim());
+  if (!match) return null;
+
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return null;
+  return (hours * 60) + minutes;
 }

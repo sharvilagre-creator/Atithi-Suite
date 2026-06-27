@@ -34,7 +34,7 @@ import { resolveCurrentHotelName } from '../../../core/auth/hotel-context.util';
         <section class="fullwidth bodyContainer">
           <section class="blueHeading-bg pms-shell-topbar">
             <span class="compact-topbar-brand">
-              <img src="/assets/hotelerp/images/logo.png" alt="" aria-hidden="true" />
+              <img src="/assets/hotelerp/shell%20tabs%20icon/key_tag.svg" alt="" aria-hidden="true" />
               <strong>{{ text('layout.productName', 'Atithi suite') }}</strong>
             </span>
             @if (currentHotelName()) {

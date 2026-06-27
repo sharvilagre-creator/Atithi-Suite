@@ -59,7 +59,7 @@ describe('BookingPlannerPageComponent', () => {
     expect(component.roomStatusTooltip('housekeeping', 'Dirty')).toBe('Housekeeping: Dirty');
     expect(fixture.nativeElement.querySelector('.rack-title-legends')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('.legend-panel')).toBeFalsy();
-    expect(fixture.nativeElement.querySelector('.front-office-tab-strip button.active')?.textContent?.trim()).toBe('Planner');
+    expect(fixture.nativeElement.querySelector('.front-office-tab-strip button.active')?.textContent?.trim()).toBe('Booking Planner');
     expect(fixture.nativeElement.querySelector('#booking-planner-ribbon')).toBeTruthy();
   });
 
@@ -102,6 +102,7 @@ describe('BookingPlannerPageComponent', () => {
     expect(drawerText).toContain('Rate guidance: +30%; Approval: Approved; Stop sell; CTA; CTD');
 
     component.setOverlaySetting('includeEvents', false);
+    await new Promise(resolve => setTimeout(resolve, 320));
     fixture.detectChanges();
 
     expect(demandCalendarService.plannerOverlays).toHaveBeenCalledWith('hotel-1', expect.objectContaining({
@@ -198,6 +199,7 @@ describe('BookingPlannerPageComponent', () => {
 
     plannerService.planner.mockClear();
     component.switchView('room-rack');
+    await new Promise(resolve => setTimeout(resolve, 220));
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -233,6 +235,7 @@ describe('BookingPlannerPageComponent', () => {
 
     shellFilters.setFilter('roomTypeId', 'room-type-1');
     shellFilters.applyFilters();
+    await new Promise(resolve => setTimeout(resolve, 220));
 
     expect(component.filters.roomTypeId).toBe('room-type-1');
     expect(plannerService.planner).toHaveBeenCalledWith('hotel-1', expect.objectContaining({
@@ -243,6 +246,7 @@ describe('BookingPlannerPageComponent', () => {
 
     shellFilters.setFilter('roomTypeId', '');
     shellFilters.applyFilters();
+    await new Promise(resolve => setTimeout(resolve, 220));
 
     expect(component.filters.roomTypeId).toBeNull();
     expect(plannerService.planner).toHaveBeenCalledWith('hotel-1', expect.objectContaining({
@@ -671,6 +675,16 @@ describe('BookingPlannerPageComponent', () => {
         email: null,
         notes: null,
         availabilityOptionId: null,
+      },
+      state: {
+        walkInTransition: 'drop-forward',
+        walkInReturnTarget: {
+          route: '/admin/front-office/bookings/planner',
+          queryParams: {
+            hotelId: 'hotel-1',
+            date: '2026-05-11',
+          },
+        },
       },
     });
   });
@@ -1204,7 +1218,10 @@ async function setup(
       },
       {
         provide: TranslationService,
-        useValue: { translateOrDefault: (_key: string, fallback: string) => fallback },
+        useValue: {
+          translateOrDefault: (_key: string, fallback: string) => fallback,
+          activeLanguage: () => 'en-IN',
+        },
       },
     ],
   }).compileComponents();

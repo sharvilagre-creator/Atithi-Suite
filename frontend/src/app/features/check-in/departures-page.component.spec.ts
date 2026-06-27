@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { DeparturesPageComponent } from './departures-page.component';
 import { BookingPaymentService } from '../../core/services/booking-payment.service';
@@ -77,6 +77,7 @@ describe('DeparturesPageComponent', () => {
       imports: [DeparturesPageComponent],
       providers: [
         provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: () => null } } } },
         { provide: CheckoutInvoiceService, useValue: checkoutApi },
         { provide: RateInventoryService, useValue: { listHotels: () => of([{ id: 'hotel-1', name: 'Sunshine Grand' }]) } },
         { provide: RoomApiService, useValue: roomApi },
