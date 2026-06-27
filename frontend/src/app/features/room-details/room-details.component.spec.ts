@@ -24,7 +24,7 @@ describe('RoomDetailsComponent', () => {
           useValue: {
             snapshot: {
               paramMap: convertToParamMap({ roomId: 'deluxe-room' }),
-              queryParamMap: convertToParamMap({ checkIn: '2026-06-01', checkOut: '2026-06-04' }),
+              queryParamMap: convertToParamMap({ checkIn: '2026-06-01', checkOut: '2026-06-04', guests: '3', rooms: '2' }),
             },
           },
         },
@@ -76,6 +76,7 @@ describe('RoomDetailsComponent', () => {
     expect(text).toContain('Loved the room');
     expect(text).toContain('Price summary');
     expect(text).toContain('2026-06-01 to 2026-06-04');
+    expect(text).toContain('3 guests, 2 rooms');
   });
 
   it('renders loading and not-found detail states', () => {

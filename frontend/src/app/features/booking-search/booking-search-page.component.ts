@@ -29,7 +29,7 @@ import { RoomCardComponent } from '../../shared/components/room-card/room-card.c
             <div>
               <p class="text-sm font-black uppercase text-[#ff8a2a]">Available rooms</p>
               <h2 class="mt-2 text-3xl font-black uppercase text-[#1d1a17]">{{ query().destination }} stays</h2>
-              <p class="mt-1 text-sm font-bold text-[#73685e]">{{ query().checkIn }} to {{ query().checkOut }} - {{ query().guests }} guests - {{ query().rooms }} room</p>
+              <p class="mt-1 text-sm font-bold text-[#73685e]">{{ query().checkIn }} to {{ query().checkOut }} - {{ query().guests }} {{ guestLabel() }} - {{ query().rooms }} {{ roomLabel() }}</p>
             </div>
           </div>
 
@@ -100,5 +100,13 @@ export class BookingSearchPageComponent implements OnInit {
   bookRoom(roomType: RoomType) {
     this.bookingDraft.set(this.hotelService.createDraft(roomType as Room, this.query()));
     this.router.navigate(['/bookings/new']);
+  }
+
+  guestLabel() {
+    return this.query().guests === 1 ? 'guest' : 'guests';
+  }
+
+  roomLabel() {
+    return this.query().rooms === 1 ? 'room' : 'rooms';
   }
 }

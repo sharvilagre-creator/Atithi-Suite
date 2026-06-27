@@ -14,12 +14,13 @@ describe('BookingSearchPageComponent', () => {
       destination: 'Mumbai',
       checkIn: '2026-06-01',
       checkOut: '2026-06-04',
-      guests: '2',
-      rooms: '1',
+      guests: '3',
+      rooms: '2',
     });
 
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain('Mumbai stays');
+    expect(text).toContain('3 guests - 2 rooms');
     expect(text).toContain('Deluxe Room');
   });
 
@@ -55,10 +56,11 @@ describe('BookingSearchPageComponent', () => {
   });
 
   it('stores a booking draft when Book Now is selected', async () => {
-    const { fixture, draftService } = await setup([roomMock()], {});
+    const { fixture, draftService, hotelService } = await setup([roomMock()], { guests: '3', rooms: '2' });
 
     fixture.componentInstance.bookRoom(roomMock());
 
+    expect(hotelService.createDraft).toHaveBeenCalledWith(roomMock(), expect.objectContaining({ guests: 3, rooms: 2 }));
     expect(draftService.set).toHaveBeenCalled();
   });
 
@@ -92,7 +94,7 @@ async function setup(rooms: Room[] | Subject<Room[]>, queryParams: Record<string
 
   const fixture = TestBed.createComponent(BookingSearchPageComponent);
   fixture.detectChanges();
-  return { fixture, draftService, router };
+  return { fixture, draftService, router, hotelService };
 }
 
 function roomMock(): Room {

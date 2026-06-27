@@ -28,7 +28,7 @@ import { differenceInDays } from 'date-fns';
           </div>
           <div>
             <span class="text-[#73685e]">Guests</span>
-            <p class="font-bold text-[#1d1a17]">{{ draft().guestCount }} guests, {{ draft().rooms ?? 1 }} room</p>
+            <p class="font-bold text-[#1d1a17]">{{ guestCount() }} {{ guestLabel() }}, {{ roomCount() }} {{ roomLabel() }}</p>
           </div>
           <div>
             <span class="text-[#73685e]">Check-in</span>
@@ -59,7 +59,11 @@ export class BookingSummaryComponent {
   readonly nights = computed(() =>
     Math.max(1, differenceInDays(new Date(this.draft().checkOut), new Date(this.draft().checkIn)))
   );
-  readonly baseAmount = computed(() => this.draft().basePricePerNight * this.nights() * (this.draft().rooms ?? 1));
+  readonly guestCount = computed(() => Math.max(1, Number(this.draft().guestCount || 1)));
+  readonly roomCount = computed(() => Math.max(1, Number(this.draft().rooms || 1)));
+  readonly guestLabel = computed(() => this.guestCount() === 1 ? 'guest' : 'guests');
+  readonly roomLabel = computed(() => this.roomCount() === 1 ? 'room' : 'rooms');
+  readonly baseAmount = computed(() => this.draft().basePricePerNight * this.nights() * this.roomCount());
   readonly gstRate = computed(() => this.draft().basePricePerNight < 7500 ? 0.12 : 0.18);
   readonly gstAmount = computed(() => this.baseAmount() * this.gstRate());
   readonly roomCharges = computed(() => this.draft().roomCharges ?? this.draft().baseRate ?? this.baseAmount());

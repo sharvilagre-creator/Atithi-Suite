@@ -36,4 +36,11 @@ describe('BookingSummaryComponent', () => {
     expect(text).toContain('Nights');
     expect(text).toContain('3');
   });
+
+  it('pluralizes multiple selected rooms', () => {
+    fixture.componentRef.setInput('draft', { ...draft, guestCount: 3, rooms: 2 });
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('3 guests, 2 rooms');
+  });
 });

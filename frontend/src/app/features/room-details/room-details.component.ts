@@ -152,7 +152,7 @@ interface CalendarDay {
               </div>
               <div class="flex justify-between gap-4">
                 <span class="text-[#73685e]">Guests</span>
-                <span class="font-bold text-[#1d1a17]">{{ query().guests }} guests, {{ query().rooms }} room</span>
+                <span class="font-bold text-[#1d1a17]">{{ query().guests }} {{ guestLabel() }}, {{ query().rooms }} {{ roomLabel() }}</span>
               </div>
               <div class="flex justify-between gap-4">
                 <span class="text-[#73685e]">Room charges</span>
@@ -233,6 +233,14 @@ export class RoomDetailsComponent implements OnInit {
 
     this.bookingDraft.set(this.hotelService.createDraft(room, this.query()));
     this.router.navigate(['/bookings/new']);
+  }
+
+  guestLabel() {
+    return this.query().guests === 1 ? 'guest' : 'guests';
+  }
+
+  roomLabel() {
+    return this.query().rooms === 1 ? 'room' : 'rooms';
   }
 
   private loadReviews(hotelId: string) {
