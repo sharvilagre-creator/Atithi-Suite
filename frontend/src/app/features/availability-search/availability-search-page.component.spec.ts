@@ -58,6 +58,17 @@ describe('AvailabilitySearchPageComponent', () => {
     expect(text).toContain('Cancellation Policy');
   });
 
+  it('defaults optional room and rate filters to all options', () => {
+    const selects = fixture.nativeElement.querySelectorAll('select') as NodeListOf<HTMLSelectElement>;
+    const roomTypeSelect = Array.from(selects).find(select => select.name === 'roomTypeId');
+    const ratePlanSelect = Array.from(selects).find(select => select.name === 'ratePlanId');
+
+    expect(fixture.componentInstance.request.roomTypeId).toBeNull();
+    expect(fixture.componentInstance.request.ratePlanId).toBeNull();
+    expect(roomTypeSelect?.selectedOptions[0]?.textContent).toContain('All Room Types');
+    expect(ratePlanSelect?.selectedOptions[0]?.textContent).toContain('All Rate Plans');
+  });
+
   it('shows local validation errors before calling the API', () => {
     fixture.componentInstance.request.hotelId = '';
 
@@ -169,6 +180,11 @@ describe('AvailabilitySearchPageComponent', () => {
         adults: 2,
         children: 0,
         extraBedCount: 2,
+      },
+      state: {
+        walkInReturnTarget: {
+          route: '/admin/availability-search',
+        },
       },
     });
   });

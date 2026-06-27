@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, ElementRef, OnInit, ViewChild, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
@@ -21,10 +21,30 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
   template: `
     <section class="quote-page">
       <header class="quote-page-header">
-        <section>
+        <section class="quote-title-block">
           <h1>{{ t('frontOffice.quote.title', 'Booking Quote') }}</h1>
+          <p>{{ t('frontOffice.quote.subtitle', 'Backend price calculation before booking creation') }}</p>
         </section>
-        <p>{{ t('frontOffice.quote.subtitle', 'Backend price calculation before booking creation') }}</p>
+        <section class="quote-page-stats" aria-label="Booking quote summary">
+          <span>
+            <strong>{{ stayNights() }}</strong>
+            {{ t('frontOffice.common.nights', 'Nights') }}
+          </span>
+          <span>
+            <strong>{{ request.rooms || 0 }}</strong>
+            {{ t('frontOffice.common.rooms', 'Rooms') }}
+          </span>
+          <span>
+            <strong>{{ guestCount() }}</strong>
+            {{ t('frontOffice.common.guests', 'Guests') }}
+          </span>
+          @if (quote) {
+            <span class="quote-page-stat-accent">
+              <strong>{{ money(quote.grandTotalAmount, quote.currencyCode) }}</strong>
+              {{ t('frontOffice.common.grandTotal', 'Grand Total') }}
+            </span>
+          }
+        </section>
       </header>
 
       <section class="quote-panel">
@@ -172,35 +192,59 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
               </section>
             }
 
-            <section class="quote-table-wrap">
-              <table class="quote-grid">
+            <section class="quote-table-shell">
+              <section class="scroll-columns" [attr.aria-label]="t('frontOffice.quote.columnControls', 'Booking quote column controls')">
+                <button type="button" class="scroll-button" (click)="scrollQuoteColumns('left')">
+                  <span class="scroll-icon" aria-hidden="true">&laquo;</span>
+                  <span class="scroll-text">{{ t('frontOffice.common.scrollColumns', 'Scroll Columns') }}</span>
+                </button>
+                <div class="worksheet-title">{{ t('frontOffice.quote.nightlyBreakdown', 'Nightly Breakdown') }}</div>
+                <button type="button" class="scroll-button" (click)="scrollQuoteColumns('right')">
+                  <span class="scroll-text">{{ t('frontOffice.common.scrollColumns', 'Scroll Columns') }}</span>
+                  <span class="scroll-icon" aria-hidden="true">&raquo;</span>
+                </button>
+              </section>
+
+              <section class="quote-table-wrap pms-grid-wrap" #quoteTableWrap>
+                <table class="pms-table quote-grid">
+                  <colgroup>
+                    <col style="width: 132px" />
+                    <col style="width: 148px" />
+                    <col style="width: 138px" />
+                    <col style="width: 138px" />
+                    <col style="width: 132px" />
+                    <col style="width: 128px" />
+                    <col style="width: 120px" />
+                    <col style="width: 142px" />
+                  </colgroup>
                 <thead>
                   <tr>
                     <th>{{ t('frontOffice.common.date', 'Date') }}</th>
-                    <th>{{ t('frontOffice.common.roomCharge', 'Room Charge') }}</th>
-                    <th>{{ t('frontOffice.common.extraAdult', 'Extra Adult') }}</th>
-                    <th>{{ t('frontOffice.common.extraChild', 'Extra Child') }}</th>
-                    <th>{{ t('frontOffice.common.extraBed', 'Extra Bed') }}</th>
-                    <th>{{ t('frontOffice.common.discount', 'Discount') }}</th>
-                    <th>{{ t('frontOffice.common.tax', 'Tax') }}</th>
-                    <th>{{ t('frontOffice.common.total', 'Total') }}</th>
+                    <th class="amount">{{ t('frontOffice.common.roomCharge', 'Room Charge') }}</th>
+                    <th class="amount">{{ t('frontOffice.common.extraAdult', 'Extra Adult') }}</th>
+                    <th class="amount">{{ t('frontOffice.common.extraChild', 'Extra Child') }}</th>
+                    <th class="amount">{{ t('frontOffice.common.extraBed', 'Extra Bed') }}</th>
+                    <th class="amount">{{ t('frontOffice.common.discount', 'Discount') }}</th>
+                    <th class="amount">{{ t('frontOffice.common.tax', 'Tax') }}</th>
+                    <th class="amount">{{ t('frontOffice.common.total', 'Total') }}</th>
                   </tr>
                 </thead>
                 <tbody>
                   @for (night of quote.nightlyBreakdown; track night.date) {
                     <tr>
                       <td>{{ night.date }}</td>
-                      <td>{{ money(night.roomCharge, quote.currencyCode) }}</td>
-                      <td>{{ money(night.extraAdultAmount, quote.currencyCode) }}</td>
-                      <td>{{ money(night.extraChildAmount, quote.currencyCode) }}</td>
-                      <td>{{ money(night.extraBedAmount, quote.currencyCode) }}</td>
-                      <td>{{ money(night.discountAmount, quote.currencyCode) }}</td>
-                      <td>{{ money(night.taxAmount, quote.currencyCode) }}</td>
-                      <td>{{ money(night.totalAmount, quote.currencyCode) }}</td>
+                      <td class="amount">{{ money(night.roomCharge, quote.currencyCode) }}</td>
+                      <td class="amount">{{ money(night.extraAdultAmount, quote.currencyCode) }}</td>
+                      <td class="amount">{{ money(night.extraChildAmount, quote.currencyCode) }}</td>
+                      <td class="amount">{{ money(night.extraBedAmount, quote.currencyCode) }}</td>
+                      <td class="amount">{{ money(night.discountAmount, quote.currencyCode) }}</td>
+                      <td class="amount">{{ money(night.taxAmount, quote.currencyCode) }}</td>
+                      <td class="amount">{{ money(night.totalAmount, quote.currencyCode) }}</td>
                     </tr>
                   }
                 </tbody>
               </table>
+              </section>
             </section>
 
             <section class="quote-footer-actions">
@@ -228,40 +272,83 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
   `,
   styles: [`
     .quote-page {
+      --quote-accent: #0078b7;
+      --quote-accent-dark: #075f8e;
+      --quote-border: #cfd8df;
+      --quote-soft: #f6f9fc;
       display: grid;
       align-content: start;
-      gap: 18px;
-      min-height: calc(100vh - 116px);
-      padding: 24px 22px 30px;
+      gap: 12px;
+      min-height: calc(100vh - var(--erp-topbar-height, 44px));
+      padding: 12px 14px 28px;
       border: 0;
-      background:
-        linear-gradient(180deg, #eef7f5 0, #f6f8fb 210px, #f7f9fc 100%);
+      background: #eef3f7;
       color: #172033;
       font-family: Raleway, Arial, sans-serif;
     }
     .quote-page-header {
-      display: flex;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
       align-items: center;
-      justify-content: space-between;
-      gap: 20px;
-      min-height: 34px;
-      padding: 0 2px;
+      gap: 16px;
+      min-height: 56px;
+      padding: 10px 12px;
+      border: 1px solid var(--quote-border);
+      background: #fff;
+      box-shadow: 0 1px 2px rgba(18, 38, 63, 0.05);
+    }
+    .quote-title-block {
+      display: grid;
+      min-width: 0;
+      gap: 4px;
     }
     .quote-page-header h1 {
       margin: 0;
-      color: #0f2437;
-      font-size: 24px;
+      color: #0d2b45;
+      font-size: 21px;
       font-weight: 800;
       line-height: 1.15;
-      text-transform: uppercase;
     }
     .quote-page-header p {
-      max-width: 520px;
-      margin: 2px 0 0;
+      margin: 0;
       color: #5f6f82;
-      font-size: 13px;
-      line-height: 1.45;
-      text-align: right;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.35;
+    }
+    .quote-page-stats {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 6px;
+      min-width: 0;
+    }
+    .quote-page-stats span {
+      display: inline-flex;
+      min-height: 30px;
+      align-items: center;
+      gap: 5px;
+      padding: 0 9px;
+      border: 1px solid #d7e1ea;
+      background: var(--quote-soft);
+      color: #526274;
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .quote-page-stats strong {
+      color: #0d2b45;
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+    }
+    .quote-page-stats .quote-page-stat-accent {
+      border-color: #b9d8e9;
+      background: #eaf6fb;
+      color: var(--quote-accent-dark);
+    }
+    .quote-page-stats .quote-page-stat-accent strong {
+      color: var(--quote-accent-dark);
     }
     .quote-panel {
       display: grid;
@@ -433,33 +520,146 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
       color: #fff;
     }
     .quote-amounts .quote-total strong { color: #fff; }
+    .quote-table-shell {
+      display: flex;
+      min-height: 0;
+      flex-direction: column;
+      overflow: hidden;
+      padding: 0 4px 6px;
+      border: 1px solid #b8c0c5;
+      border-radius: 3px;
+      background: #fff;
+    }
+    .scroll-columns {
+      display: flex;
+      height: 38px;
+      flex: 0 0 38px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 5px;
+      border-bottom: 1px solid #aeb4b8;
+      background: #f7f7f7;
+    }
+    .scroll-button {
+      display: inline-flex;
+      width: 124px;
+      height: 32px;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 0 9px;
+      border: 1px solid #8cc7eb;
+      border-radius: 4px;
+      background: #e8f5fc;
+      color: #005f92;
+      cursor: pointer;
+      font: inherit;
+      font-weight: 700;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .scroll-button:hover,
+    .scroll-button:focus-visible {
+      border-color: #4ba5d8;
+      background: #d9f0fb;
+      outline: 2px solid #bfe6f8;
+      outline-offset: 1px;
+    }
+    .scroll-icon {
+      display: inline-flex;
+      align-items: center;
+      color: #0088c9;
+      font-size: 25px;
+      font-weight: 700;
+      line-height: 1;
+    }
+    .scroll-text {
+      display: inline-flex;
+      align-items: center;
+      font-size: 11px;
+      line-height: 1;
+    }
+    .worksheet-title {
+      flex: 1 1 auto;
+      min-width: 0;
+      color: #005a8f;
+      font-size: 16px;
+      font-weight: 500;
+      text-align: center;
+    }
     .quote-table-wrap {
-      overflow-x: auto;
-      border: 1px solid #dbe7e4;
-      border-radius: 8px;
+      min-height: 0;
+      overflow: auto !important;
+      overflow-x: auto !important;
+      overflow-y: auto !important;
+      border: 0;
+      border-radius: 0;
+      background: #fff;
+      scrollbar-color: #8da9b8 #edf2f5;
+      scrollbar-gutter: stable both-edges;
+      scrollbar-width: thin;
+    }
+    .quote-table-wrap::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+    }
+    .quote-table-wrap::-webkit-scrollbar-track {
+      background: #edf2f5;
+    }
+    .quote-table-wrap::-webkit-scrollbar-thumb {
+      border: 2px solid #edf2f5;
+      border-radius: 999px;
+      background: #8da9b8;
     }
     .quote-grid {
       width: 100%;
+      min-width: 1078px !important;
       border-collapse: collapse;
+      table-layout: fixed;
       background: #fff;
-      font-size: 13px;
+      color: #111;
+      font-size: 11px;
     }
-    .quote-grid th {
-      padding: 10px 12px;
-      border-bottom: 0;
-      background: #174659;
-      color: #fff;
+    .quote-grid thead th {
+      position: static;
+      height: 38px;
+      padding: 0 10px;
+      border-right: 1px solid #bfc3c6;
+      border-bottom: 1px solid #bfc3c6;
+      background: #f7f7f7;
+      color: #111;
+      font-weight: 700;
       text-align: left;
-      white-space: nowrap;
-      font-weight: 800;
-    }
-    .quote-grid td {
-      padding: 9px 12px;
-      border: 1px solid #e4edf1;
-      color: #27364a;
+      vertical-align: middle;
       white-space: nowrap;
     }
-    .quote-grid tbody tr:hover td { background: #f8fbfb; }
+    .quote-grid tbody tr {
+      height: 34px;
+      background: #fff;
+    }
+    .quote-grid tbody tr:nth-child(even) {
+      background: #f3f3f3;
+    }
+    .quote-grid tbody tr:hover {
+      background: #eaf6fd;
+    }
+    .quote-grid tbody td {
+      height: 34px;
+      padding: 0 10px;
+      overflow: hidden;
+      border-right: 1px solid #bfc3c6;
+      border-bottom: 1px solid #bfc3c6;
+      color: #111;
+      font-weight: 400;
+      text-overflow: ellipsis;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+    .quote-grid th.amount,
+    .quote-grid td.amount {
+      text-align: right;
+    }
     .quote-footer-actions {
       display: flex;
       align-items: center;
@@ -522,6 +722,13 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
       box-shadow: 0 12px 24px rgba(15, 118, 110, 0.24);
     }
     @media (max-width: 1100px) {
+      .quote-page-header {
+        grid-template-columns: 1fr;
+        align-items: start;
+      }
+      .quote-page-stats {
+        justify-content: flex-start;
+      }
       .quote-toolbar,
       .quote-summary-grid,
       .quote-policy-grid,
@@ -550,14 +757,22 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
       }
     }
     @media (max-width: 680px) {
-      .quote-page { padding: 18px 12px 22px; }
+      .quote-page { padding: 10px 8px 22px; }
       .quote-page-header {
         display: grid;
         gap: 4px;
+        padding: 10px;
       }
       .quote-page-header p {
         margin-top: 0;
         text-align: left;
+      }
+      .quote-page-stats {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .quote-page-stats span {
+        justify-content: center;
       }
       .quote-toolbar,
       .quote-summary-grid,
@@ -596,6 +811,8 @@ export class BookingQuotePageComponent implements OnInit {
   private readonly bookingDraft = inject(BookingDraftService);
   private readonly router = inject(Router);
   private readonly translations = inject(TranslationService);
+
+  @ViewChild('quoteTableWrap') private quoteTableWrap?: ElementRef<HTMLElement>;
 
   hotels: AvailabilityLookup[] = [];
   roomTypes: AvailabilityLookup[] = [];
@@ -653,7 +870,14 @@ export class BookingQuotePageComponent implements OnInit {
 
   continueToBooking() {
     if (this.redirectTarget === 'walkIn') {
-      this.router.navigate(['/admin/front-office/walk-in'], { queryParams: this.walkInQueryParams() });
+      this.router.navigate(['/admin/front-office/walk-in'], {
+        queryParams: this.walkInQueryParams(),
+        state: {
+          walkInReturnTarget: {
+            route: '/admin/front-office-booking-quote-price-calculation',
+          },
+        },
+      });
       return;
     }
 
@@ -662,6 +886,36 @@ export class BookingQuotePageComponent implements OnInit {
 
   money(value: number, currencyCode = 'INR') {
     return new Intl.NumberFormat('en-IN', { style: 'currency', currency: currencyCode }).format(value ?? 0);
+  }
+
+  stayNights() {
+    if (this.quote?.nights != null) {
+      return this.quote.nights;
+    }
+
+    if (!this.request.checkInDate || !this.request.checkoutDate) {
+      return 0;
+    }
+
+    const nights = daysBetween(this.request.checkInDate, this.request.checkoutDate);
+    return Number.isFinite(nights) && nights > 0 ? nights : 0;
+  }
+
+  guestCount() {
+    return Number(this.request.adults || 0) + Number(this.request.children || 0);
+  }
+
+  scrollQuoteColumns(direction: 'left' | 'right') {
+    const target = this.quoteTableWrap?.nativeElement;
+    if (!target) {
+      return;
+    }
+
+    const distance = Math.max(320, Math.floor(target.clientWidth * 0.72));
+    target.scrollBy({
+      left: direction === 'left' ? -distance : distance,
+      behavior: 'smooth',
+    });
   }
 
   t(key: string, fallback: string) {

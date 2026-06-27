@@ -2366,6 +2366,10 @@ textarea.amenity-input {
   background-image: url("/assets/hotelerp/images/reactive-icon.png");
 }
 
+.hotel-erp-page .left-menu-link.distribution .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/master-channel-icon.svg");
+}
+
 .hotel-erp-page .left-menu-link.plans .left-menu-icon {
   background-image: url("/assets/hotelerp/images/privillage-icon.png");
 }
@@ -2452,6 +2456,10 @@ textarea.amenity-input {
 
 .hotel-erp-page .left-menu-link.communication:is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
   background-image: url("/assets/hotelerp/images/reactive-hover-icon.png");
+}
+
+.hotel-erp-page .left-menu-link.distribution:is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
+  background-image: url("/assets/hotelerp/images/master-channel-hover-icon.svg");
 }
 
 .hotel-erp-page .left-menu-link.plans:is(:hover, :focus-visible, .active, .is-active, .is-open) .left-menu-icon {
@@ -9518,6 +9526,7 @@ app-booking-planner-page textarea {
 
 .hotel-erp-page.pms-shell.dashboard-shell-divider-only {
   --erp-topbar-height: var(--pms-header-main-height);
+  --pms-dashboard-content-gap: 6px;
 }
 
 .hotel-erp-page.pms-shell .blueHeading-bg {
@@ -9579,33 +9588,19 @@ app-booking-planner-page textarea {
 }
 
 .hotel-erp-page.pms-shell .compact-topbar-brand::before {
-  position: relative;
-  display: inline-block;
-  overflow: hidden;
-  width: 26px;
-  height: 26px;
-  flex: 0 0 26px;
-  border-radius: 50%;
-  background: #007ac3;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.16);
-  content: "";
+  content: none;
 }
 
 .hotel-erp-page.pms-shell .compact-topbar-brand::after {
-  position: absolute;
-  left: 24px;
-  top: 13px;
-  width: 15px;
-  height: 15px;
-  background:
-    linear-gradient(90deg, transparent 0 35%, #a6d1ea 35% 58%, transparent 58%),
-    linear-gradient(0deg, transparent 0 35%, #a6d1ea 35% 58%, transparent 58%),
-    linear-gradient(135deg, #409bd2 0 25%, #a4cd58 25% 51%, #e5202e 51% 67%, #85bc20 67% 100%);
-  content: "";
+  content: none;
 }
 
 .hotel-erp-page.pms-shell .compact-topbar-brand img {
-  display: none;
+  display: block;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  object-fit: contain;
 }
 
 .hotel-erp-page.pms-shell .compact-topbar-brand strong,
@@ -9960,8 +9955,8 @@ app-booking-planner-page textarea {
 }
 
 .hotel-erp-page.pms-shell .mainTable-container {
-  height: calc(100vh - var(--pms-topbar-height));
-  margin-top: var(--pms-topbar-height);
+  height: calc(100vh - var(--erp-topbar-height));
+  margin-top: var(--erp-topbar-height);
   width: 100%;
   margin-left: 0;
   background: var(--pms-page-bg);
@@ -9969,8 +9964,18 @@ app-booking-planner-page textarea {
 
 .hotel-erp-page.pms-shell .mainTable-container > router-outlet + *,
 .hotel-erp-page.pms-shell .mainTable-right {
-  height: calc(100vh - var(--pms-topbar-height));
+  height: calc(100vh - var(--erp-topbar-height));
   background: var(--pms-page-bg);
+}
+
+.hotel-erp-page.pms-shell.dashboard-shell-divider-only .mainTable-container {
+  height: calc(100vh - var(--erp-topbar-height) - var(--pms-dashboard-content-gap));
+  margin-top: calc(var(--erp-topbar-height) + var(--pms-dashboard-content-gap));
+}
+
+.hotel-erp-page.pms-shell.dashboard-shell-divider-only .mainTable-container > router-outlet + *,
+.hotel-erp-page.pms-shell.dashboard-shell-divider-only .mainTable-right {
+  height: calc(100vh - var(--erp-topbar-height) - var(--pms-dashboard-content-gap));
 }
 
 .hotel-erp-page.pms-shell .account-menu-panel {

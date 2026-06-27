@@ -362,10 +362,10 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
     </section>
   `,
   styles: [`
-    :host { display: block; width: 100%; min-width: 0; height: calc(100vh - 60px); min-height: 0; overflow: hidden; }
-    .checkout-panel { display: grid; position: relative; isolation: isolate; grid-template-rows: auto minmax(0, 1fr) auto; align-content: stretch; gap: 10px; height: 100%; min-height: 0; padding: 0 10px 8px; border: 1px solid #d7d7d7; background: #e0e0e0; color: #000; font-family: Raleway, Arial, sans-serif; overflow: hidden; }
-    .checkout-top { display: grid; gap: 10px; min-height: 0; background: #e0e0e0; }
-    .checkout-scroll { position: relative; z-index: 1; display: grid; align-content: start; gap: 14px; min-height: 0; padding: 0 0 12px; overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; }
+    :host { display: block; width: 100%; min-width: 0; height: 100%; min-height: 0; overflow: hidden; }
+    .checkout-panel { display: flex; position: relative; isolation: isolate; width: 100%; height: 100%; min-height: 0; flex-direction: column; gap: 10px; padding: 0 10px 8px; border: 1px solid #d7d7d7; background: #e0e0e0; color: #000; font-family: Raleway, Arial, sans-serif; overflow: hidden; }
+    .checkout-top { display: grid; flex: 0 0 auto; gap: 10px; min-height: 0; background: #e0e0e0; }
+    .checkout-scroll { position: relative; z-index: 1; display: grid; flex: 1 1 auto; align-content: start; gap: 14px; min-height: 0; padding: 0 0 12px; overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; }
     .checkout-action-bar { position: relative; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 72px; padding: 14px 12px; border: 1px solid #b8c4d2; border-bottom: 3px solid #b98422; background: #f8fafc; box-shadow: 0 -3px 8px rgba(15, 23, 42, .12); pointer-events: auto; }
     .checkout-action-context { display: grid; gap: 2px; min-width: 260px; }
     .checkout-action-context small { color: #475569; font-size: 12px; font-weight: 700; }
@@ -432,7 +432,7 @@ import { PaymentReceiptDialogComponent } from '../billing-payments/payment-recei
     .confirm { background: #0f6b54; }
     .final-actions .confirm:disabled, .preview-footer-actions .confirm:disabled { background: #cfe1dc; color: #31544b; }
     @media (max-width: 1180px) { .checkout-workspace, .summary-strip { grid-template-columns: 1fr; } .summary-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-    @media (max-width: 760px) { :host { height: auto; min-height: calc(100vh - 60px); overflow: visible; } .checkout-panel { height: auto; min-height: calc(100vh - 60px); overflow: visible; } .checkout-scroll { overflow: visible; } .checkout-header, .preview-header, .checkout-action-bar, .invoice-preview-footer { display: grid; } .summary-strip, .amount-grid, .totals-grid, .bill-to, .invoice-form, dl { grid-template-columns: 1fr; } dl div { grid-template-columns: 1fr; } }
+    @media (max-width: 760px) { :host { height: auto; min-height: 100%; overflow: visible; } .checkout-panel { height: auto; min-height: 100%; overflow: visible; } .checkout-scroll { overflow: visible; } .checkout-header, .preview-header, .checkout-action-bar, .invoice-preview-footer { display: grid; } .summary-strip, .amount-grid, .totals-grid, .bill-to, .invoice-form, dl { grid-template-columns: 1fr; } dl div { grid-template-columns: 1fr; } }
   `],
 })
 export class CheckoutPageComponent implements OnInit {

@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, ElementRef, OnInit, ViewChild, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
@@ -28,10 +28,30 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
   template: `
     <section class="availability-page">
       <header class="availability-page-header">
-        <section>
+        <section class="availability-title-block">
           <h1>{{ t('frontOffice.availability.title', 'Availability & Quote') }}</h1>
+          <p>{{ t('frontOffice.availability.subtitle', 'Search availability, calculate the quote, and continue to reservation or walk-in') }}</p>
         </section>
-        <p>{{ t('frontOffice.availability.subtitle', 'Search availability, calculate the quote, and continue to reservation or walk-in') }}</p>
+        <section class="availability-page-stats" aria-label="Availability search summary">
+          <span>
+            <strong>{{ stayNights() }}</strong>
+            {{ t('frontOffice.common.nights', 'Nights') }}
+          </span>
+          <span>
+            <strong>{{ request.rooms || 0 }}</strong>
+            {{ t('frontOffice.common.rooms', 'Rooms') }}
+          </span>
+          <span>
+            <strong>{{ guestCount() }}</strong>
+            {{ t('frontOffice.common.guests', 'Guests') }}
+          </span>
+          @if (response) {
+            <span class="availability-page-stat-accent">
+              <strong>{{ response.items.length }}</strong>
+              {{ t('frontOffice.availability.options', 'Options') }}
+            </span>
+          }
+        </section>
       </header>
 
       <section class="amenity-panel availability-panel">
@@ -75,9 +95,9 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
             <label class="amenity-toolbar-field availability-filter-field">
               <span>{{ t('master.roomType', 'Room Type') }}</span>
               <select class="amenity-select" [(ngModel)]="request.roomTypeId" name="roomTypeId">
-                <option value="">{{ t('master.allRoomTypes', 'All Room Types') }}</option>
+                <option [ngValue]="null">{{ t('master.allRoomTypes', 'All Room Types') }}</option>
                 @for (roomType of roomTypes; track roomType.id) {
-                  <option [value]="roomType.id">{{ roomType.name }}</option>
+                  <option [ngValue]="roomType.id">{{ roomType.name }}</option>
                 }
               </select>
             </label>
@@ -85,9 +105,9 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
             <label class="amenity-toolbar-field availability-filter-field">
               <span>{{ t('master.ratePlan', 'Rate Plan') }}</span>
               <select class="amenity-select" [(ngModel)]="request.ratePlanId" name="ratePlanId">
-                <option value="">{{ t('master.allRatePlans', 'All Rate Plans') }}</option>
+                <option [ngValue]="null">{{ t('master.allRatePlans', 'All Rate Plans') }}</option>
                 @for (ratePlan of ratePlans; track ratePlan.id) {
-                  <option [value]="ratePlan.id">{{ ratePlan.name }}</option>
+                  <option [ngValue]="ratePlan.id">{{ ratePlan.name }}</option>
                 }
               </select>
             </label>
@@ -123,18 +143,41 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
         } @else if (response && response.items.length === 0) {
           <app-amenity-empty-state [title]="t('frontOffice.availability.noAvailability', 'No availability found')" [message]="response.message" />
         } @else if (response) {
-          <section class="amenity-table-wrap">
-            <section class="amenity-table-scroll availability-table-scroll">
-              <table class="amenity-grid room-setup-grid availability-grid">
+          <section class="amenity-table-wrap availability-grid-shell">
+            <section class="scroll-columns" [attr.aria-label]="t('frontOffice.availability.columnControls', 'Availability search column controls')">
+              <button type="button" class="scroll-button" (click)="scrollAvailabilityColumns('left')">
+                <span class="scroll-icon" aria-hidden="true">&laquo;</span>
+                <span class="scroll-text">{{ t('frontOffice.common.scrollColumns', 'Scroll Columns') }}</span>
+              </button>
+              <div class="worksheet-title">{{ t('frontOffice.availability.title', 'Availability & Quote') }}</div>
+              <button type="button" class="scroll-button" (click)="scrollAvailabilityColumns('right')">
+                <span class="scroll-text">{{ t('frontOffice.common.scrollColumns', 'Scroll Columns') }}</span>
+                <span class="scroll-icon" aria-hidden="true">&raquo;</span>
+              </button>
+            </section>
+
+            <section class="table-wrap pms-grid-wrap availability-table-scroll" #availabilityTableWrap>
+              <table class="pms-table availability-grid">
+                <colgroup>
+                  <col style="width: 180px" />
+                  <col style="width: 190px" />
+                  <col style="width: 126px" />
+                  <col style="width: 130px" />
+                  <col style="width: 120px" />
+                  <col style="width: 120px" />
+                  <col style="width: 140px" />
+                  <col style="width: 320px" />
+                  <col style="width: 118px" />
+                </colgroup>
                 <thead>
                   <tr>
                     <th>{{ t('master.roomType', 'Room Type') }}</th>
                     <th>{{ t('master.ratePlan', 'Rate Plan') }}</th>
                     <th>{{ t('frontOffice.common.availableRooms', 'Available Rooms') }}</th>
-                    <th>{{ t('frontOffice.common.baseRate', 'Base Rate') }}</th>
-                    <th>{{ t('frontOffice.common.tax', 'Tax') }}</th>
-                    <th>{{ t('frontOffice.common.discount', 'Discount') }}</th>
-                    <th>{{ t('frontOffice.common.totalAmount', 'Total Amount') }}</th>
+                    <th class="amount">{{ t('frontOffice.common.baseRate', 'Base Rate') }}</th>
+                    <th class="amount">{{ t('frontOffice.common.tax', 'Tax') }}</th>
+                    <th class="amount">{{ t('frontOffice.common.discount', 'Discount') }}</th>
+                    <th class="amount">{{ t('frontOffice.common.totalAmount', 'Total Amount') }}</th>
                     <th>{{ t('frontOffice.common.cancellationPolicy', 'Cancellation Policy') }}</th>
                     <th>{{ t('frontOffice.common.quote', 'Quote') }}</th>
                   </tr>
@@ -142,13 +185,13 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
                 <tbody>
                   @for (item of response.items; track item.optionId) {
                     <tr [class.is-selected]="selectedOption?.optionId === item.optionId">
-                      <td>{{ item.roomTypeName }}</td>
-                      <td>{{ item.ratePlanName }}</td>
-                      <td>{{ item.availableRooms }}</td>
-                      <td>{{ money(item.baseRate, item.currencyCode) }}</td>
-                      <td>{{ money(item.tax, item.currencyCode) }}</td>
-                      <td>{{ money(item.discount, item.currencyCode) }}</td>
-                      <td>{{ money(item.totalAmount, item.currencyCode) }}</td>
+                      <td><strong class="availability-cell-title">{{ item.roomTypeName }}</strong></td>
+                      <td><span class="availability-rate-pill">{{ item.ratePlanName }}</span></td>
+                      <td><span class="availability-room-count">{{ item.availableRooms }}</span></td>
+                      <td class="amount">{{ money(item.baseRate, item.currencyCode) }}</td>
+                      <td class="amount">{{ money(item.tax, item.currencyCode) }}</td>
+                      <td class="amount">{{ money(item.discount, item.currencyCode) }}</td>
+                      <td class="amount"><strong class="availability-total-amount">{{ money(item.totalAmount, item.currencyCode) }}</strong></td>
                       <td>
                         <strong>{{ item.cancellationPolicy?.name || t('frontOffice.common.policyUnavailable', 'Policy unavailable') }}</strong>
                         <span class="availability-policy">{{ item.cancellationPolicy?.summary || '' }}</span>
@@ -161,16 +204,18 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
                     </tr>
                   }
                 </tbody>
-            </table>
+              </table>
+            </section>
+            <app-amenity-pager
+              [length]="response.items.length"
+              [pageSize]="20"
+              [pageSizeOptions]="[20, 50, 100]"
+              [enableDomPagination]="true"
+              [enableExport]="false"
+              [enableSerialNumber]="false"
+              [showScrollActions]="false"
+            />
           </section>
-          <app-amenity-pager
-            [length]="response.items.length"
-            [pageSize]="20"
-            [pageSizeOptions]="[20, 50, 100]"
-            [enableDomPagination]="true"
-            [enableExport]="false"
-          />
-        </section>
       }
 
         @if (selectedOption) {
@@ -317,40 +362,85 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
   `,
   styles: [`
     .availability-page {
+      --availability-accent: #0078b7;
+      --availability-accent-dark: #075f8e;
+      --availability-green: #16825f;
+      --availability-warn: #d97706;
+      --availability-border: #cfd8df;
+      --availability-soft: #f6f9fc;
       display: grid;
       align-content: start;
-      gap: 18px;
-      min-height: calc(100vh - 116px);
-      padding: 24px 22px 30px;
+      gap: 12px;
+      min-height: calc(100vh - var(--erp-topbar-height, 44px));
+      padding: 12px 14px 28px;
       border: 0;
-      background:
-        linear-gradient(180deg, #eef7f5 0, #f6f8fb 210px, #f7f9fc 100%);
+      background: #eef3f7;
       color: #172033;
       font-family: Raleway, Arial, sans-serif;
     }
     .availability-page-header {
-      display: flex;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
       align-items: center;
-      justify-content: space-between;
-      gap: 20px;
-      min-height: 34px;
-      padding: 0 2px;
+      gap: 16px;
+      min-height: 56px;
+      padding: 10px 12px;
+      border: 1px solid var(--availability-border);
+      background: #fff;
+      box-shadow: 0 1px 2px rgba(18, 38, 63, 0.05);
+    }
+    .availability-title-block {
+      display: grid;
+      min-width: 0;
+      gap: 4px;
     }
     .availability-page-header h1 {
       margin: 0;
-      color: #0f2437;
-      font-size: 24px;
+      color: #0d2b45;
+      font-size: 21px;
       font-weight: 800;
       line-height: 1.15;
-      text-transform: uppercase;
     }
     .availability-page-header p {
-      max-width: 520px;
-      margin: 2px 0 0;
+      margin: 0;
       color: #5f6f82;
-      font-size: 13px;
-      line-height: 1.45;
-      text-align: right;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.35;
+    }
+    .availability-page-stats {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 6px;
+      min-width: 0;
+    }
+    .availability-page-stats span {
+      display: inline-flex;
+      min-height: 30px;
+      align-items: center;
+      gap: 5px;
+      padding: 0 9px;
+      border: 1px solid #d7e1ea;
+      background: var(--availability-soft);
+      color: #526274;
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .availability-page-stats strong {
+      color: #0d2b45;
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+    }
+    .availability-page-stats .availability-page-stat-accent {
+      border-color: #b9d8e9;
+      background: #eaf6fb;
+      color: #075f8e;
+    }
+    .availability-page-stats .availability-page-stat-accent strong {
+      color: #075f8e;
     }
     .availability-panel {
       display: block;
@@ -360,17 +450,17 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
     }
     .availability-control-panel {
       position: relative;
-      padding: 18px;
+      padding: 12px;
       overflow: hidden;
-      border: 1px solid #d7e5e2;
-      border-top: 4px solid #0f766e;
-      border-radius: 8px;
+      border: 1px solid var(--availability-border);
+      border-top: 2px solid var(--availability-accent);
+      border-radius: 6px;
       background: #ffffff;
-      box-shadow: 0 16px 42px rgba(15, 36, 55, 0.08);
+      box-shadow: 0 1px 2px rgba(18, 38, 63, 0.05);
     }
     .availability-toolbar {
-      grid-template-columns: repeat(6, minmax(112px, 1fr));
-      gap: 14px 14px;
+      grid-template-columns: repeat(6, minmax(96px, 1fr));
+      gap: 10px;
       align-items: flex-end;
       padding: 0;
     }
@@ -378,8 +468,8 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
     .availability-extra-bed-field span,
     .availability-destination > span {
       color: #334155;
-      font-size: 12px;
-      font-weight: 700;
+      font-size: 11px;
+      font-weight: 800;
       line-height: 1.2;
     }
     .availability-toolbar .amenity-toolbar-field b {
@@ -390,20 +480,22 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
     .availability-extra-bed-field .amenity-input {
       height: 40px;
       border: 1px solid #c8d5df;
-      border-radius: 6px;
+      border-radius: 4px;
       background-color: #fff;
       color: #172033;
+      font-size: 12px;
+      font-weight: 700;
       box-shadow: inset 0 1px 2px rgba(15, 36, 55, 0.04);
     }
     .availability-toolbar .amenity-input:focus,
     .availability-toolbar .amenity-select:focus,
     .availability-extra-bed-field .amenity-input:focus {
-      border-color: #0f766e;
-      box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.13);
+      border-color: var(--availability-accent);
+      box-shadow: 0 0 0 3px rgba(0, 120, 183, 0.13);
       outline: 0;
     }
     .availability-hotel-field {
-      grid-column: 1 / -1;
+      grid-column: span 2;
       padding-top: 2px;
     }
     .availability-hotel-field .amenity-select {
@@ -411,15 +503,17 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
       background-color: #fff;
     }
     .availability-date-field,
-    .availability-filter-field,
     .availability-promo-field {
+      grid-column: span 1;
+    }
+    .availability-filter-field {
       grid-column: span 2;
     }
     .availability-small-field {
       grid-column: span 1;
     }
     .availability-toolbar .toolbar-actions {
-      grid-column: span 2;
+      grid-column: 5 / span 2;
       display: flex;
       justify-content: flex-end;
       gap: 10px;
@@ -428,18 +522,18 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
       min-width: 94px;
       height: 38px;
       padding: 0 20px;
-      border: 1px solid #0f766e;
-      border-radius: 6px;
-      background: #0f766e;
+      border: 1px solid var(--availability-accent);
+      border-radius: 4px;
+      background: var(--availability-accent);
       color: #fff;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 800;
       line-height: 36px;
-      box-shadow: 0 10px 22px rgba(15, 118, 110, 0.22);
+      box-shadow: 0 6px 14px rgba(0, 120, 183, 0.18);
     }
     .availability-toolbar .amenity-primary-button:hover:not(:disabled) {
-      border-color: #0b5f59;
-      background: #0b5f59;
+      border-color: var(--availability-accent-dark);
+      background: var(--availability-accent-dark);
     }
     .availability-toolbar .amenity-primary-button:disabled {
       border-color: #9aa9b8;
@@ -464,7 +558,7 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
       border: 1px solid #fecaca;
       background: #fef2f2;
       color: #991b1b;
-      border-radius: 8px;
+      border-radius: 6px;
     }
     .availability-alert p { margin: 0 0 4px; }
     .availability-info {
@@ -473,47 +567,238 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
       border: 1px solid #bfdbfe;
       background: #eff6ff;
       color: #1e3a8a;
-      border-radius: 8px;
+      border-radius: 6px;
     }
-    .amenity-table-wrap {
+    .availability-grid-shell {
+      display: flex;
+      min-height: 0;
+      flex: 1 1 auto;
+      flex-direction: column;
       margin-top: 16px;
       overflow: hidden;
-      border: 1px solid #d7e5e2;
-      border-radius: 8px;
+      padding: 0 4px 6px;
+      border: 1px solid #b8c0c5;
+      border-radius: 3px;
       background: #fff;
-      box-shadow: 0 12px 30px rgba(15, 36, 55, 0.07);
+      box-shadow: none;
     }
-    .availability-table-scroll { overflow-x: auto; }
+    .scroll-columns {
+      display: flex;
+      height: 38px;
+      flex: 0 0 38px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 5px;
+      border-bottom: 1px solid #aeb4b8;
+      background: #f7f7f7;
+    }
+    .scroll-button {
+      display: inline-flex;
+      width: 124px;
+      height: 32px;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 0 9px;
+      border: 1px solid #8cc7eb;
+      border-radius: 4px;
+      background: #e8f5fc;
+      color: #005f92;
+      cursor: pointer;
+      font: inherit;
+      font-weight: 700;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .scroll-button:hover,
+    .scroll-button:focus-visible {
+      border-color: #4ba5d8;
+      background: #d9f0fb;
+      outline: 2px solid #bfe6f8;
+      outline-offset: 1px;
+    }
+    .scroll-icon {
+      display: inline-flex;
+      align-items: center;
+      color: #0088c9;
+      font-size: 25px;
+      font-weight: 700;
+      line-height: 1;
+    }
+    .scroll-text {
+      display: inline-flex;
+      align-items: center;
+      font-size: 11px;
+      line-height: 1;
+    }
+    .worksheet-title {
+      flex: 1 1 auto;
+      min-width: 0;
+      color: #005a8f;
+      font-size: 16px;
+      font-weight: 500;
+      text-align: center;
+    }
+    .table-wrap {
+      min-height: 0;
+      max-height: min(52vh, 520px) !important;
+      flex: 1 1 auto;
+      overflow: auto !important;
+      overflow-x: auto !important;
+      overflow-y: auto !important;
+      border: 0;
+      border-radius: 0;
+      background: #fff;
+      scrollbar-color: #8da9b8 #edf2f5;
+      scrollbar-gutter: stable both-edges;
+      scrollbar-width: thin;
+    }
+    .table-wrap::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+    }
+    .table-wrap::-webkit-scrollbar-track {
+      background: #edf2f5;
+    }
+    .table-wrap::-webkit-scrollbar-thumb {
+      border: 2px solid #edf2f5;
+      border-radius: 999px;
+      background: #8da9b8;
+    }
+    .availability-grid {
+      width: 100%;
+      min-width: 1444px !important;
+      border-collapse: collapse;
+      table-layout: fixed;
+      background: #fff;
+      color: #111;
+      font-size: 11px;
+    }
     .availability-grid th,
     .availability-grid td {
       white-space: nowrap;
     }
-    .availability-grid th {
-      border-color: #174659;
-      background: #174659;
-      color: #fff;
-      font-weight: 800;
+    .availability-grid thead th {
+      position: static;
+      height: 38px;
+      padding: 0 10px;
+      border-right: 1px solid #bfc3c6;
+      border-bottom: 1px solid #bfc3c6;
+      background: #f7f9fb;
+      color: #111;
+      font-weight: 700;
+      text-align: left;
+      vertical-align: middle;
+      white-space: nowrap;
     }
-    .availability-grid td {
-      border-color: #e4edf1;
-      color: #27364a;
+    .availability-grid tbody tr {
+      height: 34px;
+      background: #fff;
     }
-    .availability-grid tbody tr:hover td {
-      background: #f8fbfb;
+    .availability-grid tbody tr:nth-child(even) {
+      background: #f3f3f3;
     }
+    .availability-grid tbody tr:hover:not(.is-selected) {
+      background: #eaf6fd;
+    }
+    .availability-grid tbody td {
+      height: 34px;
+      padding: 0 10px;
+      overflow: hidden;
+      border-right: 1px solid #bfc3c6;
+      border-bottom: 1px solid #bfc3c6;
+      color: #111;
+      font-weight: 400;
+      text-overflow: ellipsis;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+    .availability-grid th.amount,
+    .availability-grid td.amount {
+      text-align: right;
+    }
+    .availability-grid thead th:nth-child(1),
+    .availability-grid thead th:nth-child(2),
+    .availability-grid tbody td:nth-child(1),
+    .availability-grid tbody td:nth-child(2) {
+      position: sticky;
+      z-index: 3;
+      background: inherit;
+    }
+    .availability-grid thead th:nth-child(1),
+    .availability-grid tbody td:nth-child(1) {
+      left: 0;
+    }
+    .availability-grid thead th:nth-child(2),
+    .availability-grid tbody td:nth-child(2) {
+      left: 180px;
+      box-shadow: 1px 0 0 #aeb4b8;
+    }
+    .availability-grid thead th:nth-child(1),
+    .availability-grid thead th:nth-child(2) {
+      z-index: 5;
+      background: #f7f7f7;
+    }
+    .availability-grid tr.is-selected,
     .availability-grid tr.is-selected td {
-      background: #ecfdf5;
-      box-shadow: inset 0 1px 0 #bbf7d0, inset 0 -1px 0 #bbf7d0;
+      background: #2d86b7;
+      color: #fff;
+    }
+    .availability-cell-title {
+      display: inline-block;
+      color: inherit;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .availability-rate-pill {
+      display: inline-flex;
+      max-width: 100%;
+      min-height: 24px;
+      align-items: center;
+      padding: 2px 8px;
+      border: 1px solid #d7e1ea;
+      background: #f8fbfd;
+      color: #35506a;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1.15;
+      white-space: normal;
+    }
+    .availability-room-count {
+      display: inline-flex;
+      min-width: 32px;
+      min-height: 24px;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid #a9d7bf;
+      background: #eefaf3;
+      color: #116235;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+    }
+    .availability-total-amount {
+      color: inherit;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    .availability-grid tr.is-selected .availability-rate-pill,
+    .availability-grid tr.is-selected .availability-room-count {
+      border-color: rgba(255, 255, 255, 0.42);
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
     }
     .availability-grid .amenity-row-action {
-      border: 1px solid #f2c888;
-      border-radius: 6px;
-      background: #fff7ed;
-      color: #9a3412;
+      min-height: 28px;
+      border: 1px solid #b9d8e9;
+      border-radius: 4px;
+      background: #eaf6fb;
+      color: #075f8e;
       font-weight: 800;
     }
     .availability-grid .amenity-row-action:hover:not(:disabled) {
-      background: #fed7aa;
+      border-color: var(--availability-accent);
+      background: #dff1fa;
     }
     .availability-policy {
       display: block;
@@ -522,23 +807,26 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
       color: #64748b;
       font-size: 12px;
     }
+    .availability-grid tr.is-selected .availability-policy {
+      color: #eef8ff;
+    }
     .availability-quote-panel {
       display: grid;
-      gap: 14px;
+      gap: 12px;
       margin-top: 18px;
-      padding: 18px;
-      border: 1px solid #cfe8e4;
-      border-top: 4px solid #d97706;
-      border-radius: 8px;
+      padding: 12px;
+      border: 1px solid var(--availability-border);
+      border-top: 2px solid var(--availability-warn);
+      border-radius: 6px;
       background: #fff;
-      box-shadow: 0 18px 44px rgba(15, 36, 55, 0.1);
+      box-shadow: 0 1px 2px rgba(18, 38, 63, 0.05);
     }
     .availability-quote-header {
       display: grid;
       grid-template-columns: minmax(240px, 1fr) 120px auto;
       gap: 12px;
       align-items: end;
-      padding-bottom: 14px;
+      padding: 0 0 12px;
       border-bottom: 1px solid #e2ecef;
     }
     .availability-quote-header span,
@@ -547,7 +835,8 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
     .availability-quote-policy-grid span {
       display: block;
       color: #64748b;
-      font-size: 12px;
+      font-size: 11px;
+      font-weight: 800;
     }
     .availability-quote-header strong,
     .availability-quote-summary strong,
@@ -556,17 +845,18 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
       margin-top: 4px;
       color: #172033;
       font-size: 13px;
+      line-height: 1.25;
     }
     .availability-requote-button {
       min-width: 110px;
       justify-self: end;
       height: 40px;
-      border: 1px solid #d97706;
-      border-radius: 6px;
-      background: #d97706;
+      border: 1px solid var(--availability-warn);
+      border-radius: 4px;
+      background: var(--availability-warn);
       color: #fff;
       font-weight: 800;
-      box-shadow: 0 10px 20px rgba(217, 119, 6, 0.2);
+      box-shadow: 0 6px 14px rgba(217, 119, 6, 0.18);
     }
     .availability-quote-result {
       display: grid;
@@ -581,9 +871,9 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
     .availability-quote-summary article,
     .availability-quote-policy-grid article {
       padding: 12px;
-      border: 1px solid #dbe7e4;
-      border-radius: 8px;
-      background: #f8fbfb;
+      border: 1px solid #dbe5ec;
+      border-radius: 6px;
+      background: #f8fbfd;
     }
     .availability-quote-policy-grid {
       grid-template-columns: repeat(3, minmax(180px, 1fr));
@@ -598,8 +888,8 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
       display: grid;
       grid-template-columns: repeat(3, minmax(180px, 1fr));
       overflow: hidden;
-      border: 1px solid #dbe7e4;
-      border-radius: 8px;
+      border: 1px solid #dbe5ec;
+      border-radius: 6px;
       background: #fff;
     }
     .availability-quote-amounts div {
@@ -610,14 +900,15 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
       border-bottom: 1px solid #e4edf1;
       border-right: 1px solid #e4edf1;
       color: #475569;
-      font-size: 13px;
+      font-size: 12px;
+      font-weight: 700;
     }
     .availability-quote-amounts strong {
       color: #172033;
       white-space: nowrap;
     }
     .availability-quote-amounts .availability-quote-total {
-      background: #0f766e;
+      background: var(--availability-accent);
       color: #fff;
     }
     .availability-quote-amounts .availability-quote-total strong {
@@ -629,6 +920,9 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
     .availability-quote-grid th,
     .availability-quote-grid td {
       white-space: nowrap;
+    }
+    .availability-quote-grid {
+      min-width: 900px;
     }
     .availability-quote-actions {
       display: flex;
@@ -646,7 +940,7 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
       gap: 4px;
       padding: 4px;
       border: 1px solid #d8e3e8;
-      border-radius: 8px;
+      border-radius: 6px;
       background: #eef3f5;
     }
     .availability-destination-toggle label {
@@ -656,7 +950,7 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
       min-height: 34px;
       padding: 0 14px;
       border: 1px solid transparent;
-      border-radius: 6px;
+      border-radius: 4px;
       color: #475569;
       cursor: pointer;
       font-size: 13px;
@@ -673,33 +967,40 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
     .availability-destination-toggle label.is-active {
       border-color: #bfdbd7;
       background: #fff;
-      color: #0f766e;
+      color: var(--availability-accent);
       box-shadow: 0 4px 12px rgba(15, 36, 55, 0.1);
     }
     .availability-destination-toggle label:focus-within {
-      box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.14);
+      box-shadow: 0 0 0 3px rgba(0, 120, 183, 0.14);
     }
     .availability-continue-button {
       min-width: 190px;
       height: 42px;
-      border: 1px solid #0f766e;
-      border-radius: 6px;
-      background: #0f766e;
+      border: 1px solid var(--availability-accent);
+      border-radius: 4px;
+      background: var(--availability-accent);
       color: #fff;
       font-weight: 800;
-      box-shadow: 0 12px 24px rgba(15, 118, 110, 0.24);
+      box-shadow: 0 8px 18px rgba(0, 120, 183, 0.2);
     }
     .availability-continue-button:hover:not(:disabled) {
-      border-color: #0b5f59;
-      background: #0b5f59;
+      border-color: var(--availability-accent-dark);
+      background: var(--availability-accent-dark);
     }
     .availability-quote-table-scroll {
       overflow-x: auto;
-      border: 1px solid #dbe7e4;
-      border-radius: 8px;
+      border: 1px solid #dbe5ec;
+      border-radius: 6px;
     }
     .secondary { background: #fff; }
     @media (max-width: 1100px) {
+      .availability-page-header {
+        grid-template-columns: 1fr;
+        align-items: start;
+      }
+      .availability-page-stats {
+        justify-content: flex-start;
+      }
       .availability-toolbar {
         grid-template-columns: repeat(2, minmax(180px, 1fr));
       }
@@ -734,22 +1035,33 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
         flex: 1;
         justify-content: center;
       }
+      .scroll-button {
+        width: 112px;
+      }
     }
     @media (max-width: 680px) {
       .availability-page {
-        padding: 18px 12px 22px;
+        padding: 10px 8px 22px;
       }
       .availability-page-header {
         display: grid;
         gap: 4px;
+        padding: 10px;
       }
       .availability-page-header p {
         margin-top: 0;
         text-align: left;
       }
+      .availability-page-stats {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .availability-page-stats span {
+        justify-content: center;
+      }
       .availability-control-panel,
       .availability-quote-panel {
-        padding: 14px;
+        padding: 10px;
       }
       .availability-toolbar {
         grid-template-columns: 1fr;
@@ -781,6 +1093,29 @@ type QuoteRedirectTarget = 'reservation' | 'walkIn';
       .availability-destination-toggle {
         flex-direction: column;
       }
+      .availability-grid-shell {
+        padding: 0 2px 4px;
+      }
+      .scroll-columns {
+        gap: 4px;
+        padding: 0 3px;
+      }
+      .scroll-button {
+        width: 44px;
+        min-width: 44px;
+        padding: 0;
+      }
+      .scroll-text {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+      }
+      .worksheet-title {
+        font-size: 13px;
+      }
     }
   `],
 })
@@ -791,6 +1126,8 @@ export class AvailabilitySearchPageComponent implements OnInit {
   private readonly bookingDraft = inject(BookingDraftService);
   private readonly router = inject(Router);
   private readonly translations = inject(TranslationService);
+
+  @ViewChild('availabilityTableWrap') private availabilityTableWrap?: ElementRef<HTMLElement>;
 
   hotels: AvailabilityLookup[] = [];
   roomTypes: AvailabilityLookup[] = [];
@@ -889,7 +1226,14 @@ export class AvailabilitySearchPageComponent implements OnInit {
 
   continueToBooking() {
     if (this.redirectTarget === 'walkIn' && this.selectedOption) {
-      this.router.navigate(['/admin/front-office/walk-in'], { queryParams: this.walkInQueryParams(this.selectedOption) });
+      this.router.navigate(['/admin/front-office/walk-in'], {
+        queryParams: this.walkInQueryParams(this.selectedOption),
+        state: {
+          walkInReturnTarget: {
+            route: '/admin/availability-search',
+          },
+        },
+      });
       return;
     }
 
@@ -898,6 +1242,38 @@ export class AvailabilitySearchPageComponent implements OnInit {
 
   money(value: number, currencyCode = 'INR') {
     return new Intl.NumberFormat('en-IN', { style: 'currency', currency: currencyCode }).format(value ?? 0);
+  }
+
+  scrollAvailabilityColumns(direction: 'left' | 'right') {
+    const target = this.availabilityTableWrap?.nativeElement;
+    if (!target) {
+      return;
+    }
+
+    const distance = Math.max(320, Math.floor(target.clientWidth * 0.72));
+    target.scrollBy({
+      left: direction === 'left' ? -distance : distance,
+      behavior: 'smooth',
+    });
+  }
+
+  stayNights() {
+    if (this.response?.nights != null) {
+      return this.response.nights;
+    }
+
+    if (!this.request.checkInDate || !this.request.checkoutDate) {
+      return 0;
+    }
+
+    const checkIn = new Date(`${this.request.checkInDate}T00:00:00`);
+    const checkout = new Date(`${this.request.checkoutDate}T00:00:00`);
+    const nights = Math.round((checkout.getTime() - checkIn.getTime()) / 86_400_000);
+    return Number.isFinite(nights) && nights > 0 ? nights : 0;
+  }
+
+  guestCount() {
+    return Number(this.request.adults || 0) + Number(this.request.children || 0);
   }
 
   t(key: string, fallback: string) {

@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
 import { BookingPaymentService } from '../../core/services/booking-payment.service';
@@ -13,19 +13,24 @@ describe('FrontOfficeArrivalsPageComponent', () => {
   let fixture: ComponentFixture<FrontOfficeArrivalsPageComponent>;
   let checkInApi: ReturnType<typeof checkInService>;
   let paymentApi: ReturnType<typeof paymentService>;
+  let rateInventoryApi: { listHotels: ReturnType<typeof vi.fn> };
+  let activatedRoute: { data: unknown; snapshot: { queryParamMap: { get: (key: string) => string | null } } };
 
   beforeEach(async () => {
     checkInApi = checkInService();
     paymentApi = paymentService();
+    rateInventoryApi = { listHotels: vi.fn(() => of([])) };
+    activatedRoute = { data: of({ mode: 'check-in' }), snapshot: { queryParamMap: { get: () => null } } };
 
     await TestBed.configureTestingModule({
       imports: [FrontOfficeArrivalsPageComponent],
       providers: [
+        provideRouter([]),
         { provide: CheckInService, useValue: checkInApi },
         { provide: BookingPaymentService, useValue: paymentApi },
-        { provide: RateInventoryService, useValue: { listHotels: vi.fn(() => of([])) } },
+        { provide: RateInventoryService, useValue: rateInventoryApi },
         { provide: TranslationService, useValue: { translateOrDefault: (_key: string, fallback: string) => fallback, activeLanguage: () => 'en-IN' } },
-        { provide: ActivatedRoute, useValue: { data: of({ mode: 'check-in' }) } },
+        { provide: ActivatedRoute, useValue: activatedRoute },
       ],
     }).compileComponents();
 
@@ -62,6 +67,22 @@ describe('FrontOfficeArrivalsPageComponent', () => {
     expect(component.assignmentOptions).toBeNull();
     expect(component.lastCompletedCheckIn?.bookingNumber).toBe('BK000001');
     expect(component.successMessage).toBe('Check-in completed.');
+  });
+
+  it('falls back to the first available hotel when the route hotelId is invalid', () => {
+    activatedRoute.snapshot.queryParamMap.get = () => 'missing-hotel';
+    rateInventoryApi.listHotels.mockReturnValue(of([
+      { id: 'hotel-1', name: 'Sunshine Grand Hotel' },
+      { id: 'hotel-2', name: 'Sai Dwarka Ashirwad' },
+    ]));
+
+    fixture.detectChanges();
+
+    expect(checkInApi.arrivals).toHaveBeenCalledWith(expect.objectContaining({
+      hotelId: 'hotel-1',
+      mode: 'check-in',
+    }));
+    expect(fixture.componentInstance.filters.hotelId).toBe('hotel-1');
   });
 });
 

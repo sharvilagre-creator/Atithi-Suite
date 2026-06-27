@@ -7991,7 +7991,13 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
     void this.router.navigate([route], {
       queryParams,
       state: action.type === 'walk-in'
-        ? undefined
+        ? {
+            walkInTransition: 'drop-forward',
+            walkInReturnTarget: {
+              route: '/admin/front-office/bookings/planner',
+              queryParams: this.plannerRouteQueryParams(action.checkInDate),
+            },
+          }
         : {
             reservationTransition: 'slide-forward',
             reservationReturnTarget: {
@@ -9777,6 +9783,12 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
   goWalkIn(): void {
     void this.router.navigate(['/admin/front-office/walk-in'], {
       queryParams: this.hotelId ? { hotelId: this.hotelId } : undefined,
+      state: {
+        walkInReturnTarget: {
+          route: '/admin/front-office/bookings/planner',
+          queryParams: this.plannerRouteQueryParams(),
+        },
+      },
     });
   }
 

@@ -2874,7 +2874,13 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
     this.addMenuOpen = false;
     this.router.navigate(['/admin/front-office/walk-in'], {
       queryParams: this.hotelId ? { hotelId: this.hotelId } : undefined,
-      state: animate ? { walkInTransition: 'drop-forward' } : undefined,
+      state: {
+        ...(animate ? { walkInTransition: 'drop-forward' } : {}),
+        walkInReturnTarget: {
+          route: '/admin/front-office/bookings',
+          queryParams: this.hotelId ? { hotelId: this.hotelId } : undefined,
+        },
+      },
     });
   }
 
