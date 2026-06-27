@@ -225,6 +225,95 @@ describe('LuxuryHotelService', () => {
     expect(price.serviceFee).toBe(900);
     expect(price.totalAmount).toBeGreaterThan(price.baseAmount);
   });
+
+  it('sends selected multiple-room quantity when creating a customer booking', () => {
+    let createdRooms = 0;
+
+    service.createBooking(
+      {
+        hotelId: 'hotel-api',
+        hotelName: 'Sai Dwarka Ashirwad',
+        roomTypeId: 'room-api',
+        roomTypeName: 'Premier API Room',
+        ratePlanId: 'rate-api',
+        ratePlanName: 'Flexible',
+        checkIn: '2026-06-01',
+        checkOut: '2026-06-04',
+        guestCount: 3,
+        children: 0,
+        rooms: 2,
+        basePricePerNight: 9000,
+        availabilityOptionId: 'option-2',
+        quoteId: 'quote-2',
+        totalAmount: 54000,
+      },
+      {
+        firstName: 'Asha',
+        lastName: 'Patel',
+        email: 'asha@example.test',
+        phone: '+919876543210',
+      },
+      'Pay at hotel',
+      [],
+      '',
+      true
+    ).subscribe(booking => createdRooms = booking.rooms);
+
+    const create = http.expectOne('/api/v1/customer/bookings');
+    expect(create.request.method).toBe('POST');
+    expect(create.request.body).toMatchObject({
+      hotelId: 'hotel-api',
+      roomTypeId: 'room-api',
+      ratePlanId: 'rate-api',
+      availabilityOptionId: 'option-2',
+      quoteToken: 'quote-2',
+      adults: 3,
+      rooms: 2,
+      paymentOption: 'PayAtHotel',
+      termsAccepted: true,
+    });
+    create.flush({
+      success: true,
+      message: 'Booking confirmed',
+      messageCode: 'BOOKING_CREATED',
+      data: {
+        bookingId: 'booking-2',
+        bookingNumber: 'WEB-2002',
+        hotelId: 'hotel-api',
+        hotelName: 'Sai Dwarka Ashirwad',
+        roomTypeId: 'room-api',
+        roomTypeName: 'Premier API Room',
+        checkInDate: '2026-06-01',
+        checkoutDate: '2026-06-04',
+        nights: 3,
+        rooms: 2,
+        guests: 3,
+        bookingStatus: 'Confirmed',
+        paymentStatus: 'Unpaid',
+        currencyCode: 'INR',
+        grandTotalAmount: 54000,
+        paidAmount: 0,
+        balanceAmount: 54000,
+        refundDueAmount: 0,
+        actions: [],
+        roomLines: [{
+          roomTypeId: 'room-api',
+          roomTypeName: 'Premier API Room',
+          ratePlanId: 'rate-api',
+          ratePlanName: 'Flexible',
+          rooms: 2,
+          adults: 3,
+          children: 0,
+          lineTotalAmount: 54000,
+        }],
+        payments: [],
+        documents: [],
+        message: 'Reservation created successfully.',
+      },
+    });
+
+    expect(createdRooms).toBe(2);
+  });
 });
 
 function serviceResult() {

@@ -36,4 +36,11 @@ describe('PriceBreakdownComponent', () => {
     expect(text).toContain('Service fee');
     expect(text).toContain('Total');
   });
+
+  it('shows the selected room quantity with plural text', () => {
+    fixture.componentRef.setInput('draft', { ...draft, rooms: 2 });
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('2 rooms');
+  });
 });

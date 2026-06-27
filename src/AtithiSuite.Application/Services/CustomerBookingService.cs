@@ -1452,7 +1452,7 @@ public sealed class CustomerBookingService : ICustomerBookingService
         {
             RoomTypeId = x.RoomTypeId,
             RatePlanId = x.RatePlanId,
-            Rooms = x.Rooms,
+            Rooms = x.Rooms == 0 ? x.NumberOfRooms : x.Rooms,
             Adults = x.Adults,
             Children = x.Children,
             LineTotalAmount = x.LineTotalAmount

@@ -11,7 +11,7 @@ import type { BookingDraft } from '../../../core/models/booking.model';
       <h3 class="text-lg font-black text-[#1d1a17]">Price breakdown</h3>
       <div class="mt-4 space-y-3 text-sm">
         <div class="flex justify-between gap-4">
-          <span class="text-[#73685e]">{{ draft().basePricePerNight | inrCurrency }} x {{ nights() }} nights x {{ rooms() }} room</span>
+          <span class="text-[#73685e]">{{ draft().basePricePerNight | inrCurrency }} x {{ nights() }} nights x {{ rooms() }} {{ roomLabel() }}</span>
           <span class="font-semibold text-[#1d1a17]">{{ baseAmount() | inrCurrency }}</span>
         </div>
         @if (addOnsTotal() > 0) {
@@ -51,7 +51,8 @@ export class PriceBreakdownComponent {
   readonly addOnsTotal = input(0);
 
   readonly nights = computed(() => nightsBetween(this.draft().checkIn, this.draft().checkOut));
-  readonly rooms = computed(() => this.draft().rooms ?? 1);
+  readonly rooms = computed(() => Math.max(1, Number(this.draft().rooms || 1)));
+  readonly roomLabel = computed(() => this.rooms() === 1 ? 'room' : 'rooms');
   readonly baseAmount = computed(() => this.draft().baseRate ?? this.draft().basePricePerNight * this.nights() * this.rooms());
   readonly discount = computed(() => couponDiscount(this.couponCode(), this.baseAmount()));
   readonly taxRate = computed(() => this.draft().basePricePerNight < 7500 ? 0.12 : 0.18);

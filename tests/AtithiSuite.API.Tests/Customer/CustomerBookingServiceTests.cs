@@ -62,6 +62,53 @@ public sealed class CustomerBookingServiceTests
     }
 
     [Fact]
+    public async Task CreateBookingAsync_AllowsOneCustomerToBookMultipleRooms()
+    {
+        var context = TestContext.Create();
+        var request = ValidRequest();
+        request.Rooms = 2;
+        request.Adults = 3;
+        context.ReservationService.Response.RoomLines =
+        [
+            new NewReservationRoomLineResponse
+            {
+                RoomTypeId = RoomTypeId,
+                RatePlanId = RatePlanId,
+                Rooms = 2,
+                NumberOfRooms = 2,
+                Adults = 3,
+                Children = 0,
+                LineTotalAmount = 8400m
+            }
+        ];
+        context.ReservationService.Response.GrandTotalAmount = 8400m;
+        context.ReservationService.Response.BalanceAmount = 8400m;
+
+        var response = await context.Service.CreateBookingAsync(request, ActorUserId);
+
+        Assert.Equal(2, context.QuoteService.LastRequest?.Rooms);
+        Assert.Equal(3, context.QuoteService.LastRequest?.Adults);
+
+        var reservation = context.ReservationService.LastRequest;
+        Assert.NotNull(reservation);
+        Assert.Equal(2, reservation!.Rooms);
+        Assert.Equal(2, reservation.TotalRooms);
+        Assert.Equal(3, reservation.Adults);
+        var line = Assert.Single(reservation.RoomLines);
+        Assert.Equal(1, line.LineNumber);
+        Assert.Equal(2, line.NumberOfRooms);
+        Assert.Equal(3, line.Adults);
+        Assert.Equal(RoomTypeId, line.RoomTypeId);
+        Assert.Equal(RatePlanId, line.RatePlanId);
+        Assert.True(reservation.Guests[0].IsPrimaryGuest);
+        Assert.Equal(1, reservation.Guests[0].RoomLineNumber);
+
+        Assert.Equal(2, response.Rooms);
+        Assert.Equal(2, Assert.Single(response.RoomLines).Rooms);
+        Assert.Equal(8400m, response.GrandTotalAmount);
+    }
+
+    [Fact]
     public async Task GetBookingAsync_MapsSafeDetailPaymentsDocumentsActionsAndNoInternalFields()
     {
         var context = TestContext.Create();
