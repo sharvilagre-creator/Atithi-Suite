@@ -47,4 +47,26 @@ public sealed class SqlScriptConventionTests
             "PaymentGatewaySettings",
             "PaymentSessions");
     }
+
+    [Fact]
+    public void Live_sql_scripts_do_not_use_legacy_room_calendar()
+    {
+        var forbidden = "Room" + "Availability";
+        var scripts = Directory
+            .EnumerateFiles(
+                RepositorySourceAssertions.SourcePath("src", "AtithiSuite.Infrastructure", "Persistence", "Sql"),
+                "*.sql",
+                SearchOption.AllDirectories)
+            .Where(path => !RepositorySourceAssertions.RelativePath(path).Equals(
+                "src/AtithiSuite.Infrastructure/Persistence/Sql/RoomSetup/remove-room" + "availability-migration.sql",
+                StringComparison.OrdinalIgnoreCase))
+            .Where(path => File.ReadAllText(path).Contains(forbidden, StringComparison.OrdinalIgnoreCase))
+            .Select(RepositorySourceAssertions.RelativePath)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        Assert.True(
+            scripts.Length == 0,
+            "Live SQL scripts still reference the legacy room calendar:" + Environment.NewLine + string.Join(Environment.NewLine, scripts));
+    }
 }

@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import type { HotelSummary, HotelDetail, CreateHotelRequest, UpdateHotelRequest } from '../models/hotel.model';
-import type { RoomType, CreateRoomTypeRequest, BlockDatesRequest } from '../models/room.model';
+import type { RoomType, CreateRoomTypeRequest } from '../models/room.model';
 import type { BookingSummary } from '../models/booking.model';
 import type { PagedResult } from '../models/api.model';
 
@@ -40,10 +40,6 @@ export class OwnerService {
 
   createRoomType(hotelId: string, request: CreateRoomTypeRequest) {
     return this.http.post<RoomType>(`/api/hotels/${hotelId}/room-types`, request);
-  }
-
-  blockDates(roomTypeId: string, request: BlockDatesRequest) {
-    return this.http.post<void>(`/api/rooms/${roomTypeId}/block`, request);
   }
 
   getHotelBookings(hotelId: string, params?: Record<string, string>) {

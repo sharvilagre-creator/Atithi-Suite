@@ -1,3 +1,4 @@
+using AtithiSuite.Application.Caching;
 using AtithiSuite.Application.DTOs.Housekeeping;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.Extensions.Logging;
@@ -86,6 +87,7 @@ public sealed class RoomBlockService : IRoomBlockService
 
     public async Task<HousekeepingApiResponse<RoomMaintenanceBlockDto>> CreateBlockAsync(Guid roomId, CreateRoomBlockRequest request, Guid actorId, CancellationToken cancellationToken = default)
     {
+        _ = CacheSafety.AuthoritativeSourceMessage("RoomBlock.CreateBlockAsync");
         var errors = new Dictionary<string, string[]>();
         if (roomId == Guid.Empty) errors["roomId"] = ["Room is required."];
         if (request.HotelId == Guid.Empty) errors["hotelId"] = ["Hotel is required."];
@@ -134,6 +136,7 @@ public sealed class RoomBlockService : IRoomBlockService
         Func<RoomBlockActionCommand, CancellationToken, Task<RoomMaintenanceBlockResult?>> action,
         CancellationToken cancellationToken)
     {
+        _ = CacheSafety.AuthoritativeSourceMessage("RoomBlock.RunActionAsync");
         var errors = blockId == Guid.Empty
             ? HousekeepingService.Error("blockId", "Room block is required.")
             : new Dictionary<string, string[]>();

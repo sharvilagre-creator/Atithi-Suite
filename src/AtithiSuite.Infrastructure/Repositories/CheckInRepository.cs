@@ -789,7 +789,6 @@ public sealed class CheckInRepository : ICheckInRepository
                     cancellationToken: cancellationToken));
             }
 
-            await MarkLegacyRoomAvailabilityBookedAsync(connection, transaction, command.BookingId, cancellationToken);
             await InsertBookingStatusHistoryAsync(connection, transaction, command.BookingId, booking.BookingStatus, "CheckedIn", command.ActorUserId, command.Remarks ?? "Guest checked in", "CheckIn", cancellationToken);
             await InsertRoomStatusHistoryForCheckInAsync(connection, transaction, command.BookingId, command.ActorUserId, checkedInOnUtc, cancellationToken);
 
@@ -1705,34 +1704,6 @@ public sealed class CheckInRepository : ICheckInRepository
                 ActorUserId = actorUserId,
                 CheckedInOnUtc = checkedInOnUtc
             },
-            transaction,
-            cancellationToken: cancellationToken));
-    }
-
-    private static async Task MarkLegacyRoomAvailabilityBookedAsync(IDbConnection connection, IDbTransaction transaction, Guid bookingId, CancellationToken cancellationToken)
-    {
-        await connection.ExecuteAsync(new CommandDefinition(
-            """
-            ;WITH StayDates AS
-            (
-                SELECT b.CheckInDate AS StayDate, b.CheckoutDate
-                FROM dbo.Bookings b
-                WHERE b.BookingId = @BookingId
-                UNION ALL
-                SELECT DATEADD(DAY, 1, StayDate), CheckoutDate
-                FROM StayDates
-                WHERE DATEADD(DAY, 1, StayDate) < CheckoutDate
-            )
-            UPDATE ra
-            SET IsBooked = 1
-            FROM dbo.RoomAvailability ra
-            INNER JOIN dbo.BookingRoomAssignments bra ON bra.RoomId = ra.RoomId
-            INNER JOIN StayDates sd ON sd.StayDate = ra.[Date]
-            WHERE bra.BookingId = @BookingId
-              AND bra.AssignmentStatus IN ('Active','Assigned','CheckedIn')
-            OPTION (MAXRECURSION 366)
-            """,
-            new { BookingId = bookingId },
             transaction,
             cancellationToken: cancellationToken));
     }

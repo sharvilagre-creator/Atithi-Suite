@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net.Mail;
+using AtithiSuite.Application.Caching;
 using AtithiSuite.Application.DTOs.SourceChannels;
 using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Entities;
@@ -61,16 +62,36 @@ public sealed class SourceChannelService : ISourceChannelService
     private readonly ISourceChannelRepository _repo;
     private readonly IMasterDataTranslationService _translations;
     private readonly ILogger<SourceChannelService> _logger;
+    private readonly IAppCache? _cache;
+    private readonly ICacheInvalidator? _cacheInvalidator;
 
     public SourceChannelService(
         ISourceChannelRepository repo,
         IMasterDataTranslationService translations,
-        ILogger<SourceChannelService> logger)
+        ILogger<SourceChannelService> logger,
+        IAppCache? cache = null,
+        ICacheInvalidator? cacheInvalidator = null)
     {
         _repo = repo;
         _translations = translations;
         _logger = logger;
+        _cache = cache;
+        _cacheInvalidator = cacheInvalidator;
     }
+
+    private static CacheKeyScope SourceChannelScope { get; } = new(AccessScope: "source-channel");
+
+    private Task<T> CachedSourceChannelAsync<T>(
+        string valueKey,
+        Func<CancellationToken, Task<T>> factory,
+        CancellationToken cancellationToken) =>
+        _cache is null
+            ? factory(cancellationToken)
+            : _cache.GetOrCreateAsync(CacheDomain.MasterData, SourceChannelScope, valueKey, factory, cancellationToken: cancellationToken);
+
+    private Task InvalidateSourceChannelAsync(string reason, CancellationToken cancellationToken) =>
+        _cacheInvalidator?.InvalidateAsync(CacheDomain.MasterData, SourceChannelScope, reason, cancellationToken)
+        ?? Task.CompletedTask;
 
     public async Task<SourceChannelLookupsDto> GetLookupsAsync(
         Guid? currentUserId = null,
@@ -78,9 +99,16 @@ public sealed class SourceChannelService : ISourceChannelService
         IReadOnlyCollection<Guid>? hotelAccessIds = null,
         CancellationToken cancellationToken = default)
     {
+        return await CachedSourceChannelAsync(
+            $"lookups:{CurrentLanguageCode()}:{AccessScopeKey(currentUserId, canViewAll, hotelAccessIds)}",
+            LoadAsync,
+            cancellationToken);
+
+        async Task<SourceChannelLookupsDto> LoadAsync(CancellationToken token)
+        {
         var hotels = (await _repo.ListHotelsAsync(
                 AccessScope(currentUserId, canViewAll, hotelAccessIds),
-                cancellationToken))
+                token))
             .Select(x => new SourceChannelLookupDto
             {
                 Id = x.HotelId.ToString(),
@@ -90,7 +118,7 @@ public sealed class SourceChannelService : ISourceChannelService
             })
             .ToList();
 
-        await LocalizeLookupNamesAsync(hotels, "Hotels", "DisplayName", cancellationToken);
+        await LocalizeLookupNamesAsync(hotels, "Hotels", "DisplayName", token);
 
         return new SourceChannelLookupsDto
         {
@@ -100,6 +128,7 @@ public sealed class SourceChannelService : ISourceChannelService
             Statuses = Statuses,
             Hotels = hotels
         };
+        }
     }
 
     private static SourceChannelAccessScope AccessScope(
@@ -108,8 +137,20 @@ public sealed class SourceChannelService : ISourceChannelService
         IReadOnlyCollection<Guid>? hotelAccessIds) =>
         new(currentUserId, canViewAll, hotelAccessIds);
 
+    private static string AccessScopeKey(Guid? currentUserId, bool canViewAll, IReadOnlyCollection<Guid>? hotelAccessIds) =>
+        canViewAll
+            ? "all"
+            : $"{currentUserId:N}:{string.Join(',', (hotelAccessIds ?? Array.Empty<Guid>()).OrderBy(id => id).Select(id => id.ToString("N")))}";
+
+    private static string ListQueryKey(SourceChannelListQuery query) =>
+        $"{Math.Max(1, query.Page)}:{Math.Clamp(query.Size, 1, 100)}:{TrimToNull(query.Search)}:{TrimToNull(query.Status)}:{TrimToNull(query.Sort)}:{TrimToNull(query.SourceType)}:{TrimToNull(query.AgentType)}";
+
     public async Task<SourceChannelPagedResult<BookingSourceDto>> GetBookingSourcesAsync(SourceChannelListQuery query, CancellationToken cancellationToken = default)
     {
+        return await CachedSourceChannelAsync($"booking-sources:{CurrentLanguageCode()}:{ListQueryKey(query)}", LoadAsync, cancellationToken);
+
+        async Task<SourceChannelPagedResult<BookingSourceDto>> LoadAsync(CancellationToken token)
+        {
         string? sourceType = null;
         if (!string.IsNullOrWhiteSpace(query.SourceType))
         {
@@ -131,10 +172,11 @@ public sealed class SourceChannelService : ISourceChannelService
                 TrimToNull(query.Sort),
                 page,
                 size),
-            cancellationToken);
+            token);
         var items = result.Items.Select(ToDto).ToList();
-        await LocalizeBookingSourcesAsync(items, cancellationToken);
+        await LocalizeBookingSourcesAsync(items, token);
         return ToPagedResult(items, result.TotalCount, page, size);
+        }
     }
 
     public async Task<BookingSourceDto> CreateBookingSourceAsync(UpsertBookingSourceRequest request, CancellationToken cancellationToken = default)
@@ -154,6 +196,7 @@ public sealed class SourceChannelService : ISourceChannelService
 
         row.Id = await _repo.CreateBookingSourceAsync(row, cancellationToken);
         _logger.LogInformation("Booking source {BookingSourceCode} created", row.BookingSourceCode);
+        await InvalidateSourceChannelAsync("booking-source-created", cancellationToken);
         return ToDto(row);
     }
 
@@ -177,6 +220,7 @@ public sealed class SourceChannelService : ISourceChannelService
         }
 
         _logger.LogInformation("Booking source {BookingSourceCode} updated", row.BookingSourceCode);
+        await InvalidateSourceChannelAsync("booking-source-updated", cancellationToken);
         return true;
     }
 
@@ -191,6 +235,7 @@ public sealed class SourceChannelService : ISourceChannelService
         }
 
         _logger.LogInformation("Booking source {BookingSourceCode} soft deleted", row.BookingSourceCode);
+        await InvalidateSourceChannelAsync("booking-source-deleted", cancellationToken);
         return true;
     }
 
@@ -202,6 +247,10 @@ public sealed class SourceChannelService : ISourceChannelService
         IReadOnlyCollection<Guid>? hotelAccessIds = null,
         CancellationToken cancellationToken = default)
     {
+        return await CachedSourceChannelAsync($"travel-agents:{CurrentLanguageCode()}:{hotelId:N}:{AccessScopeKey(currentUserId, canViewAll, hotelAccessIds)}:{ListQueryKey(query)}", LoadAsync, cancellationToken);
+
+        async Task<SourceChannelPagedResult<TravelAgentDto>> LoadAsync(CancellationToken token)
+        {
         ValidateHotelId(hotelId);
         string? agentType = null;
         if (!string.IsNullOrWhiteSpace(query.AgentType))
@@ -226,10 +275,11 @@ public sealed class SourceChannelService : ISourceChannelService
                 page,
                 size,
                 AccessScope(currentUserId, canViewAll, hotelAccessIds)),
-            cancellationToken);
+            token);
         var items = result.Items.Select(ToDto).ToList();
-        await LocalizeTravelAgentsAsync(items, cancellationToken);
+        await LocalizeTravelAgentsAsync(items, token);
         return ToPagedResult(items, result.TotalCount, page, size);
+        }
     }
 
     public async Task<TravelAgentDto> CreateTravelAgentAsync(
@@ -258,6 +308,7 @@ public sealed class SourceChannelService : ISourceChannelService
 
         await _repo.CreateTravelAgentAsync(row, cancellationToken);
         _logger.LogInformation("Travel agent {AgentCode} created for hotel {HotelId}", row.AgentCode, hotelId);
+        await InvalidateSourceChannelAsync("travel-agent-created", cancellationToken);
         return await GetTravelAgentDtoAsync(
             hotelId,
             row.Id,
@@ -295,6 +346,7 @@ public sealed class SourceChannelService : ISourceChannelService
         }
 
         _logger.LogInformation("Travel agent {AgentCode} updated for hotel {HotelId}", row.AgentCode, hotelId);
+        await InvalidateSourceChannelAsync("travel-agent-updated", cancellationToken);
         return true;
     }
 
@@ -317,6 +369,7 @@ public sealed class SourceChannelService : ISourceChannelService
         }
 
         _logger.LogInformation("Travel agent {AgentCode} soft deleted for hotel {HotelId}", row.AgentCode, hotelId);
+        await InvalidateSourceChannelAsync("travel-agent-deleted", cancellationToken);
         return true;
     }
 

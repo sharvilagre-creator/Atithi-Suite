@@ -1,4 +1,5 @@
 import type { RoomType } from './room.model';
+import type { BookingDraftRoomLine } from './booking.model';
 import type { CustomerPaymentSession } from './customer-api.model';
 
 export interface Amenity {
@@ -97,6 +98,7 @@ export interface Booking {
   nights: number;
   guests: number;
   rooms: number;
+  roomLines?: BookingDraftRoomLine[];
   guest: Guest;
   addOns: BookingAddOn[];
   paymentMethod: string;

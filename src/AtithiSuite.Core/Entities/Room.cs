@@ -46,7 +46,6 @@ public class Room
     public BedType? BedType { get; set; }
     public RoomViewType? RoomViewType { get; set; }
     public RoomType RoomType { get; set; } = null!;
-    public ICollection<RoomAvailability> Availability { get; set; } = new List<RoomAvailability>();
     public ICollection<BookingRoom> BookingRooms { get; set; } = new List<BookingRoom>();
     public ICollection<RoomAmenity> RoomAmenities { get; set; } = new List<RoomAmenity>();
     public ICollection<RoomStatusHistory> StatusHistory { get; set; } = new List<RoomStatusHistory>();

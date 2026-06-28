@@ -2,6 +2,7 @@ using AtithiSuite.Application.Services;
 using AtithiSuite.Core.Interfaces;
 using AtithiSuite.Infrastructure.Auth;
 using AtithiSuite.Infrastructure.BackgroundJobs;
+using AtithiSuite.Infrastructure.Caching;
 using AtithiSuite.Infrastructure.Distribution;
 using AtithiSuite.Infrastructure.Notifications;
 using AtithiSuite.Infrastructure.Persistence;
@@ -25,6 +26,68 @@ public static class DependencyInjection
 
         // Dapper and SQL Server stored procedures are the persistence path.
         services.AddSingleton<IDbConnectionFactory, SqlConnectionFactory>();
+        services.AddMemoryCache();
+        services.Configure<CacheOptions>(config.GetSection("Cache"));
+        services.PostConfigure<CacheOptions>(options =>
+        {
+            options.EnvironmentName = config["Cache:EnvironmentName"]
+                ?? config["ASPNETCORE_ENVIRONMENT"]
+                ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
+                ?? "Development";
+            options.ApplyDefaults();
+        });
+
+        var cacheSection = config.GetSection("Cache");
+        var cacheEnabled = ReadBool(cacheSection["Enabled"], false);
+        var cacheProvider = Enum.TryParse<AtithiSuite.Application.Caching.CacheProviderMode>(cacheSection["Provider"], ignoreCase: true, out var parsedProvider)
+            ? parsedProvider
+            : AtithiSuite.Application.Caching.CacheProviderMode.None;
+        var redisConnectionString = cacheSection["Redis:ConnectionString"];
+        if (cacheEnabled && cacheProvider == AtithiSuite.Application.Caching.CacheProviderMode.Redis && !string.IsNullOrWhiteSpace(redisConnectionString))
+        {
+            services.AddStackExchangeRedisCache(options =>
+            {
+                options.Configuration = redisConnectionString;
+                options.InstanceName = cacheSection["Redis:InstanceName"] ?? "atithi:pms:";
+            });
+        }
+
+        services.AddSingleton<AtithiSuite.Application.Caching.ICacheKeyBuilder, CacheKeyBuilder>();
+        services.AddSingleton<NoOpAppCache>();
+        services.AddSingleton<AtithiSuite.Application.Caching.IAppCache>(sp =>
+        {
+            var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<CacheOptions>>().Value;
+            options.ApplyDefaults();
+            if (!options.Enabled || options.Provider == AtithiSuite.Application.Caching.CacheProviderMode.None)
+            {
+                return sp.GetRequiredService<NoOpAppCache>();
+            }
+
+            return new HybridAppCache(
+                sp.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>(),
+                sp.GetRequiredService<AtithiSuite.Application.Caching.ICacheKeyBuilder>(),
+                sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<CacheOptions>>(),
+                sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<HybridAppCache>>(),
+                sp.GetService<Microsoft.Extensions.Caching.Distributed.IDistributedCache>());
+        });
+        services.AddSingleton<AtithiSuite.Application.Caching.ICacheInvalidator>(sp =>
+        {
+            var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<CacheOptions>>().Value;
+            options.ApplyDefaults();
+            if (!options.Enabled || options.Provider == AtithiSuite.Application.Caching.CacheProviderMode.None)
+            {
+                return sp.GetRequiredService<NoOpAppCache>();
+            }
+
+            return new CacheInvalidator(
+                sp.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>(),
+                sp.GetRequiredService<AtithiSuite.Application.Caching.ICacheKeyBuilder>(),
+                sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<CacheOptions>>(),
+                sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<CacheInvalidator>>(),
+                sp.GetService<Microsoft.Extensions.Caching.Distributed.IDistributedCache>());
+        });
+        services.AddSingleton<AtithiSuite.Application.Caching.ICacheHealthProbe, CacheHealthProbe>();
+        Log.Information("Cache configuration loaded. Enabled={CacheEnabled}, Provider={CacheProvider}", cacheEnabled, cacheProvider);
 
         // Polly retry for transient SQL errors (Dapper path)
         var retryPolicy = Policy

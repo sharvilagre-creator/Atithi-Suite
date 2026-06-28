@@ -28,6 +28,7 @@ public interface IPaymentGatewayApplicationService
     long ToSubUnits(decimal amount, string currencyCode);
     Task<PaymentSessionDto> CreatePaymentSessionForBookingAsync(CustomerOwnedBookingRecord booking, CreateCustomerPaymentSessionRequest request, Guid actorUserId, CancellationToken cancellationToken = default);
     Task<PaymentSessionDto> GetPaymentSessionAsync(Guid paymentSessionId, Guid actorUserId, Func<Guid, Guid, CancellationToken, Task<bool>> ownershipCheck, CancellationToken cancellationToken = default);
+    Task<PaymentSessionDto> ConfirmCustomerPaymentAsync(Guid paymentSessionId, string? providerOrderId, string? providerPaymentId, string? providerSignature, Guid actorUserId, Func<Guid, Guid, CancellationToken, Task<bool>> ownershipCheck, CancellationToken cancellationToken = default);
     Task<BookingPaymentStatusDto> GetBookingPaymentStatusAsync(CustomerOwnedBookingRecord booking, CancellationToken cancellationToken = default);
     Task<PaymentGatewayWebhookResult> ProcessWebhookAsync(string providerCode, string rawPayload, IReadOnlyDictionary<string, string> headers, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<PaymentGatewayProviderDto>> ListProvidersAsync(CancellationToken cancellationToken = default);
@@ -164,6 +165,84 @@ public sealed class PaymentGatewayApplicationService : IPaymentGatewayApplicatio
             throw new PaymentGatewayForbiddenException("Payment session does not belong to this customer.");
         }
 
+        return MapSession(session, BuildCheckout(session));
+    }
+
+    public async Task<PaymentSessionDto> ConfirmCustomerPaymentAsync(
+        Guid paymentSessionId,
+        string? providerOrderId,
+        string? providerPaymentId,
+        string? providerSignature,
+        Guid actorUserId,
+        Func<Guid, Guid, CancellationToken, Task<bool>> ownershipCheck,
+        CancellationToken cancellationToken = default)
+    {
+        var session = await _repository.GetPaymentSessionAsync(paymentSessionId, cancellationToken)
+            ?? throw new PaymentGatewayNotFoundException("Payment session was not found.");
+        if (!await ownershipCheck(session.BookingId, actorUserId, cancellationToken))
+        {
+            throw new PaymentGatewayForbiddenException("Payment session does not belong to this customer.");
+        }
+
+        if (session.PaymentSessionStatus.Equals("Paid", StringComparison.OrdinalIgnoreCase))
+        {
+            return MapSession(session, BuildCheckout(session));
+        }
+
+        var gatewayOrderId = Normalize(providerOrderId);
+        var gatewayPaymentId = Normalize(providerPaymentId);
+        var gatewaySignature = Normalize(providerSignature);
+        if (string.IsNullOrWhiteSpace(gatewayOrderId))
+        {
+            throw new PaymentGatewayValidationException("Payment order id is required.", Error("providerOrderId", "Payment order id is required."));
+        }
+        if (string.IsNullOrWhiteSpace(gatewayPaymentId))
+        {
+            throw new PaymentGatewayValidationException("Payment id is required.", Error("providerPaymentId", "Payment id is required."));
+        }
+        if (string.IsNullOrWhiteSpace(gatewaySignature))
+        {
+            throw new PaymentGatewayValidationException("Payment signature is required.", Error("providerSignature", "Payment signature is required."));
+        }
+        if (!gatewayOrderId.Equals(session.GatewayOrderId, StringComparison.Ordinal))
+        {
+            throw new PaymentGatewayValidationException("Payment order does not match this session.", Error("providerOrderId", "Payment order does not match this session."));
+        }
+
+        var verification = await _factory.GetService(session.ProviderCode).VerifyPaymentAsync(new VerifyPaymentRequest
+        {
+            SecretReference = session.SecretReference,
+            GatewayOrderId = gatewayOrderId,
+            GatewayPaymentId = gatewayPaymentId,
+            GatewaySignature = gatewaySignature
+        }, cancellationToken);
+        if (!verification.IsVerified)
+        {
+            throw new PaymentGatewayValidationException(
+                verification.ErrorMessage ?? "Payment signature verification failed.",
+                Error("providerSignature", verification.ErrorMessage ?? "Payment signature verification failed."));
+        }
+
+        try
+        {
+            await _repository.ProcessSuccessfulPaymentAsync(new ProcessGatewayPaymentSuccessCommand
+            {
+                PaymentSessionId = session.PaymentSessionId,
+                GatewayPaymentId = gatewayPaymentId,
+                GatewaySignature = gatewaySignature,
+                Amount = session.Amount,
+                AmountInSubUnits = session.AmountInSubUnits,
+                CurrencyCode = session.CurrencyCode,
+                ActorId = actorUserId,
+                PaidOnUtc = DateTime.UtcNow
+            }, cancellationToken);
+        }
+        catch (InvalidOperationException ex) when (IsExpiredPaymentException(ex))
+        {
+            throw new PaymentGatewayConflictException("Payment was captured after the booking hold expired; manual review is required.");
+        }
+
+        session = await _repository.GetPaymentSessionAsync(session.PaymentSessionId, cancellationToken) ?? session;
         return MapSession(session, BuildCheckout(session));
     }
 

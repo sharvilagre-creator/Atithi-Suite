@@ -65,7 +65,6 @@ public sealed class TestDataStore : IDisposable, IAsyncDisposable
     public TestDataSet<RoomViewType> RoomViewTypes { get; } = [];
     public TestDataSet<RoomType> RoomTypes { get; } = [];
     public TestDataSet<Room> Rooms { get; } = [];
-    public TestDataSet<RoomAvailability> RoomAvailability { get; } = [];
     public TestDataSet<RoomStatusHistory> RoomStatusHistory { get; } = [];
     public TestDataSet<RoomMediaAsset> RoomMediaAssets { get; } = [];
     public TestDataSet<RoomImportBatch> RoomImportBatches { get; } = [];
@@ -153,7 +152,6 @@ public sealed class TestDataStore : IDisposable, IAsyncDisposable
         yield return RoomViewTypes.AsObjects();
         yield return RoomTypes.AsObjects();
         yield return Rooms.AsObjects();
-        yield return RoomAvailability.AsObjects();
         yield return RoomStatusHistory.AsObjects();
         yield return RoomMediaAssets.AsObjects();
         yield return RoomImportBatches.AsObjects();

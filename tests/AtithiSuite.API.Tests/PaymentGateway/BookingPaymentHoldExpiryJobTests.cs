@@ -77,6 +77,17 @@ public sealed class BookingPaymentHoldExpiryJobTests
     }
 
     [Fact]
+    public void Legacy_payment_cancel_procedure_releases_room_inventories()
+    {
+        var source = File.ReadAllText(SourcePath("src", "AtithiSuite.Infrastructure", "Persistence", "Sql", "Payments", "payment-persistence-stored-procedures.sql"));
+
+        Assert.Contains("sp_Payments_BookingPayments_RecordCancelAndReleaseInventory", source, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("RoomInventories ri WITH (UPDLOCK, HOLDLOCK)", source, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("ri.BookedRooms - rl.NumberOfRooms", source, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Room" + "Availability", source, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void PaymentGatewayRepository_RejectsLateSuccessfulPaymentAfterHoldExpiry()
     {
         var source = File.ReadAllText(SourcePath("src", "AtithiSuite.Infrastructure", "Repositories", "PaymentGatewayRepository.cs"));

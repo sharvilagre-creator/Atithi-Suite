@@ -111,9 +111,7 @@ public class AvailabilitySearchBookingHandoffTests
         public Task<Guid> CreateRoomTypeAsync(RoomType roomType) => Task.FromResult(Guid.NewGuid());
         public Task<Room?> GetRoomByIdAsync(Guid roomId) => Task.FromResult<Room?>(null);
         public Task<Guid> CreateRoomAsync(Room room) => Task.FromResult(Guid.NewGuid());
-        public Task GenerateAvailabilityAsync(Guid roomId, int days = 365) => Task.CompletedTask;
-        public Task BlockDatesAsync(Guid roomId, IEnumerable<DateOnly> dates) => Task.CompletedTask;
-        public Task UnblockDatesAsync(Guid roomId, IEnumerable<DateOnly> dates) => Task.CompletedTask;
+        public Task AdjustFutureRoomInventoryAsync(Guid hotelId, Guid roomTypeId, int totalRoomsDelta, DateOnly fromDate) => Task.CompletedTask;
     }
 
     private sealed class StubHotelRepository : IHotelRepository

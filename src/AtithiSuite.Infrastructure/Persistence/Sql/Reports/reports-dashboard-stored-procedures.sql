@@ -160,19 +160,25 @@ BEGIN
         h.HotelName AS [Name],
         COUNT(DISTINCT b.BookingId) AS TotalBookings,
         ISNULL(SUM(CASE WHEN b.BookingStatus = N'Confirmed' THEN b.TotalAmount END), 0) AS TotalRevenue,
-        ISNULL(AVG(CAST(CASE WHEN ra.IsBooked = 0 THEN 1.0 ELSE 0.0 END AS FLOAT)), 0) AS OccupancyLast30Days
+        ISNULL(inventory.OccupancyLast30Days, 0) AS OccupancyLast30Days
     FROM dbo.Hotels h
     LEFT JOIN dbo.Bookings b
         ON b.HotelId = h.HotelId
-    LEFT JOIN dbo.RoomTypes rt
-        ON rt.HotelId = h.HotelId
-    LEFT JOIN dbo.Rooms r
-        ON r.RoomTypeId = rt.RoomTypeId
-    LEFT JOIN dbo.RoomAvailability ra
-        ON ra.RoomId = r.RoomId
-       AND ra.[Date] >= @Since
+    LEFT JOIN
+    (
+        SELECT
+            HotelId,
+            CAST(CASE WHEN SUM(TotalRooms - BlockedRooms) = 0 THEN 0
+                      ELSE SUM(BookedRooms) * 1.0 / NULLIF(SUM(TotalRooms - BlockedRooms), 0)
+                 END AS FLOAT) AS OccupancyLast30Days
+        FROM dbo.RoomInventories
+        WHERE InventoryDate >= CAST(@Since AS DATE)
+          AND Status = N'Active'
+        GROUP BY HotelId
+    ) inventory
+        ON inventory.HotelId = h.HotelId
     WHERE h.OwnerId = @OwnerId
-    GROUP BY h.HotelId, h.HotelName;
+    GROUP BY h.HotelId, h.HotelName, inventory.OccupancyLast30Days;
 END;
 GO
 

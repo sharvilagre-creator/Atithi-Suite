@@ -44,6 +44,7 @@ public sealed class BookingPlannerResponse
     public string View { get; set; } = "week";
     public IReadOnlyList<BookingPlannerRoomDto> Rooms { get; set; } = Array.Empty<BookingPlannerRoomDto>();
     public IReadOnlyList<BookingPlannerBookingDto> Bookings { get; set; } = Array.Empty<BookingPlannerBookingDto>();
+    // Physical planning blocks come from RoomMaintenanceBlocks; sellable capacity is handled by RoomInventories.
     public IReadOnlyList<BookingPlannerBlockDto> RoomBlocks { get; set; } = Array.Empty<BookingPlannerBlockDto>();
     public IReadOnlyList<BookingPlannerBlockDto> MaintenanceBlocks { get; set; } = Array.Empty<BookingPlannerBlockDto>();
     public IReadOnlyList<BookingPlannerDailySummaryDto> DailySummaries { get; set; } = Array.Empty<BookingPlannerDailySummaryDto>();

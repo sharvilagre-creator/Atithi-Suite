@@ -9,7 +9,5 @@ public interface IRoomRepository
     Task<Guid> CreateRoomTypeAsync(RoomType roomType);
     Task<Room?> GetRoomByIdAsync(Guid roomId);
     Task<Guid> CreateRoomAsync(Room room);
-    Task GenerateAvailabilityAsync(Guid roomId, int days = 365);
-    Task BlockDatesAsync(Guid roomId, IEnumerable<DateOnly> dates);
-    Task UnblockDatesAsync(Guid roomId, IEnumerable<DateOnly> dates);
+    Task AdjustFutureRoomInventoryAsync(Guid hotelId, Guid roomTypeId, int totalRoomsDelta, DateOnly fromDate);
 }

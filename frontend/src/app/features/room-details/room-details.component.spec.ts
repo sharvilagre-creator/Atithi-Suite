@@ -9,11 +9,11 @@ import { RoomDetailsComponent } from './room-details.component';
 
 describe('RoomDetailsComponent', () => {
   let fixture: ComponentFixture<RoomDetailsComponent>;
-  let draftService: { set: ReturnType<typeof vi.fn> };
+  let draftService: { addRoomLine: ReturnType<typeof vi.fn> };
   let router: Router;
 
   beforeEach(async () => {
-    draftService = { set: vi.fn() };
+    draftService = { addRoomLine: vi.fn() };
 
     await TestBed.configureTestingModule({
       imports: [RoomDetailsComponent],
@@ -95,7 +95,7 @@ describe('RoomDetailsComponent', () => {
     fixture.componentInstance.bookNow();
 
     expect(fixture.componentInstance.selectedImage()).toBe('second.jpg');
-    expect(draftService.set).toHaveBeenCalled();
+    expect(draftService.addRoomLine).toHaveBeenCalled();
     expect(router.navigate).toHaveBeenCalledWith(['/bookings/new']);
   });
 

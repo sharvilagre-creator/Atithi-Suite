@@ -165,14 +165,32 @@ BEGIN
     SET BookingStatus = @Status
     WHERE BookingId = @BookingId;
 
-    UPDATE ra
-    SET IsBooked = 0
-    FROM dbo.RoomAvailability ra
-    INNER JOIN dbo.BookingRooms br ON br.RoomId = ra.RoomId
-    INNER JOIN dbo.Bookings b ON b.BookingId = br.BookingId
-    WHERE b.BookingId = @BookingId
-      AND ra.[Date] >= b.CheckInDate
-      AND ra.[Date] < b.CheckOutDate;
+    ;WITH ReleaseLines AS
+    (
+        SELECT
+            b.HotelId,
+            brl.RoomTypeId,
+            b.CheckInDate,
+            b.CheckOutDate,
+            SUM(CASE WHEN brl.NumberOfRooms > 0 THEN brl.NumberOfRooms ELSE 1 END) AS NumberOfRooms
+        FROM dbo.Bookings b
+        INNER JOIN dbo.BookingRoomLines brl ON brl.BookingId = b.BookingId
+        WHERE b.BookingId = @BookingId
+          AND ISNULL(brl.LineStatus, N'Active') <> N'Cancelled'
+        GROUP BY b.HotelId, brl.RoomTypeId, b.CheckInDate, b.CheckOutDate
+    )
+    UPDATE ri
+    SET BookedRooms = CASE
+            WHEN ri.BookedRooms >= rl.NumberOfRooms THEN ri.BookedRooms - rl.NumberOfRooms
+            ELSE 0
+        END,
+        ModifiedOnUtc = SYSUTCDATETIME()
+    FROM dbo.RoomInventories ri WITH (UPDLOCK, HOLDLOCK)
+    INNER JOIN ReleaseLines rl
+        ON rl.HotelId = ri.HotelId
+       AND rl.RoomTypeId = ri.RoomTypeId
+       AND ri.InventoryDate >= rl.CheckInDate
+       AND ri.InventoryDate < rl.CheckOutDate;
 
     COMMIT TRANSACTION;
 END;
@@ -205,13 +223,32 @@ BEGIN
     FROM dbo.Bookings b
     INNER JOIN #ExpiredBookings expired ON expired.BookingId = b.BookingId;
 
-    UPDATE ra
-    SET IsBooked = 0
-    FROM dbo.RoomAvailability ra
-    INNER JOIN dbo.BookingRooms br ON br.RoomId = ra.RoomId
-    INNER JOIN #ExpiredBookings expired ON expired.BookingId = br.BookingId
-    WHERE ra.[Date] >= expired.CheckInDate
-      AND ra.[Date] < expired.CheckOutDate;
+    ;WITH ReleaseLines AS
+    (
+        SELECT
+            b.HotelId,
+            brl.RoomTypeId,
+            expired.CheckInDate,
+            expired.CheckOutDate,
+            SUM(CASE WHEN brl.NumberOfRooms > 0 THEN brl.NumberOfRooms ELSE 1 END) AS NumberOfRooms
+        FROM #ExpiredBookings expired
+        INNER JOIN dbo.Bookings b ON b.BookingId = expired.BookingId
+        INNER JOIN dbo.BookingRoomLines brl ON brl.BookingId = b.BookingId
+        WHERE ISNULL(brl.LineStatus, N'Active') <> N'Cancelled'
+        GROUP BY b.HotelId, brl.RoomTypeId, expired.CheckInDate, expired.CheckOutDate
+    )
+    UPDATE ri
+    SET BookedRooms = CASE
+            WHEN ri.BookedRooms >= rl.NumberOfRooms THEN ri.BookedRooms - rl.NumberOfRooms
+            ELSE 0
+        END,
+        ModifiedOnUtc = SYSUTCDATETIME()
+    FROM dbo.RoomInventories ri WITH (UPDLOCK, HOLDLOCK)
+    INNER JOIN ReleaseLines rl
+        ON rl.HotelId = ri.HotelId
+       AND rl.RoomTypeId = ri.RoomTypeId
+       AND ri.InventoryDate >= rl.CheckInDate
+       AND ri.InventoryDate < rl.CheckOutDate;
 
     DECLARE @ExpiredCount INT = (SELECT COUNT(1) FROM #ExpiredBookings);
 

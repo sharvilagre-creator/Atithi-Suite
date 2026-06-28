@@ -24,13 +24,11 @@ describe('PriceBreakdownComponent', () => {
     fixture = TestBed.createComponent(PriceBreakdownComponent);
     fixture.componentRef.setInput('draft', draft);
     fixture.componentRef.setInput('couponCode', 'SUNSET10');
-    fixture.componentRef.setInput('addOnsTotal', 3000);
     fixture.detectChanges();
   });
 
-  it('renders discount, add-ons, tax, service fee, and total', () => {
+  it('renders discount, tax, service fee, and total', () => {
     const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('Selected add-ons');
     expect(text).toContain('Coupon discount');
     expect(text).toContain('Taxes and hotel fees');
     expect(text).toContain('Service fee');

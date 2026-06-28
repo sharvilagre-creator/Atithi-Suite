@@ -259,6 +259,25 @@ describe('LuxuryHotelService', () => {
       true
     ).subscribe(booking => createdRooms = booking.rooms);
 
+    const quote = http.expectOne('/api/v1/public/bookings/quote');
+    expect(quote.request.method).toBe('POST');
+    expect(quote.request.body).toMatchObject({
+      hotelId: 'hotel-api',
+      roomTypeId: 'room-api',
+      ratePlanId: 'rate-api',
+      availabilityOptionId: 'option-2',
+      adults: 3,
+      rooms: 2,
+      roomLines: [{
+        roomTypeId: 'room-api',
+        ratePlanId: 'rate-api',
+        rooms: 2,
+        adults: 3,
+        availabilityOptionId: 'option-2',
+      }],
+    });
+    quote.flush({ quoteId: 'fresh-quote-2' });
+
     const create = http.expectOne('/api/v1/customer/bookings');
     expect(create.request.method).toBe('POST');
     expect(create.request.body).toMatchObject({
@@ -266,11 +285,23 @@ describe('LuxuryHotelService', () => {
       roomTypeId: 'room-api',
       ratePlanId: 'rate-api',
       availabilityOptionId: 'option-2',
-      quoteToken: 'quote-2',
+      quoteToken: 'fresh-quote-2',
       adults: 3,
       rooms: 2,
       paymentOption: 'PayAtHotel',
       termsAccepted: true,
+      roomLines: [{
+        lineNumber: 1,
+        roomTypeId: 'room-api',
+        ratePlanId: 'rate-api',
+        rooms: 2,
+        numberOfRooms: 2,
+        adults: 3,
+        children: 0,
+        extraBeds: 0,
+        availabilityOptionId: 'option-2',
+        quoteToken: null,
+      }],
     });
     create.flush({
       success: true,
@@ -313,6 +344,165 @@ describe('LuxuryHotelService', () => {
     });
 
     expect(createdRooms).toBe(2);
+  });
+
+  it('sends mixed room types as customer booking room lines', () => {
+    service.createBooking(
+      {
+        hotelId: 'hotel-api',
+        hotelName: 'Sai Dwarka Ashirwad',
+        roomTypeId: 'room-deluxe',
+        roomTypeName: 'Deluxe Room + 1 more',
+        checkIn: '2026-06-01',
+        checkOut: '2026-06-04',
+        guestCount: 5,
+        children: 1,
+        rooms: 2,
+        basePricePerNight: 9000,
+        totalAmount: 82000,
+        roomLines: [
+          {
+            lineId: 'deluxe',
+            roomTypeId: 'room-deluxe',
+            roomTypeName: 'Deluxe Room',
+            ratePlanId: 'rate-deluxe',
+            ratePlanName: 'Flexible',
+            rooms: 1,
+            adults: 2,
+            children: 0,
+            basePricePerNight: 9000,
+            totalAmount: 27000,
+            availabilityOptionId: 'option-deluxe',
+            quoteId: 'quote-deluxe',
+          },
+          {
+            lineId: 'suite',
+            roomTypeId: 'room-suite',
+            roomTypeName: 'Suite',
+            ratePlanId: 'rate-suite',
+            ratePlanName: 'Breakfast',
+            rooms: 1,
+            adults: 2,
+            children: 1,
+            extraBeds: 1,
+            basePricePerNight: 15000,
+            totalAmount: 55000,
+            availabilityOptionId: 'option-suite',
+            quoteId: 'quote-suite',
+          },
+        ],
+      },
+      {
+        firstName: 'Asha',
+        lastName: 'Patel',
+        email: 'asha@example.test',
+        phone: '+919876543210',
+      },
+      'Pay at hotel',
+      [],
+      '',
+      true
+    ).subscribe();
+
+    const quote = http.expectOne('/api/v1/public/bookings/quote');
+    expect(quote.request.body).toMatchObject({
+      hotelId: 'hotel-api',
+      roomTypeId: 'room-deluxe',
+      ratePlanId: 'rate-deluxe',
+      availabilityOptionId: null,
+      adults: 4,
+      children: 1,
+      rooms: 2,
+      extraBeds: 1,
+      roomLines: [
+        {
+          roomTypeId: 'room-deluxe',
+          ratePlanId: 'rate-deluxe',
+          rooms: 1,
+          adults: 2,
+          children: 0,
+          availabilityOptionId: 'option-deluxe',
+          quoteToken: 'quote-deluxe',
+        },
+        {
+          roomTypeId: 'room-suite',
+          ratePlanId: 'rate-suite',
+          rooms: 1,
+          adults: 2,
+          children: 1,
+          extraBeds: 1,
+          availabilityOptionId: 'option-suite',
+          quoteToken: 'quote-suite',
+        },
+      ],
+    });
+    quote.flush({ quoteId: 'fresh-mixed-quote' });
+
+    const create = http.expectOne('/api/v1/customer/bookings');
+    expect(create.request.body).toMatchObject({
+      hotelId: 'hotel-api',
+      roomTypeId: 'room-deluxe',
+      ratePlanId: 'rate-deluxe',
+      availabilityOptionId: null,
+      quoteToken: 'fresh-mixed-quote',
+      adults: 4,
+      children: 1,
+      rooms: 2,
+      extraBeds: 1,
+      roomLines: [
+        {
+          lineNumber: 1,
+          roomTypeId: 'room-deluxe',
+          ratePlanId: 'rate-deluxe',
+          rooms: 1,
+          adults: 2,
+          children: 0,
+          availabilityOptionId: 'option-deluxe',
+          quoteToken: null,
+        },
+        {
+          lineNumber: 2,
+          roomTypeId: 'room-suite',
+          ratePlanId: 'rate-suite',
+          rooms: 1,
+          adults: 2,
+          children: 1,
+          extraBeds: 1,
+          availabilityOptionId: 'option-suite',
+          quoteToken: null,
+        },
+      ],
+    });
+    create.flush({
+      success: true,
+      message: 'Booking confirmed',
+      messageCode: 'BOOKING_CREATED',
+      data: {
+        bookingId: 'booking-mixed',
+        bookingNumber: 'WEB-3001',
+        hotelId: 'hotel-api',
+        hotelName: 'Sai Dwarka Ashirwad',
+        roomTypeId: 'room-deluxe',
+        roomTypeName: 'Deluxe Room + 1 more',
+        checkInDate: '2026-06-01',
+        checkoutDate: '2026-06-04',
+        nights: 3,
+        rooms: 2,
+        guests: 5,
+        bookingStatus: 'Confirmed',
+        paymentStatus: 'Unpaid',
+        currencyCode: 'INR',
+        grandTotalAmount: 82000,
+        paidAmount: 0,
+        balanceAmount: 82000,
+        refundDueAmount: 0,
+        actions: [],
+        roomLines: [],
+        payments: [],
+        documents: [],
+        message: 'Reservation created successfully.',
+      },
+    });
   });
 });
 

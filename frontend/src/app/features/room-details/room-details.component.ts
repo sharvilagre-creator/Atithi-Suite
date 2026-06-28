@@ -231,7 +231,7 @@ export class RoomDetailsComponent implements OnInit {
     const room = this.room();
     if (!room) return;
 
-    this.bookingDraft.set(this.hotelService.createDraft(room, this.query()));
+    this.bookingDraft.addRoomLine(this.hotelService.createDraft(room, this.query()));
     this.router.navigate(['/bookings/new']);
   }
 

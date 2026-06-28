@@ -44,6 +44,12 @@ public sealed class HousekeepingOpenApiTests : IClassFixture<AtithiSuiteApiFacto
         Assert.Contains("HousekeepingTaskListResponse", swagger);
         Assert.Contains("MaintenanceRequestListResponse", swagger);
         Assert.Contains("RoomBlockListResponse", swagger);
+        Assert.Contains("CreateRoomBlockRequest", swagger);
+        Assert.Contains("ReleaseRoomBlockRequest", swagger);
+        Assert.Contains("RoomMaintenanceBlockDto", swagger);
+        Assert.Contains("\"400\"", swagger);
+        Assert.Contains("\"404\"", swagger);
+        Assert.Contains("\"409\"", swagger);
         Assert.Contains("RoomStatusHistoryResponse", swagger);
     }
 }

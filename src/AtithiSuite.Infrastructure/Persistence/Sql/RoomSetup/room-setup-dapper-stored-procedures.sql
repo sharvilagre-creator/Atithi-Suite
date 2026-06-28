@@ -1814,10 +1814,10 @@ BEGIN
     SET @Search = NULLIF(LTRIM(RTRIM(@Search)), N'');
 
     SELECT
-        br.BookingRoomId,
-        br.BookingId,
-        br.RoomId,
-        br.PricePerNight,
+        bra.Id AS BookingRoomId,
+        bra.BookingId,
+        bra.RoomId,
+        CAST(COALESCE(NULLIF(brl.BaseAmount, 0), NULLIF(brl.LineTotalAmount, 0), 0) AS DECIMAL(18,2)) AS PricePerNight,
         booking.UserId,
         booking.CheckInDate,
         booking.CheckOutDate,
@@ -1841,10 +1841,12 @@ BEGIN
         b.BuildingName,
         f.FloorName,
         COALESCE(NULLIF(rt.RoomTypeName, N''), rt.Name) AS RoomTypeName
-    FROM dbo.BookingRooms br
-    INNER JOIN dbo.Bookings booking ON booking.BookingId = br.BookingId
+    FROM dbo.BookingRoomAssignments bra
+    INNER JOIN dbo.Bookings booking ON booking.BookingId = bra.BookingId
     INNER JOIN dbo.Users [user] ON [user].UserId = booking.UserId
-    INNER JOIN dbo.Rooms r ON r.RoomId = br.RoomId
+    INNER JOIN dbo.Rooms r ON r.RoomId = bra.RoomId
+    LEFT JOIN dbo.BookingRoomLines brl ON brl.BookingId = bra.BookingId
+        AND COALESCE(brl.Id, brl.BookingRoomLineId) = bra.BookingRoomLineId
     INNER JOIN dbo.Hotels hotel ON hotel.HotelId = r.HotelId
     LEFT JOIN dbo.Buildings b ON b.Id = r.BuildingId
     LEFT JOIN dbo.Floors f ON f.Id = r.FloorId
@@ -1856,6 +1858,7 @@ BEGIN
       AND (@RoomTypeId IS NULL OR r.RoomTypeId = @RoomTypeId)
       AND (@FromDate IS NULL OR booking.CheckInDate >= @FromDate)
       AND (@ToDate IS NULL OR booking.CheckOutDate <= @ToDate)
+      AND ISNULL(bra.AssignmentStatus, N'Active') IN (N'Active', N'Assigned', N'CheckedIn', N'CheckedOut')
       AND
       (
           @Search IS NULL

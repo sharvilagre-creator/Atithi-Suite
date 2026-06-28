@@ -49,7 +49,7 @@ internal sealed class RecordingCustomerBookingService : ICustomerBookingService
         AmountInSubUnits = 200000,
         CurrencyCode = "INR",
         ProviderName = "Razorpay",
-        Status = "Created",
+        Status = "Paid",
         ExpiresOnUtc = DateTime.UtcNow.AddMinutes(15)
     };
 

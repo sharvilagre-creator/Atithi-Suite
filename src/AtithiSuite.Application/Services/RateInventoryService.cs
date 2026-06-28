@@ -1,4 +1,5 @@
 using System.Globalization;
+using AtithiSuite.Application.Caching;
 using AtithiSuite.Application.DTOs.RateInventory;
 using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Entities;
@@ -51,18 +52,36 @@ public sealed class RateInventoryService : IRateInventoryService
     private readonly IMasterDataTranslationService _translations;
     private readonly IAuditLogService? _auditLogService;
     private readonly IOtaAriChangePublisher? _otaAriChangePublisher;
+    private readonly IAppCache? _cache;
+    private readonly ICacheInvalidator? _cacheInvalidator;
 
     public RateInventoryService(
         IRateInventoryRepository repo,
         IMasterDataTranslationService translations,
         IAuditLogService? auditLogService = null,
-        IOtaAriChangePublisher? otaAriChangePublisher = null)
+        IOtaAriChangePublisher? otaAriChangePublisher = null,
+        IAppCache? cache = null,
+        ICacheInvalidator? cacheInvalidator = null)
     {
         _repo = repo;
         _translations = translations;
         _auditLogService = auditLogService;
         _otaAriChangePublisher = otaAriChangePublisher;
+        _cache = cache;
+        _cacheInvalidator = cacheInvalidator;
     }
+
+    private Task<T> CachedLookupAsync<T>(
+        string valueKey,
+        Func<CancellationToken, Task<T>> factory,
+        CancellationToken cancellationToken) =>
+        _cache is null
+            ? factory(cancellationToken)
+            : _cache.GetOrCreateAsync(CacheDomain.RateInventoryLookups, CacheKeyScope.Global, valueKey, factory, cancellationToken: cancellationToken);
+
+    private Task InvalidateLookupAsync(string reason, CancellationToken cancellationToken) =>
+        _cacheInvalidator?.InvalidateAsync(CacheDomain.RateInventoryLookups, CacheKeyScope.Global, reason, cancellationToken)
+        ?? Task.CompletedTask;
 
     public async Task<RateInventoryPagedResult<MealPlanDto>> GetMealPlansAsync(RateInventoryListQuery query, CancellationToken cancellationToken = default)
     {
@@ -93,6 +112,7 @@ public sealed class RateInventoryService : IRateInventoryService
             CreatedOnUtc = DateTime.UtcNow
         };
         mealPlan.Id = await _repo.CreateMealPlanAsync(mealPlan, cancellationToken);
+        await InvalidateLookupAsync("meal-plan-created", cancellationToken);
         return ToDto(mealPlan);
     }
 
@@ -113,11 +133,25 @@ public sealed class RateInventoryService : IRateInventoryService
         mealPlan.Description = TrimToNull(request.Description);
         mealPlan.DisplayOrder = Math.Max(0, request.DisplayOrder);
         mealPlan.Status = NormalizeStatus(request.Status);
-        return await _repo.UpdateMealPlanAsync(mealPlan, cancellationToken);
+        var updated = await _repo.UpdateMealPlanAsync(mealPlan, cancellationToken);
+        if (updated)
+        {
+            await InvalidateLookupAsync("meal-plan-updated", cancellationToken);
+        }
+
+        return updated;
     }
 
-    public async Task<bool> DeleteMealPlanAsync(int id, CancellationToken cancellationToken = default) =>
-        await _repo.SoftDeleteMealPlanAsync(id, cancellationToken);
+    public async Task<bool> DeleteMealPlanAsync(int id, CancellationToken cancellationToken = default)
+    {
+        var deleted = await _repo.SoftDeleteMealPlanAsync(id, cancellationToken);
+        if (deleted)
+        {
+            await InvalidateLookupAsync("meal-plan-deleted", cancellationToken);
+        }
+
+        return deleted;
+    }
 
     public async Task<RateInventoryPagedResult<CancellationPolicyDto>> GetCancellationPoliciesAsync(RateInventoryListQuery query, CancellationToken cancellationToken = default)
     {
@@ -145,6 +179,7 @@ public sealed class RateInventoryService : IRateInventoryService
         var policy = new CancellationPolicy();
         Apply(policy, request);
         policy.Id = await _repo.CreateCancellationPolicyAsync(policy, cancellationToken);
+        await InvalidateLookupAsync("cancellation-policy-created", cancellationToken);
         return ToDto(policy);
     }
 
@@ -160,11 +195,25 @@ public sealed class RateInventoryService : IRateInventoryService
         }
 
         Apply(policy, request);
-        return await _repo.UpdateCancellationPolicyAsync(policy, cancellationToken);
+        var updated = await _repo.UpdateCancellationPolicyAsync(policy, cancellationToken);
+        if (updated)
+        {
+            await InvalidateLookupAsync("cancellation-policy-updated", cancellationToken);
+        }
+
+        return updated;
     }
 
-    public async Task<bool> DeleteCancellationPolicyAsync(int id, CancellationToken cancellationToken = default) =>
-        await _repo.DeactivateCancellationPolicyAsync(id, cancellationToken);
+    public async Task<bool> DeleteCancellationPolicyAsync(int id, CancellationToken cancellationToken = default)
+    {
+        var deleted = await _repo.DeactivateCancellationPolicyAsync(id, cancellationToken);
+        if (deleted)
+        {
+            await InvalidateLookupAsync("cancellation-policy-deleted", cancellationToken);
+        }
+
+        return deleted;
+    }
 
     public async Task<RateInventoryPagedResult<RatePlanDto>> GetRatePlansAsync(
         RateInventoryListQuery query,
@@ -199,6 +248,7 @@ public sealed class RateInventoryService : IRateInventoryService
         Apply(ratePlan, request);
         await _repo.CreateRatePlanAsync(ratePlan, cancellationToken);
         await AuditLogWriter.WriteAsync(_auditLogService, "RatePlan", AuditLogWriter.Create, hotelId: ratePlan.HotelId, entityId: ratePlan.Id, newValue: new { ratePlan.Id, ratePlan.HotelId, ratePlan.RatePlanCode, ratePlan.RatePlanName, ratePlan.IsRefundable, ratePlan.Status }, cancellationToken: cancellationToken);
+        await InvalidateLookupAsync("rate-plan-created", cancellationToken);
         var created = await _repo.GetRatePlanAsync(ratePlan.Id, accessScope, cancellationToken);
         return ToDto(created ?? ToRow(ratePlan));
     }
@@ -223,6 +273,7 @@ public sealed class RateInventoryService : IRateInventoryService
         if (updated)
         {
             await AuditLogWriter.WriteAsync(_auditLogService, "RatePlan", AuditLogWriter.Update, hotelId: ratePlan.HotelId, entityId: id, oldValue: before, newValue: new { ratePlan.Id, ratePlan.HotelId, ratePlan.RatePlanCode, ratePlan.RatePlanName, ratePlan.IsRefundable, ratePlan.Status }, cancellationToken: cancellationToken);
+            await InvalidateLookupAsync("rate-plan-updated", cancellationToken);
         }
         return updated;
     }
@@ -242,6 +293,7 @@ public sealed class RateInventoryService : IRateInventoryService
         if (deleted)
         {
             await AuditLogWriter.WriteAsync(_auditLogService, "RatePlan", AuditLogWriter.Delete, hotelId: existing.HotelId, entityId: id, oldValue: before, newValue: new { existing.Id, existing.HotelId, Status = "Inactive", IsDeleted = true }, cancellationToken: cancellationToken);
+            await InvalidateLookupAsync("rate-plan-deleted", cancellationToken);
         }
         return deleted;
     }
@@ -524,25 +576,34 @@ public sealed class RateInventoryService : IRateInventoryService
 
     public async Task<IReadOnlyList<RateInventoryLookupDto>> GetHotelsAsync(Guid? currentUserId = null, bool canViewAll = true, IReadOnlyCollection<Guid>? hotelAccessIds = null, CancellationToken cancellationToken = default)
     {
-        var rows = await _repo.ListHotelsAsync(AccessScope(currentUserId, canViewAll, hotelAccessIds), cancellationToken);
+        return await CachedLookupAsync($"hotels:{CurrentLanguageCode()}:{AccessScopeKey(currentUserId, canViewAll, hotelAccessIds)}", LoadAsync, cancellationToken);
+
+        async Task<IReadOnlyList<RateInventoryLookupDto>> LoadAsync(CancellationToken token)
+        {
+        var rows = await _repo.ListHotelsAsync(AccessScope(currentUserId, canViewAll, hotelAccessIds), token);
         var items = rows.Select(ToLookupDto).ToList();
-        await LocalizeLookupNamesAsync(items, "Hotels", "DisplayName", cancellationToken);
+        await LocalizeLookupNamesAsync(items, "Hotels", "DisplayName", token);
         return items;
+        }
     }
 
     public async Task<IReadOnlyList<RateInventoryLookupDto>> GetRoomTypesAsync(Guid? hotelId, Guid? currentUserId = null, bool canViewAll = true, IReadOnlyCollection<Guid>? hotelAccessIds = null, CancellationToken cancellationToken = default)
     {
-        var rows = await _repo.ListRoomTypesAsync(NormalizeGuid(hotelId), AccessScope(currentUserId, canViewAll, hotelAccessIds), cancellationToken);
+        return await CachedLookupAsync($"room-types:{CurrentLanguageCode()}:{NormalizeGuid(hotelId):N}:{AccessScopeKey(currentUserId, canViewAll, hotelAccessIds)}", LoadAsync, cancellationToken);
+
+        async Task<IReadOnlyList<RateInventoryLookupDto>> LoadAsync(CancellationToken token)
+        {
+        var rows = await _repo.ListRoomTypesAsync(NormalizeGuid(hotelId), AccessScope(currentUserId, canViewAll, hotelAccessIds), token);
         var items = rows.Select(ToLookupDto).ToList();
         if (items.Count == 0) return items;
 
         var roomTypeIds = items.Select(x => Guid.TryParse(x.Id, out var id) ? id : Guid.Empty).Where(x => x != Guid.Empty).ToArray();
-        var bedTypeRows = await _repo.ListRoomTypeBedTypesAsync(roomTypeIds, cancellationToken);
+        var bedTypeRows = await _repo.ListRoomTypeBedTypesAsync(roomTypeIds, token);
         var languageCode = CurrentLanguageCode();
         var localizedBedTypes = new List<(Guid RoomTypeId, string BedTypeName, int DisplayOrder)>();
         foreach (var row in bedTypeRows)
         {
-            localizedBedTypes.Add((row.RoomTypeId, await _translations.TranslateOrDefaultAsync("BedTypes", row.BedTypeId.ToString(CultureInfo.InvariantCulture), "BedTypeName", row.BedTypeName, languageCode, cancellationToken), row.DisplayOrder));
+            localizedBedTypes.Add((row.RoomTypeId, await _translations.TranslateOrDefaultAsync("BedTypes", row.BedTypeId.ToString(CultureInfo.InvariantCulture), "BedTypeName", row.BedTypeName, languageCode, token), row.DisplayOrder));
         }
 
         var bedTypesByRoomType = localizedBedTypes
@@ -551,7 +612,7 @@ public sealed class RateInventoryService : IRateInventoryService
 
         foreach (var item in items)
         {
-            item.Name = await _translations.TranslateOrDefaultAsync("RoomTypes", item.Id, "RoomTypeName", item.Name, languageCode, cancellationToken);
+            item.Name = await _translations.TranslateOrDefaultAsync("RoomTypes", item.Id, "RoomTypeName", item.Name, languageCode, token);
             if (Guid.TryParse(item.Id, out var roomTypeId) && bedTypesByRoomType.TryGetValue(roomTypeId, out var bedTypeName))
             {
                 item.BedTypeName = bedTypeName;
@@ -559,31 +620,47 @@ public sealed class RateInventoryService : IRateInventoryService
         }
 
         return items;
+        }
     }
 
     public async Task<IReadOnlyList<RateInventoryLookupDto>> GetRatePlanLookupsAsync(Guid? hotelId, Guid? currentUserId = null, bool canViewAll = true, IReadOnlyCollection<Guid>? hotelAccessIds = null, CancellationToken cancellationToken = default)
     {
-        var rows = await _repo.ListRatePlanLookupsAsync(NormalizeGuid(hotelId), AccessScope(currentUserId, canViewAll, hotelAccessIds), cancellationToken);
+        return await CachedLookupAsync($"rate-plans:{CurrentLanguageCode()}:{NormalizeGuid(hotelId):N}:{AccessScopeKey(currentUserId, canViewAll, hotelAccessIds)}", LoadAsync, cancellationToken);
+
+        async Task<IReadOnlyList<RateInventoryLookupDto>> LoadAsync(CancellationToken token)
+        {
+        var rows = await _repo.ListRatePlanLookupsAsync(NormalizeGuid(hotelId), AccessScope(currentUserId, canViewAll, hotelAccessIds), token);
         var items = rows.Select(ToLookupDto).ToList();
-        await LocalizeLookupNamesAsync(items, "RatePlans", "RatePlanName", cancellationToken);
+        await LocalizeLookupNamesAsync(items, "RatePlans", "RatePlanName", token);
         return items;
+        }
     }
 
     public async Task<IReadOnlyList<RateInventoryLookupDto>> GetMealPlanLookupsAsync(CancellationToken cancellationToken = default)
     {
-        var rows = await _repo.ListMealPlanLookupsAsync(cancellationToken);
+        return await CachedLookupAsync($"meal-plans:{CurrentLanguageCode()}", LoadAsync, cancellationToken);
+
+        async Task<IReadOnlyList<RateInventoryLookupDto>> LoadAsync(CancellationToken token)
+        {
+        var rows = await _repo.ListMealPlanLookupsAsync(token);
         var items = rows.Select(ToLookupDto).ToList();
-        await LocalizeLookupNamesAsync(items, "MealPlans", "MealPlanName", cancellationToken);
+        await LocalizeLookupNamesAsync(items, "MealPlans", "MealPlanName", token);
         return items;
+        }
     }
 
     public async Task<IReadOnlyList<RateInventoryLookupDto>> GetCancellationPolicyLookupsAsync(string? policyType, CancellationToken cancellationToken = default)
     {
         var normalized = string.IsNullOrWhiteSpace(policyType) ? null : NormalizeChoice(policyType, PolicyTypes, "policyType");
-        var rows = await _repo.ListCancellationPolicyLookupsAsync(normalized, cancellationToken);
+        return await CachedLookupAsync($"cancellation-policies:{CurrentLanguageCode()}:{normalized}", LoadAsync, cancellationToken);
+
+        async Task<IReadOnlyList<RateInventoryLookupDto>> LoadAsync(CancellationToken token)
+        {
+        var rows = await _repo.ListCancellationPolicyLookupsAsync(normalized, token);
         var items = rows.Select(ToLookupDto).ToList();
-        await LocalizeLookupNamesAsync(items, "CancellationPolicies", "PolicyName", cancellationToken);
+        await LocalizeLookupNamesAsync(items, "CancellationPolicies", "PolicyName", token);
         return items;
+        }
     }
 
     private async Task LocalizeMealPlansAsync(IEnumerable<MealPlanDto> items, CancellationToken cancellationToken)
@@ -813,6 +890,11 @@ public sealed class RateInventoryService : IRateInventoryService
 
     private static RateInventoryAccessScope AccessScope(Guid? currentUserId, bool canViewAll, IReadOnlyCollection<Guid>? hotelAccessIds) =>
         new(currentUserId, canViewAll, hotelAccessIds);
+
+    private static string AccessScopeKey(Guid? currentUserId, bool canViewAll, IReadOnlyCollection<Guid>? hotelAccessIds) =>
+        canViewAll
+            ? "all"
+            : $"{currentUserId:N}:{string.Join(',', (hotelAccessIds ?? Array.Empty<Guid>()).OrderBy(id => id).Select(id => id.ToString("N")))}";
 
     private static (int Page, int Size) PageAndSize(RateInventoryListQuery query) =>
         (Math.Max(1, query.Page), Math.Clamp(query.Size, 1, 100));

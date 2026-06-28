@@ -278,13 +278,13 @@ const WALK_IN_EXIT_ANIMATION_MS = 280;
       </header>
 
       @if (errors.length) {
-        <div class="alert error" [class.alert-compact]="hasRoomAvailabilityAlert()">
+        <div class="alert error" [class.alert-compact]="hasRoomCapacityAlert()">
           <div class="alert-copy">
           @for (error of errors; track error) {
             <div>{{ error }}</div>
           }
           </div>
-          @if (hasRoomAvailabilityAlert()) {
+          @if (hasRoomCapacityAlert()) {
             <button type="button" class="secondary-btn" (click)="refreshRooms()" [disabled]="isLoading || !canAutoCheckAvailability()">
               {{ t('frontOffice.walkIn.recheckRooms', 'Recheck Rooms') }}
             </button>
@@ -3813,7 +3813,7 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
     return messages.some(message => /same-day booking is not allowed/i.test(message));
   }
 
-  hasRoomAvailabilityAlert(): boolean {
+  hasRoomCapacityAlert(): boolean {
     return this.errors.some(error =>
       this.isAvailabilityError(error)
       || /selected room is no longer available|refresh availability|recheck rooms/i.test(error)

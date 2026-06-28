@@ -10,13 +10,13 @@ import { AccommodationPageComponent } from './accommodation-page.component';
 
 describe('AccommodationPageComponent', () => {
   let fixture: ComponentFixture<AccommodationPageComponent>;
-  let draftService: { set: ReturnType<typeof vi.fn> };
+  let draftService: { addRoomLine: ReturnType<typeof vi.fn> };
   let router: { navigate: ReturnType<typeof vi.fn> };
   let title: { setTitle: ReturnType<typeof vi.fn> };
   let meta: { updateTag: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
-    draftService = { set: vi.fn() };
+    draftService = { addRoomLine: vi.fn() };
     router = { navigate: vi.fn() };
     title = { setTitle: vi.fn() };
     meta = { updateTag: vi.fn() };
@@ -78,7 +78,7 @@ describe('AccommodationPageComponent', () => {
     fixture.componentInstance.bookRoom(roomMock());
 
     expect(router.navigate).toHaveBeenCalledWith(['/accommodation', 'deluxe-room']);
-    expect(draftService.set).toHaveBeenCalled();
+    expect(draftService.addRoomLine).toHaveBeenCalled();
   });
 
   it('applies localized SEO metadata without changing the English room slug', () => {

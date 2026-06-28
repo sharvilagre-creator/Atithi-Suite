@@ -129,7 +129,7 @@ public sealed class CustomerPaymentServiceTests
     }
 
     [Fact]
-    public async Task ConfirmPaymentAsync_ReturnsSessionForVerificationWithoutConfirmingBooking()
+    public async Task ConfirmPaymentAsync_VerifiesBrowserPaymentAndReturnsPaidSession()
     {
         var context = TestContext.Create();
 
@@ -141,11 +141,16 @@ public sealed class CustomerPaymentServiceTests
             ProviderSignature = "browser_signature"
         }, ActorUserId);
 
-        Assert.Equal("Created", result.Status);
-        Assert.Equal(1, context.PaymentGateway.GetSessionCallCount);
+        Assert.Equal("Paid", result.Status);
+        Assert.Equal(1, context.PaymentGateway.ConfirmCallCount);
+        Assert.Equal(PaymentSessionId, context.PaymentGateway.LastConfirmPaymentSessionId);
+        Assert.Equal("order_123", context.PaymentGateway.LastProviderOrderId);
+        Assert.Equal("pay_123", context.PaymentGateway.LastProviderPaymentId);
+        Assert.Equal("browser_signature", context.PaymentGateway.LastProviderSignature);
+        Assert.Equal(0, context.PaymentGateway.GetSessionCallCount);
         Assert.Equal(0, context.PaymentGateway.CreateCallCount);
         Assert.Single(context.Notifications.Payloads);
-        Assert.Equal("CustomerPaymentSubmitted", context.Notifications.Payloads[0].EventCode);
+        Assert.Equal("CustomerPaymentConfirmed", context.Notifications.Payloads[0].EventCode);
     }
 
     private static CustomerPaymentSessionDto Session(Guid paymentSessionId, decimal amount) => new()
@@ -268,6 +273,11 @@ public sealed class CustomerPaymentServiceTests
     {
         public int CreateCallCount { get; private set; }
         public int GetSessionCallCount { get; private set; }
+        public int ConfirmCallCount { get; private set; }
+        public Guid LastConfirmPaymentSessionId { get; private set; }
+        public string? LastProviderOrderId { get; private set; }
+        public string? LastProviderPaymentId { get; private set; }
+        public string? LastProviderSignature { get; private set; }
         public CustomerOwnedBookingRecord? LastBooking { get; private set; }
         public CreateCustomerPaymentSessionRequest? LastRequest { get; private set; }
         public Exception? CreateException { get; set; }
@@ -292,6 +302,30 @@ public sealed class CustomerPaymentServiceTests
                 AmountInSubUnits = ToSubUnits(booking.BalanceAmount, booking.CurrencyCode),
                 CurrencyCode = booking.CurrencyCode,
                 PaymentSessionStatus = "Created",
+                ExpiresOnUtc = DateTime.UtcNow.AddMinutes(15)
+            });
+        }
+
+        public Task<PaymentSessionDto> ConfirmCustomerPaymentAsync(Guid paymentSessionId, string? providerOrderId, string? providerPaymentId, string? providerSignature, Guid actorUserId, Func<Guid, Guid, CancellationToken, Task<bool>> ownershipCheck, CancellationToken cancellationToken = default)
+        {
+            ConfirmCallCount++;
+            LastConfirmPaymentSessionId = paymentSessionId;
+            LastProviderOrderId = providerOrderId;
+            LastProviderPaymentId = providerPaymentId;
+            LastProviderSignature = providerSignature;
+            return Task.FromResult(new PaymentSessionDto
+            {
+                PaymentSessionId = paymentSessionId,
+                BookingId = BookingId,
+                BookingNumber = "BK-1001",
+                ProviderCode = "RAZORPAY",
+                ProviderName = "Razorpay",
+                GatewayOrderId = providerOrderId,
+                GatewayPaymentId = providerPaymentId,
+                Amount = 2000m,
+                AmountInSubUnits = 200000,
+                CurrencyCode = "INR",
+                PaymentSessionStatus = "Paid",
                 ExpiresOnUtc = DateTime.UtcNow.AddMinutes(15)
             });
         }

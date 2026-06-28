@@ -321,25 +321,27 @@ public sealed class CustomerBookingService : ICustomerBookingService
 
     public async Task<CustomerAvailabilityOptionDto> QuoteAsync(CustomerBookingQuoteRequest request, CancellationToken cancellationToken = default)
     {
-        ValidateStay(request.HotelId, request.CheckInDate, request.CheckoutDate, request.Adults, request.Children, request.Rooms);
-        if (request.RoomTypeId == Guid.Empty) throw Validation("roomTypeId", "Room type is required.");
-        if (request.RatePlanId == Guid.Empty) throw Validation("ratePlanId", "Rate plan is required.");
+        var roomLines = NormalizeRoomLines(request);
+        var totals = RoomLineTotals(roomLines);
+        ValidateStay(request.HotelId, request.CheckInDate, request.CheckoutDate, totals.Adults, totals.Children, totals.Rooms);
+        ValidateRoomLines(roomLines, request.RoomLines.Count > 0);
 
         try
         {
             var quote = await _quoteService.QuoteAsync(new BookingQuoteRequest
             {
                 HotelId = request.HotelId,
-                RoomTypeId = request.RoomTypeId,
-                RatePlanId = request.RatePlanId,
+                RoomTypeId = roomLines[0].RoomTypeId,
+                RatePlanId = roomLines[0].RatePlanId,
                 CheckInDate = request.CheckInDate,
                 CheckoutDate = request.CheckoutDate,
-                Adults = request.Adults,
-                Children = request.Children,
-                Rooms = request.Rooms,
-                ExtraBeds = request.ExtraBeds,
+                Adults = totals.Adults,
+                Children = totals.Children,
+                Rooms = totals.Rooms,
+                ExtraBeds = totals.ExtraBeds,
                 PromoCode = Normalize(request.PromoCode),
-                AvailabilityOptionId = Normalize(request.AvailabilityOptionId)
+                AvailabilityOptionId = roomLines.Count == 1 ? Normalize(roomLines[0].AvailabilityOptionId) : Normalize(request.AvailabilityOptionId),
+                RoomLines = roomLines.Count > 1 ? ToQuoteRoomLines(roomLines) : []
             }, cancellationToken);
 
             return MapQuote(quote);
@@ -357,6 +359,8 @@ public sealed class CustomerBookingService : ICustomerBookingService
     public async Task<CustomerBookingResponse> CreateBookingAsync(CustomerBookingCreateRequest request, Guid actorUserId, CancellationToken cancellationToken = default)
     {
         ValidateCreateRequest(request);
+        var requestedRoomLines = NormalizeRoomLines(request);
+        var requestedTotals = RoomLineTotals(requestedRoomLines);
         var scope = await _scopeService.ResolveAsync(actorUserId, cancellationToken);
         async Task<CustomerBookingResponse> ExecuteAsync()
         {
@@ -366,60 +370,87 @@ public sealed class CustomerBookingService : ICustomerBookingService
                 throw Validation("paymentOption", "Payment option must be PayNow or PayAtHotel.");
             }
 
-            if (paymentOption.Equals("PayAtHotel", StringComparison.OrdinalIgnoreCase) &&
-                !await _repository.IsPayAtHotelAllowedAsync(request.HotelId, request.RatePlanId, cancellationToken))
+            if (paymentOption.Equals("PayAtHotel", StringComparison.OrdinalIgnoreCase))
             {
-                throw new CustomerApiConflictException("Pay-at-hotel is not available for this rate plan.");
+                foreach (var line in requestedRoomLines)
+                {
+                    if (!await _repository.IsPayAtHotelAllowedAsync(request.HotelId, line.RatePlanId, cancellationToken))
+                    {
+                        throw new CustomerApiConflictException("Pay-at-hotel is not available for one or more selected rate plans.");
+                    }
+                }
             }
 
             var publicHotel = await _repository.GetPublicHotelAsync(request.HotelId, cancellationToken)
                 ?? throw new CustomerApiNotFoundException("Hotel was not found.");
-            var room = await _repository.GetPublicRoomTypeAsync(request.HotelId, request.RoomTypeId, cancellationToken)
-                ?? throw new CustomerApiNotFoundException("Room type was not found.");
+            var roomTypeNames = new Dictionary<Guid, string>();
+            foreach (var roomTypeId in requestedRoomLines.Select(x => x.RoomTypeId).Distinct())
+            {
+                var room = await _repository.GetPublicRoomTypeAsync(request.HotelId, roomTypeId, cancellationToken)
+                    ?? throw new CustomerApiNotFoundException("Room type was not found.");
+                roomTypeNames[roomTypeId] = room.RoomTypeName;
+            }
+            var primaryRoomTypeName = RoomTypeLabel(requestedRoomLines.Select(x => x.RoomTypeId), roomTypeNames);
 
             var quote = await QuoteAsync(new CustomerBookingQuoteRequest
             {
                 HotelId = request.HotelId,
-                RoomTypeId = request.RoomTypeId,
-                RatePlanId = request.RatePlanId,
+                RoomTypeId = requestedRoomLines[0].RoomTypeId,
+                RatePlanId = requestedRoomLines[0].RatePlanId,
                 CheckInDate = request.CheckInDate,
                 CheckoutDate = request.CheckoutDate,
-                Adults = request.Adults,
-                Children = request.Children,
-                Rooms = request.Rooms,
-                ExtraBeds = request.ExtraBeds,
+                Adults = requestedTotals.Adults,
+                Children = requestedTotals.Children,
+                Rooms = requestedTotals.Rooms,
+                ExtraBeds = requestedTotals.ExtraBeds,
                 PromoCode = request.PromoCode,
-                AvailabilityOptionId = request.AvailabilityOptionId
+                AvailabilityOptionId = request.AvailabilityOptionId,
+                RoomLines = request.RoomLines.Count > 0 ? requestedRoomLines.ToList() : []
             }, cancellationToken);
-            EnsureQuoteTokenCurrent(request, quote);
+            EnsureQuoteTokenCurrent(request, requestedRoomLines, quote);
 
             var bookingSourceId = await _repository.GetPublicBookingSourceIdAsync(cancellationToken)
                 ?? throw new CustomerApiConflictException("Public online booking source is not configured.");
             var customerTypeId = await _repository.GetDefaultCustomerTypeIdAsync(cancellationToken) ?? 1;
             var guestTypeId = await _repository.GetDefaultGuestTypeIdAsync(cancellationToken) ?? 1;
 
-            var reservation = BuildReservationRequest(request, quote, scope, bookingSourceId, customerTypeId, guestTypeId, paymentOption);
+            var reservation = BuildReservationRequest(request, requestedRoomLines, requestedTotals, quote, scope, bookingSourceId, customerTypeId, guestTypeId, paymentOption);
 
             try
             {
                 var created = await _reservationService.CreateAsync(reservation, actorUserId, cancellationToken);
-                var response = MapCreated(created, publicHotel.HotelName, room.RoomTypeName);
+                var response = MapCreated(created, publicHotel.HotelName, roomTypeNames);
                 if (paymentOption.Equals("PayNow", StringComparison.OrdinalIgnoreCase))
                 {
-                    response.PaymentSession = MapPaymentSession(await _paymentGatewayService.CreatePaymentSessionForBookingAsync(
-                        MapCreatedBooking(created, publicHotel.HotelName, room.RoomTypeName, request),
-                        new CreateCustomerPaymentSessionRequest
-                        {
-                            PaymentPurpose = "BookingPayment",
-                            ProviderCode = Normalize(request.GatewayProviderCode),
-                            IdempotencyKey = Normalize(request.IdempotencyKey)
-                        },
-                        actorUserId,
-                        cancellationToken));
+                    try
+                    {
+                        response.PaymentSession = MapPaymentSession(await _paymentGatewayService.CreatePaymentSessionForBookingAsync(
+                            MapCreatedBooking(created, publicHotel.HotelName, primaryRoomTypeName, request),
+                            new CreateCustomerPaymentSessionRequest
+                            {
+                                PaymentPurpose = "BookingPayment",
+                                ProviderCode = Normalize(request.GatewayProviderCode),
+                                IdempotencyKey = Normalize(request.IdempotencyKey)
+                            },
+                            actorUserId,
+                            cancellationToken));
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Customer booking {BookingId} was created but payment session creation failed", created.BookingId);
+                        response.Message = "Booking hold was created, but payment could not be started. Please retry payment from the confirmation page.";
+                    }
                 }
                 else
                 {
-                    await PublishBookingNotificationAsync(created, request, publicHotel.HotelName, cancellationToken);
+                    try
+                    {
+                        await PublishBookingNotificationAsync(created, request, publicHotel.HotelName, cancellationToken);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Customer booking {BookingId} was created but confirmation notification failed", created.BookingId);
+                    }
                 }
 
                 _logger.LogInformation("Customer booking {BookingId} created by user {UserId}", created.BookingId, actorUserId);
@@ -666,18 +697,34 @@ public sealed class CustomerBookingService : ICustomerBookingService
             throw Validation("paymentSessionId", "Payment session id is invalid.");
         }
 
-        await _notificationPublisher.PublishAsync(new NotificationEventPayload
-        {
-            EventCode = "CustomerPaymentSubmitted",
-            Channel = "Email",
-            RelatedEntityType = "Booking",
-            RelatedEntityId = bookingId,
-            ActorId = actorUserId,
-            Subject = "Payment submitted",
-            Body = "Your payment is being verified."
-        }, cancellationToken);
+        var session = await _paymentGatewayService.ConfirmCustomerPaymentAsync(
+            paymentSessionId,
+            request.ProviderOrderId,
+            request.ProviderPaymentId,
+            request.ProviderSignature,
+            actorUserId,
+            OwnsBookingAsync,
+            cancellationToken);
 
-        return MapPaymentSession(await _paymentGatewayService.GetPaymentSessionAsync(paymentSessionId, actorUserId, OwnsBookingAsync, cancellationToken));
+        try
+        {
+            await _notificationPublisher.PublishAsync(new NotificationEventPayload
+            {
+                EventCode = "CustomerPaymentConfirmed",
+                Channel = "Email",
+                RelatedEntityType = "Booking",
+                RelatedEntityId = bookingId,
+                ActorId = actorUserId,
+                Subject = "Payment confirmed",
+                Body = "Your payment was verified successfully."
+            }, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Payment confirmation notification failed for booking {BookingId}.", bookingId);
+        }
+
+        return MapPaymentSession(session);
     }
 
     public async Task<CustomerPaymentSessionDto> GetPaymentSessionAsync(Guid paymentSessionId, Guid actorUserId, CancellationToken cancellationToken = default) =>
@@ -1035,15 +1082,19 @@ public sealed class CustomerBookingService : ICustomerBookingService
 
     private static void ValidateCreateRequest(CustomerBookingCreateRequest request)
     {
-        ValidateStay(request.HotelId, request.CheckInDate, request.CheckoutDate, request.Adults, request.Children, request.Rooms);
+        var roomLines = NormalizeRoomLines(request);
+        var totals = RoomLineTotals(roomLines);
+        ValidateStay(request.HotelId, request.CheckInDate, request.CheckoutDate, totals.Adults, totals.Children, totals.Rooms);
         var errors = new Dictionary<string, string[]>();
-        if (request.RoomTypeId == Guid.Empty) errors["roomTypeId"] = ["Room type is required."];
-        if (request.RatePlanId == Guid.Empty) errors["ratePlanId"] = ["Rate plan is required."];
-        if (request.ExtraBeds < 0) errors["extraBeds"] = ["Extra beds cannot be negative."];
+        AddRoomLineValidationErrors(roomLines, request.RoomLines.Count > 0, errors);
         if (request.Infants < 0) errors["infants"] = ["Infants cannot be negative."];
         if (string.IsNullOrWhiteSpace(request.Guest.FirstName)) errors["guest.firstName"] = ["Guest first name is required."];
         if (string.IsNullOrWhiteSpace(request.Guest.MobileNumber)) errors["guest.mobileNumber"] = ["Guest mobile number is required."];
-        if (string.IsNullOrWhiteSpace(request.QuoteToken)) errors["quoteToken"] = ["Quote token is required."];
+        if (string.IsNullOrWhiteSpace(request.QuoteToken) &&
+            roomLines.All(line => string.IsNullOrWhiteSpace(line.QuoteToken)))
+        {
+            errors["quoteToken"] = ["Quote token is required."];
+        }
         if (!request.TermsAccepted)
         {
             errors["termsAccepted"] = ["Terms must be accepted before booking."];
@@ -1060,6 +1111,117 @@ public sealed class CustomerBookingService : ICustomerBookingService
 
         if (errors.Count > 0) throw new CustomerApiValidationException("Booking request is invalid.", errors);
     }
+
+    private static IReadOnlyList<CustomerBookingRoomLineInputDto> NormalizeRoomLines(CustomerBookingQuoteRequest request)
+    {
+        if (request.RoomLines.Count == 0)
+        {
+            return
+            [
+                new CustomerBookingRoomLineInputDto
+                {
+                    LineNumber = 1,
+                    RoomTypeId = request.RoomTypeId,
+                    RatePlanId = request.RatePlanId,
+                    Rooms = request.Rooms,
+                    NumberOfRooms = request.Rooms,
+                    Adults = request.Adults,
+                    Children = request.Children,
+                    ExtraBeds = request.ExtraBeds,
+                    AvailabilityOptionId = request.AvailabilityOptionId
+                }
+            ];
+        }
+
+        return request.RoomLines.Select(NormalizeRoomLine).ToList();
+    }
+
+    private static IReadOnlyList<CustomerBookingRoomLineInputDto> NormalizeRoomLines(CustomerBookingCreateRequest request)
+    {
+        if (request.RoomLines.Count == 0)
+        {
+            return
+            [
+                new CustomerBookingRoomLineInputDto
+                {
+                    LineNumber = 1,
+                    RoomTypeId = request.RoomTypeId,
+                    RatePlanId = request.RatePlanId,
+                    Rooms = request.Rooms,
+                    NumberOfRooms = request.Rooms,
+                    Adults = request.Adults,
+                    Children = request.Children,
+                    ExtraBeds = request.ExtraBeds,
+                    AvailabilityOptionId = request.AvailabilityOptionId,
+                    QuoteToken = request.QuoteToken
+                }
+            ];
+        }
+
+        return request.RoomLines.Select(NormalizeRoomLine).ToList();
+    }
+
+    private static CustomerBookingRoomLineInputDto NormalizeRoomLine(CustomerBookingRoomLineInputDto line, int index) => new()
+    {
+        LineNumber = line.LineNumber <= 0 ? index + 1 : line.LineNumber,
+        RoomTypeId = line.RoomTypeId,
+        RatePlanId = line.RatePlanId,
+        Rooms = line.NumberOfRooms > 0 ? line.NumberOfRooms : line.Rooms,
+        NumberOfRooms = line.NumberOfRooms > 0 ? line.NumberOfRooms : line.Rooms,
+        Adults = line.Adults,
+        Children = line.Children,
+        ExtraBeds = line.ExtraBeds,
+        AvailabilityOptionId = Normalize(line.AvailabilityOptionId),
+        QuoteToken = Normalize(line.QuoteToken)
+    };
+
+    private static CustomerBookingRoomLineTotals RoomLineTotals(IReadOnlyList<CustomerBookingRoomLineInputDto> roomLines) => new(
+        roomLines.Sum(line => Math.Max(0, line.Adults)),
+        roomLines.Sum(line => Math.Max(0, line.Children)),
+        roomLines.Sum(line => Math.Max(0, line.Rooms)),
+        roomLines.Sum(line => Math.Max(0, line.ExtraBeds)));
+
+    private static void ValidateRoomLines(IReadOnlyList<CustomerBookingRoomLineInputDto> roomLines, bool explicitRoomLines)
+    {
+        var errors = new Dictionary<string, string[]>();
+        AddRoomLineValidationErrors(roomLines, explicitRoomLines, errors);
+        if (errors.Count > 0) throw new CustomerApiValidationException("Request is invalid.", errors);
+    }
+
+    private static void AddRoomLineValidationErrors(
+        IReadOnlyList<CustomerBookingRoomLineInputDto> roomLines,
+        bool explicitRoomLines,
+        Dictionary<string, string[]> errors)
+    {
+        for (var index = 0; index < roomLines.Count; index++)
+        {
+            var line = roomLines[index];
+            var prefix = explicitRoomLines ? $"roomLines[{index}]" : string.Empty;
+            if (line.RoomTypeId == Guid.Empty) errors[Field(prefix, "roomTypeId")] = ["Room type is required."];
+            if (line.RatePlanId == Guid.Empty) errors[Field(prefix, "ratePlanId")] = ["Rate plan is required."];
+            if (line.Rooms <= 0) errors[Field(prefix, "rooms")] = ["Rooms must be greater than zero."];
+            if (line.Adults <= 0) errors[Field(prefix, "adults")] = ["Adults must be greater than zero."];
+            if (line.Children < 0) errors[Field(prefix, "children")] = ["Children cannot be negative."];
+            if (line.ExtraBeds < 0) errors[Field(prefix, "extraBeds")] = ["Extra beds cannot be negative."];
+        }
+    }
+
+    private static string Field(string prefix, string name) =>
+        string.IsNullOrWhiteSpace(prefix) ? name : $"{prefix}.{name}";
+
+    private static List<BookingQuoteRoomLineRequest> ToQuoteRoomLines(IReadOnlyList<CustomerBookingRoomLineInputDto> roomLines) =>
+        roomLines.Select(line => new BookingQuoteRoomLineRequest
+        {
+            LineNumber = line.LineNumber,
+            RoomTypeId = line.RoomTypeId,
+            RatePlanId = line.RatePlanId,
+            Rooms = line.Rooms,
+            NumberOfRooms = line.Rooms,
+            Adults = line.Adults,
+            Children = line.Children,
+            ExtraBeds = line.ExtraBeds,
+            AvailabilityOptionId = line.AvailabilityOptionId
+        }).ToList();
 
     private static void RejectForbiddenCancelFields(CustomerCancelBookingRequest request)
     {
@@ -1080,28 +1242,70 @@ public sealed class CustomerBookingService : ICustomerBookingService
         });
     }
 
-    private static void EnsureQuoteTokenCurrent(CustomerBookingCreateRequest request, CustomerAvailabilityOptionDto quote)
+    private static void EnsureQuoteTokenCurrent(
+        CustomerBookingCreateRequest request,
+        IReadOnlyList<CustomerBookingRoomLineInputDto> roomLines,
+        CustomerAvailabilityOptionDto quote)
     {
-        var token = Normalize(request.QuoteToken);
-        if (token is null) return;
+        var submittedQuoteToken = Normalize(request.QuoteToken);
+        if (submittedQuoteToken is not null)
+        {
+            EnsureQuoteTokenMatches(submittedQuoteToken, roomLines, quote);
+            return;
+        }
 
+        var lineTokens = roomLines
+            .Select(line => Normalize(line.QuoteToken))
+            .Where(token => token is not null)
+            .Select(token => token!)
+            .ToList();
+        if (lineTokens.Count == 0) return;
+
+        if (roomLines.Count == 1)
+        {
+            EnsureQuoteTokenMatches(lineTokens[0], roomLines, quote);
+            return;
+        }
+
+        foreach (var token in lineTokens)
+        {
+            if (!quote.QuoteId.Contains(token, StringComparison.OrdinalIgnoreCase))
+            {
+                ThrowStaleQuote();
+            }
+        }
+    }
+
+    private static void EnsureQuoteTokenMatches(
+        string token,
+        IReadOnlyList<CustomerBookingRoomLineInputDto> roomLines,
+        CustomerAvailabilityOptionDto quote)
+    {
         var matchesCurrentQuote =
             string.Equals(token, quote.QuoteId, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(token, quote.OptionId, StringComparison.OrdinalIgnoreCase);
+            string.Equals(token, quote.OptionId, StringComparison.OrdinalIgnoreCase) ||
+            (roomLines.Count > 1 && quote.QuoteId.Contains(token, StringComparison.OrdinalIgnoreCase));
 
         if (!matchesCurrentQuote)
         {
-            throw new CustomerApiConflictException(
-                "This quote is no longer valid. Please refresh the price.",
-                new Dictionary<string, string[]>
-                {
-                    ["quoteToken"] = ["Quote token does not match the latest price quote."]
-                });
+            ThrowStaleQuote();
         }
+    }
+
+    private static void ThrowStaleQuote()
+    {
+        throw new CustomerApiConflictException(
+            "This quote is no longer valid. Please refresh the price.",
+            new Dictionary<string, string[]>
+            {
+                ["quoteToken"] = ["Quote token does not match the latest price quote."]
+            });
     }
 
     private static NewReservationRequest BuildReservationRequest(
         CustomerBookingCreateRequest request,
+        IReadOnlyList<CustomerBookingRoomLineInputDto> roomLines,
+        CustomerBookingRoomLineTotals totals,
         CustomerAvailabilityOptionDto quote,
         CustomerIdentityScopeRecord scope,
         int bookingSourceId,
@@ -1151,16 +1355,16 @@ public sealed class CustomerBookingService : ICustomerBookingService
             AvailabilityOptionId = request.AvailabilityOptionId ?? quote.OptionId,
             BookingType = "Online",
             BookingSourceId = bookingSourceId,
-            RoomTypeId = request.RoomTypeId,
-            RatePlanId = request.RatePlanId,
+            RoomTypeId = roomLines[0].RoomTypeId,
+            RatePlanId = roomLines[0].RatePlanId,
             CheckInDate = request.CheckInDate,
             CheckoutDate = request.CheckoutDate,
-            Adults = request.Adults,
-            Children = request.Children,
+            Adults = totals.Adults,
+            Children = totals.Children,
             Infants = request.Infants,
-            Rooms = request.Rooms,
-            TotalRooms = request.Rooms,
-            ExtraBeds = request.ExtraBeds,
+            Rooms = totals.Rooms,
+            TotalRooms = totals.Rooms,
+            ExtraBeds = totals.ExtraBeds,
             CurrencyCode = quote.CurrencyCode,
             PromoCode = Normalize(request.PromoCode),
             CancellationPolicyId = quote.CancellationPolicy?.PolicyId,
@@ -1188,20 +1392,17 @@ public sealed class CustomerBookingService : ICustomerBookingService
                 IdProofNumber = Normalize(request.Guest.IdProofNumber)
             },
             Guests = guests,
-            RoomLines =
-            [
-                new NewReservationRoomLineInput
-                {
-                    LineNumber = 1,
-                    RoomTypeId = request.RoomTypeId,
-                    RatePlanId = request.RatePlanId,
-                    NumberOfRooms = request.Rooms,
-                    Adults = request.Adults,
-                    Children = request.Children,
-                    ExtraBedRequired = request.ExtraBeds > 0,
-                    ExtraBedCount = request.ExtraBeds
-                }
-            ],
+            RoomLines = roomLines.Select(line => new NewReservationRoomLineInput
+            {
+                LineNumber = line.LineNumber,
+                RoomTypeId = line.RoomTypeId,
+                RatePlanId = line.RatePlanId,
+                NumberOfRooms = line.Rooms,
+                Adults = line.Adults,
+                Children = line.Children,
+                ExtraBedRequired = line.ExtraBeds > 0,
+                ExtraBedCount = line.ExtraBeds
+            }).ToList(),
             Payment = paymentOption.Equals("PayNow", StringComparison.OrdinalIgnoreCase)
                 ? new NewReservationPaymentInput
                 {
@@ -1405,7 +1606,26 @@ public sealed class CustomerBookingService : ICustomerBookingService
             DiscountValue = quote.Promo.DiscountValue,
             DiscountAmount = quote.Promo.DiscountAmount,
             Message = quote.Promo.Message
-        }
+        },
+        RoomLines = quote.RoomLines.Select(MapQuoteRoomLine).ToList()
+    };
+
+    private static CustomerAvailabilityRoomLineDto MapQuoteRoomLine(BookingQuoteRoomLineResponse line) => new()
+    {
+        LineNumber = line.LineNumber,
+        RoomTypeId = line.RoomTypeId,
+        RatePlanId = line.RatePlanId,
+        Rooms = line.Rooms == 0 ? line.NumberOfRooms : line.Rooms,
+        Adults = line.Adults,
+        Children = line.Children,
+        ExtraBeds = line.ExtraBeds,
+        CurrencyCode = line.CurrencyCode,
+        RoomCharges = line.RoomCharges,
+        DiscountAmount = line.DiscountAmount,
+        TaxAmount = line.TaxAmount,
+        LineTotalAmount = line.LineTotalAmount,
+        CancellationPolicy = line.CancellationPolicy is null ? null : MapPolicy(line.CancellationPolicy),
+        NoShowPolicy = line.NoShowPolicy is null ? null : MapPolicy(line.NoShowPolicy)
     };
 
     private static CustomerPolicySummaryDto MapPolicy(QuotePolicySummary policy) => new()
@@ -1429,21 +1649,24 @@ public sealed class CustomerBookingService : ICustomerBookingService
         Message = promo.Message
     };
 
-    private static CustomerBookingResponse MapCreated(NewReservationResponse response, string hotelName, string roomTypeName) => new()
+    private static CustomerBookingResponse MapCreated(
+        NewReservationResponse response,
+        string hotelName,
+        IReadOnlyDictionary<Guid, string> roomTypeNames) => new()
     {
         BookingId = response.BookingId,
         BookingNumber = response.BookingNumber,
         HotelId = response.HotelId,
         HotelName = hotelName,
         RoomTypeId = response.RoomLines.FirstOrDefault()?.RoomTypeId,
-        RoomTypeName = roomTypeName,
+        RoomTypeName = RoomTypeLabel(response.RoomLines.Select(x => x.RoomTypeId), roomTypeNames),
         BookingStatus = response.BookingStatus,
         PaymentStatus = response.PaymentStatus,
         CheckInDate = response.CheckInDate,
         CheckoutDate = response.CheckoutDate,
         Nights = response.Nights,
         Rooms = response.RoomLines.Sum(x => x.Rooms == 0 ? x.NumberOfRooms : x.Rooms),
-        Guests = response.Guests.Count,
+        Guests = ResponseGuestCount(response),
         CurrencyCode = response.CurrencyCode,
         GrandTotalAmount = response.GrandTotalAmount,
         PaidAmount = response.PaidAmount,
@@ -1451,6 +1674,7 @@ public sealed class CustomerBookingService : ICustomerBookingService
         RoomLines = response.RoomLines.Select(x => new CustomerBookingRoomDto
         {
             RoomTypeId = x.RoomTypeId,
+            RoomTypeName = RoomTypeName(x.RoomTypeId, roomTypeNames),
             RatePlanId = x.RatePlanId,
             Rooms = x.Rooms == 0 ? x.NumberOfRooms : x.Rooms,
             Adults = x.Adults,
@@ -1494,7 +1718,7 @@ public sealed class CustomerBookingService : ICustomerBookingService
         CheckoutDate = response.CheckoutDate,
         Nights = response.Nights,
         Rooms = response.RoomLines.Sum(x => x.Rooms == 0 ? x.NumberOfRooms : x.Rooms),
-        Guests = response.Guests.Count,
+        Guests = ResponseGuestCount(response),
         BookingStatus = response.BookingStatus,
         PaymentStatus = response.PaymentStatus,
         CurrencyCode = response.CurrencyCode,
@@ -1506,6 +1730,12 @@ public sealed class CustomerBookingService : ICustomerBookingService
         GuestEmail = Normalize(request.Guest.Email),
         GuestMobileNumber = request.Guest.MobileNumber
     };
+
+    private static int ResponseGuestCount(NewReservationResponse response)
+    {
+        var roomLineGuests = response.RoomLines.Sum(x => Math.Max(0, x.Adults) + Math.Max(0, x.Children));
+        return roomLineGuests > 0 ? roomLineGuests : response.Guests.Count;
+    }
 
     private static CustomerPaymentSessionDto MapPaymentSession(PaymentSessionDto session) => new()
     {
@@ -1698,6 +1928,29 @@ public sealed class CustomerBookingService : ICustomerBookingService
             Reason = balanceAmount > 0 ? null : "No balance is due."
         }
     ];
+
+    private static string RoomTypeLabel(IEnumerable<Guid> roomTypeIds, IReadOnlyDictionary<Guid, string> roomTypeNames)
+    {
+        var names = roomTypeIds
+            .Select(roomTypeId => RoomTypeName(roomTypeId, roomTypeNames))
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return names.Count switch
+        {
+            0 => "Room",
+            1 => names[0],
+            _ => $"{names[0]} + {names.Count - 1} more"
+        };
+    }
+
+    private static string RoomTypeName(Guid roomTypeId, IReadOnlyDictionary<Guid, string> roomTypeNames) =>
+        roomTypeNames.TryGetValue(roomTypeId, out var name) && !string.IsNullOrWhiteSpace(name)
+            ? name
+            : "Room";
+
+    private readonly record struct CustomerBookingRoomLineTotals(int Adults, int Children, int Rooms, int ExtraBeds);
 
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 

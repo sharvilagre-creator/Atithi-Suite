@@ -1,3 +1,4 @@
+using AtithiSuite.Application.Caching;
 using AtithiSuite.Application.DTOs.Hotel;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
@@ -41,14 +42,43 @@ public interface IHotelBookingPolicySettingsService
 public sealed class HotelBookingPolicySettingsService : IHotelBookingPolicySettingsService
 {
     private readonly IHotelPropertyManagementRepository _repo;
+    private readonly IAppCache? _cache;
+    private readonly ICacheInvalidator? _cacheInvalidator;
 
-    public HotelBookingPolicySettingsService(IHotelPropertyManagementRepository repo) => _repo = repo;
+    public HotelBookingPolicySettingsService(
+        IHotelPropertyManagementRepository repo,
+        IAppCache? cache = null,
+        ICacheInvalidator? cacheInvalidator = null)
+    {
+        _repo = repo;
+        _cache = cache;
+        _cacheInvalidator = cacheInvalidator;
+    }
 
     public async Task<HotelPropertyPagedResult<HotelBookingPolicySettingsDto>> GetSettingsAsync(
         HotelBookingPolicySettingsListQuery query,
         Guid currentUserId,
         bool canViewAll,
         CancellationToken cancellationToken = default)
+    {
+        if (_cache is not null)
+        {
+            return await _cache.GetOrCreateAsync(
+                CacheDomain.HotelSettings,
+                CacheKeyScope.Global,
+                $"booking-policy:list:{SettingsAccessKey(currentUserId, canViewAll)}:{query.HotelId:N}:{TrimToNull(query.Search)}:{TrimToNull(query.Status)}:{query.Sort}:{query.Page}:{query.Size}",
+                token => GetSettingsCoreAsync(query, currentUserId, canViewAll, token),
+                cancellationToken: cancellationToken);
+        }
+
+        return await GetSettingsCoreAsync(query, currentUserId, canViewAll, cancellationToken);
+    }
+
+    private async Task<HotelPropertyPagedResult<HotelBookingPolicySettingsDto>> GetSettingsCoreAsync(
+        HotelBookingPolicySettingsListQuery query,
+        Guid currentUserId,
+        bool canViewAll,
+        CancellationToken cancellationToken)
     {
         var page = Math.Max(query.Page, 1);
         var size = Math.Clamp(query.Size, 1, 100);
@@ -77,6 +107,25 @@ public sealed class HotelBookingPolicySettingsService : IHotelBookingPolicySetti
         Guid currentUserId,
         bool canViewAll,
         CancellationToken cancellationToken = default)
+    {
+        if (_cache is not null)
+        {
+            return await _cache.GetOrCreateAsync(
+                CacheDomain.HotelSettings,
+                CacheKeyScope.Global,
+                $"booking-policy:item:{SettingsAccessKey(currentUserId, canViewAll)}:{id:N}",
+                token => GetSettingCoreAsync(id, currentUserId, canViewAll, token),
+                cancellationToken: cancellationToken);
+        }
+
+        return await GetSettingCoreAsync(id, currentUserId, canViewAll, cancellationToken);
+    }
+
+    private async Task<HotelBookingPolicySettingsDto?> GetSettingCoreAsync(
+        Guid id,
+        Guid currentUserId,
+        bool canViewAll,
+        CancellationToken cancellationToken)
     {
         var setting = await _repo.GetBookingPolicySettingsAsync(id, AccessScope(currentUserId, canViewAll), cancellationToken);
 
@@ -128,6 +177,7 @@ public sealed class HotelBookingPolicySettingsService : IHotelBookingPolicySetti
         };
 
         await _repo.CreateBookingPolicySettingsAsync(setting, cancellationToken);
+        await InvalidateSettingsAsync("hotel-booking-policy-settings-created", cancellationToken);
 
         var policyNames = await LoadPolicyNamesAsync([setting], cancellationToken);
         return ToDto(setting, policyNames);
@@ -177,6 +227,7 @@ public sealed class HotelBookingPolicySettingsService : IHotelBookingPolicySetti
         setting.ModifiedOnUtc = DateTime.UtcNow;
 
         await _repo.UpdateBookingPolicySettingsAsync(setting, cancellationToken);
+        await InvalidateSettingsAsync("hotel-booking-policy-settings-updated", cancellationToken);
         var policyNames = await LoadPolicyNamesAsync([setting], cancellationToken);
         return ToDto(setting, policyNames);
     }
@@ -193,7 +244,13 @@ public sealed class HotelBookingPolicySettingsService : IHotelBookingPolicySetti
         setting.Status = "Inactive";
         setting.ModifiedBy = currentUserId;
         setting.ModifiedOnUtc = DateTime.UtcNow;
-        return await _repo.SetBookingPolicySettingsStatusAsync(id, "Inactive", currentUserId, AccessScope(currentUserId, canManageAll), cancellationToken);
+        var deleted = await _repo.SetBookingPolicySettingsStatusAsync(id, "Inactive", currentUserId, AccessScope(currentUserId, canManageAll), cancellationToken);
+        if (deleted)
+        {
+            await InvalidateSettingsAsync("hotel-booking-policy-settings-deleted", cancellationToken);
+        }
+
+        return deleted;
     }
 
     private async Task EnsurePoliciesExistAsync(
@@ -227,7 +284,12 @@ public sealed class HotelBookingPolicySettingsService : IHotelBookingPolicySetti
     }
 
     private static PropertySetupAccessScope AccessScope(Guid currentUserId, bool canViewAll) => new(currentUserId, canViewAll);
+    private static string SettingsAccessKey(Guid currentUserId, bool canViewAll) => canViewAll ? "all" : currentUserId.ToString("N");
     private static string? TrimToNull(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private Task InvalidateSettingsAsync(string reason, CancellationToken cancellationToken) =>
+        _cacheInvalidator?.InvalidateAsync(CacheDomain.HotelSettings, CacheKeyScope.Global, reason, cancellationToken)
+        ?? Task.CompletedTask;
 
     private static HotelBookingPolicySettingsDto ToDto(
         HotelBookingPolicySettings setting,

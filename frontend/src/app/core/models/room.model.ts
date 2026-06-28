@@ -29,12 +29,6 @@ export interface RoomType {
   breakfastIncluded?: boolean;
 }
 
-export interface RoomAvailability {
-  date: string;
-  isAvailable: boolean;
-  blockedByOwner: boolean;
-}
-
 export interface CreateRoomTypeRequest {
   hotelId: string;
   name: string;
@@ -42,9 +36,4 @@ export interface CreateRoomTypeRequest {
   maxGuests: number;
   basePricePerNight: number;
   imageUrls?: string[];
-}
-
-export interface BlockDatesRequest {
-  roomTypeId: string;
-  dates: string[];
 }

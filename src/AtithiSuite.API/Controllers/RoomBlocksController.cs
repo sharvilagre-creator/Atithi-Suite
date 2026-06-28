@@ -37,11 +37,19 @@ public sealed class RoomBlocksController : ControllerBase
 
     [HttpPost("room-blocks/{blockId:guid}/release")]
     [Authorize(Policy = RoomBlockPermissions.Release)]
+    [ProducesResponseType(typeof(HousekeepingApiResponse<RoomMaintenanceBlockDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> ReleaseBlock(Guid blockId, [FromBody] ReleaseRoomBlockRequest request, CancellationToken cancellationToken) =>
         await Execute(() => _service.ReleaseBlockAsync(blockId, request, CurrentUserId(), cancellationToken));
 
     [HttpPost("room-blocks/{blockId:guid}/cancel")]
     [Authorize(Policy = RoomBlockPermissions.Release)]
+    [ProducesResponseType(typeof(HousekeepingApiResponse<RoomMaintenanceBlockDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(NewReservationErrorResponse), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> CancelBlock(Guid blockId, [FromBody] ReleaseRoomBlockRequest request, CancellationToken cancellationToken) =>
         await Execute(() => _service.CancelBlockAsync(blockId, request, CurrentUserId(), cancellationToken));
 

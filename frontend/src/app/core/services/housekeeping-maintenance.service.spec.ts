@@ -99,6 +99,7 @@ describe('HousekeepingMaintenanceService', () => {
       roomRowVersion: 'CCCC',
     }).subscribe();
     service.releaseRoomBlock('block-1', { blockRowVersion: 'DDDD', releaseRemarks: ' done ' }).subscribe();
+    service.cancelRoomBlock('block-2', { blockRowVersion: 'EEEE', remarks: ' not needed ' }).subscribe();
     service.roomStatusBoard('hotel-1', { operationalStatus: 'Active' }).subscribe();
     service.roomStatusHistory('room-1', { statusCategory: 'HousekeepingStatus' }).subscribe();
 
@@ -121,6 +122,11 @@ describe('HousekeepingMaintenanceService', () => {
     expect(release.request.body.blockRowVersion).toBe('DDDD');
     expect(release.request.body.releaseRemarks).toBe('done');
     release.flush({ success: true, message: 'ok', data: {} });
+
+    const cancel = http.expectOne('/api/v1/room-blocks/block-2/cancel');
+    expect(cancel.request.body.blockRowVersion).toBe('EEEE');
+    expect(cancel.request.body.remarks).toBe('not needed');
+    cancel.flush({ success: true, message: 'ok', data: {} });
 
     http.expectOne(req => req.url === '/api/v1/hotels/hotel-1/housekeeping/room-status-board' && req.params.get('operationalStatus') === 'Active')
       .flush({ hotelId: 'hotel-1', items: [], totalCount: 0 });

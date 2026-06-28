@@ -2,6 +2,9 @@ using AtithiSuite.Application.DTOs.Booking;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.Extensions.Logging;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace AtithiSuite.Application.Services;
 
@@ -89,7 +92,7 @@ public sealed class BookingQuoteService : IBookingQuoteService
 
         var response = new BookingQuoteResponse
         {
-            QuoteId = $"{request.RoomTypeId}:{request.RatePlanId}:{request.CheckInDate:yyyy-MM-dd}:{request.CheckoutDate:yyyy-MM-dd}:{request.Rooms}",
+            QuoteId = QuoteId(request, roomCharges, extraAdultAmount, extraChildAmount, extraBedAmount, discount, taxAmount, grandTotal, advanceRequired),
             HotelId = request.HotelId,
             RoomTypeId = request.RoomTypeId,
             RatePlanId = request.RatePlanId,
@@ -293,6 +296,42 @@ public sealed class BookingQuoteService : IBookingQuoteService
 
     private static string CompositeQuoteId(IReadOnlyList<BookingQuoteResponse> lineQuotes) =>
         $"multi:{string.Join(";", lineQuotes.Select((quote, index) => $"{index + 1}:{quote.QuoteId}"))}";
+
+    private static string QuoteId(
+        BookingQuoteRequest request,
+        decimal roomCharges,
+        decimal extraAdultAmount,
+        decimal extraChildAmount,
+        decimal extraBedAmount,
+        decimal discountAmount,
+        decimal taxAmount,
+        decimal grandTotal,
+        decimal advanceRequired)
+    {
+        var payload = string.Join("|",
+            request.HotelId,
+            request.RoomTypeId,
+            request.RatePlanId,
+            request.CheckInDate.ToString("yyyy-MM-dd"),
+            request.CheckoutDate.ToString("yyyy-MM-dd"),
+            request.Rooms,
+            request.Adults,
+            request.Children,
+            request.ExtraBeds,
+            request.PromoCode?.Trim() ?? string.Empty,
+            MoneyToken(roomCharges),
+            MoneyToken(extraAdultAmount),
+            MoneyToken(extraChildAmount),
+            MoneyToken(extraBedAmount),
+            MoneyToken(discountAmount),
+            MoneyToken(taxAmount),
+            MoneyToken(grandTotal),
+            MoneyToken(advanceRequired));
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload)))[..16].ToLowerInvariant();
+        return $"{request.RoomTypeId}:{request.RatePlanId}:{request.CheckInDate:yyyy-MM-dd}:{request.CheckoutDate:yyyy-MM-dd}:{request.Rooms}:{hash}";
+    }
+
+    private static string MoneyToken(decimal amount) => amount.ToString("0.00", CultureInfo.InvariantCulture);
 
     private static QuotePromoEvaluationSummary? CompositePromo(IReadOnlyList<BookingQuoteResponse> lineQuotes)
     {

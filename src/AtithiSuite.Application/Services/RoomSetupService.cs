@@ -1,3 +1,4 @@
+using AtithiSuite.Application.Caching;
 using System.Globalization;
 using System.Text;
 using AtithiSuite.Application.DTOs.RoomSetup;
@@ -122,13 +123,39 @@ public class RoomSetupService : IRoomSetupService
     private readonly IRoomSetupRepository _roomSetupRepository;
     private readonly IAuditLogService? _auditLogService;
     private readonly IFileAssetService? _fileAssetService;
+    private readonly IAppCache? _cache;
+    private readonly ICacheInvalidator? _cacheInvalidator;
 
-    public RoomSetupService(IRoomSetupRepository roomSetupRepository, IAuditLogService? auditLogService = null, IFileAssetService? fileAssetService = null)
+    public RoomSetupService(
+        IRoomSetupRepository roomSetupRepository,
+        IAuditLogService? auditLogService = null,
+        IFileAssetService? fileAssetService = null,
+        IAppCache? cache = null,
+        ICacheInvalidator? cacheInvalidator = null)
     {
         _roomSetupRepository = roomSetupRepository;
         _auditLogService = auditLogService;
         _fileAssetService = fileAssetService;
+        _cache = cache;
+        _cacheInvalidator = cacheInvalidator;
     }
+
+    private Task<T> CachedRoomSetupAsync<T>(
+        string valueKey,
+        Func<CancellationToken, Task<T>> factory,
+        CancellationToken cancellationToken) =>
+        _cache is null
+            ? factory(cancellationToken)
+            : _cache.GetOrCreateAsync(CacheDomain.RoomSetup, CacheKeyScope.Global, valueKey, factory, cancellationToken: cancellationToken);
+
+    private Task InvalidateRoomSetupAsync(string reason, CancellationToken cancellationToken) =>
+        _cacheInvalidator?.InvalidateAsync(CacheDomain.RoomSetup, CacheKeyScope.Global, reason, cancellationToken)
+        ?? Task.CompletedTask;
+
+    private static string LookupQueryKey(RoomSetupListQuery query) =>
+        $"{CurrentLanguageKey()}:{Math.Max(1, query.Page)}:{Math.Clamp(query.Size, 1, 100)}:{RoomSetupValidation.TrimToNull(query.Search)}:{RoomSetupValidation.TrimToNull(query.Status)}:{RoomSetupValidation.TrimToNull(query.Sort)}";
+
+    private static string CurrentLanguageKey() => NormalizeLanguageCode(CultureInfo.CurrentUICulture.Name);
 
     public Task<bool> IsReadyAsync(CancellationToken cancellationToken = default)
     {
@@ -137,6 +164,10 @@ public class RoomSetupService : IRoomSetupService
 
     public async Task<RoomSetupPagedResult<BedTypeDto>> GetBedTypesAsync(RoomSetupListQuery query, CancellationToken cancellationToken = default)
     {
+        return await CachedRoomSetupAsync($"bed-types:{LookupQueryKey(query)}", LoadAsync, cancellationToken);
+
+        async Task<RoomSetupPagedResult<BedTypeDto>> LoadAsync(CancellationToken token)
+        {
         var page = Math.Max(1, query.Page);
         var size = Math.Clamp(query.Size, 1, 100);
         var result = await _roomSetupRepository.ListBedTypesAsync(new BedTypeListCommand
@@ -147,7 +178,7 @@ public class RoomSetupService : IRoomSetupService
             Sort = RoomSetupValidation.TrimToNull(query.Sort),
             Page = page,
             PageSize = size
-        }, cancellationToken);
+        }, token);
 
         return new RoomSetupPagedResult<BedTypeDto>
         {
@@ -157,6 +188,7 @@ public class RoomSetupService : IRoomSetupService
             Size = size,
             PageSize = size
         };
+        }
     }
 
     public async Task<BedTypeDto> CreateBedTypeAsync(UpsertBedTypeRequest request, CancellationToken cancellationToken = default)
@@ -180,6 +212,7 @@ public class RoomSetupService : IRoomSetupService
         }, cancellationToken);
 
         await AuditLogWriter.WriteAsync(_auditLogService, "BedType", AuditLogWriter.Create, entityId: created.Id, newValue: ToDto(created), cancellationToken: cancellationToken);
+        await InvalidateRoomSetupAsync("bed-type-created", cancellationToken);
         return ToDto(created);
     }
 
@@ -221,6 +254,11 @@ public class RoomSetupService : IRoomSetupService
             }, cancellationToken: cancellationToken);
         }
 
+        if (updated)
+        {
+            await InvalidateRoomSetupAsync("bed-type-updated", cancellationToken);
+        }
+
         return updated;
     }
 
@@ -231,6 +269,7 @@ public class RoomSetupService : IRoomSetupService
         if (deleted && before is not null)
         {
             await AuditLogWriter.WriteAsync(_auditLogService, "BedType", AuditLogWriter.Delete, entityId: id, oldValue: ToDto(before), cancellationToken: cancellationToken);
+            await InvalidateRoomSetupAsync("bed-type-deleted", cancellationToken);
         }
 
         return deleted;
@@ -238,6 +277,10 @@ public class RoomSetupService : IRoomSetupService
 
     public async Task<RoomSetupPagedResult<RoomViewTypeDto>> GetRoomViewTypesAsync(RoomSetupListQuery query, CancellationToken cancellationToken = default)
     {
+        return await CachedRoomSetupAsync($"room-view-types:{LookupQueryKey(query)}", LoadAsync, cancellationToken);
+
+        async Task<RoomSetupPagedResult<RoomViewTypeDto>> LoadAsync(CancellationToken token)
+        {
         var page = Math.Max(1, query.Page);
         var size = Math.Clamp(query.Size, 1, 100);
         var result = await _roomSetupRepository.ListRoomViewTypesAsync(new RoomViewTypeListCommand
@@ -248,7 +291,7 @@ public class RoomSetupService : IRoomSetupService
             Sort = RoomSetupValidation.TrimToNull(query.Sort),
             Page = page,
             PageSize = size
-        }, cancellationToken);
+        }, token);
 
         return new RoomSetupPagedResult<RoomViewTypeDto>
         {
@@ -258,6 +301,7 @@ public class RoomSetupService : IRoomSetupService
             Size = size,
             PageSize = size
         };
+        }
     }
 
     public async Task<RoomViewTypeDto> CreateRoomViewTypeAsync(UpsertRoomViewTypeRequest request, CancellationToken cancellationToken = default)
@@ -281,6 +325,7 @@ public class RoomSetupService : IRoomSetupService
         }, cancellationToken);
 
         await AuditLogWriter.WriteAsync(_auditLogService, "RoomViewType", AuditLogWriter.Create, entityId: created.Id, newValue: ToDto(created), cancellationToken: cancellationToken);
+        await InvalidateRoomSetupAsync("room-view-type-created", cancellationToken);
         return ToDto(created);
     }
 
@@ -322,6 +367,11 @@ public class RoomSetupService : IRoomSetupService
             }, cancellationToken: cancellationToken);
         }
 
+        if (updated)
+        {
+            await InvalidateRoomSetupAsync("room-view-type-updated", cancellationToken);
+        }
+
         return updated;
     }
 
@@ -332,6 +382,7 @@ public class RoomSetupService : IRoomSetupService
         if (deleted && before is not null)
         {
             await AuditLogWriter.WriteAsync(_auditLogService, "RoomViewType", AuditLogWriter.Delete, entityId: id, oldValue: ToDto(before), cancellationToken: cancellationToken);
+            await InvalidateRoomSetupAsync("room-view-type-deleted", cancellationToken);
         }
 
         return deleted;
@@ -339,15 +390,20 @@ public class RoomSetupService : IRoomSetupService
 
     public async Task<IReadOnlyList<BuildingSelectorDto>> GetBuildingsAsync(Guid hotelId, CancellationToken cancellationToken = default)
     {
+        return await CachedRoomSetupAsync($"buildings:{hotelId:N}:{CurrentLanguageKey()}", LoadAsync, cancellationToken);
+
+        async Task<IReadOnlyList<BuildingSelectorDto>> LoadAsync(CancellationToken token)
+        {
         var result = await _roomSetupRepository.ListBuildingsAsync(new BuildingListCommand
         {
             HotelId = hotelId,
             LanguageCode = NormalizeLanguageCode(CultureInfo.CurrentUICulture.Name),
             Page = 1,
             PageSize = 1000
-        }, cancellationToken);
+        }, token);
 
         return result.Items.Select(ToDto).ToList();
+        }
     }
 
     public async Task<BuildingSelectorDto> CreateBuildingAsync(
@@ -369,6 +425,7 @@ public class RoomSetupService : IRoomSetupService
         }, cancellationToken);
 
         await AuditLogWriter.WriteAsync(_auditLogService, "Building", AuditLogWriter.Create, actorUserId, hotelId, created.Id, newValue: ToDto(created), cancellationToken: cancellationToken);
+        await InvalidateRoomSetupAsync("building-created", cancellationToken);
         return ToDto(created);
     }
 
@@ -407,6 +464,11 @@ public class RoomSetupService : IRoomSetupService
             }, cancellationToken: cancellationToken);
         }
 
+        if (updated)
+        {
+            await InvalidateRoomSetupAsync("building-updated", cancellationToken);
+        }
+
         return updated;
     }
 
@@ -421,6 +483,7 @@ public class RoomSetupService : IRoomSetupService
         if (deleted)
         {
             await AuditLogWriter.WriteAsync(_auditLogService, "Building", AuditLogWriter.Delete, actorUserId, hotelId, id, oldValue: before, cancellationToken: cancellationToken);
+            await InvalidateRoomSetupAsync("building-deleted", cancellationToken);
         }
 
         return deleted;
@@ -428,6 +491,10 @@ public class RoomSetupService : IRoomSetupService
 
     public async Task<RoomSetupPagedResult<FloorDto>> GetFloorsAsync(Guid hotelId, RoomSetupListQuery query, CancellationToken cancellationToken = default)
     {
+        return await CachedRoomSetupAsync($"floors:{hotelId:N}:{LookupQueryKey(query)}", LoadAsync, cancellationToken);
+
+        async Task<RoomSetupPagedResult<FloorDto>> LoadAsync(CancellationToken token)
+        {
         var page = Math.Max(1, query.Page);
         var size = Math.Clamp(query.Size, 1, 100);
         var result = await _roomSetupRepository.ListFloorsAsync(new FloorListCommand
@@ -439,7 +506,7 @@ public class RoomSetupService : IRoomSetupService
             Sort = RoomSetupValidation.TrimToNull(query.Sort),
             Page = page,
             PageSize = size
-        }, cancellationToken);
+        }, token);
 
         return new RoomSetupPagedResult<FloorDto>
         {
@@ -449,6 +516,7 @@ public class RoomSetupService : IRoomSetupService
             Size = size,
             PageSize = size
         };
+        }
     }
 
     public async Task<FloorDto> CreateFloorAsync(Guid hotelId, UpsertFloorRequest request, CancellationToken cancellationToken = default)
@@ -467,6 +535,7 @@ public class RoomSetupService : IRoomSetupService
         }, cancellationToken);
 
         await AuditLogWriter.WriteAsync(_auditLogService, "Floor", AuditLogWriter.Create, hotelId: hotelId, entityId: created.Id, newValue: ToDto(created), cancellationToken: cancellationToken);
+        await InvalidateRoomSetupAsync("floor-created", cancellationToken);
         return ToDto(created);
     }
 
@@ -503,6 +572,11 @@ public class RoomSetupService : IRoomSetupService
             }, cancellationToken: cancellationToken);
         }
 
+        if (updated)
+        {
+            await InvalidateRoomSetupAsync("floor-updated", cancellationToken);
+        }
+
         return updated;
     }
 
@@ -513,6 +587,7 @@ public class RoomSetupService : IRoomSetupService
         if (deleted)
         {
             await AuditLogWriter.WriteAsync(_auditLogService, "Floor", AuditLogWriter.Delete, hotelId: hotelId, entityId: id, oldValue: before, cancellationToken: cancellationToken);
+            await InvalidateRoomSetupAsync("floor-deleted", cancellationToken);
         }
 
         return deleted;
@@ -520,6 +595,10 @@ public class RoomSetupService : IRoomSetupService
 
     public async Task<RoomSetupPagedResult<RoomTypeMasterDto>> GetRoomTypesAsync(Guid hotelId, RoomSetupListQuery query, CancellationToken cancellationToken = default)
     {
+        return await CachedRoomSetupAsync($"room-types:{hotelId:N}:{LookupQueryKey(query)}", LoadAsync, cancellationToken);
+
+        async Task<RoomSetupPagedResult<RoomTypeMasterDto>> LoadAsync(CancellationToken token)
+        {
         var page = Math.Max(1, query.Page);
         var size = Math.Clamp(query.Size, 1, 100);
         var result = await _roomSetupRepository.ListRoomTypesAsync(new RoomTypeMasterListCommand
@@ -531,7 +610,7 @@ public class RoomSetupService : IRoomSetupService
             Sort = RoomSetupValidation.TrimToNull(query.Sort),
             Page = page,
             PageSize = size
-        }, cancellationToken);
+        }, token);
 
         return new RoomSetupPagedResult<RoomTypeMasterDto>
         {
@@ -541,6 +620,7 @@ public class RoomSetupService : IRoomSetupService
             Size = size,
             PageSize = size
         };
+        }
     }
 
     public async Task<RoomTypeMasterDto> CreateRoomTypeAsync(Guid hotelId, UpsertRoomTypeMasterRequest request, CancellationToken cancellationToken = default)
@@ -568,6 +648,7 @@ public class RoomSetupService : IRoomSetupService
 
         roomType = await _roomSetupRepository.CreateRoomTypeAsync(roomType, cancellationToken);
         await AuditLogWriter.WriteAsync(_auditLogService, "RoomType", AuditLogWriter.Create, hotelId: hotelId, entityId: roomType.RoomTypeId, newValue: ToDto(roomType), cancellationToken: cancellationToken);
+        await InvalidateRoomSetupAsync("room-type-created", cancellationToken);
         return ToDto(roomType);
     }
 
@@ -595,6 +676,7 @@ public class RoomSetupService : IRoomSetupService
         roomType.ModifiedOnUtc = DateTime.UtcNow;
         await _roomSetupRepository.UpdateRoomTypeAsync(roomType, cancellationToken);
         await AuditLogWriter.WriteAsync(_auditLogService, "RoomType", AuditLogWriter.Update, hotelId: hotelId, entityId: roomTypeId, oldValue: before, newValue: ToDto(roomType), cancellationToken: cancellationToken);
+        await InvalidateRoomSetupAsync("room-type-updated", cancellationToken);
         return true;
     }
 
@@ -610,6 +692,7 @@ public class RoomSetupService : IRoomSetupService
         roomType.DeletedOnUtc = DateTime.UtcNow;
         await _roomSetupRepository.SoftDeleteRoomTypeAsync(hotelId, roomTypeId, cancellationToken);
         await AuditLogWriter.WriteAsync(_auditLogService, "RoomType", AuditLogWriter.Delete, hotelId: hotelId, entityId: roomTypeId, oldValue: before, newValue: ToDto(roomType), cancellationToken: cancellationToken);
+        await InvalidateRoomSetupAsync("room-type-deleted", cancellationToken);
         return true;
     }
 
@@ -1064,6 +1147,7 @@ public class RoomSetupService : IRoomSetupService
 
     public async Task<RoomStatusChangeResultDto?> UpdateRoomStatusAsync(Guid roomId, RoomStatusChangeRequest request, Guid? actorUserId, CancellationToken cancellationToken = default)
     {
+        _ = CacheSafety.AuthoritativeSourceMessage("RoomSetup.UpdateRoomStatusAsync");
         var room = await _roomSetupRepository.GetRoomAsync(roomId, includeLookups: true, cancellationToken);
         if (room is null)
         {
@@ -1605,6 +1689,7 @@ public class RoomSetupService : IRoomSetupService
 
     public async Task<RoomStatusUpdateResultDto> UpdateRoomStatusesAsync(Guid hotelId, RoomStatusUpdateRequest request, Guid? actorUserId, CancellationToken cancellationToken = default)
     {
+        _ = CacheSafety.AuthoritativeSourceMessage("RoomSetup.UpdateRoomStatusesAsync");
         ValidateRouteHotelMatch(hotelId, request.HotelId);
 
         var roomIds = request.RoomIds

@@ -10,7 +10,7 @@ namespace AtithiSuite.API.Tests.PaymentGateway;
 public sealed class CustomerPaymentStatusTests
 {
     [Fact]
-    public async Task ConfirmPaymentBrowserCallback_ReturnsSessionForVerificationWithoutBookingConfirmation()
+    public async Task ConfirmPaymentBrowserCallback_ReturnsVerifiedPaymentSession()
     {
         var service = new RecordingCustomerBookingService();
         var controller = Controller(service);
@@ -30,7 +30,7 @@ public sealed class CustomerPaymentStatusTests
         var session = Assert.IsType<CustomerPaymentSessionDto>(ok.Value);
         Assert.Equal(RecordingPaymentGatewayRepository.BookingId, service.LastConfirmBookingId);
         Assert.Equal(RecordingPaymentGatewayRepository.SessionId.ToString(), service.LastConfirmRequest?.PaymentSessionId);
-        Assert.Equal("Created", session.Status);
+        Assert.Equal("Paid", session.Status);
         Assert.False(ok.Value is CustomerBookingResponse);
     }
 
@@ -50,14 +50,15 @@ public sealed class CustomerPaymentStatusTests
     }
 
     [Fact]
-    public void PaymentGatewayService_ConfirmsBookingsOnlyAfterBackendWebhookVerification()
+    public void PaymentGatewayService_VerifiesBrowserSignatureBeforeConfirmingPayment()
     {
         var source = File.ReadAllText(Source("src", "AtithiSuite.Application", "Services", "PaymentGatewayService.cs"));
 
+        Assert.Contains("VerifyPaymentAsync", source, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("ConfirmCustomerPaymentAsync", source, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("VerifyWebhookAsync", source, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("ProcessSuccessfulPaymentAsync", source, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("ProcessWebhookAsync", source, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("VerifyPaymentAsync(new VerifyPaymentRequest", source, StringComparison.OrdinalIgnoreCase);
     }
 
     private static CustomerBookingsController Controller(RecordingCustomerBookingService service) => new(service)

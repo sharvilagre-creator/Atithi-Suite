@@ -12,6 +12,7 @@ public class NewReservationConcurrencyTests
         Assert.Contains("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE", script);
         Assert.Contains("dbo.RoomInventories ri WITH (UPDLOCK, HOLDLOCK)", script);
         Assert.Contains("UPDATE ri WITH (UPDLOCK, HOLDLOCK)", script);
+        Assert.Contains("BookedRooms = ri.BookedRooms + req.RequiredRooms", script);
     }
 
     [Fact]

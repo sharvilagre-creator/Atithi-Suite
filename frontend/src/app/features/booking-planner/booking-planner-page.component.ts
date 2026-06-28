@@ -1041,7 +1041,7 @@ interface RackMergeDialog {
                           }
                         </span>
                       </span>
-                      <i [ngClass]="roomAvailabilityClass(room)" [attr.title]="roomAvailabilityLabel(room)"></i>
+                      <i [ngClass]="roomReadinessClass(room)" [attr.title]="roomReadinessLabel(room)"></i>
                     </span>
                     <span class="room-status-stack">
                       <em [ngClass]="statusClass(room.housekeepingStatus)" [attr.title]="roomStatusTooltip('housekeeping', room.housekeepingStatus)">
@@ -7190,7 +7190,7 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
     return `${nights}N`;
   }
 
-  roomAvailabilityClass(room: BookingPlannerRoom): string {
+  roomReadinessClass(room: BookingPlannerRoom): string {
     const operationalStatus = this.normalizedStatusKey(room.operationalStatus);
     const occupancyStatus = this.normalizedStatusKey(room.occupancyStatus);
     const housekeepingStatus = this.normalizedStatusKey(room.housekeepingStatus);
@@ -7211,7 +7211,7 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
     return 'room-availability-ready';
   }
 
-  roomAvailabilityLabel(room: BookingPlannerRoom): string {
+  roomReadinessLabel(room: BookingPlannerRoom): string {
     const operationalStatus = this.normalizedStatusKey(room.operationalStatus);
     const occupancyStatus = this.normalizedStatusKey(room.occupancyStatus);
     const housekeepingStatus = this.normalizedStatusKey(room.housekeepingStatus);
