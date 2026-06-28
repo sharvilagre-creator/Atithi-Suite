@@ -1,6 +1,4 @@
 using System.Data;
-using System.Globalization;
-using System.Text.Json;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
 using AtithiSuite.Infrastructure.Persistence;
@@ -11,8 +9,6 @@ namespace AtithiSuite.Infrastructure.Repositories;
 
 public class RoomRepository : IRoomRepository
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-
     private readonly IDbConnectionFactory _db;
     private readonly IAsyncPolicy _retry;
 
@@ -146,43 +142,18 @@ public class RoomRepository : IRoomRepository
                 commandType: CommandType.StoredProcedure));
         });
 
-    public Task GenerateAvailabilityAsync(Guid roomId, int days = 365) =>
+    public Task AdjustFutureRoomInventoryAsync(Guid hotelId, Guid roomTypeId, int totalRoomsDelta, DateOnly fromDate) =>
         _retry.ExecuteAsync(async () =>
         {
             using var connection = _db.CreateConnection();
             await connection.ExecuteAsync(new CommandDefinition(
-                "dbo.sp_RoomSetup_RoomAvailability_Generate",
-                new { RoomId = roomId, StartDate = DateTime.UtcNow.Date, Days = days },
-                commandType: CommandType.StoredProcedure));
-        });
-
-    public Task BlockDatesAsync(Guid roomId, IEnumerable<DateOnly> dates) =>
-        SetAvailabilityAsync(roomId, dates, isBooked: true);
-
-    public Task UnblockDatesAsync(Guid roomId, IEnumerable<DateOnly> dates) =>
-        SetAvailabilityAsync(roomId, dates, isBooked: false);
-
-    private Task SetAvailabilityAsync(Guid roomId, IEnumerable<DateOnly> dates, bool isBooked) =>
-        _retry.ExecuteAsync(async () =>
-        {
-            var normalizedDates = dates
-                .Distinct()
-                .Select(date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
-                .ToArray();
-
-            if (normalizedDates.Length == 0)
-            {
-                return;
-            }
-
-            using var connection = _db.CreateConnection();
-            await connection.ExecuteAsync(new CommandDefinition(
-                "dbo.sp_RoomSetup_RoomAvailability_SetBooked",
+                "dbo.sp_RoomSetup_RoomInventory_AdjustFuture",
                 new
                 {
-                    RoomId = roomId,
-                    DatesJson = JsonSerializer.Serialize(normalizedDates, JsonOptions),
-                    IsBooked = isBooked
+                    HotelId = hotelId,
+                    RoomTypeId = roomTypeId,
+                    TotalRoomsDelta = totalRoomsDelta,
+                    FromDate = fromDate
                 },
                 commandType: CommandType.StoredProcedure));
         });

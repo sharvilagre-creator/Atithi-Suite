@@ -202,6 +202,20 @@ export interface CustomerBookingQuoteRequest extends CustomerAvailabilitySearchR
   ratePlanId: string;
   extraBeds?: number | null;
   availabilityOptionId?: string | null;
+  roomLines?: CustomerBookingRoomLineInput[];
+}
+
+export interface CustomerBookingRoomLineInput {
+  lineNumber?: number | null;
+  roomTypeId: string;
+  ratePlanId: string;
+  rooms: number;
+  numberOfRooms?: number | null;
+  adults: number;
+  children?: number | null;
+  extraBeds?: number | null;
+  availabilityOptionId?: string | null;
+  quoteToken?: string | null;
 }
 
 export interface CustomerAvailabilityOption {
@@ -228,6 +242,24 @@ export interface CustomerAvailabilityOption {
   cancellationPolicy?: CustomerPolicySummary | null;
   noShowPolicy?: CustomerPolicySummary | null;
   promo?: CustomerPromoSummary | null;
+  roomLines?: CustomerAvailabilityRoomLine[];
+}
+
+export interface CustomerAvailabilityRoomLine {
+  lineNumber: number;
+  roomTypeId: string;
+  ratePlanId: string;
+  rooms: number;
+  adults: number;
+  children: number;
+  extraBeds: number;
+  currencyCode: string;
+  roomCharges: number;
+  discountAmount: number;
+  taxAmount: number;
+  lineTotalAmount: number;
+  cancellationPolicy?: CustomerPolicySummary | null;
+  noShowPolicy?: CustomerPolicySummary | null;
 }
 
 export interface CustomerPolicySummary {
@@ -269,6 +301,7 @@ export interface CustomerBookingCreateRequest {
   termsAccepted?: boolean;
   guest: CustomerGuestInput;
   additionalGuests?: CustomerAdditionalGuestInput[];
+  roomLines?: CustomerBookingRoomLineInput[];
   specialRequests?: string | null;
   sendEmail?: boolean;
   sendSms?: boolean;

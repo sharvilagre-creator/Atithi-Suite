@@ -55,7 +55,15 @@ import { InrCurrencyPipe } from '../../shared/pipes/inr-currency.pipe';
                   </div>
                   <div>
                     <p class="text-xs font-bold uppercase text-[#73685e]">Room</p>
-                    <p class="mt-1 font-black text-[#1d1a17]">{{ booking()!.roomName }}</p>
+                    @if (booking()!.roomLines?.length && booking()!.roomLines!.length > 1) {
+                      <div class="mt-1 grid gap-1">
+                        @for (line of booking()!.roomLines!; track line.lineId) {
+                          <p class="font-black text-[#1d1a17]">{{ line.roomTypeName }} x {{ line.rooms }}</p>
+                        }
+                      </div>
+                    } @else {
+                      <p class="mt-1 font-black text-[#1d1a17]">{{ booking()!.roomName }}</p>
+                    }
                   </div>
                   <div>
                     <p class="text-xs font-bold uppercase text-[#73685e]">Check-in</p>

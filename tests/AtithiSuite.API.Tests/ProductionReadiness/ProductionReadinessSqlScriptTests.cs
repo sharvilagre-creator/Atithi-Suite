@@ -249,6 +249,19 @@ public sealed class ProductionReadinessSqlScriptTests
     }
 
     [Fact]
+    public void Roomavailability_removal_migration_is_discoverable_and_guarded()
+    {
+        var sql = ReadRoomAvailabilityRemovalSql();
+
+        Assert.Contains("RoomAvailabilityRemovalAudit", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("@CanDropRoomAvailability", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("@UnresolvedBookedRows", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("DROP TABLE dbo.RoomAvailability", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("RoomInventories", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("RoomMaintenanceBlocks", sql, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Migration_seeds_required_background_jobs_and_run_state_guards()
     {
         var sql = ReadSql();
@@ -324,4 +337,7 @@ public sealed class ProductionReadinessSqlScriptTests
 
     private static string ReadSql() =>
         File.ReadAllText(ProductionReadinessTestPaths.Source("src", "AtithiSuite.Infrastructure", "Persistence", "Sql", "SystemAdministration", "production-readiness-hardening.sql"));
+
+    private static string ReadRoomAvailabilityRemovalSql() =>
+        File.ReadAllText(ProductionReadinessTestPaths.Source("src", "AtithiSuite.Infrastructure", "Persistence", "Sql", "RoomSetup", "remove-roomavailability-migration.sql"));
 }

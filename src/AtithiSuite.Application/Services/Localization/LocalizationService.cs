@@ -1,3 +1,4 @@
+using AtithiSuite.Application.Caching;
 using AtithiSuite.Application.DTOs.Localization;
 using AtithiSuite.Application.Services;
 using AtithiSuite.Core.Interfaces;
@@ -45,17 +46,20 @@ public sealed class LocalizationService : ILocalizationService
     private readonly ILocalizationCacheService _cache;
     private readonly IMissingTranslationService _missingTranslations;
     private readonly IAuditLogService? _auditLogService;
+    private readonly ICacheInvalidator? _cacheInvalidator;
 
     public LocalizationService(
         ILocalizationRepository repository,
         ILocalizationCacheService? cache = null,
         IMissingTranslationService? missingTranslations = null,
-        IAuditLogService? auditLogService = null)
+        IAuditLogService? auditLogService = null,
+        ICacheInvalidator? cacheInvalidator = null)
     {
         _repository = repository;
         _cache = cache ?? new LocalizationCacheService();
         _missingTranslations = missingTranslations ?? new MissingTranslationService(repository);
         _auditLogService = auditLogService;
+        _cacheInvalidator = cacheInvalidator;
     }
 
     public async Task<IReadOnlyList<SupportedLanguageDto>> GetSupportedLanguagesAsync(bool includeInactive = false, CancellationToken cancellationToken = default)
@@ -193,6 +197,11 @@ public sealed class LocalizationService : ILocalizationService
         }, cancellationToken);
 
         _cache.Invalidate("EntityTranslations", resolved.LanguageCode, ILocalizationCacheService.BuildKey(request.EntityType, request.EntityId, request.FieldName));
+        await _cacheInvalidator.SafeInvalidateLocalizationAsync(
+            "EntityTranslations",
+            resolved.LanguageCode,
+            "entity-translation-upsert",
+            cancellationToken);
         await WriteLocalizationAuditAsync(
             AuditLogWriter.Update,
             "EntityTranslation",
@@ -518,6 +527,11 @@ public sealed class LocalizationService : ILocalizationService
                 : languageCode is null
                     ? _cache.InvalidateScope(scope)
                     : _cache.Invalidate(scope, languageCode, key);
+        await _cacheInvalidator.SafeInvalidateLocalizationAsync(
+            scope.Equals("All", StringComparison.OrdinalIgnoreCase) ? null : scope,
+            languageCode,
+            "manual-localization-cache-invalidation",
+            cancellationToken);
         var response = new TranslationCacheInvalidationResponse
         {
             Scope = scope,
@@ -752,4 +766,32 @@ public sealed class LocalizationService : ILocalizationService
 
     private static string? TrimOptional(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+}
+
+internal static class LocalizationCacheInvalidatorExtensions
+{
+    public static Task SafeInvalidateLocalizationAsync(
+        this ICacheInvalidator? invalidator,
+        string? scope,
+        string? languageCode,
+        string reason,
+        CancellationToken cancellationToken)
+    {
+        if (invalidator is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        return invalidator.InvalidateAsync(
+            CacheDomain.Localization,
+            string.IsNullOrWhiteSpace(scope) && string.IsNullOrWhiteSpace(languageCode)
+                ? CacheKeyScope.Global
+                : new CacheKeyScope(
+                    LanguageCode: string.IsNullOrWhiteSpace(languageCode)
+                        ? null
+                        : LocalizationService.NormalizeLanguageCode(languageCode),
+                    AccessScope: string.IsNullOrWhiteSpace(scope) ? null : scope.Trim()),
+            reason,
+            cancellationToken);
+    }
 }

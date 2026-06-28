@@ -1,3 +1,7 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using AtithiSuite.Application.Caching;
 using AtithiSuite.Application.DTOs.Availability;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
@@ -14,17 +18,37 @@ public sealed class AvailabilitySearchService : IAvailabilitySearchService
 {
     private readonly IAvailabilitySearchRepository _repository;
     private readonly ILogger<AvailabilitySearchService> _logger;
+    private readonly IAppCache? _cache;
 
-    public AvailabilitySearchService(IAvailabilitySearchRepository repository, ILogger<AvailabilitySearchService> logger)
+    public AvailabilitySearchService(
+        IAvailabilitySearchRepository repository,
+        ILogger<AvailabilitySearchService> logger,
+        IAppCache? cache = null)
     {
         _repository = repository;
         _logger = logger;
+        _cache = cache;
     }
 
     public async Task<AvailabilitySearchResponse> SearchAsync(AvailabilitySearchRequest request, CancellationToken cancellationToken = default)
     {
         ValidateRequestShape(request);
+        if (_cache is null)
+        {
+            return await SearchCoreAsync(request, cancellationToken);
+        }
 
+        var requestKey = BuildAvailabilityRequestKey(request);
+        return await _cache.GetOrCreateAsync(
+            CacheDomain.AvailabilitySearch,
+            new CacheKeyScope(HotelId: request.HotelId, RequestHash: HashKey(requestKey)),
+            "display-only-search",
+            token => SearchCoreAsync(request, token),
+            cancellationToken: cancellationToken);
+    }
+
+    private async Task<AvailabilitySearchResponse> SearchCoreAsync(AvailabilitySearchRequest request, CancellationToken cancellationToken)
+    {
         var nights = ExpandStayedNights(request.CheckInDate, request.CheckoutDate);
         var data = await _repository.GetSearchDataAsync(
             request.HotelId,
@@ -132,6 +156,22 @@ public sealed class AvailabilitySearchService : IAvailabilitySearchService
 
         return response;
     }
+
+    private static string BuildAvailabilityRequestKey(AvailabilitySearchRequest request) =>
+        string.Join(
+            '|',
+            request.HotelId.ToString("N"),
+            request.RoomTypeId?.ToString("N") ?? string.Empty,
+            request.RatePlanId?.ToString("N") ?? string.Empty,
+            request.CheckInDate.ToString("yyyy-MM-dd"),
+            request.CheckoutDate.ToString("yyyy-MM-dd"),
+            request.Adults.ToString(CultureInfo.InvariantCulture),
+            request.Children.ToString(CultureInfo.InvariantCulture),
+            request.Rooms.ToString(CultureInfo.InvariantCulture),
+            request.PromoCode?.Trim() ?? string.Empty);
+
+    private static string HashKey(string value) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
 
     public static IReadOnlyList<DateOnly> ExpandStayedNights(DateOnly checkInDate, DateOnly checkoutDate)
     {

@@ -1136,16 +1136,16 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
           <section class="dashboard-grid">
             <article class="dashboard-card">
               <section class="card-title-row">
-                <h2 class="card-title">{{ t('legacyDashboard.roomAvailability', 'Room Availability') }}</h2>
+                <h2 class="card-title">{{ t('legacyDashboard.roomStatusOverview', 'Room Status') }}</h2>
                 <span class="subtle-text">{{ selectedHotelName }}</span>
               </section>
               <section class="availability-bar" [attr.aria-label]="t('legacyDashboard.roomStatusDistribution', 'Room status distribution')">
-                @for (status of roomAvailability; track status.labelKey) {
+                @for (status of roomStatusDistribution; track status.labelKey) {
                   <span [style.width.%]="status.percent" [style.background]="status.color"></span>
                 }
               </section>
               <section class="availability-stats">
-                @for (status of roomAvailability; track status.labelKey) {
+                @for (status of roomStatusDistribution; track status.labelKey) {
                   <section class="availability-stat">
                     <span class="availability-mark" [style.background]="status.color"></span>
                     <span>
@@ -1400,7 +1400,7 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
   outstandingBalance = 0;
   occupancyPercentage = 0;
 
-  roomAvailability: RoomStatus[] = roomStatuses(0, 0, 0, 0);
+  roomStatusDistribution: RoomStatus[] = roomStatuses(0, 0, 0, 0);
   revenueSeries: RevenueChartPoint[] = [{ label: 'Today', value: 0 }];
   reservationBars: ReservationBar[] = [];
   platforms: PlatformBreakdown[] = [];
@@ -1993,7 +1993,7 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
     const reserved = (front?.arrivals ?? 0) + (front?.pendingCheckIns ?? 0);
     const available = front?.availableRooms ?? 0;
     const notReady = (housekeeping?.dirtyRooms ?? 0) + (maintenance?.outOfOrderRooms ?? 0) + (maintenance?.outOfServiceRooms ?? 0);
-    this.roomAvailability = roomStatuses(occupied, reserved, available, notReady);
+    this.roomStatusDistribution = roomStatuses(occupied, reserved, available, notReady);
 
     this.revenueSeries = toRevenueSeries(payload.revenue?.revenueTrend?.length ? payload.revenue.revenueTrend : payload.management?.revenueTrend, this.locale());
     this.reservationBars = toReservationBars(payload.management?.occupancyTrend ?? [], this.locale());

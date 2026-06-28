@@ -24,7 +24,7 @@ const REGISTRATION_CARD_PRINT_MODE = 'registration-card-print-mode';
   standalone: true,
   imports: [CommonModule, FormsModule, RegistrationCardDialogComponent, PmsScreenLoaderComponent],
   template: `
-    <section class="ops-page pms-page">
+    <section class="ops-page pms-page" [style.--in-house-ribbon-height.px]="ribbonCollapsed ? 54 : 104">
       <nav class="front-office-tab-strip" [attr.aria-label]="t('frontOffice.bookingList.frontOfficeScreens', 'Front office screens')">
         <button type="button" [class.active]="isFrontOfficeTabActive('bookings')" (click)="goBookings()">{{ t('frontOffice.common.bookings', 'Bookings') }}</button>
         <button type="button" [class.active]="isFrontOfficeTabActive('planner')" (click)="goPlanner()">{{ t('frontOffice.common.planner', 'Planner') }}</button>
@@ -128,6 +128,27 @@ const REGISTRATION_CARD_PRINT_MODE = 'registration-card-print-mode';
                 <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/post-charges.svg" alt="" />
               </span>
               <span class="ribbon-label">{{ t('frontOffice.inHouse.postCharge', 'Post Charge') }}</span>
+            </button>
+            <button
+              type="button"
+              class="ribbon-command ribbon-command-wide"
+              [attr.aria-label]="t('frontOffice.inHouse.extendStay', 'Extend Stay')"
+              (click)="extendStaySelectedGuest()"
+              [disabled]="!selectedGuest"
+            >
+              <span class="ribbon-icon ribbon-icon-extend-stay" aria-hidden="true">
+                <svg viewBox="0 0 32 32">
+                  <path class="icon-fill" d="M7 8h18v17H7z"></path>
+                  <path d="M9 6v5"></path>
+                  <path d="M23 6v5"></path>
+                  <path d="M7 11h18"></path>
+                  <path d="M7 8h18v17H7z"></path>
+                  <path d="M12 16h8"></path>
+                  <path d="M16 12v8"></path>
+                  <path class="icon-accent" d="M22 22h5"></path>
+                </svg>
+              </span>
+              <span class="ribbon-label">{{ t('frontOffice.inHouse.extendStay', 'Extend Stay') }}</span>
             </button>
             <button
               type="button"
@@ -264,7 +285,6 @@ const REGISTRATION_CARD_PRINT_MODE = 'registration-card-print-mode';
               <col style="width: 140px" />
               <col style="width: 170px" />
               <col style="width: 190px" />
-              <col style="width: 190px" />
             </colgroup>
             <thead>
               <tr>
@@ -275,23 +295,22 @@ const REGISTRATION_CARD_PRINT_MODE = 'registration-card-print-mode';
                 <th>{{ t('frontOffice.common.checkout', 'Checkout') }}</th>
                 <th>{{ t('frontOffice.common.payment', 'Payment') }}</th>
                 <th>{{ t('frontOffice.inHouse.attention', 'Attention') }}</th>
-                <th>{{ t('common.actions', 'Actions') }}</th>
               </tr>
             </thead>
             <tbody>
               @if (loading) {
                 <tr class="status-row">
-                  <td colspan="8">
+                  <td colspan="7">
                     <app-pms-screen-loader mode="inline" [message]="t('frontOffice.inHouse.loading', 'Loading in-house guests...')" [subtext]="''"></app-pms-screen-loader>
                   </td>
                 </tr>
               } @else if (guests.length === 0) {
                 <tr class="status-row">
-                  <td colspan="8">{{ t('frontOffice.inHouse.emptyMessage', 'Checked-in bookings for the selected hotel and date will appear here.') }}</td>
+                  <td colspan="7">{{ t('frontOffice.inHouse.emptyMessage', 'Checked-in bookings for the selected hotel and date will appear here.') }}</td>
                 </tr>
               } @else if (visibleGuests().length === 0) {
                 <tr class="status-row">
-                  <td colspan="8">{{ t('frontOffice.inHouse.noFilterMatchesMessage', 'Clear a room, floor, payment, or attention filter to widen the list.') }}</td>
+                  <td colspan="7">{{ t('frontOffice.inHouse.noFilterMatchesMessage', 'Clear a room, floor, payment, or attention filter to widen the list.') }}</td>
                 </tr>
               } @else {
                 @for (guest of visibleGuests(); track guest.bookingId) {
@@ -299,12 +318,13 @@ const REGISTRATION_CARD_PRINT_MODE = 'registration-card-print-mode';
                     tabindex="0"
                     [class.selected]="selectedGuest?.bookingId === guest.bookingId"
                     [attr.aria-selected]="selectedGuest?.bookingId === guest.bookingId ? 'true' : 'false'"
-                    (click)="openStayDrawer(guest)"
-                    (keydown.enter)="openStayDrawer(guest)"
-                    (keydown.space)="openStayDrawer(guest); $event.preventDefault()"
+                    (click)="selectGuest(guest)"
+                    (dblclick)="openStayDrawer(guest)"
+                    (keydown.enter)="openStayDrawer(guest); $event.preventDefault()"
+                    (keydown.space)="selectGuest(guest); $event.preventDefault()"
                   >
                     <td [title]="guest.guestName">
-                      <button type="button" class="row-link" (click)="openStayDrawer(guest); $event.stopPropagation()">{{ guest.guestName }}</button>
+                      <button type="button" class="row-link" (click)="openStayDrawer(guest, $event)">{{ guest.guestName }}</button>
                       <span>{{ guest.mobileNumber || t('frontOffice.common.noMobile', 'No mobile') }}</span>
                     </td>
                     <td [title]="guest.bookingNumber">
@@ -329,43 +349,6 @@ const REGISTRATION_CARD_PRINT_MODE = 'registration-card-print-mode';
                       <div class="attention-chips">
                         @for (chip of attentionChips(guest); track chip) {
                           <span class="attention-chip">{{ chip }}</span>
-                        }
-                      </div>
-                    </td>
-                    <td class="actions-cell" (click)="$event.stopPropagation()">
-                      <button
-                        type="button"
-                        class="primary-btn compact-btn"
-                        (click)="runPrimaryAction(guest, $event)"
-                        [disabled]="!canRunAction(guest, primaryAction(guest))"
-                        [title]="actionDisabledReason(guest, primaryAction(guest))"
-                      >
-                        {{ actionLabel(primaryAction(guest)) }}
-                      </button>
-                      <div class="more-actions">
-                        <button
-                          type="button"
-                          class="secondary-btn icon-btn"
-                          [attr.aria-expanded]="openMenuBookingId === guest.bookingId"
-                          [attr.aria-label]="t('frontOffice.inHouse.moreActions', 'More actions')"
-                          (click)="toggleMoreActions(guest, $event)"
-                        >
-                          ...
-                        </button>
-                        @if (openMenuBookingId === guest.bookingId) {
-                          <section class="more-actions-menu" role="menu">
-                            @for (action of moreActions; track action) {
-                              <button
-                                type="button"
-                                role="menuitem"
-                                (click)="runAction(guest, action, $event)"
-                                [disabled]="!canRunAction(guest, action)"
-                                [title]="actionDisabledReason(guest, action)"
-                              >
-                                {{ actionLabel(action) }}
-                              </button>
-                            }
-                          </section>
                         }
                       </div>
                     </td>
@@ -404,52 +387,29 @@ const REGISTRATION_CARD_PRINT_MODE = 'registration-card-print-mode';
       </section>
       </section>
 
-      @if (selectedGuest) {
+      @if (drawerGuest; as guest) {
         <section class="drawer-backdrop" role="presentation" (click)="closeStayDrawer()"></section>
         <aside class="stay-drawer" role="dialog" aria-modal="true" [attr.aria-label]="t('frontOffice.inHouse.stayDetails', 'Stay details')" (click)="$event.stopPropagation()">
           <header class="drawer-header">
             <div>
-              <span>{{ selectedGuest.bookingNumber }}</span>
-              <h2>{{ selectedGuest.guestName }}</h2>
-              <p>{{ selectedGuest.mobileNumber || t('frontOffice.common.noMobile', 'No mobile') }}</p>
+              <span>{{ guest.bookingNumber }}</span>
+              <h2>{{ guest.guestName }}</h2>
+              <p>{{ guest.mobileNumber || t('frontOffice.common.noMobile', 'No mobile') }}</p>
             </div>
             <button type="button" class="drawer-close" [attr.aria-label]="t('common.close', 'Close')" (click)="closeStayDrawer()">x</button>
           </header>
-
-          <section class="drawer-actions">
-            <button
-              type="button"
-              class="primary-btn"
-              (click)="runPrimaryAction(selectedGuest, $event)"
-              [disabled]="!canRunAction(selectedGuest, primaryAction(selectedGuest))"
-              [title]="actionDisabledReason(selectedGuest, primaryAction(selectedGuest))"
-            >
-              {{ actionLabel(primaryAction(selectedGuest)) }}
-            </button>
-            @for (action of drawerQuickActions(selectedGuest); track action) {
-              <button
-                type="button"
-                class="secondary-btn"
-                (click)="runAction(selectedGuest, action, $event)"
-                [disabled]="!canRunAction(selectedGuest, action)"
-                [title]="actionDisabledReason(selectedGuest, action)"
-              >
-                {{ actionLabel(action) }}
-              </button>
-            }
-          </section>
 
           <section class="drawer-body">
             <section class="drawer-section">
               <h3>{{ t('frontOffice.inHouse.staySnapshot', 'Stay Snapshot') }}</h3>
               <dl class="detail-grid">
-                <div><dt>{{ t('frontOffice.common.room', 'Room') }}</dt><dd>{{ selectedGuest.roomNumbers || '--' }}</dd></div>
-                <div><dt>{{ t('master.roomType', 'Room Type') }}</dt><dd>{{ selectedGuest.roomTypeNames || '--' }}</dd></div>
-                <div><dt>{{ t('frontOffice.roomMove.currentFloor', 'Floor') }}</dt><dd>{{ selectedGuest.floorNames || '--' }}</dd></div>
-                <div><dt>{{ t('frontOffice.common.checkIn', 'Check-in') }}</dt><dd>{{ selectedGuest.actualCheckInOnUtc | date: 'short' }}</dd></div>
-                <div><dt>{{ t('frontOffice.common.checkout', 'Checkout') }}</dt><dd>{{ selectedGuest.checkoutDate | date: 'mediumDate' }}</dd></div>
-                <div><dt>{{ t('frontOffice.common.nights', 'Nights') }}</dt><dd>{{ stayNightsText(selectedGuest) }}</dd></div>
-                <div><dt>{{ t('frontOffice.inHouse.nightsRemaining', 'Nights Remaining') }}</dt><dd>{{ nightsRemainingText(selectedGuest) }}</dd></div>
+                <div><dt>{{ t('frontOffice.common.room', 'Room') }}</dt><dd>{{ guest.roomNumbers || '--' }}</dd></div>
+                <div><dt>{{ t('master.roomType', 'Room Type') }}</dt><dd>{{ guest.roomTypeNames || '--' }}</dd></div>
+                <div><dt>{{ t('frontOffice.roomMove.currentFloor', 'Floor') }}</dt><dd>{{ guest.floorNames || '--' }}</dd></div>
+                <div><dt>{{ t('frontOffice.common.checkIn', 'Check-in') }}</dt><dd>{{ guest.actualCheckInOnUtc | date: 'short' }}</dd></div>
+                <div><dt>{{ t('frontOffice.common.checkout', 'Checkout') }}</dt><dd>{{ guest.checkoutDate | date: 'mediumDate' }}</dd></div>
+                <div><dt>{{ t('frontOffice.common.nights', 'Nights') }}</dt><dd>{{ stayNightsText(guest) }}</dd></div>
+                <div><dt>{{ t('frontOffice.inHouse.nightsRemaining', 'Nights Remaining') }}</dt><dd>{{ nightsRemainingText(guest) }}</dd></div>
                 <div><dt>{{ t('frontOffice.inHouse.roomStatus', 'Room Status') }}</dt><dd><span class="status-chip good">{{ t('frontOffice.inHouse.occupied', 'Occupied') }}</span></dd></div>
                 <div><dt>{{ t('frontOffice.inHouse.housekeeping', 'Housekeeping') }}</dt><dd>--</dd></div>
               </dl>
@@ -458,16 +418,16 @@ const REGISTRATION_CARD_PRINT_MODE = 'registration-card-print-mode';
             <section class="drawer-section">
               <h3>{{ t('frontOffice.common.payment', 'Payment') }}</h3>
               <div class="amount-grid">
-                <div><span>{{ t('frontOffice.common.payment', 'Payment') }}</span><strong>{{ label(selectedGuest.paymentStatus) }}</strong></div>
-                <div><span>{{ t('frontOffice.common.balance', 'Balance') }}</span><strong [class.amount-due]="hasBalanceDue(selectedGuest)">{{ balanceAmount(selectedGuest) | currency: 'INR' }}</strong></div>
-                <div><span>{{ t('frontOffice.inHouse.folioBalance', 'Folio Balance') }}</span><strong>{{ (selectedGuest.folioBalanceAmount ?? selectedGuest.balanceAmount) | currency: 'INR' }}</strong></div>
+                <div><span>{{ t('frontOffice.common.payment', 'Payment') }}</span><strong>{{ label(guest.paymentStatus) }}</strong></div>
+                <div><span>{{ t('frontOffice.common.balance', 'Balance') }}</span><strong [class.amount-due]="hasBalanceDue(guest)">{{ balanceAmount(guest) | currency: 'INR' }}</strong></div>
+                <div><span>{{ t('frontOffice.inHouse.folioBalance', 'Folio Balance') }}</span><strong>{{ (guest.folioBalanceAmount ?? guest.balanceAmount) | currency: 'INR' }}</strong></div>
               </div>
             </section>
 
             <section class="drawer-section">
               <h3>{{ t('housekeeping.attention', 'Attention') }}</h3>
               <div class="attention-chips large">
-                @for (chip of attentionChips(selectedGuest); track chip) {
+                @for (chip of attentionChips(guest); track chip) {
                   <span class="attention-chip">{{ chip }}</span>
                 }
               </div>
@@ -481,12 +441,12 @@ const REGISTRATION_CARD_PRINT_MODE = 'registration-card-print-mode';
             <section class="drawer-section">
               <h3>{{ t('frontOffice.inHouse.recentActions', 'Recent Actions') }}</h3>
               <div class="timeline">
-                <div><strong>{{ t('frontOffice.common.checkIn', 'Check-in') }}</strong><span>{{ selectedGuest.actualCheckInOnUtc | date: 'short' }}</span></div>
-                @if (hasBalanceDue(selectedGuest)) {
-                  <div><strong>{{ t('frontOffice.inHouse.balanceDue', 'Balance Due') }}</strong><span>{{ balanceAmount(selectedGuest) | currency: 'INR' }}</span></div>
+                <div><strong>{{ t('frontOffice.common.checkIn', 'Check-in') }}</strong><span>{{ guest.actualCheckInOnUtc | date: 'short' }}</span></div>
+                @if (hasBalanceDue(guest)) {
+                  <div><strong>{{ t('frontOffice.inHouse.balanceDue', 'Balance Due') }}</strong><span>{{ balanceAmount(guest) | currency: 'INR' }}</span></div>
                 }
-                @if (isCheckoutToday(selectedGuest)) {
-                  <div><strong>{{ t('frontOffice.inHouse.checkoutToday', 'Checkout Today') }}</strong><span>{{ selectedGuest.checkoutDate | date: 'mediumDate' }}</span></div>
+                @if (isCheckoutToday(guest)) {
+                  <div><strong>{{ t('frontOffice.inHouse.checkoutToday', 'Checkout Today') }}</strong><span>{{ guest.checkoutDate | date: 'mediumDate' }}</span></div>
                 }
               </div>
             </section>
@@ -700,7 +660,7 @@ const REGISTRATION_CARD_PRINT_MODE = 'registration-card-print-mode';
       pointer-events: none;
     }
     .ribbon-group-attention { min-width: 202px; }
-    .ribbon-group-stay { min-width: 262px; }
+    .ribbon-group-stay { min-width: 336px; }
     .ribbon-group-tools { min-width: 198px; }
     .ribbon-group-title {
       position: absolute;
@@ -826,7 +786,7 @@ const REGISTRATION_CARD_PRINT_MODE = 'registration-card-print-mode';
     label { display: grid; gap: .25rem; min-width: 12rem; font-size: .82rem; color: #5b6475; }
     input, select, textarea { min-height: 2.25rem; border: 1px solid #cbd3df; border-radius: 6px; padding: .35rem .55rem; color: #172033; background: #fff; }
     textarea { resize: vertical; }
-    .filter-actions, .actions-cell, .drawer-actions, .modal-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+    .filter-actions, .modal-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
     .content .primary-btn,
     .content .secondary-btn,
     .content .compact-btn,
@@ -1050,7 +1010,7 @@ const REGISTRATION_CARD_PRINT_MODE = 'registration-card-print-mode';
     }
     .inhouse-grid {
       width: 100%;
-      min-width: 1375px;
+      min-width: 1185px;
       border-collapse: collapse;
       table-layout: fixed;
       background: #fff;
@@ -1161,20 +1121,6 @@ const REGISTRATION_CARD_PRINT_MODE = 'registration-card-print-mode';
     .attention-chips { display: flex; flex-wrap: wrap; gap: .35rem; }
     .attention-chips.large { gap: .5rem; }
     .attention-chip { background: #edf5fb; color: #0b3d63; }
-    .actions-cell { gap: .35rem; }
-    .actions-cell .primary-btn,
-    .actions-cell .secondary-btn,
-    .actions-cell .icon-btn {
-      min-height: 28px;
-      padding: 0 9px;
-      font-size: 11px;
-      line-height: 1;
-    }
-    .actions-cell .icon-btn { width: 30px; min-width: 30px; padding: 0; }
-    .more-actions { position: relative; }
-    .more-actions-menu { position: absolute; right: 0; top: calc(100% + .35rem); z-index: 20; display: grid; gap: .25rem; min-width: 12.5rem; border: 1px solid #cbd3df; border-radius: 8px; background: #fff; padding: .35rem; box-shadow: 0 16px 34px rgba(15, 23, 42, .18); }
-    .more-actions-menu button { justify-content: flex-start; width: 100%; border-color: transparent; background: #fff; color: #172033; text-align: left; }
-    .more-actions-menu button:hover:not(:disabled) { border-color: #d9dee8; background: #f4f8fc; }
     .booking-pager {
       position: relative;
       height: 39px;
@@ -1262,14 +1208,27 @@ const REGISTRATION_CARD_PRINT_MODE = 'registration-card-print-mode';
       text-align: center;
     }
     .pager-total { margin-left: 8px; color: #4b5960; }
-    .drawer-backdrop, .modal-backdrop { position: fixed; inset: 0; z-index: 940; background: rgba(15, 23, 42, .36); }
-    .stay-drawer { position: fixed; top: var(--erp-topbar-height, 40px); right: 0; bottom: 0; z-index: 950; display: grid; grid-template-rows: auto auto 1fr; width: min(34rem, calc(100vw - 2rem)); border-left: 1px solid #cbd3df; background: #fff; box-shadow: -18px 0 40px rgba(15, 23, 42, .2); }
+    .drawer-backdrop {
+      position: fixed;
+      top: calc(var(--erp-topbar-height, 40px) + var(--pms-tabbar-height, 32px) + var(--in-house-ribbon-height, 104px));
+      right: 0;
+      bottom: 0;
+      left: 0;
+      z-index: 4;
+      background: rgba(15, 23, 42, .36);
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 970;
+      background: rgba(15, 23, 42, .36);
+    }
+    .stay-drawer { position: fixed; top: calc(var(--erp-topbar-height, 40px) + var(--pms-tabbar-height, 32px) + var(--in-house-ribbon-height, 104px)); right: 0; bottom: 0; z-index: 950; display: grid; grid-template-rows: auto auto 1fr; width: min(34rem, calc(100vw - 2rem)); border-left: 1px solid #cbd3df; background: #fff; box-shadow: -18px 0 40px rgba(15, 23, 42, .2); }
     .drawer-header, .action-modal header, .registration-modal header { display: flex; justify-content: space-between; gap: 1rem; align-items: start; padding: .9rem 1rem; border-bottom: 1px solid #e2e8f0; }
     .drawer-header h2, .action-modal h2, .registration-modal h2 { margin: .15rem 0; font-size: 1.35rem; }
     .drawer-header span, .action-modal header span { color: #5b6475; font-size: .8rem; font-weight: 800; }
     .drawer-header p { margin: 0; color: #5b6475; }
     .drawer-close { min-width: 2rem; border-color: transparent; background: #fff; color: #2f5d9f; font-size: 1.25rem; }
-    .drawer-actions { padding: .75rem 1rem; border-bottom: 1px solid #edf2f7; }
     .drawer-body { overflow: auto; display: grid; gap: .8rem; padding: .9rem 1rem 1.25rem; }
     .drawer-section { display: grid; gap: .6rem; border: 1px solid #e1e7ef; border-radius: 8px; padding: .75rem; }
     .drawer-section h3 { margin: 0; font-size: .96rem; }
@@ -1299,10 +1258,8 @@ const REGISTRATION_CARD_PRINT_MODE = 'registration-card-print-mode';
     }
     @media (max-width: 680px) {
       .front-office-tab-strip { margin-top: 0; margin-left: 0; }
-      label, .filter-actions, .filter-actions button, .drawer-actions button, .modal-actions button { width: 100%; }
+      label, .filter-actions, .filter-actions button, .modal-actions button { width: 100%; }
       .stay-drawer { top: 0; width: 100vw; }
-      .actions-cell { align-items: stretch; }
-      .more-actions-menu { position: static; margin-top: .35rem; box-shadow: none; }
     }
   `],
 })
@@ -1313,8 +1270,6 @@ export class InHouseGuestsPageComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly translations = inject(TranslationService);
   private readonly shellFilters = inject(ShellTopFilterDrawerService);
-  readonly moreActions: InHouseAction[] = ['viewFolio', 'postCharge', 'collectPayment', 'roomMove', 'extendStay', 'checkout', 'printRegistration'];
-
   @ViewChild('inHouseTableWrap') private inHouseTableWrap?: ElementRef<HTMLElement>;
 
   hotels: RateInventoryLookup[] = [];
@@ -1333,7 +1288,7 @@ export class InHouseGuestsPageComponent implements OnInit, OnDestroy {
   errorMessage = '';
   successMessage = '';
   selectedGuest: InHouseGuest | null = null;
-  openMenuBookingId = '';
+  drawerGuest: InHouseGuest | null = null;
   activeAction: InHouseAction | null = null;
   actionGuest: InHouseGuest | null = null;
   actionAmount = 0;
@@ -1372,6 +1327,7 @@ export class InHouseGuestsPageComponent implements OnInit, OnDestroy {
     if (!this.hotelId) {
       this.guests = [];
       this.totalCount = 0;
+      this.clearSelection();
       this.registerShellFilters();
       return;
     }
@@ -1388,7 +1344,7 @@ export class InHouseGuestsPageComponent implements OnInit, OnDestroy {
       next: response => {
         this.guests = response.items;
         this.totalCount = response.totalCount;
-        this.syncSelectedGuest();
+        this.syncSelectionState();
         this.loading = false;
         this.registerShellFilters();
       },
@@ -1535,7 +1491,7 @@ export class InHouseGuestsPageComponent implements OnInit, OnDestroy {
   setAttentionFilter(filter: AttentionFilter) {
     this.attentionFilter = this.attentionFilter === filter ? '' : filter;
     if (this.selectedGuest && !this.visibleGuests().some(guest => guest.bookingId === this.selectedGuest?.bookingId)) {
-      this.closeStayDrawer();
+      this.clearSelection();
     }
     this.registerShellFilters();
   }
@@ -1565,28 +1521,23 @@ export class InHouseGuestsPageComponent implements OnInit, OnDestroy {
     }
   }
 
-  openStayDrawer(guest: InHouseGuest) {
+  selectGuest(guest: InHouseGuest, event?: Event) {
+    event?.stopPropagation();
     this.selectedGuest = guest;
-    this.openMenuBookingId = '';
+  }
+
+  openStayDrawer(guest: InHouseGuest, event?: Event) {
+    event?.stopPropagation();
+    this.selectedGuest = guest;
+    this.drawerGuest = guest;
   }
 
   closeStayDrawer() {
-    this.selectedGuest = null;
-    this.openMenuBookingId = '';
-  }
-
-  toggleMoreActions(guest: InHouseGuest, event: Event) {
-    event.stopPropagation();
-    this.openMenuBookingId = this.openMenuBookingId === guest.bookingId ? '' : guest.bookingId;
-  }
-
-  runPrimaryAction(guest: InHouseGuest, event?: Event) {
-    this.runAction(guest, this.primaryAction(guest), event);
+    this.drawerGuest = null;
   }
 
   runAction(guest: InHouseGuest, action: InHouseAction, event?: Event) {
     event?.stopPropagation();
-    this.openMenuBookingId = '';
     this.selectedGuest = guest;
     if (!this.canRunAction(guest, action)) {
       this.errorMessage = this.actionDisabledReason(guest, action);
@@ -1615,20 +1566,6 @@ export class InHouseGuestsPageComponent implements OnInit, OnDestroy {
     }
   }
 
-  primaryAction(guest: InHouseGuest): InHouseAction {
-    if (this.hasBalanceDue(guest) && guest.canCollectPayment) return 'collectPayment';
-    if (this.isCheckoutToday(guest) && guest.canCheckout) return 'checkout';
-    if (guest.canViewFolio !== false) return 'viewFolio';
-    if (guest.canRoomMove) return 'roomMove';
-    if (guest.canPostCharge !== false) return 'postCharge';
-    return 'checkout';
-  }
-
-  drawerQuickActions(guest: InHouseGuest) {
-    const primary = this.primaryAction(guest);
-    return this.moreActions.filter(action => action !== primary).slice(0, 4);
-  }
-
   canRunAction(guest: InHouseGuest, action: InHouseAction) {
     switch (action) {
       case 'viewFolio':
@@ -1640,7 +1577,7 @@ export class InHouseGuestsPageComponent implements OnInit, OnDestroy {
       case 'roomMove':
         return guest.canRoomMove;
       case 'extendStay':
-        return false;
+        return true;
       case 'checkout':
         return guest.canCheckout;
       case 'printRegistration':
@@ -1957,6 +1894,11 @@ export class InHouseGuestsPageComponent implements OnInit, OnDestroy {
     this.moveRoom(this.selectedGuest);
   }
 
+  extendStaySelectedGuest() {
+    if (!this.selectedGuest) return;
+    this.runAction(this.selectedGuest, 'extendStay');
+  }
+
   checkoutSelectedGuest() {
     if (!this.selectedGuest) return;
     this.checkout(this.selectedGuest);
@@ -2094,7 +2036,7 @@ export class InHouseGuestsPageComponent implements OnInit, OnDestroy {
     this.page = 1;
 
     if (this.selectedGuest && !this.visibleGuests().some(guest => guest.bookingId === this.selectedGuest?.bookingId)) {
-      this.closeStayDrawer();
+      this.clearSelection();
     }
 
     if (requiresReload) {
@@ -2105,9 +2047,26 @@ export class InHouseGuestsPageComponent implements OnInit, OnDestroy {
     this.registerShellFilters();
   }
 
-  private syncSelectedGuest() {
-    if (!this.selectedGuest) return;
-    this.selectedGuest = this.guests.find(guest => guest.bookingId === this.selectedGuest?.bookingId) ?? this.selectedGuest;
+  private syncSelectionState() {
+    this.selectedGuest = this.findGuestByBookingId(this.selectedGuest?.bookingId);
+    this.drawerGuest = this.findGuestByBookingId(this.drawerGuest?.bookingId);
+
+    if (this.drawerGuest && !this.selectedGuest) {
+      this.selectedGuest = this.drawerGuest;
+    }
+  }
+
+  private clearSelection() {
+    this.selectedGuest = null;
+    this.drawerGuest = null;
+  }
+
+  private findGuestByBookingId(bookingId?: string | null) {
+    if (!bookingId) {
+      return null;
+    }
+
+    return this.guests.find(guest => guest.bookingId === bookingId) ?? null;
   }
 
   private currentHotelQueryParams() {

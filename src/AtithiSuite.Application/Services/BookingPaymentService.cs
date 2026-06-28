@@ -1,3 +1,4 @@
+using AtithiSuite.Application.Caching;
 using AtithiSuite.Application.DTOs.Booking;
 using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Interfaces;
@@ -83,6 +84,7 @@ public sealed class BookingPaymentService : IBookingPaymentService
 
     public async Task<BookingPaymentApiResponse<CollectPaymentResponse>> CollectPaymentAsync(Guid bookingId, CollectPaymentRequest request, Guid actorId, CancellationToken cancellationToken = default)
     {
+        _ = CacheSafety.AuthoritativeSourceMessage("BookingPayment.CollectPaymentAsync");
         var summary = await GetPaymentSummaryAsync(bookingId, actorId, cancellationToken);
         var errors = new Dictionary<string, string[]>();
         var paymentType = Normalize(request.PaymentType);
@@ -228,6 +230,7 @@ public sealed class BookingPaymentService : IBookingPaymentService
 
     public async Task<BookingPaymentApiResponse<ProcessRefundResponse>> ProcessRefundAsync(Guid bookingId, ProcessRefundRequest request, Guid actorId, CancellationToken cancellationToken = default)
     {
+        _ = CacheSafety.AuthoritativeSourceMessage("BookingPayment.ProcessRefundAsync");
         var summary = await GetPaymentSummaryAsync(bookingId, actorId, cancellationToken);
         var errors = new Dictionary<string, string[]>();
         var paymentMode = Normalize(request.PaymentMode);

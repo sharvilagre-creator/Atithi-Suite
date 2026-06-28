@@ -47,6 +47,22 @@ public class RoomHistoryReportEndpointsTests : IClassFixture<AtithiSuiteApiFacto
         Assert.Equal("Test Owner", row.GetProperty("guestName").GetString());
     }
 
+    [Fact]
+    public void AssignmentHistoryReport_UsesBookingRoomAssignmentsAsSource()
+    {
+        var source = RepositorySourceAssertions.ReadSource(
+            "src",
+            "AtithiSuite.Infrastructure",
+            "Persistence",
+            "Sql",
+            "RoomSetup",
+            "room-setup-dapper-stored-procedures.sql");
+
+        Assert.Contains("sp_RoomSetup_Reports_Assignments_List", source, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("BookingRoomAssignments", source, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Room" + "Availability", source, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static void SeedHistoryData(TestDataStore context)
     {
         RoomSetupTestData.SeedRoomSetupWithBookingHistory(context);

@@ -61,7 +61,7 @@ describe('BookingSearchPageComponent', () => {
     fixture.componentInstance.bookRoom(roomMock());
 
     expect(hotelService.createDraft).toHaveBeenCalledWith(roomMock(), expect.objectContaining({ guests: 3, rooms: 2 }));
-    expect(draftService.set).toHaveBeenCalled();
+    expect(draftService.addRoomLine).toHaveBeenCalled();
   });
 
   it('keeps search results present across desktop, tablet, and mobile widths', async () => {
@@ -73,7 +73,7 @@ describe('BookingSearchPageComponent', () => {
 
 async function setup(rooms: Room[] | Subject<Room[]>, queryParams: Record<string, string>) {
   TestBed.resetTestingModule();
-  const draftService = { set: vi.fn() };
+  const draftService = { addRoomLine: vi.fn() };
   const rooms$ = Array.isArray(rooms) ? of(rooms) : rooms.asObservable();
   const hotelService = {
     getDefaultSearch: () => ({ destination: 'Mumbai', checkIn: '2026-06-01', checkOut: '2026-06-03', guests: 2, rooms: 1, promoCode: '' }),

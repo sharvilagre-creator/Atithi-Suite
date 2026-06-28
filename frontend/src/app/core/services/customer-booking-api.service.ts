@@ -11,6 +11,7 @@ import type {
   CustomerBookingDetail,
   CustomerBookingListQuery,
   CustomerBookingQuoteRequest,
+  CustomerBookingRoomLineInput,
   CustomerBookingResponse,
   CustomerBookingSummary,
   CustomerCancelBookingRequest,
@@ -305,6 +306,7 @@ function normalizeQuote(request: CustomerBookingQuoteRequest): CustomerBookingQu
     ratePlanId: request.ratePlanId,
     extraBeds: Number(request.extraBeds ?? 0),
     availabilityOptionId: trimToNull(request.availabilityOptionId),
+    roomLines: normalizeRoomLines(request.roomLines),
   };
 }
 
@@ -323,11 +325,28 @@ function normalizeCreate(request: CustomerBookingCreateRequest): CustomerBooking
     termsAccepted: request.termsAccepted ?? request.paymentOption === 'PayNow',
     guest: trimPayload(request.guest),
     additionalGuests: request.additionalGuests?.map(trimPayload) ?? [],
+    roomLines: normalizeRoomLines(request.roomLines),
     specialRequests: trimToNull(request.specialRequests),
     sendEmail: request.sendEmail ?? true,
     sendSms: request.sendSms ?? false,
     sendWhatsApp: request.sendWhatsApp ?? false,
   };
+}
+
+function normalizeRoomLines(roomLines: CustomerBookingRoomLineInput[] | undefined): CustomerBookingRoomLineInput[] {
+  return roomLines?.map((line, index) => ({
+    ...line,
+    lineNumber: Number(line.lineNumber ?? index + 1),
+    roomTypeId: trimToNull(line.roomTypeId) ?? '',
+    ratePlanId: trimToNull(line.ratePlanId) ?? '',
+    rooms: Number(line.rooms ?? line.numberOfRooms ?? 1),
+    numberOfRooms: Number(line.numberOfRooms ?? line.rooms ?? 1),
+    adults: Number(line.adults ?? 1),
+    children: Number(line.children ?? 0),
+    extraBeds: Number(line.extraBeds ?? 0),
+    availabilityOptionId: trimToNull(line.availabilityOptionId),
+    quoteToken: trimToNull(line.quoteToken),
+  })) ?? [];
 }
 
 function toParams(source: Record<string, unknown>) {

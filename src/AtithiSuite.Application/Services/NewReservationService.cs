@@ -1,3 +1,4 @@
+using AtithiSuite.Application.Caching;
 using AtithiSuite.Application.DTOs.Booking;
 using AtithiSuite.Core.Interfaces;
 using Microsoft.Extensions.Logging;
@@ -74,6 +75,7 @@ public sealed class NewReservationService : INewReservationService
 
     public async Task<NewReservationResponse> CreateAsync(NewReservationRequest request, Guid actorUserId, CancellationToken cancellationToken = default)
     {
+        _ = CacheSafety.AuthoritativeSourceMessage("NewReservation.CreateAsync");
         ValidateCreateRequest(request);
         var roomTotals = BookingRoomTotals(request);
 
@@ -140,6 +142,7 @@ public sealed class NewReservationService : INewReservationService
 
     public async Task<ConfirmReservationResponse> ConfirmAsync(Guid bookingId, ConfirmReservationRequest request, Guid actorUserId, CancellationToken cancellationToken = default)
     {
+        _ = CacheSafety.AuthoritativeSourceMessage("NewReservation.ConfirmAsync");
         ValidateConfirmRequest(bookingId, request);
 
         try

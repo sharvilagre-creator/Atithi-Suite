@@ -3,17 +3,17 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { BookingDraftService } from '../../core/services/booking-draft.service';
+import { CustomerBookingApiService } from '../../core/services/customer-booking-api.service';
 import { LuxuryHotelService } from '../../core/services/luxury-hotel.service';
-import type { Booking, BookingAddOn } from '../../core/models/customer-hotel.model';
+import type { Booking } from '../../core/models/customer-hotel.model';
 import type { CustomerPaymentSession } from '../../core/models/customer-api.model';
 import { BookingSummaryComponent } from '../../shared/components/booking-summary/booking-summary.component';
 import { PriceBreakdownComponent } from '../../shared/components/price-breakdown/price-breakdown.component';
-import { InrCurrencyPipe } from '../../shared/pipes/inr-currency.pipe';
 
 @Component({
   selector: 'app-booking',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, BookingSummaryComponent, PriceBreakdownComponent, InrCurrencyPipe],
+  imports: [ReactiveFormsModule, RouterLink, BookingSummaryComponent, PriceBreakdownComponent],
   template: `
     <section class="bg-[#15110e] px-5 pb-16 pt-32 text-white sm:px-8 lg:px-10 lg:pt-40">
       <div class="mx-auto max-w-[1420px]">
@@ -33,6 +33,31 @@ import { InrCurrencyPipe } from '../../shared/pipes/inr-currency.pipe';
         } @else {
           <div class="grid gap-7 lg:grid-cols-[1fr_390px] lg:items-start">
             <form [formGroup]="form" (ngSubmit)="submit()" class="grid gap-7">
+              <section class="border border-[#eadfd4] bg-white p-6 shadow-[0_18px_50px_rgba(32,22,16,.08)]">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                  <h2 class="text-2xl font-black uppercase text-[#1d1a17]">Selected rooms</h2>
+                  <a [routerLink]="['/booking-search']" [queryParams]="searchQuery()" class="border border-[#1d1a17] px-4 py-2 text-xs font-black uppercase text-[#1d1a17] transition hover:bg-[#1d1a17] hover:text-white">Add another room</a>
+                </div>
+                <div class="mt-5 grid gap-3">
+                  @for (line of roomLines(); track line.lineId) {
+                    <div class="grid gap-3 border border-[#eadfd4] bg-[#fbf8f4] p-4 sm:grid-cols-[1fr_auto] sm:items-center">
+                      <div>
+                        <p class="text-sm font-black text-[#1d1a17]">{{ line.roomTypeName }}</p>
+                        <p class="mt-1 text-xs font-bold text-[#73685e]">
+                          {{ line.rooms }} {{ line.rooms === 1 ? 'room' : 'rooms' }} - {{ line.adults + (line.children ?? 0) }} {{ line.adults + (line.children ?? 0) === 1 ? 'guest' : 'guests' }}
+                        </p>
+                        @if (line.ratePlanName) {
+                          <p class="mt-1 text-xs font-black uppercase text-[#ff8a2a]">{{ line.ratePlanName }}</p>
+                        }
+                      </div>
+                      @if (roomLines().length > 1) {
+                        <button type="button" (click)="removeRoomLine(line.lineId)" class="h-10 border border-red-200 px-4 text-xs font-black uppercase text-red-700 transition hover:bg-red-50">Remove</button>
+                      }
+                    </div>
+                  }
+                </div>
+              </section>
+
               <section class="border border-[#eadfd4] bg-white p-6 shadow-[0_18px_50px_rgba(32,22,16,.08)]">
                 <h2 class="text-2xl font-black uppercase text-[#1d1a17]">Guest details</h2>
                 <div class="mt-5 grid gap-4 sm:grid-cols-2">
@@ -70,24 +95,6 @@ import { InrCurrencyPipe } from '../../shared/pipes/inr-currency.pipe';
                   <span class="text-xs font-black uppercase text-[#73685e]">Special requests</span>
                   <textarea formControlName="specialRequests" rows="4" placeholder="Early check-in, anniversary setup, high floor" class="border border-[#d9cec2] bg-[#fbf8f4] px-3 py-3 outline-none placeholder:text-[#a79a8e] focus:border-[#ff8a2a]"></textarea>
                 </label>
-              </section>
-
-              <section class="border border-[#eadfd4] bg-white p-6 shadow-[0_18px_50px_rgba(32,22,16,.08)]">
-                <h2 class="text-2xl font-black uppercase text-[#1d1a17]">Enhance your stay</h2>
-                <div class="mt-5 grid gap-4 md:grid-cols-3">
-                  @for (addOn of addOns(); track addOn.id) {
-                    <button
-                      type="button"
-                      (click)="toggleAddOn(addOn)"
-                      class="border p-4 text-left transition"
-                      [class]="isSelected(addOn.id) ? 'border-[#ff8a2a] bg-[#fff1e5]' : 'border-[#eadfd4] bg-[#fbf8f4] hover:border-[#ff8a2a]'"
-                    >
-                      <span class="block text-base font-black text-[#1d1a17]">{{ addOn.title }}</span>
-                      <span class="mt-2 block text-sm leading-6 text-[#62574f]">{{ addOn.description }}</span>
-                      <span class="mt-3 block text-sm font-black text-[#1d1a17]">{{ addOn.price | inrCurrency }}</span>
-                    </button>
-                  }
-                </div>
               </section>
 
               <section class="border border-[#eadfd4] bg-white p-6 shadow-[0_18px_50px_rgba(32,22,16,.08)]">
@@ -131,7 +138,7 @@ import { InrCurrencyPipe } from '../../shared/pipes/inr-currency.pipe';
 
             <aside class="grid gap-5 lg:sticky lg:top-28">
               <app-booking-summary [draft]="draft()!" />
-              <app-price-breakdown [draft]="draft()!" [couponCode]="couponCode()" [addOnsTotal]="addOnsTotal()" />
+              <app-price-breakdown [draft]="draft()!" [couponCode]="couponCode()" />
             </aside>
           </div>
         }
@@ -144,21 +151,31 @@ export class BookingComponent {
   private readonly router = inject(Router);
   private readonly bookingDraftService = inject(BookingDraftService);
   private readonly hotelService = inject(LuxuryHotelService);
+  private readonly customerApi = inject(CustomerBookingApiService);
 
   readonly draft = this.bookingDraftService.draft;
-  readonly addOns = signal<BookingAddOn[]>([]);
-  readonly selectedAddOnIds = signal<string[]>([]);
   readonly couponCode = signal('');
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   readonly paymentMethods = ['Online payment', 'UPI', 'Pay at hotel'];
 
-  readonly selectedAddOns = computed(() =>
-    this.addOns().filter(addOn => this.selectedAddOnIds().includes(addOn.id))
-  );
-  readonly addOnsTotal = computed(() =>
-    this.selectedAddOns().reduce((sum, addOn) => sum + addOn.price, 0)
-  );
+  readonly roomLines = computed(() => {
+    const draft = this.draft();
+    if (!draft) return [];
+    return draft.roomLines?.length
+      ? draft.roomLines
+      : [{
+          lineId: draft.roomTypeId,
+          roomTypeId: draft.roomTypeId,
+          roomTypeName: draft.roomTypeName,
+          ratePlanId: draft.ratePlanId,
+          ratePlanName: draft.ratePlanName,
+          rooms: Math.max(1, Number(draft.rooms || 1)),
+          adults: Math.max(1, Number(draft.guestCount || 1) - Number(draft.children || 0)),
+          children: Math.max(0, Number(draft.children || 0)),
+          basePricePerNight: draft.basePricePerNight,
+        }];
+  });
 
   readonly form = this.fb.nonNullable.group({
     firstName: ['', Validators.required],
@@ -172,7 +189,6 @@ export class BookingComponent {
   });
 
   constructor() {
-    this.hotelService.getAddOns().subscribe(items => this.addOns.set(items));
     const draft = this.draft();
     if (draft?.promoCode) {
       this.form.controls.promoCode.setValue(draft.promoCode);
@@ -184,17 +200,22 @@ export class BookingComponent {
     return (event.target as HTMLInputElement).value;
   }
 
-  isSelected(addOnId: string) {
-    return this.selectedAddOnIds().includes(addOnId);
+  removeRoomLine(lineId: string) {
+    this.bookingDraftService.removeRoomLine(lineId);
   }
 
-  toggleAddOn(addOn: BookingAddOn) {
-    const current = this.selectedAddOnIds();
-    this.selectedAddOnIds.set(
-      current.includes(addOn.id)
-        ? current.filter(id => id !== addOn.id)
-        : [...current, addOn.id]
-    );
+  searchQuery() {
+    const draft = this.draft();
+    return draft
+      ? {
+          destination: draft.location?.split(',').pop()?.trim() || 'Mumbai',
+          checkIn: draft.checkIn,
+          checkOut: draft.checkOut,
+          guests: Math.max(1, draft.guestCount || 1),
+          rooms: 1,
+          promoCode: draft.promoCode || '',
+        }
+      : {};
   }
 
   submit() {
@@ -219,7 +240,7 @@ export class BookingComponent {
           specialRequests: value.specialRequests,
         },
         value.paymentMethod,
-        this.selectedAddOns(),
+        [],
         value.promoCode,
         value.termsAccepted
       )
@@ -264,8 +285,8 @@ export class BookingComponent {
       description: checkout.description,
       order_id: checkout.orderId,
       prefill: checkout.prefill,
-      handler: () => {
-        void this.navigateToConfirmation(booking, session, 'verifying');
+      handler: response => {
+        void this.confirmGatewayPayment(booking, session, response);
       },
       modal: {
         ondismiss: () => {
@@ -278,6 +299,22 @@ export class BookingComponent {
     });
     widget.open();
     return true;
+  }
+
+  private async confirmGatewayPayment(booking: Booking, session: CustomerPaymentSession, response: RazorpayPaymentResponse) {
+    this.customerApi.confirmPayment(booking.bookingId, {
+      paymentSessionId: session.paymentSessionId,
+      providerPaymentId: response.razorpay_payment_id ?? null,
+      providerOrderId: response.razorpay_order_id ?? session.gatewayOrderId ?? null,
+      providerSignature: response.razorpay_signature ?? null,
+    }).subscribe({
+      next: () => {
+        void this.navigateToConfirmation(booking, session, 'verifying');
+      },
+      error: () => {
+        void this.navigateToConfirmation(booking, session, 'pending');
+      },
+    });
   }
 
   private navigateToConfirmation(booking: Booking, session: CustomerPaymentSession | null, payment?: string | null) {
@@ -319,6 +356,10 @@ export class BookingComponent {
       }
     }
 
+    if (error instanceof Error && error.message) {
+      return error.message;
+    }
+
     return 'We could not create the payment session. Please check gateway settings and try again.';
   }
 }
@@ -340,10 +381,16 @@ interface RazorpayOptions {
     email?: string | null;
     contact?: string | null;
   };
-  handler: () => void;
+  handler: (response: RazorpayPaymentResponse) => void;
   modal: {
     ondismiss: () => void;
   };
+}
+
+interface RazorpayPaymentResponse {
+  razorpay_payment_id?: string;
+  razorpay_order_id?: string;
+  razorpay_signature?: string;
 }
 
 declare global {

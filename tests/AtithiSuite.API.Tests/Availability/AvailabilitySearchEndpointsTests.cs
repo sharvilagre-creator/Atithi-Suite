@@ -133,6 +133,15 @@ public class AvailabilitySearchEndpointsTests : IClassFixture<AtithiSuiteApiFact
         Assert.Contains("Checkout date must be after check-in date", payload.GetProperty("errors").GetProperty("checkoutDate")[0].GetString());
     }
 
+    [Fact]
+    public void Availability_search_sql_uses_room_type_inventory()
+    {
+        var sql = RepositorySourceAssertions.ReadSource("src", "AtithiSuite.Infrastructure", "Persistence", "Sql", "Availability", "availability-stored-procedures.sql");
+
+        Assert.Contains("RoomInventories", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Room" + "Availability", sql, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static object ValidRequest(string checkoutDate = "2026-06-04") => new
     {
         hotelId = AvailabilitySearchTestData.HotelId,

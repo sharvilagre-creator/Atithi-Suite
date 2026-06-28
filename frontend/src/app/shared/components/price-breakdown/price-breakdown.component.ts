@@ -10,14 +10,17 @@ import type { BookingDraft } from '../../../core/models/booking.model';
     <section class="border border-[#eadfd4] bg-white p-5 shadow-[0_18px_50px_rgba(32,22,16,.08)]">
       <h3 class="text-lg font-black text-[#1d1a17]">Price breakdown</h3>
       <div class="mt-4 space-y-3 text-sm">
-        <div class="flex justify-between gap-4">
-          <span class="text-[#73685e]">{{ draft().basePricePerNight | inrCurrency }} x {{ nights() }} nights x {{ rooms() }} {{ roomLabel() }}</span>
-          <span class="font-semibold text-[#1d1a17]">{{ baseAmount() | inrCurrency }}</span>
-        </div>
-        @if (addOnsTotal() > 0) {
+        @if (roomLines().length > 1) {
+          @for (line of roomLines(); track line.lineId) {
+            <div class="flex justify-between gap-4">
+              <span class="text-[#73685e]">{{ line.roomTypeName }} - {{ line.basePricePerNight | inrCurrency }} x {{ nights() }} nights x {{ line.rooms }} {{ line.rooms === 1 ? 'room' : 'rooms' }}</span>
+              <span class="font-semibold text-[#1d1a17]">{{ lineAmount(line) | inrCurrency }}</span>
+            </div>
+          }
+        } @else {
           <div class="flex justify-between gap-4">
-            <span class="text-[#73685e]">Selected add-ons</span>
-            <span class="font-semibold text-[#1d1a17]">{{ addOnsTotal() | inrCurrency }}</span>
+            <span class="text-[#73685e]">{{ draft().basePricePerNight | inrCurrency }} x {{ nights() }} nights x {{ rooms() }} {{ roomLabel() }}</span>
+            <span class="font-semibold text-[#1d1a17]">{{ baseAmount() | inrCurrency }}</span>
           </div>
         }
         @if (discount() > 0) {
@@ -48,18 +51,34 @@ import type { BookingDraft } from '../../../core/models/booking.model';
 export class PriceBreakdownComponent {
   readonly draft = input.required<BookingDraft>();
   readonly couponCode = input('');
-  readonly addOnsTotal = input(0);
 
   readonly nights = computed(() => nightsBetween(this.draft().checkIn, this.draft().checkOut));
   readonly rooms = computed(() => Math.max(1, Number(this.draft().rooms || 1)));
+  readonly roomLines = computed(() => this.draft().roomLines?.length ? this.draft().roomLines! : [{
+    lineId: this.draft().roomTypeId,
+    roomTypeId: this.draft().roomTypeId,
+    roomTypeName: this.draft().roomTypeName,
+    rooms: this.rooms(),
+    adults: this.draft().guestCount,
+    children: this.draft().children ?? 0,
+    basePricePerNight: this.draft().basePricePerNight,
+    roomCharges: this.draft().roomCharges,
+    baseRate: this.draft().baseRate,
+  }]);
   readonly roomLabel = computed(() => this.rooms() === 1 ? 'room' : 'rooms');
-  readonly baseAmount = computed(() => this.draft().baseRate ?? this.draft().basePricePerNight * this.nights() * this.rooms());
+  readonly baseAmount = computed(() =>
+    this.draft().baseRate ?? this.roomLines().reduce((sum, line) => sum + this.lineAmount(line), 0)
+  );
   readonly discount = computed(() => couponDiscount(this.couponCode(), this.baseAmount()));
   readonly taxRate = computed(() => this.draft().basePricePerNight < 7500 ? 0.12 : 0.18);
-  readonly taxableAmount = computed(() => Math.max(0, this.baseAmount() - this.discount() + this.addOnsTotal()));
+  readonly taxableAmount = computed(() => Math.max(0, this.baseAmount() - this.discount()));
   readonly taxAmount = computed(() => Math.round(this.taxableAmount() * this.taxRate()));
   readonly serviceFee = computed(() => 900);
   readonly totalAmount = computed(() => this.taxableAmount() + this.taxAmount() + this.serviceFee());
+
+  lineAmount(line: { roomCharges?: number; baseRate?: number; basePricePerNight: number; rooms: number }) {
+    return line.roomCharges ?? line.baseRate ?? line.basePricePerNight * this.nights() * line.rooms;
+  }
 }
 
 function couponDiscount(code: string, baseAmount: number) {

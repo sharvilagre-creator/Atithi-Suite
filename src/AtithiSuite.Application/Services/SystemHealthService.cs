@@ -1,4 +1,5 @@
 using AtithiSuite.Application.DTOs.SystemAdministration;
+using AtithiSuite.Application.Caching;
 using AtithiSuite.Core.Interfaces;
 
 namespace AtithiSuite.Application.Services;
@@ -12,8 +13,13 @@ public interface ISystemHealthService
 public sealed class SystemHealthService : ISystemHealthService
 {
     private readonly IBackgroundJobRepository _backgroundJobs;
+    private readonly ICacheHealthProbe? _cacheHealth;
 
-    public SystemHealthService(IBackgroundJobRepository backgroundJobs) => _backgroundJobs = backgroundJobs;
+    public SystemHealthService(IBackgroundJobRepository backgroundJobs, ICacheHealthProbe? cacheHealth = null)
+    {
+        _backgroundJobs = backgroundJobs;
+        _cacheHealth = cacheHealth;
+    }
 
     public Task<HealthCheckResponse> GetLivenessAsync(string? traceId = null, CancellationToken cancellationToken = default) =>
         Task.FromResult(new HealthCheckResponse
@@ -77,9 +83,9 @@ public sealed class SystemHealthService : ISystemHealthService
             });
         }
 
+        components.Add(await CacheComponentAsync(cancellationToken));
         components.AddRange(
         [
-            new HealthCheckComponentDto { Name = "Cache", Status = "Unknown", Message = "Cache provider is not configured yet." },
             new HealthCheckComponentDto { Name = "EmailProvider", Status = "Unknown", Message = "Provider probe is not configured yet." },
             new HealthCheckComponentDto { Name = "PaymentProvider", Status = "Unknown", Message = "Provider probe is not configured yet." },
             new HealthCheckComponentDto { Name = "StorageProvider", Status = "Unknown", Message = "Provider probe is not configured yet." }
@@ -92,6 +98,35 @@ public sealed class SystemHealthService : ISystemHealthService
             Components = components,
             CheckedOnUtc = DateTime.UtcNow,
             TraceId = traceId
+        };
+    }
+
+    private async Task<HealthCheckComponentDto> CacheComponentAsync(CancellationToken cancellationToken)
+    {
+        if (_cacheHealth is null)
+        {
+            return new HealthCheckComponentDto
+            {
+                Name = "Cache",
+                Status = "Unknown",
+                Message = "Cache health probe is not configured yet."
+            };
+        }
+
+        var snapshot = await _cacheHealth.CheckAsync(cancellationToken);
+        return new HealthCheckComponentDto
+        {
+            Name = "Cache",
+            Status = snapshot.Status,
+            Message = snapshot.Message,
+            ElapsedMs = snapshot.ElapsedMs,
+            Metadata = new Dictionary<string, string?>
+            {
+                [CacheTelemetry.Provider] = snapshot.Provider,
+                ["cache.enabled"] = snapshot.Enabled.ToString(),
+                [CacheTelemetry.ErrorCode] = snapshot.LastErrorCode,
+                [CacheTelemetry.FallbackCount] = snapshot.FallbackCount.ToString()
+            }
         };
     }
 }

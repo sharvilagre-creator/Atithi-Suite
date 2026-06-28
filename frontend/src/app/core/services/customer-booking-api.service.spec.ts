@@ -324,6 +324,65 @@ describe('CustomerBookingApiService', () => {
     quote.flush({ success: true, message: '', messageCode: 'OK', data: { optionId: 'option-1', quoteId: 'quote-1', hotelId: 'hotel-1', roomTypeId: 'room-1', roomTypeName: 'Deluxe', ratePlanId: 'rate-1', ratePlanName: 'BAR', availableRooms: 4, nights: 3, rooms: 1, adults: 2, children: 0, extraBeds: 0, currencyCode: 'INR', roomCharges: 3600, discountAmount: 0, taxAmount: 432, grandTotalAmount: 4032, advanceRequiredAmount: 0, balanceAmount: 4032 } });
   });
 
+  it('normalizes mixed room-line quote and create payloads', () => {
+    const roomLines = [
+      {
+        roomTypeId: ' room-deluxe ',
+        ratePlanId: ' rate-deluxe ',
+        rooms: 1,
+        adults: 2,
+        children: undefined,
+        availabilityOptionId: ' option-deluxe ',
+        quoteToken: ' quote-deluxe ',
+      },
+      {
+        roomTypeId: ' room-suite ',
+        ratePlanId: ' rate-suite ',
+        rooms: 1,
+        adults: 2,
+        children: 1,
+        extraBeds: 1,
+        availabilityOptionId: ' option-suite ',
+        quoteToken: ' quote-suite ',
+      },
+    ];
+
+    service.quote({
+      hotelId: 'hotel-1',
+      roomTypeId: 'room-deluxe',
+      ratePlanId: 'rate-deluxe',
+      checkInDate: '2026-06-01',
+      checkoutDate: '2026-06-04',
+      adults: 4,
+      children: 1,
+      rooms: 2,
+      roomLines,
+    }).subscribe();
+
+    const quote = http.expectOne('/api/v1/public/bookings/quote');
+    expect(quote.request.body.roomLines).toEqual([
+      expect.objectContaining({ lineNumber: 1, roomTypeId: 'room-deluxe', ratePlanId: 'rate-deluxe', children: 0, extraBeds: 0, availabilityOptionId: 'option-deluxe', quoteToken: 'quote-deluxe' }),
+      expect.objectContaining({ lineNumber: 2, roomTypeId: 'room-suite', ratePlanId: 'rate-suite', children: 1, extraBeds: 1, availabilityOptionId: 'option-suite', quoteToken: 'quote-suite' }),
+    ]);
+    quote.flush({ success: true, message: '', messageCode: 'OK', data: { optionId: 'multi', quoteId: 'multi', hotelId: 'hotel-1', roomTypeId: 'room-deluxe', roomTypeName: 'Deluxe', ratePlanId: 'rate-deluxe', ratePlanName: 'BAR', availableRooms: 2, nights: 3, rooms: 2, adults: 4, children: 1, extraBeds: 1, currencyCode: 'INR', roomCharges: 36000, discountAmount: 0, taxAmount: 4320, grandTotalAmount: 40320, advanceRequiredAmount: 0, balanceAmount: 40320, roomLines: [] } });
+
+    service.createBooking({
+      ...createBookingRequest(),
+      roomLines,
+      adults: 4,
+      children: 1,
+      rooms: 2,
+      extraBeds: 1,
+    }).subscribe();
+
+    const create = http.expectOne('/api/v1/customer/bookings');
+    expect(create.request.body.roomLines).toEqual([
+      expect.objectContaining({ lineNumber: 1, roomTypeId: 'room-deluxe', ratePlanId: 'rate-deluxe', children: 0, extraBeds: 0, availabilityOptionId: 'option-deluxe', quoteToken: 'quote-deluxe' }),
+      expect.objectContaining({ lineNumber: 2, roomTypeId: 'room-suite', ratePlanId: 'rate-suite', children: 1, extraBeds: 1, availabilityOptionId: 'option-suite', quoteToken: 'quote-suite' }),
+    ]);
+    create.flush({ success: true, message: '', messageCode: 'OK', data: bookingResponse() });
+  });
+
   it('surfaces public validation and rate-limit error envelopes', () => {
     const validationError = vi.fn();
     service.searchHotels({ destination: '', adults: 0, rooms: 1 }).subscribe({ next: vi.fn(), error: validationError });

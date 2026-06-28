@@ -1,9 +1,13 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { CustomerBookingMockService } from '../../core/services/customer-booking-mock.service';
+import { catchError, map, of, switchMap } from 'rxjs';
 import { BookingDraftService } from '../../core/services/booking-draft.service';
+import { CustomerBookingApiService } from '../../core/services/customer-booking-api.service';
+import { LuxuryHotelService } from '../../core/services/luxury-hotel.service';
 import type { CustomerHotelDetail, CustomerRoomType, CustomerSearchQuery } from '../../core/models/customer-booking.model';
+import type { CustomerAvailabilityOption, PublicHotelDetail, PublicReview, PublicRoomType } from '../../core/models/customer-api.model';
+import type { BookingSearchQuery, Room } from '../../core/models/customer-hotel.model';
 import type { RoomType } from '../../core/models/room.model';
 import { InrCurrencyPipe } from '../../shared/pipes/inr-currency.pipe';
 import { ReviewCardComponent } from '../../shared/components/review-card/review-card.component';
@@ -157,7 +161,8 @@ import { StarRatingComponent } from '../../shared/components/star-rating/star-ra
 export class HotelDetailsComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly customerBooking = inject(CustomerBookingMockService);
+  private readonly customerApi = inject(CustomerBookingApiService);
+  private readonly hotelService = inject(LuxuryHotelService);
   private readonly bookingDraft = inject(BookingDraftService);
   private readonly title = inject(Title);
   private readonly meta = inject(Meta);
@@ -165,17 +170,19 @@ export class HotelDetailsComponent implements OnInit {
   readonly hotel = signal<CustomerHotelDetail | null>(null);
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
-  readonly stayQuery = signal<CustomerSearchQuery>(this.customerBooking.getDefaultSearch());
+  readonly stayQuery = signal<CustomerSearchQuery>(defaultSearch());
 
   ngOnInit() {
-    const defaults = this.customerBooking.getDefaultSearch();
+    const defaults = defaultSearch();
     const params = this.route.snapshot.queryParamMap;
+    const guests = Number(params.get('guests') ?? 0);
+    const children = Number(params.get('children') ?? defaults.children);
     this.stayQuery.set({
       destination: params.get('destination') ?? params.get('city') ?? defaults.destination,
       checkIn: params.get('checkIn') ?? defaults.checkIn,
       checkOut: params.get('checkOut') ?? defaults.checkOut,
-      adults: Number(params.get('adults') ?? defaults.adults),
-      children: Number(params.get('children') ?? defaults.children),
+      adults: Number(params.get('adults') ?? (guests > 0 ? Math.max(1, guests - children) : defaults.adults)),
+      children,
       rooms: Number(params.get('rooms') ?? defaults.rooms),
     });
 
@@ -186,14 +193,30 @@ export class HotelDetailsComponent implements OnInit {
       return;
     }
 
-    this.customerBooking.getHotel(this.resolveHotelId(id)).subscribe(hotel => {
-      if (!hotel) {
-        this.error.set('The hotel may no longer be available.');
-      } else {
+    const hotelId = this.resolveHotelId(id);
+    this.customerApi.getHotel(hotelId).pipe(
+      switchMap(hotel => this.customerApi.searchAvailability({
+        hotelId: hotel.hotelId,
+        checkInDate: this.stayQuery().checkIn,
+        checkoutDate: this.stayQuery().checkOut,
+        adults: this.stayQuery().adults,
+        children: this.stayQuery().children,
+        rooms: this.stayQuery().rooms,
+      }).pipe(
+        map(availability => mapPublicHotel(hotel, this.stayQuery(), availability.options)),
+        catchError(() => of(mapPublicHotel(hotel, this.stayQuery(), [])))
+      ))
+    ).subscribe({
+      next: hotel => {
         this.applySeo(hotel);
-      }
-      this.hotel.set(hotel);
-      this.loading.set(false);
+        this.hotel.set(hotel);
+        this.loading.set(false);
+      },
+      error: () => {
+        this.error.set('The hotel may no longer be available.');
+        this.hotel.set(null);
+        this.loading.set(false);
+      },
     });
   }
 
@@ -202,22 +225,7 @@ export class HotelDetailsComponent implements OnInit {
     const query = this.stayQuery();
     if (!hotel) return;
 
-    this.bookingDraft.set({
-      hotelId: hotel.hotelId,
-      hotelName: hotel.name,
-      roomTypeId: room.roomTypeId,
-      roomTypeName: room.name,
-      checkIn: query.checkIn,
-      checkOut: query.checkOut,
-      guestCount: query.adults + query.children,
-      rooms: query.rooms,
-      children: query.children,
-      basePricePerNight: room.basePricePerNight,
-      hotelImageUrl: hotel.thumbnailUrl,
-      roomImageUrl: room.imageUrls[0],
-      location: `${hotel.neighborhood}, ${hotel.city}`,
-      cancellationPolicySummary: hotel.policies[0],
-    });
+    this.bookingDraft.addRoomLine(this.hotelService.createDraft(room as Room, toBookingSearchQuery(hotel, query)));
     this.router.navigate(['/bookings/new']);
   }
 
@@ -244,4 +252,178 @@ function stableSlug(value: string) {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
+}
+
+function mapPublicHotel(
+  detail: PublicHotelDetail,
+  query: CustomerSearchQuery,
+  options: CustomerAvailabilityOption[]
+): CustomerHotelDetail {
+  const city = detail.city ?? detail.address?.city ?? '';
+  const state = detail.state ?? detail.address?.state ?? '';
+  const imageUrls = detail.imageUrls.length ? detail.imageUrls : ['/assets/hotel-placeholder.jpg'];
+  const roomTypes = options.map(option => mapAvailabilityRoom(detail, query, option));
+  const lowestOptionPrice = roomTypes.length
+    ? Math.min(...roomTypes.map(room => room.basePricePerNight))
+    : detail.lowestPricePerNight;
+
+  return {
+    hotelId: detail.hotelId,
+    slug: detail.slug ?? stableSlug(detail.hotelName),
+    languageCode: detail.languageCode,
+    translationFallbackUsed: detail.translationFallbackUsed,
+    seoTitle: detail.seoTitle,
+    seoDescription: detail.seoDescription,
+    name: detail.hotelName,
+    description: detail.description ?? `${detail.hotelName} in ${city || 'India'}.`,
+    starRating: starRating(detail.starRating),
+    checkInTime: detail.checkInTime,
+    checkOutTime: detail.checkOutTime,
+    address: {
+      addressLine1: detail.address?.addressLine1 ?? '',
+      addressLine2: detail.address?.addressLine2 ?? undefined,
+      city,
+      state,
+      pinCode: detail.address?.postalCode ?? '',
+      country: detail.country ?? detail.address?.country ?? 'India',
+    },
+    amenities: detail.amenities,
+    roomTypes,
+    reviews: detail.reviewSummary?.recentReviews.map(mapReview) ?? [],
+    isActive: true,
+    ownerId: '',
+    propertyType: 'Hotel',
+    reviewScore: detail.reviewSummary?.averageRating ?? 0,
+    reviewCount: detail.reviewSummary?.totalReviews ?? 0,
+    popularityScore: 0,
+    thumbnailUrl: imageUrls[0],
+    imageUrls,
+    lowestPricePerNight: lowestOptionPrice,
+    city,
+    state,
+    shortDescription: detail.description ?? `${detail.hotelName} with live rates and availability.`,
+    neighborhood: city,
+    isAvailable: roomTypes.length > 0,
+    freeCancellation: options.some(option => option.cancellationPolicy?.refundAllowed),
+    payAtProperty: detail.payAtHotelAvailable,
+    highlights: [
+      detail.onlinePaymentAvailable ? 'Secure online payment' : 'Online booking',
+      detail.payAtHotelAvailable ? 'Pay at hotel available' : 'Live rates',
+      'Instant availability check',
+    ],
+    policies: detail.policies.length ? detail.policies : ['Government-issued ID is required at check-in.'],
+    mapArea: [city, state].filter(Boolean).join(', ') || detail.hotelName,
+    nearbyPlaces: [],
+  };
+}
+
+function mapAvailabilityRoom(
+  detail: PublicHotelDetail,
+  query: CustomerSearchQuery,
+  option: CustomerAvailabilityOption
+): CustomerRoomType {
+  const source = detail.roomTypes.find(room => room.roomTypeId === option.roomTypeId);
+  const ratePlan = source?.ratePlans.find(plan => plan.ratePlanId === option.ratePlanId);
+  const imageUrls = source?.imageUrls.length ? source.imageUrls : (detail.imageUrls.length ? detail.imageUrls : ['/assets/hotel-placeholder.jpg']);
+  const features = source?.amenities.length ? source.amenities : detail.amenities;
+  const basePricePerNight = nightlyRoomRate(option.roomCharges, option.nights, option.rooms);
+  const policyLines = [
+    option.cancellationPolicy?.summary ?? ratePlan?.cancellationPolicy?.summary,
+    option.noShowPolicy?.summary,
+  ].filter((line): line is string => Boolean(line));
+
+  return {
+    roomTypeId: option.roomTypeId,
+    hotelId: option.hotelId,
+    slug: source?.slug?.trim() || option.roomTypeId,
+    languageCode: source?.languageCode,
+    translationFallbackUsed: source?.translationFallbackUsed,
+    seoTitle: source?.seoTitle ?? option.roomTypeName,
+    seoDescription: source?.seoDescription ?? source?.description,
+    name: option.roomTypeName,
+    description: source?.description ?? `${option.roomTypeName} at ${detail.hotelName}.`,
+    maxGuests: source?.maxOccupancy || source?.maxAdults || Math.max(1, query.adults + query.children),
+    basePricePerNight,
+    imageUrls,
+    isActive: true,
+    ratePlanId: option.ratePlanId,
+    ratePlanName: option.ratePlanName,
+    availabilityOptionId: option.optionId,
+    quoteId: option.quoteId,
+    roomCharges: option.roomCharges,
+    tax: option.taxAmount,
+    discount: option.discountAmount,
+    totalAmount: option.grandTotalAmount,
+    currencyCode: option.currencyCode,
+    availableRooms: option.availableRooms,
+    sizeSqFt: 320,
+    bedType: 'Hotel-selected bedding',
+    features,
+    refundable: option.cancellationPolicy?.refundAllowed ?? ratePlan?.isRefundable ?? true,
+    breakfastIncluded: features.some(feature => feature.toLowerCase().includes('breakfast')),
+    hotelName: detail.hotelName,
+    hotelLocation: [detail.city, detail.state].filter(Boolean).join(', '),
+    hotelImageUrl: detail.imageUrls[0],
+    longDescription: source?.description ?? `${option.roomTypeName} with live public booking rates.`,
+    capacityLabel: `Up to ${source?.maxOccupancy || source?.maxAdults || Math.max(1, query.adults + query.children)} guests`,
+    policies: policyLines.length ? policyLines : ['Cancellation rules are shown during booking.'],
+    gallery: imageUrls,
+    cancellationPolicySummary: option.cancellationPolicy?.summary,
+    noShowPolicySummary: option.noShowPolicy?.summary,
+  } as CustomerRoomType;
+}
+
+function mapReview(review: PublicReview) {
+  return {
+    reviewId: review.reviewId,
+    bookingId: '',
+    customerId: '',
+    customerName: review.reviewerName,
+    rating: starRating(review.rating),
+    comment: review.comment ?? review.title ?? '',
+    createdAt: review.submittedOnUtc,
+  };
+}
+
+function toBookingSearchQuery(hotel: CustomerHotelDetail, query: CustomerSearchQuery): BookingSearchQuery {
+  return {
+    destination: query.destination || hotel.city,
+    checkIn: query.checkIn,
+    checkOut: query.checkOut,
+    guests: Math.max(1, query.adults + query.children),
+    rooms: Math.max(1, query.rooms),
+    promoCode: '',
+  };
+}
+
+function defaultSearch(): CustomerSearchQuery {
+  return {
+    destination: 'Mumbai',
+    checkIn: toDateInput(addDays(new Date(), 7)),
+    checkOut: toDateInput(addDays(new Date(), 10)),
+    adults: 2,
+    children: 0,
+    rooms: 1,
+  };
+}
+
+function nightlyRoomRate(roomCharges: number, nights: number, rooms: number) {
+  return Math.round(Number(roomCharges || 0) / Math.max(1, nights) / Math.max(1, rooms));
+}
+
+function starRating(value?: number | null): 1 | 2 | 3 | 4 | 5 {
+  const rounded = Math.round(Number(value || 0));
+  if (rounded <= 1) return 1;
+  if (rounded >= 5) return 5;
+  return rounded as 1 | 2 | 3 | 4 | 5;
+}
+
+function addDays(date: Date, days: number) {
+  const next = new Date(date);
+  next.setDate(next.getDate() + days);
+  return next;
+}
+
+function toDateInput(date: Date) {
+  return date.toISOString().slice(0, 10);
 }

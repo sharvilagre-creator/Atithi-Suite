@@ -17,6 +17,7 @@ public sealed class ProductionReadinessConcurrencyTests
         Assert.Contains("UPDATE ri WITH (UPDLOCK, HOLDLOCK)", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("@@ROWCOUNT <> (SELECT COUNT(*) FROM @RequiredInventory)", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("THROW 51000", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Room" + "Availability", sql, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -124,6 +125,18 @@ public sealed class ProductionReadinessConcurrencyTests
         Assert.Contains("INSERT INTO dbo.RoomInventories", roomSetupSql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("WITH (UPDLOCK, HOLDLOCK)", roomSetupSql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("OPTION (MAXRECURSION 0)", roomSetupSql, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Room_setup_inventory_mutations_remain_audited()
+    {
+        var roomSetupService = ReadSource("src", "AtithiSuite.Application", "Services", "RoomSetupService.cs");
+
+        Assert.Contains("AdjustFutureInventoryAsync", roomSetupService, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("AuditLogWriter.WriteAsync(_auditLogService, \"Room\"", roomSetupService, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("AuditLogWriter.WriteAsync(_auditLogService, \"RoomStatus\"", roomSetupService, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("AuditLogWriter.WriteAsync(_auditLogService, \"RoomBulkCreate\"", roomSetupService, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("ApplyRoomInventoryChangeAsync", roomSetupService, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string ReadSource(params string[] parts) =>

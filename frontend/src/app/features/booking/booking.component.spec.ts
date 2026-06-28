@@ -5,8 +5,9 @@ import { Router, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import type { BookingDraft } from '../../core/models/booking.model';
 import type { CustomerPaymentSession } from '../../core/models/customer-api.model';
-import type { Booking, BookingAddOn } from '../../core/models/customer-hotel.model';
+import type { Booking } from '../../core/models/customer-hotel.model';
 import { BookingDraftService } from '../../core/services/booking-draft.service';
+import { CustomerBookingApiService } from '../../core/services/customer-booking-api.service';
 import { LuxuryHotelService } from '../../core/services/luxury-hotel.service';
 import { BookingComponent } from './booking.component';
 
@@ -36,11 +37,9 @@ describe('BookingComponent', () => {
     expect(text).toContain('Accept the booking terms to continue.');
   });
 
-  it('sends guest details, terms, selected payment option, add-ons, and promo code when confirming', async () => {
+  it('sends guest details, terms, selected payment option, and promo code when confirming', async () => {
     const { fixture, draftService, hotelService, router } = await setup(draft());
-    const addOn = addOns()[0];
 
-    fixture.componentInstance.toggleAddOn(addOn);
     fixture.componentInstance.form.patchValue({
       firstName: 'Aarav',
       lastName: 'Sharma',
@@ -53,7 +52,6 @@ describe('BookingComponent', () => {
     });
     fixture.componentInstance.submit();
 
-    expect(fixture.componentInstance.selectedAddOns()).toEqual([addOn]);
     expect(hotelService.createBooking).toHaveBeenCalledWith(
       expect.objectContaining({ hotelId: 'hotel-1' }),
       {
@@ -64,7 +62,7 @@ describe('BookingComponent', () => {
         specialRequests: 'Late arrival',
       },
       'UPI',
-      [addOn],
+      [],
       'SUNSET10',
       true
     );
@@ -98,7 +96,7 @@ describe('BookingComponent', () => {
   it('opens Pay Now checkout with server payment-session details and handles gateway return states', async () => {
     const gateway = installRazorpayMock();
     const onlineBooking = bookingWithPaymentSession(paymentSession());
-    const { fixture, hotelService, router } = await setup(draft(), undefined, onlineBooking);
+    const { fixture, hotelService, customerApi, router } = await setup(draft(), undefined, onlineBooking);
 
     fixture.componentInstance.form.patchValue({
       ...validForm(),
@@ -123,8 +121,18 @@ describe('BookingComponent', () => {
     expect(gateway.widget.open).toHaveBeenCalledOnce();
     expect(router.navigate).not.toHaveBeenCalled();
 
-    gateway.options.handler();
-    await Promise.resolve();
+    gateway.options.handler({
+      razorpay_payment_id: 'pay_123',
+      razorpay_order_id: 'order_123',
+      razorpay_signature: 'sig_123',
+    });
+    await settle(fixture);
+    expect(customerApi.confirmPayment).toHaveBeenCalledWith('booking-1', {
+      paymentSessionId: 'session-1',
+      providerPaymentId: 'pay_123',
+      providerOrderId: 'order_123',
+      providerSignature: 'sig_123',
+    });
     expect(router.navigate).toHaveBeenCalledWith(['/bookings/confirmation', 'booking-1'], {
       queryParams: { paymentSessionId: 'session-1', payment: 'verifying' },
     });
@@ -190,9 +198,9 @@ async function setup(initialDraft: BookingDraft | null, bookingError?: string, b
   const draftService = {
     draft: signal<BookingDraft | null>(initialDraft),
     clear: vi.fn(),
+    removeRoomLine: vi.fn(),
   };
   const hotelService = {
-    getAddOns: vi.fn(() => of(addOns())),
     createBooking: vi.fn(() => bookingError
       ? throwError(() => new HttpErrorResponse({
         status: 409,
@@ -206,6 +214,9 @@ async function setup(initialDraft: BookingDraft | null, bookingError?: string, b
       }))
       : of(bookingResponse)),
   };
+  const customerApi = {
+    confirmPayment: vi.fn(() => of(paymentSession())),
+  };
 
   await TestBed.configureTestingModule({
     imports: [BookingComponent],
@@ -213,6 +224,7 @@ async function setup(initialDraft: BookingDraft | null, bookingError?: string, b
       provideRouter([]),
       { provide: BookingDraftService, useValue: draftService },
       { provide: LuxuryHotelService, useValue: hotelService },
+      { provide: CustomerBookingApiService, useValue: customerApi },
     ],
   }).compileComponents();
 
@@ -220,7 +232,7 @@ async function setup(initialDraft: BookingDraft | null, bookingError?: string, b
   vi.spyOn(router, 'navigate').mockResolvedValue(true);
   const fixture = TestBed.createComponent(BookingComponent);
   fixture.detectChanges();
-  return { fixture, draftService, hotelService, router };
+  return { fixture, draftService, hotelService, customerApi, router };
 }
 
 async function settle(fixture: ComponentFixture<BookingComponent>) {
@@ -255,7 +267,7 @@ function draft(): BookingDraft {
   };
 }
 
-function addOns(): BookingAddOn[] {
+function addOns() {
   return [{ id: 'spa', title: 'Spa ritual', description: 'Relaxing therapy', price: 3000 }];
 }
 
@@ -335,7 +347,7 @@ function installRazorpayMock() {
     currency: string;
     order_id: string;
     prefill: { email?: string | null };
-    handler: () => void;
+    handler: (response: { razorpay_payment_id?: string; razorpay_order_id?: string; razorpay_signature?: string }) => void;
     modal: { ondismiss: () => void };
   };
   let failedHandler: (() => void) | undefined;

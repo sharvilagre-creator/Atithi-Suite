@@ -181,6 +181,21 @@ public sealed class CustomerBookingQuoteRequest
     public int ExtraBeds { get; set; }
     public string? PromoCode { get; set; }
     public string? AvailabilityOptionId { get; set; }
+    public List<CustomerBookingRoomLineInputDto> RoomLines { get; set; } = new();
+}
+
+public sealed class CustomerBookingRoomLineInputDto
+{
+    public int LineNumber { get; set; }
+    public Guid RoomTypeId { get; set; }
+    public Guid RatePlanId { get; set; }
+    public int Rooms { get; set; } = 1;
+    public int NumberOfRooms { get; set; }
+    public int Adults { get; set; }
+    public int Children { get; set; }
+    public int ExtraBeds { get; set; }
+    public string? AvailabilityOptionId { get; set; }
+    public string? QuoteToken { get; set; }
 }
 
 public sealed class CustomerAvailabilityOptionDto
@@ -208,6 +223,25 @@ public sealed class CustomerAvailabilityOptionDto
     public CustomerPolicySummaryDto? CancellationPolicy { get; set; }
     public CustomerPolicySummaryDto? NoShowPolicy { get; set; }
     public CustomerPromoSummaryDto? Promo { get; set; }
+    public IReadOnlyList<CustomerAvailabilityRoomLineDto> RoomLines { get; set; } = Array.Empty<CustomerAvailabilityRoomLineDto>();
+}
+
+public sealed class CustomerAvailabilityRoomLineDto
+{
+    public int LineNumber { get; set; }
+    public Guid RoomTypeId { get; set; }
+    public Guid RatePlanId { get; set; }
+    public int Rooms { get; set; }
+    public int Adults { get; set; }
+    public int Children { get; set; }
+    public int ExtraBeds { get; set; }
+    public string CurrencyCode { get; set; } = "INR";
+    public decimal RoomCharges { get; set; }
+    public decimal DiscountAmount { get; set; }
+    public decimal TaxAmount { get; set; }
+    public decimal LineTotalAmount { get; set; }
+    public CustomerPolicySummaryDto? CancellationPolicy { get; set; }
+    public CustomerPolicySummaryDto? NoShowPolicy { get; set; }
 }
 
 public sealed class CustomerPolicySummaryDto
@@ -252,6 +286,7 @@ public sealed class CustomerBookingCreateRequest
     public bool TermsAccepted { get; set; }
     public CustomerGuestInputDto Guest { get; set; } = new();
     public List<CustomerAdditionalGuestInputDto> AdditionalGuests { get; set; } = new();
+    public List<CustomerBookingRoomLineInputDto> RoomLines { get; set; } = new();
     public string? SpecialRequests { get; set; }
     public bool SendEmail { get; set; } = true;
     public bool SendSms { get; set; }

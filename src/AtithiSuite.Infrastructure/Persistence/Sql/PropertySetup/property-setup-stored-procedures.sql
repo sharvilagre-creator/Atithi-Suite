@@ -330,7 +330,7 @@ BEGIN
         rt.RoomTypeId,
         rt.[Name] AS RoomTypeName,
         rt.BasePrice,
-        COUNT(r.RoomId) AS AvailableCount
+        MIN(ri.TotalRooms - ri.BookedRooms - ri.BlockedRooms) AS AvailableCount
     FROM dbo.Hotels h
     INNER JOIN dbo.HotelAddresses ha
         ON ha.HotelId = h.HotelId
@@ -340,26 +340,21 @@ BEGIN
         ON rt.HotelId = h.HotelId
        AND ISNULL(rt.IsActive, 1) = 1
        AND ISNULL(rt.IsDeleted, 0) = 0
-    INNER JOIN dbo.Rooms r
-        ON r.RoomTypeId = rt.RoomTypeId
-       AND ISNULL(r.IsActive, 1) = 1
-       AND ISNULL(r.IsDeleted, 0) = 0
+    INNER JOIN dbo.RoomInventories ri
+        ON ri.HotelId = h.HotelId
+       AND ri.RoomTypeId = rt.RoomTypeId
+       AND ri.InventoryDate >= @CheckIn
+       AND ri.InventoryDate < @CheckOut
+       AND ri.Status = N'Active'
+       AND ri.StopSell = 0
     WHERE ISNULL(h.IsActive, 1) = 1
       AND ISNULL(h.IsDeleted, 0) = 0
       AND LOWER(ha.City) = LOWER(@City)
       AND rt.MaxAdults >= @Adults
-      AND NOT EXISTS
-      (
-          SELECT 1
-          FROM dbo.RoomAvailability ra
-          WHERE ra.RoomId = r.RoomId
-            AND ra.[Date] >= @CheckIn
-            AND ra.[Date] < @CheckOut
-            AND ra.IsBooked = 1
-      )
     GROUP BY h.HotelId, h.HotelName, ha.City, h.StarRating,
              rt.RoomTypeId, rt.[Name], rt.BasePrice
-    HAVING COUNT(r.RoomId) >= @RoomCount;
+    HAVING COUNT(DISTINCT ri.InventoryDate) = DATEDIFF(DAY, @CheckIn, @CheckOut)
+       AND MIN(ri.TotalRooms - ri.BookedRooms - ri.BlockedRooms) >= @RoomCount;
 END;
 GO
 

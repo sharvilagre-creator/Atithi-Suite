@@ -1,3 +1,4 @@
+using AtithiSuite.Application.Caching;
 using AtithiSuite.Application.DTOs.Hotel;
 using AtithiSuite.Core.Entities;
 using AtithiSuite.Core.Interfaces;
@@ -42,11 +43,19 @@ public sealed class HotelOperationalSettingsService : IHotelOperationalSettingsS
 {
     private readonly IHotelPropertyManagementRepository _repo;
     private readonly IAuditLogService? _auditLogService;
+    private readonly IAppCache? _cache;
+    private readonly ICacheInvalidator? _cacheInvalidator;
 
-    public HotelOperationalSettingsService(IHotelPropertyManagementRepository repo, IAuditLogService? auditLogService = null)
+    public HotelOperationalSettingsService(
+        IHotelPropertyManagementRepository repo,
+        IAuditLogService? auditLogService = null,
+        IAppCache? cache = null,
+        ICacheInvalidator? cacheInvalidator = null)
     {
         _repo = repo;
         _auditLogService = auditLogService;
+        _cache = cache;
+        _cacheInvalidator = cacheInvalidator;
     }
 
     public async Task<HotelPropertyPagedResult<HotelOperationalSettingsDto>> GetSettingsAsync(
@@ -54,6 +63,25 @@ public sealed class HotelOperationalSettingsService : IHotelOperationalSettingsS
         Guid currentUserId,
         bool canViewAll,
         CancellationToken cancellationToken = default)
+    {
+        if (_cache is not null)
+        {
+            return await _cache.GetOrCreateAsync(
+                CacheDomain.HotelSettings,
+                CacheKeyScope.Global,
+                $"operational:list:{SettingsAccessKey(currentUserId, canViewAll)}:{query.HotelId:N}:{TrimToNull(query.Search)}:{TrimToNull(query.Status)}:{query.Sort}:{query.Page}:{query.Size}",
+                token => GetSettingsCoreAsync(query, currentUserId, canViewAll, token),
+                cancellationToken: cancellationToken);
+        }
+
+        return await GetSettingsCoreAsync(query, currentUserId, canViewAll, cancellationToken);
+    }
+
+    private async Task<HotelPropertyPagedResult<HotelOperationalSettingsDto>> GetSettingsCoreAsync(
+        HotelOperationalSettingsListQuery query,
+        Guid currentUserId,
+        bool canViewAll,
+        CancellationToken cancellationToken)
     {
         var page = Math.Max(query.Page, 1);
         var size = Math.Clamp(query.Size, 1, 100);
@@ -81,6 +109,25 @@ public sealed class HotelOperationalSettingsService : IHotelOperationalSettingsS
         Guid currentUserId,
         bool canViewAll,
         CancellationToken cancellationToken = default)
+    {
+        if (_cache is not null)
+        {
+            return await _cache.GetOrCreateAsync(
+                CacheDomain.HotelSettings,
+                CacheKeyScope.Global,
+                $"operational:item:{SettingsAccessKey(currentUserId, canViewAll)}:{id:N}",
+                token => GetSettingCoreAsync(id, currentUserId, canViewAll, token),
+                cancellationToken: cancellationToken);
+        }
+
+        return await GetSettingCoreAsync(id, currentUserId, canViewAll, cancellationToken);
+    }
+
+    private async Task<HotelOperationalSettingsDto?> GetSettingCoreAsync(
+        Guid id,
+        Guid currentUserId,
+        bool canViewAll,
+        CancellationToken cancellationToken)
     {
         var setting = await _repo.GetOperationalSettingsAsync(id, AccessScope(currentUserId, canViewAll), cancellationToken);
 
@@ -127,6 +174,7 @@ public sealed class HotelOperationalSettingsService : IHotelOperationalSettingsS
 
         await _repo.CreateOperationalSettingsAsync(setting, cancellationToken);
         await AuditLogWriter.WriteAsync(_auditLogService, "HotelOperationalSettings", AuditLogWriter.Create, currentUserId, setting.HotelId, setting.Id, newValue: ToDto(setting), cancellationToken: cancellationToken);
+        await InvalidateSettingsAsync("hotel-operational-settings-created", cancellationToken);
 
         return ToDto(setting);
     }
@@ -174,6 +222,7 @@ public sealed class HotelOperationalSettingsService : IHotelOperationalSettingsS
 
         await _repo.UpdateOperationalSettingsAsync(setting, cancellationToken);
         await AuditLogWriter.WriteAsync(_auditLogService, "HotelOperationalSettings", AuditLogWriter.Update, currentUserId, setting.HotelId, setting.Id, before, ToDto(setting), cancellationToken);
+        await InvalidateSettingsAsync("hotel-operational-settings-updated", cancellationToken);
         return ToDto(setting);
     }
 
@@ -192,11 +241,17 @@ public sealed class HotelOperationalSettingsService : IHotelOperationalSettingsS
         setting.ModifiedOnUtc = DateTime.UtcNow;
         await _repo.SetOperationalSettingsStatusAsync(id, "Inactive", currentUserId, AccessScope(currentUserId, canManageAll), cancellationToken);
         await AuditLogWriter.WriteAsync(_auditLogService, "HotelOperationalSettings", AuditLogWriter.StatusChange, currentUserId, setting.HotelId, setting.Id, before, ToDto(setting), cancellationToken);
+        await InvalidateSettingsAsync("hotel-operational-settings-deleted", cancellationToken);
         return true;
     }
 
     private static PropertySetupAccessScope AccessScope(Guid currentUserId, bool canViewAll) => new(currentUserId, canViewAll);
+    private static string SettingsAccessKey(Guid currentUserId, bool canViewAll) => canViewAll ? "all" : currentUserId.ToString("N");
     private static string? TrimToNull(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private Task InvalidateSettingsAsync(string reason, CancellationToken cancellationToken) =>
+        _cacheInvalidator?.InvalidateAsync(CacheDomain.HotelSettings, CacheKeyScope.Global, reason, cancellationToken)
+        ?? Task.CompletedTask;
 
     private static HotelOperationalSettingsDto ToDto(HotelOperationalSettings setting) => new()
     {

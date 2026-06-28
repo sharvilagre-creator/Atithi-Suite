@@ -35,13 +35,4 @@ public class RoomsController : ControllerBase
         var id = await _roomService.CreateRoomAsync(request, CurrentUserId);
         return CreatedAtAction(null, new { id }, new { id });
     }
-
-    [Authorize]
-    [RequirePermission(ProductionPermissions.AdminManage)]
-    [HttpPut("{roomId:guid}/availability")]
-    public async Task<IActionResult> BlockDates(Guid roomId, [FromBody] BlockDatesRequest request)
-    {
-        var ok = await _roomService.BlockDatesAsync(roomId, request, CurrentUserId);
-        return ok ? NoContent() : NotFound();
-    }
 }

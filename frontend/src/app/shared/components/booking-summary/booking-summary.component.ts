@@ -23,8 +23,16 @@ import { differenceInDays } from 'date-fns';
         </div>
         <div class="grid gap-3 bg-[#fbf8f4] p-4 text-sm sm:grid-cols-2">
           <div>
-            <span class="text-[#73685e]">Room</span>
-            <p class="font-bold text-[#1d1a17]">{{ draft().roomTypeName }}</p>
+            <span class="text-[#73685e]">{{ roomLines().length > 1 ? 'Rooms' : 'Room' }}</span>
+            @if (roomLines().length > 1) {
+              <div class="mt-1 grid gap-1">
+                @for (line of roomLines(); track line.lineId) {
+                  <p class="font-bold text-[#1d1a17]">{{ line.roomTypeName }} x {{ line.rooms }}</p>
+                }
+              </div>
+            } @else {
+              <p class="font-bold text-[#1d1a17]">{{ roomLines()[0].roomTypeName }}</p>
+            }
           </div>
           <div>
             <span class="text-[#73685e]">Guests</span>
@@ -61,9 +69,21 @@ export class BookingSummaryComponent {
   );
   readonly guestCount = computed(() => Math.max(1, Number(this.draft().guestCount || 1)));
   readonly roomCount = computed(() => Math.max(1, Number(this.draft().rooms || 1)));
+  readonly roomLines = computed(() => this.draft().roomLines?.length ? this.draft().roomLines! : [{
+    lineId: this.draft().roomTypeId,
+    roomTypeId: this.draft().roomTypeId,
+    roomTypeName: this.draft().roomTypeName,
+    rooms: this.roomCount(),
+    adults: this.guestCount(),
+    children: this.draft().children ?? 0,
+    basePricePerNight: this.draft().basePricePerNight,
+    roomImageUrl: this.draft().roomImageUrl,
+  }]);
   readonly guestLabel = computed(() => this.guestCount() === 1 ? 'guest' : 'guests');
   readonly roomLabel = computed(() => this.roomCount() === 1 ? 'room' : 'rooms');
-  readonly baseAmount = computed(() => this.draft().basePricePerNight * this.nights() * this.roomCount());
+  readonly baseAmount = computed(() =>
+    this.roomLines().reduce((sum, line) => sum + line.basePricePerNight * this.nights() * line.rooms, 0)
+  );
   readonly gstRate = computed(() => this.draft().basePricePerNight < 7500 ? 0.12 : 0.18);
   readonly gstAmount = computed(() => this.baseAmount() * this.gstRate());
   readonly roomCharges = computed(() => this.draft().roomCharges ?? this.draft().baseRate ?? this.baseAmount());

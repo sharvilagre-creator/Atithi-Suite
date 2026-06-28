@@ -173,6 +173,7 @@ public sealed class HealthCheckComponentDto
     public string Status { get; set; } = "Unknown";
     public int? ElapsedMs { get; set; }
     public string? Message { get; set; }
+    public IReadOnlyDictionary<string, string?>? Metadata { get; set; }
 }
 
 public sealed class HealthCheckResponse

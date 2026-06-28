@@ -23,6 +23,30 @@ export interface CreateBookingRequest {
   quoteId?: string | null;
 }
 
+export interface BookingDraftRoomLine {
+  lineId: string;
+  roomTypeId: string;
+  roomTypeName: string;
+  ratePlanId?: string;
+  ratePlanName?: string;
+  rooms: number;
+  adults: number;
+  children?: number;
+  extraBeds?: number;
+  basePricePerNight: number;
+  baseRate?: number;
+  roomCharges?: number;
+  tax?: number;
+  discount?: number;
+  totalAmount?: number;
+  currencyCode?: string;
+  availabilityOptionId?: string;
+  quoteId?: string;
+  roomImageUrl?: string;
+  cancellationPolicySummary?: string;
+  noShowPolicySummary?: string;
+}
+
 export interface BookingDraft {
   hotelId: string;
   hotelName: string;
@@ -56,6 +80,7 @@ export interface BookingDraft {
   hotelImageUrl?: string;
   roomImageUrl?: string;
   location?: string;
+  roomLines?: BookingDraftRoomLine[];
 }
 
 export interface BookingSummary {
@@ -86,6 +111,7 @@ export interface BookingSummary {
   paymentStatus?: string;
   paymentSessionStatus?: string;
   holdExpiresOnUtc?: string;
+  roomLines?: BookingDraftRoomLine[];
 }
 
 export interface PaymentInfo {

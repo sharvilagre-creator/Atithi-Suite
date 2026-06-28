@@ -102,7 +102,7 @@ export class AccommodationPageComponent {
   }
 
   bookRoom(roomType: RoomType) {
-    this.bookingDraft.set(this.hotelService.createDraft(roomType as Room));
+    this.bookingDraft.addRoomLine(this.hotelService.createDraft(roomType as Room));
     this.router.navigate(['/bookings/new']);
   }
 

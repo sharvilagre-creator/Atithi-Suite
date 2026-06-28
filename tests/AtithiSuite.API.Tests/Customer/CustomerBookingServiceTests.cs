@@ -18,6 +18,8 @@ public sealed class CustomerBookingServiceTests
     private static readonly Guid HotelId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid RoomTypeId = Guid.Parse("22222222-2222-2222-2222-222222222222");
     private static readonly Guid RatePlanId = Guid.Parse("33333333-3333-3333-3333-333333333333");
+    private static readonly Guid SuiteRoomTypeId = Guid.Parse("44444444-4444-4444-4444-444444444444");
+    private static readonly Guid SuiteRatePlanId = Guid.Parse("55555555-5555-5555-5555-555555555555");
 
     [Fact]
     public async Task CreateBookingAsync_RevalidatesQuoteForcesPublicSourceAndMapsSafeConfirmation()
@@ -106,6 +108,130 @@ public sealed class CustomerBookingServiceTests
         Assert.Equal(2, response.Rooms);
         Assert.Equal(2, Assert.Single(response.RoomLines).Rooms);
         Assert.Equal(8400m, response.GrandTotalAmount);
+    }
+
+    [Fact]
+    public async Task CreateBookingAsync_AllowsMixedRoomTypesInOneCustomerBooking()
+    {
+        var context = TestContext.Create();
+        var request = ValidRequest();
+        request.QuoteToken = null;
+        request.AvailabilityOptionId = null;
+        request.RoomLines =
+        [
+            new CustomerBookingRoomLineInputDto
+            {
+                LineNumber = 1,
+                RoomTypeId = RoomTypeId,
+                RatePlanId = RatePlanId,
+                Rooms = 1,
+                Adults = 2,
+                Children = 0,
+                AvailabilityOptionId = "option-deluxe",
+                QuoteToken = "quote-deluxe"
+            },
+            new CustomerBookingRoomLineInputDto
+            {
+                LineNumber = 2,
+                RoomTypeId = SuiteRoomTypeId,
+                RatePlanId = SuiteRatePlanId,
+                Rooms = 1,
+                Adults = 2,
+                Children = 1,
+                ExtraBeds = 1,
+                AvailabilityOptionId = "option-suite",
+                QuoteToken = "quote-suite"
+            }
+        ];
+        request.RoomTypeId = Guid.Empty;
+        request.RatePlanId = Guid.Empty;
+        request.Rooms = 2;
+        request.Adults = 4;
+        request.Children = 1;
+        request.ExtraBeds = 1;
+        context.ReservationService.Response.RoomLines =
+        [
+            new NewReservationRoomLineResponse
+            {
+                LineNumber = 1,
+                RoomTypeId = RoomTypeId,
+                RatePlanId = RatePlanId,
+                Rooms = 1,
+                NumberOfRooms = 1,
+                Adults = 2,
+                Children = 0,
+                LineTotalAmount = 4200m
+            },
+            new NewReservationRoomLineResponse
+            {
+                LineNumber = 2,
+                RoomTypeId = SuiteRoomTypeId,
+                RatePlanId = SuiteRatePlanId,
+                Rooms = 1,
+                NumberOfRooms = 1,
+                Adults = 2,
+                Children = 1,
+                ExtraBeds = 1,
+                LineTotalAmount = 6200m
+            }
+        ];
+        context.ReservationService.Response.GrandTotalAmount = 10400m;
+        context.ReservationService.Response.BalanceAmount = 10400m;
+
+        var response = await context.Service.CreateBookingAsync(request, ActorUserId);
+
+        Assert.Equal(1, context.QuoteService.CallCount);
+        Assert.Equal(2, context.QuoteService.LastRequest?.Rooms);
+        Assert.Equal(4, context.QuoteService.LastRequest?.Adults);
+        Assert.Equal(1, context.QuoteService.LastRequest?.Children);
+        Assert.Equal(1, context.QuoteService.LastRequest?.ExtraBeds);
+        Assert.Collection(
+            context.QuoteService.LastRequest!.RoomLines,
+            line =>
+            {
+                Assert.Equal(RoomTypeId, line.RoomTypeId);
+                Assert.Equal(RatePlanId, line.RatePlanId);
+                Assert.Equal(1, line.NumberOfRooms);
+                Assert.Equal("option-deluxe", line.AvailabilityOptionId);
+            },
+            line =>
+            {
+                Assert.Equal(SuiteRoomTypeId, line.RoomTypeId);
+                Assert.Equal(SuiteRatePlanId, line.RatePlanId);
+                Assert.Equal(1, line.ExtraBeds);
+                Assert.Equal("option-suite", line.AvailabilityOptionId);
+            });
+
+        var reservation = context.ReservationService.LastRequest;
+        Assert.NotNull(reservation);
+        Assert.Equal(2, reservation!.Rooms);
+        Assert.Equal(2, reservation.TotalRooms);
+        Assert.Equal(4, reservation.Adults);
+        Assert.Equal(1, reservation.Children);
+        Assert.Equal(1, reservation.ExtraBeds);
+        Assert.Collection(
+            reservation.RoomLines,
+            line =>
+            {
+                Assert.Equal(1, line.LineNumber);
+                Assert.Equal(RoomTypeId, line.RoomTypeId);
+                Assert.Equal(RatePlanId, line.RatePlanId);
+                Assert.Equal(2, line.Adults);
+            },
+            line =>
+            {
+                Assert.Equal(2, line.LineNumber);
+                Assert.Equal(SuiteRoomTypeId, line.RoomTypeId);
+                Assert.Equal(SuiteRatePlanId, line.RatePlanId);
+                Assert.Equal(1, line.ExtraBedCount);
+            });
+
+        Assert.Equal(2, response.Rooms);
+        Assert.Equal("Customer Deluxe Room + 1 more", response.RoomTypeName);
+        Assert.Collection(
+            response.RoomLines,
+            line => Assert.Equal("Customer Deluxe Room", line.RoomTypeName),
+            line => Assert.Equal("Customer Suite", line.RoomTypeName));
     }
 
     [Fact]
@@ -526,7 +652,7 @@ public sealed class CustomerBookingServiceTests
             {
                 HotelId = hotelId,
                 RoomTypeId = roomTypeId,
-                RoomTypeName = "Customer Deluxe Room",
+                RoomTypeName = roomTypeId == SuiteRoomTypeId ? "Customer Suite" : "Customer Deluxe Room",
                 BaseOccupancy = 2,
                 MaxOccupancy = 3,
                 MaxAdults = 2,
@@ -609,9 +735,30 @@ public sealed class CustomerBookingServiceTests
                 throw Exception;
             }
 
+            var roomLines = request.RoomLines.Select((line, index) => new BookingQuoteRoomLineResponse
+            {
+                LineIndex = index,
+                LineNumber = line.LineNumber == 0 ? index + 1 : line.LineNumber,
+                RoomTypeId = line.RoomTypeId,
+                RatePlanId = line.RatePlanId,
+                Rooms = line.Rooms,
+                NumberOfRooms = line.NumberOfRooms == 0 ? line.Rooms : line.NumberOfRooms,
+                Adults = line.Adults,
+                Children = line.Children,
+                ExtraBeds = line.ExtraBeds,
+                CurrencyCode = "INR",
+                RoomCharges = line.RoomTypeId == SuiteRoomTypeId ? 5400m : 3600m,
+                DiscountAmount = 0m,
+                TaxAmount = line.RoomTypeId == SuiteRoomTypeId ? 800m : 600m,
+                LineTotalAmount = line.RoomTypeId == SuiteRoomTypeId ? 6200m : 4200m
+            }).ToList();
+            var roomCharges = roomLines.Count == 0 ? 3600m : roomLines.Sum(x => x.RoomCharges);
+            var taxAmount = roomLines.Count == 0 ? 600m : roomLines.Sum(x => x.TaxAmount);
+            var total = roomLines.Count == 0 ? 4200m : roomLines.Sum(x => x.LineTotalAmount);
+
             return Task.FromResult(new BookingQuoteResponse
             {
-                QuoteId = "quote-1",
+                QuoteId = request.RoomLines.Count > 1 ? "multi:1:quote-deluxe;2:quote-suite" : "quote-1",
                 HotelId = request.HotelId,
                 RoomTypeId = request.RoomTypeId,
                 RatePlanId = request.RatePlanId,
@@ -623,14 +770,15 @@ public sealed class CustomerBookingServiceTests
                 Children = request.Children,
                 ExtraBeds = request.ExtraBeds,
                 CurrencyCode = "INR",
-                RoomCharges = 3600m,
+                RoomCharges = roomCharges,
                 DiscountAmount = 0m,
-                TaxAmount = 600m,
-                GrandTotalAmount = 4200m,
+                TaxAmount = taxAmount,
+                GrandTotalAmount = total,
                 AdvanceRequiredAmount = 0m,
-                BalanceAmount = 4200m,
+                BalanceAmount = total,
                 CancellationPolicy = new QuotePolicySummary { Id = 901, Name = "Flexible", Summary = "Flexible cancellation", RefundAllowed = true },
-                NoShowPolicy = new QuotePolicySummary { Id = 902, Name = "No show", Summary = "No-show charge applies", RefundAllowed = false }
+                NoShowPolicy = new QuotePolicySummary { Id = 902, Name = "No show", Summary = "No-show charge applies", RefundAllowed = false },
+                RoomLines = roomLines
             });
         }
     }
@@ -741,6 +889,7 @@ public sealed class CustomerBookingServiceTests
         public long ToSubUnits(decimal amount, string currencyCode) => (long)(amount * 100);
         public Task<PaymentSessionDto> CreatePaymentSessionForBookingAsync(CustomerOwnedBookingRecord booking, CreateCustomerPaymentSessionRequest request, Guid actorUserId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<PaymentSessionDto> GetPaymentSessionAsync(Guid paymentSessionId, Guid actorUserId, Func<Guid, Guid, CancellationToken, Task<bool>> ownershipCheck, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<PaymentSessionDto> ConfirmCustomerPaymentAsync(Guid paymentSessionId, string? providerOrderId, string? providerPaymentId, string? providerSignature, Guid actorUserId, Func<Guid, Guid, CancellationToken, Task<bool>> ownershipCheck, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<BookingPaymentStatusDto> GetBookingPaymentStatusAsync(CustomerOwnedBookingRecord booking, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<PaymentGatewayWebhookResult> ProcessWebhookAsync(string providerCode, string rawPayload, IReadOnlyDictionary<string, string> headers, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<PaymentGatewayProviderDto>> ListProvidersAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();

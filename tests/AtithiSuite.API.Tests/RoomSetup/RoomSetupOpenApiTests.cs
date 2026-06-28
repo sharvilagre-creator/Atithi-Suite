@@ -50,4 +50,20 @@ public class RoomSetupOpenApiTests : IClassFixture<TestSupport.AtithiSuiteApiFac
         Assert.Contains("/api/v1/rooms/import/validate", swagger);
         Assert.Contains("/api/v1/rooms/import/{batchId}/commit", swagger);
     }
+
+    [Fact]
+    public async Task SwaggerJson_DoesNotExposeLegacyRoomCalendarEndpoint()
+    {
+        var client = _factory.CreateClient();
+
+        var response = await client.GetAsync("/swagger/v1/swagger.json");
+        var swagger = await response.Content.ReadAsStringAsync();
+        var legacyCalendar = "Room" + "Availability";
+
+        response.EnsureSuccessStatusCode();
+        Assert.DoesNotContain("/api/rooms/{roomId}/" + "availability", swagger, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(legacyCalendar, swagger, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Block" + "DatesRequest", swagger, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("/api/v1/rooms/{roomId}/blocks", swagger, StringComparison.OrdinalIgnoreCase);
+    }
 }

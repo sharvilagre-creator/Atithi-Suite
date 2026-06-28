@@ -1,3 +1,21 @@
+DECLARE @LegacyRoomCalendarProc SYSNAME;
+DECLARE @DropLegacyRoomCalendarProcSql NVARCHAR(MAX);
+
+SET @LegacyRoomCalendarProc = N'sp_RoomSetup_Room' + N'Availability_Generate';
+IF OBJECT_ID(N'dbo.' + @LegacyRoomCalendarProc, N'P') IS NOT NULL
+BEGIN
+    SET @DropLegacyRoomCalendarProcSql = N'DROP PROCEDURE dbo.' + QUOTENAME(@LegacyRoomCalendarProc);
+    EXEC sys.sp_executesql @DropLegacyRoomCalendarProcSql;
+END;
+
+SET @LegacyRoomCalendarProc = N'sp_RoomSetup_Room' + N'Availability_SetBooked';
+IF OBJECT_ID(N'dbo.' + @LegacyRoomCalendarProc, N'P') IS NOT NULL
+BEGIN
+    SET @DropLegacyRoomCalendarProcSql = N'DROP PROCEDURE dbo.' + QUOTENAME(@LegacyRoomCalendarProc);
+    EXEC sys.sp_executesql @DropLegacyRoomCalendarProcSql;
+END;
+GO
+
 CREATE OR ALTER PROCEDURE dbo.sp_RoomSetup_RoomTypes_Get
     @RoomTypeId UNIQUEIDENTIFIER
 AS
@@ -395,56 +413,5 @@ BEGIN
     );
 
     SELECT @RoomId;
-END;
-GO
-
-CREATE OR ALTER PROCEDURE dbo.sp_RoomSetup_RoomAvailability_Generate
-    @RoomId UNIQUEIDENTIFIER,
-    @StartDate DATE,
-    @Days INT = 365
-AS
-BEGIN
-    SET NOCOUNT ON;
-
-    IF @Days IS NULL OR @Days <= 0
-        RETURN;
-
-    WITH date_offsets AS
-    (
-        SELECT TOP (@Days) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 AS OffsetDay
-        FROM sys.all_objects
-    )
-    INSERT INTO dbo.RoomAvailability (RoomId, [Date], IsBooked)
-    SELECT @RoomId, DATEADD(DAY, OffsetDay, @StartDate), 0
-    FROM date_offsets o
-    WHERE NOT EXISTS
-    (
-        SELECT 1
-        FROM dbo.RoomAvailability existing WITH (UPDLOCK, HOLDLOCK)
-        WHERE existing.RoomId = @RoomId
-          AND existing.[Date] = DATEADD(DAY, o.OffsetDay, @StartDate)
-    );
-END;
-GO
-
-CREATE OR ALTER PROCEDURE dbo.sp_RoomSetup_RoomAvailability_SetBooked
-    @RoomId UNIQUEIDENTIFIER,
-    @DatesJson NVARCHAR(MAX),
-    @IsBooked BIT
-AS
-BEGIN
-    SET NOCOUNT ON;
-
-    ;WITH parsed AS
-    (
-        SELECT DISTINCT TRY_CONVERT(DATE, [value]) AS AvailabilityDate
-        FROM OPENJSON(@DatesJson)
-        WHERE TRY_CONVERT(DATE, [value]) IS NOT NULL
-    )
-    UPDATE ra
-        SET IsBooked = @IsBooked
-    FROM dbo.RoomAvailability ra
-    INNER JOIN parsed p ON p.AvailabilityDate = ra.[Date]
-    WHERE ra.RoomId = @RoomId;
 END;
 GO

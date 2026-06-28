@@ -98,7 +98,7 @@ export class BookingSearchPageComponent implements OnInit {
   }
 
   bookRoom(roomType: RoomType) {
-    this.bookingDraft.set(this.hotelService.createDraft(roomType as Room, this.query()));
+    this.bookingDraft.addRoomLine(this.hotelService.createDraft(roomType as Room, this.query()));
     this.router.navigate(['/bookings/new']);
   }
 

@@ -1,3 +1,4 @@
+using AtithiSuite.Application.Caching;
 using AtithiSuite.Application.DTOs.Booking;
 using AtithiSuite.Application.Services.Localization;
 using AtithiSuite.Core.Interfaces;
@@ -54,6 +55,7 @@ public sealed class BookingLifecycleService : IBookingLifecycleService
 
     public async Task<CancelBookingResponse> CancelAsync(Guid bookingId, CancelBookingRequest request, Guid actorId, CancellationToken cancellationToken = default)
     {
+        _ = CacheSafety.AuthoritativeSourceMessage("BookingLifecycle.CancelAsync");
         var reason = RequireText(request.CancellationReason, "cancellationReason", "Cancellation reason is required.");
         var rowVersion = DecodeRowVersion(request.RowVersion, "rowVersion");
         var booking = await GetBookingAsync(bookingId, cancellationToken);
@@ -155,6 +157,7 @@ public sealed class BookingLifecycleService : IBookingLifecycleService
 
     public async Task<MarkNoShowResponse> MarkNoShowAsync(Guid bookingId, MarkNoShowRequest request, Guid actorId, CancellationToken cancellationToken = default)
     {
+        _ = CacheSafety.AuthoritativeSourceMessage("BookingLifecycle.MarkNoShowAsync");
         var reason = RequireText(request.NoShowReason ?? request.NoShowRemarks, "noShowReason", "No-show reason is required.");
         var rowVersion = DecodeRowVersion(request.RowVersion, "rowVersion");
         var booking = await GetBookingAsync(bookingId, cancellationToken);
