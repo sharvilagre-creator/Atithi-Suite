@@ -3,7 +3,9 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { BookingDraftService } from '../../core/services/booking-draft.service';
 import { CustomerBookingApiService } from '../../core/services/customer-booking-api.service';
 import { LuxuryHotelService } from '../../core/services/luxury-hotel.service';
+import { SeoService } from '../../core/seo/seo.service';
 import type { BookingSearchQuery, Room } from '../../core/models/customer-hotel.model';
+import { hasLiveRoomRate } from '../../core/models/room.model';
 import type { PublicReviewSummary } from '../../core/models/customer-api.model';
 import { InrCurrencyPipe } from '../../shared/pipes/inr-currency.pipe';
 
@@ -49,7 +51,10 @@ interface CalendarDay {
               <p class="text-xs font-black uppercase text-white/60">From</p>
               <p class="mt-1 text-4xl font-black">{{ room()!.basePricePerNight | inrCurrency }}</p>
               <p class="mt-1 text-xs font-bold text-white/60">per night, taxes extra</p>
-              <button type="button" (click)="bookNow()" class="mt-5 h-12 w-full bg-[#ff8a2a] text-sm font-black uppercase text-black hover:bg-[#ffa051]">Book Now</button>
+              @if (room()!.ratePlanName) {
+                <p class="mt-3 text-xs font-black uppercase text-[#ff8a2a]">Rate plan: {{ room()!.ratePlanName }}</p>
+              }
+              <button type="button" (click)="bookNow()" class="mt-5 h-12 w-full bg-[#ff8a2a] text-sm font-black uppercase text-black hover:bg-[#ffa051]">{{ canBook() ? 'Book Now' : 'Check Availability' }}</button>
             </div>
           </div>
         </div>
@@ -154,6 +159,12 @@ interface CalendarDay {
                 <span class="text-[#73685e]">Guests</span>
                 <span class="font-bold text-[#1d1a17]">{{ query().guests }} {{ guestLabel() }}, {{ query().rooms }} {{ roomLabel() }}</span>
               </div>
+              @if (room()!.ratePlanName) {
+                <div class="flex justify-between gap-4">
+                  <span class="text-[#73685e]">Rate plan</span>
+                  <span class="text-right font-bold text-[#1d1a17]">{{ room()!.ratePlanName }}</span>
+                </div>
+              }
               <div class="flex justify-between gap-4">
                 <span class="text-[#73685e]">Room charges</span>
                 <span class="font-bold text-[#1d1a17]">{{ price().baseAmount | inrCurrency }}</span>
@@ -169,7 +180,7 @@ interface CalendarDay {
                 </div>
               </div>
             </div>
-            <button type="button" (click)="bookNow()" class="mt-6 h-12 w-full bg-[#ff8a2a] text-sm font-black uppercase text-black hover:bg-[#ffa051]">Book Now</button>
+            <button type="button" (click)="bookNow()" class="mt-6 h-12 w-full bg-[#ff8a2a] text-sm font-black uppercase text-black hover:bg-[#ffa051]">{{ canBook() ? 'Book Now' : 'Check Availability' }}</button>
           </aside>
         </div>
       </section>
@@ -182,6 +193,7 @@ export class RoomDetailsComponent implements OnInit {
   private readonly hotelService = inject(LuxuryHotelService);
   private readonly customerApi = inject(CustomerBookingApiService);
   private readonly bookingDraft = inject(BookingDraftService);
+  private readonly seo = inject(SeoService);
 
   readonly room = signal<Room | null>(null);
   readonly loading = signal(true);
@@ -190,6 +202,7 @@ export class RoomDetailsComponent implements OnInit {
   readonly reviewsLoading = signal(false);
   readonly query = signal<BookingSearchQuery>(this.hotelService.getDefaultSearch());
   readonly calendarDays = signal<CalendarDay[]>(buildCalendarDays());
+  readonly canBook = computed(() => hasLiveRoomRate(this.room()));
   readonly price = computed(() => {
     const room = this.room();
     if (!room) {
@@ -217,10 +230,13 @@ export class RoomDetailsComponent implements OnInit {
       return;
     }
 
-    this.hotelService.getRoom(id).subscribe(room => {
+    this.hotelService.getRoom(id, this.query()).subscribe(room => {
       this.room.set(room);
       this.selectedImage.set(room?.imageUrls[0] ?? '');
       this.loading.set(false);
+      if (room) {
+        this.applySeo(room);
+      }
       if (room?.hotelId) {
         this.loadReviews(room.hotelId);
       }
@@ -230,6 +246,10 @@ export class RoomDetailsComponent implements OnInit {
   bookNow() {
     const room = this.room();
     if (!room) return;
+    if (!hasLiveRoomRate(room)) {
+      this.router.navigate(['/booking-search'], { queryParams: this.query() });
+      return;
+    }
 
     this.bookingDraft.addRoomLine(this.hotelService.createDraft(room, this.query()));
     this.router.navigate(['/bookings/new']);
@@ -254,6 +274,39 @@ export class RoomDetailsComponent implements OnInit {
         this.reviewSummary.set(null);
         this.reviewsLoading.set(false);
       },
+    });
+  }
+
+  private applySeo(room: Room) {
+    const url = `/accommodation/${room.slug || room.roomTypeId}`;
+    const title = room.seoTitle?.trim() || `${room.name} - Atithi Suite`;
+    const description = room.seoDescription?.trim() || room.longDescription || room.description;
+
+    this.seo.apply({
+      title,
+      description,
+      url,
+      image: room.imageUrls[0],
+      type: 'product',
+      locale: room.languageCode?.replace('-', '_'),
+      jsonLd: [
+        this.seo.buildRoomJsonLd({
+          name: room.name,
+          description,
+          url,
+          imageUrls: room.imageUrls,
+          maxGuests: room.maxGuests,
+          amenities: room.features,
+          hotelName: room.hotelName,
+          price: room.basePricePerNight,
+          currency: room.currencyCode,
+        }),
+        this.seo.buildBreadcrumbJsonLd([
+          { name: 'Home', url: '/' },
+          { name: 'Accommodation', url: '/accommodation' },
+          { name: room.name, url },
+        ]),
+      ],
     });
   }
 }

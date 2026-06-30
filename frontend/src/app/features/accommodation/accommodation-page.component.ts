@@ -1,12 +1,12 @@
 import { Component, inject, signal } from '@angular/core';
-import { Meta, Title } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { BookingDraftService } from '../../core/services/booking-draft.service';
 import { CustomerBookingApiService } from '../../core/services/customer-booking-api.service';
 import { LuxuryHotelService } from '../../core/services/luxury-hotel.service';
+import { SeoService } from '../../core/seo/seo.service';
 import type { PublicReviewSummary } from '../../core/models/customer-api.model';
 import type { Room } from '../../core/models/customer-hotel.model';
-import type { RoomType } from '../../core/models/room.model';
+import { hasLiveRoomRate, type RoomType } from '../../core/models/room.model';
 import { RoomCardComponent } from '../../shared/components/room-card/room-card.component';
 
 @Component({
@@ -75,8 +75,7 @@ export class AccommodationPageComponent {
   private readonly customerApi = inject(CustomerBookingApiService);
   private readonly bookingDraft = inject(BookingDraftService);
   private readonly router = inject(Router);
-  private readonly title = inject(Title);
-  private readonly meta = inject(Meta);
+  private readonly seo = inject(SeoService);
 
   readonly rooms = signal<Room[]>([]);
   readonly loading = signal(true);
@@ -102,6 +101,11 @@ export class AccommodationPageComponent {
   }
 
   bookRoom(roomType: RoomType) {
+    if (!hasLiveRoomRate(roomType)) {
+      this.router.navigate(['/booking-search'], { queryParams: this.hotelService.getDefaultSearch() });
+      return;
+    }
+
     this.bookingDraft.addRoomLine(this.hotelService.createDraft(roomType as Room));
     this.router.navigate(['/bookings/new']);
   }
@@ -110,9 +114,15 @@ export class AccommodationPageComponent {
     const firstRoom = items[0];
     const title = firstRoom?.seoTitle?.trim() || 'Rooms and suites at Juhu Beach';
     const description = firstRoom?.seoDescription?.trim() || 'Choose from elegant city comforts, premier rooms, ocean-view suites, and signature celebration stays.';
-    this.title.setTitle(title);
-    this.meta.updateTag({ name: 'description', content: description });
-    this.meta.updateTag({ property: 'og:title', content: title });
-    this.meta.updateTag({ property: 'og:description', content: description });
+    this.seo.apply({
+      title,
+      description,
+      url: '/accommodation',
+      image: firstRoom?.imageUrls[0],
+      jsonLd: this.seo.buildBreadcrumbJsonLd([
+        { name: 'Home', url: '/' },
+        { name: 'Accommodation', url: '/accommodation' },
+      ]),
+    });
   }
 }

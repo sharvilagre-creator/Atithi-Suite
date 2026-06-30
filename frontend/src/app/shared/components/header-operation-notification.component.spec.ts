@@ -3,7 +3,7 @@ import { HeaderOperationNotificationComponent } from './header-operation-notific
 import { HeaderOperationNotificationService } from './header-operation-notification.service';
 
 describe('HeaderOperationNotificationComponent', () => {
-  it('renders header operation notifications and allows dismissing them', () => {
+  it('renders header operation notifications without a manual close button', () => {
     TestBed.configureTestingModule({
       imports: [HeaderOperationNotificationComponent],
     });
@@ -15,12 +15,7 @@ describe('HeaderOperationNotificationComponent', () => {
 
     expect(fixture.nativeElement.textContent).toContain('Booking changes saved.');
     expect(fixture.nativeElement.querySelector('.header-operation-notice')).not.toBeNull();
-
-    (fixture.nativeElement.querySelector('button[aria-label="Close message"]') as HTMLButtonElement).click();
-    fixture.detectChanges();
-
-    expect(service.notification()).toBeNull();
-    expect(fixture.nativeElement.querySelector('.header-operation-notice')).toBeNull();
+    expect(fixture.nativeElement.querySelector('button[aria-label="Close message"]')).toBeNull();
   });
 
   it('auto-dismisses notifications after the configured duration', () => {

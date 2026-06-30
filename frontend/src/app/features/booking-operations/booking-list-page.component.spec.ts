@@ -16,6 +16,7 @@ import { BillingPromotionsService } from '../../core/services/billing-promotions
 import { CheckInService } from '../../core/services/check-in.service';
 import { CheckoutInvoiceService } from '../../core/services/checkout-invoice.service';
 import { GuestCustomerService } from '../../core/services/guest-customer.service';
+import { HotelScopePreferenceService } from '../../core/services/hotel-scope-preference.service';
 import { GuestFolioService } from '../../core/services/guest-folio.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { RoomMoveService } from '../../core/services/room-move.service';
@@ -41,8 +42,11 @@ class FakeTranslationService {
     return key;
   }
 
-  translateOrDefault(_key: string | undefined, fallback: string) {
-    return fallback;
+  translateOrDefault(_key: string | undefined, fallback: string, params?: Record<string, string | number>) {
+    return Object.entries(params ?? {}).reduce(
+      (text, [key, value]) => text.replaceAll(`{${key}}`, String(value)),
+      fallback
+    );
   }
 }
 
@@ -110,9 +114,11 @@ describe('BookingListPageComponent', () => {
   let checkoutApi: { readiness: ReturnType<typeof vi.fn>; invoicePreview: ReturnType<typeof vi.fn>; confirmCheckout: ReturnType<typeof vi.fn> };
   let auth: { hasAnyPermission: ReturnType<typeof vi.fn>; currentUser: ReturnType<typeof vi.fn> };
   let listCalls: Array<{ hotelId: string; query: Record<string, unknown> }>;
+  let hotelLookups: Array<{ id: string; code?: string; name: string; status?: string }>;
 
   beforeEach(async () => {
     listCalls = [];
+    hotelLookups = [{ id: 'hotel-1', name: 'Atithi Test Hotel', status: 'Active' }];
     bookingApi = {
       list: vi.fn((hotelId: string, query: Record<string, unknown>) => {
         listCalls.push({ hotelId, query: { ...query } });
@@ -312,7 +318,7 @@ describe('BookingListPageComponent', () => {
         {
           provide: RateInventoryService,
           useValue: {
-            listHotels: vi.fn(() => of([{ id: 'hotel-1', name: 'Atithi Test Hotel' }])),
+            listHotels: vi.fn(() => of(hotelLookups)),
             listRoomTypeLookups: vi.fn(() => of([{ id: 'room-type-1', name: 'Deluxe' }])),
           },
         },
@@ -331,6 +337,7 @@ describe('BookingListPageComponent', () => {
       ],
     }).compileComponents();
 
+    TestBed.inject(HotelScopePreferenceService).clearScope();
     fixture = TestBed.createComponent(BookingListPageComponent);
   });
 
@@ -420,6 +427,23 @@ describe('BookingListPageComponent', () => {
 
     expect(component.defaultBookingListHotelId('')).toBe('hotel-2');
     expect(component.defaultBookingListHotelId('hotel-unknown')).toBe('hotel-2');
+  });
+
+  it('loads initial booking data with the scoped hotel before the drawer is opened', () => {
+    hotelLookups = [
+      { id: 'hotel-1', code: 'H1', name: 'Wrong First Hotel', status: 'Active' },
+      { id: 'hotel-2', code: 'H2', name: 'Scoped Hotel', status: 'Active' },
+    ];
+    auth.currentUser.mockReturnValue(bookingAuthState('hotel-1'));
+    TestBed.inject(HotelScopePreferenceService).setScope(['hotel-2'], [
+      { hotelId: 'hotel-1', hotelName: 'Wrong First Hotel', canAccessHotel: true },
+      { hotelId: 'hotel-2', hotelName: 'Scoped Hotel', canAccessHotel: true },
+    ]);
+
+    fixture.detectChanges();
+
+    expect(listCalls[0]).toEqual({ hotelId: 'hotel-2', query: expect.any(Object) });
+    expect(fixture.componentInstance.hotelId).toBe('hotel-2');
   });
 
   it('scrolls booking list columns from the title row buttons', () => {

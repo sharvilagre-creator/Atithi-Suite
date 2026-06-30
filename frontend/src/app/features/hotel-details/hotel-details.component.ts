@@ -1,14 +1,14 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { Meta, Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, map, of, switchMap } from 'rxjs';
 import { BookingDraftService } from '../../core/services/booking-draft.service';
 import { CustomerBookingApiService } from '../../core/services/customer-booking-api.service';
 import { LuxuryHotelService } from '../../core/services/luxury-hotel.service';
+import { SeoService } from '../../core/seo/seo.service';
 import type { CustomerHotelDetail, CustomerRoomType, CustomerSearchQuery } from '../../core/models/customer-booking.model';
 import type { CustomerAvailabilityOption, PublicHotelDetail, PublicReview, PublicRoomType } from '../../core/models/customer-api.model';
 import type { BookingSearchQuery, Room } from '../../core/models/customer-hotel.model';
-import type { RoomType } from '../../core/models/room.model';
+import { hasLiveRoomRate, type RoomType } from '../../core/models/room.model';
 import { InrCurrencyPipe } from '../../shared/pipes/inr-currency.pipe';
 import { ReviewCardComponent } from '../../shared/components/review-card/review-card.component';
 import { RoomCardComponent } from '../../shared/components/room-card/room-card.component';
@@ -164,8 +164,7 @@ export class HotelDetailsComponent implements OnInit {
   private readonly customerApi = inject(CustomerBookingApiService);
   private readonly hotelService = inject(LuxuryHotelService);
   private readonly bookingDraft = inject(BookingDraftService);
-  private readonly title = inject(Title);
-  private readonly meta = inject(Meta);
+  private readonly seo = inject(SeoService);
 
   readonly hotel = signal<CustomerHotelDetail | null>(null);
   readonly loading = signal(true);
@@ -224,8 +223,13 @@ export class HotelDetailsComponent implements OnInit {
     const hotel = this.hotel();
     const query = this.stayQuery();
     if (!hotel) return;
+    const bookingQuery = toBookingSearchQuery(hotel, query);
+    if (!hasLiveRoomRate(room)) {
+      this.router.navigate(['/booking-search'], { queryParams: bookingQuery });
+      return;
+    }
 
-    this.bookingDraft.addRoomLine(this.hotelService.createDraft(room as Room, toBookingSearchQuery(hotel, query)));
+    this.bookingDraft.addRoomLine(this.hotelService.createDraft(room as Room, bookingQuery));
     this.router.navigate(['/bookings/new']);
   }
 
@@ -238,11 +242,39 @@ export class HotelDetailsComponent implements OnInit {
     const title = hotel.seoTitle?.trim() || hotel.name;
     const description = hotel.seoDescription?.trim() || hotel.shortDescription || hotel.description;
     const slug = hotel.slug?.trim() || stableSlug(hotel.name);
-    this.title.setTitle(title);
-    this.meta.updateTag({ name: 'description', content: description });
-    this.meta.updateTag({ property: 'og:title', content: title });
-    this.meta.updateTag({ property: 'og:description', content: description });
-    this.meta.updateTag({ property: 'og:url', content: `/hotels/${slug}--${hotel.hotelId}` });
+    const url = `/hotels/${slug}--${hotel.hotelId}`;
+    this.seo.apply({
+      title,
+      description,
+      url,
+      image: hotel.imageUrls[0],
+      type: 'hotel',
+      locale: hotel.languageCode?.replace('-', '_'),
+      jsonLd: [
+        this.seo.buildHotelJsonLd({
+          name: hotel.name,
+          description,
+          url,
+          imageUrls: hotel.imageUrls,
+          priceRange: `INR ${Math.round(hotel.lowestPricePerNight)}+`,
+          address: {
+            streetAddress: [hotel.address.addressLine1, hotel.address.addressLine2].filter(Boolean).join(', '),
+            addressLocality: hotel.address.city,
+            addressRegion: hotel.address.state,
+            postalCode: hotel.address.pinCode,
+            addressCountry: hotel.address.country || 'IN',
+          },
+          aggregateRating: hotel.reviewCount > 0
+            ? { ratingValue: hotel.reviewScore, reviewCount: hotel.reviewCount }
+            : null,
+        }),
+        this.seo.buildBreadcrumbJsonLd([
+          { name: 'Home', url: '/' },
+          { name: 'Hotels', url: '/booking-search' },
+          { name: hotel.name, url },
+        ]),
+      ],
+    });
   }
 }
 

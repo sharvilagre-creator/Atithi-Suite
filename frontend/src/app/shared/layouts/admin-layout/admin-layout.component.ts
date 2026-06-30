@@ -15,6 +15,7 @@ import { HeaderOperationNotificationComponent } from '../../components/header-op
 import { ShellTabStripService } from '../../components/shell-tab-strip.service';
 import { ShellTopFilterDrawerComponent } from '../../components/shell-top-filter-drawer/shell-top-filter-drawer.component';
 import { buildPortalLeftMenuItems } from '../../navigation/backend-navigation-menu';
+import { PmsShellStylesService } from '../pms-shell/pms-shell-styles.service';
 import { resolveCurrentHotelName } from '../../../core/auth/hotel-context.util';
 
 @Component({
@@ -170,6 +171,7 @@ export class AdminLayoutComponent implements OnInit {
   readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly shellTabStrip = inject(ShellTabStripService);
+  private readonly pmsShellStyles = inject(PmsShellStylesService);
   private readonly translations = inject(TranslationService);
   private readonly userSettings = inject(UserSettingsService);
   readonly shellTabs = this.shellTabStrip.tabs;
@@ -190,6 +192,7 @@ export class AdminLayoutComponent implements OnInit {
   readonly hasActiveShellContext = computed(() => this.shellTabs().some(tab => tab.active));
 
   ngOnInit() {
+    this.pmsShellStyles.ensureLoaded();
     this.userSettings.getPreferences().subscribe({ error: () => undefined });
   }
 

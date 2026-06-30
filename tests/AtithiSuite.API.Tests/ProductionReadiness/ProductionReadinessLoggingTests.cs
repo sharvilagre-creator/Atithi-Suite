@@ -12,6 +12,8 @@ namespace AtithiSuite.API.Tests.ProductionReadiness;
 
 public sealed class ProductionReadinessLoggingTests
 {
+    private const int ClientClosedRequestStatusCode = 499;
+
     [Fact]
     public async Task Telemetry_persists_standard_error_details_for_failed_requests()
     {
@@ -53,6 +55,26 @@ public sealed class ProductionReadinessLoggingTests
         Assert.Equal("Database timeout.", record.ErrorMessage);
         Assert.Equal(typeof(TimeoutException).FullName, record.ExceptionType);
         Assert.Contains("Database timeout.", record.Exception);
+    }
+
+    [Fact]
+    public async Task Telemetry_skips_client_aborted_requests()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var repository = new CapturingProductionReadinessRepository();
+        var logger = new CapturingLogger<RequestTelemetryMiddleware>();
+        var middleware = Middleware(_ => throw new OperationCanceledException("Client disconnected.", cancellation.Token), logger);
+        var context = Context("/api/v1/hotels/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/dashboard/management", "GET");
+        cancellation.Cancel();
+        context.RequestAborted = cancellation.Token;
+
+        await middleware.InvokeAsync(context, repository);
+
+        Assert.Empty(repository.ApiErrors);
+        Assert.Equal(ClientClosedRequestStatusCode, context.Response.StatusCode);
+        Assert.Contains(logger.Entries, entry =>
+            entry.Level == LogLevel.Debug &&
+            entry.Message.Contains("cancelled by client", StringComparison.Ordinal));
     }
 
     [Fact]

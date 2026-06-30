@@ -689,11 +689,11 @@ try
                     "base-uri 'self'; " +
                     "object-src 'none'; " +
                     "frame-ancestors 'none'; " +
-                    "img-src 'self' data: blob:; " +
+                    "img-src 'self' data: blob: https://www.google-analytics.com; " +
                     "style-src 'self' 'unsafe-inline'; " +
-                    "script-src 'self'; " +
+                    "script-src 'self' https://www.googletagmanager.com; " +
                     "font-src 'self' data:; " +
-                    "connect-src 'self' ws: wss:";
+                    "connect-src 'self' ws: wss: https://www.google-analytics.com https://region1.google-analytics.com;";
             }
             return Task.CompletedTask;
         });

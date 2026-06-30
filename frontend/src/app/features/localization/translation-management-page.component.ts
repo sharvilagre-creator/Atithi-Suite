@@ -6,6 +6,11 @@ import {
   MasterTranslation,
   TranslationEntityKind,
 } from '../../core/services/localization-admin.service';
+import {
+  SEO_DESCRIPTION_MAX_LENGTH,
+  SEO_TITLE_MAX_LENGTH,
+  validateSeoMetadata,
+} from '../../core/seo/seo-validation';
 
 interface EntityKindOption {
   kind: TranslationEntityKind;
@@ -80,11 +85,15 @@ const ENTITY_KINDS: EntityKindOption[] = [
             </label>
             <label *ngIf="selectedOption().seo">
               <span>SEO Title</span>
-              <input name="seoTitle" [ngModel]="seoTitle()" (ngModelChange)="seoTitle.set($event)" />
+              <input name="seoTitle" [attr.maxlength]="seoTitleMaxLength" [ngModel]="seoTitle()" (ngModelChange)="seoTitle.set($event)" />
+              <small class="field-hint">{{ seoTitle().length }} / {{ seoTitleMaxLength }}</small>
+              <small class="field-error" *ngIf="seoValidation().errors.seoTitle">{{ seoValidation().errors.seoTitle }}</small>
             </label>
             <label *ngIf="selectedOption().seo">
               <span>SEO Description</span>
-              <input name="seoDescription" [ngModel]="seoDescription()" (ngModelChange)="seoDescription.set($event)" />
+              <input name="seoDescription" [attr.maxlength]="seoDescriptionMaxLength" [ngModel]="seoDescription()" (ngModelChange)="seoDescription.set($event)" />
+              <small class="field-hint">{{ seoDescription().length }} / {{ seoDescriptionMaxLength }}</small>
+              <small class="field-error" *ngIf="seoValidation().errors.seoDescription">{{ seoValidation().errors.seoDescription }}</small>
             </label>
           </div>
 
@@ -131,6 +140,8 @@ const ENTITY_KINDS: EntityKindOption[] = [
     h1 { margin: 0; font-size: 28px; line-height: 1.2; }
     h2 { margin: 0 0 12px; font-size: 18px; }
     .language-control, label { display: grid; gap: 6px; font-size: 13px; font-weight: 650; color: #3d4658; }
+    .field-hint { color: #667085; font-size: 12px; font-weight: 600; }
+    .field-error { color: #b42318; font-size: 12px; font-weight: 700; }
     select, input, textarea { width: 100%; border: 1px solid #cbd2df; border-radius: 6px; padding: 10px 12px; font: inherit; color: #172033; background: #fff; }
     textarea { resize: vertical; }
     .workspace { display: grid; gap: 18px; max-width: 1120px; }
@@ -155,6 +166,8 @@ const ENTITY_KINDS: EntityKindOption[] = [
 export class TranslationManagementPageComponent {
   private readonly service = inject(LocalizationAdminService);
 
+  readonly seoTitleMaxLength = SEO_TITLE_MAX_LENGTH;
+  readonly seoDescriptionMaxLength = SEO_DESCRIPTION_MAX_LENGTH;
   readonly entityKinds = ENTITY_KINDS;
   readonly selectedKind = signal<TranslationEntityKind>('roomType');
   readonly selectedOption = computed(() => ENTITY_KINDS.find(option => option.kind === this.selectedKind()) ?? ENTITY_KINDS[0]);
@@ -170,6 +183,9 @@ export class TranslationManagementPageComponent {
   readonly genericFieldName = signal('PaymentMethodName');
   readonly genericValue = signal('');
   readonly statusMessage = signal('');
+  readonly seoValidation = computed(() => this.selectedOption().seo
+    ? validateSeoMetadata({ seoTitle: this.seoTitle(), seoDescription: this.seoDescription() })
+    : { valid: true, errors: {} });
 
   selectKind(kind: TranslationEntityKind) {
     this.selectedKind.set(kind);
@@ -189,10 +205,12 @@ export class TranslationManagementPageComponent {
   }
 
   saveMasterTranslation() {
-    const id = this.entityId().trim();
-    if (!id || !this.primaryValue().trim()) return;
+    if (!this.canSaveMaster()) {
+      this.statusMessage.set('Fix SEO metadata before saving.');
+      return;
+    }
 
-    this.service.saveMasterTranslation(this.selectedKind(), id, this.buildMasterPayload()).subscribe({
+    this.service.saveMasterTranslation(this.selectedKind(), this.entityId().trim(), this.buildMasterPayload()).subscribe({
       next: translation => {
         this.applyMasterTranslation(translation);
         this.statusMessage.set('Translation saved.');
@@ -234,7 +252,7 @@ export class TranslationManagementPageComponent {
   }
 
   canSaveMaster() {
-    return Boolean(this.entityId().trim() && this.primaryValue().trim());
+    return Boolean(this.entityId().trim() && this.primaryValue().trim() && this.seoValidation().valid);
   }
 
   canLoadGeneric() {

@@ -245,6 +245,7 @@ public sealed class LocalizationService : ILocalizationService
 
     public async Task<RoomTypeTranslationDto?> SaveRoomTypeTranslationAsync(Guid roomTypeId, RoomTypeTranslationUpsertRequest request, Guid? actorUserId = null, CancellationToken cancellationToken = default)
     {
+        SeoMetadataPolicy.ThrowIfInvalid(request.SeoTitle, request.SeoDescription);
         var resolved = await ResolveLanguageAsync(request.LanguageCode, cancellationToken);
         var record = await _repository.SaveRoomTypeTranslationAsync(new RoomTypeTranslationSaveCommand
         {
@@ -437,6 +438,7 @@ public sealed class LocalizationService : ILocalizationService
 
     public async Task<HotelContentTranslationDto?> SaveHotelContentTranslationAsync(Guid hotelId, HotelContentTranslationUpsertRequest request, CancellationToken cancellationToken = default)
     {
+        SeoMetadataPolicy.ThrowIfInvalid(request.SeoTitle, request.SeoDescription);
         var resolved = await ResolveLanguageAsync(request.LanguageCode, cancellationToken);
         var record = await _repository.SaveHotelContentTranslationAsync(new HotelContentTranslationSaveCommand
         {

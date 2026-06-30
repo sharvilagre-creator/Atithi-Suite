@@ -1,0 +1,77 @@
+<section
+  class="walk-in-command-ribbon pms-command-ribbon"
+  [class.walk-in-command-ribbon--collapsed]="ribbonCollapsed"
+  [attr.aria-label]="t('frontOffice.walkIn.title', 'Walk-in Booking') + ' commands'"
+>
+  <section class="walk-in-ribbon-inner">
+    <section class="walk-in-ribbon-group walk-in-ribbon-group-front-office">
+      <button
+        type="button"
+        class="walk-in-ribbon-command walk-in-ribbon-command--secondary"
+        [attr.aria-label]="t('common.exit', 'Exit')"
+        [attr.title]="ribbonCollapsed ? t('common.exit', 'Exit') : null"
+        (click)="exit.emit()"
+        [disabled]="isLoading"
+      >
+        <span class="walk-in-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/close.svg" alt="" /></span>
+        <span class="walk-in-ribbon-label">{{ t('common.exit', 'Exit') }}</span>
+      </button>
+      <span class="walk-in-ribbon-group-title">{{ t('nav.front-office', 'Front Office') }}</span>
+    </section>
+
+    <section class="walk-in-ribbon-group walk-in-ribbon-group-booking">
+      <button
+        type="button"
+        class="walk-in-ribbon-command walk-in-ribbon-command--accent"
+        [attr.aria-label]="t('frontOffice.walkIn.saveReservation', 'Save Reservation')"
+        [attr.title]="ribbonCollapsed ? t('frontOffice.walkIn.saveReservation', 'Save Reservation') : null"
+        (click)="saveReservation.emit()"
+        [disabled]="isLoading"
+      >
+        <span class="walk-in-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/save.svg" alt="" /></span>
+        <span class="walk-in-ribbon-label">{{ t('frontOffice.walkIn.saveReservation', 'Save Reservation') }}</span>
+      </button>
+      <button
+        type="button"
+        class="walk-in-ribbon-command walk-in-ribbon-command--primary walk-in-ribbon-command-wide"
+        [attr.aria-label]="t('frontOffice.walkIn.checkInNow', 'Check-in Now')"
+        [attr.title]="ribbonCollapsed ? t('frontOffice.walkIn.checkInNow', 'Check-in Now') : null"
+        (click)="checkInNow.emit()"
+        [disabled]="isLoading || !readyForCheckIn"
+      >
+        <span class="walk-in-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/check-in.svg" alt="" /></span>
+        <span class="walk-in-ribbon-label">{{ t('frontOffice.walkIn.checkInNow', 'Check-in Now') }}</span>
+      </button>
+      <span class="walk-in-ribbon-group-title">{{ t('frontOffice.common.booking', 'Booking') }}</span>
+    </section>
+
+    <section class="walk-in-ribbon-group walk-in-ribbon-group-view">
+      <button
+        type="button"
+        class="walk-in-ribbon-command walk-in-ribbon-command--secondary walk-in-ribbon-command-wide"
+        [attr.aria-label]="summaryLabel"
+        [attr.title]="ribbonCollapsed ? summaryLabel : null"
+        [attr.aria-pressed]="summaryPanelOpen"
+        (click)="summaryToggle.emit()"
+      >
+        <span class="walk-in-ribbon-icon">
+          <img [src]="summaryPanelOpen ? 'assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/hide.svg' : 'assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/view.svg'" alt="" />
+        </span>
+        <span class="walk-in-ribbon-label">{{ summaryLabel }}</span>
+      </button>
+      <span class="walk-in-ribbon-group-title">{{ t('frontOffice.bookingPlanner.views', 'View') }}</span>
+    </section>
+  </section>
+
+  <button
+    type="button"
+    class="walk-in-ribbon-collapse"
+    [class.walk-in-ribbon-collapse--collapsed]="ribbonCollapsed"
+    [attr.aria-expanded]="!ribbonCollapsed"
+    [attr.aria-label]="ribbonCollapsed ? t('frontOffice.bookingList.expandRibbon', 'Expand ribbon') : t('frontOffice.bookingList.collapseRibbon', 'Collapse ribbon')"
+    [attr.title]="ribbonCollapsed ? t('frontOffice.bookingList.expandRibbon', 'Expand ribbon') : t('frontOffice.bookingList.collapseRibbon', 'Collapse ribbon')"
+    (click)="ribbonToggle.emit()"
+  >
+    <span aria-hidden="true"></span>
+  </button>
+</section>

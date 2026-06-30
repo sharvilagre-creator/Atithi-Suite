@@ -9,6 +9,8 @@ describe('BookingSummaryComponent', () => {
     hotelName: 'Sai Dwarka Ashirwad, Mumbai',
     roomTypeId: 'deluxe-room',
     roomTypeName: 'Deluxe Room',
+    ratePlanId: 'rp-flex',
+    ratePlanName: 'Flexible Web Rate',
     checkIn: '2026-06-01',
     checkOut: '2026-06-04',
     guestCount: 2,
@@ -32,6 +34,7 @@ describe('BookingSummaryComponent', () => {
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain('Sai Dwarka Ashirwad, Mumbai');
     expect(text).toContain('Deluxe Room');
+    expect(text).toContain('Rate plan: Flexible Web Rate');
     expect(text).toContain('2 guests, 1 room');
     expect(text).toContain('Nights');
     expect(text).toContain('3');

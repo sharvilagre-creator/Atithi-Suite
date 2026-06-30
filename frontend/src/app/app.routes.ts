@@ -57,11 +57,27 @@ export const routes: Routes = [
     children: [
       {
         path: '',
+        data: {
+          seo: {
+            title: 'Atithi Suite - Find Your Perfect Stay in India',
+            description: 'Book hotels across India with live availability, secure payment, and instant confirmation.',
+            url: '/',
+            image: '/assets/brand/atithi-logo-hz.png',
+          },
+        },
         loadComponent: () =>
           import('./features/home/home.component').then(m => m.HomeComponent),
       },
       {
         path: 'booking-search',
+        data: {
+          seo: {
+            title: 'Search Hotel Availability - Atithi Suite',
+            description: 'Search hotel rooms by destination, dates, guests, rooms, and promo code.',
+            url: '/booking-search',
+            robots: 'noindex,follow',
+          },
+        },
         loadComponent: () =>
           import('./features/booking-search/booking-search-page.component').then(
             m => m.BookingSearchPageComponent
@@ -69,6 +85,13 @@ export const routes: Routes = [
       },
       {
         path: 'accommodation/:roomId',
+        data: {
+          seo: {
+            title: 'Room Details - Atithi Suite',
+            description: 'View room details, amenities, policies, live rates, and guest reviews.',
+            type: 'product',
+          },
+        },
         loadComponent: () =>
           import('./features/room-details/room-details.component').then(
             m => m.RoomDetailsComponent
@@ -76,6 +99,13 @@ export const routes: Routes = [
       },
       {
         path: 'accommodation',
+        data: {
+          seo: {
+            title: 'Rooms and Suites - Atithi Suite',
+            description: 'Explore rooms and suites with live public booking rates, amenities, policies, and guest reviews.',
+            url: '/accommodation',
+          },
+        },
         loadComponent: () =>
           import('./features/accommodation/accommodation-page.component').then(
             m => m.AccommodationPageComponent
@@ -83,6 +113,13 @@ export const routes: Routes = [
       },
       {
         path: 'gallery',
+        data: {
+          seo: {
+            title: 'Hotel Gallery - Atithi Suite',
+            description: 'Browse hotel rooms, dining, wedding, exterior, and guest experience photos.',
+            url: '/gallery',
+          },
+        },
         loadComponent: () =>
           import('./features/gallery/gallery-page.component').then(
             m => m.GalleryPageComponent
@@ -90,6 +127,13 @@ export const routes: Routes = [
       },
       {
         path: 'contact',
+        data: {
+          seo: {
+            title: 'Contact Reservations - Atithi Suite',
+            description: 'Contact Atithi Suite reservations for hotel booking assistance, guest support, and stay enquiries.',
+            url: '/contact',
+          },
+        },
         loadComponent: () =>
           import('./features/contact/contact-page.component').then(
             m => m.ContactPageComponent
@@ -105,6 +149,13 @@ export const routes: Routes = [
           },
           {
             path: ':id',
+            data: {
+              seo: {
+                title: 'Hotel Details - Atithi Suite',
+                description: 'View hotel details, amenities, room availability, policies, location, and guest reviews.',
+                type: 'hotel',
+              },
+            },
             loadComponent: () =>
               import('./features/hotel-details/hotel-details.component').then(
                 m => m.HotelDetailsComponent

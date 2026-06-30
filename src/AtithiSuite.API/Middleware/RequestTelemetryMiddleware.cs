@@ -8,6 +8,8 @@ namespace AtithiSuite.API.Middleware;
 
 public sealed class RequestTelemetryMiddleware
 {
+    private const int ClientClosedRequestStatusCode = 499;
+
     private readonly RequestDelegate _next;
     private readonly ILogger<RequestTelemetryMiddleware> _logger;
     private readonly int _slowRequestThresholdMs;
@@ -27,6 +29,20 @@ public sealed class RequestTelemetryMiddleware
         try
         {
             await _next(context);
+        }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            stopwatch.Stop();
+            if (!context.Response.HasStarted)
+            {
+                context.Response.StatusCode = ClientClosedRequestStatusCode;
+            }
+
+            _logger.LogDebug(
+                "API request cancelled by client {Method} {Path} TraceId={TraceId}",
+                context.Request.Method,
+                context.Request.Path,
+                ApiErrorResponseFactory.CurrentTraceId(context));
         }
         catch (Exception ex)
         {
@@ -52,7 +68,7 @@ public sealed class RequestTelemetryMiddleware
                     ApiErrorResponseFactory.CurrentTraceId(context));
             }
 
-            if (!persisted && statusCode >= StatusCodes.Status400BadRequest && !ShouldSkip(context))
+            if (!persisted && statusCode >= StatusCodes.Status400BadRequest && !IsClientClosedRequest(statusCode) && !ShouldSkip(context))
             {
                 await PersistErrorAsync(
                     context,
@@ -101,6 +117,8 @@ public sealed class RequestTelemetryMiddleware
         context.Request.Path.StartsWithSegments("/api/health") ||
         context.Request.Path.StartsWithSegments("/swagger") ||
         context.Request.Path.StartsWithSegments("/theme-assets");
+
+    private static bool IsClientClosedRequest(int statusCode) => statusCode == ClientClosedRequestStatusCode;
 
     private static Guid? ReadHotelId(HttpContext context)
     {

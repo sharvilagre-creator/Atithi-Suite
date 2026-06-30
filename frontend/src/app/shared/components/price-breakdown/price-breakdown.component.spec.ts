@@ -9,6 +9,8 @@ describe('PriceBreakdownComponent', () => {
     hotelName: 'Sai Dwarka Ashirwad',
     roomTypeId: 'deluxe-room',
     roomTypeName: 'Deluxe Room',
+    ratePlanId: 'rp-flex',
+    ratePlanName: 'Flexible Web Rate',
     checkIn: '2026-06-01',
     checkOut: '2026-06-04',
     guestCount: 2,
@@ -29,6 +31,7 @@ describe('PriceBreakdownComponent', () => {
 
   it('renders discount, tax, service fee, and total', () => {
     const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('Rate plan: Flexible Web Rate');
     expect(text).toContain('Coupon discount');
     expect(text).toContain('Taxes and hotel fees');
     expect(text).toContain('Service fee');

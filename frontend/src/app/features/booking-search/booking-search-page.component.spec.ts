@@ -64,6 +64,18 @@ describe('BookingSearchPageComponent', () => {
     expect(draftService.addRoomLine).toHaveBeenCalled();
   });
 
+  it('does not create a draft from stale catalog room results', async () => {
+    const { fixture, draftService, hotelService, router } = await setup([roomMock()], { guests: '3', rooms: '2' });
+
+    fixture.componentInstance.bookRoom(catalogRoomMock());
+
+    expect(hotelService.createDraft).not.toHaveBeenCalled();
+    expect(draftService.addRoomLine).not.toHaveBeenCalled();
+    expect(router.navigate).toHaveBeenCalledWith(['/booking-search'], {
+      queryParams: expect.objectContaining({ guests: 3, rooms: 2 }),
+    });
+  });
+
   it('keeps search results present across desktop, tablet, and mobile widths', async () => {
     const { fixture } = await setup([roomMock()], { destination: 'Mumbai' });
 
@@ -111,6 +123,10 @@ function roomMock(): Room {
     sizeSqFt: 260,
     bedType: 'King',
     availableRooms: 2,
+    ratePlanId: 'rate-flex',
+    ratePlanName: 'Flexible Web Rate',
+    availabilityOptionId: 'option-deluxe',
+    quoteId: 'quote-deluxe',
     features: ['Rain shower'],
     refundable: true,
     breakfastIncluded: false,
@@ -118,6 +134,16 @@ function roomMock(): Room {
     capacityLabel: 'Up to 2 guests',
     policies: ['Policy'],
     gallery: ['room.jpg'],
+  };
+}
+
+function catalogRoomMock(): Room {
+  return {
+    ...roomMock(),
+    ratePlanId: undefined,
+    ratePlanName: undefined,
+    availabilityOptionId: undefined,
+    quoteId: undefined,
   };
 }
 

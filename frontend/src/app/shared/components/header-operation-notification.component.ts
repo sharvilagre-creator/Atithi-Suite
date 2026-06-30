@@ -8,6 +8,7 @@ import { HeaderOperationNotificationService } from './header-operation-notificat
     @if (notification(); as current) {
       <section
         class="header-operation-notice"
+        [class.header-operation-notice--success]="current.type === 'success'"
         [class.header-operation-notice--delete]="current.type === 'delete'"
         [class.header-operation-notice--error]="current.type === 'error'"
         [class.header-operation-notice--info]="current.type === 'info'"
@@ -15,7 +16,6 @@ import { HeaderOperationNotificationService } from './header-operation-notificat
         aria-live="polite"
       >
         <span class="header-operation-notice-text">{{ current.message }}</span>
-        <button type="button" aria-label="Close message" (click)="clear()">x</button>
       </section>
     }
   `,
@@ -23,44 +23,48 @@ import { HeaderOperationNotificationService } from './header-operation-notificat
     :host {
       position: absolute;
       z-index: 2;
-      top: 9px;
-      right: clamp(180px, 28vw, 520px);
-      left: clamp(330px, 30vw, 520px);
+      top: 7px;
+      right: auto;
+      left: calc(clamp(196px, 14vw, 220px) + clamp(180px, 20vw, 260px) + 10px);
       display: flex;
+      width: clamp(220px, 22vw, 360px);
       min-width: 0;
-      justify-content: center;
+      justify-content: flex-start;
       pointer-events: none;
     }
 
     .header-operation-notice {
       display: inline-flex;
       max-width: 100%;
-      min-height: 24px;
+      min-height: 30px;
       align-items: center;
       gap: 8px;
-      padding: 3px 6px 3px 10px;
-      border: 1px solid #7fc998;
-      background: #edfff4;
-      color: #0f6b2f;
-      font-size: 12px;
+      padding: 5px 8px 5px 12px;
+      border: 1px solid #2f7d42;
+      border-radius: 2px;
+      background: #348447;
+      color: #fff;
+      font-size: 13px;
       font-weight: 800;
-      line-height: 16px;
-      box-shadow: 0 1px 0 rgba(15, 107, 47, 0.12);
+      line-height: 17px;
+      box-shadow: 0 8px 18px rgba(19, 82, 38, 0.24);
+      animation: header-operation-notice-enter 240ms ease-out both;
       pointer-events: auto;
     }
 
+    .header-operation-notice--success,
     .header-operation-notice--delete {
-      border-color: #e2bf42;
-      background: #fff8cc;
-      color: #6b5100;
-      box-shadow: 0 1px 0 rgba(107, 81, 0, 0.12);
+      border-color: #2f7d42;
+      background: #348447;
+      color: #fff;
+      box-shadow: 0 8px 18px rgba(19, 82, 38, 0.24);
     }
 
     .header-operation-notice--error {
-      border-color: #f2a6a6;
-      background: #fff0f0;
-      color: #991b1b;
-      box-shadow: 0 1px 0 rgba(153, 27, 27, 0.12);
+      border-color: #a82f2f;
+      background: #c63d3d;
+      color: #fff;
+      box-shadow: 0 8px 18px rgba(116, 24, 24, 0.25);
     }
 
     .header-operation-notice--info {
@@ -77,17 +81,37 @@ import { HeaderOperationNotificationService } from './header-operation-notificat
       white-space: nowrap;
     }
 
-    button {
-      height: 18px;
-      min-width: 18px;
-      padding: 0 6px;
-      border: 1px solid currentColor;
-      background: rgba(255, 255, 255, 0.72);
-      color: inherit;
-      cursor: pointer;
-      font: inherit;
-      font-size: 10px;
-      line-height: 16px;
+    @keyframes header-operation-notice-enter {
+      from {
+        opacity: 0;
+        transform: translateY(-16px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @media (max-width: 1280px) {
+      :host {
+        left: calc(clamp(196px, 14vw, 220px) + clamp(168px, 18vw, 220px) + 10px);
+        width: clamp(200px, 22vw, 320px);
+      }
+    }
+
+    @media (max-width: 1180px) {
+      :host {
+        left: 350px;
+        width: 260px;
+      }
+    }
+
+    @media (max-width: 1080px) {
+      :host {
+        left: 322px;
+        width: 240px;
+      }
     }
 
     @media (max-width: 900px) {
@@ -106,8 +130,4 @@ import { HeaderOperationNotificationService } from './header-operation-notificat
 export class HeaderOperationNotificationComponent {
   private readonly notifications = inject(HeaderOperationNotificationService);
   readonly notification = this.notifications.notification;
-
-  clear() {
-    this.notifications.clear();
-  }
 }

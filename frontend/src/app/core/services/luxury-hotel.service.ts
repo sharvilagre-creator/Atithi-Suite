@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { catchError, delay, map, of, switchMap, throwError } from 'rxjs';
+import { catchError, delay, forkJoin, map, of, switchMap, throwError } from 'rxjs';
 import type { BookingDraft, BookingDraftRoomLine } from '../models/booking.model';
 import type {
   CustomerAvailabilityOption,
@@ -328,8 +328,9 @@ export class LuxuryHotelService {
     return of(hotel).pipe(delay(180));
   }
 
-  getRooms() {
-    return this.loadApiRooms(this.getDefaultSearch()).pipe(
+  getRooms(query: BookingSearchQuery = this.getDefaultSearch()) {
+    return this.loadAvailableApiRooms(query).pipe(
+      switchMap(items => items.length ? of(items) : this.loadApiRooms(query)),
       switchMap(items => items.length ? of(items) : of(rooms).pipe(delay(260))),
       catchError(() => of(rooms).pipe(delay(260)))
     );
@@ -346,8 +347,8 @@ export class LuxuryHotelService {
     );
   }
 
-  getRoom(roomId: string) {
-    return this.getRooms().pipe(
+  getRoom(roomId: string, query: BookingSearchQuery = this.getDefaultSearch()) {
+    return this.getRooms(query).pipe(
       map(items => items.find(roomType => roomType.roomTypeId === roomId || roomType.slug === roomId) ?? null),
       catchError(() => of(rooms.find(roomType => roomType.roomTypeId === roomId || roomType.slug === roomId) ?? null).pipe(delay(220)))
     );
@@ -444,61 +445,65 @@ export class LuxuryHotelService {
     termsAccepted = false
   ) {
     const roomLines = bookingDraftRoomLines(draft);
-    if (roomLines.length && roomLines.every(line => !!line.ratePlanId)) {
-      const paymentOption: CustomerBookingCreateRequest['paymentOption'] = paymentMethod === 'Pay at hotel' ? 'PayAtHotel' : 'PayNow';
-      const totals = bookingLineTotals(roomLines);
-      const firstLine = roomLines[0];
-      const request: CustomerBookingCreateRequest = {
-        hotelId: draft.hotelId,
-        roomTypeId: firstLine.roomTypeId,
-        ratePlanId: firstLine.ratePlanId!,
-        availabilityOptionId: roomLines.length === 1 ? firstLine.availabilityOptionId : null,
-        quoteToken: roomLines.length === 1 ? firstLine.quoteId : draft.quoteId ?? null,
-        checkInDate: draft.checkIn,
-        checkoutDate: draft.checkOut,
-        adults: totals.adults,
-        children: totals.children,
-        infants: 0,
-        rooms: totals.rooms,
-        extraBeds: totals.extraBeds,
-        promoCode: promoCode || draft.promoCode || null,
-        paymentOption,
-        gatewayProviderCode: paymentOption === 'PayNow' ? 'RAZORPAY' : null,
-        idempotencyKey: idempotencyKey(),
-        termsAccepted,
-        guest: {
-          firstName: guest.firstName,
-          lastName: guest.lastName,
-          email: guest.email,
-          mobileNumber: guest.phone,
-        },
-        roomLines: roomLines.map((line, index) => ({
-          lineNumber: index + 1,
-          roomTypeId: line.roomTypeId,
-          ratePlanId: line.ratePlanId!,
-          rooms: line.rooms,
-          numberOfRooms: line.rooms,
-          adults: line.adults,
-          children: line.children ?? 0,
-          extraBeds: line.extraBeds ?? 0,
-          availabilityOptionId: line.availabilityOptionId ?? null,
-          quoteToken: line.quoteId ?? null,
-        })),
-        specialRequests: guest.specialRequests,
-        sendEmail: true,
-      };
-      return this.customerApi.quote(toQuoteRequest(request)).pipe(
-        switchMap(quote => {
-          const quotedRequest = withFreshQuoteToken(request, quote.quoteId);
-          return paymentOption === 'PayNow'
-            ? this.customerApi.createOnlineBooking(quotedRequest)
-            : this.customerApi.createBooking(quotedRequest);
-        }),
-        map(response => this.rememberBooking(mapApiBooking(response, draft, guest, paymentMethod, selectedAddOns)))
-      );
-    }
+    return this.ensureLiveBookingRoomLines(draft, roomLines, promoCode).pipe(
+      switchMap(({ hotelId, lines: liveRoomLines }) => {
+        if (!liveRoomLines.length || !liveRoomLines.every(line => !!line.ratePlanId)) {
+          return throwError(() => new Error('Selected room is missing a live rate plan. Please refresh availability and choose the room again.'));
+        }
 
-    return throwError(() => new Error('Selected room is missing a live rate plan. Please refresh availability and choose the room again.'));
+        const paymentOption: CustomerBookingCreateRequest['paymentOption'] = paymentMethod === 'Pay at hotel' ? 'PayAtHotel' : 'PayNow';
+        const totals = bookingLineTotals(liveRoomLines);
+        const firstLine = liveRoomLines[0];
+        const request: CustomerBookingCreateRequest = {
+          hotelId,
+          roomTypeId: firstLine.roomTypeId,
+          ratePlanId: firstLine.ratePlanId!,
+          availabilityOptionId: liveRoomLines.length === 1 ? firstLine.availabilityOptionId : null,
+          quoteToken: liveRoomLines.length === 1 ? firstLine.quoteId : draft.quoteId ?? null,
+          checkInDate: draft.checkIn,
+          checkoutDate: draft.checkOut,
+          adults: totals.adults,
+          children: totals.children,
+          infants: 0,
+          rooms: totals.rooms,
+          extraBeds: totals.extraBeds,
+          promoCode: promoCode || draft.promoCode || null,
+          paymentOption,
+          gatewayProviderCode: paymentOption === 'PayNow' ? 'RAZORPAY' : null,
+          idempotencyKey: idempotencyKey(),
+          termsAccepted,
+          guest: {
+            firstName: guest.firstName,
+            lastName: guest.lastName,
+            email: guest.email,
+            mobileNumber: guest.phone,
+          },
+          roomLines: liveRoomLines.map((line, index) => ({
+            lineNumber: index + 1,
+            roomTypeId: line.roomTypeId,
+            ratePlanId: line.ratePlanId!,
+            rooms: line.rooms,
+            numberOfRooms: line.rooms,
+            adults: line.adults,
+            children: line.children ?? 0,
+            extraBeds: line.extraBeds ?? 0,
+            availabilityOptionId: line.availabilityOptionId ?? null,
+            quoteToken: line.quoteId ?? null,
+          })),
+          specialRequests: guest.specialRequests,
+          sendEmail: true,
+        };
+        return this.customerApi.quote(toQuoteRequest(request)).pipe(
+          switchMap(quote => {
+            const quotedRequest = withFreshQuoteToken(request, quote.quoteId);
+            return paymentOption === 'PayNow'
+              ? this.customerApi.createOnlineBooking(quotedRequest)
+              : this.customerApi.createBooking(quotedRequest);
+          }),
+          map(response => this.rememberBooking(mapApiBooking(response, draft, guest, paymentMethod, selectedAddOns)))
+        );
+      })
+    );
   }
 
   getBooking(id: string) {
@@ -537,6 +542,73 @@ export class LuxuryHotelService {
       serviceFee,
       totalAmount,
     };
+  }
+
+  private ensureLiveBookingRoomLines(draft: BookingDraft, lines: BookingDraftRoomLine[], promoCode: string) {
+    if (!lines.length) {
+      return throwError(() => new Error('Select at least one room before confirming the booking.'));
+    }
+
+    if (lines.every(line => !!line.ratePlanId)) {
+      return of({ hotelId: draft.hotelId, lines });
+    }
+
+    return this.resolveDraftHotelId(draft).pipe(
+      switchMap(hotelId => forkJoin(lines.map(line =>
+        line.ratePlanId
+          ? of(line)
+          : this.resolveLiveBookingRoomLine(hotelId, draft, line, promoCode)
+      )).pipe(
+        map(liveLines => ({ hotelId, lines: liveLines }))
+      ))
+    );
+  }
+
+  private resolveDraftHotelId(draft: BookingDraft) {
+    if (draft.hotelId && draft.hotelId !== hotel.id) {
+      return of(draft.hotelId);
+    }
+
+    return this.resolvePublicHotel({
+      destination: draftDestination(draft),
+      checkIn: draft.checkIn,
+      checkOut: draft.checkOut,
+      guests: Math.max(1, Number(draft.guestCount || 1)),
+      rooms: Math.max(1, Number(draft.rooms || 1)),
+      promoCode: draft.promoCode || '',
+    }).pipe(
+      switchMap(match => {
+        const hotelId = match?.hotelId || draft.hotelId;
+        return hotelId
+          ? of(hotelId)
+          : throwError(() => new Error('Unable to refresh live availability for the selected hotel.'));
+      })
+    );
+  }
+
+  private resolveLiveBookingRoomLine(hotelId: string, draft: BookingDraft, line: BookingDraftRoomLine, promoCode: string) {
+    return this.customerApi.searchAvailability({
+      hotelId,
+      checkInDate: draft.checkIn,
+      checkoutDate: draft.checkOut,
+      adults: Math.max(1, Number(line.adults || 1)),
+      children: Math.max(0, Number(line.children || 0)),
+      rooms: Math.max(1, Number(line.rooms || 1)),
+      roomTypeId: isGuid(line.roomTypeId) ? line.roomTypeId : null,
+      promoCode: promoCode || draft.promoCode || null,
+    }).pipe(
+      map(response => {
+        const option = response.options.find(item => roomOptionMatchesLine(item, line)) ?? response.options[0];
+        if (!option?.ratePlanId) {
+          throw new Error('Selected room is no longer available for these dates. Please refresh availability and choose the room again.');
+        }
+
+        return liveLineFromOption(line, option);
+      }),
+      catchError(error => throwError(() => error instanceof Error
+        ? error
+        : new Error('Selected room is no longer available for these dates. Please refresh availability and choose the room again.')))
+    );
   }
 
   private loadApiRooms(query: BookingSearchQuery) {
@@ -876,6 +948,53 @@ function bookingDraftRoomLines(draft: BookingDraft): BookingDraftRoomLine[] {
     cancellationPolicySummary: draft.cancellationPolicySummary,
     noShowPolicySummary: draft.noShowPolicySummary,
   }];
+}
+
+function draftDestination(draft: BookingDraft) {
+  const location = draft.location?.trim();
+  if (location) {
+    return location;
+  }
+
+  const hotelName = draft.hotelName?.trim();
+  if (hotelName) {
+    return hotelName;
+  }
+
+  return hotel.city;
+}
+
+function roomOptionMatchesLine(option: CustomerAvailabilityOption, line: BookingDraftRoomLine) {
+  const optionRoomTypeId = normalizeKey(option.roomTypeId);
+  const optionRoomTypeName = normalizeKey(option.roomTypeName);
+  return optionRoomTypeId === normalizeKey(line.roomTypeId)
+    || optionRoomTypeName === normalizeKey(line.roomTypeName);
+}
+
+function liveLineFromOption(line: BookingDraftRoomLine, option: CustomerAvailabilityOption): BookingDraftRoomLine {
+  return {
+    ...line,
+    lineId: draftLineKey(option.roomTypeId, option.ratePlanId),
+    roomTypeId: option.roomTypeId,
+    roomTypeName: option.roomTypeName || line.roomTypeName,
+    ratePlanId: option.ratePlanId,
+    ratePlanName: option.ratePlanName,
+    rooms: Math.max(1, Number(option.rooms || line.rooms || 1)),
+    adults: Math.max(1, Number(option.adults || line.adults || 1)),
+    children: Math.max(0, Number(option.children ?? line.children ?? 0)),
+    extraBeds: Math.max(0, Number(option.extraBeds ?? line.extraBeds ?? 0)),
+    basePricePerNight: nightlyRoomRate(option.roomCharges, option.nights, option.rooms) || line.basePricePerNight,
+    baseRate: option.roomCharges,
+    roomCharges: option.roomCharges,
+    tax: option.taxAmount,
+    discount: option.discountAmount,
+    totalAmount: option.grandTotalAmount,
+    currencyCode: option.currencyCode,
+    availabilityOptionId: option.optionId,
+    quoteId: option.quoteId,
+    cancellationPolicySummary: option.cancellationPolicy?.summary ?? line.cancellationPolicySummary,
+    noShowPolicySummary: option.noShowPolicy?.summary ?? line.noShowPolicySummary,
+  };
 }
 
 function bookingLineTotals(lines: BookingDraftRoomLine[]) {

@@ -346,6 +346,163 @@ describe('LuxuryHotelService', () => {
     expect(createdRooms).toBe(2);
   });
 
+  it('refreshes live availability when a selected customer room is missing a rate plan', () => {
+    let createdReference = '';
+
+    service.createBooking(
+      {
+        hotelId: 'sai-dwarka-ashirwad-mumbai',
+        hotelName: 'Sai Dwarka Ashirwad, Mumbai',
+        roomTypeId: 'premier-room',
+        roomTypeName: 'Premier Room',
+        checkIn: '2026-07-06',
+        checkOut: '2026-07-09',
+        guestCount: 2,
+        children: 0,
+        rooms: 1,
+        basePricePerNight: 12800,
+        location: 'Juhu Beach, Mumbai',
+        totalAmount: 46212,
+      },
+      {
+        firstName: 'Ram',
+        lastName: 'Agre',
+        email: 'ram@example.test',
+        phone: '9028139490',
+      },
+      'Pay at hotel',
+      [],
+      '',
+      true
+    ).subscribe(booking => createdReference = booking.bookingReference);
+
+    const hotels = http.expectOne(req =>
+      req.url === '/api/v1/public/hotels' &&
+      req.params.get('destination') === 'Juhu Beach, Mumbai'
+    );
+    hotels.flush({
+      items: [hotelSummary()],
+      totalCount: 1,
+      page: 1,
+      pageSize: 1,
+    });
+
+    const availability = http.expectOne('/api/v1/public/availability/search');
+    expect(availability.request.body).toMatchObject({
+      hotelId: 'hotel-api',
+      checkInDate: '2026-07-06',
+      checkoutDate: '2026-07-09',
+      adults: 2,
+      children: 0,
+      rooms: 1,
+      roomTypeId: null,
+    });
+    availability.flush({
+      hotelId: 'hotel-api',
+      checkInDate: '2026-07-06',
+      checkoutDate: '2026-07-09',
+      nights: 3,
+      roomsRequested: 1,
+      adults: 2,
+      children: 0,
+      currencyCode: 'INR',
+      message: 'Available',
+      options: [{
+        optionId: 'option-live-premier',
+        quoteId: 'quote-live-premier',
+        hotelId: 'hotel-api',
+        roomTypeId: 'room-api',
+        roomTypeName: 'Premier API Room',
+        ratePlanId: 'rate-api',
+        ratePlanName: 'Flexible',
+        availableRooms: 3,
+        nights: 3,
+        rooms: 1,
+        adults: 2,
+        children: 0,
+        extraBeds: 0,
+        currencyCode: 'INR',
+        roomCharges: 38400,
+        discountAmount: 0,
+        taxAmount: 6912,
+        grandTotalAmount: 45312,
+        advanceRequiredAmount: 0,
+        balanceAmount: 45312,
+      }],
+    });
+
+    const quote = http.expectOne('/api/v1/public/bookings/quote');
+    expect(quote.request.body).toMatchObject({
+      hotelId: 'hotel-api',
+      roomTypeId: 'room-api',
+      ratePlanId: 'rate-api',
+      availabilityOptionId: 'option-live-premier',
+      adults: 2,
+      rooms: 1,
+      roomLines: [{
+        roomTypeId: 'room-api',
+        ratePlanId: 'rate-api',
+        availabilityOptionId: 'option-live-premier',
+        quoteToken: 'quote-live-premier',
+      }],
+    });
+    quote.flush({ quoteId: 'fresh-live-quote' });
+
+    const create = http.expectOne('/api/v1/customer/bookings');
+    expect(create.request.body).toMatchObject({
+      hotelId: 'hotel-api',
+      roomTypeId: 'room-api',
+      ratePlanId: 'rate-api',
+      quoteToken: 'fresh-live-quote',
+      roomLines: [{
+        roomTypeId: 'room-api',
+        ratePlanId: 'rate-api',
+        availabilityOptionId: 'option-live-premier',
+      }],
+    });
+    create.flush({
+      success: true,
+      message: 'Booking confirmed',
+      messageCode: 'BOOKING_CREATED',
+      data: {
+        bookingId: 'booking-live',
+        bookingNumber: 'WEB-4001',
+        hotelId: 'hotel-api',
+        hotelName: 'Sai Dwarka Ashirwad',
+        roomTypeId: 'room-api',
+        roomTypeName: 'Premier API Room',
+        checkInDate: '2026-07-06',
+        checkoutDate: '2026-07-09',
+        nights: 3,
+        rooms: 1,
+        guests: 2,
+        bookingStatus: 'Confirmed',
+        paymentStatus: 'Unpaid',
+        currencyCode: 'INR',
+        grandTotalAmount: 45312,
+        paidAmount: 0,
+        balanceAmount: 45312,
+        refundDueAmount: 0,
+        actions: [],
+        roomLines: [{
+          roomTypeId: 'room-api',
+          roomTypeName: 'Premier API Room',
+          ratePlanId: 'rate-api',
+          ratePlanName: 'Flexible',
+          rooms: 1,
+          adults: 2,
+          children: 0,
+          lineTotalAmount: 45312,
+        }],
+        payments: [],
+        documents: [],
+        message: 'Reservation created successfully.',
+      },
+    });
+
+    expect(createdReference).toBe('WEB-4001');
+  });
+
   it('sends mixed room types as customer booking room lines', () => {
     service.createBooking(
       {

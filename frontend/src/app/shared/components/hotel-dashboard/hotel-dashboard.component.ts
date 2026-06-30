@@ -20,6 +20,7 @@ import type {
 } from '../../../core/models/reports-dashboard.model';
 import { RateInventoryService } from '../../../core/services/rate-inventory.service';
 import { ReportsDashboardService } from '../../../core/services/reports-dashboard.service';
+import { HotelScopePreferenceService } from '../../../core/services/hotel-scope-preference.service';
 import { LanguageService } from '../../../core/services/language.service';
 import { TranslationService } from '../../../core/services/translation.service';
 import { repairMojibakeText } from '../../../core/text/mojibake.util';
@@ -131,939 +132,9 @@ const palette = ['#0f5f94', '#5f91b5', '#d9a441', '#f0cf80', '#b98422', '#e8eef3
   selector: 'app-hotel-dashboard',
   standalone: true,
   imports: [FormsModule, RouterLink, PmsScreenLoaderComponent],
-  styles: [
-    `
-      :host {
-        display: table-cell;
-        width: auto;
-        height: calc(100vh - var(--erp-topbar-height, 44px));
-        min-height: 0;
-        vertical-align: top;
-        background: #f4f7fa;
-      }
-
-      .hotel-dashboard {
-        --dash-bg: #f5f8fb;
-        --dash-card: #fff;
-        --dash-text: var(--atithi-navy, #062c55);
-        --dash-muted: #69798d;
-        --dash-line: #d7e1ea;
-        --dash-accent: var(--atithi-gold, #d9a441);
-        --dash-accent-dark: var(--atithi-gold-dark, #b98422);
-        --dash-info: #0f5f94;
-        --dash-success: #16825f;
-        --dash-danger: #b63d4a;
-        --dash-purple: #6a4fb3;
-        --dash-soft-blue: #e9f2f8;
-        --dash-soft-gold: #fff3d6;
-        --dash-soft-green: #e6f6ef;
-        --dash-soft-red: #ffe2e4;
-        color: var(--dash-text);
-        position: relative;
-        display: block;
-        height: calc(100vh - var(--erp-topbar-height, 44px));
-        min-height: 0;
-        padding: 0 clamp(14px, 1.4vw, 20px) clamp(120px, 12vh, 160px);
-        overflow-x: hidden;
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        scrollbar-color: #9baec1 #edf2f6;
-        scrollbar-gutter: stable;
-        scrollbar-width: thin;
-        background:
-          linear-gradient(180deg, #edf6fb 0, #f7f9fb 190px, #f4f7fa 100%);
-        font-family: Inter, Raleway, Arial, sans-serif;
-        width: 100%;
-        min-width: 0;
-      }
-
-      .hotel-dashboard::-webkit-scrollbar {
-        width: 11px;
-      }
-
-      .hotel-dashboard::-webkit-scrollbar-track {
-        background: #edf2f6;
-      }
-
-      .hotel-dashboard::-webkit-scrollbar-thumb {
-        border: 2px solid #edf2f6;
-        border-radius: 999px;
-        background: #9baec1;
-      }
-
-      .hotel-dashboard::-webkit-scrollbar-thumb:hover {
-        background: #72879d;
-      }
-
-      .dashboard-topbar {
-        display: flex;
-        flex-wrap: nowrap;
-        align-items: center;
-        gap: 10px;
-        margin-bottom: 12px;
-        padding: 4px 0 2px;
-      }
-
-      .dashboard-title {
-        margin: 0;
-        font-size: clamp(18px, 1.35vw, 24px);
-        font-weight: 900;
-        line-height: 1.1;
-        letter-spacing: 0;
-        white-space: nowrap;
-      }
-
-      .dashboard-meta {
-        display: flex;
-        flex: 1 1 auto;
-        flex-wrap: nowrap;
-        gap: 8px;
-        align-items: center;
-        min-width: 0;
-        overflow: hidden;
-      }
-
-      .dashboard-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        min-height: 30px;
-        max-width: 100%;
-        padding: 5px 10px;
-        border: 1px solid #d8e4ef;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, 0.88);
-        box-shadow: 0 8px 18px rgba(6, 44, 85, 0.05);
-        color: var(--dash-text);
-        font-size: 11px;
-        font-weight: 800;
-      }
-
-      .dashboard-pill.live {
-        border-color: rgba(22, 130, 95, 0.2);
-        background: linear-gradient(180deg, #f3fbf7 0, #ebf7f0 100%);
-        color: var(--dash-success);
-      }
-
-      .dashboard-pill strong {
-        color: var(--dash-text);
-        font-size: 11px;
-        font-weight: 900;
-        white-space: nowrap;
-      }
-
-      .dashboard-pill-label {
-        color: var(--dash-muted);
-        font-size: 10px;
-        font-weight: 900;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-      }
-
-      .status-dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 999px;
-        background: var(--dash-success);
-        box-shadow: 0 0 0 4px rgba(22, 130, 95, 0.12);
-      }
-
-      .booking-search,
-      .dashboard-select {
-        width: 100%;
-        min-width: 0;
-        height: 40px;
-        box-sizing: border-box;
-        border: 1px solid var(--dash-line);
-        border-radius: 10px;
-        background: rgba(255, 255, 255, 0.96);
-        box-shadow: 0 10px 24px rgba(6, 44, 85, 0.05);
-        color: var(--dash-text);
-        font: inherit;
-        font-size: 13px;
-        outline: 0;
-      }
-
-      .booking-search {
-        padding: 0 15px;
-      }
-
-      .dashboard-select {
-        padding: 0 12px;
-        font-weight: 700;
-      }
-
-      .booking-search:focus,
-      .dashboard-select:focus {
-        border-color: var(--dash-info);
-        box-shadow: 0 0 0 3px rgba(15, 95, 148, 0.12);
-        background: #fff;
-      }
-
-      .icon-button {
-        display: grid;
-        place-items: center;
-        width: 46px;
-        height: 40px;
-        border: 1px solid #cddbeb;
-        border-radius: 10px;
-        background: linear-gradient(180deg, #fff 0, #edf4fa 100%);
-        box-shadow: 0 10px 24px rgba(6, 44, 85, 0.06);
-        color: var(--dash-text);
-        cursor: pointer;
-        font-size: 18px;
-        font-weight: 900;
-        transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease, background 0.14s ease;
-      }
-
-      .icon-button:hover {
-        border-color: rgba(15, 95, 148, 0.35);
-        background: linear-gradient(180deg, #fff 0, #e8f3fb 100%);
-        transform: translateY(-1px);
-      }
-
-      .icon-button:focus-visible {
-        outline: 3px solid rgba(15, 95, 148, 0.18);
-        outline-offset: 2px;
-      }
-
-      .dashboard-refresh-button {
-        margin-left: auto;
-        flex: 0 0 auto;
-      }
-
-      .refresh-mark {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 20px;
-        line-height: 1;
-      }
-
-      .refresh-mark.is-loading {
-        animation: dashboard-spin 0.9s linear infinite;
-      }
-
-      @keyframes dashboard-spin {
-        to {
-          transform: rotate(360deg);
-        }
-      }
-
-      .dashboard-alert {
-        margin-bottom: 14px;
-        padding: 12px 14px;
-        border: 1px solid #efb6b8;
-        border-radius: 8px;
-        background: #fff6f6;
-        color: #9b252c;
-        font-size: 13px;
-        font-weight: 800;
-      }
-
-      .operations-strip {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 12px;
-        margin: 0 0 18px;
-      }
-
-      .operations-chip {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 12px;
-        min-height: 74px;
-        padding: 12px 14px;
-        border: 1px solid #d7e3ee;
-        border-radius: 12px;
-        background: rgba(255, 255, 255, 0.92);
-        box-shadow: 0 12px 24px rgba(6, 44, 85, 0.05);
-      }
-
-      .operations-chip.good {
-        border-color: rgba(22, 130, 95, 0.18);
-        background: linear-gradient(180deg, #f7fcfa 0, #edf8f2 100%);
-      }
-
-      .operations-chip.warn {
-        border-color: rgba(217, 164, 65, 0.22);
-        background: linear-gradient(180deg, #fffaf0 0, #fff4dd 100%);
-      }
-
-      .operations-chip.danger {
-        border-color: rgba(182, 61, 74, 0.18);
-        background: linear-gradient(180deg, #fff6f6 0, #ffebec 100%);
-      }
-
-      .operations-chip > span {
-        display: grid;
-        gap: 4px;
-        min-width: 0;
-      }
-
-      .operations-label {
-        color: var(--dash-text);
-        font-size: 14px;
-        font-weight: 900;
-        line-height: 1.25;
-      }
-
-      .operations-detail {
-        color: var(--dash-muted);
-        font-size: 11px;
-        font-weight: 800;
-        line-height: 1.35;
-      }
-
-      .operations-value {
-        color: var(--dash-text);
-        font-size: clamp(22px, 2vw, 28px);
-        font-weight: 900;
-        line-height: 1;
-        font-variant-numeric: tabular-nums;
-        white-space: nowrap;
-      }
-
-      .dashboard-shell {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(300px, 326px);
-        gap: 18px;
-        width: 100%;
-      }
-
-      .dashboard-side {
-        align-self: start;
-        display: grid;
-        gap: 18px;
-      }
-
-      .summary-grid {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 14px;
-        margin-bottom: 18px;
-      }
-
-      .metric-card,
-      .dashboard-card {
-        border-radius: 8px;
-        background: var(--dash-card);
-        border: 1px solid var(--dash-line);
-        box-shadow: 0 14px 30px rgba(6, 44, 85, 0.07);
-      }
-
-      .metric-card {
-        display: grid;
-        align-content: space-between;
-        min-height: 126px;
-        padding: 17px;
-        cursor: pointer;
-        text-decoration: none;
-        transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
-      }
-
-      .metric-card:hover,
-      .metric-card:focus-visible {
-        border-color: rgba(15, 95, 148, 0.45);
-        box-shadow: 0 16px 34px rgba(6, 44, 85, 0.1);
-        transform: translateY(-1px);
-      }
-
-      .metric-card:focus-visible {
-        outline: 3px solid rgba(15, 95, 148, 0.18);
-        outline-offset: 2px;
-      }
-
-      .metric-head {
-        display: flex;
-        justify-content: space-between;
-        gap: 12px;
-        color: var(--dash-muted);
-        font-size: 12px;
-        font-weight: 900;
-        line-height: 1.35;
-      }
-
-      .metric-icon {
-        display: grid;
-        place-items: center;
-        flex: 0 0 auto;
-        width: 32px;
-        height: 32px;
-        border-radius: 7px;
-        background: color-mix(in srgb, var(--metric-accent) 13%, #fff);
-        color: var(--metric-accent);
-        font-size: 14px;
-        font-weight: 900;
-      }
-
-      .metric-value {
-        margin: 6px 0 12px;
-        color: var(--dash-text);
-        font-size: clamp(24px, 2.1vw, 30px);
-        font-weight: 900;
-        line-height: 1;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .metric-delta {
-        display: inline-flex;
-        align-items: center;
-        max-width: 100%;
-        min-height: 22px;
-        padding: 3px 8px;
-        border-radius: 999px;
-        background: var(--dash-accent);
-        color: #062c55;
-        font-size: 11px;
-        font-weight: 900;
-        vertical-align: middle;
-      }
-
-      .metric-delta.down {
-        background: var(--dash-soft-red);
-        color: #a73737;
-      }
-
-      .metric-period {
-        display: inline-block;
-        margin-left: 6px;
-        color: var(--dash-muted);
-        font-size: 11px;
-        vertical-align: middle;
-      }
-
-      .dashboard-grid {
-        display: grid;
-        grid-template-columns: minmax(270px, 0.52fr) minmax(0, 1fr);
-        gap: 18px;
-        width: 100%;
-      }
-
-      .dashboard-card {
-        min-width: 0;
-        padding: 18px;
-        overflow: hidden;
-      }
-
-      .wide-card {
-        grid-column: span 2;
-      }
-
-      .card-title-row {
-        display: flex;
-        justify-content: space-between;
-        gap: 12px;
-        align-items: center;
-        margin-bottom: 16px;
-      }
-
-      .card-title {
-        margin: 0;
-        color: var(--dash-text);
-        font-size: 16px;
-        font-weight: 900;
-      }
-
-      .subtle-text {
-        color: var(--dash-muted);
-        font-size: 12px;
-        font-weight: 800;
-      }
-
-      .muted-button {
-        min-width: 34px;
-        height: 34px;
-        border: 0;
-        border-radius: 7px;
-        background: var(--dash-accent);
-        color: var(--dash-text);
-        cursor: pointer;
-        font-size: 12px;
-        font-weight: 900;
-        padding: 0 12px;
-      }
-
-      .availability-bar {
-        display: flex;
-        height: 68px;
-        overflow: hidden;
-        border-radius: 8px;
-        background: #edf2f6;
-        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.76);
-      }
-
-      .availability-bar span {
-        display: block;
-        min-width: 0;
-        border-right: 4px solid #fff;
-      }
-
-      .availability-bar span:last-child {
-        border-right: 0;
-      }
-
-      .availability-stats {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 16px 22px;
-        margin-top: 18px;
-      }
-
-      .availability-stat {
-        display: grid;
-        grid-template-columns: 6px minmax(0, 1fr);
-        gap: 10px;
-        align-items: start;
-        padding: 10px;
-        border-radius: 8px;
-        background: #f8fbfd;
-      }
-
-      .availability-mark {
-        width: 6px;
-        height: 44px;
-        border-radius: 999px;
-      }
-
-      .stat-label {
-        display: block;
-        color: var(--dash-muted);
-        font-size: 12px;
-      }
-
-      .stat-value {
-        display: block;
-        margin-top: 2px;
-        font-size: clamp(23px, 2vw, 28px);
-        font-weight: 900;
-        line-height: 1.05;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .chart-frame {
-        width: 100%;
-        overflow: hidden;
-        border-radius: 8px;
-        background: linear-gradient(180deg, #fff 0, #f8fbfd 100%);
-      }
-
-      .revenue-chart {
-        display: block;
-        width: 100%;
-        height: clamp(220px, 22vw, 256px);
-      }
-
-      .reservation-chart {
-        display: flex;
-        align-items: end;
-        gap: clamp(9px, 1.3vw, 18px);
-        height: 178px;
-        padding: 10px 8px 0;
-        border-bottom: 1px solid var(--dash-line);
-        background:
-          repeating-linear-gradient(0deg, transparent 0 35px, rgba(215, 225, 234, 0.52) 36px 37px);
-      }
-
-      .reservation-bar {
-        display: grid;
-        align-items: end;
-        width: 34px;
-        max-width: 100%;
-        height: 150px;
-        filter: drop-shadow(0 8px 12px rgba(6, 44, 85, 0.09));
-      }
-
-      .reservation-bar span:first-child {
-        border-radius: 7px 7px 0 0;
-        background: var(--dash-accent);
-      }
-
-      .reservation-bar span:last-child {
-        border-radius: 0 0 7px 7px;
-        background: var(--dash-info);
-      }
-
-      .reservation-labels {
-        display: flex;
-        justify-content: space-between;
-        gap: 8px;
-        margin-top: 8px;
-        color: var(--dash-muted);
-        font-size: 11px;
-      }
-
-      .reservation-legend,
-      .platform-row {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-      }
-
-      .reservation-legend {
-        justify-content: flex-end;
-        margin-top: 10px;
-        color: var(--dash-muted);
-        font-size: 11px;
-        font-weight: 800;
-      }
-
-      .legend-dot,
-      .platform-dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-      }
-
-      .platform-layout {
-        display: grid;
-        grid-template-columns: minmax(150px, 190px) 1fr;
-        gap: 24px;
-        align-items: center;
-      }
-
-      .donut {
-        position: relative;
-        width: min(180px, 100%);
-        aspect-ratio: 1;
-        border-radius: 50%;
-        background: conic-gradient(#e8eef3 0 100%);
-        box-shadow: inset 0 0 0 1px rgba(6, 44, 85, 0.04), 0 14px 28px rgba(6, 44, 85, 0.08);
-      }
-
-      .donut::after {
-        content: "";
-        position: absolute;
-        inset: 25%;
-        border-radius: 50%;
-        background: #fff;
-      }
-
-      .platform-list {
-        display: grid;
-        gap: 9px;
-        color: var(--dash-muted);
-        font-size: 12px;
-      }
-
-      .platform-row {
-        display: grid;
-        grid-template-columns: 10px 46px minmax(0, 1fr) 44px;
-        min-height: 32px;
-        padding: 7px 8px;
-        border-radius: 8px;
-        background: #f8fbfd;
-        color: var(--dash-muted);
-      }
-
-      .platform-row strong {
-        color: var(--dash-text);
-      }
-
-      .booking-toolbar {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) 140px;
-        gap: 12px;
-        min-width: min(100%, 440px);
-      }
-
-      .booking-table-wrap {
-        overflow-x: auto;
-      }
-
-      .booking-table {
-        width: 100%;
-        min-width: 820px;
-        border-collapse: separate;
-        border-spacing: 0;
-        color: var(--dash-text);
-        font-size: 12px;
-      }
-
-      .booking-table th,
-      .booking-table td {
-        padding: 13px 12px;
-        text-align: left;
-        border-bottom: 1px solid var(--dash-line);
-        vertical-align: middle;
-      }
-
-      .booking-table th {
-        position: sticky;
-        top: 0;
-        z-index: 1;
-        background: #eef6fb;
-        color: var(--dash-muted);
-        font-size: 11px;
-        font-weight: 900;
-      }
-
-      .sort-button {
-        display: inline-flex;
-        gap: 5px;
-        align-items: center;
-        border: 0;
-        background: transparent;
-        color: inherit;
-        cursor: pointer;
-        font: inherit;
-        font-weight: 900;
-      }
-
-      .pill {
-        display: inline-flex;
-        align-items: center;
-        border-radius: 999px;
-        padding: 4px 9px;
-        font-size: 11px;
-        font-weight: 900;
-        white-space: nowrap;
-      }
-
-      .room-pill,
-      .status-checked-in,
-      .status-confirmed,
-      .status-checkedin {
-        background: var(--dash-soft-gold);
-        color: var(--dash-text);
-      }
-
-      .status-pending,
-      .status-hold {
-        background: #fff1b8;
-        color: #7b5a00;
-      }
-
-      .status-checked-out,
-      .status-checkedout {
-        background: #e6f4ff;
-        color: #1b638f;
-      }
-
-      .status-cancelled,
-      .status-no-show,
-      .status-noshow {
-        background: var(--dash-soft-red);
-        color: #a73737;
-      }
-
-      .empty-row {
-        text-align: center !important;
-        color: var(--dash-muted);
-        font-weight: 800;
-      }
-
-      .rating-score {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 74px;
-        height: 50px;
-        border-radius: 8px;
-        background: var(--dash-soft-gold);
-        font-size: 28px;
-        font-weight: 900;
-      }
-
-      .rating-head {
-        display: flex;
-        align-items: center;
-        gap: 14px;
-        margin-bottom: 18px;
-      }
-
-      .rating-label {
-        display: block;
-        font-weight: 900;
-      }
-
-      .rating-count {
-        display: block;
-        color: var(--dash-muted);
-        font-size: 11px;
-      }
-
-      .rating-row {
-        display: grid;
-        grid-template-columns: 80px minmax(0, 1fr) 28px;
-        gap: 10px;
-        align-items: center;
-        margin-top: 12px;
-        color: var(--dash-muted);
-        font-size: 12px;
-      }
-
-      .rating-line {
-        height: 7px;
-        overflow: hidden;
-        border-radius: 999px;
-        background: #edf2f6;
-      }
-
-      .rating-line span {
-        display: block;
-        height: 100%;
-        border-radius: inherit;
-        background: var(--dash-accent);
-      }
-
-      .task-list,
-      .activity-list {
-        display: grid;
-        gap: 10px;
-      }
-
-      .task {
-        display: grid;
-        grid-template-columns: 16px minmax(0, 1fr);
-        gap: 10px;
-        padding: 12px;
-        border-radius: 8px;
-        border: 1px solid rgba(15, 95, 148, 0.08);
-        background: #eef6fb;
-      }
-
-      .task:nth-child(even) {
-        border-color: rgba(217, 164, 65, 0.16);
-        background: #fff7e3;
-      }
-
-      .task-check {
-        width: 10px;
-        height: 10px;
-        margin-top: 3px;
-        border-radius: 50%;
-        border: 2px solid var(--dash-info);
-        background: #fff;
-      }
-
-      .task-date,
-      .task-meta,
-      .activity-desc,
-      .activity-time {
-        color: var(--dash-muted);
-        font-size: 11px;
-      }
-
-      .task-title,
-      .activity-title {
-        margin: 3px 0 5px;
-        color: var(--dash-text);
-        font-size: 12px;
-        font-weight: 900;
-        line-height: 1.35;
-      }
-
-      .activity {
-        display: grid;
-        grid-template-columns: 30px minmax(0, 1fr);
-        gap: 10px;
-        padding: 10px 0;
-        border-bottom: 1px solid var(--dash-line);
-      }
-
-      .activity-icon {
-        display: grid;
-        place-items: center;
-        width: 28px;
-        height: 28px;
-        border-radius: 50%;
-        background: var(--dash-soft-blue);
-        color: var(--dash-info);
-        font-weight: 900;
-      }
-
-      @media (max-width: 1320px) {
-        .dashboard-shell {
-          grid-template-columns: 1fr;
-        }
-
-        .dashboard-side {
-          display: grid;
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-          gap: 18px;
-        }
-      }
-
-      @media (max-width: 1120px) {
-        .operations-strip {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-
-        .summary-grid,
-        .dashboard-side {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-
-        .dashboard-grid {
-          grid-template-columns: 1fr;
-        }
-
-        .wide-card {
-          grid-column: auto;
-        }
-      }
-
-      @media (max-width: 991px) {
-        :host {
-          display: block;
-          height: auto;
-        }
-
-        .hotel-dashboard {
-          height: auto;
-          min-height: calc(100vh - var(--erp-topbar-height, 44px));
-          overflow: visible;
-        }
-      }
-
-      @media (max-width: 760px) {
-        .hotel-dashboard {
-          padding: 0 14px 72px !important;
-        }
-
-        .operations-strip,
-        .summary-grid,
-        .dashboard-side,
-        .booking-toolbar,
-        .platform-layout {
-          grid-template-columns: 1fr;
-        }
-
-        .dashboard-topbar {
-          flex-wrap: wrap;
-          align-items: flex-start;
-        }
-
-        .dashboard-meta {
-          flex-basis: 100%;
-          flex-wrap: wrap;
-          overflow: visible;
-        }
-
-        .dashboard-refresh-button,
-        .icon-button {
-          width: 46px;
-        }
-
-        .dashboard-refresh-button {
-          margin-left: 0;
-        }
-
-        .availability-stats {
-          grid-template-columns: 1fr;
-        }
-
-        .reservation-chart {
-          justify-content: space-between;
-        }
-
-        .reservation-bar {
-          width: 28px;
-        }
-      }
-    `,
+  styleUrls: [
+    './hotel-dashboard.styles-1.css',
+    './hotel-dashboard.styles-2.css',
   ],
   template: `
     <section class="hotel-dashboard">
@@ -1376,11 +447,13 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
   private readonly auth = inject(AuthService);
   private readonly hotelsApi = inject(RateInventoryService);
   private readonly dashboardApi = inject(ReportsDashboardService);
+  private readonly hotelScope = inject(HotelScopePreferenceService);
   private readonly languageService = inject(LanguageService);
   private readonly shellFilters = inject(ShellTopFilterDrawerService);
   private readonly translations = inject(TranslationService);
   private readonly subscriptions = new Subscription();
   private unregisterShellFilters: (() => void) | null = null;
+  private dashboardRequestId = 0;
 
   hotels: RateInventoryLookup[] = [];
   hotelId = '';
@@ -1633,18 +706,20 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
   }
 
   loadDashboard() {
-    if (!this.hotelId) return;
+    const hotelId = this.hotelId;
+    if (!hotelId) return;
+    const requestId = ++this.dashboardRequestId;
     this.loading = true;
     this.errorMessage = '';
 
     const request = forkJoin({
-      management: this.safe(this.dashboardApi.managementDashboard(this.hotelId, { fromDate: this.fromDate, toDate: this.toDate })),
-      frontDesk: this.safe(this.dashboardApi.frontDeskDashboard(this.hotelId, { businessDate: this.businessDate })),
-      revenue: this.safe(this.dashboardApi.revenueDashboard(this.hotelId, { fromDate: this.fromDate, toDate: this.toDate, groupBy: 'day' })),
-      housekeeping: this.safe(this.dashboardApi.housekeepingSummary(this.hotelId, { businessDate: this.businessDate })),
-      maintenance: this.safe(this.dashboardApi.maintenanceSummary(this.hotelId, { businessDate: this.businessDate })),
+      management: this.safe(this.dashboardApi.managementDashboard(hotelId, { fromDate: this.fromDate, toDate: this.toDate })),
+      frontDesk: this.safe(this.dashboardApi.frontDeskDashboard(hotelId, { businessDate: this.businessDate })),
+      revenue: this.safe(this.dashboardApi.revenueDashboard(hotelId, { fromDate: this.fromDate, toDate: this.toDate, groupBy: 'day' })),
+      housekeeping: this.safe(this.dashboardApi.housekeepingSummary(hotelId, { businessDate: this.businessDate })),
+      maintenance: this.safe(this.dashboardApi.maintenanceSummary(hotelId, { businessDate: this.businessDate })),
       bookingReport: this.safe(this.dashboardApi.report('booking-report', {
-        hotelId: this.hotelId,
+        hotelId,
         fromDate: this.fromDate,
         toDate: this.toDate,
         pageNumber: 1,
@@ -1653,7 +728,15 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
       })),
     });
 
-    this.subscriptions.add(request.pipe(finalize(() => this.loading = false)).subscribe(payload => {
+    this.subscriptions.add(request.pipe(finalize(() => {
+      if (requestId === this.dashboardRequestId) {
+        this.loading = false;
+      }
+    })).subscribe(payload => {
+      if (requestId !== this.dashboardRequestId || hotelId !== this.hotelId) {
+        return;
+      }
+
       const hasLiveData = payload.management || payload.frontDesk || payload.revenue || payload.housekeeping || payload.maintenance;
       if (!hasLiveData) {
         this.errorMessage = this.t('legacyDashboard.liveDataUnavailable', 'Live dashboard data is unavailable. Showing an empty operational view.');
@@ -1848,20 +931,54 @@ export class HotelDashboardComponent implements OnInit, OnDestroy {
   }
 
   private applyShellFilters(values: ShellTopFilterValues): void {
-    this.hotelId = values['hotelId'] || this.hotelId || this.hotels[0]?.id || '';
+    this.hotelId = this.preferredHotelId(this.hotels, values['hotelId'] || this.hotelId);
     this.registerShellFilters();
     if (this.hotelId) {
       this.loadDashboard();
     }
   }
 
-  private preferredHotelId(hotels: readonly RateInventoryLookup[]): string {
-    const selectedHotelId = this.auth.currentUser()?.selectedHotelId?.trim();
-    if (selectedHotelId && hotels.some(hotel => hotel.id === selectedHotelId)) {
+  private preferredHotelId(hotels: readonly RateInventoryLookup[], currentHotelId = ''): string {
+    const normalizedCurrent = currentHotelId.trim();
+    const scopedHotelId = this.hotelScope.preferredHotelId(normalizedCurrent).trim();
+    const hasExplicitHotelScope = this.hotelScope.selectedHotelIds().length > 0;
+    if (scopedHotelId && this.canUseHotel(scopedHotelId, hotels) && (hasExplicitHotelScope || scopedHotelId === normalizedCurrent)) {
+      return scopedHotelId;
+    }
+
+    if (this.canUseHotel(normalizedCurrent, hotels) && this.hotelScope.isHotelAllowed(normalizedCurrent)) {
+      return normalizedCurrent;
+    }
+
+    const user = this.auth.currentUser();
+    const selectedHotelId = user?.selectedHotelId?.trim() || '';
+    if (this.canUseHotel(selectedHotelId, hotels) && this.hotelScope.isHotelAllowed(selectedHotelId)) {
       return selectedHotelId;
     }
 
-    return hotels[0]?.id ?? '';
+    const primaryHotelId = user?.hotels.find(hotel => hotel.isPrimaryHotel && hotel.canAccessHotel)?.hotelId?.trim() || '';
+    if (this.canUseHotel(primaryHotelId, hotels) && this.hotelScope.isHotelAllowed(primaryHotelId)) {
+      return primaryHotelId;
+    }
+
+    const firstAccessibleHotelId = user?.hotels.find(hotel => hotel.canAccessHotel)?.hotelId?.trim() || '';
+    if (this.canUseHotel(firstAccessibleHotelId, hotels) && this.hotelScope.isHotelAllowed(firstAccessibleHotelId)) {
+      return firstAccessibleHotelId;
+    }
+
+    return hotels.find(hotel => this.hotelScope.isHotelAllowed(hotel.id))?.id || hotels[0]?.id || '';
+  }
+
+  private canUseHotel(hotelId: string, hotels: readonly RateInventoryLookup[]): boolean {
+    if (!hotelId || !hotels.some(hotel => hotel.id === hotelId)) {
+      return false;
+    }
+
+    const allowedHotelIds = new Set((this.auth.currentUser()?.hotels || [])
+      .filter(hotel => hotel.canAccessHotel)
+      .map(hotel => hotel.hotelId));
+
+    return !allowedHotelIds.size || allowedHotelIds.has(hotelId);
   }
 
   private safe<T>(request: Observable<T>): Observable<T | null> {

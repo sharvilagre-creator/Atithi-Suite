@@ -1,0 +1,595 @@
+
+:host .month-weekday.month-weekday {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+:host .month-cell.month-cell.today {
+  background: #eef8ff;
+  box-shadow: inset 0 0 0 2px rgba(21, 101, 170, 0.18);
+}
+
+:host .month-cell.month-cell.empty {
+  color: #64748b;
+  background: #fbfdff;
+}
+
+:host .month-cell.month-cell.disabled {
+  cursor: default;
+}
+
+:host .month-cell.month-cell.empty .month-cell-head {
+  justify-content: flex-start;
+}
+
+:host .month-cell-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+:host .month-count-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  color: #145b8f;
+  background: #e8f3fb;
+  font-size: 0.72rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+:host .month-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+:host .month-metrics span,
+:host .month-metric {
+  display: grid;
+  gap: 1px;
+  padding: 5px 6px;
+  border: 1px solid #e4edf7;
+  border-radius: 6px;
+  color: #1f2a3d;
+  background: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+:host .month-metrics b {
+  color: #66758a;
+  font-size: 0.64rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+:host .month-revenue-row,
+:host .month-available {
+  color: #58687e;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+:host .month-revenue-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+:host .month-available.quiet {
+  color: #8a97a8;
+  font-size: 0.72rem;
+}
+
+:host .month-grid.month-grid {
+  grid-template-columns: repeat(7, minmax(150px, 1fr));
+  gap: 6px;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  padding: 8px;
+  border-top: 1px solid #dce7f3;
+  background: #edf3f8;
+  overflow: auto;
+}
+
+:host .month-weekday.month-weekday {
+  padding: 9px 10px;
+  border: 1px solid #dbe6f2;
+  border-radius: 7px;
+  color: #44536a;
+  background: #f8fbff;
+  font-size: 0.72rem;
+  letter-spacing: 0;
+}
+
+:host .month-cell.month-cell {
+  position: relative;
+  gap: 8px;
+  min-height: 128px;
+  padding: 10px 11px;
+  border: 1px solid #dce7f3;
+  border-radius: 8px;
+  background: #fbfdff;
+  box-shadow: 0 8px 18px rgba(31, 42, 61, 0.05);
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+:host .month-cell.month-cell:hover {
+  z-index: 3;
+  transform: translateY(-1px);
+  border-color: #abcbe4;
+  background: #ffffff;
+  box-shadow: 0 12px 26px rgba(31, 42, 61, 0.12);
+}
+
+:host .month-cell.month-cell.has-activity {
+  border-color: #bfd8ee;
+  background: linear-gradient(180deg, #ffffff 0%, #f3f9ff 100%);
+}
+
+:host .month-cell.month-cell.has-activity::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  border-radius: 8px 0 0 8px;
+  background: #1e5b8f;
+}
+
+:host .month-cell.month-cell.today {
+  border-color: #1e5b8f;
+  background: #eef8ff;
+  box-shadow: inset 0 0 0 2px rgba(21, 101, 170, 0.18), 0 10px 22px rgba(21, 101, 170, 0.1);
+}
+
+:host .month-cell.month-cell.empty {
+  color: #64748b;
+  background: #fbfdff;
+}
+
+:host .month-cell.month-cell.empty .month-cell-head {
+  justify-content: flex-start;
+}
+
+:host .month-day-number {
+  color: #132238;
+  font-size: 1.12rem;
+  font-weight: 950;
+  line-height: 1;
+}
+
+:host .month-today-label,
+:host .month-count-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+:host .month-today-label {
+  padding: 3px 7px;
+  color: #ffffff;
+  background: #1e5b8f;
+  font-size: 0.62rem;
+  font-style: normal;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+:host .month-count-pill {
+  margin-left: auto;
+  padding: 3px 8px;
+  color: #145b8f;
+  background: #e3f1fb;
+  font-size: 0.7rem;
+  font-weight: 900;
+}
+
+:host .month-metrics.month-metrics {
+  gap: 5px;
+}
+
+:host .month-metrics span,
+:host .month-metric {
+  min-height: 34px;
+  padding: 5px 6px;
+  border: 1px solid #e0ebf6;
+  border-radius: 7px;
+  color: #1f2a3d;
+  background: #ffffff;
+  box-shadow: inset 3px 0 0 #c9d9e8;
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+:host .month-metric:hover,
+:host .month-metric:focus-visible {
+  border-color: #b6d1e8;
+  background: #f8fbff;
+  outline: none;
+  transform: translateY(-1px);
+  box-shadow: inset 3px 0 0 #1e5b8f, 0 8px 16px rgba(30, 91, 143, 0.12);
+}
+
+:host .month-metrics .metric-arrivals {
+  box-shadow: inset 3px 0 0 #2563eb;
+}
+
+:host .month-metrics .metric-departures {
+  box-shadow: inset 3px 0 0 #7c3aed;
+}
+
+:host .month-metrics .metric-in-house {
+  box-shadow: inset 3px 0 0 #0f9f75;
+}
+
+:host .month-metrics b {
+  color: #64748b;
+  font-size: 0.6rem;
+  font-weight: 900;
+}
+
+:host .month-metrics strong {
+  color: #162238;
+  font-size: 0.95rem;
+  font-weight: 950;
+  line-height: 1;
+}
+
+:host .month-occupancy-track {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e8eff7;
+}
+
+:host .month-occupancy-track i {
+  display: block;
+  width: var(--month-occ, 0%);
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #1e5b8f, #1d9a8a);
+}
+
+:host .month-revenue-row.month-revenue-row {
+  align-items: center;
+  color: #58687e;
+  font-size: 0.72rem;
+  font-weight: 850;
+}
+
+:host .month-revenue-row strong {
+  color: #172033;
+  font-size: 0.78rem;
+  font-weight: 950;
+}
+
+:host .month-available.month-available {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  color: #53677f;
+  font-size: 0.72rem;
+  font-weight: 850;
+}
+
+:host .month-available b {
+  color: #1e5b8f;
+  font-weight: 950;
+}
+
+:host .month-available.quiet {
+  padding: 5px 8px;
+  border: 1px solid #e1eaf3;
+  border-radius: 999px;
+  color: #64748b;
+  background: #f8fbff;
+}
+
+:host .planner-page.full-view {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 6px;
+  width: 100vw;
+  height: 100dvh;
+  min-height: 0;
+  padding: 8px;
+  overflow: hidden;
+  background: #eef3f8;
+}
+
+:host .planner-page.full-view .filters-panel,
+:host .planner-page.full-view .summary-strip {
+  display: none;
+}
+
+:host .planner-page.full-view .page-header {
+  grid-template-columns: minmax(130px, 0.35fr) minmax(560px, 1fr) auto;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+
+:host .planner-page.full-view .header-planner-controls {
+  justify-content: center;
+}
+
+:host .planner-page.full-view .header-actions {
+  justify-content: flex-end;
+}
+
+:host .planner-page.full-view .legend-panel {
+  min-height: 30px;
+  padding: 5px 8px;
+}
+
+:host .full-view-toggle.active {
+  color: #ffffff;
+  background: #1e5b8f;
+  box-shadow: 0 8px 18px rgba(30, 91, 143, 0.18);
+}
+
+:host .planner-page.full-view .planner-workspace {
+  display: grid;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+:host .planner-page.full-view .rack-shell,
+:host .planner-page.full-view .month-shell,
+:host .planner-page.full-view .list-shell {
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+:host .planner-page.full-view .rack-scroll,
+:host .planner-page.full-view .table-wrap {
+  min-height: 0;
+  max-height: none;
+  height: 100%;
+}
+
+:host .planner-page.full-view .rack-viewport {
+  min-height: 0;
+  height: 100%;
+}
+
+:host .planner-page.full-view .month-grid {
+  min-height: 0;
+  max-height: none;
+  height: 100%;
+  grid-auto-rows: minmax(78px, 1fr);
+}
+
+:host .planner-page.full-view .month-cell.month-cell {
+  min-height: 78px;
+  gap: 6px;
+  padding: 8px 10px;
+}
+
+:host .planner-page.full-view .month-cell.month-cell.empty {
+  background: #fcfdff;
+}
+
+:host .planner-page.full-view .month-cell.month-cell.empty strong {
+  color: #1f2a3d;
+}
+
+:host .planner-page.full-view .month-cell.month-cell.empty .month-available.quiet {
+  color: #9aa7b7;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+:host .planner-page.full-view .month-metrics {
+  gap: 4px;
+}
+
+:host .planner-page.full-view .month-metrics span,
+:host .planner-page.full-view .month-metric {
+  min-height: 30px;
+  padding: 4px 5px;
+  font-size: 0.72rem;
+}
+
+:host .planner-page.full-view .month-revenue-row,
+:host .planner-page.full-view .month-available {
+  font-size: 0.7rem;
+}
+
+:host .rack-title-row.rack-title-row-with-legends {
+  grid-template-columns: minmax(150px, 0.42fr) minmax(112px, max-content) minmax(0, auto);
+  align-items: center;
+}
+
+:host .rack-title-legends.rack-title-legends {
+  position: relative;
+  display: block;
+  overflow: visible;
+  min-width: 112px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+:host .rack-title-legends summary {
+  list-style: none;
+}
+
+:host .rack-title-legends summary::-webkit-details-marker {
+  display: none;
+}
+
+:host .rack-legend-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  border: 1px solid #d6e3f0;
+  border-radius: 999px;
+  padding: 0 10px;
+  color: #24435f;
+  background: #f8fbff;
+  cursor: pointer;
+  font-size: 0.72rem;
+  font-weight: 950;
+  user-select: none;
+}
+
+:host .rack-legend-summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg) translateY(-1px);
+}
+
+:host .rack-title-legends[open] .rack-legend-summary::after {
+  transform: rotate(225deg) translate(-1px, -1px);
+}
+
+:host .rack-legend-summary small {
+  color: #64748b;
+  font-size: 0.64rem;
+  font-weight: 850;
+}
+
+:host .rack-legend-menu {
+  position: absolute;
+  top: calc(100% + 7px);
+  left: 0;
+  z-index: 25;
+  display: grid;
+  gap: 8px;
+  width: min(780px, calc(100vw - 48px));
+  max-height: min(58vh, 420px);
+  overflow: auto;
+  border: 1px solid #d5e4f2;
+  border-radius: 10px;
+  padding: 10px;
+  background: #ffffff;
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.18);
+}
+
+:host .rack-legend-menu .legend-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 10px;
+  padding: 0;
+  border-left: 0;
+}
+
+:host .rack-legend-menu .legend-group + .legend-group {
+  border-top: 1px solid #edf3f8;
+  padding-top: 8px;
+}
+
+:host .rack-title-tools.rack-title-tools {
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+:host .timeline-density-toggle .control-label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 5px;
+  color: #64748b;
+  font-size: 0.6rem;
+  font-weight: 950;
+  text-transform: uppercase;
+}
+
+:host .rack-date-width-control button {
+  width: auto;
+  min-width: 30px;
+  padding: 0 7px;
+}
+
+:host .rack-scroll-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 26px;
+  border-top: 1px solid #e3edf7;
+  padding: 4px 10px;
+  color: #64748b;
+  background: linear-gradient(180deg, #fbfdff 0%, #f3f8fd 100%);
+  font-size: 0.68rem;
+  font-weight: 850;
+}
+
+:host .rack-scroll-hint span::before {
+  content: "\2194";
+  margin-right: 6px;
+  color: #1e5b8f;
+  font-weight: 950;
+}
+
+:host .rack-scroll-hint small {
+  color: #8a97a8;
+  font-size: 0.64rem;
+  font-weight: 800;
+}
+
+:host .date-header.date-header.weekend:not(.today):not(.has-overlay) {
+  background: #fbfdff;
+  box-shadow: inset 0 -1px 0 rgba(217, 226, 239, 0.8);
+}
+
+:host .rack-day-cell.rack-day-cell.weekend:not(.today):not(.has-overlay):not(.busy) {
+  background: #fcfeff;
+  background-image: none;
+}
+
+:host .rack-row.group-row .rack-group-label {
+  padding: 0 8px;
+  background: linear-gradient(180deg, #f4f8fc 0%, #edf4fa 100%);
+}
+
+:host .rack-group-label strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.78rem;
+}
+
+:host .rack-group-meta-badges em {
+  min-height: 18px;
+  padding: 0 6px;
+  font-size: 0.56rem;
+}
+
+:host .planner-page.full-view .rack-title-row.rack-title-row-with-legends {
+  grid-template-columns: minmax(150px, 0.35fr) minmax(112px, max-content) minmax(0, auto);
+}
+
+:host .planner-page.full-view .day-layout {
+  min-height: 0;
+  height: 100%;
+  overflow: auto;
+}
+
+:host .planner-page.full-view .day-column {
+  min-height: 0;
+}

@@ -75,6 +75,7 @@ describe('RoomDetailsComponent', () => {
     expect(text).toContain('Guest reviews');
     expect(text).toContain('Loved the room');
     expect(text).toContain('Price summary');
+    expect(text).toContain('Rate plan: Flexible Web Rate');
     expect(text).toContain('2026-06-01 to 2026-06-04');
     expect(text).toContain('3 guests, 2 rooms');
   });
@@ -99,6 +100,24 @@ describe('RoomDetailsComponent', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/bookings/new']);
   });
 
+  it('routes stale room details to availability search before booking', () => {
+    fixture.componentInstance.room.set({
+      ...roomMock(),
+      ratePlanId: undefined,
+      ratePlanName: undefined,
+      availabilityOptionId: undefined,
+      quoteId: undefined,
+    });
+    fixture.detectChanges();
+
+    fixture.componentInstance.bookNow();
+
+    expect(draftService.addRoomLine).not.toHaveBeenCalled();
+    expect(router.navigate).toHaveBeenCalledWith(['/booking-search'], {
+      queryParams: expect.objectContaining({ checkIn: '2026-06-01', checkOut: '2026-06-04' }),
+    });
+  });
+
   it('keeps room details present across desktop, tablet, and mobile widths', () => {
     verifyResponsiveSurface(fixture, ['Deluxe Room', 'Guest reviews', 'Price summary']);
   });
@@ -118,6 +137,10 @@ function roomMock(): Room {
     sizeSqFt: 260,
     bedType: 'King',
     availableRooms: 2,
+    ratePlanId: 'rp-flex',
+    ratePlanName: 'Flexible Web Rate',
+    availabilityOptionId: 'option-flex',
+    quoteId: 'quote-flex',
     features: ['Rain shower'],
     refundable: true,
     breakfastIncluded: false,
