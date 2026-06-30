@@ -27,11 +27,19 @@ import { differenceInDays } from 'date-fns';
             @if (roomLines().length > 1) {
               <div class="mt-1 grid gap-1">
                 @for (line of roomLines(); track line.lineId) {
-                  <p class="font-bold text-[#1d1a17]">{{ line.roomTypeName }} x {{ line.rooms }}</p>
+                  <div>
+                    <p class="font-bold text-[#1d1a17]">{{ line.roomTypeName }} x {{ line.rooms }}</p>
+                    @if (line.ratePlanName) {
+                      <p class="mt-1 text-xs font-black uppercase text-[#ff8a2a]">Rate plan: {{ line.ratePlanName }}</p>
+                    }
+                  </div>
                 }
               </div>
             } @else {
               <p class="font-bold text-[#1d1a17]">{{ roomLines()[0].roomTypeName }}</p>
+              @if (roomLines()[0].ratePlanName) {
+                <p class="mt-1 text-xs font-black uppercase text-[#ff8a2a]">Rate plan: {{ roomLines()[0].ratePlanName }}</p>
+              }
             }
           </div>
           <div>
@@ -73,20 +81,40 @@ export class BookingSummaryComponent {
     lineId: this.draft().roomTypeId,
     roomTypeId: this.draft().roomTypeId,
     roomTypeName: this.draft().roomTypeName,
+    ratePlanId: this.draft().ratePlanId,
+    ratePlanName: this.draft().ratePlanName,
     rooms: this.roomCount(),
     adults: this.guestCount(),
     children: this.draft().children ?? 0,
     basePricePerNight: this.draft().basePricePerNight,
+    baseRate: this.draft().baseRate,
+    roomCharges: this.draft().roomCharges,
+    tax: this.draft().tax,
+    totalAmount: this.draft().totalAmount,
     roomImageUrl: this.draft().roomImageUrl,
   }]);
   readonly guestLabel = computed(() => this.guestCount() === 1 ? 'guest' : 'guests');
   readonly roomLabel = computed(() => this.roomCount() === 1 ? 'room' : 'rooms');
   readonly baseAmount = computed(() =>
-    this.roomLines().reduce((sum, line) => sum + line.basePricePerNight * this.nights() * line.rooms, 0)
+    this.roomLines().reduce((sum, line) => sum + this.lineAmount(line), 0)
   );
   readonly gstRate = computed(() => this.draft().basePricePerNight < 7500 ? 0.12 : 0.18);
   readonly gstAmount = computed(() => this.baseAmount() * this.gstRate());
   readonly roomCharges = computed(() => this.draft().roomCharges ?? this.draft().baseRate ?? this.baseAmount());
   readonly taxAmount = computed(() => this.draft().tax ?? this.gstAmount());
-  readonly totalAmount = computed(() => this.draft().totalAmount ?? this.baseAmount() + this.gstAmount());
+  readonly quotedLineTotal = computed(() => {
+    const lines = this.roomLines();
+    return lines.length && lines.every(line => line.totalAmount !== undefined)
+      ? lines.reduce((sum, line) => sum + Number(line.totalAmount || 0), 0)
+      : null;
+  });
+  readonly totalAmount = computed(() =>
+    this.quotedLineTotal()
+      ?? (this.roomLines().length === 1 ? this.draft().totalAmount : undefined)
+      ?? this.baseAmount() + this.gstAmount()
+  );
+
+  lineAmount(line: { roomCharges?: number; baseRate?: number; basePricePerNight: number; rooms: number }) {
+    return line.roomCharges ?? line.baseRate ?? line.basePricePerNight * this.nights() * line.rooms;
+  }
 }

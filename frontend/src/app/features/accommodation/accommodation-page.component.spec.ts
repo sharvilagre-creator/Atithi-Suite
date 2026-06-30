@@ -13,18 +13,25 @@ describe('AccommodationPageComponent', () => {
   let draftService: { addRoomLine: ReturnType<typeof vi.fn> };
   let router: { navigate: ReturnType<typeof vi.fn> };
   let title: { setTitle: ReturnType<typeof vi.fn> };
-  let meta: { updateTag: ReturnType<typeof vi.fn> };
+  let meta: { updateTag: ReturnType<typeof vi.fn>; removeTag: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
     draftService = { addRoomLine: vi.fn() };
     router = { navigate: vi.fn() };
     title = { setTitle: vi.fn() };
-    meta = { updateTag: vi.fn() };
+    meta = { updateTag: vi.fn(), removeTag: vi.fn() };
 
     await TestBed.configureTestingModule({
       imports: [AccommodationPageComponent],
       providers: [
-        { provide: LuxuryHotelService, useValue: { getRooms: () => of([roomMock()]), createDraft: vi.fn(() => ({ hotelId: 'hotel-1' })) } },
+        {
+          provide: LuxuryHotelService,
+          useValue: {
+            getDefaultSearch: () => ({ destination: 'Mumbai', checkIn: '2026-06-01', checkOut: '2026-06-03', guests: 2, rooms: 1, promoCode: '' }),
+            getRooms: () => of([roomMock()]),
+            createDraft: vi.fn(() => ({ hotelId: 'hotel-1' })),
+          },
+        },
         {
           provide: CustomerBookingApiService,
           useValue: {
@@ -81,6 +88,15 @@ describe('AccommodationPageComponent', () => {
     expect(draftService.addRoomLine).toHaveBeenCalled();
   });
 
+  it('routes catalog-only rooms to live availability search before booking', () => {
+    fixture.componentInstance.bookRoom(catalogRoomMock());
+
+    expect(draftService.addRoomLine).not.toHaveBeenCalled();
+    expect(router.navigate).toHaveBeenCalledWith(['/booking-search'], {
+      queryParams: expect.objectContaining({ destination: 'Mumbai' }),
+    });
+  });
+
   it('applies localized SEO metadata without changing the English room slug', () => {
     expect(title.setTitle).toHaveBeenCalledWith('Localized Deluxe SEO');
     expect(meta.updateTag).toHaveBeenCalledWith({ name: 'description', content: 'Localized deluxe description.' });
@@ -112,6 +128,10 @@ function roomMock(): Room {
     sizeSqFt: 260,
     bedType: 'King',
     availableRooms: 2,
+    ratePlanId: 'rate-flex',
+    ratePlanName: 'Flexible Web Rate',
+    availabilityOptionId: 'option-deluxe',
+    quoteId: 'quote-deluxe',
     features: ['Rain shower'],
     refundable: true,
     breakfastIncluded: false,
@@ -119,6 +139,16 @@ function roomMock(): Room {
     capacityLabel: 'Up to 2 guests',
     policies: ['Policy'],
     gallery: ['room.jpg'],
+  };
+}
+
+function catalogRoomMock(): Room {
+  return {
+    ...roomMock(),
+    ratePlanId: undefined,
+    ratePlanName: undefined,
+    availabilityOptionId: undefined,
+    quoteId: undefined,
   };
 }
 

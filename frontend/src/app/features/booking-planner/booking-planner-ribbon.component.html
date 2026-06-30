@@ -1,0 +1,223 @@
+<nav class="front-office-tab-strip" [attr.aria-label]="t('frontOffice.bookingList.frontOfficeScreens', 'Front office screens')">
+  <button type="button" [class.active]="plannerRibbonTab === 'front-office'" (click)="tabChange.emit('front-office')">{{ t('nav.front-office', 'Front Office') }}</button>
+  <button type="button" [class.active]="plannerRibbonTab === 'booking-planner'" (click)="tabChange.emit('booking-planner')">{{ t('frontOffice.bookingPlanner.title', 'Booking Planner') }}</button>
+</nav>
+
+<section
+  id="booking-planner-ribbon"
+  class="booking-ribbon booking-planner-ribbon pms-command-ribbon"
+  [class.booking-ribbon--collapsed]="ribbonCollapsed"
+  [attr.aria-label]="t('frontOffice.bookingPlanner.ribbonCommands', 'Booking planner commands')"
+>
+  <section class="ribbon-inner">
+    @if (plannerRibbonTab === 'front-office') {
+      <section class="ribbon-group ribbon-group-front-office">
+        <button
+          type="button"
+          class="ribbon-command ribbon-command--secondary"
+          [attr.aria-label]="t('common.exit', 'Exit')"
+          [attr.title]="ribbonCollapsed ? t('common.exit', 'Exit') : null"
+          (click)="exitRequested.emit()"
+        >
+          <span class="ribbon-icon ribbon-icon-open" aria-hidden="true">
+            <img src="/assets/hotelerp/shell%20tabs%20icon/close.svg" alt="" />
+          </span>
+          <span class="ribbon-label">{{ t('common.exit', 'Exit') }}</span>
+        </button>
+        <span class="ribbon-group-title">{{ t('nav.front-office', 'Front Office') }}</span>
+      </section>
+    } @else {
+      <section class="ribbon-group ribbon-group-navigation">
+        <button
+          type="button"
+          class="ribbon-command ribbon-command--primary ribbon-command-today"
+          [attr.aria-label]="t('frontOffice.bookingPlanner.today', 'Today')"
+          [attr.title]="ribbonCollapsed ? t('frontOffice.bookingPlanner.today', 'Today') : null"
+          (click)="todayRequested.emit()"
+        >
+          <span class="ribbon-icon ribbon-icon-calendar" aria-hidden="true">
+            <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/today.svg" alt="" />
+          </span>
+          <span class="ribbon-label">{{ t('frontOffice.bookingPlanner.today', 'Today') }}</span>
+        </button>
+        <button
+          type="button"
+          class="ribbon-command ribbon-command--secondary"
+          (click)="periodMove.emit(-1)"
+          [attr.aria-label]="t('common.previous', 'Previous')"
+          [attr.title]="ribbonCollapsed ? t('common.previous', 'Previous') : null"
+        >
+          <span class="ribbon-icon ribbon-icon-nav" aria-hidden="true">
+            <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/left_arrow.svg" alt="" />
+          </span>
+          <span class="ribbon-label">{{ t('common.previous', 'Previous') }}</span>
+        </button>
+        <button
+          type="button"
+          class="ribbon-command ribbon-command--secondary"
+          (click)="periodMove.emit(1)"
+          [attr.aria-label]="t('common.next', 'Next')"
+          [attr.title]="ribbonCollapsed ? t('common.next', 'Next') : null"
+        >
+          <span class="ribbon-icon ribbon-icon-nav" aria-hidden="true">
+            <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/right_arrow.svg" alt="" />
+          </span>
+          <span class="ribbon-label">{{ t('common.next', 'Next') }}</span>
+        </button>
+        <div class="ribbon-date-window" aria-live="polite">
+          <span>{{ t('frontOffice.bookingPlanner.dateNavigation', 'Date navigation') }}</span>
+          <strong>{{ fromDateLabel }} - {{ toDateLabel }}</strong>
+        </div>
+        <span class="ribbon-group-title">{{ t('frontOffice.bookingPlanner.navigation', 'Navigation') }}</span>
+      </section>
+
+      <section class="ribbon-group ribbon-group-view">
+        <details class="planner-ribbon-dropdown view-switcher planner-view-dropdown" [attr.aria-label]="t('frontOffice.bookingPlanner.views', 'Planner views')">
+          <summary
+            class="ribbon-command ribbon-command-wide ribbon-command--secondary planner-ribbon-command"
+            [attr.aria-label]="t('frontOffice.bookingPlanner.views', 'Planner views')"
+            [attr.title]="ribbonCollapsed ? t('frontOffice.bookingPlanner.views', 'Planner views') : null"
+          >
+            <span class="ribbon-icon ribbon-icon-planner" aria-hidden="true">
+              <img src="/assets/hotelerp/shell%20tabs%20icon/calendar-planner.svg" alt="" />
+            </span>
+            <span class="ribbon-label">{{ currentViewLabel() }}</span>
+          </summary>
+          <div class="planner-dropdown-menu planner-view-menu" role="menu">
+            @for (option of viewOptions; track option.key) {
+              <button
+                type="button"
+                role="menuitem"
+                class="planner-dropdown-item"
+                [class.active]="view === option.key"
+                (click)="selectView(option.key, $event)"
+              >
+                <span class="menu-check" [class.visible]="view === option.key" aria-hidden="true"></span>
+                <span>{{ option.label }}</span>
+              </button>
+            }
+          </div>
+        </details>
+        <button
+          type="button"
+          class="ribbon-command"
+          [class.ribbon-command--primary]="fullView"
+          [class.ribbon-command--secondary]="!fullView"
+          [attr.aria-pressed]="fullView"
+          [attr.aria-label]="fullView ? t('frontOffice.bookingPlanner.exitFullView', 'Exit Full View') : t('frontOffice.bookingPlanner.fullView', 'Full View')"
+          [attr.title]="ribbonCollapsed ? (fullView ? t('frontOffice.bookingPlanner.exitFullView', 'Exit Full View') : t('frontOffice.bookingPlanner.fullView', 'Full View')) : null"
+          (click)="fullViewToggle.emit()"
+        >
+          <span class="ribbon-icon ribbon-icon-open" aria-hidden="true">
+            <img [src]="fullView ? '/assets/hotelerp/shell%20tabs%20icon/planner-min.svg' : '/assets/hotelerp/shell%20tabs%20icon/planner-expand.svg'" alt="" />
+          </span>
+          <span class="ribbon-label">{{ fullView ? t('frontOffice.bookingPlanner.exitFullView', 'Exit Full View') : t('frontOffice.bookingPlanner.fullView', 'Full View') }}</span>
+        </button>
+        <button
+          type="button"
+          class="ribbon-command ribbon-command-wide"
+          [class.ribbon-command--primary]="plannerMiniSummaryVisible"
+          [class.ribbon-command--secondary]="!plannerMiniSummaryVisible"
+          [attr.aria-pressed]="plannerMiniSummaryVisible"
+          [attr.aria-label]="plannerMiniSummaryVisible ? t('frontOffice.bookingPlanner.hideSummary', 'Hide Summary') : t('frontOffice.bookingPlanner.viewSummary', 'View Summary')"
+          [attr.title]="ribbonCollapsed ? (plannerMiniSummaryVisible ? t('frontOffice.bookingPlanner.hideSummary', 'Hide Summary') : t('frontOffice.bookingPlanner.viewSummary', 'View Summary')) : null"
+          aria-controls="planner-mini-summary"
+          (click)="summaryToggle.emit()"
+        >
+          <span class="ribbon-icon ribbon-icon-summary" aria-hidden="true">
+            <img [src]="plannerMiniSummaryVisible ? '/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/hide.svg' : '/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/view.svg'" alt="" />
+          </span>
+          <span class="ribbon-label">{{ plannerMiniSummaryVisible ? t('frontOffice.bookingPlanner.hideSummary', 'Hide Summary') : t('frontOffice.bookingPlanner.viewSummary', 'View Summary') }}</span>
+        </button>
+        <span class="ribbon-group-title">{{ t('frontOffice.bookingPlanner.views', 'View') }}</span>
+      </section>
+
+      <section class="ribbon-group ribbon-group-create">
+        <details class="planner-ribbon-dropdown planner-new-dropdown" [attr.aria-label]="t('frontOffice.bookingList.addBookingOptions', 'Add booking options')">
+          <summary
+            class="ribbon-command ribbon-command--accent planner-ribbon-command"
+            [attr.aria-label]="t('common.add', 'Add')"
+            [attr.title]="ribbonCollapsed ? t('common.add', 'Add') : null"
+          >
+            <span class="ribbon-icon ribbon-icon-add" aria-hidden="true">
+              <img src="/assets/hotelerp/shell%20tabs%20icon/add%281%29.svg" alt="" />
+            </span>
+            <span class="ribbon-label">{{ t('common.add', 'Add') }}</span>
+          </summary>
+          <div class="planner-dropdown-menu planner-new-menu" role="menu">
+            <button type="button" role="menuitem" class="planner-dropdown-item" (click)="runNewAction('walk-in', $event)">
+              <span class="add-menu-option-icon" aria-hidden="true">
+                <img src="/assets/hotelerp/shell%20tabs%20icon/export.svg" alt="" />
+              </span>
+              <span>{{ t('frontOffice.common.walkInBooking', 'Walk-in Booking') }}</span>
+            </button>
+            <button type="button" role="menuitem" class="planner-dropdown-item" (click)="runNewAction('reservation', $event)">
+              <span class="add-menu-option-icon" aria-hidden="true">
+                <img src="/assets/hotelerp/shell%20tabs%20icon/date-picker.svg" alt="" />
+              </span>
+              <span>{{ t('frontOffice.common.newReservation', 'New Reservation') }}</span>
+            </button>
+          </div>
+        </details>
+        <span class="ribbon-group-title">{{ t('frontOffice.bookingList.group.booking', 'Booking') }}</span>
+      </section>
+
+      <section class="ribbon-group ribbon-group-tools">
+        @if (canViewOverlays) {
+          <details class="planner-ribbon-dropdown overlay-toggle-bar overlay-filter-dropdown" [attr.aria-label]="t('frontOffice.bookingPlanner.overlays', 'Planner overlays')">
+            <summary
+              class="ribbon-command ribbon-command-wide ribbon-command--secondary planner-ribbon-command"
+              [attr.aria-label]="t('frontOffice.bookingPlanner.overlays', 'Planner overlays')"
+              [attr.title]="ribbonCollapsed ? t('frontOffice.bookingPlanner.overlays', 'Planner overlays') : null"
+            >
+              <span class="ribbon-icon ribbon-icon-filter" aria-hidden="true">
+                <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/holidays.svg" alt="" />
+              </span>
+              <span class="ribbon-label">{{ t('frontOffice.bookingPlanner.overlays', 'Overlays') }}</span>
+            </summary>
+            <div class="planner-dropdown-menu overlay-dropdown-menu" role="group">
+              @for (toggle of overlayToggles; track toggle.key) {
+                <label class="overlay-toggle">
+                  <input
+                    type="checkbox"
+                    [name]="toggle.key"
+                    [checked]="overlaySettings[toggle.key]"
+                    (change)="setOverlaySetting(toggle.key, $any($event.target).checked)"
+                  />
+                  <span>{{ toggle.label }}</span>
+                </label>
+              }
+            </div>
+          </details>
+        }
+        <button
+          type="button"
+          class="ribbon-command ribbon-command--secondary"
+          [attr.aria-label]="t('frontOffice.common.refresh', 'Refresh')"
+          [attr.title]="ribbonCollapsed ? t('frontOffice.common.refresh', 'Refresh') : null"
+          (click)="refreshRequested.emit()"
+          [disabled]="loading || !hotelId"
+        >
+          <span class="ribbon-icon ribbon-icon-refresh" aria-hidden="true">
+            <img src="/assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/refresh_data.svg" alt="" />
+          </span>
+          <span class="ribbon-label">{{ t('frontOffice.common.refresh', 'Refresh') }}</span>
+        </button>
+        <span class="ribbon-group-title">{{ t('frontOffice.bookingList.group.tools', 'Tools') }}</span>
+      </section>
+    }
+  </section>
+
+  <button
+    type="button"
+    class="ribbon-toggle"
+    [class.ribbon-toggle--collapsed]="ribbonCollapsed"
+    [attr.aria-expanded]="!ribbonCollapsed"
+    aria-controls="booking-planner-ribbon"
+    [attr.aria-label]="ribbonCollapsed ? t('frontOffice.bookingList.expandRibbon', 'Expand ribbon') : t('frontOffice.bookingList.collapseRibbon', 'Collapse ribbon')"
+    [attr.title]="ribbonCollapsed ? t('frontOffice.bookingList.expandRibbon', 'Expand ribbon') : t('frontOffice.bookingList.collapseRibbon', 'Collapse ribbon')"
+    (click)="ribbonToggle.emit()"
+  >
+    <span></span>
+  </button>
+</section>

@@ -13,14 +13,24 @@ import type { BookingDraft } from '../../../core/models/booking.model';
         @if (roomLines().length > 1) {
           @for (line of roomLines(); track line.lineId) {
             <div class="flex justify-between gap-4">
-              <span class="text-[#73685e]">{{ line.roomTypeName }} - {{ line.basePricePerNight | inrCurrency }} x {{ nights() }} nights x {{ line.rooms }} {{ line.rooms === 1 ? 'room' : 'rooms' }}</span>
+              <span class="text-[#73685e]">
+                <span class="block">{{ line.roomTypeName }} - {{ line.basePricePerNight | inrCurrency }} x {{ nights() }} nights x {{ line.rooms }} {{ line.rooms === 1 ? 'room' : 'rooms' }}</span>
+                @if (line.ratePlanName) {
+                  <span class="mt-1 block text-xs font-black uppercase text-[#ff8a2a]">Rate plan: {{ line.ratePlanName }}</span>
+                }
+              </span>
               <span class="font-semibold text-[#1d1a17]">{{ lineAmount(line) | inrCurrency }}</span>
             </div>
           }
         } @else {
           <div class="flex justify-between gap-4">
-            <span class="text-[#73685e]">{{ draft().basePricePerNight | inrCurrency }} x {{ nights() }} nights x {{ rooms() }} {{ roomLabel() }}</span>
-            <span class="font-semibold text-[#1d1a17]">{{ baseAmount() | inrCurrency }}</span>
+            <span class="text-[#73685e]">
+              <span class="block">{{ roomLines()[0].roomTypeName }} - {{ roomLines()[0].basePricePerNight | inrCurrency }} x {{ nights() }} nights x {{ roomLines()[0].rooms }} {{ roomLines()[0].rooms === 1 ? 'room' : 'rooms' }}</span>
+              @if (roomLines()[0].ratePlanName) {
+                <span class="mt-1 block text-xs font-black uppercase text-[#ff8a2a]">Rate plan: {{ roomLines()[0].ratePlanName }}</span>
+              }
+            </span>
+            <span class="font-semibold text-[#1d1a17]">{{ lineAmount(roomLines()[0]) | inrCurrency }}</span>
           </div>
         }
         @if (discount() > 0) {
@@ -58,21 +68,51 @@ export class PriceBreakdownComponent {
     lineId: this.draft().roomTypeId,
     roomTypeId: this.draft().roomTypeId,
     roomTypeName: this.draft().roomTypeName,
+    ratePlanId: this.draft().ratePlanId,
+    ratePlanName: this.draft().ratePlanName,
     rooms: this.rooms(),
     adults: this.draft().guestCount,
     children: this.draft().children ?? 0,
     basePricePerNight: this.draft().basePricePerNight,
     roomCharges: this.draft().roomCharges,
     baseRate: this.draft().baseRate,
+    tax: this.draft().tax,
+    discount: this.draft().discount,
+    totalAmount: this.draft().totalAmount,
   }]);
   readonly roomLabel = computed(() => this.rooms() === 1 ? 'room' : 'rooms');
   readonly baseAmount = computed(() =>
-    this.draft().baseRate ?? this.roomLines().reduce((sum, line) => sum + this.lineAmount(line), 0)
+    this.roomLines().reduce((sum, line) => sum + this.lineAmount(line), 0)
   );
-  readonly discount = computed(() => couponDiscount(this.couponCode(), this.baseAmount()));
+  readonly quotedDiscount = computed(() => {
+    const lines = this.roomLines();
+    return lines.length && lines.every(line => line.discount !== undefined)
+      ? lines.reduce((sum, line) => sum + Number(line.discount || 0), 0)
+      : null;
+  });
+  readonly discount = computed(() => {
+    const coupon = couponDiscount(this.couponCode(), this.baseAmount());
+    if (this.couponCode().trim()) {
+      return coupon || this.quotedDiscount() || (this.roomLines().length === 1 ? this.draft().discount || 0 : 0);
+    }
+
+    return this.quotedDiscount()
+      ?? (this.roomLines().length === 1 ? this.draft().discount : undefined)
+      ?? 0;
+  });
   readonly taxRate = computed(() => this.draft().basePricePerNight < 7500 ? 0.12 : 0.18);
   readonly taxableAmount = computed(() => Math.max(0, this.baseAmount() - this.discount()));
-  readonly taxAmount = computed(() => Math.round(this.taxableAmount() * this.taxRate()));
+  readonly quotedTaxAmount = computed(() => {
+    const lines = this.roomLines();
+    return lines.length && lines.every(line => line.tax !== undefined)
+      ? lines.reduce((sum, line) => sum + Number(line.tax || 0), 0)
+      : null;
+  });
+  readonly taxAmount = computed(() =>
+    this.quotedTaxAmount()
+      ?? (this.roomLines().length === 1 ? this.draft().tax : undefined)
+      ?? Math.round(this.taxableAmount() * this.taxRate())
+  );
   readonly serviceFee = computed(() => 900);
   readonly totalAmount = computed(() => this.taxableAmount() + this.taxAmount() + this.serviceFee());
 

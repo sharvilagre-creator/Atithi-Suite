@@ -1,0 +1,544 @@
+
+:host(.planner-full-view-active) .context-scrim {
+  z-index: 3010;
+}
+
+:host(.planner-full-view-active) .drawer-backdrop,
+:host(.planner-full-view-active) .modal-backdrop {
+  inset: 0;
+  z-index: 3020;
+}
+
+:host(.planner-full-view-active) .side-drawer {
+  top: 0;
+  height: 100dvh;
+  z-index: 3030;
+}
+
+:host(.planner-full-view-active) .workflow-modal {
+  z-index: 3040;
+}
+
+:host(.planner-full-view-active) .rack-context-menu {
+  z-index: 3050;
+}
+
+:host(.planner-full-view-active) ::ng-deep app-collect-payment-dialog .modal-backdrop,
+:host(.planner-full-view-active) ::ng-deep app-payment-receipt-dialog .modal-backdrop {
+  z-index: 3060;
+}
+
+@media (max-width: 1100px) {
+  :host .planner-page.full-view .page-header {
+    grid-template-columns: 1fr;
+  }
+
+  :host .planner-page.full-view .header-planner-controls,
+  :host .planner-page.full-view .header-actions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
+  :host .planner-page.full-view .view-switcher,
+  :host .planner-page.full-view .date-nav {
+    width: 100%;
+  }
+}
+
+:host .rack-day-cell.drag-target {
+  outline: 2px solid #16825d;
+  outline-offset: -2px;
+  background: #eafaf4;
+}
+
+:host .rack-day-cell.drag-conflict {
+  background: #fff1f2;
+}
+
+:host .booking-bar.workflow-disabled {
+  opacity: 0.72;
+}
+
+:host .booking-bar.dragging,
+:host .booking-bar.resizing {
+  outline: 2px solid #1e5b8f;
+}
+
+:host .booking-bar.can-resize {
+  padding-left: 22px;
+  padding-right: 22px;
+}
+
+:host .resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 5;
+  width: 22px;
+  border: 0;
+  background: transparent;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+:host .resize-handle.left {
+  left: 0;
+}
+
+:host .resize-handle.right {
+  right: 0;
+}
+
+:host .resize-handle::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 4px;
+  height: 16px;
+  border-radius: 999px;
+  background:
+    linear-gradient(rgba(15, 95, 135, 0.74), rgba(15, 95, 135, 0.74)) center 2px / 4px 3px no-repeat,
+    linear-gradient(rgba(15, 95, 135, 0.74), rgba(15, 95, 135, 0.74)) center 7px / 4px 3px no-repeat,
+    linear-gradient(rgba(15, 95, 135, 0.74), rgba(15, 95, 135, 0.74)) center 12px / 4px 3px no-repeat;
+  opacity: 0.72;
+  transform: translateY(-50%);
+}
+
+:host .resize-handle.left::before {
+  left: 8px;
+}
+
+:host .resize-handle.right::before {
+  right: 8px;
+}
+
+:host .resize-handle:hover,
+:host .booking-bar.resizing .resize-handle {
+  background: rgba(15, 95, 135, 0.1);
+}
+
+:host .resize-handle:hover::before,
+:host .booking-bar.resizing .resize-handle::before {
+  background:
+    linear-gradient(#0f5f87, #0f5f87) center 2px / 4px 3px no-repeat,
+    linear-gradient(#0f5f87, #0f5f87) center 7px / 4px 3px no-repeat,
+    linear-gradient(#0f5f87, #0f5f87) center 12px / 4px 3px no-repeat;
+  opacity: 1;
+}
+
+:host .resize-range {
+  font-size: 0.66rem;
+  font-style: normal;
+}
+
+:host .context-scrim,
+:host .modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+}
+
+:host .modal-backdrop {
+  z-index: 40;
+  background: rgba(15, 23, 42, 0.34);
+}
+
+:host .rack-context-menu,
+:host .workflow-modal {
+  position: fixed;
+  z-index: 35;
+  border: 1px solid #cdd8e6;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+:host .rack-context-menu {
+  display: grid;
+  width: min(268px, calc(100vw - 16px));
+  overflow: hidden;
+  border-color: #bfd0e3;
+  box-shadow: 0 18px 44px rgba(15, 23, 42, 0.2);
+}
+
+:host .context-menu-head {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px 10px;
+  background: #f5f9fd;
+  border-bottom: 1px solid #dce6f1;
+}
+
+:host .context-menu-head span,
+:host .context-menu-head small {
+  overflow: hidden;
+  color: #61718a;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:host .context-menu-head span {
+  color: #0f5f87;
+  text-transform: uppercase;
+}
+
+:host .context-menu-head strong {
+  overflow: hidden;
+  color: #172033;
+  font-size: 0.94rem;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:host .context-action {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  min-height: 42px;
+  border: 0;
+  border-bottom: 1px solid #edf2f7;
+  padding: 7px 12px;
+  color: #1f2a3a;
+  background: #ffffff;
+  text-align: left;
+}
+
+:host .context-action:last-child {
+  border-bottom: 0;
+}
+
+:host .context-action:disabled {
+  cursor: default;
+  color: #64748b;
+  background: #f8fafc;
+  opacity: 0.72;
+}
+
+:host .context-action:not(:disabled):hover,
+:host .context-action:not(:disabled):focus-visible {
+  background: #eef7fb;
+  outline: none;
+}
+
+:host .context-action span {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid #d6e1ee;
+  border-radius: 6px;
+  color: #0f5f87;
+  background: #f8fbfe;
+  font-size: 0.72rem;
+  font-weight: 900;
+}
+
+:host .context-action strong {
+  overflow: hidden;
+  font-size: 0.86rem;
+  font-weight: 850;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:host .context-action.primary-action span {
+  color: #ffffff;
+  border-color: #0f5f87;
+  background: #0f5f87;
+}
+
+:host .workflow-modal {
+  z-index: 45;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  gap: 12px;
+  width: min(760px, calc(100vw - 28px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  transform: translate(-50%, -50%);
+  padding: 14px;
+}
+
+:host .workflow-header,
+:host .workflow-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+:host .workflow-guest {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 7px 0 0;
+  border: 1px solid #d7e3f2;
+  border-radius: 999px;
+  padding: 5px 9px;
+  color: #1f2a3a;
+  background: #f8fbfe;
+  font-size: 0.84rem;
+  font-weight: 850;
+}
+
+:host .workflow-guest span {
+  color: #66758a;
+  font-size: 0.68rem;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+:host .workflow-guest strong {
+  font-size: 0.86rem;
+}
+
+:host .workflow-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+:host .split-setup-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.25fr);
+  gap: 10px;
+}
+
+:host .split-setup-summary article {
+  display: grid;
+  gap: 6px;
+  min-height: 92px;
+  border: 1px solid #cfe0f4;
+  border-radius: 8px;
+  padding: 12px;
+  background: #f8fbfe;
+}
+
+:host .split-setup-summary span {
+  color: #56677d;
+  font-size: 0.72rem;
+  font-weight: 850;
+  text-transform: uppercase;
+}
+
+:host .split-setup-summary strong {
+  color: #172033;
+  font-size: 0.98rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+:host .split-setup-summary small {
+  color: #64748b;
+  font-size: 0.78rem;
+  font-weight: 750;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+:host .split-setup-fields {
+  align-items: end;
+}
+
+:host .split-setup-fields label {
+  min-width: 0;
+}
+
+:host .workflow-change-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(180px, 0.75fr);
+  gap: 10px;
+}
+
+:host .workflow-change-card {
+  display: grid;
+  gap: 8px;
+  min-height: 104px;
+  border: 1px solid #cfe0f4;
+  border-radius: 8px;
+  padding: 12px;
+  background: #f8fbfe;
+}
+
+:host .workflow-change-card > span,
+:host .workflow-impact-list span {
+  color: #56677d;
+  font-size: 0.72rem;
+  font-weight: 850;
+  text-transform: uppercase;
+}
+
+:host .workflow-change-values {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+:host .workflow-change-values strong {
+  overflow-wrap: anywhere;
+  color: #172033;
+  font-size: 0.98rem;
+  line-height: 1.25;
+}
+
+:host .workflow-change-values i {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  color: #0f5f87;
+  background: #e7f4fb;
+  font-style: normal;
+  font-weight: 900;
+}
+
+:host .workflow-change-card em {
+  justify-self: start;
+  border-radius: 999px;
+  padding: 4px 8px;
+  font-size: 0.75rem;
+  font-style: normal;
+  font-weight: 850;
+}
+
+:host .workflow-grid > div,
+:host .workflow-impact,
+:host .workflow-segments {
+  border: 1px solid #d9e2ef;
+  border-radius: 8px;
+  padding: 10px;
+}
+
+:host .workflow-impact.workflow-impact-modern {
+  display: grid;
+  gap: 10px;
+  border: 0;
+  padding: 0;
+}
+
+:host .workflow-impact-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+:host .workflow-impact-list article {
+  display: grid;
+  gap: 4px;
+  min-height: 88px;
+  border: 1px solid #d9e2ef;
+  border-radius: 8px;
+  padding: 10px;
+  background: #ffffff;
+}
+
+:host .workflow-impact-list strong {
+  color: #172033;
+  font-size: 1rem;
+  line-height: 1.2;
+}
+
+:host .workflow-impact-list small {
+  color: #64748b;
+  font-size: 0.76rem;
+  line-height: 1.3;
+}
+
+:host .tone-info {
+  color: #0f5f87 !important;
+  background: #e7f4fb !important;
+}
+
+:host .tone-positive {
+  color: #146c43 !important;
+  background: #e9f8ef !important;
+}
+
+:host .tone-warning {
+  color: #8a5a00 !important;
+  background: #fff4d6 !important;
+}
+
+:host .tone-danger {
+  color: #b42318 !important;
+  background: #fdecec !important;
+}
+
+:host .tone-neutral {
+  color: #475467 !important;
+  background: #f2f5f8 !important;
+}
+
+:host .workflow-modal h3,
+:host .workflow-modal p {
+  margin: 0 0 6px;
+  font-size: 0.82rem;
+}
+
+:host .warning-line {
+  color: #9a6700 !important;
+}
+
+:host .error-line {
+  color: #b42318 !important;
+}
+
+:host .reason-field {
+  display: grid;
+  gap: 5px;
+}
+
+:host .reason-field strong {
+  color: #b42318;
+}
+
+:host .reason-field small {
+  color: #5b6b7d;
+  font-size: 0.78rem;
+}
+
+:host textarea {
+  width: 100%;
+  border: 1px solid #cdd8e6;
+  padding: 8px 10px;
+  resize: vertical;
+}
+
+@media (max-width: 760px) {
+  :host .quick-action-summary,
+  :host .quick-action-form {
+    grid-template-columns: 1fr;
+  }
+
+  :host .workflow-grid {
+    grid-template-columns: 1fr;
+  }
+
+  :host .split-setup-summary {
+    grid-template-columns: 1fr;
+  }
+
+  :host .workflow-change-panel,
+  :host .workflow-impact-list {
+    grid-template-columns: 1fr;
+  }
+
+  :host .workflow-change-values {
+    grid-template-columns: 1fr;
+  }
+
+  :host .workflow-change-values i {
+    transform: rotate(90deg);
+  }
+
+  :host .workflow-actions button {
+    flex: 1 1 140px;
+  }
+}

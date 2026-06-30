@@ -3,6 +3,7 @@ import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { LanguageService } from '../../../core/services/language.service';
+import { HotelScopePreferenceService } from '../../../core/services/hotel-scope-preference.service';
 import { RateInventoryService } from '../../../core/services/rate-inventory.service';
 import { ReportsDashboardService } from '../../../core/services/reports-dashboard.service';
 import { TranslationService } from '../../../core/services/translation.service';
@@ -23,7 +24,7 @@ describe('HotelDashboardComponent', () => {
     expect(text).toContain('Sunshine Grand Hotel');
     expect(text).toContain('New Bookings');
     expect(text).toContain('12');
-    expect(text).toContain('Room Availability');
+    expect(text).toContain('Room Status');
     expect(text).toContain('Revenue');
     expect(text).toContain('Booking by Source');
     expect(text).toContain('BK0001');
@@ -72,6 +73,22 @@ describe('HotelDashboardComponent', () => {
     expect(fixture.componentInstance.hotelId).toBe('hotel-2');
     expect(api.managementDashboard).toHaveBeenLastCalledWith('hotel-2', expect.objectContaining({ fromDate: expect.any(String), toDate: expect.any(String) }));
     expect(auth.setSelectedHotelContext).toHaveBeenLastCalledWith('hotel-2', 'Blue Harbor Residency');
+  });
+
+  it('loads initial dashboard data with the scoped hotel before the drawer is opened', async () => {
+    const api = reportsDashboardService();
+    const hotels = [
+      { id: 'hotel-1', code: 'SGH', name: 'Sunshine Grand Hotel', status: 'Active' },
+      { id: 'hotel-2', code: 'BHR', name: 'Blue Harbor Residency', status: 'Active' },
+    ];
+    const { fixture, auth } = await createFixture(api, hotels, 'hotel-1', ['hotel-2']);
+    const shellFilters = TestBed.inject(ShellTopFilterDrawerService);
+
+    expect(fixture.componentInstance.hotelId).toBe('hotel-2');
+    expect(shellFilters.values()['hotelId']).toBe('hotel-2');
+    expect(api.managementDashboard).toHaveBeenCalledWith('hotel-2', expect.objectContaining({ fromDate: expect.any(String), toDate: expect.any(String) }));
+    expect(api.report).toHaveBeenCalledWith('booking-report', expect.objectContaining({ hotelId: 'hotel-2', pageSize: 8 }));
+    expect(auth.setSelectedHotelContext).toHaveBeenCalledWith('hotel-2', 'Blue Harbor Residency');
   });
 
   it('repairs mojibake dashboard source and booking labels at render time', async () => {
@@ -147,7 +164,8 @@ describe('HotelDashboardComponent', () => {
 async function createFixture(
   api: ReturnType<typeof reportsDashboardService>,
   hotels = [{ id: 'hotel-1', code: 'SGH', name: 'Sunshine Grand Hotel', status: 'Active' }],
-  selectedHotelId = 'hotel-1'
+  selectedHotelId = 'hotel-1',
+  scopedHotelIds: readonly string[] = []
 ): Promise<{
   fixture: ComponentFixture<HotelDashboardComponent>;
   auth: { currentUser: ReturnType<typeof vi.fn>; setSelectedHotelContext: ReturnType<typeof vi.fn> };
@@ -197,6 +215,16 @@ async function createFixture(
       { provide: ReportsDashboardService, useValue: api },
     ],
   }).compileComponents();
+
+  const hotelScope = TestBed.inject(HotelScopePreferenceService);
+  hotelScope.clearScope();
+  if (scopedHotelIds.length) {
+    hotelScope.setScope(scopedHotelIds, hotels.map(hotel => ({
+      hotelId: hotel.id,
+      hotelName: hotel.name,
+      canAccessHotel: true,
+    })));
+  }
 
   const fixture = TestBed.createComponent(HotelDashboardComponent);
   fixture.detectChanges();

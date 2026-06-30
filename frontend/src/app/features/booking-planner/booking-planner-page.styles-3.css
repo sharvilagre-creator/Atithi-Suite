@@ -1,0 +1,488 @@
+
+    .rack-icon-action:hover,
+    .rack-icon-action:focus-visible {
+      color: #ffffff;
+      background: #0f5d95;
+      outline: none;
+      transform: translateY(-1px);
+    }
+
+    .rack-icon-action:disabled,
+    .rack-icon-action:disabled:hover,
+    .rack-icon-action:disabled:focus-visible {
+      color: #94a3b8;
+      background: #edf2f7;
+      cursor: not-allowed;
+      opacity: 0.72;
+      outline: none;
+      transform: none;
+    }
+
+    .rack-icon-action svg {
+      width: 14px;
+      height: 14px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.1;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .mini-table,
+    .room-status-list {
+      display: grid;
+      gap: 8px;
+      padding: 8px;
+      background: #f8fbff;
+    }
+
+    .day-table-header {
+      display: grid;
+      grid-template-columns: minmax(180px, 1.3fr) minmax(110px, 0.7fr) minmax(88px, 0.55fr) minmax(112px, 0.7fr) minmax(78px, auto);
+      gap: 12px;
+      align-items: center;
+      min-height: 32px;
+      border: 1px solid #e4edf6;
+      border-radius: 8px;
+      padding: 0 12px;
+      color: #5d6d82;
+      background: #ffffff;
+      font-size: 0.66rem;
+      font-weight: 950;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+
+    .departures-panel .day-table-header,
+    .in-house-panel .day-table-header {
+      grid-template-columns: minmax(180px, 1.3fr) minmax(110px, 0.7fr) minmax(88px, 0.55fr) minmax(112px, 0.7fr) minmax(78px, auto);
+    }
+
+    .booking-line,
+    .room-status-row {
+      position: relative;
+      display: grid;
+      grid-template-columns: minmax(180px, 1.3fr) minmax(110px, 0.7fr) minmax(88px, 0.55fr) minmax(112px, 0.7fr) minmax(78px, auto);
+      gap: 12px;
+      align-items: center;
+      width: 100%;
+      min-height: 64px;
+      border: 1px solid #e2ebf5;
+      border-radius: 9px;
+      padding: 12px 14px 12px 16px;
+      color: #243246;
+      background: #ffffff;
+      box-shadow: 0 8px 18px rgba(31, 45, 61, 0.045);
+      cursor: pointer;
+      text-align: left;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease, background 0.16s ease;
+    }
+
+    .booking-line::before,
+    .room-status-row::before {
+      content: '';
+      position: absolute;
+      inset: 12px auto 12px 0;
+      width: 3px;
+      border-radius: 0 999px 999px 0;
+      background: var(--panel-accent);
+      opacity: 0.76;
+    }
+
+    .room-status-row {
+      grid-template-columns: minmax(220px, 1.2fr) minmax(130px, 0.6fr) minmax(170px, 1fr) minmax(90px, auto);
+    }
+
+    .booking-line:hover,
+    .room-status-row:hover,
+    tbody tr:hover {
+      border-color: color-mix(in srgb, var(--panel-accent) 28%, #dbe5f0 72%);
+      background: #ffffff;
+      box-shadow: 0 12px 24px rgba(30, 91, 143, 0.1);
+      transform: translateY(-1px);
+    }
+
+    .room-status-row:focus-visible {
+      border-color: var(--panel-accent);
+      outline: none;
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--panel-accent) 18%, transparent), 0 12px 24px rgba(30, 91, 143, 0.1);
+    }
+
+    .booking-line strong,
+    .room-status-row strong {
+      display: block;
+      color: #172033;
+      font-size: 0.9rem;
+    }
+
+    .booking-line b,
+    .room-status-row b {
+      color: #1e5b8f;
+    }
+
+    .room-row-action {
+      justify-self: end;
+      min-height: 30px;
+      border: 1px solid #cfe0f4;
+      border-radius: 8px;
+      padding: 0 12px;
+      color: #1e5b8f;
+      background: #f7fbff;
+      box-shadow: 0 6px 14px rgba(30, 91, 143, 0.08);
+      cursor: pointer;
+      font-size: 0.78rem;
+      font-weight: 900;
+      white-space: nowrap;
+      transition: transform 0.16s ease, box-shadow 0.16s ease, color 0.16s ease, background 0.16s ease;
+    }
+
+    .room-row-action:hover,
+    .room-row-action:focus-visible {
+      color: #ffffff;
+      background: #1e5b8f;
+      outline: none;
+      transform: translateY(-1px);
+      box-shadow: 0 10px 20px rgba(30, 91, 143, 0.18);
+    }
+
+    .room-row-action-send-cleaning {
+      border-color: #f8d99a;
+      color: #92400e;
+      background: #fff7df;
+      box-shadow: 0 6px 14px rgba(217, 119, 6, 0.1);
+    }
+
+    .room-row-action-send-cleaning:hover,
+    .room-row-action-send-cleaning:focus-visible {
+      color: #ffffff;
+      background: #d97706;
+      box-shadow: 0 10px 20px rgba(217, 119, 6, 0.2);
+    }
+
+    .room-row-action-assign {
+      border-color: #bbf7d0;
+      color: #166534;
+      background: #f0fdf4;
+      box-shadow: 0 6px 14px rgba(22, 163, 74, 0.1);
+    }
+
+    .room-row-action-assign:hover,
+    .room-row-action-assign:focus-visible {
+      color: #ffffff;
+      background: #16a34a;
+      box-shadow: 0 10px 20px rgba(22, 163, 74, 0.2);
+    }
+
+    .room-row-action-checkout {
+      border-color: #ddd6fe;
+      color: #6d28d9;
+      background: #f5f3ff;
+      box-shadow: 0 6px 14px rgba(124, 58, 237, 0.1);
+    }
+
+    .room-row-action-checkout:hover,
+    .room-row-action-checkout:focus-visible {
+      color: #ffffff;
+      background: #7c3aed;
+      box-shadow: 0 10px 20px rgba(124, 58, 237, 0.2);
+    }
+
+    .cleaning-confirm-body {
+      gap: 12px;
+    }
+
+    .cleaning-summary div:nth-child(3) {
+      border-color: #f8d99a;
+      background: #fff7df;
+    }
+
+    .cleaning-impact {
+      display: grid;
+      gap: 5px;
+      border: 1px solid #f8d99a;
+      border-radius: 9px;
+      padding: 12px;
+      color: #3f2d12;
+      background: #fff8e8;
+    }
+
+    .cleaning-impact span {
+      color: #92400e;
+      font-size: 0.68rem;
+      font-weight: 950;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .cleaning-impact strong {
+      font-size: 0.84rem;
+      line-height: 1.35;
+    }
+
+    .quiet-row {
+      display: grid;
+      place-items: center;
+      min-height: 96px;
+      border: 1px dashed color-mix(in srgb, var(--panel-accent) 28%, #d8e4ef 72%);
+      border-radius: 10px;
+      padding: 18px 16px;
+      color: #50647c;
+      background: color-mix(in srgb, var(--panel-soft) 36%, #ffffff 64%);
+      font-weight: 850;
+      text-align: center;
+    }
+
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: fit-content;
+      min-height: 26px;
+      border-radius: 999px;
+      padding: 0 10px;
+      color: #344054;
+      background: #eef2f7;
+      font-size: 0.76rem;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .status-chip.status-confirmed,
+    .legend-item i.status-confirmed,
+    .booking-bar.status-confirmed {
+      color: #0b4ea2;
+      background: #d9ecff;
+    }
+
+    .status-chip.status-checked-in,
+    .legend-item i.status-checked-in,
+    .booking-bar.status-checked-in {
+      color: #1f6b33;
+      background: #e0f5e9;
+    }
+
+    .status-chip.status-checked-out,
+    .legend-item i.status-checked-out,
+    .booking-bar.status-checked-out {
+      color: #475467;
+      background: #e5e7eb;
+    }
+
+    .legend-item i.status-hold,
+    .status-chip.status-hold,
+    .booking-bar.status-hold {
+      color: #946200;
+      background: #fff4cc;
+    }
+
+    .legend-item i.status-pending-payment,
+    .status-chip.status-pending-payment,
+    .booking-bar.status-pending-payment {
+      color: #b54708;
+      background: #ffead5;
+    }
+
+    .legend-item i.status-cancelled,
+    .status-chip.status-cancelled,
+    .booking-bar.status-cancelled {
+      color: #b42318;
+      background: #fdecea;
+    }
+
+    .legend-item i.status-no-show,
+    .status-chip.status-no-show,
+    .booking-bar.status-no-show {
+      color: #7f1d1d;
+      background: #fee2e2;
+    }
+
+    .legend-item i.status-maintenance,
+    .block-bar.status-maintenance {
+      color: #6d28d9;
+      background: #ede9fe;
+    }
+
+    .legend-item i.status-out-of-order,
+    .block-bar.status-out-of-order {
+      color: #111827;
+      background: #d1d5db;
+    }
+
+    .legend-item i.room-status-clean {
+      color: #16a34a;
+      background: #dcfce7;
+    }
+
+    .legend-item i.room-status-inspected {
+      color: #0284c7;
+      background: #e0f2fe;
+    }
+
+    .legend-item i.room-status-dirty {
+      color: #b45309;
+      background: #fef3c7;
+    }
+
+    .legend-item i.room-status-in-cleaning {
+      color: #7c3aed;
+      background: #ede9fe;
+    }
+
+    .legend-item i.room-status-out-service {
+      color: #475569;
+      background: #e2e8f0;
+    }
+
+    .legend-item i.room-status-maintenance {
+      color: #8b5cf6;
+      background: #f3e8ff;
+    }
+
+    .status-chip.status-paid {
+      color: #075e54;
+      background: #dff6ed;
+    }
+
+    .status-chip.status-partial,
+    .status-chip.status-partially-paid {
+      color: #744210;
+      background: #fff4d6;
+    }
+
+    .status-chip.status-unpaid {
+      color: #8a1f11;
+      background: #ffe3dd;
+    }
+
+    .rack-shell,
+    .month-shell,
+    .list-shell {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      min-width: 0;
+      min-height: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #ffffff;
+    }
+
+    .rack-shell {
+      background: #fbfdff;
+    }
+
+    .rack-scroll {
+      position: relative;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      overflow: auto;
+      height: 100%;
+      min-height: 0;
+      max-height: none;
+    }
+
+    .timeline-view .rack-scroll {
+      grid-template-rows: auto auto minmax(0, 1fr);
+      background:
+        linear-gradient(90deg, rgba(30, 91, 143, 0.035) 1px, transparent 1px) 0 0 / var(--rack-date-column-width) 100%,
+        #fbfdff;
+    }
+
+    .timeline-jump-today {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 26px;
+      border: 1px solid #b9d3ea;
+      border-radius: 999px;
+      padding: 0 10px;
+      color: #ffffff;
+      background: #1e5b8f;
+      box-shadow: 0 8px 18px rgba(30, 91, 143, 0.18);
+      cursor: pointer;
+      font-size: 0.68rem;
+      font-weight: 950;
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+
+    .timeline-jump-today:hover,
+    .timeline-jump-today:focus-visible {
+      outline: none;
+      transform: translateY(-1px);
+    }
+
+    .timeline-jump-today:disabled {
+      color: #94a3b8;
+      background: #edf2f7;
+      border-color: #dbe5f0;
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+
+    .rack-month-band {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      display: grid;
+      grid-template-columns: var(--rack-room-column-width) repeat(var(--days), minmax(var(--rack-date-column-width), 1fr));
+      min-width: calc(var(--rack-room-column-width) + (var(--days) * var(--rack-date-column-width)));
+      border-bottom: 1px solid #dbe6f2;
+      background: linear-gradient(180deg, #f7fbff 0%, #eef6fc 100%);
+    }
+
+    .timeline-room-spacer,
+    .timeline-month-segment {
+      min-height: 30px;
+      border-right: 1px solid #dbe6f2;
+      padding: 5px 8px;
+      color: #40546c;
+      font-size: 0.68rem;
+      font-weight: 950;
+      text-transform: uppercase;
+    }
+
+    .timeline-room-spacer {
+      position: sticky;
+      left: 0;
+      z-index: 6;
+      background: #f8fbff;
+    }
+
+    .timeline-month-segment {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-width: 0;
+      text-align: center;
+    }
+
+    .timeline-month-segment small {
+      color: #64748b;
+      font-size: 0.6rem;
+      font-weight: 850;
+      text-transform: none;
+      white-space: nowrap;
+    }
+
+    .rack-viewport {
+      width: 100%;
+      height: 100%;
+      min-height: 0;
+      min-width: calc(var(--rack-room-column-width) + (var(--days, 7) * var(--rack-date-column-width)));
+    }
+
+    .rack-header,
+    .rack-row {
+      display: grid;
+      grid-template-columns: var(--rack-room-column-width) repeat(var(--days), minmax(var(--rack-date-column-width), 1fr));
+      min-width: calc(var(--rack-room-column-width) + (var(--days) * var(--rack-date-column-width)));
+    }
+
+    .rack-header {
+      position: sticky;
+      top: 0;
+      z-index: 4;
+      background: #f8fbff;
+      border-bottom: 1px solid #d9e2ef;
+      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.04);
+    }

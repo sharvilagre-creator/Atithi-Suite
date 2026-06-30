@@ -15,6 +15,7 @@ describe('BookingConfirmationComponent', () => {
     expect(text).toContain('Your stay is reserved');
     expect(text).toContain('SAIDWARKAASHIRWAD-100001');
     expect(text).toContain('Deluxe Room');
+    expect(text).toContain('Rate plan: Flexible Web Rate');
     expect(text).toContain('Aarav Sharma');
   });
 
@@ -116,6 +117,18 @@ function booking(): Booking {
     nights: 3,
     guests: 2,
     rooms: 1,
+    roomLines: [{
+      lineId: 'deluxe-room-rp-flex',
+      roomTypeId: 'deluxe-room',
+      roomTypeName: 'Deluxe Room',
+      ratePlanId: 'rp-flex',
+      ratePlanName: 'Flexible Web Rate',
+      rooms: 1,
+      adults: 2,
+      children: 0,
+      basePricePerNight: 9800,
+      totalAmount: 29400,
+    }],
     guest: { firstName: 'Aarav', lastName: 'Sharma', email: 'aarav@example.com', phone: '+919876543210' },
     addOns: [],
     paymentMethod: 'UPI',

@@ -16,7 +16,7 @@ describe('HotelDetailsComponent', () => {
   let draftService: { addRoomLine: ReturnType<typeof vi.fn> };
   let router: Router;
   let title: { setTitle: ReturnType<typeof vi.fn> };
-  let meta: { updateTag: ReturnType<typeof vi.fn> };
+  let meta: { updateTag: ReturnType<typeof vi.fn>; removeTag: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
     const createdDraft = bookingDraft();
@@ -29,7 +29,7 @@ describe('HotelDetailsComponent', () => {
     };
     draftService = { addRoomLine: vi.fn() };
     title = { setTitle: vi.fn() };
-    meta = { updateTag: vi.fn() };
+    meta = { updateTag: vi.fn(), removeTag: vi.fn() };
 
     await TestBed.configureTestingModule({
       imports: [HotelDetailsComponent],
@@ -68,7 +68,7 @@ describe('HotelDetailsComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Localized Atithi Bayfront');
     expect(title.setTitle).toHaveBeenCalledWith('Localized Hotel SEO');
     expect(meta.updateTag).toHaveBeenCalledWith({ name: 'description', content: 'Localized hotel description.' });
-    expect(meta.updateTag).toHaveBeenCalledWith({ property: 'og:url', content: '/hotels/atithi-bayfront-mumbai--h-mumbai-bay' });
+    expect(meta.updateTag).toHaveBeenCalledWith({ property: 'og:url', content: 'http://localhost:4200/hotels/atithi-bayfront-mumbai--h-mumbai-bay' });
   });
 
   it('stores localized content for booking without replacing the stable hotel id', () => {
@@ -92,6 +92,21 @@ describe('HotelDetailsComponent', () => {
       roomTypeName: 'Localized Deluxe Room',
     }));
     expect(router.navigate).toHaveBeenCalledWith(['/bookings/new']);
+  });
+
+  it('routes room selections without live availability back through search', () => {
+    const room = {
+      ...fixture.componentInstance.hotel()!.roomTypes[0],
+      ratePlanId: undefined,
+      availabilityOptionId: undefined,
+      quoteId: undefined,
+    };
+    fixture.componentInstance.bookRoom(room);
+
+    expect(draftService.addRoomLine).not.toHaveBeenCalled();
+    expect(router.navigate).toHaveBeenCalledWith(['/booking-search'], {
+      queryParams: expect.objectContaining({ checkIn: '2026-06-02', checkOut: '2026-06-05' }),
+    });
   });
 });
 

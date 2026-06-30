@@ -10,21 +10,21 @@ describe('TranslationManagementPageComponent', () => {
 
   beforeEach(async () => {
     service = {
-      getMasterTranslation: vi.fn(() => of({ languageCode: 'mr-IN', roomTypeName: 'डिलक्स रूम' })),
-      saveMasterTranslation: vi.fn(() => of({ languageCode: 'mr-IN', roomTypeName: 'डिलक्स रूम' })),
+      getMasterTranslation: vi.fn(() => of({ languageCode: 'mr-IN', roomTypeName: 'Deluxe Room Localized' })),
+      saveMasterTranslation: vi.fn(() => of({ languageCode: 'mr-IN', roomTypeName: 'Deluxe Room Localized' })),
       getEntityTranslation: vi.fn(() => of({
         entityType: 'PaymentMethods',
         entityId: '1',
         fieldName: 'PaymentMethodName',
         languageCode: 'mr-IN',
-        translatedValue: 'रोख',
+        translatedValue: 'Cash Localized',
       })),
       saveEntityTranslations: vi.fn(() => of([{
         entityType: 'PaymentMethods',
         entityId: '1',
         fieldName: 'PaymentMethodName',
         languageCode: 'mr-IN',
-        translatedValue: 'रोख',
+        translatedValue: 'Cash Localized',
       }])),
     };
 
@@ -45,22 +45,39 @@ describe('TranslationManagementPageComponent', () => {
 
   it('saves the selected master translation payload', () => {
     component.entityId.set('room-type-1');
-    component.primaryValue.set('डिलक्स रूम');
-    component.description.set('प्रशस्त खोली');
+    component.primaryValue.set('Deluxe Room Localized');
+    component.description.set('Spacious localized room');
+    component.seoTitle.set('Deluxe Room in Mumbai');
+    component.seoDescription.set('Book a deluxe room with live availability.');
 
     component.saveMasterTranslation();
 
     expect(service['saveMasterTranslation']).toHaveBeenCalledWith('roomType', 'room-type-1', expect.objectContaining({
       languageCode: 'mr-IN',
-      roomTypeName: 'डिलक्स रूम',
-      description: 'प्रशस्त खोली',
+      roomTypeName: 'Deluxe Room Localized',
+      description: 'Spacious localized room',
+      seoTitle: 'Deluxe Room in Mumbai',
+      seoDescription: 'Book a deluxe room with live availability.',
     }));
     expect(component.statusMessage()).toBe('Translation saved.');
   });
 
+  it('blocks invalid SEO metadata before saving a master translation', () => {
+    component.entityId.set('room-type-1');
+    component.primaryValue.set('Deluxe Room Localized');
+    component.seoTitle.set('T'.repeat(component.seoTitleMaxLength + 1));
+
+    component.saveMasterTranslation();
+    fixture.detectChanges();
+
+    expect(service['saveMasterTranslation']).not.toHaveBeenCalled();
+    expect(component.statusMessage()).toBe('Fix SEO metadata before saving.');
+    expect(fixture.nativeElement.textContent).toContain('characters or fewer');
+  });
+
   it('saves generic entity translations', () => {
     component.genericEntityId.set('1');
-    component.genericValue.set('रोख');
+    component.genericValue.set('Cash Localized');
 
     component.saveGenericTranslation();
 
@@ -69,7 +86,7 @@ describe('TranslationManagementPageComponent', () => {
       entityId: '1',
       fieldName: 'PaymentMethodName',
       languageCode: 'mr-IN',
-      translatedValue: 'रोख',
+      translatedValue: 'Cash Localized',
     })]);
     expect(component.statusMessage()).toBe('Translation saved.');
   });

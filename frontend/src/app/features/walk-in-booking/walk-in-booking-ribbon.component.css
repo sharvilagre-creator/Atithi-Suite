@@ -1,0 +1,229 @@
+:host { display: block; flex: 0 0 auto; }
+    .walk-in-command-ribbon {
+      position: relative;
+      z-index: 5;
+      display: block;
+      flex: 0 0 104px;
+      height: 104px;
+      min-height: 104px;
+      overflow: visible;
+      border-bottom: 1px solid #bcc7cf;
+      background: linear-gradient(180deg, #ffffff 0%, #fbfdff 64%, #f4f8fb 100%);
+      box-shadow: 0 2px 6px rgba(15, 31, 51, 0.14);
+      transition: flex-basis 160ms ease, height 160ms ease, min-height 160ms ease;
+    }
+    .walk-in-ribbon-inner {
+      display: flex;
+      height: 100%;
+      min-width: 0;
+      padding-right: 22px;
+    }
+    .walk-in-ribbon-group {
+      position: relative;
+      display: flex;
+      min-width: 72px;
+      height: 100%;
+      align-items: flex-start;
+      gap: 6px;
+      padding: 7px 8px 18px;
+      border-right: 1px solid #d8e0e6;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(248, 251, 253, 0.92) 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+    .walk-in-ribbon-group::before {
+      position: absolute;
+      top: 0;
+      right: 10px;
+      left: 10px;
+      height: 2px;
+      border-radius: 0 0 2px 2px;
+      background: linear-gradient(90deg, rgba(0, 122, 195, 0.18) 0%, rgba(0, 122, 195, 0.05) 100%);
+      content: "";
+    }
+    .walk-in-ribbon-group-front-office {
+      min-width: 122px;
+      justify-content: center;
+    }
+    .walk-in-ribbon-group-booking {
+      min-width: 154px;
+      justify-content: center;
+    }
+    .walk-in-ribbon-group-view {
+      min-width: 90px;
+      justify-content: center;
+    }
+    .walk-in-ribbon-group-title {
+      position: absolute;
+      right: 0;
+      bottom: 4px;
+      left: 0;
+      color: #0b5c8a;
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 1;
+      text-align: center;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+    .walk-in-ribbon-command {
+      display: flex;
+      width: 52px;
+      height: 74px;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 4px;
+      padding: 4px 2px 0;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: transparent;
+      color: #102941;
+      cursor: pointer;
+      text-align: center;
+      transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease, transform 120ms ease;
+    }
+    .walk-in-ribbon-command-wide {
+      width: 66px;
+    }
+    .walk-in-ribbon-command:hover:not(:disabled),
+    .walk-in-ribbon-command:focus-visible {
+      border-color: #c7dde9;
+      background: linear-gradient(180deg, rgba(239, 247, 252, 0.98) 0%, rgba(225, 239, 248, 0.94) 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 3px rgba(15, 31, 51, 0.08);
+      outline: none;
+      transform: translateY(-1px);
+    }
+    .walk-in-ribbon-command:disabled {
+      cursor: default;
+      opacity: 0.58;
+      transform: none;
+    }
+    .walk-in-ribbon-icon {
+      display: grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      margin-bottom: 2px;
+      border: 1px solid #b8d6e5;
+      border-radius: 3px;
+      background: linear-gradient(180deg, #ffffff 0%, #f5fbfd 45%, #e6f5fb 100%);
+      box-shadow: inset 0 1px 0 #fff, 0 1px 1px rgba(0, 0, 0, 0.08);
+    }
+    .walk-in-ribbon-icon img {
+      width: 24px;
+      height: 24px;
+      display: block;
+    }
+    .walk-in-ribbon-command--primary .walk-in-ribbon-icon {
+      border-color: #9fc6dc;
+      background: linear-gradient(180deg, #ffffff 0%, #eff8ff 54%, #dbeef9 100%);
+    }
+    .walk-in-ribbon-command--primary .walk-in-ribbon-label {
+      color: #0a5e8d;
+    }
+    .walk-in-ribbon-command--accent .walk-in-ribbon-icon {
+      border-color: #b7d8c2;
+      background: linear-gradient(180deg, #ffffff 0%, #f3fbf5 54%, #e2f2e7 100%);
+    }
+    .walk-in-ribbon-command--accent .walk-in-ribbon-label {
+      color: #1c6e43;
+    }
+    .walk-in-ribbon-command--secondary .walk-in-ribbon-icon {
+      border-color: #d3dde4;
+      background: linear-gradient(180deg, #ffffff 0%, #f7fafc 54%, #edf3f7 100%);
+    }
+    .walk-in-ribbon-command--secondary .walk-in-ribbon-label {
+      color: #36536a;
+    }
+    .walk-in-ribbon-label {
+      display: block;
+      width: 100%;
+      min-height: 24px;
+      overflow: hidden;
+      color: #112d46;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 12px;
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
+    .walk-in-ribbon-collapse {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      z-index: 2;
+      width: 31px;
+      height: 11px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+    .walk-in-ribbon-collapse span {
+      position: absolute;
+      right: 12px;
+      top: 3px;
+      width: 0;
+      height: 0;
+      border-right: 4px solid transparent;
+      border-left: 4px solid transparent;
+      border-bottom: 5px solid #007ac3;
+    }
+    .walk-in-ribbon-collapse--collapsed span {
+      top: 23px;
+      border-top: 5px solid #007ac3;
+      border-bottom: 0;
+    }
+    .walk-in-command-ribbon--collapsed {
+      height: 54px;
+      min-height: 54px;
+      flex-basis: 54px;
+      border-bottom: 1px solid #bcc7cf;
+      box-shadow: none;
+    }
+    .walk-in-command-ribbon--collapsed .walk-in-ribbon-group {
+      min-width: auto;
+      height: 53px;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 7px;
+    }
+    .walk-in-command-ribbon--collapsed .walk-in-ribbon-command {
+      width: 46px;
+      height: 44px;
+      justify-content: center;
+      padding: 0;
+      overflow: visible;
+    }
+    .walk-in-command-ribbon--collapsed .walk-in-ribbon-icon {
+      width: 36px;
+      height: 36px;
+      margin: 0;
+    }
+    .walk-in-command-ribbon--collapsed .walk-in-ribbon-collapse {
+      top: 0;
+      bottom: auto;
+      height: 53px;
+      border-left: 1px solid #d7e1e7;
+      background: linear-gradient(180deg, #fafcfd 0%, #f1f5f8 100%);
+    }
+    .walk-in-ribbon-collapse:hover,
+    .walk-in-ribbon-collapse:focus-visible {
+      background: #edf5f9;
+      outline: 2px solid #0097c9;
+      outline-offset: -2px;
+    }
+    .walk-in-command-ribbon--collapsed .walk-in-ribbon-label,
+    .walk-in-command-ribbon--collapsed .walk-in-ribbon-group-title,
+    .walk-in-command-ribbon--collapsed .walk-in-ribbon-group::before {
+      display: none;
+    }
+    .walk-in-ribbon-command:disabled .walk-in-ribbon-icon {
+      border-color: #dbe3e8;
+      background: linear-gradient(180deg, #ffffff 0%, #f4f7f9 100%);
+      filter: grayscale(0.18) saturate(0.35);
+    }
+    .walk-in-ribbon-command:not(:disabled):hover .walk-in-ribbon-icon,
+    .walk-in-ribbon-command:focus-visible .walk-in-ribbon-icon {
+      border-color: #8dbed8;
+      background: linear-gradient(180deg, #ffffff 0%, #eef8fd 52%, #dfeff8 100%);
+    }

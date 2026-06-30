@@ -1,0 +1,510 @@
+
+    @keyframes createdBookingPulse {
+      0%, 100% { box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.24), 0 14px 30px rgba(146, 64, 14, 0.18); }
+      50% { box-shadow: 0 0 0 7px rgba(245, 158, 11, 0.34), 0 18px 34px rgba(146, 64, 14, 0.26); }
+    }
+
+    .booking-bar > span:not(.bar-primary-row):not(.resize-handle),
+    .booking-bar small,
+    .booking-bar > em:not(.bar-night-count),
+    .block-bar > span:not(.bar-primary-row),
+    .block-bar small {
+      overflow: hidden;
+      color: currentColor;
+      font-size: 0.53rem;
+      font-weight: 700;
+      opacity: 0.8;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .overlay-detail-list dd {
+      display: grid;
+      gap: 6px;
+    }
+
+    .overlay-detail-chip {
+      display: grid;
+      justify-items: start;
+      align-items: center;
+      min-height: 42px;
+      border-radius: 8px;
+      padding: 6px 8px;
+      white-space: normal;
+    }
+
+    .overlay-detail-chip strong {
+      font-size: 0.78rem;
+    }
+
+    .overlay-detail-chip small {
+      color: currentColor;
+      font-size: 0.65rem;
+      font-weight: 750;
+      line-height: 1.35;
+    }
+
+    .booking-bar > em:not(.bar-night-count),
+    .block-bar small {
+      font-style: normal;
+      opacity: 0.72;
+    }
+
+    .booking-bar .bar-range,
+    .booking-bar > span:not(.bar-primary-row):not(.resize-handle),
+    .block-bar small {
+      display: none;
+    }
+
+    .timeline-view .booking-bar,
+    .timeline-view .block-bar {
+      min-height: 25px;
+      margin: calc(var(--lane, 0) * 5px) 5px;
+      border-radius: 6px;
+      padding: 4px 7px 4px 13px;
+      box-shadow: 0 5px 12px rgba(15, 23, 42, 0.09);
+    }
+
+    .timeline-view .booking-bar strong,
+    .timeline-view .block-bar strong {
+      font-size: 0.58rem;
+      font-weight: 950;
+    }
+
+    .timeline-view .bar-night-count {
+      min-width: 22px;
+      padding: 0 5px;
+      text-align: center;
+    }
+
+    .timeline-view.timeline-density-compact .booking-bar,
+    .timeline-view.timeline-density-compact .block-bar {
+      min-height: 22px;
+      padding-block: 3px;
+    }
+
+    .timeline-view.timeline-density-detailed .booking-bar,
+    .timeline-view.timeline-density-detailed .block-bar {
+      min-height: 34px;
+      gap: 2px;
+    }
+
+    .timeline-view.timeline-density-detailed .booking-bar small,
+    .timeline-view.timeline-density-detailed .booking-bar .bar-range,
+    .timeline-view.timeline-density-detailed .block-bar small {
+      display: block;
+    }
+
+    .room-status-stack em.status-clean,
+    .room-status-stack em.status-inspected {
+      border-color: #b7e0c9;
+      color: #146c43;
+      background: #edfdf4;
+    }
+
+    .room-status-stack em.status-none {
+      border-color: #b7e0c9;
+      color: #0f5132;
+      background: #f2fbf6;
+    }
+
+    .room-status-stack em.status-dirty,
+    .room-status-stack em.status-in-cleaning {
+      border-color: #f4b94f;
+      color: #7c2d12;
+      background: #fff1c2;
+      box-shadow: inset 3px 0 0 #f59e0b;
+    }
+
+    .room-status-stack em.status-out-of-service,
+    .room-status-stack em.status-out-of-order,
+    .room-status-stack em.status-maintenance,
+    .room-status-stack em.status-under-maintenance,
+    .room-status-stack em.status-blocked {
+      border-color: #fecaca;
+      color: #991b1b;
+      background: #fff1f2;
+    }
+
+    .block-bar {
+      color: #5f370e;
+      background: #ffefd0;
+    }
+
+    .timeline-view .block-bar {
+      border-color: #f5c56e;
+      background-color: #fff0ca;
+      background-image: linear-gradient(135deg, rgba(120, 53, 15, 0.08) 25%, transparent 25%, transparent 50%, rgba(120, 53, 15, 0.08) 50%, rgba(120, 53, 15, 0.08) 75%, transparent 75%, transparent);
+      background-size: 10px 10px;
+    }
+
+    .timeline-view .block-bar.status-maintenance {
+      color: #6d28d9;
+      border-color: #c4b5fd;
+      background-color: #f1ecff;
+      background-image: linear-gradient(135deg, rgba(109, 40, 217, 0.1) 25%, transparent 25%, transparent 50%, rgba(109, 40, 217, 0.1) 50%, rgba(109, 40, 217, 0.1) 75%, transparent 75%, transparent);
+    }
+
+    .month-grid {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(150px, 1fr));
+      gap: 6px;
+      padding: 8px;
+      border-top: 1px solid #dce7f3;
+      background: #edf3f8;
+      overflow: auto;
+    }
+
+    .month-weekday {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      padding: 9px 10px;
+      color: #44536a;
+      background: #f8fbff;
+      border: 1px solid #dbe6f2;
+      border-radius: 7px;
+      font-size: 0.72rem;
+      font-weight: 900;
+      text-transform: uppercase;
+    }
+
+    .month-cell {
+      position: relative;
+      display: grid;
+      align-content: start;
+      gap: 8px;
+      min-height: 128px;
+      border: 1px solid #dce7f3;
+      border-radius: 8px;
+      padding: 10px 11px;
+      color: #243246;
+      background: #fbfdff;
+      box-shadow: 0 8px 18px rgba(31, 42, 61, 0.05);
+      cursor: pointer;
+      text-align: left;
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+    }
+
+    .month-cell:hover {
+      z-index: 3;
+      transform: translateY(-1px);
+      border-color: #abcbe4;
+      background: #ffffff;
+      box-shadow: 0 12px 26px rgba(31, 42, 61, 0.12);
+    }
+
+    .month-cell.has-activity {
+      background: linear-gradient(180deg, #ffffff 0%, #f3f9ff 100%);
+      border-color: #bfd8ee;
+    }
+
+    .month-cell.has-activity::before {
+      content: '';
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 4px;
+      border-radius: 8px 0 0 8px;
+      background: #1e5b8f;
+    }
+
+    .month-cell.muted {
+      background: transparent;
+      box-shadow: none;
+    }
+
+    .month-cell.disabled {
+      cursor: default;
+    }
+
+    .month-cell span,
+    .month-cell small {
+      color: #55657a;
+      font-size: 0.77rem;
+      font-weight: 700;
+    }
+
+    .month-cell-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .month-day-number {
+      color: #132238;
+      font-size: 1.12rem;
+      font-weight: 950;
+      line-height: 1;
+    }
+
+    .month-today-label,
+    .month-count-pill {
+      display: inline-flex;
+      align-items: center;
+      min-height: 22px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .month-today-label {
+      padding: 3px 7px;
+      color: #ffffff;
+      background: #1e5b8f;
+      font-size: 0.62rem;
+      font-style: normal;
+      font-weight: 900;
+      text-transform: uppercase;
+    }
+
+    .month-count-pill {
+      margin-left: auto;
+      padding: 3px 8px;
+      color: #145b8f;
+      background: #e3f1fb;
+      font-size: 0.7rem;
+      font-weight: 900;
+    }
+
+    .month-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 5px;
+    }
+
+    .month-metric {
+      display: grid;
+      gap: 1px;
+      min-height: 34px;
+      padding: 5px 6px;
+      border: 1px solid #e0ebf6;
+      border-radius: 7px;
+      color: #1f2a3d;
+      background: #ffffff;
+      box-shadow: inset 3px 0 0 #c9d9e8;
+      cursor: pointer;
+      text-align: left;
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+    }
+
+    .month-metric:hover,
+    .month-metric:focus-visible {
+      border-color: #b6d1e8;
+      background: #f8fbff;
+      outline: none;
+      transform: translateY(-1px);
+      box-shadow: inset 3px 0 0 #1e5b8f, 0 8px 16px rgba(30, 91, 143, 0.12);
+    }
+
+    .month-metrics .metric-arrivals {
+      box-shadow: inset 3px 0 0 #2563eb;
+    }
+
+    .month-metrics .metric-departures {
+      box-shadow: inset 3px 0 0 #7c3aed;
+    }
+
+    .month-metrics .metric-in-house {
+      box-shadow: inset 3px 0 0 #0f9f75;
+    }
+
+    .month-metrics b {
+      color: #64748b;
+      font-size: 0.6rem;
+      font-weight: 900;
+      letter-spacing: 0;
+      text-transform: uppercase;
+    }
+
+    .month-metrics strong {
+      color: #162238;
+      font-size: 0.95rem;
+      font-weight: 950;
+      line-height: 1;
+    }
+
+    .month-occupancy-track {
+      height: 5px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: #e8eff7;
+    }
+
+    .month-occupancy-track i {
+      display: block;
+      width: var(--month-occ, 0%);
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, #1e5b8f, #1d9a8a);
+    }
+
+    .month-revenue-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      color: #58687e;
+      font-size: 0.72rem;
+      font-weight: 850;
+    }
+
+    .month-revenue-row strong {
+      color: #172033;
+      font-size: 0.78rem;
+      font-weight: 950;
+    }
+
+    .month-available {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      width: fit-content;
+      color: #53677f;
+      font-size: 0.72rem;
+      font-weight: 850;
+    }
+
+    .month-available b {
+      color: #1e5b8f;
+      font-weight: 950;
+    }
+
+    .month-available.quiet {
+      padding: 5px 8px;
+      border: 1px solid #e1eaf3;
+      border-radius: 999px;
+      color: #64748b;
+      background: #f8fbff;
+    }
+
+    .month-guest-drawer {
+      --guest-accent: #1e5b8f;
+      display: grid;
+      grid-template-rows: auto auto minmax(0, 1fr);
+      gap: 0;
+    }
+
+    .month-guest-arrivals {
+      --guest-accent: #2563eb;
+      --guest-soft: #dbeafe;
+    }
+
+    .month-guest-departures {
+      --guest-accent: #7c3aed;
+      --guest-soft: #ede9fe;
+    }
+
+    .month-guest-in-house {
+      --guest-accent: #0f766e;
+      --guest-soft: #ccfbf1;
+    }
+
+    .month-guest-summary {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      padding: 0 14px;
+    }
+
+    .month-guest-summary div {
+      display: grid;
+      gap: 4px;
+      min-height: 62px;
+      border: 1px solid color-mix(in srgb, var(--guest-accent) 18%, #dbe5f0 82%);
+      border-radius: 9px;
+      padding: 10px;
+      background: color-mix(in srgb, var(--guest-soft, #e7f1fb) 42%, #ffffff 58%);
+    }
+
+    .month-guest-summary span {
+      color: #58687e;
+      font-size: 0.66rem;
+      font-weight: 950;
+      text-transform: uppercase;
+    }
+
+    .month-guest-summary strong {
+      color: #14243a;
+      font-size: 0.96rem;
+      font-weight: 950;
+    }
+
+    .drawer-loading {
+      display: grid;
+      place-items: center;
+      gap: 10px;
+      min-height: 180px;
+      color: #50647c;
+    }
+
+    .drawer-loading span {
+      width: 34px;
+      height: 34px;
+      border: 3px solid #d7e1ee;
+      border-top-color: var(--guest-accent);
+      border-radius: 999px;
+      animation: spin 0.8s linear infinite;
+    }
+
+    .month-guest-list {
+      display: grid;
+      align-content: start;
+      gap: 8px;
+      min-height: 0;
+      overflow: auto;
+      padding: 0 14px 4px;
+    }
+
+    .month-guest-card {
+      position: relative;
+      display: grid;
+      gap: 8px;
+      width: 100%;
+      border: 1px solid #dce7f3;
+      border-radius: 10px;
+      padding: 12px 12px 12px 15px;
+      color: #243246;
+      background: #ffffff;
+      box-shadow: 0 8px 18px rgba(31, 45, 61, 0.05);
+      cursor: pointer;
+      text-align: left;
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .month-guest-card::before {
+      content: '';
+      position: absolute;
+      inset: 12px auto 12px 0;
+      width: 4px;
+      border-radius: 0 999px 999px 0;
+      background: var(--guest-accent);
+    }
+
+    .month-guest-card:hover,
+    .month-guest-card:focus-visible {
+      border-color: color-mix(in srgb, var(--guest-accent) 30%, #dce7f3 70%);
+      outline: none;
+      transform: translateY(-1px);
+      box-shadow: 0 14px 26px rgba(30, 91, 143, 0.12);
+    }
+
+    .guest-card-head,
+    .guest-card-meta,
+    .guest-card-status,
+    .guest-card-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .guest-card-head strong {
+      overflow: hidden;
+      color: #172033;
+      font-size: 0.96rem;
+      font-weight: 950;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }

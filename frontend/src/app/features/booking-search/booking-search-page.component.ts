@@ -3,7 +3,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { BookingDraftService } from '../../core/services/booking-draft.service';
 import { LuxuryHotelService } from '../../core/services/luxury-hotel.service';
 import type { BookingSearchQuery, Room } from '../../core/models/customer-hotel.model';
-import type { RoomType } from '../../core/models/room.model';
+import { hasLiveRoomRate, type RoomType } from '../../core/models/room.model';
 import { BookingSearchComponent } from '../../shared/components/booking-search/booking-search.component';
 import { RoomCardComponent } from '../../shared/components/room-card/room-card.component';
 
@@ -98,6 +98,11 @@ export class BookingSearchPageComponent implements OnInit {
   }
 
   bookRoom(roomType: RoomType) {
+    if (!hasLiveRoomRate(roomType)) {
+      this.router.navigate(['/booking-search'], { queryParams: this.query() });
+      return;
+    }
+
     this.bookingDraft.addRoomLine(this.hotelService.createDraft(roomType as Room, this.query()));
     this.router.navigate(['/bookings/new']);
   }

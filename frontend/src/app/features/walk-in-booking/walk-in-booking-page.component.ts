@@ -33,6 +33,7 @@ import {
 } from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
 import { CommonDrawerComponent } from '../../shared/components/common-drawer/common-drawer.component';
 import { ShellTabStripService } from '../../shared/components/shell-tab-strip.service';
+import { WalkInBookingRibbonComponent } from './walk-in-booking-ribbon.component';
 
 function todayIso(): string {
   return localDateIso(new Date());
@@ -152,127 +153,49 @@ const WALK_IN_EXIT_ANIMATION_MS = 280;
 @Component({
   selector: 'app-walk-in-booking-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, CommonDrawerComponent],
+  imports: [CommonModule, FormsModule, CommonDrawerComponent, WalkInBookingRibbonComponent],
   template: `
     <section
       class="walk-in-page"
       [class.walk-in-page--enter-down]="pageTransition === 'enter-down'"
       [class.walk-in-page--exit-up]="pageTransition === 'exit-up'"
     >
-      <section
-        class="walk-in-command-ribbon pms-command-ribbon"
-        [class.walk-in-command-ribbon--collapsed]="ribbonCollapsed"
-        [attr.aria-label]="t('frontOffice.walkIn.title', 'Walk-in Booking') + ' commands'"
-      >
-        <section class="walk-in-ribbon-inner">
-          <section class="walk-in-ribbon-group walk-in-ribbon-group-front-office">
-            <button
-              type="button"
-              class="walk-in-ribbon-command walk-in-ribbon-command--secondary"
-              [attr.aria-label]="t('common.exit', 'Exit')"
-              [attr.title]="ribbonCollapsed ? t('common.exit', 'Exit') : null"
-              (click)="cancel()"
-              [disabled]="isLoading"
-            >
-              <span class="walk-in-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/close.svg" alt="" /></span>
-              <span class="walk-in-ribbon-label">{{ t('common.exit', 'Exit') }}</span>
-            </button>
-            <span class="walk-in-ribbon-group-title">{{ t('nav.front-office', 'Front Office') }}</span>
-          </section>
-
-          <section class="walk-in-ribbon-group walk-in-ribbon-group-booking">
-            <button
-              type="button"
-              class="walk-in-ribbon-command walk-in-ribbon-command--accent"
-              [attr.aria-label]="t('frontOffice.walkIn.saveAsReservation', 'Save as Reservation')"
-              [attr.title]="ribbonCollapsed ? t('frontOffice.walkIn.saveAsReservation', 'Save as Reservation') : null"
-              (click)="submit('SaveAsReservation')"
-              [disabled]="isLoading"
-            >
-              <span class="walk-in-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/save.svg" alt="" /></span>
-              <span class="walk-in-ribbon-label">{{ t('frontOffice.walkIn.saveAsReservation', 'Save as Reservation') }}</span>
-            </button>
-            <button
-              type="button"
-              class="walk-in-ribbon-command walk-in-ribbon-command--secondary"
-              [attr.aria-label]="t('frontOffice.newReservation.confirmBooking', 'Confirm Booking')"
-              [attr.title]="ribbonCollapsed ? t('frontOffice.newReservation.confirmBooking', 'Confirm Booking') : null"
-              (click)="submit('ConfirmBooking')"
-              [disabled]="isLoading"
-            >
-              <span class="walk-in-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/booking.svg" alt="" /></span>
-              <span class="walk-in-ribbon-label">{{ t('frontOffice.newReservation.confirmBooking', 'Confirm Booking') }}</span>
-            </button>
-            <button
-              type="button"
-              class="walk-in-ribbon-command walk-in-ribbon-command--primary walk-in-ribbon-command-wide"
-              [attr.aria-label]="t('frontOffice.newReservation.confirmCheckIn', 'Confirm & Check-in')"
-              [attr.title]="ribbonCollapsed ? t('frontOffice.newReservation.confirmCheckIn', 'Confirm & Check-in') : null"
-              (click)="submit('ConfirmAndCheckIn')"
-              [disabled]="isLoading || !isReadyForCheckIn()"
-            >
-              <span class="walk-in-ribbon-icon"><img src="assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/check-in.svg" alt="" /></span>
-              <span class="walk-in-ribbon-label">{{ t('frontOffice.newReservation.confirmCheckIn', 'Confirm & Check-in') }}</span>
-            </button>
-            <span class="walk-in-ribbon-group-title">{{ t('frontOffice.walkIn.title', 'Walk-in Booking') }}</span>
-          </section>
-
-          <section class="walk-in-ribbon-group walk-in-ribbon-group-view">
-            <button
-              type="button"
-              class="walk-in-ribbon-command walk-in-ribbon-command--secondary walk-in-ribbon-command-wide"
-              [attr.aria-label]="summaryRibbonLabel()"
-              [attr.title]="ribbonCollapsed ? summaryRibbonLabel() : null"
-              [attr.aria-pressed]="summaryPanelOpen"
-              (click)="toggleSummaryPanel()"
-            >
-              <span class="walk-in-ribbon-icon">
-                <img [src]="summaryPanelOpen ? 'assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/hide.svg' : 'assets/hotelerp/shell%20tabs%20icon/ribbon%20icons/view.svg'" alt="" />
-              </span>
-              <span class="walk-in-ribbon-label">{{ summaryRibbonLabel() }}</span>
-            </button>
-            <span class="walk-in-ribbon-group-title">{{ t('frontOffice.bookingPlanner.views', 'View') }}</span>
-          </section>
-        </section>
-
-        <button
-          type="button"
-          class="walk-in-ribbon-collapse"
-          [class.walk-in-ribbon-collapse--collapsed]="ribbonCollapsed"
-          [attr.aria-expanded]="!ribbonCollapsed"
-          [attr.aria-label]="ribbonCollapsed ? t('frontOffice.bookingList.expandRibbon', 'Expand ribbon') : t('frontOffice.bookingList.collapseRibbon', 'Collapse ribbon')"
-          [attr.title]="ribbonCollapsed ? t('frontOffice.bookingList.expandRibbon', 'Expand ribbon') : t('frontOffice.bookingList.collapseRibbon', 'Collapse ribbon')"
-          (click)="toggleRibbon()"
-        >
-          <span aria-hidden="true"></span>
-        </button>
-      </section>
+      <app-walk-in-booking-ribbon
+        [ribbonCollapsed]="ribbonCollapsed"
+        [isLoading]="isLoading"
+        [readyForCheckIn]="isReadyForCheckIn()"
+        [summaryPanelOpen]="summaryPanelOpen"
+        [summaryLabel]="summaryRibbonLabel()"
+        (exit)="cancel()"
+        (saveReservation)="submit('SaveAsReservation')"
+        (checkInNow)="submit('ConfirmAndCheckIn')"
+        (summaryToggle)="toggleSummaryPanel()"
+        (ribbonToggle)="toggleRibbon()"
+      />
 
       <header class="page-header">
         <div class="header-copy">
+          <span class="page-eyebrow">{{ t('nav.front-office', 'Front Office') }}</span>
           <h1>{{ t('frontOffice.walkIn.title', 'Walk-in Booking') }}</h1>
           <p>{{ t('frontOffice.walkIn.subtitle', 'Front desk check-in') }}</p>
         </div>
-        <div class="header-side">
-          <div class="status-strip">
-            <span>{{ t('frontOffice.common.status', 'Status') }}: <strong>{{ result?.bookingStatus ? label(result?.bookingStatus, 'booking') : t('frontOffice.common.new', 'New') }}</strong></span>
-            <span>{{ t('frontOffice.common.booking', 'Booking') }}: <strong>{{ result?.bookingNumber || '--' }}</strong></span>
+        <div class="header-metrics">
+          <div class="header-metric">
+            <span>{{ t('frontOffice.common.guest', 'Guest') }}</span>
+            <strong>{{ guestKpiLabel() }}</strong>
           </div>
-          <div class="quick-strip">
-            <span class="quick-chip stay-chip">{{ staySummaryLabel() }}</span>
-            <div class="guest-quick-chip" [class.ready]="isGuestReady()">
-              <span>{{ t('frontOffice.common.guest', 'Guest') }}</span>
-              <strong>{{ guestKpiLabel() }}</strong>
-              <button type="button" class="secondary-btn" (click)="openGuestDrawer()">
-                {{ isGuestReady() ? t('common.change', 'Change') : t('frontOffice.walkIn.getGuest', 'Get Guest') }}
-              </button>
-            </div>
-            <span class="quick-chip" [class.ready]="selectedRoomCount() > 0">{{ selectedRoomsKpiLabel() }}</span>
-            <span class="quick-chip" [class.ready]="quote !== null">{{ quote ? money(quote.grandTotal) : t('frontOffice.walkIn.pricePending', 'Price pending') }}</span>
+          <div class="header-metric">
+            <span>{{ t('frontOffice.common.room', 'Room') }}</span>
+            <strong>{{ selectedRoomsKpiLabel() }}</strong>
           </div>
-          <div class="workflow-strip" [class.ready]="isReadyForCheckIn()">
-            <strong>{{ actionStatusTitle() }}</strong>
-            <span>{{ actionStatusDetail() }}</span>
+          <div class="header-metric">
+            <span>{{ t('frontOffice.common.total', 'Total') }}</span>
+            <strong>{{ quote ? money(quote.grandTotal) : t('frontOffice.walkIn.pricePending', 'Price pending') }}</strong>
+          </div>
+          <div class="header-metric header-metric--status" [class.ready]="isReadyForCheckIn()">
+            <span>{{ t('frontOffice.common.status', 'Status') }}</span>
+            <strong>{{ isReadyForCheckIn() ? t('frontOffice.common.ready', 'Ready') : t('frontOffice.common.pending', 'Pending') }}</strong>
+            <small>{{ actionStatusTitle() }}</small>
           </div>
         </div>
       </header>
@@ -466,20 +389,46 @@ const WALK_IN_EXIT_ANIMATION_MS = 280;
                   <strong>{{ t('frontOffice.walkIn.roomsAdded', 'Rooms Added') }}</strong>
                   <span>{{ t('frontOffice.walkIn.roomsAddedCount', '{count} rooms added', { count: selectedRoomLines.length }) }} - {{ t('frontOffice.walkIn.sameBookingSameGuest', 'Same booking and primary guest') }}</span>
                 </div>
-                @for (line of selectedRoomLines; track line.roomId) {
-                  <div class="selected-room-row">
-                    <div class="selected-room-main">
-                      <strong>{{ line.roomNumber }} | {{ line.roomTypeLabel }}</strong>
-                      <span>{{ line.ratePlanLabel || t('frontOffice.common.ratePlan', 'Rate Plan') }}</span>
-                    </div>
-                    <span class="selected-room-occupancy">{{ line.adults }} {{ t('frontOffice.common.adults', 'Adults') }} | {{ line.children }} {{ t('frontOffice.common.children', 'Children') }}</span>
-                    @if (line.lineTotal !== undefined && line.lineTotal !== null) {
-                      <span class="selected-room-price">{{ money(line.lineTotal) }}</span>
-                    }
-                    <em>{{ line.housekeepingStatus || 'Clean' }}{{ line.floorName ? ' | ' + line.floorName : '' }}</em>
-                    <button type="button" class="ghost-btn" (click)="removeSelectedRoomLine(line.roomId)">{{ t('common.remove', 'Remove') }}</button>
+                <div class="selected-rooms-worksheet" role="table" [attr.aria-label]="t('frontOffice.walkIn.roomsAdded', 'Rooms Added')">
+                  <div class="selected-room-columns" role="row">
+                    <span role="columnheader">{{ t('common.line', 'Line') }}</span>
+                    <span role="columnheader">{{ t('frontOffice.common.room', 'Room') }}</span>
+                    <span role="columnheader">{{ t('roomMaster.roomType', 'Room Type') }}</span>
+                    <span role="columnheader">{{ t('frontOffice.walkIn.guestCount', 'Guest Count') }}</span>
+                    <span role="columnheader">{{ t('frontOffice.common.status', 'Status') }}</span>
+                    <span role="columnheader">{{ t('frontOffice.common.total', 'Total') }}</span>
+                    <span role="columnheader" class="selected-room-columns-action">{{ t('common.actions', 'Actions') }}</span>
                   </div>
-                }
+                  @for (line of selectedRoomLines; track line.roomId) {
+                    <div class="selected-room-worksheet-row" role="row">
+                      <span class="selected-room-cell selected-room-cell-line" [attr.data-label]="t('common.line', 'Line')">
+                        <strong>{{ line.lineNumber }}</strong>
+                      </span>
+                      <div class="selected-room-cell selected-room-cell-room" [attr.data-label]="t('frontOffice.common.room', 'Room')">
+                        <strong>{{ line.roomNumber }}</strong>
+                        <span>{{ line.floorName || '--' }}</span>
+                      </div>
+                      <div class="selected-room-cell selected-room-cell-type" [attr.data-label]="t('roomMaster.roomType', 'Room Type')">
+                        <strong>{{ line.roomTypeLabel }}</strong>
+                        <span>{{ line.ratePlanLabel || t('frontOffice.common.ratePlan', 'Rate Plan') }}</span>
+                      </div>
+                      <div class="selected-room-cell selected-room-cell-occupancy" [attr.data-label]="t('frontOffice.walkIn.guestCount', 'Guest Count')">
+                        <strong>{{ roomLineOccupancyLabel(line) }}</strong>
+                        <span>{{ roomLineExtraBedLabel(line) }}</span>
+                      </div>
+                      <div class="selected-room-cell selected-room-cell-status" [attr.data-label]="t('frontOffice.common.status', 'Status')">
+                        <strong>{{ roomLineStatusLabel(line) }}</strong>
+                        <span>{{ line.floorName || t('frontOffice.common.floorNotAssigned', 'Floor pending') }}</span>
+                      </div>
+                      <div class="selected-room-cell selected-room-cell-price" [attr.data-label]="t('frontOffice.common.total', 'Total')">
+                        <strong>{{ line.lineTotal !== undefined && line.lineTotal !== null ? money(line.lineTotal) : '--' }}</strong>
+                      </div>
+                      <div class="selected-room-cell selected-room-cell-action" [attr.data-label]="t('common.actions', 'Actions')">
+                        <button type="button" class="ghost-btn" (click)="removeSelectedRoomLine(line.roomId)">{{ t('common.remove', 'Remove') }}</button>
+                      </div>
+                    </div>
+                  }
+                </div>
               </div>
             } @else {
               <div class="room-cart-hint">
@@ -525,61 +474,30 @@ const WALK_IN_EXIT_ANIMATION_MS = 280;
                 <h2>{{ t('frontOffice.walkIn.guestIdProof', 'Guest & ID Proof') }}</h2>
                 <span class="section-note">{{ guestIdentityStatusLabel() }}</span>
               </div>
+              <div class="button-row section-heading-actions">
+                @if (request.guest.guestId) {
+                  <span class="section-status-chip ready">{{ selectedGuestLabel() }}</span>
+                }
+                <button type="button" class="secondary-btn" (click)="openGuestDrawer()">
+                  {{ request.guest.guestId ? t('common.change', 'Change') : t('frontOffice.walkIn.searchGuest', 'Search Guest') }}
+                </button>
+              </div>
             </div>
             <div class="guest-id-layout">
-              <div class="form-cluster">
+              <div class="form-cluster form-cluster--core">
                 <div class="cluster-heading">
-                  <strong>{{ t('frontOffice.walkIn.guestDetails', 'Guest Details') }}</strong>
-                  <span>{{ t('frontOffice.walkIn.primaryGuest', 'Primary guest') }}</span>
+                  <strong>{{ t('frontOffice.walkIn.primaryGuest', 'Primary guest') }}</strong>
+                  <span>{{ t('frontOffice.walkIn.verifyBeforeCheckIn', 'Verify before check-in') }}</span>
                 </div>
-                <div class="form-grid three">
+                <div class="form-grid guest-core-grid">
                   <label>
                     <span>{{ t('frontOffice.common.firstName', 'First Name') }} <span class="required-mark">*</span></span>
                     <input name="firstName" [(ngModel)]="request.guest.firstName" (ngModelChange)="clearFieldError('guest.firstName')" [class.control-invalid]="hasInvalidField('guest.firstName')" />
                   </label>
                   <label>
-                    <span>{{ t('frontOffice.common.lastName', 'Last Name') }}</span>
-                    <input name="lastName" [(ngModel)]="request.guest.lastName" />
-                  </label>
-                  <label>
                     <span>{{ t('frontOffice.common.mobileNumber', 'Mobile Number') }} <span class="required-mark">*</span></span>
                     <input name="mobileNumber" [(ngModel)]="request.guest.mobileNumber" (ngModelChange)="clearFieldError('guest.mobileNumber')" [class.control-invalid]="hasInvalidField('guest.mobileNumber')" />
                   </label>
-                  <label>
-                    <span>{{ t('frontOffice.common.email', 'Email') }}</span>
-                    <input name="email" type="email" [(ngModel)]="request.guest.email" />
-                  </label>
-                  <label>
-                    <span>{{ t('frontOffice.common.gender', 'Gender') }}</span>
-                    <select name="gender" [(ngModel)]="request.guest.gender">
-                      <option [ngValue]="null">{{ t('common.select', 'Select') }}</option>
-                      <option value="Male">{{ t('frontOffice.gender.male', 'Male') }}</option>
-                      <option value="Female">{{ t('frontOffice.gender.female', 'Female') }}</option>
-                      <option value="Other">{{ t('frontOffice.gender.other', 'Other') }}</option>
-                      <option value="PreferNotToSay">{{ t('frontOffice.gender.preferNotToSay', 'Prefer not to say') }}</option>
-                    </select>
-                  </label>
-                  <label>
-                    <span>{{ t('frontOffice.common.dateOfBirth', 'Date of Birth') }}</span>
-                    <input name="dateOfBirth" type="date" [(ngModel)]="request.guest.dateOfBirth" (ngModelChange)="clearFieldError('guest.dateOfBirth')" [class.control-invalid]="hasInvalidField('guest.dateOfBirth')" />
-                  </label>
-                  <label>
-                    <span>{{ t('frontOffice.common.nationality', 'Nationality') }}</span>
-                    <input name="nationality" [(ngModel)]="request.guest.nationality" />
-                  </label>
-                  <label>
-                    <span>{{ t('frontOffice.common.vehicleNumber', 'Vehicle Number') }}</span>
-                    <input name="vehicleNumber" [(ngModel)]="request.vehicleNumber" />
-                  </label>
-                </div>
-              </div>
-
-              <div class="form-cluster">
-                <div class="cluster-heading">
-                  <strong>{{ t('frontOffice.walkIn.identityProof', 'Identity Proof') }}</strong>
-                  <span>{{ t('frontOffice.walkIn.verifyBeforeCheckIn', 'Verify before check-in') }}</span>
-                </div>
-                <div class="form-grid two document-grid">
                   <label>
                     <span>{{ t('frontOffice.common.documentType', 'Document Type') }} <span class="required-mark">*</span></span>
                     <select name="documentTypeId" [(ngModel)]="request.guest.documentTypeId" (ngModelChange)="documentTypeChanged()" [class.control-invalid]="hasInvalidField('guest.documentTypeId')">
@@ -593,72 +511,118 @@ const WALK_IN_EXIT_ANIMATION_MS = 280;
                     <span>{{ t('frontOffice.common.documentNumber', 'Document Number') }} <span class="required-mark">*</span></span>
                     <input name="documentNumber" [(ngModel)]="request.guest.documentNumber" (ngModelChange)="documentNumberChanged()" [placeholder]="documentNumberPlaceholder()" [class.control-invalid]="hasInvalidField('guest.documentNumber')" />
                   </label>
-                  <div class="id-proof-field">
-                    <div class="id-proof-heading">
-                      <span>{{ t('frontOffice.walkIn.uploadIdProof', 'Upload ID Proof') }}</span>
-                      <strong>{{ idProofPreview ? idProofStatusLabel() : t('frontOffice.walkIn.idProofNeeded', 'Needed at check-in') }}</strong>
-                    </div>
-                    <input #documentFileInput name="documentFile" class="sr-only-file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp" (change)="idProofSelected($event, 'file')" />
-                    <input #documentCameraInput name="documentCameraFile" class="sr-only-file" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" (change)="idProofSelected($event, 'camera')" />
-
-                    @if (!idProofPreview) {
-                      <div class="id-proof-empty">
-                        <div>
-                          <strong>{{ t('frontOffice.walkIn.noIdProofSelected', 'No ID proof selected') }}</strong>
-                          <span>{{ t('frontOffice.walkIn.idProofAcceptedFiles', 'PDF, JPEG, PNG, or WebP up to 10 MB') }}</span>
-                        </div>
-                        <div class="id-proof-actions">
-                          <button type="button" class="secondary-btn" (click)="documentFileInput.click()">{{ t('frontOffice.walkIn.chooseFile', 'Choose File') }}</button>
-                          <button type="button" class="ghost-btn" (click)="documentCameraInput.click()">{{ t('frontOffice.walkIn.captureCamera', 'Capture from Camera') }}</button>
-                        </div>
-                      </div>
-                    } @else {
-                      <div class="id-proof-card">
-                        <button type="button" class="id-proof-thumb" (click)="openIdProofPreview()" [attr.aria-label]="t('frontOffice.walkIn.viewIdProof', 'View ID proof')">
-                          @if (idProofPreview.kind === 'image') {
-                            <img [src]="idProofPreview.previewUrl" [alt]="idProofPreview.fileName" />
-                          } @else if (idProofPreview.kind === 'pdf') {
-                            <span class="file-badge">PDF</span>
-                          } @else {
-                            <span class="file-badge">FILE</span>
-                          }
-                        </button>
-                        <div class="id-proof-meta">
-                          <strong>{{ documentTypeDisplayName() || t('frontOffice.walkIn.idProofDocument', 'ID proof document') }}</strong>
-                          <span>{{ request.guest.documentNumber || t('frontOffice.walkIn.documentNumberPending', 'Document number pending') }}</span>
-                          <small>{{ idProofPreview.fileName }} - {{ idProofPreview.sizeLabel }} - {{ idProofStatusLabel() }}</small>
-                        </div>
-                        <div class="id-proof-card-actions">
-                          <button type="button" class="text-btn" (click)="openIdProofPreview()">{{ t('common.view', 'View') }}</button>
-                          <button type="button" class="text-btn" (click)="documentFileInput.click()">{{ t('common.replace', 'Replace') }}</button>
-                          <button type="button" class="text-btn danger-text" (click)="removeIdProof()">{{ t('common.remove', 'Remove') }}</button>
-                        </div>
-                      </div>
-                    }
+                </div>
+                <div class="id-proof-field">
+                  <div class="id-proof-heading">
+                    <span>{{ t('frontOffice.walkIn.uploadIdProof', 'Upload ID Proof') }}</span>
+                    <strong>{{ idProofPreview ? idProofStatusLabel() : t('frontOffice.walkIn.idProofNeeded', 'Needed at check-in') }}</strong>
                   </div>
+                  <input #documentFileInput name="documentFile" class="sr-only-file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp" (change)="idProofSelected($event, 'file')" />
+                  <input #documentCameraInput name="documentCameraFile" class="sr-only-file" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" (change)="idProofSelected($event, 'camera')" />
+
+                  @if (!idProofPreview) {
+                    <div class="id-proof-empty">
+                      <div>
+                        <strong>{{ t('frontOffice.walkIn.noIdProofSelected', 'No ID proof selected') }}</strong>
+                        <span>{{ t('frontOffice.walkIn.idProofAcceptedFiles', 'PDF, JPEG, PNG, or WebP up to 10 MB') }}</span>
+                      </div>
+                      <div class="id-proof-actions">
+                        <button type="button" class="secondary-btn" (click)="documentFileInput.click()">{{ t('frontOffice.walkIn.chooseFile', 'Choose File') }}</button>
+                        <button type="button" class="ghost-btn" (click)="documentCameraInput.click()">{{ t('frontOffice.walkIn.captureCamera', 'Capture from Camera') }}</button>
+                      </div>
+                    </div>
+                  } @else {
+                    <div class="id-proof-card">
+                      <button type="button" class="id-proof-thumb" (click)="openIdProofPreview()" [attr.aria-label]="t('frontOffice.walkIn.viewIdProof', 'View ID proof')">
+                        @if (idProofPreview.kind === 'image') {
+                          <img [src]="idProofPreview.previewUrl" [alt]="idProofPreview.fileName" />
+                        } @else if (idProofPreview.kind === 'pdf') {
+                          <span class="file-badge">PDF</span>
+                        } @else {
+                          <span class="file-badge">FILE</span>
+                        }
+                      </button>
+                      <div class="id-proof-meta">
+                        <strong>{{ documentTypeDisplayName() || t('frontOffice.walkIn.idProofDocument', 'ID proof document') }}</strong>
+                        <span>{{ request.guest.documentNumber || t('frontOffice.walkIn.documentNumberPending', 'Document number pending') }}</span>
+                        <small>{{ idProofPreview.fileName }} - {{ idProofPreview.sizeLabel }} - {{ idProofStatusLabel() }}</small>
+                      </div>
+                      <div class="id-proof-card-actions">
+                        <button type="button" class="text-btn" (click)="openIdProofPreview()">{{ t('common.view', 'View') }}</button>
+                        <button type="button" class="text-btn" (click)="documentFileInput.click()">{{ t('common.replace', 'Replace') }}</button>
+                        <button type="button" class="text-btn danger-text" (click)="removeIdProof()">{{ t('common.remove', 'Remove') }}</button>
+                      </div>
+                    </div>
+                  }
                 </div>
               </div>
 
-              <div class="form-cluster">
-                <div class="cluster-heading">
-                  <strong>{{ t('frontOffice.walkIn.addressContact', 'Address') }}</strong>
-                  <span>{{ t('frontOffice.walkIn.optionalForWalkIn', 'Optional for walk-in') }}</span>
-                </div>
-                <div class="form-grid two">
-                  <label>
-                    <span>{{ t('frontOffice.common.city', 'City') }}</span>
-                    <input name="city" [(ngModel)]="request.guest.city" />
-                  </label>
-                  <label>
-                    <span>{{ t('frontOffice.common.state', 'State') }}</span>
-                    <input name="state" [(ngModel)]="request.guest.state" />
-                  </label>
-                </div>
-                <label class="full-field">
-                  <span>{{ t('frontOffice.common.address', 'Address') }}</span>
-                  <textarea name="addressLine" rows="2" [(ngModel)]="request.guest.addressLine"></textarea>
-                </label>
-              </div>
+              <section class="details-disclosure">
+                <button
+                  type="button"
+                  class="details-toggle"
+                  [attr.aria-expanded]="guestDetailsExpanded"
+                  (click)="toggleGuestDetails()"
+                >
+                  <span>{{ t('frontOffice.walkIn.moreGuestDetails', 'More Guest Details') }}</span>
+                  <strong>{{ guestDetailsExpanded ? t('common.hide', 'Hide') : t('common.show', 'Show') }}</strong>
+                </button>
+
+                @if (guestDetailsExpanded) {
+                  <div class="form-cluster form-cluster--optional">
+                    <div class="cluster-heading">
+                      <strong>{{ t('frontOffice.walkIn.optionalGuestDetails', 'Optional guest details') }}</strong>
+                      <span>{{ t('frontOffice.walkIn.optionalForWalkIn', 'Optional for walk-in') }}</span>
+                    </div>
+                    <div class="form-grid three">
+                      <label>
+                        <span>{{ t('frontOffice.common.lastName', 'Last Name') }}</span>
+                        <input name="lastName" [(ngModel)]="request.guest.lastName" />
+                      </label>
+                      <label>
+                        <span>{{ t('frontOffice.common.email', 'Email') }}</span>
+                        <input name="email" type="email" [(ngModel)]="request.guest.email" />
+                      </label>
+                      <label>
+                        <span>{{ t('frontOffice.common.gender', 'Gender') }}</span>
+                        <select name="gender" [(ngModel)]="request.guest.gender">
+                          <option [ngValue]="null">{{ t('common.select', 'Select') }}</option>
+                          <option value="Male">{{ t('frontOffice.gender.male', 'Male') }}</option>
+                          <option value="Female">{{ t('frontOffice.gender.female', 'Female') }}</option>
+                          <option value="Other">{{ t('frontOffice.gender.other', 'Other') }}</option>
+                          <option value="PreferNotToSay">{{ t('frontOffice.gender.preferNotToSay', 'Prefer not to say') }}</option>
+                        </select>
+                      </label>
+                      <label>
+                        <span>{{ t('frontOffice.common.dateOfBirth', 'Date of Birth') }}</span>
+                        <input name="dateOfBirth" type="date" [(ngModel)]="request.guest.dateOfBirth" (ngModelChange)="clearFieldError('guest.dateOfBirth')" [class.control-invalid]="hasInvalidField('guest.dateOfBirth')" />
+                      </label>
+                      <label>
+                        <span>{{ t('frontOffice.common.nationality', 'Nationality') }}</span>
+                        <input name="nationality" [(ngModel)]="request.guest.nationality" />
+                      </label>
+                      <label>
+                        <span>{{ t('frontOffice.common.vehicleNumber', 'Vehicle Number') }}</span>
+                        <input name="vehicleNumber" [(ngModel)]="request.vehicleNumber" />
+                      </label>
+                    </div>
+                    <div class="form-grid two">
+                      <label>
+                        <span>{{ t('frontOffice.common.city', 'City') }}</span>
+                        <input name="city" [(ngModel)]="request.guest.city" />
+                      </label>
+                      <label>
+                        <span>{{ t('frontOffice.common.state', 'State') }}</span>
+                        <input name="state" [(ngModel)]="request.guest.state" />
+                      </label>
+                    </div>
+                    <label class="full-field">
+                      <span>{{ t('frontOffice.common.address', 'Address') }}</span>
+                      <textarea name="addressLine" rows="2" [(ngModel)]="request.guest.addressLine"></textarea>
+                    </label>
+                  </div>
+                }
+              </section>
             </div>
           </section>
 
@@ -786,702 +750,20 @@ const WALK_IN_EXIT_ANIMATION_MS = 280;
             <div><dt>{{ t('frontOffice.common.paid', 'Paid') }}</dt><dd>{{ money(request.payment.paymentAmount) }}</dd></div>
             <div><dt>{{ t('frontOffice.common.balance', 'Balance') }}</dt><dd>{{ money(balance()) }}</dd></div>
           </dl>
+          <div class="summary-footer">
+            <button type="button" class="ghost-btn" (click)="submit('ConfirmBooking')" [disabled]="isLoading">
+              {{ t('frontOffice.walkIn.confirmBookingOnly', 'Confirm Booking Only') }}
+            </button>
+          </div>
         </aside>
       </div>
     </section>
   `,
-  styles: [`
-    :host { display: table-cell; width: auto; height: calc(100vh - 60px); min-height: 0; vertical-align: top; }
-    .walk-in-page {
-      --ink: #142033;
-      --muted: #5d6b7d;
-      --line: #d8e0ea;
-      --surface: #ffffff;
-      --soft: #f6f8fb;
-      --navy: #092f57;
-      --green: #146c57;
-      --gold: #b7811e;
-      --blue: #1f5e99;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      height: calc(100vh - 60px);
-      min-height: 0;
-      padding: 14px 16px;
-      color: var(--ink);
-      background: #edf1f5;
-      overflow: hidden;
-      will-change: transform, opacity;
-    }
-    .walk-in-page--enter-down {
-      animation: walkInSlideDown 420ms cubic-bezier(0.18, 0.9, 0.22, 1) both;
-    }
-    .walk-in-page--exit-up {
-      animation: walkInSlideUp 280ms cubic-bezier(0.4, 0, 0.2, 1) both;
-      pointer-events: none;
-    }
-    @keyframes walkInSlideDown {
-      from {
-        opacity: 0.2;
-        transform: translateY(-100%) scale(0.99);
-      }
-      to {
-        opacity: 1;
-        transform: translateY(0) scale(1);
-      }
-    }
-    @keyframes walkInSlideUp {
-      from {
-        opacity: 1;
-        transform: translateY(0);
-      }
-      to {
-        opacity: 0.2;
-        transform: translateY(-100%) scale(0.99);
-      }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .walk-in-page--enter-down,
-      .walk-in-page--exit-up {
-        animation: none;
-      }
-    }
-    .walk-in-command-ribbon {
-      position: relative;
-      z-index: 5;
-      display: block;
-      flex: 0 0 104px;
-      height: 104px;
-      min-height: 104px;
-      overflow: visible;
-      border-bottom: 1px solid #bcc7cf;
-      background: linear-gradient(180deg, #ffffff 0%, #fbfdff 64%, #f4f8fb 100%);
-      box-shadow: 0 2px 6px rgba(15, 31, 51, 0.14);
-      transition: flex-basis 160ms ease, height 160ms ease, min-height 160ms ease;
-    }
-    .walk-in-ribbon-inner {
-      display: flex;
-      height: 100%;
-      min-width: 0;
-      padding-right: 22px;
-    }
-    .walk-in-ribbon-group {
-      position: relative;
-      display: flex;
-      min-width: 72px;
-      height: 100%;
-      align-items: flex-start;
-      gap: 6px;
-      padding: 7px 8px 18px;
-      border-right: 1px solid #d8e0e6;
-      background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(248, 251, 253, 0.92) 100%);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-    }
-    .walk-in-ribbon-group::before {
-      position: absolute;
-      top: 0;
-      right: 10px;
-      left: 10px;
-      height: 2px;
-      border-radius: 0 0 2px 2px;
-      background: linear-gradient(90deg, rgba(0, 122, 195, 0.18) 0%, rgba(0, 122, 195, 0.05) 100%);
-      content: "";
-    }
-    .walk-in-ribbon-group-front-office {
-      min-width: 122px;
-      justify-content: center;
-    }
-    .walk-in-ribbon-group-booking {
-      min-width: 198px;
-      justify-content: center;
-    }
-    .walk-in-ribbon-group-view {
-      min-width: 90px;
-      justify-content: center;
-    }
-    .walk-in-ribbon-group-title {
-      position: absolute;
-      right: 0;
-      bottom: 4px;
-      left: 0;
-      color: #0b5c8a;
-      font-size: 11px;
-      font-weight: 800;
-      line-height: 1;
-      text-align: center;
-      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
-    }
-    .walk-in-ribbon-command {
-      display: flex;
-      width: 52px;
-      height: 74px;
-      flex-direction: column;
-      align-items: center;
-      justify-content: flex-start;
-      gap: 4px;
-      padding: 4px 2px 0;
-      border: 1px solid transparent;
-      border-radius: 6px;
-      background: transparent;
-      color: #102941;
-      cursor: pointer;
-      text-align: center;
-      transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease, transform 120ms ease;
-    }
-    .walk-in-ribbon-command-wide {
-      width: 66px;
-    }
-    .walk-in-ribbon-command:hover:not(:disabled),
-    .walk-in-ribbon-command:focus-visible {
-      border-color: #c7dde9;
-      background: linear-gradient(180deg, rgba(239, 247, 252, 0.98) 0%, rgba(225, 239, 248, 0.94) 100%);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 3px rgba(15, 31, 51, 0.08);
-      outline: none;
-      transform: translateY(-1px);
-    }
-    .walk-in-ribbon-command:disabled {
-      cursor: default;
-      opacity: 0.58;
-      transform: none;
-    }
-    .walk-in-ribbon-icon {
-      display: grid;
-      place-items: center;
-      width: 38px;
-      height: 38px;
-      margin-bottom: 2px;
-      border: 1px solid #b8d6e5;
-      border-radius: 3px;
-      background: linear-gradient(180deg, #ffffff 0%, #f5fbfd 45%, #e6f5fb 100%);
-      box-shadow: inset 0 1px 0 #fff, 0 1px 1px rgba(0, 0, 0, 0.08);
-    }
-    .walk-in-ribbon-icon img {
-      width: 24px;
-      height: 24px;
-      display: block;
-    }
-    .walk-in-ribbon-command--primary .walk-in-ribbon-icon {
-      border-color: #9fc6dc;
-      background: linear-gradient(180deg, #ffffff 0%, #eff8ff 54%, #dbeef9 100%);
-    }
-    .walk-in-ribbon-command--primary .walk-in-ribbon-label {
-      color: #0a5e8d;
-    }
-    .walk-in-ribbon-command--accent .walk-in-ribbon-icon {
-      border-color: #b7d8c2;
-      background: linear-gradient(180deg, #ffffff 0%, #f3fbf5 54%, #e2f2e7 100%);
-    }
-    .walk-in-ribbon-command--accent .walk-in-ribbon-label {
-      color: #1c6e43;
-    }
-    .walk-in-ribbon-command--secondary .walk-in-ribbon-icon {
-      border-color: #d3dde4;
-      background: linear-gradient(180deg, #ffffff 0%, #f7fafc 54%, #edf3f7 100%);
-    }
-    .walk-in-ribbon-command--secondary .walk-in-ribbon-label {
-      color: #36536a;
-    }
-    .walk-in-ribbon-label {
-      display: block;
-      width: 100%;
-      min-height: 24px;
-      overflow: hidden;
-      color: #112d46;
-      font-size: 10px;
-      font-weight: 700;
-      line-height: 12px;
-      text-align: center;
-      overflow-wrap: anywhere;
-    }
-    .walk-in-ribbon-collapse {
-      position: absolute;
-      right: 0;
-      bottom: 0;
-      z-index: 2;
-      width: 31px;
-      height: 11px;
-      padding: 0;
-      border: 0;
-      background: transparent;
-      cursor: pointer;
-    }
-    .walk-in-ribbon-collapse span {
-      position: absolute;
-      right: 12px;
-      top: 3px;
-      width: 0;
-      height: 0;
-      border-right: 4px solid transparent;
-      border-left: 4px solid transparent;
-      border-bottom: 5px solid #007ac3;
-    }
-    .walk-in-ribbon-collapse--collapsed span {
-      top: 23px;
-      border-top: 5px solid #007ac3;
-      border-bottom: 0;
-    }
-    .walk-in-command-ribbon--collapsed {
-      height: 54px;
-      min-height: 54px;
-      flex-basis: 54px;
-      border-bottom: 1px solid #bcc7cf;
-      box-shadow: none;
-    }
-    .walk-in-command-ribbon--collapsed .walk-in-ribbon-group {
-      min-width: auto;
-      height: 53px;
-      align-items: center;
-      gap: 5px;
-      padding: 5px 7px;
-    }
-    .walk-in-command-ribbon--collapsed .walk-in-ribbon-command {
-      width: 46px;
-      height: 44px;
-      justify-content: center;
-      padding: 0;
-      overflow: visible;
-    }
-    .walk-in-command-ribbon--collapsed .walk-in-ribbon-icon {
-      width: 36px;
-      height: 36px;
-      margin: 0;
-    }
-    .walk-in-command-ribbon--collapsed .walk-in-ribbon-collapse {
-      top: 0;
-      bottom: auto;
-      height: 53px;
-      border-left: 1px solid #d7e1e7;
-      background: linear-gradient(180deg, #fafcfd 0%, #f1f5f8 100%);
-    }
-    .walk-in-ribbon-collapse:hover,
-    .walk-in-ribbon-collapse:focus-visible {
-      background: #edf5f9;
-      outline: 2px solid #0097c9;
-      outline-offset: -2px;
-    }
-    .walk-in-command-ribbon--collapsed .walk-in-ribbon-label,
-    .walk-in-command-ribbon--collapsed .walk-in-ribbon-group-title,
-    .walk-in-command-ribbon--collapsed .walk-in-ribbon-group::before {
-      display: none;
-    }
-    .walk-in-ribbon-command:disabled .walk-in-ribbon-icon {
-      border-color: #dbe3e8;
-      background: linear-gradient(180deg, #ffffff 0%, #f4f7f9 100%);
-      filter: grayscale(0.18) saturate(0.35);
-    }
-    .walk-in-ribbon-command:not(:disabled):hover .walk-in-ribbon-icon,
-    .walk-in-ribbon-command:focus-visible .walk-in-ribbon-icon {
-      border-color: #8dbed8;
-      background: linear-gradient(180deg, #ffffff 0%, #eef8fd 52%, #dfeff8 100%);
-    }
-    .page-header, .section-block, .summary, .success-dialog {
-      background: var(--surface);
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      box-shadow: 0 10px 24px rgba(20, 32, 51, 0.07);
-    }
-    .page-header {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      padding: 14px 16px;
-      border-left: 4px solid var(--blue);
-      box-shadow: 0 10px 22px rgba(20, 32, 51, 0.08);
-    }
-    .header-copy { flex: 1 1 220px; min-width: 190px; }
-    .header-side { display: flex; flex: 1 1 360px; min-width: 0; flex-direction: column; align-items: flex-end; gap: 8px; }
-    h1, h2, p { margin: 0; }
-    h1 { font-size: 1.38rem; line-height: 1.2; letter-spacing: 0; color: #071f3a; }
-    h2 { font-size: .98rem; line-height: 1.25; letter-spacing: 0; color: #142033; }
-    .page-header p { color: var(--muted); margin-top: 3px; font-weight: 600; }
-    .status-strip { display: flex; gap: 8px; flex-wrap: wrap; font-size: .86rem; }
-    .status-strip span {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      min-height: 28px;
-      border: 1px solid #d9e2ee;
-      border-radius: 999px;
-      background: #f8fafc;
-      padding: 0 10px;
-      color: #475569;
-      font-weight: 700;
-    }
-    .status-strip strong { color: #071f3a; }
-    .quick-strip { display: flex; justify-content: flex-end; gap: 7px; flex-wrap: wrap; align-items: center; }
-    .quick-chip { border: 1px solid #d5dce7; border-radius: 999px; background: #f8fafc; color: #475467; font-size: .78rem; font-weight: 800; line-height: 1; padding: 7px 10px; }
-    .quick-chip.ready { border-color: #8bc7b8; background: #eefaf5; color: var(--green); }
-    .guest-quick-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      min-height: 30px;
-      max-width: min(360px, 100%);
-      border: 1px solid #d5dce7;
-      border-left: 3px solid var(--blue);
-      border-radius: 999px;
-      background: #f8fafc;
-      color: #475467;
-      padding: 3px 4px 3px 10px;
-      box-shadow: inset 0 -1px 0 rgba(20, 32, 51, 0.04);
-    }
-    .guest-quick-chip.ready { border-color: #87c9ae; border-left-color: var(--green); background: #ecf9f3; color: var(--green); }
-    .guest-quick-chip span {
-      color: #667085;
-      font-size: .7rem;
-      font-weight: 850;
-      line-height: 1;
-      text-transform: uppercase;
-      white-space: nowrap;
-    }
-    .guest-quick-chip.ready span { color: #2f6f5e; }
-    .guest-quick-chip strong {
-      min-width: 0;
-      max-width: 150px;
-      overflow: hidden;
-      color: #13243a;
-      font-size: .78rem;
-      font-weight: 850;
-      line-height: 1;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .guest-quick-chip.ready strong { color: var(--green); }
-    .guest-quick-chip button {
-      min-height: 24px;
-      border-color: #c4d3e4;
-      border-radius: 999px;
-      background: #fff;
-      color: #17456f;
-      font-size: .74rem;
-      padding: 0 10px;
-      white-space: nowrap;
-    }
-    .guest-quick-chip.ready button { border-color: #9bd0c0; color: var(--green); }
-    .workflow-strip {
-      display: grid;
-      gap: 2px;
-      align-self: stretch;
-      width: min(100%, 420px);
-      min-width: 0;
-      border: 1px solid #d9e2ee;
-      border-left: 3px solid #cbd5e1;
-      border-radius: 10px;
-      background: #f8fafc;
-      padding: 8px 12px;
-      color: #5d6b7d;
-    }
-    .workflow-strip.ready {
-      border-color: #b8e2d1;
-      border-left-color: var(--green);
-      background: #f3fbf7;
-      color: #16634f;
-    }
-    .workflow-strip strong {
-      color: #142033;
-      font-size: .84rem;
-      font-weight: 800;
-    }
-    .workflow-strip.ready strong {
-      color: #155947;
-    }
-    .workflow-strip span {
-      font-size: .76rem;
-      font-weight: 700;
-    }
-    .workspace {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: 12px;
-      align-items: start;
-      flex: 1 1 auto;
-      min-height: 0;
-      padding-right: 4px;
-      padding-bottom: 2px;
-      overflow-x: hidden;
-      overflow-y: auto;
-      scrollbar-gutter: stable;
-    }
-    .workspace.summary-open {
-      grid-template-columns: minmax(0, 1fr) 338px;
-    }
-    .workspace:not(.summary-open) .summary {
-      display: none;
-    }
-    .form-surface { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding-bottom: 4px; counter-reset: walkSection; }
-    .section-block {
-      position: relative;
-      padding: 14px 15px 15px;
-      border-left: 4px solid transparent;
-    }
-    .section-block:nth-of-type(1) { border-left-color: var(--blue); }
-    .section-block:nth-of-type(2) { border-left-color: var(--green); }
-    .section-block:nth-of-type(3) { border-left-color: var(--gold); }
-    .section-block:nth-of-type(4) { border-left-color: #6b7280; }
-    .section-heading { display: flex; justify-content: space-between; gap: 10px; align-items: center; margin-bottom: 10px; }
-    .section-heading h2 { display: flex; align-items: center; gap: 8px; }
-    .section-heading h2::before {
-      counter-increment: walkSection;
-      content: counter(walkSection);
-      display: inline-grid;
-      place-items: center;
-      width: 22px;
-      height: 22px;
-      border-radius: 999px;
-      background: #e8eef6;
-      color: var(--navy);
-      font-size: .74rem;
-      font-weight: 900;
-    }
-    .section-note { display: block; margin-top: 4px; color: var(--muted); font-size: .78rem; font-weight: 700; }
-    .form-grid { display: grid; gap: 10px; }
-    .form-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .form-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .form-grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .guest-id-layout { display: grid; gap: 14px; }
-    .form-cluster { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid #e6edf4; }
-    .form-cluster:first-child { padding-top: 0; border-top: 0; }
-    .cluster-heading { display: flex; justify-content: space-between; gap: 12px; align-items: center; min-height: 22px; }
-    .cluster-heading strong { color: #102a43; font-size: .88rem; }
-    .cluster-heading span { color: #667085; font-size: .75rem; font-weight: 800; text-align: right; }
-    .document-grid .id-proof-field { grid-column: 1 / -1; }
-    label { display: flex; flex-direction: column; gap: 5px; font-size: .82rem; color: #435267; font-weight: 650; }
-    .required-mark { color: #d92d20; font-weight: 800; }
-    input, select, textarea {
-      width: 100%;
-      border: 1px solid #c7d2df;
-      border-radius: 6px;
-      min-height: 36px;
-      padding: 7px 10px;
-      font: inherit;
-      color: var(--ink);
-      background: #fff;
-      box-sizing: border-box;
-      transition: border-color .14s ease, box-shadow .14s ease, background-color .14s ease;
-    }
-    input:focus, select:focus, textarea:focus {
-      border-color: #2b6fa9;
-      outline: 2px solid rgba(31, 94, 153, 0.16);
-      outline-offset: 1px;
-      box-shadow: 0 0 0 1px rgba(31, 94, 153, 0.06);
-    }
-    input[readonly], select:disabled { background: #f4f6f8; color: #667085; cursor: not-allowed; }
-    input.control-invalid, select.control-invalid, textarea.control-invalid { border-color: #d92d20; background: #fff5f5; box-shadow: 0 0 0 2px rgba(217, 45, 32, 0.16); }
-    input.control-invalid:focus, select.control-invalid:focus, textarea.control-invalid:focus { outline: 2px solid rgba(217, 45, 32, 0.32); outline-offset: 1px; }
-    textarea { resize: vertical; }
-    .full-field { margin-top: 10px; }
-    .wide { grid-column: span 2; }
-    .check-row { flex-direction: row; align-items: center; gap: 8px; padding-top: 22px; }
-    .check-row input { width: auto; min-height: auto; }
-    .room-add-inline { display: flex; align-items: end; gap: 9px; padding-top: 22px; min-width: 0; }
-    .room-add-inline .check-row { flex: 1 1 auto; min-width: 0; padding-top: 0; }
-    .room-add-inline button { flex: 0 0 auto; white-space: nowrap; }
-    .field-disabled span { color: #98a2b3; }
-    .derived-mode { display: flex; flex-direction: column; justify-content: end; gap: 5px; min-height: 56px; font-size: .82rem; color: #4b5565; }
-    .derived-mode strong { display: flex; align-items: center; min-height: 34px; border: 1px solid #d9dee7; border-radius: 6px; background: #f8fafc; color: #17202a; padding: 6px 9px; box-sizing: border-box; }
-    .button-row, .dialog-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-    button {
-      border-radius: 6px;
-      min-height: 36px;
-      border: 1px solid transparent;
-      padding: 0 13px;
-      font-weight: 750;
-      cursor: pointer;
-      letter-spacing: 0;
-      transition: transform .12s ease, box-shadow .12s ease, background-color .12s ease, border-color .12s ease;
-    }
-    button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 8px 18px rgba(20, 32, 51, 0.12); }
-    button:focus-visible { outline: 3px solid rgba(31, 94, 153, 0.22); outline-offset: 2px; }
-    button:disabled { opacity: .58; cursor: not-allowed; }
-    .primary-btn { background: var(--green); color: white; border-color: #105f4d; box-shadow: 0 7px 16px rgba(20, 108, 87, 0.2); }
-    .secondary-btn { background: #f2f6fa; color: #1f2937; border-color: #cbd6e4; }
-    .ghost-btn { background: transparent; color: #475467; border-color: #cbd6e4; }
-    .smart-search-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
-    .guest-drawer-body { display: grid; gap: 10px; }
-    .guest-drawer-body .smart-search-row { grid-template-columns: minmax(0, 1fr); }
-    .smart-search-field { min-width: 0; }
-    .smart-search-control { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 38px; border: 1px solid #c7d2df; border-radius: 7px; background: #fff; padding: 2px 4px 2px 2px; transition: border-color .14s ease, box-shadow .14s ease; }
-    .smart-search-control:focus-within { border-color: #2b6fa9; outline: 2px solid rgba(31, 94, 153, 0.16); outline-offset: 1px; box-shadow: 0 0 0 1px rgba(31, 94, 153, 0.06); }
-    .smart-search-control input { min-height: 32px; border: 0; background: transparent; box-shadow: none; outline: 0; }
-    .smart-search-control input:focus { border-color: transparent; outline: 0; box-shadow: none; }
-    .smart-search-control strong { display: inline-flex; align-items: center; justify-content: center; min-width: 82px; min-height: 28px; border-radius: 999px; background: #eaf2fb; color: #17456f; font-size: .76rem; font-weight: 850; padding: 0 9px; white-space: nowrap; }
-    .guest-search-message { margin-top: 9px; border: 1px solid #d8e8f7; border-radius: 7px; background: #f2f7fc; color: #245f90; padding: 9px 11px; font-size: .82rem; font-weight: 700; }
-    .selected-guest-card { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-top: 10px; border: 1px solid #b8e2d1; border-radius: 7px; background: #f3fbf7; padding: 10px 11px; }
-    .selected-guest-card div { display: grid; gap: 3px; min-width: 0; }
-    .selected-guest-card strong { color: #155947; }
-    .selected-guest-card span { color: #477567; font-size: .8rem; font-weight: 700; overflow-wrap: anywhere; }
-    .selected-guest-card.blacklisted { border-color: #f3b8ad; background: #fff3f0; }
-    .selected-guest-card.blacklisted strong, .selected-guest-card.blacklisted span { color: #8a1f11; }
-    .room-cart-hint { margin-top: 10px; border: 1px solid #d9e2ee; border-radius: 7px; background: #f8fafc; color: #667085; padding: 9px 10px; font-size: .8rem; font-weight: 750; }
-    .selected-rooms-table {
-      display: grid;
-      gap: 7px;
-      margin-top: 10px;
-      border: 1px solid #cfe4dc;
-      border-radius: 7px;
-      background: #f6fcf9;
-      padding: 10px;
-    }
-    .selected-rooms-head {
-      display: flex;
-      justify-content: space-between;
-      gap: 12px;
-      align-items: center;
-    }
-    .selected-rooms-head strong { color: #155947; }
-    .selected-rooms-head span { color: #5b756b; font-size: .78rem; font-weight: 750; text-align: right; }
-    .selected-room-row {
-      display: grid;
-      grid-template-columns: minmax(210px, 1.5fr) minmax(96px, .55fr) minmax(120px, .75fr) auto;
-      gap: 10px;
-      align-items: center;
-      min-height: 46px;
-      border: 1px solid #d9ede5;
-      border-radius: 6px;
-      background: #fff;
-      padding: 7px 9px;
-    }
-    .selected-room-main { display: grid; gap: 2px; min-width: 0; }
-    .selected-room-row strong { color: #102a43; overflow-wrap: anywhere; }
-    .selected-room-row span, .selected-room-row em { color: #667085; font-size: .78rem; font-style: normal; font-weight: 720; overflow-wrap: anywhere; }
-    .selected-room-occupancy { white-space: nowrap; }
-    .selected-room-price { color: #064e3b !important; text-align: right; white-space: nowrap; }
-    .selected-room-row em { text-align: right; }
-    .selected-room-row button { min-height: 30px; padding-inline: 10px; }
-    .selected-room-card { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-top: 10px; border: 1px solid #b6dbcf; border-radius: 7px; background: #f1fbf7; color: #155947; padding: 10px 12px; box-shadow: inset 0 0 0 1px rgba(20, 108, 87, 0.04); }
-    .selected-room-card span { color: #477567; font-size: .8rem; font-weight: 700; text-align: right; }
-    .alternative-room-panel { display: grid; gap: 9px; margin-top: 10px; border: 1px solid #bfdbfe; border-radius: 7px; background: #eff6ff; color: #1e3a8a; padding: 10px 11px; }
-    .alternative-room-panel > div:first-child { display: grid; gap: 3px; }
-    .alternative-room-panel span { color: #475569; font-size: .8rem; font-weight: 700; }
-    .alternative-room-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
-    .alternative-room-list button { display: grid; gap: 3px; min-height: 48px; background: #fff; border-color: #93c5fd; color: #17202a; text-align: left; }
-    .alternative-room-list strong { color: #0f3a6e; }
-    .summary { position: sticky; top: 0; padding: 15px; max-height: 100%; overflow: auto; border-top: 3px solid var(--navy); }
-    .summary-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-    .summary-heading-actions { display: flex; align-items: center; gap: 8px; }
-    .summary-heading span { border: 1px solid #e4e7ec; border-radius: 999px; background: #f8fafc; color: #667085; font-size: .75rem; font-weight: 800; padding: 5px 9px; }
-    .summary-heading span.ready { border-color: #87c9ae; background: #ecf9f3; color: #16634f; }
-    .summary-close { display: none; min-height: 28px; padding-inline: 9px; }
-    .readiness-list { display: grid; gap: 7px; margin-top: 11px; }
-    .readiness-list div { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 1px solid #edf0f4; border-left: 3px solid #cbd5e1; border-radius: 7px; background: #fafbfc; padding: 8px 10px; color: #667085; }
-    .readiness-list div.ready { border-color: #b8e2d1; border-left-color: var(--green); background: #f3fbf7; color: #155947; }
-    .readiness-list strong { font-size: .78rem; }
-    dl { display: flex; flex-direction: column; gap: 8px; margin: 11px 0 0; }
-    dl div { display: flex; justify-content: space-between; gap: 14px; border-bottom: 1px solid #edf0f4; padding-bottom: 7px; }
-    dt { color: #667085; }
-    dd { margin: 0; font-weight: 700; text-align: right; }
-    .price-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 10px; }
-    .price-strip div { border: 1px solid #d9dee7; border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 4px; background: #fff; box-shadow: inset 0 -1px 0 rgba(20, 32, 51, 0.03); }
-    .price-strip span { color: #667085; font-size: .8rem; }
-    .price-strip strong { color: #13243a; font-size: .98rem; }
-    .price-total { background: #f5f8fc !important; border-color: #b9c8da !important; }
-    .price-balance { background: #fffaf0 !important; border-color: #ead3a4 !important; }
-    .price-balance strong { color: #875b10; }
-    .token-status { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: -2px 0 10px; border: 1px solid #b8e2d1; border-radius: 7px; background: #f3fbf7; color: #155947; padding: 9px 11px; font-size: .8rem; font-weight: 750; }
-    .token-status span { color: #477567; text-align: right; }
-    .token-status.warning { border-color: #f3b8ad; background: #fff3f0; color: #8a1f11; }
-    .token-status.warning span { color: #8a1f11; }
-    .payment-shortcuts { display: flex; gap: 8px; margin: -2px 0 10px; flex-wrap: wrap; }
-    .text-btn { min-height: 30px; border-color: #d2d8e3; background: #fff; color: #245f90; padding-inline: 10px; }
-    .text-btn.danger-text, .danger-text { color: #b42318; }
-    .sr-only-file { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
-    .id-proof-field { display: grid; gap: 8px; min-width: 0; }
-    .id-proof-heading { display: flex; justify-content: space-between; gap: 10px; align-items: center; color: #435267; font-size: .82rem; font-weight: 650; }
-    .id-proof-heading strong { color: #667085; font-size: .74rem; text-transform: uppercase; letter-spacing: 0; }
-    .id-proof-empty, .id-proof-card { border: 1px solid #c7d2df; border-radius: 7px; background: #f8fafc; padding: 10px; }
-    .id-proof-empty { display: flex; justify-content: space-between; gap: 12px; align-items: center; min-height: 74px; }
-    .id-proof-empty div:first-child, .id-proof-meta { display: grid; gap: 4px; min-width: 0; }
-    .id-proof-empty strong, .id-proof-meta strong { color: #17202a; }
-    .id-proof-empty span, .id-proof-meta span, .id-proof-meta small { color: #667085; font-size: .78rem; font-weight: 700; overflow-wrap: anywhere; }
-    .id-proof-actions, .id-proof-card-actions { display: flex; gap: 7px; flex-wrap: wrap; justify-content: flex-end; }
-    .id-proof-card { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 12px; align-items: center; background: #fff; }
-    .id-proof-thumb { display: grid; place-items: center; width: 92px; height: 68px; overflow: hidden; border: 1px solid #d5dce7; border-radius: 6px; background: #eef4fb; padding: 0; }
-    .id-proof-thumb img { width: 100%; height: 100%; object-fit: cover; }
-    .file-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 30px; border-radius: 6px; background: #0f3a6e; color: #fff; font-size: .78rem; font-weight: 900; }
-    .id-proof-modal-backdrop { position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; background: rgba(15, 23, 42, .42); padding: 18px; }
-    .id-proof-modal { display: flex; flex-direction: column; width: min(780px, 100%); max-height: min(720px, calc(100vh - 36px)); overflow: hidden; border: 1px solid #cbd6e4; border-radius: 8px; background: #fff; box-shadow: 0 24px 60px rgba(15, 23, 42, .28); }
-    .id-proof-modal header, .id-proof-modal footer { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 12px 14px; border-bottom: 1px solid #e5ebf2; }
-    .id-proof-modal footer { justify-content: flex-end; border-top: 1px solid #e5ebf2; border-bottom: 0; }
-    .id-proof-modal header div { display: grid; gap: 3px; min-width: 0; }
-    .id-proof-modal header span { color: #667085; font-size: .82rem; font-weight: 700; overflow-wrap: anywhere; }
-    .id-proof-preview-body { display: grid; place-items: center; min-height: 260px; overflow: auto; background: #f8fafc; padding: 14px; }
-    .id-proof-preview-body img { max-width: 100%; max-height: calc(100vh - 210px); object-fit: contain; border-radius: 6px; background: #fff; box-shadow: 0 8px 24px rgba(15, 23, 42, .12); }
-    .id-proof-file-preview { display: grid; gap: 10px; justify-items: center; text-align: center; border: 1px solid #d9e2ee; border-radius: 8px; background: #fff; padding: 28px; }
-    .id-proof-file-preview a { color: #245f90; font-weight: 800; }
-    .match-list { display: grid; gap: 8px; margin-top: 12px; }
-    .match-list button { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; justify-content: space-between; gap: 12px; align-items: center; text-align: left; background: #f8fafc; border-color: #d9dee7; color: #17202a; min-height: 48px; }
-    .guest-match-main { display: grid; gap: 2px; min-width: 0; }
-    .guest-match-main small { color: #667085; font-weight: 700; overflow-wrap: anywhere; }
-    .guest-match-meta { color: #475467; font-size: .78rem; font-weight: 750; white-space: nowrap; }
-    .match-list em { color: #b42318; font-style: normal; font-weight: 850; white-space: nowrap; }
-    .alert { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 8px; font-weight: 650; box-shadow: 0 8px 18px rgba(138, 31, 17, 0.08); }
-    .alert.error { background: #fff3f0; border: 1px solid #f3b8ad; color: #8a1f11; }
-    .alert-copy { display: grid; gap: 3px; min-width: 0; }
-    .alert.alert-compact { align-items: center; padding: 8px 10px; }
-    .alert.alert-compact .alert-copy div:not(:first-child) { display: none; }
-    .alert.alert-compact button { min-height: 30px; white-space: nowrap; }
-    .success-dialog { padding: 15px 16px; display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; border-color: #9fd4c3; border-top: 3px solid var(--green); background: #f2fbf7; }
-    .success-dialog dl { min-width: 320px; }
-    @media (max-width: 1360px) and (min-width: 981px) {
-      .workspace { grid-template-columns: 1fr; }
-      .workspace.summary-open { grid-template-columns: 1fr; }
-      .stay-chip { display: none; }
-      .workspace .summary { display: none; }
-      .workspace.summary-open .summary {
-        display: block;
-        position: fixed;
-        top: 70px;
-        right: 16px;
-        bottom: 16px;
-        width: min(360px, calc(100vw - 84px));
-        max-height: none;
-        z-index: 20;
-        box-shadow: 0 18px 48px rgba(15, 23, 42, .22);
-      }
-      .workspace.summary-open .summary-close { display: inline-flex; }
-      .room-add-inline { gap: 7px; }
-    }
-    @media (max-width: 980px) {
-      :host { display: block; height: auto; }
-      .walk-in-page { height: auto; min-height: calc(100vh - 60px); overflow: visible; }
-      .workspace { grid-template-columns: 1fr; }
-      .workspace.summary-open { grid-template-columns: 1fr; }
-      .workspace { overflow: visible; padding-right: 0; }
-      .summary { position: static; }
-      .workspace.summary-open .summary { display: block; }
-      .form-grid.three, .form-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-    @media (max-width: 640px) {
-      .walk-in-page { padding: 10px; }
-      .page-header, .success-dialog { flex-direction: column; align-items: stretch; }
-      .header-side { align-items: flex-start; }
-      .status-strip, .quick-strip { justify-content: flex-start; }
-      .workflow-strip { min-width: 0; width: 100%; }
-      .guest-quick-chip { max-width: 100%; }
-      .guest-quick-chip strong { max-width: min(180px, 42vw); }
-      .cluster-heading { align-items: flex-start; flex-direction: column; gap: 3px; }
-      .cluster-heading span { text-align: left; }
-      .id-proof-empty, .id-proof-card { grid-template-columns: 1fr; align-items: stretch; }
-      .id-proof-empty { flex-direction: column; align-items: stretch; }
-      .id-proof-actions, .id-proof-card-actions { justify-content: flex-start; }
-      .id-proof-thumb { width: 100%; height: 120px; }
-      .smart-search-row, .match-list button { grid-template-columns: 1fr; align-items: stretch; }
-      .guest-match-meta, .match-list em { white-space: normal; }
-      .form-grid.two, .form-grid.three, .form-grid.four, .price-strip { grid-template-columns: 1fr; }
-      .room-add-inline { align-items: stretch; flex-direction: column; padding-top: 0; }
-      .room-add-inline .check-row { padding-top: 0; }
-      .room-add-inline button { width: 100%; }
-      .selected-rooms-head { align-items: stretch; flex-direction: column; }
-      .selected-rooms-head span { text-align: left; }
-      .selected-room-row { grid-template-columns: 1fr; align-items: stretch; }
-      .selected-room-row em, .selected-room-occupancy, .selected-room-price { text-align: left; white-space: normal; }
-      .selected-room-row button { justify-self: start; }
-      .selected-room-card { align-items: stretch; flex-direction: column; }
-      .wide { grid-column: auto; }
-    }
-  `],
+  styleUrls: [
+    './walk-in-booking-page.styles-1.css',
+    './walk-in-booking-page.styles-2.css',
+    './walk-in-booking-page.styles-3.css'
+  ],
 })
 export class WalkInBookingPageComponent implements OnInit, OnDestroy {
   private readonly walkInService = inject(WalkInBookingService);
@@ -1514,6 +796,7 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
   errors: string[] = [];
   invalidFields = new Set<string>();
   summaryPanelOpen = false;
+  guestDetailsExpanded = false;
   ribbonCollapsed = false;
   pageTransition: WalkInPageTransition = null;
   isLoading = false;
@@ -1683,7 +966,7 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
 
   private initializeSummaryPanelState(): void {
     if (typeof window !== 'undefined') {
-      this.summaryPanelOpen = window.innerWidth > 1360;
+      this.summaryPanelOpen = window.innerWidth > 1200;
     }
   }
 
@@ -1838,6 +1121,10 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
 
   toggleSummaryPanel(): void {
     this.summaryPanelOpen = !this.summaryPanelOpen;
+  }
+
+  toggleGuestDetails(): void {
+    this.guestDetailsExpanded = !this.guestDetailsExpanded;
   }
 
   summaryRibbonLabel(): string {
@@ -2260,6 +1547,27 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
     }
 
     return this.roomHoldStatusLabel() || `${room.housekeepingStatus} / ${room.occupancyStatus} / ${room.maintenanceStatus}`;
+  }
+
+  roomLineOccupancyLabel(line: SelectedWalkInRoomLine): string {
+    return `${line.adults}A / ${line.children}C / ${line.infants}I`;
+  }
+
+  roomLineExtraBedLabel(line: SelectedWalkInRoomLine): string {
+    if (!line.extraBedRequired) {
+      return this.t('frontOffice.walkIn.noExtraBed', 'No extra bed');
+    }
+
+    return this.t('frontOffice.walkIn.extraBedCountSummary', 'Extra bed: {count}', {
+      count: Math.max(1, Number(line.extraBedCount || 1)),
+    });
+  }
+
+  roomLineStatusLabel(line: SelectedWalkInRoomLine): string {
+    return [
+      line.housekeepingStatus || this.t('frontOffice.walkIn.clean', 'Clean'),
+      line.occupancyStatus || this.t('frontOffice.common.available', 'Available'),
+    ].filter(Boolean).join(' / ');
   }
 
   roomTypeLabel(roomTypeId: string): string {

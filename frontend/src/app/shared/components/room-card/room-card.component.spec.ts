@@ -16,6 +16,10 @@ describe('RoomCardComponent', () => {
     sizeSqFt: 260,
     bedType: 'King bed',
     availableRooms: 4,
+    ratePlanId: 'rate-flex',
+    ratePlanName: 'Flexible Web Rate',
+    availabilityOptionId: 'option-flex',
+    quoteId: 'quote-flex',
     features: ['Rain shower'],
     refundable: true,
     breakfastIncluded: false,
@@ -35,7 +39,23 @@ describe('RoomCardComponent', () => {
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain('Deluxe Room');
     expect(text).toContain('Up to 2 guests');
+    expect(text).toContain('Rate plan: Flexible Web Rate');
     expect(text).toContain('Book Now');
+  });
+
+  it('labels catalog rooms without live availability as availability checks', () => {
+    fixture.componentRef.setInput('room', {
+      ...room,
+      ratePlanId: undefined,
+      ratePlanName: undefined,
+      availabilityOptionId: undefined,
+      quoteId: undefined,
+    });
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('Check Availability');
+    expect(text).not.toContain('Book Now');
   });
 
   it('emits details and booking actions', () => {

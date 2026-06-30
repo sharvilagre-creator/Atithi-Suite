@@ -2,8 +2,9 @@ import { Component, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { BookingDraftService } from '../../core/services/booking-draft.service';
 import { LuxuryHotelService } from '../../core/services/luxury-hotel.service';
+import { SeoService } from '../../core/seo/seo.service';
 import type { BookingSearchQuery, DiningVenue, GalleryImage, Hotel, Review, Room, StoryFeature } from '../../core/models/customer-hotel.model';
-import type { RoomType } from '../../core/models/room.model';
+import { hasLiveRoomRate, type RoomType } from '../../core/models/room.model';
 import { BookingSearchComponent } from '../../shared/components/booking-search/booking-search.component';
 import { DiningSectionComponent } from '../../shared/components/dining-section/dining-section.component';
 import { GalleryGridComponent } from '../../shared/components/gallery-grid/gallery-grid.component';
@@ -169,6 +170,7 @@ export class HomeComponent {
   private readonly hotelService = inject(LuxuryHotelService);
   private readonly bookingDraft = inject(BookingDraftService);
   private readonly router = inject(Router);
+  private readonly seo = inject(SeoService);
 
   readonly defaultSearch = this.hotelService.getDefaultSearch();
   readonly skeletons = [1, 2, 3];
@@ -185,6 +187,7 @@ export class HomeComponent {
     this.hotelService.getHotel().subscribe(item => {
       this.hotel.set(item);
       this.selectedLocation.set(item.locations[0]);
+      this.applySeo(item);
     });
     this.hotelService.getFeaturedRooms().subscribe(items => {
       this.featuredRooms.set(items);
@@ -205,7 +208,37 @@ export class HomeComponent {
   }
 
   bookRoom(roomType: RoomType) {
+    if (!hasLiveRoomRate(roomType)) {
+      this.searchAvailability(this.defaultSearch);
+      return;
+    }
+
     this.bookingDraft.set(this.hotelService.createDraft(roomType as Room, this.defaultSearch));
     this.router.navigate(['/bookings/new']);
+  }
+
+  private applySeo(hotel: Hotel) {
+    this.seo.apply({
+      title: `${hotel.name} - Hotel Booking in ${hotel.city}`,
+      description: hotel.description || hotel.tagline,
+      url: '/',
+      image: hotel.heroImageUrl,
+      jsonLd: [
+        this.seo.buildWebsiteJsonLd('/'),
+        this.seo.buildHotelJsonLd({
+          name: hotel.name,
+          description: hotel.description,
+          url: '/',
+          imageUrls: [hotel.heroImageUrl],
+          telephone: hotel.phone,
+          email: hotel.email,
+          address: {
+            streetAddress: hotel.address,
+            addressLocality: hotel.city,
+            addressCountry: 'IN',
+          },
+        }),
+      ],
+    });
   }
 }

@@ -37,3 +37,7 @@ export interface CreateRoomTypeRequest {
   basePricePerNight: number;
   imageUrls?: string[];
 }
+
+export function hasLiveRoomRate(room: Pick<RoomType, 'ratePlanId' | 'availabilityOptionId' | 'quoteId'> | null | undefined) {
+  return Boolean(room?.ratePlanId && (room.availabilityOptionId || room.quoteId));
+}

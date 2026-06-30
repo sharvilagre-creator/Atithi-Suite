@@ -47,7 +47,7 @@ import { PriceBreakdownComponent } from '../../shared/components/price-breakdown
                           {{ line.rooms }} {{ line.rooms === 1 ? 'room' : 'rooms' }} - {{ line.adults + (line.children ?? 0) }} {{ line.adults + (line.children ?? 0) === 1 ? 'guest' : 'guests' }}
                         </p>
                         @if (line.ratePlanName) {
-                          <p class="mt-1 text-xs font-black uppercase text-[#ff8a2a]">{{ line.ratePlanName }}</p>
+                          <p class="mt-1 text-xs font-black uppercase text-[#ff8a2a]">Rate plan: {{ line.ratePlanName }}</p>
                         }
                       </div>
                       @if (roomLines().length > 1) {

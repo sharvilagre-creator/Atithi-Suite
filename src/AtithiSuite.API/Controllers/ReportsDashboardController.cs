@@ -13,6 +13,8 @@ namespace AtithiSuite.API.Controllers;
 [Authorize]
 public sealed class ReportsDashboardController : ControllerBase
 {
+    private const int ClientClosedRequestStatusCode = 499;
+
     private readonly IReportsDashboardService _service;
 
     public ReportsDashboardController(IReportsDashboardService service) => _service = service;
@@ -101,6 +103,10 @@ public sealed class ReportsDashboardController : ControllerBase
         catch (ReportsNotFoundException ex)
         {
             return NotFound(new NewReservationErrorResponse { Message = ex.Message });
+        }
+        catch (OperationCanceledException) when (HttpContext.RequestAborted.IsCancellationRequested)
+        {
+            return StatusCode(ClientClosedRequestStatusCode);
         }
     }
 
