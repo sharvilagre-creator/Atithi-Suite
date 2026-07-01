@@ -16,6 +16,7 @@ describe('Communication routes', () => {
     expect(children.map(route => route.path)).toEqual([
       '',
       'dashboard',
+      'inbox',
       'templates',
       'reminders',
       'in-app-notifications',
@@ -23,6 +24,7 @@ describe('Communication routes', () => {
       'logs',
       'manual-send',
       'provider-settings',
+      'push-devices',
       'rules',
       'notification-templates',
       'notification-queue',

@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
+import { Component, DestroyRef, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, ParamMap, Router } from '@angular/router';
 import { catchError, forkJoin, map, of } from 'rxjs';
@@ -19,6 +19,9 @@ import { HotelScopePreferenceService } from '../../core/services/hotel-scope-pre
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { SourceChannelService } from '../../core/services/source-channel.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { buildFrontOfficeShellTabs } from '../../shared/components/front-office-shell-tabs';
+import { bindShellTabStrip } from '../../shared/components/shell-tab-strip-binding';
+import { ShellTabStripService } from '../../shared/components/shell-tab-strip.service';
 import { exportAmenityTable, type AmenityExportPayload } from '../amenities-master/shared/table-export';
 import { ChargesDrawerComponent } from '../billing-payments/charges-drawer.component';
 import { CollectPaymentDialogComponent } from '../billing-payments/collect-payment-dialog.component';
@@ -73,16 +76,6 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
   imports: [CommonModule, FormsModule, BookingAuditDrawerComponent, BookingCheckInDrawerComponent, BookingCheckoutDrawerComponent, ChargesDrawerComponent, CollectPaymentDialogComponent, PaymentReceiptDialogComponent, PostChargeDrawerComponent, RoomMoveDrawerComponent, PmsScreenLoaderComponent],
   template: `
     <section class="ops-page pms-page booking-reference-page">
-      <nav class="front-office-tab-strip" [attr.aria-label]="t('frontOffice.bookingList.frontOfficeScreens', 'Front office screens')">
-        <button type="button" [class.active]="isFrontOfficeTabActive('bookings')" (click)="goBookings()">{{ t('frontOffice.common.bookings', 'Bookings') }}</button>
-        <button type="button" [class.active]="isFrontOfficeTabActive('planner')" (click)="goPlanner()">{{ t('frontOffice.common.planner', 'Planner') }}</button>
-        <button type="button" [class.active]="isFrontOfficeTabActive('arrivals')" (click)="goArrivals()">{{ t('frontOffice.bookingList.tab.arrivals', 'Arrivals') }}</button>
-        <button type="button" [class.active]="isFrontOfficeTabActive('in-house')" (click)="goInHouse()">{{ t('frontOffice.bookingList.tab.inHouse', 'In-house') }}</button>
-        <button type="button" [class.active]="isFrontOfficeTabActive('departures')" (click)="goDepartures()">{{ t('frontOffice.bookingList.tab.departures', 'Departures') }}</button>
-        <button type="button" [class.active]="isFrontOfficeTabActive('room-assignment')" (click)="goRoomAssignment()">{{ t('frontOffice.common.roomAssignment', 'Room Assignment') }}</button>
-        <button type="button" [class.active]="isFrontOfficeTabActive('walk-in')" (click)="goWalkIn()">{{ t('frontOffice.bookingList.tab.walkIn', 'Walk-in') }}</button>
-      </nav>
-
       <section
         id="booking-list-ribbon"
         class="booking-ribbon pms-command-ribbon"
@@ -606,6 +599,7 @@ const QUICK_FILTER_KEYS: QuickFilter[] = [
   ],
 })
 export class BookingListPageComponent implements OnInit, OnDestroy {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly auth = inject(AuthService);
   private readonly bookingApi = inject(BookingOperationsService);
   private readonly hotelScope = inject(HotelScopePreferenceService);
@@ -615,6 +609,7 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private readonly shellTabStrip = inject(ShellTabStripService);
   private readonly sourceChannelApi = inject(SourceChannelService);
   private readonly translations = inject(TranslationService);
   private unregisterShellFilters: (() => void) | null = null;
@@ -662,6 +657,40 @@ export class BookingListPageComponent implements OnInit, OnDestroy {
   defaultPaymentAmount: number | null = null;
   collectPaymentReturnContext: CollectPaymentReturnContext = null;
   paymentReceipt: PaymentReceipt | null = null;
+
+  constructor() {
+    bindShellTabStrip({
+      destroyRef: this.destroyRef,
+      shellTabStrip: this.shellTabStrip,
+      tabs: () =>
+        buildFrontOfficeShellTabs({
+          activeTab: 'bookings',
+          labels: {
+            bookings: this.t('frontOffice.common.bookings', 'Bookings'),
+            planner: this.t('frontOffice.common.planner', 'Planner'),
+            arrivals: this.t('frontOffice.bookingList.tab.arrivals', 'Arrivals'),
+            'in-house': this.t('frontOffice.bookingList.tab.inHouse', 'In-house'),
+            departures: this.t('frontOffice.bookingList.tab.departures', 'Departures'),
+            'room-assignment': this.t('frontOffice.common.roomAssignment', 'Room Assignment'),
+            'walk-in': this.t('frontOffice.bookingList.tab.walkIn', 'Walk-in'),
+          },
+          select: {
+            bookings: () => this.goBookings(),
+            planner: () => this.goPlanner(),
+            arrivals: () => this.goArrivals(),
+            'in-house': () => this.goInHouse(),
+            departures: () => this.goDepartures(),
+            'room-assignment': () => this.goRoomAssignment(),
+            'walk-in': () => this.goWalkIn(),
+          },
+        }),
+      tabId: tab => tab.id,
+      tabLabel: tab => tab.label,
+      isActive: tab => tab.active,
+      select: tab => tab.select(),
+      isDisabled: tab => tab.disabled,
+    });
+  }
   chargesBookingId = '';
   postChargeBookingId = '';
   roomMoveBookingId = '';

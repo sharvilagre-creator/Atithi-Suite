@@ -7,6 +7,7 @@ import { BookingPaymentService } from '../../core/services/booking-payment.servi
 import { CheckInService } from '../../core/services/check-in.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { ShellTabStripService } from '../../shared/components/shell-tab-strip.service';
 import { FrontOfficeArrivalsPageComponent } from './front-office-arrivals-page.component';
 import { RoomAssignmentPageComponent } from './room-assignment-page.component';
 
@@ -153,13 +154,21 @@ describe('RoomAssignmentPageComponent', () => {
   });
 
   it('renders the shared shell in assignment mode', () => {
+    const shellTabStrip = TestBed.inject(ShellTabStripService);
     const arrivalsPage = fixture.debugElement.query(By.directive(FrontOfficeArrivalsPageComponent)).componentInstance as FrontOfficeArrivalsPageComponent;
-    const activeTab = Array.from(
-      fixture.nativeElement.querySelectorAll('.front-office-tab-strip button') as NodeListOf<HTMLButtonElement>
-    ).find(button => button.classList.contains('active'));
 
     expect(arrivalsPage.mode).toBe('assignment');
     expect(arrivalsPage.filters.hotelId).toBe('hotel-2');
+    expect(shellTabStrip.tabs().map(tab => tab.label)).toEqual([
+      'Bookings',
+      'Planner',
+      'Arrivals',
+      'In-house',
+      'Departures',
+      'Room Assignment',
+      'Walk-in',
+    ]);
+    expect(shellTabStrip.tabs().find(tab => tab.active)?.label).toBe('Room Assignment');
     expect(fixture.nativeElement.textContent).toContain('Room Assignment');
     expect(fixture.nativeElement.textContent).toContain('Room Assignment Queue');
     expect(fixture.nativeElement.textContent).toContain('Room Mix');
@@ -168,7 +177,6 @@ describe('RoomAssignmentPageComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Unassigned first, then partial, then fully assigned');
     expect(fixture.nativeElement.textContent).toContain('Override HK');
     expect(fixture.nativeElement.textContent).not.toContain('Complete Check-in');
-    expect(activeTab?.textContent?.trim()).toBe('Room Assignment');
     expect(
       fixture.nativeElement.querySelector('tbody tr td strong')?.textContent?.trim()
     ).toBe('BK000102');

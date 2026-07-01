@@ -2,6 +2,7 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { provideRouter } from '@angular/router';
+import { ShellTabStripService } from '../../shared/components/shell-tab-strip.service';
 import { RoomSetupShellComponent } from './room-setup-shell.component';
 
 @Component({
@@ -26,12 +27,13 @@ describe('RoomSetupShellComponent', () => {
   });
 
   it('renders the required tab sequence', () => {
+    const shellTabStrip = TestBed.inject(ShellTabStripService);
     const fixture = TestBed.createComponent(RoomSetupShellComponent);
     fixture.detectChanges();
 
-    const labels = Array.from(fixture.nativeElement.querySelectorAll('.room-setup-tabs a')).map(
-      item => (item as HTMLElement).textContent?.trim()
-    );
+    expect(fixture.nativeElement.querySelector('.room-setup-tabs')).toBeNull();
+
+    const labels = shellTabStrip.tabs().map(item => item.label);
 
     expect(labels).toEqual([
       '1. Room Type Master',
@@ -49,12 +51,11 @@ describe('RoomSetupShellComponent', () => {
   });
 
   it('does not render Floor Master because Floors live under Property Setup', () => {
+    const shellTabStrip = TestBed.inject(ShellTabStripService);
     const fixture = TestBed.createComponent(RoomSetupShellComponent);
     fixture.detectChanges();
 
-    const labels = Array.from(fixture.nativeElement.querySelectorAll('.room-setup-tabs a')).map(
-      item => (item as HTMLElement).textContent?.trim()
-    );
+    const labels = shellTabStrip.tabs().map(item => item.label);
 
     expect(labels).not.toContain('3. Floor Master');
   });

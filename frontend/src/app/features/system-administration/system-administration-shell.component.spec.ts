@@ -3,6 +3,7 @@ import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { ProductionReadinessService } from '../../core/services/production-readiness.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { ShellTabStripService } from '../../shared/components/shell-tab-strip.service';
 import { BackgroundJobsPageComponent } from './background-jobs-page.component';
 import { SYSTEM_ADMINISTRATION_ROUTES } from './system-administration.routes';
 import { SystemAdministrationShellComponent } from './system-administration-shell.component';
@@ -94,15 +95,22 @@ describe('SystemAdministrationShellComponent', () => {
   });
 
   it('renders system administration route tabs', () => {
+    const shellTabStrip = TestBed.inject(ShellTabStripService);
     const fixture = TestBed.createComponent(SystemAdministrationShellComponent);
     fixture.detectChanges();
 
-    const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('Background Jobs');
-    expect(text).toContain('Audit Logs');
-    expect(text).toContain('Failed Notifications');
-    expect(text).toContain('System Health');
-    expect(text).toContain('Readiness Checklists');
+    expect(fixture.nativeElement.querySelector('.room-setup-tabs')).toBeNull();
+    expect(shellTabStrip.tabs().map(item => item.label)).toEqual([
+      'Audit Logs',
+      'Error Logs',
+      'Background Jobs',
+      'Failed Notifications',
+      'Failed Payments',
+      'Inventory Tools',
+      'Data Recalculation Tools',
+      'System Health',
+      'Readiness Checklists',
+    ]);
   });
 });
 

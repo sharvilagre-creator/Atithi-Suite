@@ -23,11 +23,13 @@ import { SourceChannelService } from '../../core/services/source-channel.service
 import { TranslationService } from '../../core/services/translation.service';
 import { WalkInBookingService } from '../../core/services/walk-in-booking.service';
 import { ShellTopFilterDrawerService } from '../../shared/components/shell-top-filter-drawer/shell-top-filter-drawer.service';
+import { ShellTabStripService } from '../../shared/components/shell-tab-strip.service';
 import { BookingPlannerPageComponent } from './booking-planner-page.component';
 
 describe('BookingPlannerPageComponent', () => {
   it('defaults to week room rack with legend and virtualized rows', async () => {
     const { fixture } = await setup();
+    const shellTabStrip = TestBed.inject(ShellTabStripService);
     const component = fixture.componentInstance;
 
     expect(component.view).toBe('week');
@@ -59,7 +61,16 @@ describe('BookingPlannerPageComponent', () => {
     expect(component.roomStatusTooltip('housekeeping', 'Dirty')).toBe('Housekeeping: Dirty');
     expect(fixture.nativeElement.querySelector('.rack-title-legends')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('.legend-panel')).toBeFalsy();
-    expect(fixture.nativeElement.querySelector('.front-office-tab-strip button.active')?.textContent?.trim()).toBe('Booking Planner');
+    expect(shellTabStrip.tabs().map(tab => tab.label)).toEqual([
+      'Bookings',
+      'Planner',
+      'Arrivals',
+      'In-house',
+      'Departures',
+      'Room Assignment',
+      'Walk-in',
+    ]);
+    expect(shellTabStrip.tabs().find(tab => tab.active)?.label).toBe('Planner');
     expect(fixture.nativeElement.querySelector('#booking-planner-ribbon')).toBeTruthy();
   });
 

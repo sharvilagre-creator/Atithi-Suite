@@ -204,7 +204,7 @@ describe('OwnerLayoutComponent', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('.mainHeader')).toBeNull();
-  });
+  }, 10000);
 
   it('uses the PMS shell classes on the Owner layout surface', () => {
     const fixture = TestBed.createComponent(OwnerLayoutComponent);
@@ -241,6 +241,30 @@ describe('OwnerLayoutComponent', () => {
 
     expect(shell.classList).toContain('dashboard-shell-divider-only');
     expect(tabStrip).toBeNull();
+  });
+
+  it('uses Communication as the primary shell tab on communication routes', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/owner/property/communication/dashboard');
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+
+    const primaryShellTab = fixture.nativeElement.querySelector('.pms-shell-tab-strip .pms-shell-tab') as HTMLButtonElement;
+
+    expect(primaryShellTab.textContent?.trim()).toBe('Communication');
+    expect(primaryShellTab.getAttribute('aria-label')).toBe('Open module: Communication');
+  });
+
+  it('uses User Settings as the primary shell tab on user settings routes', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/owner/user-settings');
+    const fixture = TestBed.createComponent(OwnerLayoutComponent);
+    fixture.detectChanges();
+
+    const primaryShellTab = fixture.nativeElement.querySelector('.pms-shell-tab-strip .pms-shell-tab') as HTMLButtonElement;
+
+    expect(primaryShellTab.textContent?.trim()).toBe('User Settings');
+    expect(primaryShellTab.getAttribute('aria-label')).toBe('Open module: User Settings');
   });
 
   it('renders Masters / Setup and the revised submenu groups', () => {

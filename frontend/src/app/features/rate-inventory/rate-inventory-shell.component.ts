@@ -1,9 +1,11 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import { TranslationService } from '../../core/services/translation.service';
 import { AuthService } from '../../core/auth/auth.service';
+import { bindShellTabStrip } from '../../shared/components/shell-tab-strip-binding';
+import { ShellTabStripService } from '../../shared/components/shell-tab-strip.service';
 import {
   buildMastersSetupMenu,
   findActiveMenuItem,
@@ -16,7 +18,7 @@ const DEMAND_CALENDAR_VIEW_PERMISSIONS = ['holiday-calendar.view', 'season.view'
 @Component({
   selector: 'app-rate-inventory-shell',
   standalone: true,
-  imports: [RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [RouterOutlet],
   template: `
     <section class="mainTable-right room-setup-surface">
       <section class="legacy-client-title-row room-setup-title-row">
@@ -25,12 +27,6 @@ const DEMAND_CALENDAR_VIEW_PERMISSIONS = ['holiday-calendar.view', 'season.view'
       </section>
 
       <section class="legacy-client-panel room-setup-panel">
-        <nav class="room-setup-tabs" [attr.aria-label]="tabsAriaLabel()">
-          @for (item of visibleNavItems(); track item.path) {
-            <a [routerLink]="item.path" routerLinkActive="active">{{ tabLabel(item) }}</a>
-          }
-        </nav>
-
         <section class="room-setup-body">
           <router-outlet />
         </section>
@@ -44,6 +40,7 @@ export class RateInventoryShellComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly translations = inject(TranslationService);
   private readonly auth = inject(AuthService);
+  private readonly shellTabStrip = inject(ShellTabStripService);
   private readonly currentUrl = signal(this.router.url);
 
   readonly navItems = [
@@ -70,6 +67,7 @@ export class RateInventoryShellComponent {
     const url = this.currentUrl();
     return this.visibleNavItems().find(item => url.endsWith(`/property/rate-inventory/${item.path}`) || url.includes(`/property/rate-inventory/${item.path}/`));
   });
+  private readonly portalPrefix = computed(() => this.currentUrl().startsWith('/owner/') ? '/owner' : '/admin');
 
   readonly pageTitle = computed(() => {
     const activeMenuItem = this.activeMenuItem();
@@ -88,11 +86,20 @@ export class RateInventoryShellComponent {
       ? this.translations.translateOrDefault(activeMenuItem.purposeTranslationKey, activeMenuItem.purpose ?? '')
       : this.translations.translateOrDefault('rateInventory.description', 'Manage meal plans, rate plans, taxes, date-wise rates, and inventory.');
   });
-  readonly tabsAriaLabel = computed(() =>
-    this.translations.translateOrDefault('rateInventory.title', 'Rate & Inventory Setup')
-  );
 
   constructor() {
+    bindShellTabStrip({
+      destroyRef: this.destroyRef,
+      shellTabStrip: this.shellTabStrip,
+      tabs: () => this.visibleNavItems(),
+      tabId: item => `rate-inventory-${item.path}`,
+      tabLabel: item => this.tabLabel(item),
+      isActive: item => this.activeTab()?.path === item.path,
+      select: item => {
+        void this.router.navigateByUrl(`${this.portalPrefix()}/property/rate-inventory/${item.path}`);
+      },
+    });
+
     this.router.events
       .pipe(
         filter((event): event is NavigationEnd => event instanceof NavigationEnd),

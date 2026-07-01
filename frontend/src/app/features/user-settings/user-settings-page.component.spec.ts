@@ -7,6 +7,7 @@ import type {
   UserSettingsProfile,
   UserSettingsSession,
 } from '../../core/models/user-settings.model';
+import { ShellTabStripService } from '../../shared/components/shell-tab-strip.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { UserSettingsService } from '../../core/services/user-settings.service';
 import { UserSettingsPageComponent } from './user-settings-page.component';
@@ -45,6 +46,7 @@ describe('UserSettingsPageComponent', () => {
   });
 
   it('loads the settings page and renders protected profile fields as read-only', () => {
+    const shellTabStrip = TestBed.inject(ShellTabStripService);
     expect(service.getOverview).toHaveBeenCalled();
     expect(component.settings()?.profile.fullName).toBe('Admin User');
 
@@ -56,6 +58,14 @@ describe('UserSettingsPageComponent', () => {
     expect(text).toContain('User type');
     expect(text).toContain('Role');
     expect(text).toContain('Property');
+    expect(fixture.nativeElement.querySelector('.settings-tabs')).toBeNull();
+    expect(shellTabStrip.tabs().map(tab => tab.label)).toEqual([
+      'Profile',
+      'Security',
+      'Preferences',
+      'Notifications',
+      'Activity',
+    ]);
     expect(readOnlyInputs.length).toBeGreaterThanOrEqual(6);
   });
 

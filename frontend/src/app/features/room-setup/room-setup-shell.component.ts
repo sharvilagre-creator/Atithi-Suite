@@ -1,8 +1,10 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import { TranslationService } from '../../core/services/translation.service';
+import { bindShellTabStrip } from '../../shared/components/shell-tab-strip-binding';
+import { ShellTabStripService } from '../../shared/components/shell-tab-strip.service';
 import {
   buildMastersSetupMenu,
   findActiveMenuItem,
@@ -12,7 +14,7 @@ import {
 @Component({
   selector: 'app-room-setup-shell',
   standalone: true,
-  imports: [RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [RouterOutlet],
   template: `
     <section class="mainTable-right room-setup-surface">
       <section class="legacy-client-title-row room-setup-title-row">
@@ -21,20 +23,6 @@ import {
       </section>
 
       <section class="legacy-client-panel room-setup-panel">
-        <nav class="room-setup-tabs" role="tablist" [attr.aria-label]="tabsAriaLabel()">
-          @for (item of navItems; track item.path) {
-            <a
-              role="tab"
-              [routerLink]="item.path"
-              routerLinkActive="active"
-              [attr.aria-label]="tabLabel(item)"
-              [attr.aria-selected]="isActiveTab(item)"
-            >
-              {{ tabLabel(item) }}
-            </a>
-          }
-        </nav>
-
         <section class="room-setup-body">
           <router-outlet />
         </section>
@@ -47,6 +35,7 @@ export class RoomSetupShellComponent {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly translations = inject(TranslationService);
+  private readonly shellTabStrip = inject(ShellTabStripService);
   private readonly currentUrl = signal(this.router.url);
 
   readonly navItems = [
@@ -73,6 +62,7 @@ export class RoomSetupShellComponent {
     const url = this.currentUrl();
     return this.navItems.find(item => url.endsWith(`/property/rooms/${item.path}`) || url.includes(`/property/rooms/${item.path}/`));
   });
+  private readonly portalPrefix = computed(() => this.currentUrl().startsWith('/owner/') ? '/owner' : '/admin');
 
   readonly pageTitle = computed(() => {
     const activeMenuItem = this.activeMenuItem();
@@ -96,11 +86,20 @@ export class RoomSetupShellComponent {
       'Manage physical rooms, setup masters, status, photos, and reports.'
     );
   });
-  readonly tabsAriaLabel = computed(() =>
-    this.translations.translateOrDefault('roomSetup.title', 'Room Setup')
-  );
 
   constructor() {
+    bindShellTabStrip({
+      destroyRef: this.destroyRef,
+      shellTabStrip: this.shellTabStrip,
+      tabs: () => this.navItems,
+      tabId: item => `room-setup-${item.path}`,
+      tabLabel: item => this.tabLabel(item),
+      isActive: item => this.isActiveTab(item),
+      select: item => {
+        void this.router.navigateByUrl(`${this.portalPrefix()}/property/rooms/${item.path}`);
+      },
+    });
+
     this.router.events
       .pipe(
         filter((event): event is NavigationEnd => event instanceof NavigationEnd),

@@ -5,6 +5,7 @@ import { RouterOutlet } from '@angular/router';
   selector: 'app-admin-auth-layout',
   standalone: true,
   imports: [RouterOutlet],
+  styleUrls: ['./admin-auth-layout.component.css'],
   template: `
     <section class="legacy-login-page">
       <main class="legacy-login-shell">

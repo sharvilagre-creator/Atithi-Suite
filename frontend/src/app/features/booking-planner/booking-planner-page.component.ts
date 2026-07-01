@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { CdkVirtualScrollViewport, ScrollingModule } from '@angular/cdk/scrolling';
-import { Component, ElementRef, HostBinding, HostListener, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
+import { Component, DestroyRef, ElementRef, HostBinding, HostListener, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { catchError, finalize, forkJoin, of, switchMap } from 'rxjs';
@@ -45,8 +45,11 @@ import { HousekeepingMaintenanceService } from '../../core/services/housekeeping
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { RoomApiService } from '../../core/services/room-api.service';
 import { SourceChannelService } from '../../core/services/source-channel.service';
-import { TranslationService } from '../../core/services/translation.service';
-import { WalkInBookingService } from '../../core/services/walk-in-booking.service';
+import { TranslationService } from '../../core/services/translation.service';
+import { WalkInBookingService } from '../../core/services/walk-in-booking.service';
+import { buildFrontOfficeShellTabs } from '../../shared/components/front-office-shell-tabs';
+import { bindShellTabStrip } from '../../shared/components/shell-tab-strip-binding';
+import { ShellTabStripService } from '../../shared/components/shell-tab-strip.service';
 import {
   ShellTopFilterDrawerService,
   type ShellTopFilterConfig,
@@ -2048,15 +2051,52 @@ export class BookingPlannerPageComponent implements OnInit, OnDestroy {
   private readonly paymentService = inject(BookingPaymentService);
   private readonly rateInventoryService = inject(RateInventoryService);
   private readonly walkInService = inject(WalkInBookingService);
-  private readonly availabilitySearchService = inject(AvailabilitySearchService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly availabilitySearchService = inject(AvailabilitySearchService);
   private readonly sourceChannelService = inject(SourceChannelService);
   private readonly roomApiService = inject(RoomApiService);
   private readonly housekeepingService = inject(HousekeepingMaintenanceService);
   private readonly translationService = inject(TranslationService);
-  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private readonly shellFilters = inject(ShellTopFilterDrawerService);
+
+  private readonly shellTabStrip = inject(ShellTabStripService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private unregisterShellFilters: (() => void) | null = null;
+  private unregisterShellFilters: (() => void) | null = null;
+
+  constructor() {
+    bindShellTabStrip({
+      destroyRef: this.destroyRef,
+      shellTabStrip: this.shellTabStrip,
+      tabs: () =>
+        buildFrontOfficeShellTabs({
+          activeTab: 'planner',
+          labels: {
+            bookings: this.t('frontOffice.common.bookings', 'Bookings'),
+            planner: this.t('frontOffice.common.planner', 'Planner'),
+            arrivals: this.t('frontOffice.bookingList.tab.arrivals', 'Arrivals'),
+            'in-house': this.t('frontOffice.bookingList.tab.inHouse', 'In-house'),
+            departures: this.t('frontOffice.bookingList.tab.departures', 'Departures'),
+            'room-assignment': this.t('frontOffice.common.roomAssignment', 'Room Assignment'),
+            'walk-in': this.t('frontOffice.bookingList.tab.walkIn', 'Walk-in'),
+          },
+          select: {
+            bookings: () => this.goBookings(),
+            planner: () => this.goPlanner(),
+            arrivals: () => this.goArrivals(),
+            'in-house': () => this.goInHouse(),
+            departures: () => this.goDepartures(),
+            'room-assignment': () => this.goRoomAssignment(),
+            'walk-in': () => this.goWalkIn(),
+          },
+        }),
+      tabId: tab => tab.id,
+      tabLabel: tab => tab.label,
+      isActive: tab => tab.active,
+      select: tab => tab.select(),
+      isDisabled: tab => tab.disabled,
+    });
+  }
 
   readonly viewOptions: PlannerViewOption[] = [
     { key: 'today', label: 'Today View' },

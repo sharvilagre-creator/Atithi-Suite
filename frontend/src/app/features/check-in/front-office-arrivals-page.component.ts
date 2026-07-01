@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { Component, DestroyRef, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import type { PaymentReceipt, PaymentSummary } from '../../core/models/booking-payment.model';
@@ -15,6 +15,9 @@ import { BookingPaymentService } from '../../core/services/booking-payment.servi
 import { CheckInService } from '../../core/services/check-in.service';
 import { RateInventoryService } from '../../core/services/rate-inventory.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { buildFrontOfficeShellTabs } from '../../shared/components/front-office-shell-tabs';
+import { bindShellTabStrip } from '../../shared/components/shell-tab-strip-binding';
+import { ShellTabStripService } from '../../shared/components/shell-tab-strip.service';
 import {
   ShellTopFilterDrawerService,
   type ShellTopFilterConfig,
@@ -40,16 +43,6 @@ type AssignmentAttentionState = {
   imports: [CommonModule, FormsModule, AmenityEmptyStateComponent, AmenityPagerComponent, CollectPaymentDialogComponent, PaymentReceiptDialogComponent, PmsScreenLoaderComponent],
   template: `
     <section class="ops-page pms-page">
-      <nav class="front-office-tab-strip" [attr.aria-label]="t('frontOffice.bookingList.frontOfficeScreens', 'Front office screens')">
-        <button type="button" [class.active]="isFrontOfficeTabActive('bookings')" (click)="goBookings()">{{ t('frontOffice.common.bookings', 'Bookings') }}</button>
-        <button type="button" [class.active]="isFrontOfficeTabActive('planner')" (click)="goPlanner()">{{ t('frontOffice.common.planner', 'Planner') }}</button>
-        <button type="button" [class.active]="isFrontOfficeTabActive('arrivals')" (click)="goArrivals()">{{ t('frontOffice.bookingList.tab.arrivals', 'Arrivals') }}</button>
-        <button type="button" [class.active]="isFrontOfficeTabActive('in-house')" (click)="goInHouse()">{{ t('frontOffice.bookingList.tab.inHouse', 'In-house') }}</button>
-        <button type="button" [class.active]="isFrontOfficeTabActive('departures')" (click)="goDepartures()">{{ t('frontOffice.bookingList.tab.departures', 'Departures') }}</button>
-        <button type="button" [class.active]="isFrontOfficeTabActive('room-assignment')" (click)="goRoomAssignment()">{{ t('frontOffice.common.roomAssignment', 'Room Assignment') }}</button>
-        <button type="button" [class.active]="isFrontOfficeTabActive('walk-in')" (click)="goWalkIn()">{{ t('frontOffice.bookingList.tab.walkIn', 'Walk-in') }}</button>
-      </nav>
-
       <section
         id="arrivals-ribbon"
         class="booking-ribbon arrivals-ribbon pms-command-ribbon"
@@ -1495,12 +1488,14 @@ type AssignmentAttentionState = {
   `],
 })
 export class FrontOfficeArrivalsPageComponent implements OnInit, OnDestroy {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly checkInApi = inject(CheckInService);
   private readonly paymentApi = inject(BookingPaymentService);
   private readonly rateInventoryApi = inject(RateInventoryService);
   private readonly shellFilters = inject(ShellTopFilterDrawerService);
+  private readonly shellTabStrip = inject(ShellTabStripService);
   private readonly translations = inject(TranslationService);
 
   mode: ArrivalMode = 'check-in';
@@ -1533,6 +1528,40 @@ export class FrontOfficeArrivalsPageComponent implements OnInit, OnDestroy {
   successMessage = '';
   ribbonCollapsed = false;
 
+  constructor() {
+    bindShellTabStrip({
+      destroyRef: this.destroyRef,
+      shellTabStrip: this.shellTabStrip,
+      tabs: () =>
+        buildFrontOfficeShellTabs({
+          activeTab: this.currentFrontOfficeTab(),
+          labels: {
+            bookings: this.t('frontOffice.common.bookings', 'Bookings'),
+            planner: this.t('frontOffice.common.planner', 'Planner'),
+            arrivals: this.t('frontOffice.bookingList.tab.arrivals', 'Arrivals'),
+            'in-house': this.t('frontOffice.bookingList.tab.inHouse', 'In-house'),
+            departures: this.t('frontOffice.bookingList.tab.departures', 'Departures'),
+            'room-assignment': this.t('frontOffice.common.roomAssignment', 'Room Assignment'),
+            'walk-in': this.t('frontOffice.bookingList.tab.walkIn', 'Walk-in'),
+          },
+          select: {
+            bookings: () => this.goBookings(),
+            planner: () => this.goPlanner(),
+            arrivals: () => this.goArrivals(),
+            'in-house': () => this.goInHouse(),
+            departures: () => this.goDepartures(),
+            'room-assignment': () => this.goRoomAssignment(),
+            'walk-in': () => this.goWalkIn(),
+          },
+        }),
+      tabId: tab => tab.id,
+      tabLabel: tab => tab.label,
+      isActive: tab => tab.active,
+      select: tab => tab.select(),
+      isDisabled: tab => tab.disabled,
+    });
+  }
+
   ngOnInit() {
     this.route.data.subscribe(data => {
       this.mode = data['mode'] === 'assignment' || this.router.url.includes('/front-office/room-assignment')
@@ -1549,6 +1578,12 @@ export class FrontOfficeArrivalsPageComponent implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     this.unregisterShellFilters?.();
+  }
+
+  private currentFrontOfficeTab(): 'bookings' | 'planner' | 'arrivals' | 'in-house' | 'departures' | 'room-assignment' | 'walk-in' {
+    return this.route.snapshot.data['mode'] === 'assignment' || this.router.url.includes('/front-office/room-assignment')
+      ? 'room-assignment'
+      : 'arrivals';
   }
 
   pageTitle() {
