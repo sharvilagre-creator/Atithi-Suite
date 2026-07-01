@@ -22,6 +22,7 @@ import { RateInventoryService } from '../../core/services/rate-inventory.service
 import { RoomMoveService } from '../../core/services/room-move.service';
 import { SourceChannelService } from '../../core/services/source-channel.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { ShellTabStripService } from '../../shared/components/shell-tab-strip.service';
 import { BookingAuditDrawerComponent } from './booking-audit-drawer.component';
 import { BookingCheckInDrawerComponent } from './booking-check-in-drawer.component';
 import { BookingCheckoutDrawerComponent } from './booking-checkout-drawer.component';
@@ -342,6 +343,7 @@ describe('BookingListPageComponent', () => {
   });
 
   it('renders the booking list with reference ribbon, search, grid, table, and pager classes', () => {
+    const shellTabStrip = TestBed.inject(ShellTabStripService);
     fixture.detectChanges();
     fixture.detectChanges();
 
@@ -352,7 +354,7 @@ describe('BookingListPageComponent', () => {
     expect(fixture.nativeElement.querySelector('.table-wrap')?.classList).toContain('pms-grid-wrap');
     expect(fixture.nativeElement.querySelector('table')?.classList).toContain('pms-table');
     expect(fixture.nativeElement.querySelector('.booking-pager')?.classList).toContain('pms-pager');
-    expect([...fixture.nativeElement.querySelectorAll('.front-office-tab-strip button')].map((cell: HTMLElement) => cell.textContent?.trim())).toEqual([
+    expect(shellTabStrip.tabs().map(tab => tab.label)).toEqual([
       'Bookings',
       'Planner',
       'Arrivals',

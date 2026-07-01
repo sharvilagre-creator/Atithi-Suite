@@ -1,5 +1,5 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import {
@@ -9,11 +9,12 @@ import {
   type MenuRoutePrefix,
 } from '../../shared/navigation/masters-setup-menu.config';
 import { TranslationService } from '../../core/services/translation.service';
+import { ShellTabStripService } from '../../shared/components/shell-tab-strip.service';
 
 @Component({
   selector: 'app-communication-shell',
   standalone: true,
-  imports: [RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [RouterOutlet],
   template: `
     <section class="mainTable-right room-setup-surface communication-surface">
       <section class="legacy-client-title-row room-setup-title-row communication-title-row">
@@ -22,12 +23,6 @@ import { TranslationService } from '../../core/services/translation.service';
       </section>
 
       <section class="legacy-client-panel room-setup-panel communication-panel">
-        <nav class="room-setup-tabs communication-tabs" [attr.aria-label]="t('communication.tabs.aria', 'Communication Setup')">
-          @for (item of navItems; track item.path) {
-            <a [routerLink]="item.path" routerLinkActive="active">{{ t(item.translationKey, item.label) }}</a>
-          }
-        </nav>
-
         <section class="room-setup-body">
           <router-outlet />
         </section>
@@ -40,6 +35,7 @@ export class CommunicationShellComponent {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly translations = inject(TranslationService);
+  private readonly shellTabStrip = inject(ShellTabStripService);
   private readonly currentUrl = signal(this.router.url);
 
   readonly navItems = [
@@ -66,6 +62,7 @@ export class CommunicationShellComponent {
     const url = this.currentUrl();
     return this.navItems.find(item => url.endsWith(`/property/communication/${item.path}`) || url.includes(`/property/communication/${item.path}/`));
   });
+  private readonly portalPrefix = computed(() => this.currentUrl().startsWith('/owner/') ? '/owner' : '/admin');
 
   readonly pageTitle = computed(() => {
     const item = this.activeMenuItem();
@@ -86,6 +83,22 @@ export class CommunicationShellComponent {
   });
 
   constructor() {
+    effect(() => {
+      const prefix = this.portalPrefix();
+      const activePath = this.activeTab()?.path;
+
+      this.shellTabStrip.setTabs(this.navItems.map(item => ({
+        id: `communication-${item.path}`,
+        label: this.t(item.translationKey, item.label),
+        active: item.path === activePath,
+        select: () => {
+          void this.router.navigateByUrl(`${prefix}/property/communication/${item.path}`);
+        },
+      })));
+    });
+
+    this.destroyRef.onDestroy(() => this.shellTabStrip.clear());
+
     this.router.events
       .pipe(
         filter((event): event is NavigationEnd => event instanceof NavigationEnd),

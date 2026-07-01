@@ -1,0 +1,157 @@
+:host {
+  display: block;
+  min-height: 100vh;
+}
+
+.legacy-login-page,
+.legacy-login-page * {
+  box-sizing: border-box;
+}
+
+.legacy-login-page {
+  --login-navy: #062c55;
+  --login-navy-soft: #0f5f94;
+  --login-gold: #d9a441;
+  --login-gold-dark: #b98422;
+  --login-blue-line: #b8cfea;
+  min-height: 100vh;
+  background: #fff;
+  color: var(--login-navy);
+  font-family: Raleway, Arial, sans-serif;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+.legacy-login-shell {
+  display: grid;
+  grid-template-columns: minmax(560px, 1fr) 1px 460px;
+  align-items: center;
+  column-gap: 48px;
+  width: calc(100% - 64px);
+  max-width: 100%;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 28px 0 92px;
+}
+
+.legacy-login-visual {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding-top: 6px;
+}
+
+.legacy-login-visual img,
+.login-bg-img {
+  display: block;
+  width: min(100%, 860px);
+  max-width: 860px;
+  height: auto;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  filter: saturate(0.88);
+  object-fit: contain;
+  opacity: 0.86;
+}
+
+.legacy-login-divider {
+  width: 2px;
+  height: min(780px, calc(100vh - 56px));
+  background: linear-gradient(180deg, var(--login-gold), var(--login-navy-soft));
+}
+
+.legacy-login-panel {
+  width: 100%;
+  max-width: 420px;
+  min-width: 0;
+  margin: 0 auto;
+  transform: translateY(6px);
+}
+
+.legacy-login-brand {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  padding: 0 0 28px;
+}
+
+.legacy-login-logo {
+  display: block;
+  width: auto;
+  max-width: 320px;
+  height: 88px !important;
+  cursor: pointer;
+  object-fit: contain;
+}
+
+.legacy-login-footer {
+  display: block;
+  width: 100%;
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid #d8d8d8;
+  color: #71839a;
+  font-size: 12px;
+  text-align: center;
+}
+
+@media (max-width: 900px) {
+  .legacy-login-shell {
+    grid-template-columns: 1fr;
+    gap: 28px;
+    width: min(620px, calc(100% - 32px));
+    padding: 28px 0 48px;
+  }
+
+  .legacy-login-visual img {
+    width: min(100%, 540px);
+    opacity: 0.78;
+  }
+
+  .legacy-login-divider {
+    display: none;
+  }
+
+  .legacy-login-panel {
+    max-width: 340px;
+    transform: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .legacy-login-shell {
+    width: min(100% - 28px, 560px);
+  }
+
+  .legacy-login-logo {
+    max-width: 280px;
+    height: 72px !important;
+  }
+}
+
+@media (max-width: 575px) {
+  .legacy-login-visual {
+    display: none;
+  }
+
+  .legacy-login-shell {
+    align-items: start;
+    width: calc(100% - 28px);
+    min-height: 100vh;
+    padding: clamp(44px, 10vh, 76px) 0 24px;
+  }
+
+  .legacy-login-panel {
+    width: 100%;
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 520px) {
+  .legacy-login-shell {
+    align-items: center;
+    min-height: 100vh;
+  }
+}

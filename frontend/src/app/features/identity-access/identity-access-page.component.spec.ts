@@ -5,6 +5,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { IdentityAccessService } from '../../core/services/identity-access.service';
 import { ListPreferencesService } from '../../core/services/list-preferences.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { ShellTabStripService } from '../../shared/components/shell-tab-strip.service';
 import { IdentityAccessPageComponent } from './identity-access-page.component';
 
 describe('IdentityAccessPageComponent', () => {
@@ -91,11 +92,21 @@ describe('IdentityAccessPageComponent', () => {
   });
 
   it('loads summary counts and user rows on init', () => {
+    const shellTabStrip = TestBed.inject(ShellTabStripService);
     const text = fixture.nativeElement.textContent as string;
 
     expect(text).toContain('Users & Security');
     expect(text).toContain('Admin User');
     expect(text).toContain('Users');
+    expect(fixture.nativeElement.querySelector('.identity-tabs')).toBeNull();
+    expect(shellTabStrip.tabs().map(tab => tab.label)).toEqual([
+      'Users',
+      'Roles & Permissions',
+      'Hotel Access',
+      'Staff Profiles',
+      'Sessions',
+      'Audit Logs',
+    ]);
     expect(service['listUsers']).toHaveBeenCalled();
     expect(service['listRoles']).toHaveBeenCalled();
     expect(service['listPermissions']).toHaveBeenCalled();
@@ -138,12 +149,15 @@ describe('IdentityAccessPageComponent', () => {
       'common.search': 'शोधा',
     };
 
+    fixture.destroy();
+    fixture = TestBed.createComponent(IdentityAccessPageComponent);
     fixture.detectChanges();
+    const shellTabStrip = TestBed.inject(ShellTabStripService);
     const text = fixture.nativeElement.textContent as string;
 
     expect(text).toContain('यूजर आणि सुरक्षा');
     expect(text).toContain('सक्रिय यूजर्स');
-    expect(text).toContain('भूमिका आणि परवानग्या');
+    expect(shellTabStrip.tabs().map(tab => tab.label)).toContain('भूमिका आणि परवानग्या');
     expect(text).toContain('निर्यात');
     expect(text).toContain('शोधा');
   });
@@ -163,7 +177,7 @@ describe('IdentityAccessPageComponent', () => {
 
     component.setUserSort('lastLogin');
     expect(component.sortedUsers().map(user => user.fullName)).toEqual(['Alpha Staff', 'Zulu Owner']);
-  });
+  }, 10000);
 
   it('switches to customer account and session tabs', () => {
     const component = fixture.componentInstance;

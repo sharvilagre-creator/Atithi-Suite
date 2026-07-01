@@ -9,6 +9,7 @@ import { AuthService } from '../../core/auth/auth.service';
   selector: 'app-admin-login',
   standalone: true,
   imports: [ReactiveFormsModule, RouterLink],
+  styleUrls: ['./admin-auth-form.css'],
   template: `
     <section class="legacy-login-box">
       <header class="legacy-login-title">

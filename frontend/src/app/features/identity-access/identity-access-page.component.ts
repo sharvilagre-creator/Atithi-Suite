@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, HostListener, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, HostListener, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { forkJoin } from 'rxjs';
 import { finalize } from 'rxjs/operators';
@@ -22,6 +22,8 @@ import type {
 import { IdentityAccessService } from '../../core/services/identity-access.service';
 import { ListPreferencesService, normalizeRowsPerPage } from '../../core/services/list-preferences.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { bindShellTabStrip } from '../../shared/components/shell-tab-strip-binding';
+import { ShellTabStripService } from '../../shared/components/shell-tab-strip.service';
 import { PmsScreenLoaderComponent } from '../../shared/pms-ui';
 
 type IdentityTab =
@@ -127,14 +129,6 @@ interface IdentityTabGroupItem {
       </section>
 
       <section class="legacy-client-panel identity-panel">
-        <nav class="identity-tabs" [attr.aria-label]="tabsAriaLabel()">
-          @for (tab of tabs; track tab.id) {
-            <button type="button" [class.active]="activeTabGroup() === tab.id" (click)="setActiveTabGroup(tab)">
-              {{ tabLabel(tab) }}
-            </button>
-          }
-        </nav>
-
         <section class="identity-body">
           @if (toast()) {
             <section class="identity-toast">{{ toast() }}</section>
@@ -1488,6 +1482,8 @@ export class IdentityAccessPageComponent implements OnInit {
   private readonly translations = inject(TranslationService);
   private readonly auth = inject(AuthService);
   private readonly listPreferences = inject(ListPreferencesService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly shellTabStrip = inject(ShellTabStripService);
 
   readonly tabs: IdentityTabGroupItem[] = [
     { id: 'users', labelKey: 'identity.tab.users', label: 'Users', defaultTab: 'users' },
@@ -1671,6 +1667,16 @@ export class IdentityAccessPageComponent implements OnInit {
   readonly hotelScopedAuditCount = computed(() => this.auditLogs().filter(audit => audit.hotelId || audit.hotelName).length);
 
   constructor() {
+    bindShellTabStrip({
+      destroyRef: this.destroyRef,
+      shellTabStrip: this.shellTabStrip,
+      tabs: () => this.tabs,
+      tabId: tab => `identity-access-${tab.id}`,
+      tabLabel: tab => this.tabLabel(tab),
+      isActive: tab => this.activeTabGroup() === tab.id,
+      select: tab => this.setActiveTabGroup(tab),
+    });
+
     effect(() => {
       const rowsPerPage = normalizeRowsPerPage(this.listPreferences.rowsPerPage());
       untracked(() => this.applyPreferredRowsPerPage(rowsPerPage));

@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { finalize } from 'rxjs/operators';
 import { AuthService } from '../../core/auth/auth.service';
@@ -14,6 +14,8 @@ import type {
 } from '../../core/models/user-settings.model';
 import { UserSettingsService } from '../../core/services/user-settings.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { bindShellTabStrip } from '../../shared/components/shell-tab-strip-binding';
+import { ShellTabStripService } from '../../shared/components/shell-tab-strip.service';
 
 type SettingsTab = 'profile' | 'security' | 'preferences' | 'notifications' | 'activity';
 type ContactType = 'Email' | 'Mobile';
@@ -56,14 +58,6 @@ interface TabItem {
       }
 
       <section class="legacy-client-panel settings-panel">
-        <nav class="settings-tabs" [attr.aria-label]="t('settings.tabs.aria', 'Settings sections')">
-          @for (tab of tabs; track tab.id) {
-            <button type="button" [class.active]="activeTab() === tab.id" (click)="setActiveTab(tab.id)">
-              {{ tab.label }}
-            </button>
-          }
-        </nav>
-
         @if (loading()) {
           <section class="settings-loading">
             <span></span><span></span><span></span>
@@ -445,6 +439,8 @@ export class UserSettingsPageComponent implements OnInit {
   private readonly service = inject(UserSettingsService);
   private readonly auth = inject(AuthService);
   private readonly translations = inject(TranslationService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly shellTabStrip = inject(ShellTabStripService);
 
   readonly settings = signal<UserSettingsOverview | null>(null);
   readonly loading = signal(false);
@@ -523,6 +519,18 @@ export class UserSettingsPageComponent implements OnInit {
       { label: this.t('settings.security.ruleNumber', 'Number'), ok: /[0-9]/.test(value) },
       { label: this.t('settings.security.ruleSpecial', 'Special'), ok: /[^A-Za-z0-9]/.test(value) },
     ];
+  }
+
+  constructor() {
+    bindShellTabStrip({
+      destroyRef: this.destroyRef,
+      shellTabStrip: this.shellTabStrip,
+      tabs: () => this.tabs,
+      tabId: tab => `user-settings-${tab.id}`,
+      tabLabel: tab => tab.label,
+      isActive: tab => this.activeTab() === tab.id,
+      select: tab => this.setActiveTab(tab.id),
+    });
   }
 
   ngOnInit() {

@@ -223,7 +223,8 @@ export class AdminLayoutComponent implements OnInit {
   }
 
   isDashboardRoute() {
-    return /\/dashboards?(?=\/|[?#]|$)|dashboard(?=\/|[?#]|$)/i.test(this.router.url);
+    const path = this.router.url.split(/[?#]/, 1)[0].toLowerCase();
+    return path === '/admin/dashboard' || path === '/admin/dashboards' || path.startsWith('/admin/dashboards/');
   }
 
   menuItemById(itemId: string) {
@@ -372,6 +373,14 @@ export class AdminLayoutComponent implements OnInit {
   }
 
   private primaryShellTabRoute() {
+    if (this.isCommunicationRoute()) {
+      return '/admin/property/communication/dashboard';
+    }
+
+    if (this.isUserSettingsRoute()) {
+      return '/admin/user-settings';
+    }
+
     const topLevelItem = this.currentShellRootItem();
 
     if (!topLevelItem) {
@@ -386,6 +395,14 @@ export class AdminLayoutComponent implements OnInit {
   }
 
   primaryShellTabLabel() {
+    if (this.isCommunicationRoute()) {
+      return this.text('nav.communication', 'Communication');
+    }
+
+    if (this.isUserSettingsRoute()) {
+      return this.text('layout.userSettings', 'User Settings');
+    }
+
     return this.currentShellRootItem()?.label ?? this.text('nav.front-office', 'Front Office');
   }
 
@@ -411,6 +428,14 @@ export class AdminLayoutComponent implements OnInit {
   private currentShellRootItem(): LeftMenuItem | undefined {
     const matches = this.leftMenuItems().filter(item => this.menuTreeMatches(item, this.router.url));
     return matches.find(item => item.id !== 'home') ?? matches[0];
+  }
+
+  private isCommunicationRoute() {
+    return /\/property\/communication(?:\/|$)/i.test(this.router.url);
+  }
+
+  private isUserSettingsRoute() {
+    return /\/user-settings(?:\/|$)/i.test(this.router.url);
   }
 
   private menuTreeMatches(item: LeftMenuItem, url: string): boolean {

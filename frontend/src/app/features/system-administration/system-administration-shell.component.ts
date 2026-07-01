@@ -1,6 +1,10 @@
-import { Component, computed, inject } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { filter } from 'rxjs';
 import { TranslationService } from '../../core/services/translation.service';
+import { bindShellTabStrip } from '../../shared/components/shell-tab-strip-binding';
+import { ShellTabStripService } from '../../shared/components/shell-tab-strip.service';
 
 interface SystemAdministrationTab {
   readonly path: string;
@@ -11,7 +15,7 @@ interface SystemAdministrationTab {
 @Component({
   selector: 'app-system-administration-shell',
   standalone: true,
-  imports: [RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [RouterOutlet],
   template: `
     <section class="mainTable-right room-setup-surface system-admin-surface">
       <section class="legacy-client-title-row room-setup-title-row">
@@ -20,12 +24,6 @@ interface SystemAdministrationTab {
       </section>
 
       <section class="legacy-client-panel room-setup-panel">
-        <nav class="room-setup-tabs" [attr.aria-label]="title()">
-          @for (item of navItems; track item.path) {
-            <a [routerLink]="item.path" routerLinkActive="active">{{ t(item.translationKey, item.label) }}</a>
-          }
-        </nav>
-
         <section class="system-admin-content">
           <router-outlet></router-outlet>
         </section>
@@ -425,7 +423,11 @@ interface SystemAdministrationTab {
   ],
 })
 export class SystemAdministrationShellComponent {
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly translations = inject(TranslationService);
+  private readonly shellTabStrip = inject(ShellTabStripService);
+  private readonly currentUrl = signal(this.router.url);
 
   readonly navItems: readonly SystemAdministrationTab[] = [
     { path: 'audit-logs', label: 'Audit Logs', translationKey: 'nav.audit-logs' },
@@ -438,9 +440,35 @@ export class SystemAdministrationShellComponent {
     { path: 'system-health', label: 'System Health', translationKey: 'nav.system-health' },
     { path: 'readiness-checklists', label: 'Readiness Checklists', translationKey: 'nav.readiness-checklists' },
   ];
+  private readonly activeTab = computed(() => {
+    const url = this.currentUrl();
+    return this.navItems.find(item => url.endsWith(`/system-administration/${item.path}`) || url.includes(`/system-administration/${item.path}/`));
+  });
+  private readonly portalPrefix = computed(() => this.currentUrl().startsWith('/owner/') ? '/owner' : '/admin');
 
   readonly title = computed(() => this.t('nav.system-administration', 'System Administration'));
   readonly subtitle = computed(() => this.t('system-administration.subtitle', 'Production readiness and support operations'));
+
+  constructor() {
+    bindShellTabStrip({
+      destroyRef: this.destroyRef,
+      shellTabStrip: this.shellTabStrip,
+      tabs: () => this.navItems,
+      tabId: item => `system-administration-${item.path}`,
+      tabLabel: item => this.t(item.translationKey, item.label),
+      isActive: item => this.activeTab()?.path === item.path,
+      select: item => {
+        void this.router.navigateByUrl(`${this.portalPrefix()}/system-administration/${item.path}`);
+      },
+    });
+
+    this.router.events
+      .pipe(
+        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe(event => this.currentUrl.set(event.urlAfterRedirects));
+  }
 
   t(key: string | undefined, fallback: string) {
     return this.translations.translateOrDefault(key, fallback);

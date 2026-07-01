@@ -2,6 +2,7 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { provideRouter } from '@angular/router';
+import { ShellTabStripService } from '../../shared/components/shell-tab-strip.service';
 import { SourceChannelsShellComponent } from './source-channels-shell.component';
 import { SourceChannelUnsavedChangesService } from './source-channel-unsaved-changes.service';
 
@@ -25,12 +26,13 @@ describe('SourceChannelsShellComponent', () => {
   });
 
   it('renders the required tab sequence', () => {
+    const shellTabStrip = TestBed.inject(ShellTabStripService);
     const fixture = TestBed.createComponent(SourceChannelsShellComponent);
     fixture.detectChanges();
 
-    const labels = Array.from(fixture.nativeElement.querySelectorAll('.room-setup-tabs a')).map(
-      item => (item as HTMLElement).textContent?.trim()
-    );
+    expect(fixture.nativeElement.querySelector('.room-setup-tabs')).toBeNull();
+
+    const labels = shellTabStrip.tabs().map(item => item.label);
 
     expect(labels).toEqual([
       '1. Booking Source Master',

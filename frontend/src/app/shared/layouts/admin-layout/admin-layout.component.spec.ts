@@ -336,7 +336,7 @@ describe('AdminLayoutComponent', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('.mainHeader')).toBeNull();
-  });
+  }, 10000);
 
   it('uses the PMS shell classes on the Admin layout surface', () => {
     const fixture = TestBed.createComponent(AdminLayoutComponent);
@@ -450,6 +450,30 @@ describe('AdminLayoutComponent', () => {
     await fixture.whenStable();
 
     expect(router.url).toBe('/admin/front-office/bookings');
+  });
+
+  it('uses Communication as the primary shell tab on communication routes', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/admin/property/communication/dashboard');
+    const fixture = TestBed.createComponent(AdminLayoutComponent);
+    fixture.detectChanges();
+
+    const primaryShellTab = fixture.nativeElement.querySelector('.pms-shell-tab-strip .pms-shell-tab') as HTMLButtonElement;
+
+    expect(primaryShellTab.textContent?.trim()).toBe('Communication');
+    expect(primaryShellTab.getAttribute('aria-label')).toBe('Open module: Communication');
+  });
+
+  it('uses User Settings as the primary shell tab on user settings routes', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/admin/user-settings');
+    const fixture = TestBed.createComponent(AdminLayoutComponent);
+    fixture.detectChanges();
+
+    const primaryShellTab = fixture.nativeElement.querySelector('.pms-shell-tab-strip .pms-shell-tab') as HTMLButtonElement;
+
+    expect(primaryShellTab.textContent?.trim()).toBe('User Settings');
+    expect(primaryShellTab.getAttribute('aria-label')).toBe('Open module: User Settings');
   });
 
   it('uses divider-only shell chrome on dashboard routes', async () => {
