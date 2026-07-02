@@ -861,7 +861,7 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
       getCurrentNavigation?: () => { extras?: { state?: Record<string, unknown> } } | null;
     };
     const navigationState = routerWithNavigation.getCurrentNavigation?.()?.extras?.state;
-    const historyState = (typeof window !== 'undefined' ? window.history.state : {}) as Record<string, unknown>;
+    const historyState = (typeof window !== 'undefined' && window.history.state ? window.history.state : {}) as Record<string, unknown>;
     const transition = navigationState?.['walkInTransition'] ?? historyState['walkInTransition'];
 
     if (transition === 'drop-forward') {
@@ -870,8 +870,11 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
   }
 
   private captureWalkInReturnTarget(): void {
-    const navigationState = this.router.getCurrentNavigation()?.extras.state as Record<string, unknown> | undefined;
-    const historyState = (typeof window !== 'undefined' ? window.history.state : {}) as Record<string, unknown>;
+    const routerWithNavigation = this.router as Router & {
+      getCurrentNavigation?: () => { extras?: { state?: Record<string, unknown> } } | null;
+    };
+    const navigationState = routerWithNavigation.getCurrentNavigation?.()?.extras?.state;
+    const historyState = (typeof window !== 'undefined' && window.history.state ? window.history.state : {}) as Record<string, unknown>;
     const returnTarget = navigationState?.['walkInReturnTarget'] ?? historyState['walkInReturnTarget'];
 
     this.walkInReturnTarget = this.normalizeReturnTarget(returnTarget);
@@ -2172,7 +2175,7 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
 
   roomSelectionChanged(): void {
     this.clearFieldError('roomId');
-    this.clearRoomHoldState();
+    this.selectedRoomLines.length ? this.retainRoomHoldsForSelectedRooms() : this.clearRoomHoldState();
     this.clearQuoteState();
     if (this.request.roomId && this.isRoomAlreadyAdded(this.request.roomId)) {
       this.showAlreadyAddedNotice(this.request.roomId);
@@ -2226,7 +2229,7 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
     this.syncRoomLinesToRequest();
     this.errors = [];
     this.invalidFields = new Set<string>();
-    this.clearRoomHoldState();
+    this.retainRoomHoldsForSelectedRooms();
     this.clearQuoteState();
     this.showAlreadyAddedNotice(room.roomId);
   }
@@ -2247,6 +2250,7 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
     if (this.alreadyAddedNoticeRoomId === roomId) {
       this.clearAlreadyAddedNotice();
     }
+    this.retainRoomHoldsForSelectedRooms();
     this.clearQuoteState();
     this.clearFieldError('roomId');
   }
@@ -2341,7 +2345,7 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
     this.availabilityChecked = true;
     if (this.request.roomId && !rooms.some(room => room.roomId === this.request.roomId)) {
       this.request.roomId = null;
-      this.clearRoomHoldState();
+      this.selectedRoomLines.length ? this.retainRoomHoldsForSelectedRooms() : this.clearRoomHoldState();
     }
     if (!this.request.roomId && rooms.length) {
       this.request.roomId = rooms[0].roomId;
@@ -3163,7 +3167,7 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
       this.selectedRoomLines = [];
       this.syncRoomLinesToRequest();
     }
-    this.clearRoomHoldState();
+    clearSelectedRooms ? this.clearRoomHoldState() : this.retainRoomHoldsForSelectedRooms();
     this.availableRooms = [];
     this.alternativeRoomTypes = [];
     this.alternativesLoading = false;
@@ -3193,6 +3197,34 @@ export class WalkInBookingPageComponent implements OnInit, OnDestroy {
     this.request.roomHoldId = null;
     this.request.roomHoldToken = null;
     this.request.roomHolds = [];
+  }
+
+  private retainRoomHoldsForSelectedRooms(): void {
+    const selectedRoomIds = new Set(this.selectedRoomLines.map(line => line.roomId).filter(Boolean));
+    if (!selectedRoomIds.size) {
+      this.clearRoomHoldState();
+      return;
+    }
+
+    const holdMap = new Map<string, { roomId: string; holdId: string; holdToken: string }>();
+    for (const hold of this.request.roomHolds || []) {
+      if (selectedRoomIds.has(hold.roomId) && hold.holdId && hold.holdToken) {
+        holdMap.set(hold.roomId, { roomId: hold.roomId, holdId: hold.holdId, holdToken: hold.holdToken });
+      }
+    }
+    for (const hold of this.quote?.roomHolds || []) {
+      if (selectedRoomIds.has(hold.roomId) && hold.holdId && hold.holdToken) {
+        holdMap.set(hold.roomId, { roomId: hold.roomId, holdId: hold.holdId, holdToken: hold.holdToken });
+      }
+    }
+
+    this.request.roomHolds = this.selectedRoomLines
+      .map(line => holdMap.get(line.roomId))
+      .filter((hold): hold is { roomId: string; holdId: string; holdToken: string } => !!hold);
+
+    const primaryHold = this.request.roomHolds[0] || null;
+    this.request.roomHoldId = primaryHold?.holdId || null;
+    this.request.roomHoldToken = primaryHold?.holdToken || null;
   }
 
   private syncRoomLinesToRequest(): void {

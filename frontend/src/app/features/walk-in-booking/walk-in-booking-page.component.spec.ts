@@ -131,7 +131,8 @@ describe('WalkInBookingPageComponent', () => {
   it('opens the reusable guest drawer from the Get Guest KPI button', () => {
     fixture.detectChanges();
     const component = fixture.componentInstance;
-    const getGuestButton = fixture.nativeElement.querySelector('.guest-quick-chip button') as HTMLButtonElement;
+    const getGuestButton = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
+      .find((button): button is HTMLButtonElement => button.textContent?.includes('Search Guest'))!;
 
     expect(component.guestDrawerOpen).toBe(false);
 
@@ -328,6 +329,62 @@ describe('WalkInBookingPageComponent', () => {
     }));
   });
 
+  it('preserves existing selected-room holds when adding another room before recalculating price', () => {
+    const component = fixture.componentInstance;
+    component.roomTypes = [
+      { id: 'room-type-1', code: 'DLX', name: 'Deluxe Room', status: 'Active', bedTypeName: 'Queen Bed' },
+      { id: 'room-type-2', code: 'STD', name: 'Standard Room', status: 'Active', bedTypeName: 'Twin Beds' },
+    ];
+    component.ratePlans = [
+      { id: 'rate-plan-1', code: 'FLEX', name: 'Flexible Rate', status: 'Active' },
+      { id: 'rate-plan-2', code: 'BB', name: 'Bed and Breakfast', status: 'Active' },
+    ];
+    component.availableRooms = assignableRooms();
+    component.request = {
+      ...component.request,
+      hotelId: 'hotel-1',
+      checkInDate: '2026-05-13',
+      checkoutDate: '2026-05-14',
+      roomTypeId: 'room-type-1',
+      ratePlanId: 'rate-plan-1',
+      roomId: 'room-101',
+    };
+
+    component.addSelectedRoomLine();
+    component.quote = {
+      ...walkInQuote(),
+      roomHolds: [
+        { roomId: 'room-101', holdId: 'hold-1', holdToken: 'hold-token-1', expiresOnUtc: '2099-01-01T06:10:00Z' },
+      ],
+    };
+    component.request.roomHolds = [
+      { roomId: 'room-101', holdId: 'hold-1', holdToken: 'hold-token-1' },
+    ];
+    walkInService.quote.mockClear();
+
+    component.availableRooms = standardRooms();
+    component.request.roomTypeId = 'room-type-2';
+    component.request.ratePlanId = 'rate-plan-2';
+    component.request.roomId = 'room-301';
+    component.addSelectedRoomLine();
+
+    expect(component.request.roomHolds).toEqual([
+      expect.objectContaining({ roomId: 'room-101', holdId: 'hold-1', holdToken: 'hold-token-1' }),
+    ]);
+
+    component.calculateQuote();
+
+    expect(walkInService.quote).toHaveBeenCalledWith(expect.objectContaining({
+      roomHolds: [
+        expect.objectContaining({ roomId: 'room-101', holdId: 'hold-1', holdToken: 'hold-token-1' }),
+      ],
+      roomLines: [
+        expect.objectContaining({ roomId: 'room-101', roomTypeId: 'room-type-1', ratePlanId: 'rate-plan-1' }),
+        expect.objectContaining({ roomId: 'room-301', roomTypeId: 'room-type-2', ratePlanId: 'rate-plan-2' }),
+      ],
+    }));
+  });
+
   it('requires a fresh room hold when confirming a booking with an assigned room', () => {
     const component = fixture.componentInstance;
     component.request = {
@@ -496,7 +553,7 @@ describe('WalkInBookingPageComponent', () => {
 
     component.submit('ConfirmAndCheckIn');
 
-    expect(walkInService.uploadIdProof).toHaveBeenCalledWith(file);
+    expect(walkInService.uploadIdProof).toHaveBeenCalledWith(file, 'hotel-1');
     expect(walkInService.submit).toHaveBeenCalledWith(expect.objectContaining({
       guest: expect.objectContaining({
         documentFileName: 'aadhaar.png',
@@ -651,7 +708,8 @@ describe('WalkInBookingPageComponent', () => {
 
     expect(fixture.nativeElement.querySelector('input[name="viewInBookingPlanner"]')).toBeNull();
     expect(fixture.nativeElement.querySelector('input[name="viewInBookingList"]')).toBeNull();
-    expect(fixture.nativeElement.querySelector('.more-actions summary')?.textContent).toContain('More Actions');
+    expect(fixture.nativeElement.querySelector('app-walk-in-booking-ribbon')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.summary-footer button')?.textContent).toContain('Confirm Booking Only');
 
     component.submit('ConfirmBooking');
 
