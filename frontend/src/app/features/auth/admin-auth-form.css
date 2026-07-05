@@ -99,12 +99,12 @@
 }
 
 .legacy-user-field::after {
-  background: url("/assets/hotelerp/images/user.png") no-repeat center center;
+  background: url("/assets/hotelerp/shell%20tabs%20icon/users.svg") no-repeat center center;
   background-size: contain;
 }
 
 .legacy-password-field::after {
-  background: url("/assets/hotelerp/images/password.png") no-repeat center center;
+  background: url("/assets/hotelerp/shell%20tabs%20icon/key_tag.svg") no-repeat center center;
   background-size: contain;
 }
 

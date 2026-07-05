@@ -121,10 +121,10 @@
 - [ ] T043 [P] [US3] Implement `frontend/src/app/shared/pms-ui/components/pms-command-ribbon/pms-command-ribbon.component.ts` using standalone Angular inputs/outputs from `contracts/responsive-pms-ui.md`.
 - [ ] T044 [P] [US3] Implement `frontend/src/app/shared/pms-ui/components/pms-search-toolbar/pms-search-toolbar.component.ts` for compact search, clear action, and filter chips.
 - [ ] T045 [P] [US3] Implement `frontend/src/app/shared/pms-ui/components/pms-action-menu/pms-action-menu.component.ts` for compact row/page overflow actions.
-- [ ] T046 [US3] Decide whether to implement `frontend/src/app/shared/pms-ui/components/pms-pager/pms-pager.component.ts` or restyle `frontend/src/app/features/amenities-master/shared/amenity-pager.component.ts`; document the decision in `specs/040-responsive-pms-ui/quickstart.md`.
-- [ ] T047 [US3] Implement the chosen pager path and keep page-size, first/previous/next/last, range summary, and mobile compression behavior.
-- [ ] T048 [P] [US3] Add `frontend/src/app/shared/pms-ui/styles/pms-tokens.css`, `frontend/src/app/shared/pms-ui/styles/pms-layout.css`, and `frontend/src/app/shared/pms-ui/styles/pms-grid.css` only if splitting `frontend/src/styles.css` improves maintainability without breaking the Angular build.
-- [ ] T049 [US3] Export all implemented PMS models/components from `frontend/src/app/shared/pms-ui/index.ts`.
+- [x] T046 [US3] Decide whether to implement `frontend/src/app/shared/pms-ui/components/pms-pager/pms-pager.component.ts` or restyle `frontend/src/app/features/amenities-master/shared/amenity-pager.component.ts`; document the decision in `specs/040-responsive-pms-ui/quickstart.md`.
+- [x] T047 [US3] Implement the chosen pager path and keep page-size, first/previous/next/last, range summary, and mobile compression behavior.
+- [x] T048 [P] [US3] Decide the CSS split path: keep compatibility tokens in `frontend/src/styles.css`, move broad PMS shell CSS to `frontend/public/assets/hotelerp/css/pms-shell-global.css`, and keep component style chunks with owning pages instead of adding shared `pms-ui/styles` imports immediately.
+- [x] T049 [US3] Export all currently implemented PMS models/components from `frontend/src/app/shared/pms-ui/index.ts`.
 - [ ] T050 [US3] Replace booking list ad hoc toolbar/pager/action markup with PMS components where the components have reached parity and do not obscure booking-specific behavior.
 
 **Checkpoint**: Shared PMS primitives are ready for other modules and have focused component coverage.
@@ -139,20 +139,20 @@
 
 ### Tests for User Story 4
 
-- [ ] T051 [P] [US4] Add or update one front office screen spec for PMS primitive usage after selecting the next front office migration path under `frontend/src/app/features/`.
+- [x] T051 [P] [US4] Add or update one front office screen spec for PMS primitive usage after selecting the next front office migration path under `frontend/src/app/features/`.
 - [ ] T052 [P] [US4] Add or update one billing/payments screen spec for PMS primitive usage under `frontend/src/app/features/`.
 - [ ] T053 [P] [US4] Add or update one masters screen spec for PMS primitive usage under `frontend/src/app/features/`.
 - [ ] T054 [P] [US4] Add or update one housekeeping or reports screen spec for PMS primitive usage under `frontend/src/app/features/`.
 
 ### Implementation for User Story 4
 
-- [ ] T055 [US4] Migrate the next front office list page after booking list to PMS primitives in its file under `frontend/src/app/features/`.
-- [ ] T056 [US4] Migrate a billing/payments list page to PMS primitives in its file under `frontend/src/app/features/`.
-- [ ] T057 [US4] Migrate a masters list page to PMS primitives in its file under `frontend/src/app/features/`.
-- [ ] T058 [US4] Migrate a housekeeping or reports list page to PMS primitives in its file under `frontend/src/app/features/`.
+- [x] T055 [US4] Migrate the next front office list page after booking list to PMS primitives in its file under `frontend/src/app/features/`.
+- [x] T056 [US4] Migrate a billing/payments list page to PMS primitives in its file under `frontend/src/app/features/`.
+- [x] T057 [US4] Migrate a masters list page to PMS primitives in its file under `frontend/src/app/features/`.
+- [x] T058 [US4] Migrate a housekeeping or reports list page to PMS primitives in its file under `frontend/src/app/features/`.
 - [ ] T059 [US4] Migrate one high-traffic detail/edit form to `.pms-form-grid` behavior in its file under `frontend/src/app/features/`.
 - [ ] T060 [US4] Remove duplicate local table, toolbar, pager, and form CSS from migrated pages when shared PMS primitives cover the behavior.
-- [ ] T061 [US4] Update `specs/040-responsive-pms-ui/quickstart.md` with the migrated workflow screens and any module-specific viewport notes discovered during migration.
+- [x] T061 [US4] Update `specs/040-responsive-pms-ui/quickstart.md` with the migrated workflow screens and any module-specific viewport notes discovered during migration.
 
 **Checkpoint**: At least one screen in each major workflow group demonstrates the shared PMS system.
 
@@ -173,6 +173,40 @@
 
 ---
 
+## Phase 8: PMS Loader Standardization
+
+**Purpose**: Replace screen-level and major-section circular spinner loaders with one shared PMS loader that centers inside the active screen or section.
+
+- [x] T070 [US3] Implement `frontend/src/app/shared/pms-ui/components/pms-screen-loader.component.ts` with `overlay` and `inline` modes, accessible status text, and no circular spinner.
+- [x] T071 [US3] Export `PmsScreenLoaderComponent` from `frontend/src/app/shared/pms-ui/index.ts`.
+- [x] T072 [US2] Replace the booking list loading and booking-list-to-planner transition loader in `frontend/src/app/features/booking-operations/booking-list-page.component.ts`.
+- [x] T073 [US3] Replace Booking Planner workspace loading in `frontend/src/app/features/booking-planner/booking-planner-page.component.ts` so the loader centers in the planner page instead of nested planner content.
+- [x] T074 [US4] Apply shared inline PMS loaders to recommended screen and major-section loads across front office, billing, masters/setup, communication, room setup, source channels, identity/access, rate/inventory, availability, quote, and theme pages.
+- [x] T075 [US4] Preserve compact action-level busy indicators for button exports, row history, room assignment, and other scoped micro-loads.
+- [x] T076 [P] Search migrated PMS feature files for legacy screen-level spinner classes and confirm remaining loaders are scoped action-level states.
+- [x] T077 Run `npm run build -- --configuration development` from `frontend/` after the loader migration.
+- [x] T078 [US4] Harden shared Front Office arrival/check-in screens so route-provided hotel context is resolved against loaded hotel options before the first data request.
+- [x] T079 [US4] Ensure shared Front Office wrapper routes and page hosts fill PMS shell height to eliminate ribbon/header gaps on arrivals, room assignment, and check-in routes.
+- [x] T080 [P] Add focused regression coverage for invalid route `hotelId` fallback on the shared Front Office arrivals screen.
+
+---
+
+## Phase 9: Build Budget And Large PMS Page Refactor
+
+**Purpose**: Remove production warning noise, keep public/global CSS lean, and begin splitting the largest PMS page files without changing workflow behavior.
+
+- [x] T081 [US1] Move PMS-wide shell/list CSS from `frontend/src/styles.css` into `frontend/public/assets/hotelerp/css/pms-shell-global.css` and load it from admin/owner layouts through `PmsShellStylesService`.
+- [x] T082 [US3] Keep `frontend/src/styles.css` lean with Tailwind import, public hotel site styling, and shared token compatibility instead of broad PMS-only page rules.
+- [x] T083 [US3] Externalize oversized PMS page styles for booking planner, new reservation, walk-in booking, booking list, in-house guests, and hotel dashboard into component style chunks under the `anyComponentStyle` warning threshold.
+- [x] T084 [US3] Split Booking Planner command ribbon into `BookingPlannerRibbonComponent` with dedicated template and styles.
+- [x] T085 [US4] Split New Reservation command ribbon into `NewReservationRibbonComponent` while preserving parent action/state wiring.
+- [x] T086 [US4] Split Walk-in Booking command ribbon into `WalkInBookingRibbonComponent` while preserving parent action/state wiring.
+- [x] T087 [P] Verify production build with `npm run build -- --progress=false`; result is warning-free with initial bundle `552.34 kB` under the `560 kB` warning baseline and component styles under `16 kB`.
+- [ ] T088 [US3] Add Angular test-runner setup or focused specs for the extracted ribbon components before the next large body-panel split.
+- [ ] T089 [US4] Continue splitting remaining large body panels in Booking Planner, New Reservation, and Walk-in Booking, such as planner grid/summary, room selection, guest details, payment, and stay-summary sections.
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies
@@ -184,13 +218,14 @@
 - **US3 Shared PMS UI Primitives (Phase 5)**: Depends on Phase 2 and should absorb lessons from US2 before replacing pilot markup with components.
 - **US4 Batch Migration (Phase 6)**: Depends on US2 and the relevant US3 primitives.
 - **Polish (Phase 7)**: Depends on the selected implementation phases being complete.
+- **Build Budget And Large PMS Page Refactor (Phase 9)**: Depends on migrated PMS pages existing, and can continue incrementally after loader standardization.
 
 ### User Story Dependencies
 
 - **US1 (P1)**: Can be delivered independently after foundation.
 - **US2 (P1)**: Can be delivered independently after foundation, even if only CSS primitives exist and optional PMS components come later.
 - **US3 (P2)**: Builds reusable components for broader migration and may refine US2 once components reach parity.
-- **US4 (P3)**: Should not start broadly until the booking list pilot is accepted.
+- **US4 (P3)**: Should not start broadly until the booking list pilot is accepted, except the shared loader standard can be applied broadly because it is presentation-only and does not change workflow behavior.
 
 ### Parallel Opportunities
 
@@ -200,6 +235,7 @@
 - T043-T045 can run in parallel after corresponding specs exist.
 - T051-T054 can run in parallel once target screens are selected.
 - T062 and T063 can run in parallel after implementation if local resources allow.
+- T083-T086 can run in parallel when each page's parent action/state contract is understood.
 
 ## Implementation Strategy
 
@@ -225,3 +261,4 @@
 - Do not introduce database migrations, OpenAPI changes, backend permissions, or booking service changes for the planned foundation/pilot.
 - Preserve existing user changes in the worktree.
 - Prefer shared PMS classes before creating larger abstractions; add components only when behavior is repeated and stable.
+- Keep PMS-only global CSS out of public/customer startup CSS when it can be loaded by the PMS shell or owned by a routed component.

@@ -1,6 +1,5 @@
 @import "tailwindcss";
-@source "./app/**/*.ts";
-@source "./app/**/*.html";
+@source "./app";
 @source "./index.html";
 
 @theme {
