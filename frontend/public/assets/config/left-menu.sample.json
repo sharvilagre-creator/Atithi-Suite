@@ -1,0 +1,109 @@
+{
+  "productName": "Atithi suite",
+  "version": "1.0",
+  "featureFlags": ["reports-dashboard", "theme-preview"],
+  "items": [
+    {
+      "id": "home",
+      "label": "My Home",
+      "iconClass": "home",
+      "route": "/admin/overview",
+      "sequence": 1,
+      "accessScope": "menu.home"
+    },
+    {
+      "id": "dashboard",
+      "label": "My Dashboard",
+      "iconClass": "dashboard",
+      "route": "/admin/dashboard",
+      "sequence": 2,
+      "permissions": ["report.occupancy.view", "report.revenue.view"],
+      "permissionMode": "any",
+      "featureFlags": ["reports-dashboard"],
+      "accessScope": "menu.dashboard"
+    },
+    {
+      "id": "masters-setup",
+      "label": "Masters / Setup",
+      "iconClass": "setup",
+      "sequence": 3,
+      "accessScope": "menu.masters-setup",
+      "children": [
+        {
+          "id": "property-setup",
+          "label": "Property Setup",
+          "iconClass": "master-property",
+          "sequence": 1,
+          "accessScope": "menu.masters-setup.property-setup",
+          "children": [
+            {
+              "id": "hotels-properties",
+              "label": "Hotels / Properties",
+              "route": "/admin/property/hotels",
+              "sequence": 1,
+              "accessScope": "menu.masters-setup.property-setup.hotels-properties"
+            },
+            {
+              "id": "hotel-settings",
+              "label": "Hotel Settings",
+              "route": "/admin/property/hotels/operational-settings",
+              "activeMatchRoutes": ["/admin/property/hotels/booking-policy-settings"],
+              "sequence": 2,
+              "accessScope": "menu.masters-setup.property-setup.hotel-settings"
+            }
+          ]
+        },
+        {
+          "id": "room-setup",
+          "label": "Room Setup",
+          "iconClass": "master-room",
+          "sequence": 2,
+          "accessScope": "menu.masters-setup.room-setup",
+          "children": [
+            {
+              "id": "room-types",
+              "label": "Room Types",
+              "route": "/admin/property/rooms/room-types",
+              "sequence": 1,
+              "accessScope": "menu.masters-setup.room-setup.room-types"
+            },
+            {
+              "id": "rooms",
+              "label": "Rooms",
+              "route": "/admin/property/rooms/rooms",
+              "sequence": 2,
+              "accessScope": "menu.masters-setup.room-setup.rooms"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settings",
+      "label": "Settings",
+      "iconClass": "settings",
+      "sequence": 90,
+      "accessScope": "menu.settings",
+      "children": [
+        {
+          "id": "theme-master",
+          "label": "Theme Master",
+          "route": "/admin/property/theme-master/themes",
+          "sequence": 1,
+          "featureFlags": ["theme-preview"],
+          "accessScope": "menu.settings.theme-master"
+        }
+      ]
+    },
+    {
+      "id": "help",
+      "label": "Help",
+      "iconClass": "help",
+      "externalUrl": "https://atithi-suite.example/help",
+      "target": "_blank",
+      "sequence": 100,
+      "visibleOn": ["desktop", "large"],
+      "accessScope": "menu.help"
+    }
+  ]
+}

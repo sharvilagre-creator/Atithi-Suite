@@ -52,7 +52,10 @@ interface PmsShellState {
   navExpanded: boolean;
   navRailHidden: boolean;
   filterDrawerOpen: boolean;
+  filterActiveCount: number;
   accountMenuOpen: boolean;
+  currentHotelId?: string;
+  currentHotelName?: string;
   viewport: PmsViewport;
 }
 ```
@@ -62,6 +65,23 @@ Rules:
 - Existing auth, menu permissions, route navigation, notification, and filter drawer behavior remain the source of truth.
 - Shell state must not contain business rules or backend authorization decisions.
 - Owner/admin differences should be inputs or configuration, not duplicated markup where extraction is practical.
+- Current hotel context is displayed in the shell topbar and should follow the assigned/default hotel until a shell-level hotel filter changes it.
+
+## Workflow Navigation Context
+
+Tracks where launched workflow screens should return when a user exits.
+
+```ts
+interface PmsReturnTarget {
+  route: string;
+  queryParams?: Record<string, string | number | boolean | null | undefined>;
+}
+```
+
+Rules:
+
+- Workflow launchers such as booking list, planner, or other Front Office screens may pass a return target through router state.
+- Exit actions should resolve to the provided return target when available, otherwise fall back to the module default route.
 
 ## Command Ribbon
 
@@ -79,8 +99,14 @@ interface PmsCommand {
   label: string;
   icon?: string;
   title?: string;
+  tooltip?: string;
+  badgeCount?: number;
   disabled?: boolean;
   primary?: boolean;
+}
+
+interface PmsCommandRibbonState {
+  collapsed: boolean;
 }
 ```
 
@@ -89,6 +115,28 @@ Rules:
 - Desktop shows grouped compact icon/label commands.
 - Tablet allows horizontal ribbon overflow.
 - Mobile exposes primary action directly and secondary commands through an accessible overflow menu or drawer.
+- Collapsed ribbons hide secondary text labels but preserve accessible names and hover/focus tooltip discoverability.
+
+## Toast Stack
+
+Shared shell feedback model for screen-level validation, warning, success, and error messages.
+
+```ts
+interface PmsToastItem {
+  id: string;
+  severity: 'info' | 'success' | 'warning' | 'error';
+  title?: string;
+  message: string;
+  autoDismissMs?: number;
+  dismissible?: boolean;
+}
+```
+
+Rules:
+
+- Toasts appear centered beneath the PMS top header and should not cause routed page reflow.
+- Severity changes styling only; field-level corrective messages remain inline at the relevant form control.
+- Enter/exit motion should be noticeable but brief and should not overlap critical topbar controls.
 
 ## Search Toolbar
 
@@ -204,6 +252,46 @@ Rules:
 - Menus close on Escape and outside click where appropriate.
 - Row actions should remain reachable on mobile without overcrowding the row.
 
+## Screen Loader
+
+Shared loading state for active PMS screens and major async sections.
+
+```ts
+interface PmsScreenLoaderState {
+  active: boolean;
+  mode: 'overlay' | 'inline';
+  message: string;
+  subtext?: string;
+  ariaLabel?: string;
+}
+```
+
+Rules:
+
+- `overlay` mode is for routed-screen waits, initial page loads, route-to-planner transitions, and planner/list reloads that should visually own the current screen.
+- `inline` mode is for large async sections inside an already visible page, such as lists, dashboards, settings panels, and assignment screens.
+- Overlay loaders must be centered within the nearest active page or workspace container, not a nested table, drawer, or arbitrary child element.
+- Inline loaders must center within the section currently loading and reserve stable height so surrounding content does not jump.
+- The shared loader replaces screen-level and major-section circular spinners; compact button, row-action, drawer, export, and micro-operation busy indicators can remain scoped to their operation.
+
+## Hotel Context Resolution
+
+Shared rules for screens that load hotel-scoped data.
+
+```ts
+interface PmsHotelContext {
+  requestedHotelId?: string;
+  resolvedHotelId?: string;
+  hotelName?: string;
+}
+```
+
+Rules:
+
+- Screens that accept `hotelId` from router query params or shell-filter values must validate that id against loaded hotels before the first data request.
+- If the requested id is not available, the screen should fall back to the active/default hotel and keep the shell display in sync with that resolved context.
+- Cross-screen Front Office navigation should preserve the resolved hotel context in query params where those screens support it.
+
 ## Booking List Pilot Mapping
 
 Existing booking list state remains unchanged:
@@ -221,3 +309,4 @@ The pilot maps current markup to PMS primitives:
 - Table wrapper: current `.table-wrap` adopts `.pms-grid-wrap`.
 - Table: current table adopts `.pms-table` and mobile card rules using existing `data-label` attributes.
 - Pager: current `AmenityPagerComponent` is restyled or replaced after parity is confirmed.
+- Screen loading: current booking-list loading and booking-list-to-planner route transition states use `PmsScreenLoaderComponent` so the loading treatment remains centered in the active screen.

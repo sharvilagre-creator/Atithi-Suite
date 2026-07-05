@@ -69,3 +69,11 @@
 **Rationale**: The request is a UI migration. Existing booking list data, filters, route actions, permissions, and services should remain stable.
 
 **Rejected Alternative**: Add persisted UI preferences or backend layout metadata now. Rejected because it expands scope and would require API/OpenAPI, authorization, and persistence planning.
+
+## Decision 9: Isolate Broad PMS CSS From Public Startup Styling
+
+**Decision**: Keep `frontend/src/styles.css` as the compatibility and token entry point, but move broad PMS-only shell/list styling into a PMS shell-loaded asset and keep page-specific styles with the owning routed component.
+
+**Rationale**: The PMS rollout touched large operational pages and could otherwise make global CSS and component style budgets noisy. Loading `/assets/hotelerp/css/pms-shell-global.css` from the admin/owner shell and splitting oversized page styles keeps the production build warning-free while preserving the current UI behavior.
+
+**Rejected Alternative**: Raise the component style warning budget around the oversized pages without reducing global CSS scope. Rejected because it would hide real style growth and keep unrelated public/customer screens paying for PMS-only CSS.

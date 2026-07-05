@@ -1,6 +1,6 @@
 export const environment = {
   production: false,
-  apiBaseUrl: 'http://localhost:5000',
+  apiBaseUrl: 'https://localhost:7274',
   siteUrl: 'http://localhost:4200',
   googleAnalyticsId: '',
   googleSearchConsoleVerification: '',

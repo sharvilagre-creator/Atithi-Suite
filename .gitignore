@@ -15,6 +15,13 @@
 
 # Frontend items selected for check-in.
 !frontend/angular.json
+!frontend/public/**
+!frontend/postcss.config.cjs
+!frontend/proxy.conf.json
+!frontend/tsconfig.app.json
+!frontend/tsconfig.json
+!frontend/tsconfig.spec.json
+!frontend/tsconfig.system-admin.spec.json
 !frontend/src/**
 !frontend/package.json
 !frontend/package-lock.json
@@ -25,6 +32,10 @@
 !src/AtithiSuite.Application/**
 !src/AtithiSuite.Core/**
 !src/AtithiSuite.Infrastructure/**
+
+# Deployment scripts selected for check-in.
+!scripts/Publish-SmarterAsp.ps1
+!scripts/Host-PMS-LocalIIS.ps1
 
 # API test project selected for check-in.
 !tests/AtithiSuite.API.Tests/**

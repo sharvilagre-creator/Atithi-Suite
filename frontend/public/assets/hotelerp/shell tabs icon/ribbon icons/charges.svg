@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<rect width="512" height="512" fill="none"/>
+
+<!-- receipt outline -->
+<path d="M104 20 H430 Q462 20 462 52 V468 Q462 492 440 492 Q418 492 408 468 
+V52 Q408 20 440 20 H462" fill="none" stroke="#b93643" stroke-width="16" stroke-linejoin="round"/>
+<path d="M96 20 H430" stroke="#b93643" stroke-width="16"/>
+<path d="M96 20 Q96 20 96 52 V432 H20 V460 Q20 492 52 492 H440" fill="none" stroke="#b93643" stroke-width="16"/>
+
+<!-- percent badge -->
+<circle cx="262" cy="135" r="72" fill="#f3b7b7" stroke="#b93643" stroke-width="16"/>
+<path d="M225 172 L299 98" stroke="#b93643" stroke-width="16"/>
+<circle cx="243" cy="115" r="12" fill="#b93643"/>
+<circle cx="281" cy="153" r="12" fill="#b93643"/>
+
+<!-- detail box -->
+<rect x="120" y="240" width="280" height="160" fill="#efc0c0" stroke="#b93643" stroke-width="14" rx="4"/>
+
+<!-- lines -->
+<rect x="150" y="270" width="160" height="16" fill="#b93643"/>
+<rect x="328" y="270" width="48" height="16" fill="#b93643"/>
+
+<rect x="150" y="302" width="160" height="16" fill="#b93643"/>
+<rect x="328" y="302" width="48" height="16" fill="#b93643"/>
+
+<rect x="150" y="334" width="160" height="16" fill="#b93643"/>
+<rect x="328" y="334" width="48" height="16" fill="#b93643"/>
+
+<rect x="150" y="366" width="160" height="16" fill="#b93643"/>
+<rect x="328" y="366" width="48" height="16" fill="#b93643"/>
+</svg>
