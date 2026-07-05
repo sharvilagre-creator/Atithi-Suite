@@ -16,6 +16,12 @@
 # Frontend items selected for check-in.
 !frontend/angular.json
 !frontend/public/**
+!frontend/postcss.config.cjs
+!frontend/proxy.conf.json
+!frontend/tsconfig.app.json
+!frontend/tsconfig.json
+!frontend/tsconfig.spec.json
+!frontend/tsconfig.system-admin.spec.json
 !frontend/src/**
 !frontend/package.json
 !frontend/package-lock.json

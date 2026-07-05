@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.spec.json",
+  "include": [
+    "src/**/*.d.ts",
+    "src/app/core/services/production-readiness.service.spec.ts",
+    "src/app/features/system-administration/system-administration-shell.component.spec.ts",
+    "src/app/features/system-administration/readiness-checklists-page.component.spec.ts"
+  ]
+}
