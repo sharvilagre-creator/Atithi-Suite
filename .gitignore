@@ -15,6 +15,7 @@
 
 # Frontend items selected for check-in.
 !frontend/angular.json
+!frontend/public/**
 !frontend/src/**
 !frontend/package.json
 !frontend/package-lock.json

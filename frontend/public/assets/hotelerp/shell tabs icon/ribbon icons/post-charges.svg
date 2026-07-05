@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<rect width="512" height="512" fill="none"/>
+<!-- Bottle -->
+<rect x="60" y="35" width="110" height="55" rx="10" fill="#4b72d0" stroke="#2f57b8" stroke-width="6"/>
+<rect x="80" y="90" width="70" height="20" fill="#9db8e6"/>
+<path d="M70 110 L40 140 L40 470 Q45 500 70 500 L180 500 Q205 500 210 470 L210 290
+Q210 270 195 245 L195 110 Z" fill="#9db8e6" stroke="#3f63c8" stroke-width="6"/>
+<rect x="40" y="135" width="155" height="75" fill="#c6cfdf" stroke="#3f63c8" stroke-width="6"/>
+<rect x="40" y="210" width="155" height="35" fill="#9db8e6" stroke="#3f63c8" stroke-width="6"/>
+
+<!-- Steam -->
+<path d="M260 150 C250 170 280 180 260 210 C245 235 270 245 260 270" fill="none" stroke="#8bb8ff" stroke-width="12" stroke-linecap="round"/>
+<path d="M320 150 C310 170 340 180 320 210 C305 235 330 245 320 270" fill="none" stroke="#8bb8ff" stroke-width="12" stroke-linecap="round"/>
+
+<!-- Cup -->
+<path d="M180 295 H410 V380 C410 440 360 485 300 485 H285 C225 485 180 440 180 380 Z"
+fill="#c6cfdf" stroke="#3f63c8" stroke-width="8"/>
+<path d="M410 330 C455 320 485 345 485 380 C485 415 455 440 410 430"
+fill="none" stroke="#5a84ea" stroke-width="10"/>
+<path d="M145 485 H460 C455 500 448 505 435 505 H170 C157 505 150 500 145 485 Z"
+fill="#dfe5f0" stroke="#3f63c8" stroke-width="6"/>
+</svg>

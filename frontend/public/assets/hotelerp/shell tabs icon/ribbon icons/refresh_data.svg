@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<rect width="512" height="512" fill="none"/>
+
+<!-- database -->
+<ellipse cx="190" cy="160" rx="190" ry="55" fill="#d7d6ea"/>
+<path d="M0 160v85c0 30 85 55 190 55s190-25 190-55v-85z" fill="#c8c7e6"/>
+<path d="M0 300v90c0 30 85 55 190 55s190-25 190-55v-90z" fill="#d7d6ea"/>
+<path d="M0 390v55c0 30 85 55 190 55s190-25 190-55v-55z" fill="#c8c7e6"/>
+
+<!-- db details -->
+<circle cx="68" cy="255" r="8" fill="#5c74aa"/>
+<circle cx="68" cy="348" r="8" fill="#5c74aa"/>
+<circle cx="68" cy="440" r="8" fill="#5c74aa"/>
+<rect x="100" y="252" width="110" height="16" rx="8" fill="#5c74aa"/>
+<rect x="100" y="345" width="110" height="16" rx="8" fill="#5c74aa"/>
+<rect x="100" y="447" width="110" height="16" rx="8" fill="#5c74aa"/>
+
+<!-- refresh circle -->
+<circle cx="364" cy="176" r="132" fill="#10c77a"/>
+<path d="M364 44 A132 132 0 0 1 364 308" fill="#74d082"/>
+
+<!-- arrows -->
+<path d="M282 175 A82 82 0 0 0 410 224" fill="none" stroke="#f2f2f2" stroke-width="14" stroke-linecap="round"/>
+<path d="M399 210 l18 14 l-2 -23" fill="none" stroke="#f2f2f2" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+
+<path d="M445 145 A82 82 0 0 0 318 95" fill="none" stroke="#f2f2f2" stroke-width="14" stroke-linecap="round"/>
+<path d="M329 109 l-18 -14 l2 23" fill="none" stroke="#f2f2f2" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

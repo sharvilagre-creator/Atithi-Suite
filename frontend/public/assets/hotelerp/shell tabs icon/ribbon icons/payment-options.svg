@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <style>
+      .outline{stroke:#263238;stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
+    </style>
+  </defs>
+  <rect width="512" height="512" fill="none"/>
+
+  <!-- money bag tie -->
+  <path d="M245 147 L227 95 L253 79 L275 92 L299 81 L322 96 L298 147 Z" fill="#ff6b57" class="outline"/>
+  <rect x="241" y="146" width="70" height="20" rx="10" fill="#45687a" class="outline"/>
+
+  <!-- money bag -->
+  <path d="M181 373 V265 C181 206 216 164 256 158 C296 164 334 206 338 265 V363 C314 375 283 382 255 382 C227 382 201 379 181 373 Z" fill="#eeeeee" class="outline"/>
+
+  <!-- dollar sign -->
+  <path d="M270 191 V313" fill="none" class="outline"/>
+  <path d="M292 228 C292 214 281 202 268 202 C255 202 245 211 245 224 C245 240 259 246 274 252 C287 258 296 266 296 280 C296 295 284 307 269 307 C252 307 240 294 240 278" fill="none" class="outline"/>
+  <path d="M231 252 H220" fill="none" class="outline"/>
+  <path d="M316 252 H306" fill="none" class="outline"/>
+
+  <!-- hand and sleeve -->
+  <path d="M145 311 H203 L266 333 H317 C330 333 338 342 338 354 C338 360 334 365 328 368 L352 361 L417 335 C427 331 437 337 440 348 C443 358 438 368 429 373 L331 425 L278 435 L153 390 H145 Z" fill="#f8ba4d" class="outline"/>
+  <path d="M253 366 H319 C333 366 339 361 339 354" fill="none" class="outline"/>
+  <rect x="73" y="303" width="78" height="106" fill="#1499cf" class="outline"/>
+  <path d="M74 301 H151" fill="none" class="outline"/>
+  <path d="M74 410 H151" fill="none" class="outline"/>
+  <path d="M103 388 H111" fill="none" class="outline"/>
+  <path d="M126 388 H132" fill="none" class="outline"/>
+</svg>
