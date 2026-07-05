@@ -904,6 +904,8 @@ WHERE b.BookingId = @BookingId AND b.IsDeleted = 0;
         using var connection = _db.CreateConnection();
         using var transaction = connection.BeginTransaction(IsolationLevel.Serializable);
         var nowUtc = DateTime.UtcNow;
+        var requestedCheckInDate = SqlDate(command.CheckInDate);
+        var requestedCheckoutDate = SqlDate(command.CheckoutDate);
 
         try
         {
@@ -1050,8 +1052,8 @@ WHERE b.BookingId = @BookingId AND b.IsDeleted = 0;
                         booking.HotelId,
                         BookingId = bookingId,
                         RoomIds = assignments.Select(assignment => assignment.RoomId).ToArray(),
-                        NewCheckInDate = command.CheckInDate,
-                        NewCheckoutDate = command.CheckoutDate
+                        NewCheckInDate = requestedCheckInDate,
+                        NewCheckoutDate = requestedCheckoutDate
                     },
                     transaction,
                     cancellationToken: cancellationToken));
@@ -1064,6 +1066,7 @@ WHERE b.BookingId = @BookingId AND b.IsDeleted = 0;
             }
 
             var newDates = DatesBetween(command.CheckInDate, command.CheckoutDate).ToList();
+            var stayDateParameters = newDates.Select(SqlDate).ToArray();
             var oldDates = DatesBetween(booking.CheckInDate, booking.CheckoutDate).ToList();
             var ratePlanKeys = linePlans
                 .Select(plan => new { plan.RoomTypeId, plan.RatePlanId })
@@ -1097,7 +1100,7 @@ WHERE b.BookingId = @BookingId AND b.IsDeleted = 0;
                     booking.HotelId,
                     RoomTypeIds = ratePlanKeys.Select(key => key.RoomTypeId).Distinct().ToArray(),
                     RatePlanIds = ratePlanKeys.Select(key => key.RatePlanId).Distinct().ToArray(),
-                    StayDates = newDates
+                    StayDates = stayDateParameters
                 },
                 transaction,
                 cancellationToken: cancellationToken))).ToDictionary(row => (row.RoomTypeId, row.RatePlanId, row.StayDate));
@@ -1126,7 +1129,7 @@ WHERE b.BookingId = @BookingId AND b.IsDeleted = 0;
                     {
                         booking.HotelId,
                         delta.RoomTypeId,
-                        InventoryDate = delta.StayDate
+                        InventoryDate = SqlDate(delta.StayDate)
                     },
                     transaction,
                     cancellationToken: cancellationToken));
@@ -1154,7 +1157,7 @@ WHERE b.BookingId = @BookingId AND b.IsDeleted = 0;
                     {
                         booking.HotelId,
                         delta.RoomTypeId,
-                        InventoryDate = delta.StayDate,
+                        InventoryDate = SqlDate(delta.StayDate),
                         delta.RoomDelta,
                         command.ActorId,
                         NowUtc = nowUtc
@@ -1242,22 +1245,63 @@ WHERE b.BookingId = @BookingId AND b.IsDeleted = 0;
                 {
                     await connection.ExecuteAsync(new CommandDefinition(
                         """
-                        INSERT INTO dbo.BookingDailyRates
-                            (BookingDailyRateId, Id, BookingId, BookingRoomLineId, RateDate, StayDate,
-                             BaseRate, RoomCharge, RoomRate, ExtraAdultAmount, ExtraChildAmount, ExtraBedAmount,
-                             ExtraAdultRate, ExtraChildRate, ExtraBedRate, DiscountAmount, TaxProfileId,
-                             TaxPercentage, TaxAmount, TotalAmount, CreatedOnUtc)
-                        VALUES
-                            (NEWID(), NEWID(), @BookingId, @BookingRoomLineId, @StayDate, @StayDate,
-                             @BaseRate, @RoomCharge, @RoomRate, @ExtraAdultAmount, @ExtraChildAmount, @ExtraBedAmount,
-                             @ExtraAdultRate, @ExtraChildRate, @ExtraBedRate, @DiscountAmount, @TaxProfileId,
-                             @TaxPercentage, @TaxAmount, @TotalAmount, @NowUtc);
+                        IF COL_LENGTH(N'dbo.BookingDailyRates', N'BookingDailyRateId') IS NOT NULL
+                           AND COL_LENGTH(N'dbo.BookingDailyRates', N'RateDate') IS NOT NULL
+                           AND COL_LENGTH(N'dbo.BookingDailyRates', N'BaseRate') IS NOT NULL
+                           AND COL_LENGTH(N'dbo.BookingDailyRates', N'RoomCharge') IS NOT NULL
+                           AND COL_LENGTH(N'dbo.BookingDailyRates', N'ExtraAdultAmount') IS NOT NULL
+                           AND COL_LENGTH(N'dbo.BookingDailyRates', N'ExtraChildAmount') IS NOT NULL
+                           AND COL_LENGTH(N'dbo.BookingDailyRates', N'ExtraBedAmount') IS NOT NULL
+                        BEGIN
+                            IF COL_LENGTH(N'dbo.BookingDailyRates', N'Id') IS NOT NULL
+                               AND COL_LENGTH(N'dbo.BookingDailyRates', N'StayDate') IS NOT NULL
+                               AND COL_LENGTH(N'dbo.BookingDailyRates', N'RoomRate') IS NOT NULL
+                               AND COL_LENGTH(N'dbo.BookingDailyRates', N'ExtraAdultRate') IS NOT NULL
+                               AND COL_LENGTH(N'dbo.BookingDailyRates', N'ExtraChildRate') IS NOT NULL
+                               AND COL_LENGTH(N'dbo.BookingDailyRates', N'ExtraBedRate') IS NOT NULL
+                               AND COL_LENGTH(N'dbo.BookingDailyRates', N'TaxPercentage') IS NOT NULL
+                               AND COL_LENGTH(N'dbo.BookingDailyRates', N'CreatedOnUtc') IS NOT NULL
+                            BEGIN
+                                INSERT INTO dbo.BookingDailyRates
+                                    (BookingDailyRateId, Id, BookingId, BookingRoomLineId, RateDate, StayDate,
+                                     BaseRate, RoomCharge, RoomRate, ExtraAdultAmount, ExtraChildAmount, ExtraBedAmount,
+                                     ExtraAdultRate, ExtraChildRate, ExtraBedRate, DiscountAmount, TaxProfileId,
+                                     TaxPercentage, TaxAmount, TotalAmount, CreatedOnUtc)
+                                VALUES
+                                    (NEWID(), NEWID(), @BookingId, @BookingRoomLineId, @StayDate, @StayDate,
+                                     @BaseRate, @RoomCharge, @RoomRate, @ExtraAdultAmount, @ExtraChildAmount, @ExtraBedAmount,
+                                     @ExtraAdultRate, @ExtraChildRate, @ExtraBedRate, @DiscountAmount, @TaxProfileId,
+                                     @TaxPercentage, @TaxAmount, @TotalAmount, @NowUtc);
+                            END
+                            ELSE
+                            BEGIN
+                                INSERT INTO dbo.BookingDailyRates
+                                    (BookingDailyRateId, BookingId, BookingRoomLineId, RateDate, BaseRate, RoomCharge,
+                                     ExtraAdultAmount, ExtraChildAmount, ExtraBedAmount, DiscountAmount, TaxProfileId,
+                                     TaxAmount, TotalAmount)
+                                VALUES
+                                    (NEWID(), @BookingId, @BookingRoomLineId, @StayDate, @BaseRate, @RoomCharge,
+                                     @ExtraAdultAmount, @ExtraChildAmount, @ExtraBedAmount, @DiscountAmount, @TaxProfileId,
+                                     @TaxAmount, @TotalAmount);
+                            END
+                        END
+                        ELSE
+                        BEGIN
+                            INSERT INTO dbo.BookingDailyRates
+                                (Id, BookingId, BookingRoomLineId, StayDate, RoomRate, ExtraAdultRate,
+                                 ExtraChildRate, ExtraBedRate, DiscountAmount, TaxProfileId, TaxPercentage,
+                                 TaxAmount, TotalAmount, CreatedOnUtc)
+                            VALUES
+                                (NEWID(), @BookingId, @BookingRoomLineId, @StayDate, @RoomRate, @ExtraAdultRate,
+                                 @ExtraChildRate, @ExtraBedRate, @DiscountAmount, @TaxProfileId, @TaxPercentage,
+                                 @TaxAmount, @TotalAmount, @NowUtc);
+                        END
                         """,
                         new
                         {
                             BookingId = bookingId,
                             plan.BookingRoomLineId,
-                            rate.StayDate,
+                            StayDate = SqlDate(rate.StayDate),
                             rate.BaseRate,
                             rate.RoomCharge,
                             rate.RoomRate,
@@ -1356,8 +1400,8 @@ WHERE b.BookingId = @BookingId AND b.IsDeleted = 0;
                 new
                 {
                     BookingId = bookingId,
-                    CheckInDate = command.CheckInDate,
-                    CheckoutDate = command.CheckoutDate,
+                    CheckInDate = requestedCheckInDate,
+                    CheckoutDate = requestedCheckoutDate,
                     command.Adults,
                     command.Children,
                     command.NumberOfRooms,
@@ -1396,8 +1440,8 @@ WHERE b.BookingId = @BookingId AND b.IsDeleted = 0;
                 {
                     BookingId = bookingId,
                     booking.HotelId,
-                    CheckInDate = command.CheckInDate,
-                    CheckoutDate = command.CheckoutDate,
+                    CheckInDate = requestedCheckInDate,
+                    CheckoutDate = requestedCheckoutDate,
                     command.ActorId,
                     NowUtc = nowUtc
                 },
@@ -1408,14 +1452,44 @@ WHERE b.BookingId = @BookingId AND b.IsDeleted = 0;
 
             await connection.ExecuteAsync(new CommandDefinition(
                 """
-                INSERT INTO dbo.BookingModificationHistory (HotelId, BookingId, ActionType, OldValueJson, NewValueJson, Reason, ModifiedBy, ModifiedOnUtc)
-                VALUES (@HotelId, @BookingId, N'StayModification', @OldValueJson, @NewValueJson, @Reason, @ActorId, @NowUtc);
+                IF OBJECT_ID(N'dbo.BookingModificationHistory', N'U') IS NOT NULL
+                BEGIN
+                    INSERT INTO dbo.BookingModificationHistory (HotelId, BookingId, ActionType, OldValueJson, NewValueJson, Reason, ModifiedBy, ModifiedOnUtc)
+                    VALUES (@HotelId, @BookingId, N'StayModification', @OldValueJson, @NewValueJson, @Reason, @ActorId, @NowUtc);
+                END;
 
-                INSERT INTO dbo.BookingStatusHistories
-                    (BookingStatusHistoryId, Id, BookingId, FromStatus, ToStatus, ChangedOnUtc, ChangedBy, Remarks, Reason, SourceAction)
-                VALUES
-                    (NEWID(), NEWID(), @BookingId, @BookingStatus, @BookingStatus, @NowUtc, @ActorId,
-                     N'Booking stay modified from Booking Edit.', @Reason, N'BookingEditStayModification');
+                IF OBJECT_ID(N'dbo.BookingStatusHistories', N'U') IS NOT NULL
+                BEGIN
+                    IF COL_LENGTH(N'dbo.BookingStatusHistories', N'BookingStatusHistoryId') IS NOT NULL
+                    BEGIN
+                        IF COL_LENGTH(N'dbo.BookingStatusHistories', N'Id') IS NOT NULL
+                           AND COL_LENGTH(N'dbo.BookingStatusHistories', N'Reason') IS NOT NULL
+                           AND COL_LENGTH(N'dbo.BookingStatusHistories', N'SourceAction') IS NOT NULL
+                        BEGIN
+                            INSERT INTO dbo.BookingStatusHistories
+                                (BookingStatusHistoryId, Id, BookingId, FromStatus, ToStatus, ChangedOnUtc, ChangedBy, Remarks, Reason, SourceAction)
+                            VALUES
+                                (NEWID(), NEWID(), @BookingId, @BookingStatus, @BookingStatus, @NowUtc, @ActorId,
+                                 N'Booking stay modified from Booking Edit.', @Reason, N'BookingEditStayModification');
+                        END
+                        ELSE
+                        BEGIN
+                            INSERT INTO dbo.BookingStatusHistories
+                                (BookingStatusHistoryId, BookingId, FromStatus, ToStatus, ChangedOnUtc, ChangedBy, Remarks)
+                            VALUES
+                                (NEWID(), @BookingId, @BookingStatus, @BookingStatus, @NowUtc, @ActorId,
+                                 N'Booking stay modified from Booking Edit.');
+                        END
+                    END
+                    ELSE
+                    BEGIN
+                        INSERT INTO dbo.BookingStatusHistories
+                            (Id, BookingId, FromStatus, ToStatus, ChangedOnUtc, ChangedBy, Remarks, Reason, SourceAction)
+                        VALUES
+                            (NEWID(), @BookingId, @BookingStatus, @BookingStatus, @NowUtc, @ActorId,
+                             N'Booking stay modified from Booking Edit.', @Reason, N'BookingEditStayModification');
+                    END
+                END;
                 """,
                 new
                 {
@@ -1482,6 +1556,8 @@ WHERE b.BookingId = @BookingId AND b.IsDeleted = 0;
             throw;
         }
     }
+
+    private static DateTime SqlDate(DateOnly date) => date.ToDateTime(TimeOnly.MinValue);
 
     private static IEnumerable<DateOnly> DatesBetween(DateOnly checkInDate, DateOnly checkoutDate)
     {
