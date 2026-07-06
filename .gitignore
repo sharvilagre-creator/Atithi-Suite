@@ -53,6 +53,7 @@ artifacts/**
 tmp/**
 .codex/**
 .dotnet_home/**
+!src/AtithiSuite.API/appsettings.Development.json
 
 **/bin/**
 **/obj/**
@@ -88,6 +89,7 @@ frontend/out-tsc/**
 secrets.json
 appsettings.Development.json
 appsettings.Production.json
+!src/AtithiSuite.API/appsettings.Development.json
 
 .DS_Store
 Thumbs.db
