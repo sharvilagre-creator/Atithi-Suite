@@ -19,7 +19,7 @@ import { ContactFormComponent } from '../../shared/components/contact-form/conta
       <div class="mx-auto grid max-w-[1420px] gap-8 lg:grid-cols-[.85fr_1.15fr]">
         <aside class="grid gap-6">
           <div class="border border-[#eadfd4] bg-white p-6 shadow-[0_18px_50px_rgba(32,22,16,.08)]">
-            <h2 class="text-2xl font-black uppercase text-[#1d1a17]">{{ hotel()?.name || 'Sai Dwarka Ashirwad' }}</h2>
+            <h2 class="text-2xl font-black uppercase text-[#1d1a17]">{{ hotel()?.name || 'Sai Dwarka' }}</h2>
             <div class="mt-5 grid gap-4 text-sm leading-7 text-[#62574f]">
               <p><strong>Address:</strong> {{ hotel()?.address }}</p>
               <p><strong>Phone:</strong> {{ hotel()?.phone }}</p>

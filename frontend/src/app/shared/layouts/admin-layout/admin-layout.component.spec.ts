@@ -296,7 +296,7 @@ describe('AdminLayoutComponent', () => {
                 'user.view',
               ],
               hotels: [
-                { hotelId: 'hotel-1', hotelName: 'Sai Dwarka Ashirwad', isPrimaryHotel: true, canAccessHotel: true },
+                { hotelId: 'hotel-1', hotelName: 'Sai Dwarka', isPrimaryHotel: true, canAccessHotel: true },
               ],
               selectedHotelId: 'hotel-1',
               menus: adminMenusFixture(),
@@ -359,7 +359,7 @@ describe('AdminLayoutComponent', () => {
     const hotelName = fixture.nativeElement.querySelector('.pms-topbar-hotel-name') as HTMLElement;
 
     expect(hotelName).not.toBeNull();
-    expect(hotelName.textContent?.trim()).toBe('Sai Dwarka Ashirwad');
+    expect(hotelName.textContent?.trim()).toBe('Sai Dwarka');
   });
 
   it('falls back to the default hotel for super admins when no selected hotel is set', () => {
@@ -413,7 +413,7 @@ describe('AdminLayoutComponent', () => {
           selectedHotelId: 'hotel-99',
           selectedHotelName: 'Skyline Crown Suites',
           hotels: [
-            { hotelId: 'hotel-1', hotelName: 'Sai Dwarka Ashirwad', isPrimaryHotel: true, canAccessHotel: true },
+            { hotelId: 'hotel-1', hotelName: 'Sai Dwarka', isPrimaryHotel: true, canAccessHotel: true },
           ],
           menus: adminMenusFixture(),
           accessToken: 'token',

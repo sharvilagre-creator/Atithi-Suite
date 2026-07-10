@@ -31,16 +31,16 @@ const defaultCheckIn = toDateInput(addDays(today, 7));
 const defaultCheckOut = toDateInput(addDays(today, 10));
 
 const hotel: Hotel = {
-  id: 'sai-dwarka-ashirwad-mumbai',
-  name: 'Sai Dwarka Ashirwad',
-  shortName: 'Sai Dwarka Ashirwad',
-  location: 'Juhu Beach, Mumbai',
+  id: 'sai-dwarka-shirdi',
+  name: 'Sai Dwarka',
+  shortName: 'Sai Dwarka',
+  location: 'Sai mandir road, Shirdi',
   city: 'Mumbai',
   address: '39 Juhu Beach, Juhu, Mumbai, Maharashtra 400049',
   phone: '+91 22 2620 1811',
-  email: 'reservations@saidwarkaashirwad.example',
+  email: 'reservations@saidwarka.com',
   established: '1962',
-  logoText: 'Sai Dwarka Ashirwad',
+  logoText: 'Sai Dwarka',
   tagline: 'Small enough to listen, big enough to serve',
   heroImageUrl:
     'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=2400&q=88',

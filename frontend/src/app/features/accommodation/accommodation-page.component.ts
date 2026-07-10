@@ -19,7 +19,7 @@ import { RoomCardComponent } from '../../shared/components/room-card/room-card.c
       <div class="absolute inset-0 bg-black/60"></div>
       <div class="relative mx-auto max-w-[1420px]">
         <p class="text-sm font-black uppercase text-[#ff8a2a]">Accommodation</p>
-        <h1 class="mt-3 max-w-4xl text-4xl font-black uppercase leading-tight sm:text-6xl">Rooms and suites at Juhu Beach</h1>
+        <h1 class="mt-3 max-w-4xl text-4xl font-black uppercase leading-tight sm:text-6xl">Rooms and suites</h1>
         <p class="mt-4 max-w-2xl text-sm leading-7 text-white/70">Choose from elegant city comforts, premier rooms, ocean-view suites, and signature celebration stays.</p>
       </div>
     </section>
