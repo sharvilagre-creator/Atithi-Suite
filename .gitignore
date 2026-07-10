@@ -33,6 +33,11 @@
 !src/AtithiSuite.Core/**
 !src/AtithiSuite.Infrastructure/**
 
+
+# Backend Database scripts.
+!database/DbBackup/AtithiSuite_V1_Schema_10July2026.sql
+!database/DbBackup/AtithiSuite_V1_Data_10July2026.sql
+
 # Deployment scripts selected for check-in.
 !scripts/Publish-SmarterAsp.ps1
 !scripts/Host-PMS-LocalIIS.ps1
