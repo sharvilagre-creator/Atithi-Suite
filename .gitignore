@@ -90,6 +90,7 @@ secrets.json
 appsettings.Development.json
 appsettings.Production.json
 !src/AtithiSuite.API/appsettings.Development.json
+!src/AtithiSuite.API/appsettings.Production.json
 
 .DS_Store
 Thumbs.db
