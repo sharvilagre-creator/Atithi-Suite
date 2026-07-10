@@ -7,19 +7,19 @@ describe('HeroBannerComponent', () => {
   let fixture: ComponentFixture<HeroBannerComponent>;
   const hotel: Hotel = {
     id: 'hotel-1',
-    name: 'Sai Dwarka Ashirwad',
-    shortName: 'Sai Dwarka Ashirwad',
-    location: 'Juhu Beach, Mumbai',
-    city: 'Mumbai',
-    address: 'Juhu',
+    name: 'Sai Dwarka',
+    shortName: 'Sai Dwarka',
+    location: 'Sai Mandir Road, Shirdi',
+    city: 'Shirdi',
+     address: 'Shirdi',
     phone: '123',
     email: 'hotel@example.com',
     established: '1962',
     heroImageUrl: 'hero.jpg',
-    logoText: 'Sai Dwarka Ashirwad',
+    logoText: 'Sai Dwarka',
     tagline: 'Small enough to listen, big enough to serve',
     description: 'Beach hotel',
-    locations: ['Mumbai', 'Shirdi'],
+    locations: ['Shirdi'],
     amenities: [],
   };
 
@@ -31,14 +31,14 @@ describe('HeroBannerComponent', () => {
 
     fixture = TestBed.createComponent(HeroBannerComponent);
     fixture.componentRef.setInput('hotel', hotel);
-    fixture.componentRef.setInput('selectedLocation', 'Mumbai');
+    fixture.componentRef.setInput('selectedLocation', 'Shirdi');
     fixture.detectChanges();
   });
 
   it('renders brand, location, and booking calls to action', () => {
     const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('Sai Dwarka Ashirwad');
-    expect(text).toContain('Juhu Beach, Mumbai');
+    expect(text).toContain('Sai Dwarka');
+      expect(text).toContain('Sai Mandir Road, Shirdi');
     expect(text).toContain('Book Online');
     expect(text).toContain('View Rooms');
   });

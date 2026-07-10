@@ -46,7 +46,7 @@ import { RoomCardComponent } from '../../shared/components/room-card/room-card.c
               } @empty {
                 <div class="border border-dashed border-[#d9cec2] bg-[#fbf8f4] p-12 text-center">
                   <h2 class="text-2xl font-black uppercase text-[#1d1a17]">No rooms found</h2>
-                  <p class="mx-auto mt-3 max-w-xl text-sm leading-7 text-[#62574f]">Try Mumbai or Shirdi with fewer guests per room, or choose nearby dates.</p>
+                  <p class="mx-auto mt-3 max-w-xl text-sm leading-7 text-[#62574f]">Try Shirdi with fewer guests per room, or choose nearby dates.</p>
                 </div>
               }
             </div>

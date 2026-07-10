@@ -59,7 +59,7 @@ export const routes: Routes = [
         path: '',
         data: {
           seo: {
-            title: 'Atithi Suite - Find Your Perfect Stay in India',
+            title: 'Atithi Suite',
             description: 'Book hotels across India with live availability, secure payment, and instant confirmation.',
             url: '/',
             image: '/assets/brand/atithi-logo-hz.png',
