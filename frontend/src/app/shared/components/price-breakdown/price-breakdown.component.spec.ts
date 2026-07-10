@@ -6,7 +6,7 @@ describe('PriceBreakdownComponent', () => {
   let fixture: ComponentFixture<PriceBreakdownComponent>;
   const draft: BookingDraft = {
     hotelId: 'hotel-1',
-    hotelName: 'Sai Dwarka Ashirwad',
+    hotelName: 'Sai Dwarka',
     roomTypeId: 'deluxe-room',
     roomTypeName: 'Deluxe Room',
     ratePlanId: 'rp-flex',

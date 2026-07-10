@@ -83,7 +83,7 @@ describe('WalkInBookingPageComponent', () => {
   it('moves the hotel selector into the top drawer for super admin users', () => {
     rateInventory.listHotels.mockReturnValueOnce(of([
       { id: 'hotel-1', code: 'SGH', name: 'Sunshine Grand Hotel', status: 'Active' },
-      { id: 'hotel-2', code: 'SDA', name: 'Sai Dwarka Ashirwad', status: 'Active' },
+      { id: 'hotel-2', code: 'SDA', name: 'Sai Dwarka', status: 'Active' },
     ] as RateInventoryLookup[]));
 
     fixture.detectChanges();
@@ -108,13 +108,13 @@ describe('WalkInBookingPageComponent', () => {
       roleCodes: ['FRONT_DESK'],
       selectedHotelId: 'hotel-2',
       hotels: [
-        { hotelId: 'hotel-2', hotelName: 'Sai Dwarka Ashirwad', isPrimaryHotel: true, canAccessHotel: true },
+        { hotelId: 'hotel-2', hotelName: 'Sai Dwarka', isPrimaryHotel: true, canAccessHotel: true },
       ],
     });
     auth.hasRoleCode.mockReturnValue(false);
     rateInventory.listHotels.mockReturnValueOnce(of([
       { id: 'hotel-1', code: 'SGH', name: 'Sunshine Grand Hotel', status: 'Active' },
-      { id: 'hotel-2', code: 'SDA', name: 'Sai Dwarka Ashirwad', status: 'Active' },
+      { id: 'hotel-2', code: 'SDA', name: 'Sai Dwarka', status: 'Active' },
     ] as RateInventoryLookup[]));
 
     fixture.detectChanges();
@@ -124,7 +124,7 @@ describe('WalkInBookingPageComponent', () => {
 
     expect(fixture.nativeElement.querySelector('select[name="hotelId"]')).toBeNull();
     expect(shellFilters.fields()).toEqual([]);
-    expect(component.hotels).toEqual([{ id: 'hotel-2', code: 'SDA', name: 'Sai Dwarka Ashirwad', status: 'Active' }]);
+    expect(component.hotels).toEqual([{ id: 'hotel-2', code: 'SDA', name: 'Sai Dwarka', status: 'Active' }]);
     expect(component.request.hotelId).toBe('hotel-2');
   });
 
