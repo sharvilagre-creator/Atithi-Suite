@@ -35,32 +35,19 @@ interface NavItem {
         </a>
       </div>
 
-      <div class="mx-auto hidden h-[76px] max-w-[1900px] items-center justify-center gap-4 px-6 xl:flex 2xl:gap-7 2xl:px-10">
-        <nav class="flex min-w-0 items-center justify-end gap-3 text-[9px] font-black uppercase 2xl:gap-5 2xl:text-xs">
-          @for (item of leftNav; track item.label) {
+      <div class="mx-auto hidden h-[76px] max-w-[1900px] items-center justify-start gap-4 px-6 xl:flex 2xl:gap-6 2xl:px-10">
+        <a routerLink="/" class="mr-2 shrink-0 text-left 2xl:mr-4" aria-label="Sai Dwarka home">
+          <span class="block whitespace-nowrap text-[26px] font-black uppercase leading-none 2xl:text-[32px]">Sai Dwarka</span>
+          <span class="mt-1 block text-[10px] font-bold uppercase text-white/70">Sai Mandir Road, Shirdi</span>
+        </a>
+
+        <nav class="flex min-w-0 flex-1 items-center justify-start gap-3 text-[9px] font-black uppercase 2xl:gap-5 2xl:text-xs">
+          @for (item of desktopNav; track item.label) {
             <a
               [routerLink]="item.routerLink"
               [fragment]="item.fragment"
               routerLinkActive="text-[#ff8a2a]"
               [routerLinkActiveOptions]="{ exact: item.exact ?? false }"
-              class="whitespace-nowrap text-white/80 transition hover:text-[#ff8a2a]"
-            >
-              {{ item.label }}
-            </a>
-          }
-        </nav>
-
-        <a routerLink="/" class="shrink-0 text-center" aria-label="Sai Dwarka home">
-          <span class="block whitespace-nowrap text-[26px] font-black uppercase leading-none 2xl:text-[32px]">Sai Dwarka</span>
-          <span class="mt-1 block text-[10px] font-bold uppercase text-white/70">Sai Mandir Road, Shirdi</span>
-        </a>
-
-        <nav class="flex min-w-0 items-center gap-3 text-[9px] font-black uppercase 2xl:gap-5 2xl:text-xs">
-          @for (item of rightNav; track item.label) {
-            <a
-              [routerLink]="item.routerLink"
-              [fragment]="item.fragment"
-              routerLinkActive="text-[#ff8a2a]"
               class="whitespace-nowrap text-white/80 transition hover:text-[#ff8a2a]"
             >
               {{ item.label }}
@@ -153,6 +140,7 @@ export class HeaderComponent {
   ];
 
   readonly mobileNav: NavItem[] = [...this.leftNav, ...this.rightNav, { label: 'Contact', routerLink: '/contact' }];
+  readonly desktopNav: NavItem[] = [...this.leftNav, ...this.rightNav];
 
   logout() {
     this.auth.logout().subscribe();
