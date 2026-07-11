@@ -201,7 +201,7 @@
 - [x] T084 [US3] Split Booking Planner command ribbon into `BookingPlannerRibbonComponent` with dedicated template and styles.
 - [x] T085 [US4] Split New Reservation command ribbon into `NewReservationRibbonComponent` while preserving parent action/state wiring.
 - [x] T086 [US4] Split Walk-in Booking command ribbon into `WalkInBookingRibbonComponent` while preserving parent action/state wiring.
-- [x] T087 [P] Verify production build with `npm run build -- --progress=false`; result is warning-free with initial bundle `552.34 kB` under the `560 kB` warning baseline and component styles under `16 kB`.
+- [x] T087 [P] Verify production build with `npm run build -- --progress=false`; result is warning-free with initial bundle `551.87 kB` under the `560 kB` warning baseline and component styles under `16 kB`.
 - [ ] T088 [US3] Add Angular test-runner setup or focused specs for the extracted ribbon components before the next large body-panel split.
 - [ ] T089 [US4] Continue splitting remaining large body panels in Booking Planner, New Reservation, and Walk-in Booking, such as planner grid/summary, room selection, guest details, payment, and stay-summary sections.
 

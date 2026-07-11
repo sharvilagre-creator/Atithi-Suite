@@ -189,4 +189,4 @@ Check for no overlapping text, no clipped buttons, intentional table scroll or m
 - Screens that load hotel-scoped data from route or shell-filter state should normalize `hotelId` against loaded hotel options before the first data request.
 - Broad PMS-only CSS is loaded from `/assets/hotelerp/css/pms-shell-global.css` through `PmsShellStylesService` in the admin/owner shell layouts instead of continuing to grow `frontend/src/styles.css`.
 - Booking Planner, New Reservation, and Walk-in Booking have screen-specific ribbon child components; the next refactor target is splitting their large body panels without changing workflow behavior.
-- Production build validation uses `npm run build -- --progress=false`; the style cleanup baseline is warning-free at about `552.34 kB` initial bundle size under the `560 kB` warning threshold, with component styles under the `16 kB` warning threshold.
+- Production build validation uses `npm run build -- --progress=false`; the style cleanup baseline is warning-free at about `551.87 kB` initial bundle size under the `560 kB` warning threshold, with component styles under the `16 kB` warning threshold.

@@ -43,7 +43,7 @@ npm test -- --watch=false
 
 If the Angular test runner in the local environment does not support `--watch=false`, run the repository's existing frontend test command and record the limitation in the implementation notes.
 
-The current production build is expected to pass without budget warnings. The budget cleanup baseline is an initial bundle of about `552.34 kB` under the configured `560 kB` warning threshold, with component styles below the `16 kB` `anyComponentStyle` warning threshold.
+The current production build is expected to pass without budget warnings. The budget cleanup baseline is an initial bundle of about `551.87 kB` under the configured `560 kB` warning threshold, with component styles below the `16 kB` `anyComponentStyle` warning threshold.
 
 Direct `npx vitest run ...` commands are not a substitute for the repository Angular test command unless the Angular/Vitest globals and JIT compiler setup are supplied; otherwise focused runs can fail before executing assertions.
 
