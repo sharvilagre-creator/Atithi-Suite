@@ -7,8 +7,8 @@ describe('HeroBannerComponent', () => {
   let fixture: ComponentFixture<HeroBannerComponent>;
   const hotel: Hotel = {
     id: 'hotel-1',
-    name: 'Sai Dwarka',
-    shortName: 'Sai Dwarka',
+    name: 'Sai Smruti',
+    shortName: 'Sai Smruti',
     location: 'Sai Mandir Road, Shirdi',
     city: 'Shirdi',
      address: 'Shirdi',
@@ -16,7 +16,7 @@ describe('HeroBannerComponent', () => {
     email: 'hotel@example.com',
     established: '1962',
     heroImageUrl: 'hero.jpg',
-    logoText: 'Sai Dwarka',
+    logoText: 'Sai Smruti',
     tagline: 'Small enough to listen, big enough to serve',
     description: 'Beach hotel',
     locations: ['Shirdi'],
@@ -37,7 +37,7 @@ describe('HeroBannerComponent', () => {
 
   it('renders brand, location, and booking calls to action', () => {
     const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('Sai Dwarka');
+    expect(text).toContain('Sai Smruti');
       expect(text).toContain('Sai Mandir Road, Shirdi');
     expect(text).toContain('Book Online');
     expect(text).toContain('View Rooms');

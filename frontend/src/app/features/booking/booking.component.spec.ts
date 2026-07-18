@@ -254,7 +254,7 @@ function validForm() {
 function draft(): BookingDraft {
   return {
     hotelId: 'hotel-1',
-    hotelName: 'Sai Dwarka Ashirwad, Mumbai',
+    hotelName: 'Sai Smruti, Shirdi',
     roomTypeId: 'deluxe-room',
     roomTypeName: 'Deluxe Room',
     checkIn: '2026-06-01',
@@ -275,7 +275,7 @@ function booking(): Booking {
   return {
     bookingId: 'SDA-100001',
     bookingReference: 'SAIDWARKAASHIRWAD-100001',
-    hotelName: 'Sai Dwarka Ashirwad, Mumbai',
+    hotelName: 'Sai Smruti Ashirwad, Mumbai',
     roomId: 'deluxe-room',
     roomName: 'Deluxe Room',
     roomImageUrl: 'room.jpg',

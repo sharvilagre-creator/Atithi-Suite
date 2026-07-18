@@ -88,9 +88,9 @@ async function setup(rooms: Room[] | Subject<Room[]>, queryParams: Record<string
   const draftService = { addRoomLine: vi.fn() };
   const rooms$ = Array.isArray(rooms) ? of(rooms) : rooms.asObservable();
   const hotelService = {
-    getDefaultSearch: () => ({ destination: 'Mumbai', checkIn: '2026-06-01', checkOut: '2026-06-03', guests: 2, rooms: 1, promoCode: '' }),
+    getDefaultSearch: () => ({ destination: 'Shirdi', checkIn: '2026-06-01', checkOut: '2026-06-03', guests: 2, rooms: 1, promoCode: '' }),
     searchRooms: vi.fn(() => rooms$),
-    createDraft: vi.fn(() => ({ hotelId: 'hotel-1', hotelName: 'Sai Dwarka Ashirwad', roomTypeId: 'deluxe-room', roomTypeName: 'Deluxe Room', checkIn: '2026-06-01', checkOut: '2026-06-03', guestCount: 2, basePricePerNight: 9800 })),
+    createDraft: vi.fn(() => ({ hotelId: 'hotel-1', hotelName: 'Sai Smruti', roomTypeId: 'deluxe-room', roomTypeName: 'Deluxe Room', checkIn: '2026-06-01', checkOut: '2026-06-03', guestCount: 2, basePricePerNight: 9800 })),
   };
   const router = { navigate: vi.fn() };
 

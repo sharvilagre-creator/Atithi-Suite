@@ -108,7 +108,7 @@ function booking(): Booking {
   return {
     bookingId: 'SDA-100001',
     bookingReference: 'SAIDWARKAASHIRWAD-100001',
-    hotelName: 'Sai Dwarka Ashirwad, Mumbai',
+    hotelName: 'Sai Smruti, Shirdi',
     roomId: 'deluxe-room',
     roomName: 'Deluxe Room',
     roomImageUrl: 'room.jpg',

@@ -25,8 +25,8 @@ interface NavItem {
           </span>
         </button>
 
-        <a routerLink="/" class="justify-self-center text-center" aria-label="Sai Dwarka home">
-          <span class="block text-2xl font-black uppercase leading-none sm:text-3xl">Sai Dwarka shirdi</span>
+        <a routerLink="/" class="justify-self-center text-center" aria-label="Sai Smruti home">
+          <span class="block text-2xl font-black uppercase leading-none sm:text-3xl">Sai Smruti shirdi</span>
           <span class="mt-1 block text-[10px] font-bold uppercase text-white/70">Juhu Beach Mumbai</span>
         </a>
 
@@ -36,8 +36,8 @@ interface NavItem {
       </div>
 
       <div class="mx-auto hidden h-[76px] max-w-[1900px] items-center justify-start gap-4 px-6 xl:flex 2xl:gap-6 2xl:px-10">
-        <a routerLink="/" class="mr-2 shrink-0 text-left 2xl:mr-4" aria-label="Sai Dwarka home">
-          <span class="block whitespace-nowrap text-[26px] font-black uppercase leading-none 2xl:text-[32px]">Sai Dwarka</span>
+        <a routerLink="/" class="mr-2 shrink-0 text-left 2xl:mr-4" aria-label="Sai Smruti home">
+          <span class="block whitespace-nowrap text-[26px] font-black uppercase leading-none 2xl:text-[32px]">Sai Smruti</span>
           <span class="mt-1 block text-[10px] font-bold uppercase text-white/70">Sai Mandir Road, Shirdi</span>
         </a>
 

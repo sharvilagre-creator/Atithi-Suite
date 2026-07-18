@@ -166,7 +166,7 @@ describe('OwnerLayoutComponent', () => {
               name: 'Owner User',
               selectedHotelId: 'hotel-1',
               hotels: [
-                { hotelId: 'hotel-1', hotelName: 'Sai Dwarka', isPrimaryHotel: true, canAccessHotel: true },
+                { hotelId: 'hotel-1', hotelName: 'Sai Smruti', isPrimaryHotel: true, canAccessHotel: true },
               ],
               menus: ownerMenusFixture(),
               permissions: [],
@@ -227,7 +227,7 @@ describe('OwnerLayoutComponent', () => {
     const hotelName = fixture.nativeElement.querySelector('.pms-topbar-hotel-name') as HTMLElement;
 
     expect(hotelName).not.toBeNull();
-    expect(hotelName.textContent?.trim()).toBe('Sai Dwarka');
+    expect(hotelName.textContent?.trim()).toBe('Sai Smruti');
   });
 
   it('uses divider-only shell chrome on owner dashboard routes', async () => {

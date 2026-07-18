@@ -220,7 +220,7 @@ describe('ShellTopFilterDrawerComponent', () => {
           type: 'select',
           options: [
             { label: 'Select Hotel', value: '' },
-            { label: 'Sai Dwarka Ashirwad', value: 'hotel-1' },
+            { label: 'Sai Smruti', value: 'hotel-1' },
           ],
           defaultValue: 'hotel-1',
           countAsActive: false,
@@ -334,7 +334,7 @@ describe('ShellTopFilterDrawerComponent', () => {
           type: 'select',
           options: [
             { label: 'Select Hotel', value: '' },
-            { label: 'Sai Dwarka Ashirwad', value: 'hotel-1' },
+            { label: 'Sai Smruti Ashirwad', value: 'hotel-1' },
             { label: 'Blue Harbor Residency', value: 'hotel-2' },
           ],
           defaultValue: 'hotel-1',
@@ -364,7 +364,7 @@ describe('ShellTopFilterDrawerComponent', () => {
 
     const hotelScope = TestBed.inject(HotelScopePreferenceService);
     hotelScope.setScope(['hotel-2'], [
-      { hotelId: 'hotel-1', hotelName: 'Sai Dwarka', isPrimaryHotel: true, canAccessHotel: true },
+      { hotelId: 'hotel-1', hotelName: 'Sai Smruti', isPrimaryHotel: true, canAccessHotel: true },
       { hotelId: 'hotel-2', hotelName: 'Blue Harbor Residency', isPrimaryHotel: false, canAccessHotel: true },
     ]);
 
@@ -378,7 +378,7 @@ describe('ShellTopFilterDrawerComponent', () => {
           type: 'select',
           options: [
             { label: 'Select Hotel', value: '' },
-            { label: 'Sai Dwarka', value: 'hotel-1' },
+            { label: 'Sai Smruti', value: 'hotel-1' },
             { label: 'Blue Harbor Residency', value: 'hotel-2' },
           ],
           defaultValue: 'hotel-1',
@@ -404,7 +404,7 @@ describe('ShellTopFilterDrawerComponent', () => {
 
     const hotelScope = TestBed.inject(HotelScopePreferenceService);
     hotelScope.setScope([], [
-      { hotelId: 'hotel-1', hotelName: 'Sai Dwarka', isPrimaryHotel: true, canAccessHotel: true },
+      { hotelId: 'hotel-1', hotelName: 'Sai Smruti', isPrimaryHotel: true, canAccessHotel: true },
       { hotelId: 'hotel-2', hotelName: 'Blue Harbor Residency', isPrimaryHotel: false, canAccessHotel: true },
     ]);
 
@@ -418,7 +418,7 @@ describe('ShellTopFilterDrawerComponent', () => {
           type: 'select',
           options: [
             { label: 'Select Hotel', value: '' },
-            { label: 'Sai Dwarka', value: 'hotel-1' },
+            { label: 'Sai Smruti', value: 'hotel-1' },
             { label: 'Blue Harbor Residency', value: 'hotel-2' },
             { label: 'Unassigned Hotel', value: 'hotel-3' },
           ],

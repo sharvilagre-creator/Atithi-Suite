@@ -6,7 +6,7 @@ describe('BookingSummaryComponent', () => {
   let fixture: ComponentFixture<BookingSummaryComponent>;
   const draft: BookingDraft = {
     hotelId: 'hotel-1',
-    hotelName: 'Sai Dwarka, Shirdi',
+    hotelName: 'Sai Smruti, Shirdi',
     roomTypeId: 'deluxe-room',
     roomTypeName: 'Deluxe Room',
     ratePlanId: 'rp-flex',
@@ -32,7 +32,7 @@ describe('BookingSummaryComponent', () => {
 
   it('renders selected stay details and calculated nights', () => {
     const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('Sai Dwarka, Shirdi');
+    expect(text).toContain('Sai Smruti, Shirdi');
     expect(text).toContain('Deluxe Room');
     expect(text).toContain('Rate plan: Flexible Web Rate');
     expect(text).toContain('2 guests, 1 room');

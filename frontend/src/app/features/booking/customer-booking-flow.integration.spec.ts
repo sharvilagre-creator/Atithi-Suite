@@ -182,7 +182,7 @@ function draftForRoom(room: Room, search: Partial<BookingSearchQuery>): BookingD
   };
   return {
     hotelId: room.hotelId,
-    hotelName: 'Sai Dwarka Ashirwad, Mumbai',
+    hotelName: 'Sai Smruti, Shirdi',
     roomTypeId: room.roomTypeId,
     roomTypeName: room.name,
     ratePlanId: room.ratePlanId,
@@ -223,7 +223,7 @@ function confirmedBooking(rooms: Room[]): Booking {
   return {
     bookingId: 'SDA-200001',
     bookingReference: 'SAIDWARKAASHIRWAD-200001',
-    hotelName: 'Sai Dwarka Ashirwad, Mumbai',
+    hotelName: 'Sai Smruti Ashirwad, Mumbai',
     roomId: roomLines[0].roomTypeId,
     roomName: `${roomLines[0].roomTypeName} + 1 more`,
     roomImageUrl: 'deluxe-room.jpg',

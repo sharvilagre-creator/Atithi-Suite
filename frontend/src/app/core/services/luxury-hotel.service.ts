@@ -31,27 +31,26 @@ const defaultCheckIn = toDateInput(addDays(today, 7));
 const defaultCheckOut = toDateInput(addDays(today, 10));
 
 const hotel: Hotel = {
-  id: 'sai-dwarka-shirdi',
-  name: 'Sai Dwarka',
-  shortName: 'Sai Dwarka',
-  location: 'Sai mandir road, Shirdi',
+  id: 'sai-smruti-shirdi',
+  name: 'Sai Smruti',
+  shortName: 'Sai Smruti',
+  location: 'New Pimpalwadi Road, Front of Bhaji Market, Shirdi 423109, Maharashtra, India',
   city: 'Mumbai',
-  address: '39 Juhu Beach, Juhu, Mumbai, Maharashtra 400049',
-  phone: '+91 22 2620 1811',
-  email: 'reservations@saidwarka.com',
-  established: '1962',
-  logoText: 'Sai Dwarka',
+  address: 'New Pimpalwadi Road, Front of Bhaji Market, Shirdi 423109, Maharashtra, India',
+  phone: '+91 9850050336',
+  email: 'reservations@saismruti.com',
+  established: '2010',
+  logoText: 'Sai Smruti',
   tagline: 'Small enough to listen, big enough to serve',
   heroImageUrl:
     'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=2400&q=88',
   description:
-    'Standing tall on Juhu beach, this premium city resort blends Arabian Sea views, warm Indian hospitality, elegant rooms, ocean-facing dining, and intimate celebrations for business and leisure travellers.',
-  locations: ['Mumbai', 'Shirdi'],
+    'Located just 500 meters from the divine Shri Sai Baba Temple, Hotel Sai Smruti offers pilgrims a tranquil retreat blending modern comfort with spiritual convenience. Relax in thoughtfully designed rooms and enjoy nourishing 100% vegetarian dining. Renowned for our warm hospitality, we ensure your sacred journey is seamless, relaxing, and enriching.',
+  locations: ['Shirdi'],
   amenities: [
     amenity('wifi', 'Wi-Fi', 'High-speed connectivity across rooms and public spaces.', 'WI'),
     amenity('pool', 'Pool', 'Sea-breeze pool deck with loungers and beverage service.', 'PO'),
     amenity('gym', 'Gym', 'Ocean-view fitness studio with cardio and strength zones.', 'GY'),
-    amenity('beach', 'Beach Access', 'Direct access to Juhu beach and sunset walks.', 'BA'),
     amenity('restaurant', 'Restaurant', 'All-day coffee shop, Asian dining, and private meals.', 'FB'),
     amenity('spa', 'Spa', 'Organic therapies, rituals, and couple treatments.', 'SP'),
     amenity('parking', 'Parking', 'Valet parking and airport transfer coordination.', 'PA'),
@@ -59,7 +58,7 @@ const hotel: Hotel = {
 };
 
 const publicWebsiteHotelByDestination: Record<string, PublicHotelSummary> = {
-  mumbai: {
+  shirdi: {
     hotelId: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
     hotelName: hotel.name,
     description: hotel.description,
@@ -87,7 +86,7 @@ const rooms: Room[] = [
     'Deluxe Room',
     '260 sq. ft. city and garden-facing comfort designed for unhurried business and leisure stays.',
     2,
-    1,
+    1500,
     260,
     'King bed or twin beds',
     [
@@ -108,7 +107,7 @@ const rooms: Room[] = [
     'Premier Room',
     'Elegant 330 sq. ft. rooms with upgraded lounge seating and partial sea or pool views.',
     3,
-    12800,
+    1800,
     330,
     'King bed with day lounger',
     [
@@ -130,7 +129,7 @@ const rooms: Room[] = [
     'Ocean View Suite',
     'A generous 580 sq. ft. suite with separate living area, balcony, and uninterrupted sea mood.',
     3,
-    22000,
+    3000,
     580,
     'King bed and living room',
     [
@@ -152,7 +151,7 @@ const rooms: Room[] = [
     'Presidential Suite',
     'A 920 sq. ft. signature suite with dining space, butler-style service cues, and premium privacy.',
     4,
-    42000,
+    3200,
     920,
     'Master bedroom with dining lounge',
     [
@@ -256,7 +255,7 @@ const reviews: Review[] = [
   {
     id: 'r1',
     name: 'Ananya Rao',
-    city: 'Mumbai',
+    city: 'Shirdi',
     rating: 5,
     title: 'The sunset made the stay',
     comment:
@@ -315,7 +314,7 @@ export class LuxuryHotelService {
 
   getDefaultSearch(): BookingSearchQuery {
     return {
-      destination: 'Mumbai',
+      destination: 'Shirdi',
       checkIn: defaultCheckIn,
       checkOut: defaultCheckOut,
       guests: 2,

@@ -28,7 +28,7 @@ describe('HomeComponent', () => {
     fixture.detectChanges();
 
     const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('Sai Dwarka');
+    expect(text).toContain('Sai Smruti');
     expect(text).toContain('Accommodation');
     expect(text).toContain('Food & Beverage');
     expect(text).toContain('Testimonials');
@@ -43,7 +43,7 @@ describe('HomeComponent', () => {
     fixture.detectChanges();
 
     const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('Sai Dwarka');
+    expect(text).toContain('Sai Smruti');
     expect(text).toContain('No rooms available right now.');
   });
 
@@ -67,8 +67,8 @@ describe('HomeComponent', () => {
 function luxuryHotelMock() {
   const hotel: Hotel = {
     id: 'hotel-1',
-    name: 'Sai Dwarka Ashirwad',
-    shortName: 'Sai Dwarka',
+    name: 'Sai Smruti',
+    shortName: 'Sai Smruti',
     location: 'Juhu Beach, Mumbai',
     city: 'Mumbai',
     address: 'Juhu',
@@ -76,7 +76,7 @@ function luxuryHotelMock() {
     email: 'hotel@example.com',
     established: '1962',
     heroImageUrl: 'hero.jpg',
-    logoText: 'Sai Dwarka',
+    logoText: 'Sai Smruti',
     tagline: 'Small enough to listen, big enough to serve',
     description: 'Beach hotel',
     locations: ['Shirdi'],

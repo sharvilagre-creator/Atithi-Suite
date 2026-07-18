@@ -72,8 +72,7 @@ describe('FrontOfficeArrivalsPageComponent', () => {
   it('falls back to the first available hotel when the route hotelId is invalid', () => {
     activatedRoute.snapshot.queryParamMap.get = () => 'missing-hotel';
     rateInventoryApi.listHotels.mockReturnValue(of([
-      { id: 'hotel-1', name: 'Sunshine Grand Hotel' },
-      { id: 'hotel-2', name: 'Sai Dwarka Ashirwad' },
+        { id: 'hotel-1', name: 'Sai Smruti' }     
     ]));
 
     fixture.detectChanges();

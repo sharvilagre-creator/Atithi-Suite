@@ -41,7 +41,7 @@ describe('HeaderComponent', () => {
 
   it('renders the public hotel brand and booking CTA', () => {
     const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('Sai Dwarka');
+    expect(text).toContain('Sai Smruti');
     expect(text).toContain('Book Online');
     expect(text).toContain('Login');
     expect(text).toContain('Sign Up');

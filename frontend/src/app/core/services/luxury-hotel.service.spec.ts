@@ -232,7 +232,7 @@ describe('LuxuryHotelService', () => {
     service.createBooking(
       {
         hotelId: 'hotel-api',
-        hotelName: 'Sai Dwarka',
+        hotelName: 'Sai Smruti',
         roomTypeId: 'room-api',
         roomTypeName: 'Premier API Room',
         ratePlanId: 'rate-api',
@@ -311,7 +311,7 @@ describe('LuxuryHotelService', () => {
         bookingId: 'booking-2',
         bookingNumber: 'WEB-2002',
         hotelId: 'hotel-api',
-        hotelName: 'Sai Dwarka',
+        hotelName: 'Sai Smruti',
         roomTypeId: 'room-api',
         roomTypeName: 'Premier API Room',
         checkInDate: '2026-06-01',
@@ -351,8 +351,8 @@ describe('LuxuryHotelService', () => {
 
     service.createBooking(
       {
-        hotelId: 'sai-dwarka-shirdi',
-        hotelName: 'Sai Dwarka, Shirdi',
+        hotelId: 'sai-smruti-shirdi',
+        hotelName: 'Sai Smruti, Shirdi',
         roomTypeId: 'premier-room',
         roomTypeName: 'Premier Room',
         checkIn: '2026-07-06',
@@ -468,7 +468,7 @@ describe('LuxuryHotelService', () => {
         bookingId: 'booking-live',
         bookingNumber: 'WEB-4001',
         hotelId: 'hotel-api',
-        hotelName: 'Sai Dwarka',
+        hotelName: 'Sai Smruti',
         roomTypeId: 'room-api',
         roomTypeName: 'Premier API Room',
         checkInDate: '2026-07-06',
@@ -507,7 +507,7 @@ describe('LuxuryHotelService', () => {
     service.createBooking(
       {
         hotelId: 'hotel-api',
-        hotelName: 'Sai Dwarka',
+        hotelName: 'Sai Smruti',
         roomTypeId: 'room-deluxe',
         roomTypeName: 'Deluxe Room + 1 more',
         checkIn: '2026-06-01',
@@ -638,7 +638,7 @@ describe('LuxuryHotelService', () => {
         bookingId: 'booking-mixed',
         bookingNumber: 'WEB-3001',
         hotelId: 'hotel-api',
-        hotelName: 'Sai Dwarka',
+        hotelName: 'Sai Smruti',
         roomTypeId: 'room-deluxe',
         roomTypeName: 'Deluxe Room + 1 more',
         checkInDate: '2026-06-01',
@@ -670,7 +670,7 @@ function serviceResult() {
 function hotelSummary() {
   return {
     hotelId: 'hotel-api',
-    hotelName: 'Sai Dwarka',
+    hotelName: 'Sai Smruti',
     city: 'Mumbai',
     state: 'Maharashtra',
     country: 'India',
